@@ -15,6 +15,7 @@ async function loadIdentitySession({
   deleteSecureItem = vi.fn(async () => true),
   dbGet = vi.fn(async () => null),
   revenueCatAppUserId = vi.fn(async () => null),
+  syncRevenueCatIdentityWithActor = vi.fn(async () => ({ synced: false, changed: false, appUserId: null })),
   fetchImpl = vi.fn(),
 } = {}) {
   vi.resetModules();
@@ -49,6 +50,7 @@ async function loadIdentitySession({
 
   vi.doMock("./revenuecat.js", () => ({
     getRevenueCatAppUserId: revenueCatAppUserId,
+    syncRevenueCatIdentityWithActor,
   }));
 
   vi.doMock("./secureStore.js", () => ({
@@ -80,6 +82,7 @@ async function loadIdentitySession({
       deleteSecureItem,
       dbGet,
       revenueCatAppUserId,
+      syncRevenueCatIdentityWithActor,
       fetchImpl,
     },
   };
@@ -188,6 +191,112 @@ describe("identitySession", () => {
 
     expect(firstChallengeBody.legacyDeviceId).toBe("legacy-device-123");
     expect(retryChallengeBody.legacyDeviceId).toBe("");
+  });
+
+  it("refreshes the backend identity once RevenueCat moves to the stable Catalyst actor id", async () => {
+    const syncRevenueCatIdentityWithActor = vi.fn(async () => ({
+      synced: true,
+      changed: true,
+      appUserId: "cc_actor_stable",
+      reason: "logged-in",
+    }));
+    const revenueCatAppUserId = vi
+      .fn()
+      .mockResolvedValueOnce("$RCAnonymousID:test")
+      .mockResolvedValue("cc_actor_stable");
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(okJson({
+        challengeId: "ich_initial",
+        nonce: "nonce_initial",
+        signingPayload: "payload_initial",
+      }))
+      .mockResolvedValueOnce(okJson({
+        token: "ccid.initial.token",
+        actorId: "actor_stable",
+        revenueCatAppUserId: "$RCAnonymousID:test",
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      }))
+      .mockResolvedValueOnce(okJson({
+        challengeId: "ich_refreshed",
+        nonce: "nonce_refreshed",
+        signingPayload: "payload_refreshed",
+      }))
+      .mockResolvedValueOnce(okJson({
+        token: "ccid.refreshed.token",
+        actorId: "actor_stable",
+        revenueCatAppUserId: "cc_actor_stable",
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      }));
+
+    const { mod } = await loadIdentitySession({
+      revenueCatAppUserId,
+      syncRevenueCatIdentityWithActor,
+      fetchImpl,
+    });
+
+    await expect(mod.getIdentitySession()).resolves.toMatchObject({
+      token: "ccid.refreshed.token",
+      actorId: "actor_stable",
+      revenueCatAppUserId: "cc_actor_stable",
+    });
+
+    expect(syncRevenueCatIdentityWithActor).toHaveBeenCalledWith(expect.objectContaining({
+      actorId: "actor_stable",
+      revenueCatAppUserId: "$RCAnonymousID:test",
+    }));
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+
+    const initialChallengeHeaders = fetchImpl.mock.calls[0][1]?.headers || {};
+    const refreshedChallengeHeaders = fetchImpl.mock.calls[2][1]?.headers || {};
+    expect(initialChallengeHeaders["X-RC-App-User-ID"]).toBe("$RCAnonymousID:test");
+    expect(refreshedChallengeHeaders["X-RC-App-User-ID"]).toBe("cc_actor_stable");
+  });
+
+  it("binds RevenueCat and refreshes the backend even when a fresh identity session was already cached", async () => {
+    const cachedSession = {
+      token: "ccid.cached.token",
+      actorId: "actor_cached",
+      revenueCatAppUserId: "$RCAnonymousID:cached",
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    };
+    const syncRevenueCatIdentityWithActor = vi.fn(async () => ({
+      synced: true,
+      changed: true,
+      appUserId: "cc_actor_cached",
+      reason: "logged-in",
+    }));
+    const revenueCatAppUserId = vi.fn(async () => "cc_actor_cached");
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(okJson({
+        challengeId: "ich_cached",
+        nonce: "nonce_cached",
+        signingPayload: "payload_cached",
+      }))
+      .mockResolvedValueOnce(okJson({
+        token: "ccid.cached.refreshed.token",
+        actorId: "actor_cached",
+        revenueCatAppUserId: "cc_actor_cached",
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      }));
+
+    const { mod } = await loadIdentitySession({
+      getSecureItem: vi.fn(async key => (key === "identity-session" ? cachedSession : null)),
+      revenueCatAppUserId,
+      syncRevenueCatIdentityWithActor,
+      fetchImpl,
+    });
+
+    await expect(mod.getIdentitySession()).resolves.toMatchObject({
+      token: "ccid.cached.refreshed.token",
+      actorId: "actor_cached",
+      revenueCatAppUserId: "cc_actor_cached",
+    });
+
+    expect(syncRevenueCatIdentityWithActor).toHaveBeenCalledWith(cachedSession);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[0][1]?.headers?.["X-RC-App-User-ID"]).toBe("cc_actor_cached");
   });
 
   it("forwards a verified Apple identity token when refreshing the protected identity session", async () => {

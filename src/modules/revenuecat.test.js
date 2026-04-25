@@ -15,6 +15,13 @@ async function loadRevenueCatModule() {
     purchasePackage: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
     setLogLevel: vi.fn(async () => undefined),
     configure: vi.fn(async () => undefined),
+    logIn: vi.fn(async ({ appUserID }) => ({
+      customerInfo: {
+        appUserId: appUserID,
+        originalAppUserId: "$RCAnonymousID:test",
+        entitlements: { active: {} },
+      },
+    })),
     addCustomerInfoUpdateListener: vi.fn(async () => "listener_1"),
     removeCustomerInfoUpdateListener: vi.fn(async () => ({ wasRemoved: true })),
     restorePurchases: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
@@ -104,6 +111,30 @@ describe("revenuecat", () => {
     expect(purchases.configure).toHaveBeenCalledTimes(1);
     expect(purchases.addCustomerInfoUpdateListener).toHaveBeenCalledTimes(1);
     expect(purchases.removeCustomerInfoUpdateListener).not.toHaveBeenCalled();
+  });
+
+  it("logs RevenueCat into the stable Catalyst actor id for cross-device entitlement continuity", async () => {
+    const { mod, purchases } = await loadRevenueCatModule();
+
+    await mod.initRevenueCat();
+
+    await expect(mod.syncRevenueCatIdentityWithActor({ actorId: "actor_test_123" })).resolves.toMatchObject({
+      synced: true,
+      changed: true,
+      appUserId: "cc_actor_test_123",
+    });
+
+    expect(purchases.logIn).toHaveBeenCalledWith({ appUserID: "cc_actor_test_123" });
+    await expect(mod.getRevenueCatAppUserId()).resolves.toBe("cc_actor_test_123");
+  });
+
+  it("sanitizes actor ids before using them as RevenueCat app user ids", async () => {
+    const { mod, purchases } = await loadRevenueCatModule();
+
+    await mod.initRevenueCat();
+    await mod.syncRevenueCatIdentityWithActor({ actorId: "actor:test/user" });
+
+    expect(purchases.logIn).toHaveBeenCalledWith({ appUserID: "cc_actor_test_user" });
   });
 
   it("purchases the selected yearly package when requested", async () => {

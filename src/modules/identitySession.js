@@ -3,7 +3,7 @@ import { APP_VERSION } from "./constants.js";
 import { fetchWithRetry } from "./fetchWithRetry.js";
 import { log } from "./logger.js";
 import { getBackendUrl } from "./backendUrl.js";
-import { getRevenueCatAppUserId } from "./revenuecat.js";
+import { getRevenueCatAppUserId, syncRevenueCatIdentityWithActor } from "./revenuecat.js";
 import {
   deleteSecureItem,
   getSecretStorageStatus,
@@ -192,6 +192,23 @@ async function getStoredLegacyDeviceId() {
   }
 }
 
+async function syncRevenueCatActorBindingForSession(session, options = {}) {
+  if (options?.skipRevenueCatActorSync) return { session, shouldRefreshBackend: false };
+  const result = await syncRevenueCatIdentityWithActor(session).catch((error) => {
+    log.warn("identity-session", "RevenueCat actor binding failed", {
+      message: error?.message || String(error),
+    });
+    return null;
+  });
+  const shouldRefreshBackend = Boolean(
+    result?.synced &&
+    result.changed &&
+    result.appUserId &&
+    String(session?.revenueCatAppUserId || "") !== result.appUserId
+  );
+  return { session, shouldRefreshBackend };
+}
+
 async function requestIdentityChallengeWithOptions(keyPair, legacyDeviceId, options = {}) {
   const response = await fetchWithRetry(`${getBackendUrl()}/auth/challenge`, {
     method: "POST",
@@ -252,15 +269,26 @@ async function fetchIdentitySession(options = {}) {
     return session;
   };
 
+  const syncRevenueCatActorBinding = async session => {
+    const synced = await syncRevenueCatActorBindingForSession(session, options);
+    if (!synced.shouldRefreshBackend) return synced.session;
+    // RevenueCat now uses the durable Catalyst actor id. Refresh once so the
+    // backend binds that verified subscriber id to the actor for future devices.
+    return fetchIdentitySession({
+      ...options,
+      skipRevenueCatActorSync: true,
+    });
+  };
+
   const legacyDeviceId = legacyBootstrapAliasRejected ? "" : storedLegacyDeviceId;
   try {
-    return await bootstrapWithLegacyAlias(legacyDeviceId);
+    return await syncRevenueCatActorBinding(await bootstrapWithLegacyAlias(legacyDeviceId));
   } catch (error) {
     const message = String(error?.message || "");
     if (legacyDeviceId && message.includes("identity_proof_required")) {
       legacyBootstrapAliasRejected = true;
       log.warn("identity-session", "Legacy device alias rejected during bootstrap; retrying without alias");
-      return bootstrapWithLegacyAlias("");
+      return syncRevenueCatActorBinding(await bootstrapWithLegacyAlias(""));
     }
     throw error;
   }
@@ -270,7 +298,13 @@ export async function getIdentitySession(forceRefresh = false, options = {}) {
   const hasVerifiedAliasBootstrap = Boolean(String(options?.appleIdentityToken || "").trim());
   if (!forceRefresh && !hasVerifiedAliasBootstrap) {
     const stored = await loadStoredSession();
-    if (stored) return stored;
+    if (stored) {
+      const synced = await syncRevenueCatActorBindingForSession(stored, options);
+      if (synced.shouldRefreshBackend) {
+        return getIdentitySession(true, { ...options, skipRevenueCatActorSync: true });
+      }
+      return synced.session;
+    }
   }
 
   if (!hasVerifiedAliasBootstrap && inflightSessionPromise) {

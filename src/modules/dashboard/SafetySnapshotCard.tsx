@@ -52,6 +52,9 @@ export default function SafetySnapshotCard({
   visible,
 }: SafetySnapshotCardProps) {
   if (!visible) return null;
+  const knownHolds = Math.max(0, Number(pendingCharges || 0) + Number(upcomingBills30d || 0));
+  const formatCurrency = (value: number) =>
+    privacyMode ? "••••" : value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
   return (
     <Card
@@ -89,7 +92,7 @@ export default function SafetySnapshotCard({
               Cash Radar
             </div>
             <div style={{ fontSize: "clamp(16px, 4.5vw, 19px)", fontWeight: 900, color: T.text.primary, letterSpacing: "-0.03em", lineHeight: 1.1, fontFamily: T.font.display }}>
-              Am I safe right now?
+              Protection stack
             </div>
           </div>
         </div>
@@ -133,13 +136,13 @@ export default function SafetySnapshotCard({
             }}
           >
             <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, letterSpacing: "0.08em", fontFamily: T.font.mono, marginBottom: 7 }}>
-              SAFE TO SPEND
+              AFTER PROTECTION
             </div>
             <div style={{ fontSize: isSmallPhone ? 24 : 27, fontWeight: 900, color: privacyMode ? T.text.dim : safetyColor, letterSpacing: "-0.05em", fontFamily: T.font.display, lineHeight: 1.0 }}>
-              {privacyMode ? "••••••" : safeToSpend.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+              {privacyMode ? "••••••" : formatCurrency(safeToSpend)}
             </div>
             <div style={{ fontSize: 10, color: T.text.dim, marginTop: 4, lineHeight: 1.35 }}>
-              Protected need: {privacyMode ? "••••" : protectedNeed.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+              Protected floor: {formatCurrency(protectedNeed)}
             </div>
           </div>
 
@@ -149,15 +152,10 @@ export default function SafetySnapshotCard({
             isCompactWidth={isCompactWidth}
           />
           <MetricTile
-            label="PENDING"
-            value={privacyMode ? "••••" : pendingCharges.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+            label="KNOWN HOLDS"
+            value={formatCurrency(knownHolds)}
+            detail={`Pending ${formatCurrency(pendingCharges)} · Bills ${formatCurrency(upcomingBills30d)}`}
             isCompactWidth={isCompactWidth}
-          />
-          <MetricTile
-            label="30-DAY BILLS"
-            value={privacyMode ? "••••" : upcomingBills30d.toLocaleString("en-US", { style: "currency", currency: "USD" })}
-            isCompactWidth={isCompactWidth}
-            wide
           />
         </div>
 
@@ -209,11 +207,13 @@ export default function SafetySnapshotCard({
 function MetricTile({
   label,
   value,
+  detail,
   isCompactWidth,
   wide = false,
 }: {
   label: string;
   value: string;
+  detail?: string;
   isCompactWidth: boolean;
   wide?: boolean;
 }) {
@@ -235,6 +235,11 @@ function MetricTile({
       <div style={{ fontSize: isCompactWidth ? 12 : 13, fontWeight: 800, color: T.text.primary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontVariantNumeric: "tabular-nums", fontFamily: T.font.mono }}>
         {value}
       </div>
+      {detail && (
+        <div style={{ marginTop: 3, fontSize: 9, color: T.text.dim, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {detail}
+        </div>
+      )}
     </div>
   );
 }

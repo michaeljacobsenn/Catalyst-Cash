@@ -6,12 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0C121B" />
-    <title>Catalyst Cash | Weekly money system for iPhone</title>
+    <title>Catalyst Cash | iPhone Budget App for Weekly Cash Flow</title>
     <meta name="description"
-        content="Catalyst Cash is a local-first iPhone app for weekly audits, Ask AI follow-up, rewards ranking, cash flow planning, and layered backup and restore." />
-    <meta property="og:title" content="Catalyst Cash | Weekly money system for iPhone" />
+        content="Catalyst Cash is a local-first iPhone budget app for Today Brief, Spend Check, Protection Stack, weekly money audits, bills, subscriptions, card rewards, Ask AI, and backup." />
+    <meta name="keywords"
+        content="iPhone budget app, cash flow planner, safe to spend app, bill tracker, subscription tracker, credit card rewards app, personal finance AI, budget planner iOS" />
+    <meta property="og:title" content="Catalyst Cash | iPhone Budget App for Weekly Cash Flow" />
     <meta property="og:description"
-        content="Run the weekly audit, choose the next move with confidence, and keep your financial record local-first." />
+        content="Open a daily Today Brief, run a weekly money audit, see what is safe to spend, catch bills before they hit, choose the right card, and keep your financial record local-first." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://catalystcash.app" />
     <meta property="og:image" content="https://catalystcash.app/icon-512.png" />
@@ -23,10 +25,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap"
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap"
         rel="stylesheet" />
     <meta name="robots" content="index, follow" />
-    <link rel="stylesheet" href="/style.css?v=3.8" />
+    <link rel="stylesheet" href="/style.css?v=4.3" />
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -34,9 +36,20 @@
       "name": "Catalyst Cash",
       "operatingSystem": "iOS",
       "applicationCategory": "FinanceApplication",
-      "description": "A local-first iPhone app that turns balances, bills, debt, rewards, and transactions into a weekly money system with clear next moves.",
+      "description": "A local-first iPhone budget app that turns balances, bills, debt, rewards, and transactions into a daily and weekly money system with clear next moves.",
       "url": "https://catalystcash.app",
       "image": "https://catalystcash.app/icon-512.png",
+      "downloadUrl": "https://testflight.apple.com/join/3rpWQq49",
+      "featureList": [
+        "Today Brief before-spend check",
+        "Weekly money audit",
+        "Safe-to-spend planning",
+        "Bills and subscription tracking",
+        "Credit card rewards ranking",
+        "Finance-focused Ask AI",
+        "Local-first records",
+        "Encrypted backup and restore"
+      ],
       "offers": [
         {
           "@type": "Offer",
@@ -104,56 +117,91 @@
                 <div class="home-hero-glow"></div>
                 <div class="home-hero-inner">
                     <div class="home-hero-copy fade-up">
-                        <div class="eyebrow">public TestFlight | weekly audit | local-first</div>
-                        <h1>See the week clearly. Know the next move.</h1>
+                        <div class="eyebrow">iPhone-only | privacy-first</div>
+                        <h1>Open it before you spend. Know what matters.</h1>
                         <p class="hero-sub">
-                            Catalyst Cash brings your audit, budget, rewards, renewals, Ask AI follow-up, and recovery
-                            flow into one iPhone system. Load the real week, run the check-in, choose the right move,
-                            and keep the record recoverable if you switch phones or start over.
+                            If your budget app or spreadsheet shows history but still leaves you deciding what to do
+                            next, Catalyst gives you a Copilot-polished daily brief, a conservative Spend Check, and
+                            one weekly plan for what matters most.
                         </p>
+                        <div class="hero-trust-row" aria-label="Why switch to Catalyst Cash">
+                            <div class="hero-trust-chip">
+                                <span class="hero-trust-icon">↯</span>
+                                <strong>Open it before spending</strong>
+                                <small>Today Brief checks room, bills, pace, and context</small>
+                            </div>
+                            <div class="hero-trust-chip">
+                                <span class="hero-trust-icon">⌁</span>
+                                <strong>Short dashboard, clear order</strong>
+                                <small>Decision first, protection next, strategy after</small>
+                            </div>
+                            <div class="hero-trust-chip">
+                                <span class="hero-trust-icon">◇</span>
+                                <strong>Ask with real context</strong>
+                                <small>AI grounded in your current snapshot</small>
+                            </div>
+                        </div>
                         <div class="button-stack">
-                            <a href="https://testflight.apple.com/join/3rpWQq49" class="button-primary">Join TestFlight</a>
-                            <a href="/compare.html" class="button-secondary">Compare Finance Apps</a>
+                            <a href="https://testflight.apple.com/join/3rpWQq49" class="button-primary">Join TestFlight <span aria-hidden="true">→</span></a>
+                            <a href="/guide.html" class="button-secondary">See How It Works <span aria-hidden="true">⊙</span></a>
                         </div>
-                        <div class="hero-note">
-                            <span>Scored weekly audits with a next action</span>
-                            <span>Ask AI that adapts to feedback on-device</span>
-                            <span>Rewards ranking with nearby merchant picks</span>
-                            <span>Budget lines seeded from bills and audit context</span>
-                            <span>Manual first, optional Plaid sync</span>
-                            <span>Encrypted export, iCloud, and Recovery Vault</span>
-                        </div>
+                        <dl class="hero-metrics" aria-label="Catalyst Cash launch highlights">
+                            <div>
+                                <dt>Daily</dt>
+                                <dd>before-spend room check</dd>
+                            </div>
+                            <div>
+                                <dt>30</dt>
+                                <dd>Pro Ask AI chats per day</dd>
+                            </div>
+                            <div>
+                                <dt>5 min</dt>
+                                <dd>weekly audit target</dd>
+                            </div>
+                            <div>
+                                <dt>iCloud</dt>
+                                <dd>backup and restore paths</dd>
+                            </div>
+                        </dl>
                     </div>
 
-                    <aside class="home-hero-aside fade-up delay-1">
-                        <div class="micro-label">See the product</div>
-                        <div class="hero-showcase" aria-label="Catalyst Cash app preview">
-                            <div class="hero-showcase-main">
-                                <img src="/img/app-dashboard.png" alt="Catalyst Cash safe-to-spend App Store preview" width="647" height="1400" loading="eager" />
+                    <aside class="home-hero-aside fade-up delay-1" aria-label="Catalyst Cash product preview">
+                        <div class="hero-device-stage">
+                            <div class="hero-phone" aria-label="Catalyst Cash running on iPhone">
+                                <div class="hero-phone-side hero-phone-side-left"></div>
+                                <div class="hero-phone-side hero-phone-side-right"></div>
+                                <div class="hero-phone-glass">
+                                    <div class="hero-phone-status" aria-hidden="true">
+                                        <span>9:41</span>
+                                        <span class="hero-phone-island"></span>
+                                        <span class="hero-phone-status-icons">
+                                            <i class="hero-signal"></i>
+                                            <i class="hero-wifi"></i>
+                                            <i class="hero-battery"></i>
+                                        </span>
+                                    </div>
+                                    <div class="hero-phone-screen">
+                                        <img src="/img/app-dashboard-raw.png" alt="Real Catalyst Cash money snapshot screen on iPhone" width="430" height="932" loading="eager" />
+                                    </div>
+                                </div>
                             </div>
-                            <div class="hero-showcase-rail" aria-label="Additional Catalyst Cash previews">
-                                <figure>
-                                    <img src="/img/app-cashflow.png" alt="Catalyst Cash bills and renewals App Store preview" width="647" height="1400" loading="lazy" />
-                                    <figcaption>Cash flow</figcaption>
-                                </figure>
-                                <figure>
-                                    <img src="/img/app-chat.png" alt="Catalyst Cash Ask AI App Store preview" width="647" height="1400" loading="lazy" />
-                                    <figcaption>Ask AI</figcaption>
-                                </figure>
-                            </div>
-                        </div>
-                        <div class="hero-support-grid">
-                            <div class="hero-support-item">
-                                <strong>Ask AI with memory of your preferences</strong>
-                                <p>Helpful and needs-work feedback sharpens future replies without turning your chats into a cloud-first product.</p>
-                            </div>
-                            <div class="hero-support-item">
-                                <strong>Rewards that work in real places</strong>
-                                <p>Rank the best card for a merchant, compare the lead over backup, and handle multiple nearby stores without guessing.</p>
-                            </div>
-                            <div class="hero-support-item">
-                                <strong>Backup paths that make sense</strong>
-                                <p>Use encrypted export, iCloud backup, or Recovery Vault based on how portable and hands-off you want recovery to be.</p>
+                            <div class="hero-floating-cards">
+                                <article class="hero-insight-card audit">
+                                    <span>Weekly Audit</span>
+                                    <strong>Catch what matters before it costs you.</strong>
+                                    <svg viewBox="0 0 220 84" role="img" aria-label="Upward weekly audit trend line">
+                                        <path d="M8 68 C32 28 51 70 75 34 S118 42 141 22 S177 54 211 9" />
+                                        <circle cx="211" cy="9" r="9" />
+                                    </svg>
+                                </article>
+                                <article class="hero-insight-card askai">
+                                    <span>Ask AI</span>
+                                    <strong>Context-aware answers grounded in your data.</strong>
+                                    <div class="hero-chat-preview">
+                                        <p class="hero-chat-user">How much room do I have before payday?</p>
+                                        <p class="hero-chat-ai">You have about $425 of weekly spend room before Friday if you keep checking above your floor.</p>
+                                    </div>
+                                </article>
                             </div>
                         </div>
                     </aside>
@@ -163,27 +211,59 @@
             <section class="section home-strip">
                 <div class="home-strip-grid">
                     <div class="home-strip-item fade-up">
-                        <span>Weekly decision layer</span>
-                        <strong>Score, safe-to-spend, checking floor, and the move that matters next</strong>
+                        <span class="home-strip-icon">↗</span>
+                        <div>
+                            <strong>Know if today is safe</strong>
+                            <p>Today Brief turns cash, bills, pending charges, payday timing, and today’s context into a before-spend guardrail.</p>
+                            <a href="#workflow">Explore Cash Flow <span aria-hidden="true">→</span></a>
+                        </div>
                     </div>
                     <div class="home-strip-item fade-up delay-1">
-                        <span>Working surfaces</span>
-                        <strong>Audit, Ask AI, Rewards, Budget, Cash Flow, Renewals, Ledger</strong>
+                        <span class="home-strip-icon shield">⌁</span>
+                        <div>
+                            <strong>See the protection stack</strong>
+                            <p>Safe-to-spend, protected cash, known holds, runway, and primary risk stay connected without repeating the same number everywhere.</p>
+                            <a href="#system">See Safe-to-Spend <span aria-hidden="true">→</span></a>
+                        </div>
                     </div>
                     <div class="home-strip-item fade-up delay-2">
-                        <span>Recovery posture</span>
-                        <strong>Local-first records with optional Plaid, encrypted export, iCloud, and Recovery Vault</strong>
+                        <span class="home-strip-icon">⌁</span>
+                        <div>
+                            <strong>Replace multiple specialist apps</strong>
+                            <p>Budgets, bills, rewards, portfolio, Ask AI, export, and recovery live together.</p>
+                            <a href="#surfaces">View Portfolio <span aria-hidden="true">→</span></a>
+                        </div>
                     </div>
                 </div>
+            </section>
+
+            <section class="section home-control-panel" aria-label="Catalyst Cash positioning">
+                <div class="home-control-orb">
+                    <img src="/icon-192.png" alt="" width="72" height="72" loading="lazy" />
+                </div>
+                <div class="home-control-copy">
+                    <h2>A beautiful daily and weekly system that keeps you in control.</h2>
+                    <p>
+                        Catalyst Cash combines smart automation, human-first design, and privacy-first AI to help you
+                        make better money decisions without the overwhelm.
+                    </p>
+                </div>
+                <ul class="home-control-checks">
+                    <li>Today Brief and Spend Check first</li>
+                    <li>Protection Stack before portfolio detail</li>
+                    <li>Ask AI grounded in the result you just checked</li>
+                    <li>iCloud backup that just works</li>
+                </ul>
             </section>
 
             <section class="section" id="system">
                     <div class="section-head">
                         <div class="micro-label">System</div>
-                    <h2>This is a weekly money system, not dashboard wallpaper.</h2>
+                    <h2>This is a daily decision layer plus a weekly money system.</h2>
                     <p>
-                        The audit is the anchor, but the product only works because the surrounding surfaces help you
-                        verify the decision, act on it, and recover your record if life gets noisy.
+                        The audit is the anchor, but the daily brief is what makes the product worth opening before a
+                        purchase. Together they help you verify the decision, act on it, and recover your record if life
+                        gets noisy.
                     </p>
                 </div>
 
@@ -213,9 +293,10 @@
                                 a score, a status, a safe zone, and the specific next action that deserves attention.
                             </p>
                             <ul class="system-points">
-                                <li>See safe-to-spend, checking floor, debt priority, and trend direction</li>
+                                <li>See Today Brief, Protection Stack, debt priority, and trend direction</li>
+                                <li>Use Today Brief to translate the weekly plan into a daily spending guardrail</li>
                                 <li>Use the dashboard and archive to see whether the plan is actually improving</li>
-                                <li>Designed for repeated weekly use, not occasional cleanup</li>
+                                <li>Designed for daily decisions and repeated weekly planning, not occasional cleanup</li>
                             </ul>
                         </div>
                     </article>
@@ -250,8 +331,8 @@
                 <div class="surface-layout">
                     <div class="surface-rail">
                         <article class="surface-item fade-up">
-                            <span>Dashboard + weekly audit</span>
-                            <p>Home base for score, safe-to-spend, checking floor, net worth trend, and what changed since the last check-in.</p>
+                            <span>Today Brief + weekly audit</span>
+                            <p>Home base for daily spending room, next bill pressure, Spend Check, Protection Stack, net worth trend, and what changed since the last check-in.</p>
                         </article>
                         <article class="surface-item fade-up delay-1">
                             <span>Audit history + scenario demos</span>
@@ -280,6 +361,7 @@
                                 or one-purpose optimizer leaves too much interpretation on you.
                             </p>
                             <div class="surface-proof-tags">
+                                <span>Daily before-spend checks</span>
                                 <span>Debt payoff with cash friction</span>
                                 <span>Best-card decisions near the register</span>
                                 <span>Recurring bill pressure</span>
@@ -355,8 +437,8 @@
                         <p>Enough to prove the weekly system on your real money before you commit.</p>
                         <ul>
                             <li>2 audits per week</li>
-                            <li>5 AskAI chats per day</li>
-                            <li>Catalyst AI model</li>
+                            <li>5 Ask AI chats per day</li>
+                            <li>Catalyst AI Nano model</li>
                             <li>1 Plaid institution or fully manual use</li>
                             <li>Last 12 audits</li>
                             <li>Dashboard, budget, renewals, rewards, and core planning tools included</li>
@@ -370,8 +452,8 @@
                         <p>For heavier weekly use, deeper reasoning, multi-institution upkeep, full history, and the more serious operating workflow.</p>
 
                         <ul>
-                            <li>20 audits per month and 30 AskAI chats per day</li>
-                            <li>OpenAI-powered Catalyst AI plus Catalyst AI CFO (GPT-5 mini) and Boardroom (GPT-5.1)</li>
+                            <li>20 audits per month and 30 Ask AI chats per day</li>
+                            <li>Three OpenAI-powered lanes: Nano for volume, CFO for planning, and Boardroom for deep reasoning</li>
                             <li>Up to 8 Plaid institutions with quiet balance + ledger upkeep</li>
                             <li>Full audit archive</li>
                             <li>Full searchable transaction ledger with export</li>
@@ -401,13 +483,13 @@
                             </div>
                         </div>
 
-                        <div class="yearly-highlight" style="border-color: rgba(232,168,56,0.40); background: linear-gradient(135deg, rgba(232,168,56,0.08), rgba(210,140,40,0.05));">
-                            <div class="yearly-badge" style="background: linear-gradient(135deg, #E8A838, #D4873A); color: #fff; border-color: rgba(232,168,56,0.5);">Lifetime</div>
+                        <div class="yearly-highlight lifetime-highlight">
+                            <div class="yearly-badge lifetime-badge">Lifetime</div>
                             <div class="yearly-body">
                                 <div class="yearly-price">
                                     <strong>$199.99</strong>
                                     <span>once</span>
-                                    <span class="yearly-saving" style="color: #fff; background: linear-gradient(135deg, #E8A838, #D4873A); border-color: rgba(232,168,56,0.5);">Never pay again</span>
+                                    <span class="yearly-saving lifetime-saving">Never pay again</span>
                                 </div>
                                 <p class="yearly-note">One purchase, lifetime access. Pays for itself in under 16 months compared with monthly Pro. Every current Pro feature is included.</p>
                             </div>
@@ -434,7 +516,7 @@
                 <div class="faq">
                     <div class="faq-card fade-up">
                         <h3>Is this mainly an audit app or a full money system?</h3>
-                        <p>The audit is the center of gravity, but the product now includes Ask AI, budget, rewards, cash flow, renewals, portfolio, ledger, and layered recovery in the same weekly loop.</p>
+                        <p>The audit is the weekly planning layer, but the home dashboard now starts with Today Brief and Spend Check. Protection Stack, Ask AI, budget, rewards, cash flow, renewals, portfolio, ledger, and recovery stay in the same daily and weekly loop.</p>
                     </div>
                     <div class="faq-card fade-up delay-1">
                         <h3>Can it help me choose the right card before I pay?</h3>
@@ -461,14 +543,15 @@
                         <div class="micro-label">Next Step</div>
                         <h2>Run your money like a clear weekly system, not a reactive cleanup project.</h2>
                         <p>
-                            The latest version of Catalyst Cash is built for a recurring rhythm: update the week, run
-                            the audit, work the surfaces that matter, and keep the financial record recoverable.
+                            The latest version of Catalyst Cash is built for a recurring rhythm: check today’s room,
+                            run the weekly audit, work the surfaces that matter, and keep the financial record recoverable.
                         </p>
                         <div class="trust-footer">
                             <span>iPhone app</span>
                             <span>Local-first records</span>
                             <span>Optional Plaid</span>
-                            <span>Rewards + budget + Ask AI</span>
+                            <span>Today Brief + Ask AI</span>
+                            <span>Rewards + budget</span>
                             <span>Recovery Vault + encrypted backup</span>
                         </div>
                     </div>

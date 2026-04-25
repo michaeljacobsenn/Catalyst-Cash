@@ -99,11 +99,9 @@ export default function DashboardOverview({
         : T.status.green;
 
   const metrics: CompactMetric[] = [
-    { label: "Safe to Spend", value: Math.max(0, safetySnapshot.safeToSpend), color: safeColor },
-    { label: "Protected Need", value: safetySnapshot.protectedNeed, color: T.text.primary },
     { label: "Checking", value: spendableCash, color: T.text.primary },
-    ccDebt > 0 ? { label: "CC Debt", value: ccDebt, color: T.status.red } : null,
-  ].filter((metric): metric is CompactMetric => metric !== null);
+    { label: "Card Debt", value: ccDebt, color: ccDebt > 0 ? T.status.red : T.status.green },
+  ];
 
   const showSavingsRate = fireProjection?.savingsRatePct != null && fireProjection.status === "ok";
   const showFreeBanner = shouldShowFreeBanner(proEnabled);
@@ -198,7 +196,7 @@ export default function DashboardOverview({
           <div className="runway-rail" aria-hidden="true" />
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>
-              Spendable runway: <strong style={{ color: privacyMode ? T.text.dim : safeColor, fontWeight: 850 }}>{privacyMode ? "••••" : fmt(Math.max(0, safetySnapshot.safeToSpend))}</strong>
+              Portfolio view: accounts, debt, and ledger detail.
             </div>
             <div className="radar-chip" style={{ padding: "6px 9px", borderRadius: 999, border: `1px solid ${safeColor}24`, color: safeColor, background: `${safeColor}10`, fontSize: 10, fontWeight: 850, fontFamily: T.font.mono, letterSpacing: "0.05em" }}>
               {safetySnapshot.level === "urgent" ? "ACTION" : safetySnapshot.level === "caution" ? "WATCH" : "CLEAR"}

@@ -2,7 +2,8 @@
   import { lazy,Suspense,useCallback,useEffect,useRef,useState } from "react";
   import { normalizeAppError } from "../appErrors.js";
   import { clearCloudBackupMetadata,clearPortableBackupMetadata,readBackupMetadata } from "../backupMetadata.js";
-  import { performCloudBackup } from "../backup.js";
+  import { exportBackup,importBackup,isSupportedBackupFile,performCloudBackup } from "../backup.js";
+  import { uploadToICloud } from "../cloudSync.js";
   import { beginBiometricInteraction,endBiometricInteraction,withBiometricPromptTimeout } from "../biometricSession.js";
   import { APP_VERSION,T } from "../constants.js";
   import { CURRENCIES } from "../currency.js";
@@ -53,10 +54,8 @@ const LazyTrustCenterSection = lazy(() =>
 
 const ENABLE_PLAID = true; // Toggle to false to hide, true to show Plaid integration
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
-const loadBackupModule = () => import("../backup.js");
 const loadSpreadsheetModule = () => import("../spreadsheet.js");
 const loadAppleSignIn = () => import("@capacitor-community/apple-sign-in");
-const loadCloudSync = () => import("../cloudSync.js");
 const loadRecoveryVaultModule = () => import("../recoveryVault.js");
 const loadRevenueCat = () => import("../revenuecat.js");
 const loadSharePlugin = () => import("@capacitor/share");
@@ -251,7 +250,6 @@ export default function SettingsTab({
 
     const checkAndBackup = async () => {
       try {
-        const { uploadToICloud } = await loadCloudSync();
         const result = await performCloudBackup({
           upload: uploadToICloud,
           passphrase: appPasscode,
@@ -382,7 +380,6 @@ export default function SettingsTab({
         window.toast?.error?.("Automatic iCloud backup is available in the native iPhone app only.");
         return;
       }
-      const { uploadToICloud } = await loadCloudSync();
       if (!appPasscode) {
         window.toast?.error?.("Please set an App Passcode in Security to enable encrypted iCloud backups.");
         setIsForceSyncing(false);
@@ -935,7 +932,6 @@ export default function SettingsTab({
         return;
       }
       setBackupStatus("exporting");
-      const { exportBackup } = await loadBackupModule();
       const { count, exportedAt, plaidConnectionCount } = await exportBackup(passphrase);
       setLastPortableBackupTS(Date.parse(exportedAt) || Date.now());
       setLastPortableBackupKind("encrypted-export");
@@ -984,7 +980,6 @@ export default function SettingsTab({
     setBackupStatus(null);
     setStatusMsg("");
     try {
-      const { importBackup, isSupportedBackupFile } = await loadBackupModule();
       if (!isSupportedBackupFile(file)) {
         throw new Error("Unsupported backup file — choose a Catalyst Cash .enc or .json backup.");
       }

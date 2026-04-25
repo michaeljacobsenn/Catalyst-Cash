@@ -1,9 +1,11 @@
 import { lazy, memo, Suspense, useCallback, useState, type CSSProperties, type ReactNode } from "react";
 
 import { performCloudBackup } from "../backup.js";
+import { uploadToICloud } from "../cloudSync.js";
 import AlertStrip from "../dashboard/AlertStrip.js";
+import DailyBriefCard from "../dashboard/DailyBriefCard.js";
 import DashboardOverview from "../dashboard/DashboardOverview.js";
-import { DashboardTopChrome } from "../dashboard/DashboardTopChrome.js";
+import { BackupNudgeCard, DashboardTopChrome } from "../dashboard/DashboardTopChrome.js";
 import EmptyDashboard from "../dashboard/EmptyDashboard.js";
 import InsightsBoardCard from "../dashboard/InsightsBoardCard.js";
 import {
@@ -118,12 +120,12 @@ export default memo(function DashboardTab({
     streak,
     alerts,
     safetySnapshot,
+    dailyBrief,
     portfolioMetrics,
     fireProjection,
   } = useDashboardData();
   const handleNativeBackup = useCallback(
     async (passcode: string | null) => {
-      const { uploadToICloud } = await import("../cloudSync.js");
       const result = await performCloudBackup({
         upload: uploadToICloud,
         passphrase: passcode,
@@ -262,6 +264,12 @@ export default memo(function DashboardTab({
     onDiscussWithCFO(prompt);
   }, [onDiscussWithCFO, p]);
 
+  const handleDailyBriefAskAI = useCallback((prompt: string) => {
+    if (!p || !onDiscussWithCFO) return;
+    haptic.light();
+    onDiscussWithCFO(prompt);
+  }, [onDiscussWithCFO, p]);
+
   if (showEmptyDashboard) {
     return (
       <div className="page-body" aria-live="polite" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
@@ -302,7 +310,7 @@ export default memo(function DashboardTab({
         runConfetti={runConfetti}
         windowSize={windowSize}
         LazyConfetti={LazyConfetti}
-        showBackupNudge={showBackupNudge}
+        showBackupNudge={false}
         backingUp={backingUp}
         onBackupNow={() => {
           void handleBackupNow();
@@ -405,6 +413,28 @@ export default memo(function DashboardTab({
              </Suspense>
            )}
 
+           <DailyBriefCard
+             visible={Boolean(p)}
+             dailyBrief={dailyBrief}
+             safetyColor={safetyColor}
+             isSmallPhone={isSmallPhone}
+             isCompactWidth={isCompactWidth}
+             privacyMode={privacyMode}
+             {...(p && onDiscussWithCFO ? { onAskAI: handleDailyBriefAskAI } : {})}
+           />
+
+           {/* 📋 SETUP CHECKLIST — keep data quality near the top when incomplete */}
+           {completedSteps < steps.length && (
+             <DashboardSection marginTop={4}>
+               <SetupChecklistCard
+                 steps={steps}
+                 completedSteps={completedSteps}
+                 progressPct={progressPct}
+                 isSmallPhone={isSmallPhone}
+               />
+             </DashboardSection>
+           )}
+
            <SafetySnapshotCard
              visible={Boolean(p)}
              safetyColor={safetyColor}
@@ -425,6 +455,31 @@ export default memo(function DashboardTab({
              isCompactWidth={isCompactWidth}
              privacyMode={privacyMode}
            />
+
+          {/* ═══ SIGNAL STRIP — supporting wins/flags after the core safety read ═══ */}
+          <AlertStrip alerts={alerts} />
+
+          <DashboardSection marginTop={4}>
+          <InsightsBoardCard
+            visible={showInsightsBoard}
+            summary={summary}
+            fallbackSummary={safetySnapshot.summary}
+            insightSentences={insightSentences}
+            nextActionBrief={nextActionBrief}
+            nextActionExpanded={nextActionExpanded}
+            safetyColor={safetyColor}
+            safetyLabel={safetyLabel}
+            safetyIcon={safetyIcon}
+            primaryRiskLabel={primaryRiskLabel}
+            isSmallPhone={isSmallPhone}
+            onToggleNextAction={() => {
+              haptic.light();
+              setNextActionExpanded((expanded) => !expanded);
+            }}
+            {...(p && onDiscussWithCFO ? { onDiscussWithCFO: handleDiscussWithCFO } : {})}
+          />
+
+          </DashboardSection>
 
            <DashboardOverview
              grade={grade}
@@ -454,44 +509,23 @@ export default memo(function DashboardTab({
              onUpgrade={() => setShowPaywall(true)}
            />
 
-           {/* 📋 SETUP CHECKLIST — Minimalist & Premium */}
-           {completedSteps < steps.length && (
-             <DashboardSection marginTop={16}>
-               <SetupChecklistCard
-                 steps={steps}
-                 completedSteps={completedSteps}
-                 progressPct={progressPct}
-                 isSmallPhone={isSmallPhone}
-               />
-             </DashboardSection>
-           )}
-          {/* ═══ ALERT STRIP ═══ */}
-          <AlertStrip alerts={alerts} />
-
-
-
-          <DashboardSection>
-          <InsightsBoardCard
-            visible={showInsightsBoard}
-            summary={summary}
-            fallbackSummary={safetySnapshot.summary}
-            insightSentences={insightSentences}
-            nextActionBrief={nextActionBrief}
-            nextActionExpanded={nextActionExpanded}
-            safetyColor={safetyColor}
-            safetyLabel={safetyLabel}
-            safetyIcon={safetyIcon}
-            safetyHeadline={safetySnapshot.headline}
-            primaryRiskLabel={primaryRiskLabel}
-            isSmallPhone={isSmallPhone}
-            onToggleNextAction={() => {
-              haptic.light();
-              setNextActionExpanded((expanded) => !expanded);
-            }}
-            {...(p && onDiscussWithCFO ? { onDiscussWithCFO: handleDiscussWithCFO } : {})}
-          />
-
-          </DashboardSection>
+          {showBackupNudge && (
+            <DashboardSection marginTop={4}>
+              <BackupNudgeCard
+                backingUp={backingUp}
+                onBackupNow={() => {
+                  void handleBackupNow();
+                }}
+                onDismissBackupNudge={() => {
+                  void dismissBackupNudge();
+                }}
+                onEnableAutoBackup={() => {
+                  void dismissBackupNudge();
+                  navTo("settings");
+                }}
+              />
+            </DashboardSection>
+          )}
 
           {/* Audit content moved to dedicated Audit tab */}
           <p

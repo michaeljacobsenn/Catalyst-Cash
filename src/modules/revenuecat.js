@@ -10,6 +10,7 @@ const APPLE_SUBSCRIPTIONS_NATIVE_URL = "itms-apps://apps.apple.com/account/subsc
 const RC_ENTITLEMENT_VERIFICATION_MODE = "INFORMATIONAL";
 const RC_VERIFICATION_FAILED = "FAILED";
 const REVENUECAT_TIMEOUT_MS = 1500;
+const CATALYST_RC_USER_PREFIX = "cc_";
 
 function getRevenueCatApiKey() {
   return String(import.meta.env.VITE_REVENUECAT_KEY || "").trim() || null;
@@ -22,6 +23,21 @@ let revenueCatUiPromise = null;
 let revenueCatConfigured = false;
 let revenueCatInitPromise = null;
 let customerInfoListenerId = null;
+
+function normalizeActorId(actorId) {
+  return String(actorId || "")
+    .trim()
+    .replace(/[^A-Za-z0-9._-]/g, "_");
+}
+
+function getStableRevenueCatAppUserId(actorId) {
+  const normalizedActorId = normalizeActorId(actorId);
+  return normalizedActorId ? `${CATALYST_RC_USER_PREFIX}${normalizedActorId}` : null;
+}
+
+function isStableRevenueCatAppUserId(appUserId) {
+  return String(appUserId || "").startsWith(CATALYST_RC_USER_PREFIX);
+}
 
 function unwrapCustomerInfo(payload) {
   if (!payload || typeof payload !== "object") return null;
@@ -55,9 +71,17 @@ function getEntitlementInfo(customerInfo) {
   return customerInfo?.entitlements?.active?.[ENTITLEMENT_ID];
 }
 
-function cacheRevenueCatIdentity(customerInfo) {
-  const appUserId = customerInfo?.originalAppUserId || null;
-  if (appUserId) cachedRevenueCatAppUserId = appUserId;
+function cacheRevenueCatIdentity(customerInfo, explicitAppUserId = null) {
+  const explicit = String(explicitAppUserId || "").trim();
+  if (explicit) {
+    cachedRevenueCatAppUserId = explicit;
+    return;
+  }
+
+  const appUserId = customerInfo?.appUserId || customerInfo?.originalAppUserId || null;
+  if (!appUserId) return;
+  if (isStableRevenueCatAppUserId(cachedRevenueCatAppUserId) && !isStableRevenueCatAppUserId(appUserId)) return;
+  cachedRevenueCatAppUserId = appUserId;
 }
 
 function resolveEntitlementPurchaseDate(entitlement) {
@@ -124,6 +148,58 @@ export async function getRevenueCatAppUserId() {
   }
 
   return cachedRevenueCatAppUserId;
+}
+
+/**
+ * Moves RevenueCat from an anonymous platform identity to Catalyst's durable actor id.
+ *
+ * This is the subscription portability bridge for future Mac/Android/Windows work:
+ * purchases remain managed by RevenueCat, while the app-level customer identity is
+ * stable across devices and stores once the backend has issued a protected actor.
+ */
+export async function syncRevenueCatIdentityWithActor(identitySession) {
+  if (!isNative) return { synced: false, changed: false, appUserId: null, reason: "not-native" };
+  if (!getRevenueCatApiKey()) return { synced: false, changed: false, appUserId: null, reason: "missing-api-key" };
+
+  const targetAppUserId = getStableRevenueCatAppUserId(identitySession?.actorId || identitySession?.userId);
+  if (!targetAppUserId) return { synced: false, changed: false, appUserId: null, reason: "missing-actor" };
+
+  if (!revenueCatConfigured) {
+    await initRevenueCat();
+  }
+  if (!revenueCatConfigured) {
+    return { synced: false, changed: false, appUserId: null, reason: "not-configured" };
+  }
+
+  const currentAppUserId = await getRevenueCatAppUserId().catch(() => null);
+  if (currentAppUserId === targetAppUserId) {
+    return { synced: true, changed: false, appUserId: targetAppUserId, reason: "already-current" };
+  }
+
+  try {
+    const loginResult = await withRevenueCatTimeout(
+      () => Purchases.logIn({ appUserID: targetAppUserId }),
+      "RevenueCat logIn"
+    );
+    cacheRevenueCatIdentity(loginResult?.customerInfo, targetAppUserId);
+    await applyCustomerInfo(loginResult?.customerInfo);
+    return {
+      synced: true,
+      changed: currentAppUserId !== targetAppUserId,
+      appUserId: targetAppUserId,
+      reason: "logged-in",
+    };
+  } catch (error) {
+    log.warn("revenuecat", "Could not bind RevenueCat to Catalyst actor", {
+      error: error instanceof Error ? error.message : "unknown",
+    });
+    return {
+      synced: false,
+      changed: false,
+      appUserId: currentAppUserId || null,
+      reason: "login-failed",
+    };
+  }
 }
 
 /**

@@ -18,7 +18,7 @@ interface DashboardTopChromeProps {
   onEnableAutoBackup: () => void;
 }
 
-function BackupNudgeCard({
+export function BackupNudgeCard({
   backingUp,
   onBackupNow,
   onDismissBackupNudge,

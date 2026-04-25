@@ -6,12 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0C121B" />
-    <title>Compare | Catalyst Cash vs Copilot, YNAB, Monarch, MaxRewards, and more</title>
+    <title>Best All-in-One Finance App for iPhone | Catalyst Cash Compare</title>
     <meta name="description"
-        content="Compare Catalyst Cash against Copilot, YNAB, Monarch, MaxRewards, CardPointers, and other finance apps by the job you need done most." />
-    <meta property="og:title" content="Catalyst Cash vs finance apps that specialize in tracking, budgeting, and rewards" />
+        content="Compare Catalyst Cash with Copilot, YNAB, Monarch, Rocket Money, MaxRewards, and CardPointers. See why Catalyst is the best all-in-one iPhone money system for Today Brief, weekly cash flow, bills, rewards, budgets, Ask AI, and backup." />
+    <meta name="keywords"
+        content="best finance app iPhone, Copilot alternative, YNAB alternative, Monarch alternative, Rocket Money alternative, MaxRewards alternative, all in one finance app, budget app with AI" />
+    <meta property="og:title" content="Catalyst Cash vs Copilot, YNAB, Monarch, Rocket Money, and rewards apps" />
     <meta property="og:description"
-        content="See when Catalyst Cash is the right fit, when another app may fit better, and how to compare money apps honestly." />
+        content="Catalyst Cash combines Today Brief, Spend Check, Protection Stack, weekly audits, bills, budgets, rewards, Ask AI, ledger, and backup in one iPhone-first money system." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://catalystcash.app/compare.html" />
     <meta property="og:image" content="https://catalystcash.app/icon-512.png" />
@@ -21,32 +23,36 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap"
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap"
         rel="stylesheet" />
     <meta name="robots" content="index, follow" />
-    <link rel="stylesheet" href="/style.css?v=3.7" />
+    <link rel="stylesheet" href="/style.css?v=4.3" />
 
     <style>
         .compare-hero {
-            padding: 92px 0 40px;
-            text-align: center;
+            padding: 92px 0 44px;
+            text-align: left;
+            display: grid;
+            grid-template-columns: minmax(0, 0.9fr) minmax(360px, 0.62fr);
+            gap: 34px;
+            align-items: end;
         }
 
         .compare-hero h1 {
-            max-width: 13ch;
-            margin: 18px auto 16px;
+            max-width: 12ch;
+            margin: 18px 0 16px;
         }
 
         .compare-hero .hero-sub {
-            max-width: 48rem;
-            margin: 0 auto;
+            max-width: 49rem;
+            margin: 0;
         }
 
         .compare-summary-strip {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 16px;
-            margin-top: 26px;
+            margin-top: 0;
         }
 
         .compare-summary-card {
@@ -101,7 +107,7 @@
         }
 
         .comp-card.highlight::before {
-            content: "Best fit if you want weekly decisions";
+            content: "Best fit if you want daily and weekly decisions";
             position: absolute;
             top: -12px;
             left: 18px;
@@ -137,7 +143,7 @@
 
         .tag-ai { background: rgba(123, 94, 167, 0.12); color: #D4C4FB; border: 1px solid rgba(123, 94, 167, 0.22); }
         .tag-budget { background: rgba(107, 163, 232, 0.1); color: var(--blue); border: 1px solid rgba(107, 163, 232, 0.18); }
-        .tag-tracking { background: rgba(224, 168, 77, 0.1); color: var(--amber); border: 1px solid rgba(224, 168, 77, 0.18); }
+        .tag-tracking { background: rgba(94, 234, 212, 0.1); color: var(--amber); border: 1px solid rgba(94, 234, 212, 0.18); }
         .tag-advice { background: rgba(46, 204, 113, 0.1); color: var(--green); border: 1px solid rgba(46, 204, 113, 0.18); }
         .tag-rewards { background: rgba(138, 99, 210, 0.12); color: #D4C4FB; border: 1px solid rgba(138, 99, 210, 0.22); }
 
@@ -239,9 +245,167 @@
             gap: 16px;
         }
 
+        .compare-pricing-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 18px;
+            align-items: start;
+        }
+
+        .compare-price-card {
+            padding: 24px;
+            border-radius: 26px;
+            border: 1px solid rgba(16, 185, 129, 0.22);
+            background:
+                radial-gradient(circle at top left, rgba(16, 185, 129, 0.11), transparent 36%),
+                rgba(8, 15, 26, 0.84);
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+        }
+
+        .compare-price-card h3 {
+            font-size: clamp(1.35rem, 2.2vw, 2rem);
+            letter-spacing: -0.05em;
+            margin: 0 0 10px;
+        }
+
+        .compare-price-card p {
+            max-width: 48rem;
+        }
+
+        .compare-price-options {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        .compare-price-option {
+            padding: 16px;
+            border-radius: 18px;
+            border: 1px solid rgba(197, 219, 241, 0.12);
+            background: rgba(15, 24, 39, 0.70);
+        }
+
+        .compare-price-option.featured {
+            border-color: rgba(16, 185, 129, 0.42);
+            background:
+                radial-gradient(circle at top right, rgba(16, 185, 129, 0.14), transparent 44%),
+                rgba(14, 34, 29, 0.78);
+            box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.10);
+        }
+
+        .compare-price-option span {
+            display: block;
+            margin-bottom: 10px;
+            color: var(--green);
+            font-family: "IBM Plex Mono", monospace;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+        }
+
+        .compare-price-option strong {
+            display: block;
+            color: var(--text);
+            font-size: 1.35rem;
+            letter-spacing: -0.045em;
+        }
+
+        .compare-price-option small {
+            display: block;
+            color: var(--muted);
+            line-height: 1.45;
+            margin-top: 6px;
+        }
+
+        .compare-proof-card {
+            padding: 24px;
+            border-radius: 26px;
+            border: 1px solid rgba(94, 234, 212, 0.20);
+            background:
+                radial-gradient(circle at 12% 20%, rgba(94, 234, 212, 0.10), transparent 32%),
+                rgba(10, 18, 31, 0.82);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+
+        .compare-proof-card h3 {
+            margin: 0 0 10px;
+        }
+
+        .compare-proof-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        .compare-proof-point {
+            padding: 16px;
+            border-radius: 18px;
+            border: 1px solid rgba(197, 219, 241, 0.12);
+            background: rgba(255, 255, 255, 0.035);
+        }
+
+        .compare-proof-point strong {
+            display: block;
+            color: var(--text);
+            font-size: 0.95rem;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .compare-proof-point span {
+            display: block;
+            color: var(--muted);
+            font-size: 0.86rem;
+            line-height: 1.45;
+        }
+
         .honesty-card {
-            border-color: rgba(245, 158, 11, 0.18);
-            background: rgba(245, 158, 11, 0.05);
+            border-color: rgba(94, 234, 212, 0.18);
+            background: rgba(94, 234, 212, 0.05);
+        }
+
+        .compare-verdict {
+            padding: 28px;
+            border-radius: 28px;
+            border: 1px solid rgba(16, 185, 129, 0.22);
+            background:
+                radial-gradient(circle at top right, rgba(16, 185, 129, 0.14), transparent 40%),
+                rgba(8, 15, 26, 0.84);
+            box-shadow: 0 22px 44px rgba(0, 0, 0, 0.24);
+        }
+
+        .compare-verdict h2 {
+            font-size: clamp(1.6rem, 2.4vw, 2.2rem);
+            margin: 0 0 14px;
+        }
+
+        .compare-verdict p {
+            color: var(--muted);
+            line-height: 1.68;
+        }
+
+        .compare-verdict ul {
+            list-style: none;
+            display: grid;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        .compare-verdict li {
+            position: relative;
+            padding-left: 28px;
+            color: var(--text);
+        }
+
+        .compare-verdict li::before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            color: var(--green);
+            font-weight: 800;
         }
 
         .resource-card a {
@@ -252,9 +416,17 @@
         @media (max-width: 720px) {
             .compare-hero {
                 padding: 74px 0 28px;
+                grid-template-columns: 1fr;
             }
 
             .compare-summary-strip {
+                grid-template-columns: 1fr;
+                margin-top: 10px;
+            }
+
+            .compare-pricing-grid,
+            .compare-price-options,
+            .compare-proof-grid {
                 grid-template-columns: 1fr;
             }
 
@@ -348,21 +520,38 @@
 
         <main id="main-content" class="shell">
             <section class="compare-hero" aria-label="Compare hero">
-                <div class="eyebrow">Decision guide | updated April 21, 2026</div>
-                <h1>Choose the finance app that actually helps you act this week.</h1>
-                <p class="hero-sub">
-                    Most finance apps specialize in tracking, budgeting, or one narrow workflow. Catalyst Cash is built
-                    for people who want one iPhone system for weekly decisions across cash, debt, rewards, renewals,
-                    accounts, and follow-up planning.
-                </p>
+                <div>
+                    <div class="eyebrow">All-in-one finance app | updated April 24, 2026</div>
+                    <h1>The best money app is the one that helps you act.</h1>
+                    <p class="hero-sub">
+                        Copilot is polished tracking. YNAB is strict budgeting. Monarch is broad aggregation. MaxRewards
+                        is rewards-first. Catalyst Cash is the all-in-one iPhone money system for a beautiful Today Brief,
+                        conservative Spend Check, Protection Stack, weekly cash flow, bills, budgets, rewards, Ask AI,
+                        ledger, and backup.
+                    </p>
+                </div>
+                <aside class="compare-verdict" aria-label="Catalyst Cash verdict">
+                    <h2>Why Catalyst wins as an all-in-one tool</h2>
+                    <p>It does not stop at showing data. It turns your current financial picture into a daily spending guardrail and a weekly operating plan.</p>
+                    <ul>
+                        <li>Today Brief before-spend checks first</li>
+                        <li>Audit-first decision workflow</li>
+                        <li>Protection Stack before portfolio detail</li>
+                        <li>Ask AI grounded in the exact Spend Check result</li>
+                        <li>Rewards, budgets, renewals, ledger, and backup together</li>
+                    </ul>
+                </aside>
+            </section>
+
+            <section class="section" style="padding-top: 0;">
                 <div class="compare-summary-strip">
                     <div class="compare-summary-card">
-                        <span>Decision layer</span>
-                        <strong>Weekly audit, safe-to-spend, debt focus, and a next move in plain language.</strong>
+                        <span>Best AIO Fit</span>
+                        <strong>Today Brief, Spend Check, Protection Stack, weekly audit, and next move in plain language.</strong>
                     </div>
                     <div class="compare-summary-card">
-                        <span>Rewards layer</span>
-                        <strong>Merchant search, nearby picks, and best-card guidance when several stores are close together.</strong>
+                        <span>Replaces More Tools</span>
+                        <strong>Budget, bills, subscriptions, portfolio, card rewards, Ask AI, ledger, and recovery.</strong>
                     </div>
                     <div class="compare-summary-card">
                         <span>Trust layer</span>
@@ -374,7 +563,7 @@
             <section class="section" style="padding-top: 0;">
                     <div class="section-head">
                     <div class="micro-label">Fast Answer</div>
-                    <h2>Start with the operating model, not the feature list.</h2>
+                    <h2>Start with the operating model, not the longest checklist.</h2>
                     <p>Catalyst is the best fit if you want one system that helps you decide, not a stack of disconnected specialists.</p>
                 </div>
 
@@ -382,8 +571,8 @@
                     <div class="comp-card highlight">
                         <div class="comp-name">Catalyst Cash</div>
                         <span class="comp-tag tag-ai">All-in-one decisions</span>
-                        <p>If you want one product that can track the numbers, surface what matters this week, and help
-                            you decide what to do next, Catalyst is the clearest fit.</p>
+                        <p>The strongest all-in-one choice if you want Copilot-level polish plus daily spending guidance, tracking, weekly audit, budget, bills, rewards,
+                            Ask AI, ledger, and backup working together instead of living in separate apps.</p>
                     </div>
                     <div class="comp-card">
                         <div class="comp-name">YNAB</div>
@@ -395,13 +584,13 @@
                         <div class="comp-name">Monarch Money</div>
                         <span class="comp-tag tag-tracking">Household tracking</span>
                         <p>Strong for broad aggregation and household visibility. Catalyst stays more useful when you
-                            want the data to turn into weekly guidance instead of stopping at a shared dashboard.</p>
+                            want the data to turn into daily and weekly guidance instead of stopping at a shared dashboard.</p>
                     </div>
                     <div class="comp-card">
                         <div class="comp-name">Copilot</div>
                         <span class="comp-tag tag-tracking">Design-first tracking</span>
-                        <p>Strong for polished iPhone spending review. Catalyst is stronger when you want tracking,
-                            audit, planning, debt, and follow-up reasoning working together.</p>
+                        <p>Strong for polished iPhone spending review. Catalyst is stronger when you want Copilot-level
+                            taste plus Spend Check, protection logic, audit, planning, debt, rewards, backup, and follow-up reasoning together.</p>
                     </div>
                     <div class="comp-card">
                         <div class="comp-name">MaxRewards</div>
@@ -419,7 +608,7 @@
                         <div class="comp-name">Rocket Money</div>
                         <span class="comp-tag tag-budget">Subscriptions first</span>
                         <p>Useful if your problem starts and ends with recurring charges. Catalyst is the better fit if
-                            subscriptions are only one part of a bigger money system.</p>
+                            subscriptions are one pressure inside a bigger weekly cash-flow system.</p>
                     </div>
                     <div class="comp-card">
                         <div class="comp-name">Origin</div>
@@ -448,9 +637,9 @@
                         </thead>
                         <tbody>
                             <tr>
-                                <td data-label="Need"><strong>I need to know what to do this week.</strong></td>
+                                <td data-label="Need"><strong>I need to know if today is safe and what to do this week.</strong></td>
                                 <td data-label="Best fit">Catalyst Cash</td>
-                                <td data-label="Why">Its primary loop is a weekly audit plus AskAI follow-up, not just passive tracking.</td>
+                            <td data-label="Why">Its primary loop is Today Brief, weekly audit, and Ask AI follow-up, not just passive tracking.</td>
                             </tr>
                             <tr>
                                 <td data-label="Need"><strong>I want disciplined envelope budgeting every day.</strong></td>
@@ -465,7 +654,7 @@
                             <tr>
                                 <td data-label="Need"><strong>I want beautiful tracking and category review on iPhone.</strong></td>
                                 <td data-label="Best fit">Copilot or Catalyst Cash</td>
-                                <td data-label="Why">Pick Copilot if passive review is the main goal. Pick Catalyst if you want strong tracking plus an actual weekly action layer.</td>
+                            <td data-label="Why">Pick Copilot if passive review is the main goal. Pick Catalyst if you want strong tracking plus a beautiful daily decision layer and weekly action plan.</td>
                             </tr>
                             <tr>
                                 <td data-label="Need"><strong>I want the best card at checkout or inside a mall.</strong></td>
@@ -495,6 +684,12 @@
 
                 <div class="adv-grid">
                     <div class="adv-card">
+                        <div class="adv-icon" style="background: var(--green-deep); color: var(--green);">DAY</div>
+                        <h3>Daily before-spend guardrail</h3>
+                        <p>Today Brief gives a practical answer before purchases: today’s room, next bill pressure,
+                            spending pace, today’s context, and whether the amount is clear, caution, or unsafe.</p>
+                    </div>
+                    <div class="adv-card">
                         <div class="adv-icon" style="background: var(--green-deep); color: var(--green);">AUD</div>
                         <h3>Weekly action packet</h3>
                         <p>The audit answers “what matters now?” directly instead of forcing you to infer it from charts,
@@ -503,7 +698,7 @@
                     <div class="adv-card">
                         <div class="adv-icon" style="background: var(--purple-deep); color: var(--purple);">AI</div>
                         <h3>Follow-up reasoning on your own context</h3>
-                        <p>AskAI is useful because it sits next to the audit, debt, cash-flow, and renewal surfaces
+                        <p>Ask AI is useful because it sits next to the audit, debt, cash-flow, and renewal surfaces
                             instead of floating as a detached chatbot.</p>
                     </div>
                     <div class="adv-card">
@@ -537,7 +732,7 @@
                 <div class="section-head">
                     <div class="micro-label">Honest Tradeoffs</div>
                     <h2>When a narrower specialist may fit better.</h2>
-                    <p>Catalyst is the stronger default. These are the edge cases where a specialist-first tool may win.</p>
+                    <p>Catalyst is the stronger default if you want one app. These are the edge cases where a specialist-first tool may win.</p>
                 </div>
 
                 <div class="honesty-grid">
@@ -568,27 +763,55 @@
 
             <section class="section" style="padding-top: 0;">
                 <div class="section-head">
-                    <div class="micro-label">Pricing Note</div>
-                    <h2>Use official sites for current competitor pricing.</h2>
-                    <p>Competitor trials, packaging, and pricing change often. This page compares fit, not stale screenshots of a pricing table.</p>
+                    <div class="micro-label">Pricing</div>
+                    <h2>Catalyst gives you a real free lane and simple Pro pricing.</h2>
+                    <p>Competitor trials, packaging, and pricing change often. Catalyst keeps the comparison clean: prove the workflow for free, then upgrade only if the weekly system earns its place.</p>
                 </div>
 
-                <div class="resource-grid">
-                    <div class="resource-card">
+                <div class="compare-pricing-grid">
+                    <div class="compare-price-card">
                         <h3>Catalyst Cash</h3>
-                        <p>Free tier available. Pro is $12.99/month, $109.99/year, or $199.99 one-time for lifetime access. Refer a friend and you both get a free month.</p>
+                        <p>Free includes Today Brief, 2 audits per week, 5 Ask AI chats per day, 1 Plaid institution, and the core money system. Pro adds 20 audits per month, 30 Ask AI chats per day, 8 Plaid institutions, full history, export, and deeper model lanes.</p>
+                        <div class="compare-price-options" aria-label="Catalyst Cash pricing">
+                            <div class="compare-price-option">
+                                <span>Free</span>
+                                <strong>$0</strong>
+                                <small>Prove the system on real money.</small>
+                            </div>
+                            <div class="compare-price-option">
+                                <span>Pro</span>
+                                <strong>$12.99</strong>
+                                <small>Monthly access when you want the lowest upfront cost.</small>
+                            </div>
+                            <div class="compare-price-option featured">
+                                <span>Annual</span>
+                                <strong>$109.99</strong>
+                                <small>$9.17/mo effective, saving $46 per year vs monthly.</small>
+                            </div>
+                            <div class="compare-price-option">
+                                <span>Lifetime</span>
+                                <strong>$199.99</strong>
+                                <small>One-time access, no renewal.</small>
+                            </div>
+                        </div>
                     </div>
-                    <div class="resource-card">
-                        <h3>Check official pages before buying</h3>
-                        <p>
-                            <a href="https://www.ynab.com/pricing" target="_blank" rel="noreferrer">YNAB</a>,
-                            <a href="https://www.monarchmoney.com/" target="_blank" rel="noreferrer">Monarch</a>,
-                            <a href="https://copilot.money/" target="_blank" rel="noreferrer">Copilot</a>,
-                            <a href="https://maxrewards.com/" target="_blank" rel="noreferrer">MaxRewards</a>,
-                            <a href="https://cardpointers.com/" target="_blank" rel="noreferrer">CardPointers</a>,
-                            <a href="https://www.rocketmoney.com/" target="_blank" rel="noreferrer">Rocket Money</a>,
-                            <a href="https://www.useorigin.com/" target="_blank" rel="noreferrer">Origin</a>.
-                        </p>
+                    <div class="compare-proof-card">
+                        <h3>Why Catalyst belongs in the comparison</h3>
+                        <p>Most tools specialize in tracking, strict budgets, subscriptions, or rewards. Catalyst is built around the weekly decision loop: see the risk, know what is safe, then act with context.</p>
+                        <div class="compare-proof-grid" aria-label="Catalyst Cash comparison strengths">
+                            <div class="compare-proof-point">
+                                <strong>One daily answer</strong>
+                                <span>Today’s room, next bill pressure, spend pace, today’s context, and before-spend checks live together.</span>
+                            </div>
+                            <div class="compare-proof-point">
+                                <strong>One weekly plan</strong>
+                                <span>Protected cash, known holds, runway, primary risk, and the highest-priority action stay connected.</span>
+                            </div>
+                            <div class="compare-proof-point">
+                                <strong>One AI context layer</strong>
+                                <span>Ask follow-up questions against your current snapshot instead of generic advice.</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -597,7 +820,7 @@
                 <div class="final-cta">
                     <div>
                         <div class="micro-label">Bottom Line</div>
-                        <h2>Choose Catalyst Cash if you want one iPhone money system that can actually replace multiple specialist apps.</h2>
+                        <h2>Choose Catalyst Cash if you want one iPhone money system that can replace multiple specialist apps.</h2>
                         <p>
                             It is built for real-life mess: debt stacks, renewals, too many accounts, uneven cash flow,
                             rewards decisions in the wild, and the constant question of what deserves attention next.

@@ -15,7 +15,6 @@ interface InsightsBoardCardProps {
   safetyColor: string;
   safetyLabel: string;
   safetyIcon: ReactNode;
-  safetyHeadline: string;
   primaryRiskLabel: string;
   isSmallPhone: boolean;
   onToggleNextAction: () => void;
@@ -34,7 +33,6 @@ export default function InsightsBoardCard({
   safetyColor,
   safetyLabel,
   safetyIcon,
-  safetyHeadline,
   primaryRiskLabel,
   isSmallPhone,
   onToggleNextAction,
@@ -115,7 +113,6 @@ export default function InsightsBoardCard({
             {summary || fallbackSummary}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <Pill toneColor={safetyColor}>{safetyHeadline}</Pill>
             <Pill icon={<AlertTriangle size={12} color={safetyColor} strokeWidth={2.2} />}>
               {primaryRiskLabel}
             </Pill>

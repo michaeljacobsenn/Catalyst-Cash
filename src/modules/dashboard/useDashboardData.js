@@ -11,6 +11,7 @@ import {
   isInvestmentSourceExcluded,
 } from "../investmentHoldings.js";
 import { extractDashboardMetrics, fmt } from "../utils.js";
+import { buildDailyBriefModel } from "./dailyBrief.js";
 import { buildDashboardSafetyModel } from "./safetyModel.js";
 
 function summarizeTrend(data, key, formatter) {
@@ -218,6 +219,20 @@ export default function useDashboardData() {
       current?.parsed?.status,
       current?.date,
     ]
+  );
+
+  const dailyBrief = useMemo(
+    () =>
+      buildDailyBriefModel({
+        safetySnapshot,
+        financialConfig,
+        renewals,
+        cards,
+        bankAccounts,
+        dashboardMetrics,
+        asOfDate: current?.date || new Date().toISOString().split("T")[0],
+      }),
+    [safetySnapshot, financialConfig, renewals, cards, bankAccounts, dashboardMetrics, current?.date]
   );
 
   // Weekly streak counter (existing)
@@ -743,6 +758,7 @@ export default function useDashboardData() {
     freedomStats,
     alerts,
     safetySnapshot,
+    dailyBrief,
     movePlan,
     portfolioMetrics, // Unified top-level live metrics
   };

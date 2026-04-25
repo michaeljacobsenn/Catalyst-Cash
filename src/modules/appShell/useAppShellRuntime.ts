@@ -3,7 +3,9 @@ import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuditRecord, Card as CardType, Renewal } from "../../types/index.js";
 import { normalizeAppError } from "../appErrors.js";
+import { performCloudBackup } from "../backup.js";
 import { isBiometricInteractionActive } from "../biometricSession.js";
+import { uploadToICloud } from "../cloudSync.js";
 import { haptic } from "../haptics.js";
 import { log } from "../logger.js";
 import { registerNotificationDeepLinks, triggerStoreArrivalNotification } from "../notifications.js";
@@ -41,6 +43,9 @@ export function useBootServices(setProEnabled: (value: boolean) => void) {
       await syncRemoteGatingMode();
       const { initRevenueCat } = await import("../revenuecat.js");
       await initRevenueCat();
+      void import("../identitySession.js")
+        .then(({ getIdentitySession }) => getIdentitySession())
+        .catch(() => {});
 
       const mode = getGatingMode();
       if (cancelled) return;
@@ -182,10 +187,6 @@ export function useAutoICloudBackup({
 
     iCloudSyncTimer.current = setTimeout(async () => {
       try {
-        const [{ performCloudBackup }, { uploadToICloud }] = await Promise.all([
-          import("../backup.js"),
-          import("../cloudSync.js"),
-        ]);
         await performCloudBackup({
           upload: uploadToICloud,
           passphrase: appPasscode || null,
