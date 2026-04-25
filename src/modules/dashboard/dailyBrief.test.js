@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DAILY_CHECK_IN_OPTIONS,
   buildDailyBriefModel,
+  buildSpendCheckPresets,
   evaluateBeforeSpend,
   normalizeDailySignal,
 } from "./dailyBrief.js";
@@ -88,6 +89,13 @@ describe("daily brief model", () => {
     expect(evaluateBeforeSpend(50, dailyBrief).level).toBe("clear");
     expect(evaluateBeforeSpend(125, dailyBrief).level).toBe("caution");
     expect(evaluateBeforeSpend(300, dailyBrief).level).toBe("blocked");
+  });
+
+  it("builds adaptive spend check presets with customer-friendly rounded values", () => {
+    expect(buildSpendCheckPresets(659)).toEqual([25, 150, 300]);
+    expect(buildSpendCheckPresets(292)).toEqual([25, 50, 100]);
+    expect(buildSpendCheckPresets(75)).toEqual([25, 50, 75]);
+    expect(buildSpendCheckPresets(0)).toEqual([25, 50, 100]);
   });
 
   it("blocks optional spending when protected cash is already breached", () => {

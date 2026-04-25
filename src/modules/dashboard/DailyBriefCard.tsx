@@ -15,7 +15,7 @@ import {
 } from "../icons";
 import { Card as UICard } from "../ui.js";
 import { db } from "../utils/platform.js";
-import { DAILY_CHECK_IN_OPTIONS, evaluateBeforeSpend, normalizeDailySignal } from "./dailyBrief.js";
+import { DAILY_CHECK_IN_OPTIONS, buildSpendCheckPresets, evaluateBeforeSpend, normalizeDailySignal } from "./dailyBrief.js";
 
 interface DailyBriefCardProps {
   visible: boolean;
@@ -198,11 +198,7 @@ export default function DailyBriefCard({
         ...DAILY_CHECK_IN_OPTIONS.filter((option) => option.id !== dailySignal),
       ]
     : DAILY_CHECK_IN_OPTIONS;
-  const spendPresets = (() => {
-    const room = Math.max(0, Math.round(todayRoom));
-    const presets = room > 0 ? [25, Math.max(25, Math.round(room * 0.25)), Math.max(50, Math.round(room * 0.5))] : [25, 50, 100];
-    return [...new Set(presets.map((preset) => Math.min(500, Math.max(1, preset))))].slice(0, 3);
-  })();
+  const spendPresets = buildSpendCheckPresets(todayRoom);
 
   const saveDailySignal = (signal: string) => {
     const normalizedSignal = normalizeDailySignal(signal);

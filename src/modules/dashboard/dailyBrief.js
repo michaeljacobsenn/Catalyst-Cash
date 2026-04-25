@@ -132,6 +132,49 @@ function formatMoney(value) {
   return `$${rounded}`;
 }
 
+function friendlySpendIncrement(value) {
+  const amount = Math.abs(toNumber(value));
+  if (amount < 100) return 25;
+  if (amount < 500) return 50;
+  if (amount < 1000) return 100;
+  return 250;
+}
+
+function roundDownFriendlySpend(value) {
+  const amount = Math.max(1, toNumber(value));
+  const increment = friendlySpendIncrement(amount);
+  return Math.max(25, Math.floor(amount / increment) * increment);
+}
+
+export function buildSpendCheckPresets(todayRoom) {
+  const room = Math.max(0, Math.round(toNumber(todayRoom)));
+  if (room <= 0) return [25, 50, 100];
+
+  const maxPreset = Math.max(25, Math.min(500, room));
+  const candidates = [
+    25,
+    roundDownFriendlySpend(room * 0.25),
+    roundDownFriendlySpend(room * 0.5),
+    roundDownFriendlySpend(room * 0.75),
+    maxPreset,
+  ];
+
+  const presets = [];
+  for (const candidate of candidates) {
+    const capped = Math.max(1, Math.min(maxPreset, candidate));
+    if (!presets.includes(capped)) presets.push(capped);
+    if (presets.length === 3) return presets;
+  }
+
+  for (const candidate of [50, 75, 100, 150, 200, 250, 300, 400, 500]) {
+    const capped = Math.max(1, Math.min(maxPreset, candidate));
+    if (!presets.includes(capped)) presets.push(capped);
+    if (presets.length === 3) return presets;
+  }
+
+  return presets;
+}
+
 function firstReason(reasons, fallback) {
   return reasons.find(Boolean) || fallback;
 }
