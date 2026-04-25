@@ -122,17 +122,17 @@ export default function DailyBriefCard({
   const daysToPayday = Math.max(1, Number(dailyBrief.daysToPayday || 7));
   const theme = {
     cardBackground: isLightMode
-      ? "radial-gradient(circle at 16% -8%, rgba(41,149,106,0.18), transparent 36%), radial-gradient(circle at 92% 5%, rgba(94,121,201,0.13), transparent 35%), linear-gradient(145deg, #FCFFFD 0%, #F3FBF7 45%, #EEF5FC 100%)"
-      : `radial-gradient(circle at 12% -10%, ${T.accent.emerald}22, transparent 34%), radial-gradient(circle at 90% 4%, ${T.status.blue}18, transparent 37%), linear-gradient(145deg, #08111B 0%, #0B1320 52%, #0F1727 100%)`,
+      ? "radial-gradient(circle at 16% -8%, rgba(41,149,106,0.10), transparent 34%), radial-gradient(circle at 92% 5%, rgba(94,121,201,0.07), transparent 34%), linear-gradient(145deg, #FCFFFD 0%, #F3FBF7 45%, #EEF5FC 100%)"
+      : `radial-gradient(circle at 12% -10%, ${T.accent.emerald}14, transparent 33%), radial-gradient(circle at 90% 4%, ${T.status.blue}10, transparent 35%), linear-gradient(145deg, #08111B 0%, #0B1320 52%, #0F1727 100%)`,
     cardBorder: isLightMode ? "rgba(41,149,106,0.26)" : `${safetyColor}2f`,
     cardShadow: isLightMode
       ? "0 26px 60px rgba(35, 62, 92, 0.18), inset 0 1px 0 rgba(255,255,255,0.98)"
       : "0 28px 70px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.06)",
     gridOverlay: isLightMode
-      ? "linear-gradient(rgba(41,149,106,0.055) 1px, transparent 1px), linear-gradient(90deg, rgba(41,149,106,0.045) 1px, transparent 1px)"
-      : "linear-gradient(rgba(114,215,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(114,215,255,0.03) 1px, transparent 1px)",
-    orbBorder: isLightMode ? "rgba(41,149,106,0.16)" : `${safetyColor}1f`,
-    orbFill: isLightMode ? "rgba(255,255,255,0.38)" : "rgba(114,215,255,0.03)",
+      ? "linear-gradient(rgba(41,149,106,0.026) 1px, transparent 1px), linear-gradient(90deg, rgba(41,149,106,0.020) 1px, transparent 1px)"
+      : "linear-gradient(rgba(114,215,255,0.018) 1px, transparent 1px), linear-gradient(90deg, rgba(114,215,255,0.014) 1px, transparent 1px)",
+    orbBorder: isLightMode ? "rgba(41,149,106,0.10)" : `${safetyColor}12`,
+    orbFill: isLightMode ? "rgba(255,255,255,0.24)" : "rgba(114,215,255,0.018)",
     iconBg: isLightMode ? "linear-gradient(145deg, rgba(41,149,106,0.15), rgba(255,255,255,0.82))" : `linear-gradient(145deg, ${safetyColor}20, rgba(114,215,255,0.04))`,
     iconBorder: isLightMode ? "rgba(41,149,106,0.28)" : `${safetyColor}32`,
     statusPillBg: isLightMode ? "rgba(255,255,255,0.80)" : "rgba(255,255,255,0.045)",
@@ -258,9 +258,9 @@ export default function DailyBriefCard({
           position: "absolute",
           inset: 0,
           backgroundImage: theme.gridOverlay,
-          backgroundSize: "26px 26px",
-          opacity: isLightMode ? 0.32 : 0.24,
-          maskImage: "linear-gradient(160deg, black 0%, transparent 74%)",
+          backgroundSize: "34px 34px",
+          opacity: isLightMode ? 0.22 : 0.14,
+          maskImage: "linear-gradient(160deg, black 0%, transparent 62%)",
           pointerEvents: "none",
         }}
       />
@@ -270,12 +270,12 @@ export default function DailyBriefCard({
           position: "absolute",
           right: -48,
           top: -58,
-          width: 190,
-          height: 190,
+          width: 170,
+          height: 170,
           borderRadius: "50%",
           border: `1px solid ${theme.orbBorder}`,
           background: theme.orbFill,
-          boxShadow: isLightMode ? "inset 0 0 62px rgba(94,121,201,0.08)" : `inset 0 0 68px ${safetyColor}10`,
+          boxShadow: isLightMode ? "inset 0 0 42px rgba(94,121,201,0.045)" : `inset 0 0 46px ${safetyColor}08`,
           pointerEvents: "none",
         }}
       />
@@ -285,11 +285,11 @@ export default function DailyBriefCard({
           position: "absolute",
           left: -28,
           bottom: 118,
-          width: 94,
-          height: 94,
+          width: 76,
+          height: 76,
           borderRadius: "50%",
-          background: isLightMode ? "rgba(41,149,106,0.07)" : `${safetyColor}0d`,
-          filter: "blur(2px)",
+          background: isLightMode ? "rgba(41,149,106,0.04)" : `${safetyColor}08`,
+          filter: "blur(4px)",
           pointerEvents: "none",
         }}
       />
@@ -378,7 +378,7 @@ export default function DailyBriefCard({
                 width: 92,
                 height: 92,
                 borderRadius: "50%",
-                background: isLightMode ? "rgba(255,255,255,0.42)" : "rgba(255,255,255,0.035)",
+                background: isLightMode ? "rgba(255,255,255,0.24)" : "rgba(255,255,255,0.018)",
               }}
             />
             <div style={{ position: "relative" }}>
@@ -404,7 +404,7 @@ export default function DailyBriefCard({
                     height: "100%",
                     borderRadius: 999,
                     background: `linear-gradient(90deg, ${safetyColor}, ${T.status.blue})`,
-                    boxShadow: `0 0 18px ${safetyColor}55`,
+                    boxShadow: `0 0 10px ${safetyColor}30`,
                   }}
                 />
               </div>
