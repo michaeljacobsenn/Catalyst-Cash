@@ -84,6 +84,11 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
           <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 5, maxWidth: 520 }}>
             Add issuer-app offers manually, then Catalyst ranks them alongside base rewards without a browser extension.
           </div>
+          {activeOfferCount === 0 && (
+            <div style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.45, marginTop: 6, fontStyle: "italic" }}>
+              How it works: Activate an offer in your card's app (Chase, Amex, etc.), then tap "Add offer" here so Catalyst factors it into reward rankings.
+            </div>
+          )}
         </div>
         <button
           type="button"

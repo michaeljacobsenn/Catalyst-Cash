@@ -1573,7 +1573,9 @@ export default memo(function AIChatTab({
               </div>
               {!proEnabled && (
                 <div style={{ fontSize: 11, color: T.text.secondary, marginTop: 4, lineHeight: 1.35 }}>
-                  Pro unlocks 30 Ask AI chats/day, CFO reasoning, and Boardroom depth.
+                  {chatQuota.remaining > 0 && chatQuota.remaining <= 2
+                    ? "Running low? Pro unlocks 30 chats/day with CFO reasoning."
+                    : "Pro unlocks 30 Ask AI chats/day, CFO reasoning, and Boardroom depth."}
                 </div>
               )}
             </div>

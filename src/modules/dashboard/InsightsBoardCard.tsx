@@ -189,7 +189,24 @@ export default function InsightsBoardCard({
                 </div>
               )}
             </div>
-            <div style={{ fontSize: 18, fontWeight: 850, color: T.text.primary, lineHeight: 1.28, letterSpacing: "-0.02em", marginBottom: nextActionBrief.detail ? 8 : 0 }}>
+            <div
+              style={{
+                fontSize: 18,
+                fontWeight: 850,
+                color: T.text.primary,
+                lineHeight: 1.28,
+                letterSpacing: "-0.02em",
+                marginBottom: nextActionBrief.detail ? 8 : 0,
+                ...(nextActionBrief.headline.length > 80 && !nextActionExpanded
+                  ? {
+                      display: "-webkit-box",
+                      WebkitLineClamp: 3,
+                      WebkitBoxOrient: "vertical",
+                      overflow: "hidden",
+                    }
+                  : {}),
+              }}
+            >
               {nextActionBrief.headline}
             </div>
             {nextActionBrief.detail && (
@@ -211,7 +228,7 @@ export default function InsightsBoardCard({
                 >
                   {nextActionBrief.detail}
                 </div>
-                {nextActionBrief.detail.length > 110 && (
+                {(nextActionBrief.detail.length > 110 || nextActionBrief.headline.length > 80) && (
                   <button type="button"
                     onClick={onToggleNextAction}
                     style={{
@@ -234,6 +251,28 @@ export default function InsightsBoardCard({
                   </button>
                 )}
               </>
+            )}
+            {!nextActionBrief.detail && nextActionBrief.headline.length > 80 && (
+              <button type="button"
+                onClick={onToggleNextAction}
+                style={{
+                  marginTop: 8,
+                  background: "none",
+                  border: "none",
+                  color: T.accent.primary,
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  padding: "0",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  fontFamily: T.font.mono,
+                  letterSpacing: "0.02em",
+                }}
+              >
+                {nextActionExpanded ? "Show less ↑" : "Show more ↓"}
+              </button>
             )}
           </div>
         )}

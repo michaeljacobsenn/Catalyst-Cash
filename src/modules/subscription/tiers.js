@@ -87,6 +87,7 @@ export const TIERS = {
       "daily_pro_chat_cap",
       "card_wizard",
       "bill_negotiation",
+      "freedom_score_pillars",
     ],
     badge: "PRO",
   },

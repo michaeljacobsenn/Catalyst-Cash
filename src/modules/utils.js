@@ -771,7 +771,7 @@ function buildDeterministicAllocationPlan({
   const debtRouteDetailSuffix = debtPaymentIsSafetyCleanup
     ? "This is the weekly safety payment while statement close and due dates remain unknown. Keep it partial if that is the maximum safe amount above the floor."
     : debtRouteMethod === "promo-sprint" && debtRouteTarget
-      ? `This is the critical promo expiry payoff target on ${debtRouteTarget}. Clear it before the promotional APR window ends.`
+      ? `This is the critical promo expiry payoff target on ${debtRouteTarget}. Clear it before the promotional APR window ends. Catalyst assumes the post-promo rate reverts to the card's standard APR, or 25% if no APR is set.`
       : "";
 
   if (remainingSurplusCapacity > 0 && debtRouteTarget && debtRouteAmount > 0) {

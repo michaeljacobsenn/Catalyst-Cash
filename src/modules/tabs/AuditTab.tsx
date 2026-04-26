@@ -16,7 +16,6 @@
     Zap
   } from "../icons";
   import { useOnlineStatus } from "../onlineStatus.js";
-  import { buildPromoLine } from "../planCatalog.js";
   import { shouldShowGating } from "../subscription.js";
   import UiGlyph from "../UiGlyph.js";
   import { Badge,Card } from "../ui.js";
@@ -232,6 +231,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
             gap: 10,
             boxShadow: `0 6px 24px ${T.accent.primary}40`,
             transition: "transform .2s cubic-bezier(.16,1,.3,1), opacity .2s cubic-bezier(.16,1,.3,1), background-color .2s cubic-bezier(.16,1,.3,1), border-color .2s cubic-bezier(.16,1,.3,1), color .2s cubic-bezier(.16,1,.3,1), box-shadow .2s cubic-bezier(.16,1,.3,1)",
+            animation: "audit-btn-glow 3s ease-in-out infinite",
           }}
         >
           <Plus size={18} strokeWidth={2.5} />
@@ -279,10 +279,9 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
         {/* ═══ 2. PRO UPGRADE NUDGE (gated) ═══ */}
         {shouldShowGating() && !proEnabled && (
           <ProBanner
-            compact
             onUpgrade={() => setShowPaywall(true)}
             label="Upgrade to Pro"
-            sublabel={buildPromoLine(["audits", "history", "rewards"])}
+            sublabel="20 audits/month, full audit archive, multi-model AI, and advanced card rewards ranking."
           />
         )}
 

@@ -652,61 +652,77 @@ export default function BackupSection({ activeMenu, ...props }) {
         </div>
 
         <div style={{ display: "grid", gap: 8 }}>
-          <div
-            style={{
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.surface,
-              fontSize: 11,
-              color: T.text.secondary,
-              lineHeight: 1.5,
-              wordBreak: "break-word",
-            }}
-          >
-            {recoveryVaultId
-              ? `Recovery ID: ${recoveryVaultId}${recoveryVaultLastSyncLabel ? ` • Last sync ${recoveryVaultLastSyncLabel}` : ""}`
-              : "No Recovery Vault configured yet."}
-          </div>
-          <div
-            style={{
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${linkedRecoveryVaultId === recoveryVaultId && recoveryVaultId ? `${T.status.green}30` : T.border.subtle}`,
-              background: linkedRecoveryVaultId === recoveryVaultId && recoveryVaultId ? `${T.status.green}10` : T.bg.surface,
-              fontSize: 11,
-              color: linkedRecoveryVaultId === recoveryVaultId && recoveryVaultId ? T.status.green : T.text.secondary,
-              lineHeight: 1.5,
-            }}
-          >
-            {recoveryVaultLinkStatus}
-          </div>
-          <div
-            style={{
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${recoveryVaultContinuityEnabled && continuityRecoveryVaultId === recoveryVaultId ? `${T.accent.emerald}30` : T.border.subtle}`,
-              background: recoveryVaultContinuityEnabled && continuityRecoveryVaultId === recoveryVaultId ? `${T.accent.emerald}10` : T.bg.surface,
-              fontSize: 11,
-              color: recoveryVaultContinuityEnabled && continuityRecoveryVaultId === recoveryVaultId ? T.accent.emerald : T.text.secondary,
-              lineHeight: 1.5,
-            }}
-          >
-            {recoveryVaultContinuityStatus}
-          </div>
-          <div
-            style={{
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${recoveryVaultTrustedContinuityEnabled && trustedContinuityRecoveryVaultId === recoveryVaultId ? `${T.status.amber}30` : T.border.subtle}`,
-              background: recoveryVaultTrustedContinuityEnabled && trustedContinuityRecoveryVaultId === recoveryVaultId ? `${T.status.amber}10` : T.bg.surface,
-              fontSize: 11,
-              color: recoveryVaultTrustedContinuityEnabled && trustedContinuityRecoveryVaultId === recoveryVaultId ? T.status.amber : T.text.secondary,
-              lineHeight: 1.5,
-            }}
-          >
-            {recoveryVaultTrustedContinuityStatus}
-          </div>
+          {!recoveryVaultId ? (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: T.radius.md,
+                border: `1px solid ${T.border.subtle}`,
+                background: T.bg.surface,
+                fontSize: 11,
+                color: T.text.secondary,
+                lineHeight: 1.5,
+              }}
+            >
+              No Recovery Vault configured yet. Create one to add an encrypted restore path that works independently of iCloud and exported files.
+            </div>
+          ) : (
+            <>
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: T.radius.md,
+                  border: `1px solid ${T.border.subtle}`,
+                  background: T.bg.surface,
+                  fontSize: 11,
+                  color: T.text.secondary,
+                  lineHeight: 1.5,
+                  wordBreak: "break-word",
+                }}
+              >
+                {`Recovery ID: ${recoveryVaultId}${recoveryVaultLastSyncLabel ? ` • Last sync ${recoveryVaultLastSyncLabel}` : ""}`}
+              </div>
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: T.radius.md,
+                  border: `1px solid ${linkedRecoveryVaultId === recoveryVaultId ? `${T.status.green}30` : T.border.subtle}`,
+                  background: linkedRecoveryVaultId === recoveryVaultId ? `${T.status.green}10` : T.bg.surface,
+                  fontSize: 11,
+                  color: linkedRecoveryVaultId === recoveryVaultId ? T.status.green : T.text.secondary,
+                  lineHeight: 1.5,
+                }}
+              >
+                {recoveryVaultLinkStatus}
+              </div>
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: T.radius.md,
+                  border: `1px solid ${recoveryVaultContinuityEnabled && continuityRecoveryVaultId === recoveryVaultId ? `${T.accent.emerald}30` : T.border.subtle}`,
+                  background: recoveryVaultContinuityEnabled && continuityRecoveryVaultId === recoveryVaultId ? `${T.accent.emerald}10` : T.bg.surface,
+                  fontSize: 11,
+                  color: recoveryVaultContinuityEnabled && continuityRecoveryVaultId === recoveryVaultId ? T.accent.emerald : T.text.secondary,
+                  lineHeight: 1.5,
+                }}
+              >
+                {recoveryVaultContinuityStatus}
+              </div>
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: T.radius.md,
+                  border: `1px solid ${recoveryVaultTrustedContinuityEnabled && trustedContinuityRecoveryVaultId === recoveryVaultId ? `${T.status.amber}30` : T.border.subtle}`,
+                  background: recoveryVaultTrustedContinuityEnabled && trustedContinuityRecoveryVaultId === recoveryVaultId ? `${T.status.amber}10` : T.bg.surface,
+                  fontSize: 11,
+                  color: recoveryVaultTrustedContinuityEnabled && trustedContinuityRecoveryVaultId === recoveryVaultId ? T.status.amber : T.text.secondary,
+                  lineHeight: 1.5,
+                }}
+              >
+                {recoveryVaultTrustedContinuityStatus}
+              </div>
+            </>
+          )}
           {recoveryVaultLastError ? (
             <NoticeBanner compact tone="warning" title="Recovery Vault issue" message={recoveryVaultLastError} />
           ) : null}

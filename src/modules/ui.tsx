@@ -196,6 +196,8 @@ export const GlobalStyles = () => {
     @keyframes paneSlideToRight{from{transform:translateX(0);opacity:1}to{transform:translateX(100%);opacity:0.6}}
     @keyframes modalSlideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
     @keyframes modalSlideDown{from{transform:translateY(0)}to{transform:translateY(100%);opacity:0}}
+    @keyframes audit-btn-glow{0%,100%{box-shadow:0 6px 24px rgba(99,102,241,0.4)}50%{box-shadow:0 8px 32px rgba(99,102,241,0.55), 0 0 16px rgba(99,102,241,0.2)}}
+    @keyframes fadeSlideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 
     /* ── Native iOS-style horizontal swipe transitions ── */
     /* REMOVED: tabSlideFromRight and tabSlideFromLeft are replaced by native scroll-snap */

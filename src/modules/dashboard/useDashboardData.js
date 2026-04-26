@@ -13,6 +13,7 @@ import {
 import { extractDashboardMetrics, fmt } from "../utils.js";
 import { buildDailyBriefModel } from "./dailyBrief.js";
 import { buildDashboardSafetyModel } from "./safetyModel.js";
+import { computeFreedomScore } from "./freedomScore.js";
 
 function summarizeTrend(data, key, formatter) {
   if (!Array.isArray(data) || data.length < 2) {
@@ -744,6 +745,23 @@ export default function useDashboardData() {
     return result;
   }, [history, current?.isTest, current?.parsed, dashboardMetrics?.vault, financialConfig, cards, spendData, investmentSnapshot.total, portfolioMetrics?.netWorth]);
 
+  // ── Financial Freedom Score ──
+  const freedomScore = useMemo(
+    () =>
+      computeFreedomScore({
+        debts: (current?.form?.debts || []),
+        savings: parseFloat(current?.form?.savings || current?.form?.ally || 0) || portfolioMetrics?.savingsCash || 0,
+        weeklySpendAllowance: financialConfig?.weeklySpendAllowance,
+        emergencyFloor: financialConfig?.emergencyFloor,
+        financialConfig,
+        auditHistory: history,
+        budgetActuals: current?.form?.budgetActuals,
+        investmentTotal: investmentSnapshot.total,
+        cards,
+      }),
+    [current?.form, financialConfig, history, investmentSnapshot.total, cards, portfolioMetrics?.savingsCash]
+  );
+
   return {
     dashboardMetrics,
     floor,
@@ -756,6 +774,7 @@ export default function useDashboardData() {
     spendData,
     chartA11y,
     freedomStats,
+    freedomScore,
     alerts,
     safetySnapshot,
     dailyBrief,

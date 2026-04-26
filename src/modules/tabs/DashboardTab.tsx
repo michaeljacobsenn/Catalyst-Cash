@@ -5,6 +5,7 @@ import { uploadToICloud } from "../cloudSync.js";
 import AlertStrip from "../dashboard/AlertStrip.js";
 import DailyBriefCard from "../dashboard/DailyBriefCard.js";
 import DashboardOverview from "../dashboard/DashboardOverview.js";
+import FreedomScoreCard from "../dashboard/FreedomScoreCard.js";
 import { BackupNudgeCard, DashboardTopChrome } from "../dashboard/DashboardTopChrome.js";
 import EmptyDashboard from "../dashboard/EmptyDashboard.js";
 import InsightsBoardCard from "../dashboard/InsightsBoardCard.js";
@@ -123,6 +124,7 @@ export default memo(function DashboardTab({
     dailyBrief,
     portfolioMetrics,
     fireProjection,
+    freedomScore,
   } = useDashboardData();
   const handleNativeBackup = useCallback(
     async (passcode: string | null) => {
@@ -506,6 +508,12 @@ export default memo(function DashboardTab({
                handleSyncBalances();
              }}
              onViewTransactions={handleViewTransactionsClick}
+             onUpgrade={() => setShowPaywall(true)}
+           />
+
+           <FreedomScoreCard
+             data={freedomScore}
+             proEnabled={proEnabled}
              onUpgrade={() => setShowPaywall(true)}
            />
 

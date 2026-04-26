@@ -33,6 +33,7 @@
   import { useOnlineStatus } from "../onlineStatus.js";
   import { getPlaidAutoFill } from "../plaid/autoFill.js";
   import { isGatingEnforced } from "../subscription/gating.js";
+  import { normalizeModelId } from "../providers.js";
   import {
     AuditQuotaNotice,
     InputFormErrorBanner,
@@ -267,7 +268,7 @@ export default function InputForm({
   }, []);
 
   const effectiveAuditModel = useMemo(
-    () => (aiModel === "gemini-2.5-flash" ? "gpt-5-nano" : aiModel === "gpt-4.1" ? "gpt-5-mini" : aiModel === "o3" ? "gpt-5.1" : (aiModel || "gpt-5-mini")),
+    () => normalizeModelId(aiModel || "gpt-5-mini"),
     [aiModel]
   );
   type ChatQuotaState = { allowed: boolean; remaining: number; limit: number; used: number; modelId?: string; alternateModel?: string; alternateRemaining?: number; softBlocked?: boolean };

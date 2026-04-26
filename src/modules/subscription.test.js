@@ -95,7 +95,7 @@ describe("IAP Constants", () => {
     expect(IAP_PRICING.yearly.price).toBe("$109.99");
     expect(IAP_PRICING.yearly.perMonth).toBe("$9.17");
     expect(IAP_PRICING.yearly.savings).toBe("save $46/yr vs monthly");
-    expect(IAP_PRICING.lifetime.price).toBe("$199.99");
+    expect(IAP_PRICING.lifetime.price).toBe("$249.99");
   });
 });
 

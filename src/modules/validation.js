@@ -47,7 +47,7 @@ export function validateSnapshot(formData, _financialConfig = {}) {
   }
 
   // ── Savings validation ──
-  const savings = parseFloat(formData?.savings || formData?.ally);
+  const savings = parseFloat(formData?.savings);
   if (savings !== undefined && !isNaN(savings)) {
     if (savings < 0) {
       errors.push({ field: "savings", message: "Savings cannot be negative", severity: "error" });
@@ -84,6 +84,12 @@ export function validateSnapshot(formData, _financialConfig = {}) {
             severity: "warning",
           });
         }
+      } else if (!isNaN(balance) && balance > 0) {
+        errors.push({
+          field: `debts[${i}].apr`,
+          message: `${debt.name || `Debt ${i + 1}`}: No APR set — Catalyst will assume 25% for payoff projections`,
+          severity: "warning",
+        });
       }
 
       if (!isNaN(minPayment) && minPayment < 0) {
