@@ -1,3 +1,5 @@
+import { getProjectedRenewalNextDue, normalizeRenewalIntervalUnit } from "../renewalSchedule";
+
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export const DAILY_CHECK_IN_OPTIONS = Object.freeze([
@@ -78,7 +80,16 @@ function collectUpcomingBills(renewals = [], todayStr) {
   return (Array.isArray(renewals) ? renewals : [])
     .filter((renewal) => renewal && !renewal.isCancelled && !renewal.archivedAt)
     .map((renewal) => {
-      const due = normalizeDueDate(renewal.nextDue, todayStr);
+      if (
+        normalizeRenewalIntervalUnit(renewal.intervalUnit) === "one-time" &&
+        typeof renewal.nextDue === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(renewal.nextDue) &&
+        renewal.nextDue < todayStr
+      ) {
+        return null;
+      }
+      const effectiveNextDue = getProjectedRenewalNextDue(renewal, todayStr) || renewal.nextDue;
+      const due = normalizeDueDate(effectiveNextDue, todayStr);
       const daysUntilDue = due ? daysBetween(todayStr, due) : null;
       return {
         id: renewal.id || renewal.name,
@@ -88,6 +99,7 @@ function collectUpcomingBills(renewals = [], todayStr) {
         daysUntilDue,
       };
     })
+    .filter(Boolean)
     .filter((bill) => bill.amount > 0 && bill.daysUntilDue != null && bill.daysUntilDue >= 0 && bill.daysUntilDue <= 30)
     .sort((a, b) => a.daysUntilDue - b.daysUntilDue || b.amount - a.amount);
 }

@@ -1,4 +1,5 @@
 import { scrubPromptContext } from "../../contexts/auditHelpers";
+import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "../../renewalSchedule";
 import { extractDashboardMetrics } from "../../utils.js";
 
 import type {
@@ -203,13 +204,14 @@ function estimateMonthlyIncome(financialConfig: CatalystCashConfig | null | unde
 
 function monthlyRenewalAmount(renewal: Renewal): number {
   const amount = Math.max(0, Number(renewal?.amount) || 0);
-  const interval = Math.max(1, Number(renewal?.interval) || 1);
-  const intervalUnit = String(renewal?.intervalUnit || "months").toLowerCase();
-  if (intervalUnit === "weeks") return roundMoney((amount / interval) * 4.33);
-  if (intervalUnit === "years" || intervalUnit === "annual" || intervalUnit === "yearly") {
+  const intervalUnit = normalizeRenewalIntervalUnit(renewal?.intervalUnit);
+  const interval = Math.max(1, normalizeRenewalIntervalAmount(Number(renewal?.interval) || 1, renewal?.intervalUnit));
+  if (intervalUnit === "one-time") return 0;
+  if (intervalUnit === "days") return roundMoney((amount * 30.436875) / interval);
+  if (intervalUnit === "weeks") return roundMoney((amount * 4.348125) / interval);
+  if (intervalUnit === "years") {
     return roundMoney(amount / (interval * 12));
   }
-  if (intervalUnit === "one-time" || intervalUnit === "one time") return 0;
   return roundMoney(amount / interval);
 }
 
@@ -260,13 +262,14 @@ function summarizeNonCardDebts(financialConfig: CatalystCashConfig | null | unde
     }));
 }
 
-function summarizeRenewals(renewals: Renewal[] | null | undefined) {
+function summarizeRenewals(renewals: Renewal[] | null | undefined, todayStr = new Date().toISOString().slice(0, 10)) {
   if (!Array.isArray(renewals) || renewals.length === 0) {
     return { monthlyEstimate: 0, items: [] };
   }
 
   const items = renewals
-    .filter((renewal) => renewal && renewal.isCancelled !== true)
+    .map((renewal) => rolloverRenewalForToday(renewal, todayStr).renewal)
+    .filter((renewal) => renewal && renewal.isCancelled !== true && renewal.archivedAt == null && renewal.isExpired !== true)
     .map((renewal) => ({
       name: String(renewal?.name || "Recurring charge"),
       amount: roundMoney(renewal?.amount),
@@ -303,8 +306,9 @@ function summarizeBankAccounts(bankAccounts: BankAccount[] | null | undefined) {
     }));
 }
 
-function summarizeNearTermFunding(renewals: Renewal[] | null | undefined) {
+function summarizeNearTermFunding(renewals: Renewal[] | null | undefined, todayStr = new Date().toISOString().slice(0, 10)) {
   const items = (Array.isArray(renewals) ? renewals : [])
+    .map((renewal) => rolloverRenewalForToday(renewal, todayStr).renewal)
     .filter((renewal) => renewal && renewal.isCancelled !== true && renewal.archivedAt == null && renewal.nextDue)
     .map((renewal) => ({
       name: String(renewal?.name || "Recurring charge"),
@@ -317,8 +321,7 @@ function summarizeNearTermFunding(renewals: Renewal[] | null | undefined) {
       if (!renewal.nextDue) return false;
       const due = new Date(`${renewal.nextDue}T12:00:00Z`);
       if (!Number.isFinite(due.getTime())) return false;
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      const today = new Date(`${todayStr}T12:00:00Z`);
       const days = Math.ceil((due.getTime() - today.getTime()) / 86400000);
       return days >= 0 && days <= 14;
     })
@@ -396,10 +399,11 @@ export function buildCompactFinancialBrief({
 }): CompactFinancialBrief {
   const parsed = current?.parsed || null;
   const metrics = extractDashboardMetrics(parsed);
+  const snapshotDate = current?.date || new Date().toISOString().slice(0, 10);
   const summarizedCards = summarizeCards(cards);
   const summarizedBankAccounts = summarizeBankAccounts(bankAccounts);
-  const summarizedRenewals = summarizeRenewals(renewals);
-  const nearTermFunding = summarizeNearTermFunding(renewals);
+  const summarizedRenewals = summarizeRenewals(renewals, snapshotDate);
+  const nearTermFunding = summarizeNearTermFunding(renewals, snapshotDate);
   const summarizedNonCardDebts = summarizeNonCardDebts(financialConfig);
   const totalCardDebt = roundMoney(
     (Array.isArray(cards) ? cards : []).reduce((sum, card) => sum + (Number(card?.balance) || 0), 0)

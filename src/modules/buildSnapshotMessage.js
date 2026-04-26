@@ -11,6 +11,7 @@
     isManualHoldingExcluded,
     isInvestmentSourceExcluded,
   } from "./investmentHoldings.js";
+  import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "./renewalSchedule";
 
 /**
  * Build the weekly snapshot message string for the AI.
@@ -47,7 +48,10 @@ export function buildSnapshotMessage({
   const manualHoldings = activeConfig?.holdings || _financialConfig?.holdings || {};
   const excludedInvestmentSourceIds = activeConfig?.excludedInvestmentSourceIds || [];
   const selectedInvestments = Array.isArray(form?.investments) ? form.investments : [];
-  const allRecurringItems = [...(Array.isArray(renewals) ? renewals : []), ...(Array.isArray(cardAnnualFees) ? cardAnnualFees : [])];
+  const snapshotDate = form?.date || new Date().toISOString().slice(0, 10);
+  const allRecurringItems = [...(Array.isArray(renewals) ? renewals : []), ...(Array.isArray(cardAnnualFees) ? cardAnnualFees : [])]
+    .map((item) => rolloverRenewalForToday(item, snapshotDate).renewal)
+    .filter((item) => item && !item.isCancelled && !item.archivedAt && !item.isExpired);
   const plaidBucketTotal = (bucket) =>
     plaidInvestments
       .filter((account) => account?.bucket === bucket && !isInvestmentSourceExcluded(excludedInvestmentSourceIds, getPlaidInvestmentSourceId(account)))
@@ -348,20 +352,20 @@ export function buildSnapshotMessage({
     debts: `Snapshot Debt Overrides:\n${debts}`,
     obligations: (() => {
       if (allRecurringItems.length === 0) return "Tracked Obligations (Next 12 Months): none mapped";
-      const today = new Date(`${form.date || new Date().toISOString().slice(0, 10)}T12:00:00`);
+      const today = new Date(`${snapshotDate}T12:00:00`);
       const yearOut = new Date(today.getTime() + 365 * 86400000);
       const normalized = allRecurringItems
         .filter((item) => item && !item.isCancelled && !item.archivedAt && Number(item.amount) > 0)
         .map((item) => {
           const nextDue = item.nextDue ? new Date(`${item.nextDue}T12:00:00`) : null;
           const withinYear = !nextDue || !Number.isFinite(nextDue.getTime()) ? true : nextDue >= today && nextDue <= yearOut;
-          const interval = Number(item.interval) || 1;
-          const unit = String(item.intervalUnit || "months").toLowerCase();
+          const interval = normalizeRenewalIntervalAmount(item.interval, item.intervalUnit);
+          const unit = normalizeRenewalIntervalUnit(item.intervalUnit);
           let annualized = Number(item.amount) || 0;
-          if (unit.startsWith("week")) annualized = annualized * (52 / interval);
-          else if (unit.startsWith("month")) annualized = annualized * (12 / interval);
-          else if (unit.startsWith("quarter")) annualized = annualized * (4 / interval);
-          else if (unit.startsWith("year") || unit.startsWith("annual")) annualized = annualized / interval;
+          if (unit === "weeks") annualized = annualized * (52 / interval);
+          else if (unit === "months") annualized = annualized * (12 / interval);
+          else if (unit === "days") annualized = annualized * (365 / interval);
+          else if (unit === "years") annualized = annualized / interval;
           return {
             name: item.name || "Unnamed obligation",
             amount: Number(item.amount) || 0,
@@ -393,7 +397,7 @@ export function buildSnapshotMessage({
     })(),
     fundingDrainSummary: (() => {
       if (allRecurringItems.length === 0) return null;
-      const today = new Date(`${form.date || new Date().toISOString().slice(0, 10)}T12:00:00`);
+      const today = new Date(`${snapshotDate}T12:00:00`);
       const day30 = new Date(today.getTime() + 30 * 86400000);
       const day60 = new Date(today.getTime() + 60 * 86400000);
       const sourceMap = new Map(); // source -> { drain30, drain60, items30: [], items60: [] }
@@ -405,14 +409,14 @@ export function buildSnapshotMessage({
         const amount = Number(item.amount) || 0;
         const nextDue = item.nextDue ? new Date(`${item.nextDue}T12:00:00`) : null;
         if (!nextDue || !Number.isFinite(nextDue.getTime())) continue;
-        const interval = Number(item.interval) || 1;
-        const unit = String(item.intervalUnit || "months").toLowerCase();
+        const interval = normalizeRenewalIntervalAmount(item.interval, item.intervalUnit);
+        const unit = normalizeRenewalIntervalUnit(item.intervalUnit);
         // Estimate how many times this fires in 30 and 60 days
         let periodDays = 30; // default monthly
-        if (unit.startsWith("week")) periodDays = 7 * interval;
-        else if (unit.startsWith("month")) periodDays = 30.44 * interval;
-        else if (unit.startsWith("quarter")) periodDays = 91.31 * interval;
-        else if (unit.startsWith("year") || unit.startsWith("annual")) periodDays = 365.25 * interval;
+        if (unit === "weeks") periodDays = 7 * interval;
+        else if (unit === "months") periodDays = 30.44 * interval;
+        else if (unit === "days") periodDays = interval;
+        else if (unit === "years") periodDays = 365.25 * interval;
         const entry = sourceMap.get(source) || { drain30: 0, drain60: 0, items30: [], items60: [] };
         // Count occurrences in 30-day and 60-day windows
         let cursor = new Date(nextDue.getTime());

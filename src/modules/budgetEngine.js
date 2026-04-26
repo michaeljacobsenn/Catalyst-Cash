@@ -129,6 +129,71 @@ function includesAny(value, keywords) {
   return keywords.some(keyword => value.includes(keyword));
 }
 
+const BUDGET_STOP_WORDS = new Set([
+  "and",
+  "the",
+  "for",
+  "with",
+  "from",
+  "into",
+  "your",
+  "budget",
+  "spend",
+  "spending",
+  "expense",
+  "expenses",
+]);
+
+function normalizeBudgetMatchText(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function normalizeBudgetToken(token) {
+  if (token.endsWith("ies") && token.length > 4) return `${token.slice(0, -3)}y`;
+  if (token.endsWith("es") && token.length > 4) return token.slice(0, -2);
+  if (token.endsWith("s") && token.length > 3) return token.slice(0, -1);
+  return token;
+}
+
+function getBudgetMatchTokens(value) {
+  return normalizeBudgetMatchText(value)
+    .split(/\s+/)
+    .map(normalizeBudgetToken)
+    .filter(token => token.length > 2 && !BUDGET_STOP_WORDS.has(token));
+}
+
+function scoreBudgetActualMatch(lineName, categoryName) {
+  const line = normalizeBudgetMatchText(lineName);
+  const category = normalizeBudgetMatchText(categoryName);
+  if (!line || !category) return 0;
+  if (line === category) return 100;
+  if (category.includes(line) || line.includes(category)) return 70;
+
+  if (
+    line === "food" &&
+    /\b(dining|restaurant|coffee|cafe|grocery|groceries|food)\b/.test(category)
+  ) {
+    return 70;
+  }
+
+  const lineTokens = getBudgetMatchTokens(line);
+  const categoryTokens = getBudgetMatchTokens(category);
+  if (lineTokens.length === 0 || categoryTokens.length === 0) return 0;
+
+  let overlap = 0;
+  for (const token of categoryTokens) {
+    if (lineTokens.some(lineToken => lineToken === token || lineToken.includes(token) || token.includes(lineToken))) {
+      overlap += 1;
+    }
+  }
+  if (overlap === 0) return 0;
+  return 30 + overlap * 10;
+}
+
 /** @returns {"bills" | "needs" | "wants" | "savings"} */
 export function inferBucket(name) {
   const n = (name || "").toLowerCase();
@@ -299,36 +364,25 @@ export function computeBudgetStatus(lines, cycleIncome) {
  */
 export function getActualSpendForLine(auditCategories, lineName, payFrequency) {
   if (!auditCategories) return 0;
-  const n = lineName.toLowerCase().trim();
-  const nTokens = new Set(n.split(/[\s\-&/]+/).filter(t => t.length > 2));
 
-  let bestMonthlySpend = 0;
-  let bestScore = 0;
+  let exactOrSubstringSpend = 0;
+  let tokenOverlapSpend = 0;
 
   for (const [cat, data] of Object.entries(auditCategories)) {
-    const c = cat.toLowerCase().trim();
     const monthly = (data)?.total ?? 0;
     if (!monthly) continue;
 
-    let score = 0;
-    if (c === n) {
-      score = 100; // exact
-    } else if (c.includes(n) || n.includes(c)) {
-      score = 70; // substring
-    } else {
-      const cTokens = c.split(/[\s\-&/]+/).filter(t => t.length > 2);
-      const overlap = cTokens.filter(t => nTokens.has(t) || n.includes(t) || t.includes(n)).length;
-      if (overlap > 0) score = 30 + overlap * 10; // token overlap
-    }
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestMonthlySpend = monthly;
+    const score = scoreBudgetActualMatch(lineName, cat);
+    if (score >= 70) {
+      exactOrSubstringSpend += monthly;
+    } else if (score > 0) {
+      tokenOverlapSpend += monthly;
     }
   }
 
-  if (bestScore === 0) return 0;
-  return Math.round((bestMonthlySpend / paychecksPerMonth(payFrequency)) * 100) / 100;
+  const matchedMonthlySpend = exactOrSubstringSpend + tokenOverlapSpend;
+  if (!matchedMonthlySpend) return 0;
+  return Math.round((matchedMonthlySpend / paychecksPerMonth(payFrequency)) * 100) / 100;
 }
 
 export const BUCKET_CONFIG = BUDGET_BUCKET_CONFIG;

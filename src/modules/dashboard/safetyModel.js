@@ -12,6 +12,8 @@
  * @property {string} [todayStr]
  */
 
+import { getProjectedRenewalNextDue, normalizeRenewalIntervalUnit } from "../renewalSchedule";
+
 function toNumber(value) {
   const num = Number(value);
   return Number.isFinite(num) ? num : 0;
@@ -48,9 +50,17 @@ function daysUntil(dateStr, todayStr = new Date().toISOString().split("T")[0]) {
 function sumUpcomingRenewals(renewals = [], windowDays = 30, todayStr) {
   return renewals.reduce((sum, renewal) => {
     if (!renewal || renewal.isCancelled || renewal.archivedAt) return sum;
+    if (
+      normalizeRenewalIntervalUnit(renewal.intervalUnit) === "one-time" &&
+      typeof renewal.nextDue === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(renewal.nextDue) &&
+      renewal.nextDue < todayStr
+    ) {
+      return sum;
+    }
     const amount = toNumber(renewal.amount);
     if (amount <= 0) return sum;
-    const dueInDays = daysUntil(renewal.nextDue, todayStr);
+    const dueInDays = daysUntil(getProjectedRenewalNextDue(renewal, todayStr) || renewal.nextDue, todayStr);
     if (dueInDays == null || dueInDays < 0 || dueInDays > windowDays) return sum;
     return sum + amount;
   }, 0);

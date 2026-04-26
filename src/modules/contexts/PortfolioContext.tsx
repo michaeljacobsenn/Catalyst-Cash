@@ -37,6 +37,7 @@ import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
     shouldRecoverFromFullProfileQaSeed,
     stripFullProfileQaRecords,
   } from "../qaSeed.js";
+  import { rolloverRenewalForToday } from "../renewalSchedule";
   import { advanceExpiredDate,db } from "../utils.js";
   import { useSettings } from "./SettingsContext.js";
 
@@ -204,11 +205,10 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
       let renewalsChanged = false;
       activeRenewals = activeRenewals.map((renewal: Renewal) => {
-        if (!renewal.nextDue || renewal.intervalUnit === "one-time") return renewal;
-        const newDate = advanceExpiredDate(renewal.nextDue, renewal.interval || 1, renewal.intervalUnit || "months");
-        if (newDate !== renewal.nextDue) {
+        const result = rolloverRenewalForToday(renewal, new Date().toISOString().slice(0, 10));
+        if (result.changed) {
           renewalsChanged = true;
-          return { ...renewal, nextDue: newDate };
+          return result.renewal;
         }
         return renewal;
       });

@@ -3,6 +3,7 @@ import { buildDashboardSafetyModel } from "./dashboard/safetyModel.js";
 import { log } from "./logger.js";
 import { clamp, getGradeLetter } from "./mathHelpers.js";
 import { normalizeMoveItems } from "./moveSemantics.js";
+import { rolloverRenewalForToday } from "./renewalSchedule";
 import {
   CANONICAL_DASHBOARD_CATEGORIES,
   formatRiskFlag,
@@ -83,7 +84,8 @@ function collectUpcomingCashObligations({
   if (!snapshotDate) return [];
 
   return (Array.isArray(renewals) ? renewals : [])
-    .filter((renewal) => renewal && !renewal.isCancelled && !renewal.archivedAt && renewal.nextDue)
+    .map((renewal) => renewal ? rolloverRenewalForToday(renewal, snapshotDate).renewal : null)
+    .filter((renewal) => renewal && !renewal.isCancelled && !renewal.archivedAt && !renewal.isExpired && renewal.nextDue)
     .map((renewal) => {
       const due = String(renewal.nextDue || "").trim();
       const daysUntilDue = daysBetweenIso(snapshotDate, due);
@@ -1663,8 +1665,15 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
     hasVisibleAuditCopyArtifacts(parsed?.structured?.nextAction?.title) ||
     hasVisibleAuditCopyArtifacts(parsed?.structured?.nextAction?.detail) ||
     currentStructuredMoveItems.some((move) => hasVisibleAuditCopyArtifacts(`${move?.title || ""} ${move?.detail || ""}`));
+  const hasOpenSurplusWithoutConcreteMove =
+    repairedGateStatus === "Open" &&
+    Math.max(0, Number(operationalSurplus || 0)) > 50 &&
+    currentOperationalAllocationTotal <= 0 &&
+    deterministicAllocationPlan.weeklyMoves.some((move) =>
+      move?.transactional === true && /investment|savings|bank-|debt-payment/i.test(String(move?.semanticKind || ""))
+    );
   const shouldReanchorToDeterministicPlan =
-    shouldPreferDeterministicAllocationPlan &&
+    (shouldPreferDeterministicAllocationPlan || hasOpenSurplusWithoutConcreteMove) &&
     (
       currentStructuredMoveItems.length === 0 ||
       currentAllocationShortfall > 50 ||

@@ -1,0 +1,230 @@
+import { describe, expect, it } from "vitest";
+
+import { buildDetectedSubscriptionCandidates } from "./useSubscriptions.js";
+
+const cards = [
+  { id: "card_1", name: "Delta SkyMiles Gold Business", _plaidAccountId: "plaid_card_1" },
+  { id: "card_2", name: "Blue Cash Preferred", _plaidAccountId: "plaid_card_2" },
+];
+
+function chatGptTxn(id, date, overrides = {}) {
+  return {
+    id,
+    description: "OPENAI CHATGPT SUBSCRIPTION",
+    amount: 20,
+    date,
+    linkedCardId: "card_1",
+    accountId: "plaid_card_1",
+    accountName: "Delta SkyMiles Gold Business",
+    category: "subscription",
+    ...overrides,
+  };
+}
+
+describe("subscription auto-detection", () => {
+  it("keeps two same-card ChatGPT subscriptions that renew on the same day", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("jan-a", "2026-01-05"),
+        chatGptTxn("jan-b", "2026-01-05"),
+        chatGptTxn("feb-a", "2026-02-05"),
+        chatGptTxn("feb-b", "2026-02-05"),
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(2);
+    expect(candidates.map((candidate) => candidate.name)).toEqual([
+      "Openai Chatgpt Subscription #1",
+      "Openai Chatgpt Subscription #2",
+    ]);
+    expect(candidates.map((candidate) => candidate.nextDue)).toEqual(["2026-03-05", "2026-03-05"]);
+    expect(candidates.every((candidate) => candidate.chargedToId === "card_1")).toBe(true);
+  });
+
+  it("keeps two same-card ChatGPT subscriptions that renew on different days", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("jan-05", "2026-01-05"),
+        chatGptTxn("feb-05", "2026-02-05"),
+        chatGptTxn("jan-22", "2026-01-22"),
+        chatGptTxn("feb-22", "2026-02-22"),
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(2);
+    expect(candidates.map((candidate) => candidate.nextDue)).toEqual(["2026-03-22", "2026-03-05"]);
+    expect(candidates.map((candidate) => candidate.intervalUnit)).toEqual(["months", "months"]);
+  });
+
+  it("suggests only the untracked duplicate when one identical lane already exists", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("jan-a", "2026-01-05"),
+        chatGptTxn("jan-b", "2026-01-05"),
+        chatGptTxn("feb-a", "2026-02-05"),
+        chatGptTxn("feb-b", "2026-02-05"),
+      ],
+      existingRenewals: [
+        {
+          name: "Openai Chatgpt Subscription #1",
+          amount: 20,
+          interval: 1,
+          intervalUnit: "months",
+          chargedToId: "card_1",
+          nextDue: "2026-03-05",
+        },
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]?.name).toBe("Openai Chatgpt Subscription #2");
+  });
+
+  it("treats a subscription moved to a different card as one billing lane", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("jan-card-1", "2026-01-05"),
+        chatGptTxn("feb-card-2", "2026-02-05", {
+          linkedCardId: "card_2",
+          accountId: "plaid_card_2",
+          accountName: "Blue Cash Preferred",
+        }),
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]?.name).toBe("Openai Chatgpt Subscription");
+    expect(candidates[0]?.chargedToId).toBe("card_2");
+    expect(candidates[0]?.nextDue).toBe("2026-03-05");
+  });
+
+  it("does not suggest a duplicate when the tracked subscription changed cards", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("jan-card-1", "2026-01-05"),
+        chatGptTxn("feb-card-2", "2026-02-05", {
+          linkedCardId: "card_2",
+          accountId: "plaid_card_2",
+          accountName: "Blue Cash Preferred",
+        }),
+      ],
+      existingRenewals: [
+        {
+          name: "Openai Chatgpt Subscription",
+          amount: 20,
+          interval: 1,
+          intervalUnit: "months",
+          chargedToId: "card_1",
+          nextDue: "2026-03-05",
+        },
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(0);
+  });
+
+  it("keeps simultaneous subscriptions on different cards when both charge in each cycle", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("jan-a-card-1", "2026-01-05"),
+        chatGptTxn("jan-b-card-2", "2026-01-05", {
+          linkedCardId: "card_2",
+          accountId: "plaid_card_2",
+          accountName: "Blue Cash Preferred",
+        }),
+        chatGptTxn("feb-a-card-1", "2026-02-05"),
+        chatGptTxn("feb-b-card-2", "2026-02-05", {
+          linkedCardId: "card_2",
+          accountId: "plaid_card_2",
+          accountName: "Blue Cash Preferred",
+        }),
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(2);
+    expect(candidates.map((candidate) => candidate.name)).toEqual([
+      "Openai Chatgpt Subscription #1",
+      "Openai Chatgpt Subscription #2",
+    ]);
+  });
+
+  it("does not suggest one-off expenses that only look like subscriptions once", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("one-off", "2026-02-05", {
+          description: "OPENAI CHATGPT ONE TIME CREDIT PACK",
+          category: "subscription",
+        }),
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(0);
+  });
+
+  it("does not suggest repeated one-time packs or order-like charges as subscriptions", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("pack-jan", "2026-01-05", {
+          description: "OPENAI CHATGPT ONE TIME CREDIT PACK",
+          category: "subscription",
+        }),
+        chatGptTxn("pack-feb", "2026-02-05", {
+          description: "OPENAI CHATGPT ONE TIME CREDIT PACK",
+          category: "subscription",
+        }),
+        {
+          id: "ticket-jan",
+          description: "TICKETMASTER EVENT TICKET ORDER #123456",
+          amount: 84.5,
+          date: "2026-01-12",
+          category: "subscription",
+        },
+        {
+          id: "ticket-feb",
+          description: "TICKETMASTER EVENT TICKET ORDER #234567",
+          amount: 84.5,
+          date: "2026-02-12",
+          category: "subscription",
+        },
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(0);
+  });
+
+  it("does not drop clear recurring merchants just because the descriptor says payment", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        {
+          id: "geico-jan",
+          description: "GEICO AUTO PAYMENT",
+          amount: 128,
+          date: "2026-01-08",
+          category: "insurance",
+        },
+        {
+          id: "geico-feb",
+          description: "GEICO AUTO PAYMENT",
+          amount: 128,
+          date: "2026-02-08",
+          category: "insurance",
+        },
+      ],
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      name: "Geico Auto Payment",
+      category: "insurance",
+      nextDue: "2026-03-08",
+    });
+  });
+});

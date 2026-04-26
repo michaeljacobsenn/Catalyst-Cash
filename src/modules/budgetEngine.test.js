@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { computeBudgetStatus, computeCycleIncome, inferBucket, suggestLinesFromRenewals } from "./budgetEngine.js";
+import { computeBudgetStatus, computeCycleIncome, getActualSpendForLine, inferBucket, suggestLinesFromRenewals } from "./budgetEngine.js";
 
 describe("computeCycleIncome", () => {
   it("falls back to paycheckStandard when no income sources are configured", () => {
@@ -66,5 +66,34 @@ describe("computeCycleIncome", () => {
       { name: "Car Insurance", bucket: "bills", amount: 16.13, isAuto: true },
       { name: "Netflix", bucket: "wants", amount: 7.37, isAuto: true },
     ]);
+  });
+
+  it("sums related audit actuals for a broader budget line", () => {
+    expect(
+      getActualSpendForLine(
+        {
+          "Dining Out": { total: 220 },
+          Coffee: { total: 44 },
+          Groceries: { total: 315 },
+          "Auto Insurance": { total: 110 },
+        },
+        "Food",
+        "bi-weekly"
+      )
+    ).toBe(266.82);
+  });
+
+  it("does not mix unrelated token matches into a precise line", () => {
+    expect(
+      getActualSpendForLine(
+        {
+          Groceries: { total: 315 },
+          "Grocery Delivery Fee": { total: 24 },
+          Dining: { total: 180 },
+        },
+        "Groceries",
+        "monthly"
+      )
+    ).toBe(339);
   });
 });

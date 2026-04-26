@@ -2,7 +2,7 @@
 
 Use this after the repo gates are green and the backend/site changes are already live.
 
-## Current state as of April 24, 2026
+## Current state as of April 26, 2026
 
 - Production config is live with `gatingMode: "live"` at `https://api.catalystcash.app/config`
 - Production health must advertise OpenAI as the default provider at `https://api.catalystcash.app/health`
@@ -13,8 +13,16 @@ Use this after the repo gates are green and the backend/site changes are already
 - App: `Catalyst Cash`
 - Bundle ID: `com.jacobsen.portfoliopro`
 - Version: `2.0.0`
-- App Store Connect `iOS App Version 2.0.0` should be checked for the latest processed build before submission
-- Public TestFlight group should point to the latest processed build intended for testers
+- App Store Connect live check on April 26, 2026:
+  - `iOS App Version 2.0.0` is `PREPARE_FOR_SUBMISSION`
+  - Selected App Store build is `54` (`VALID`, `APP_STORE_ELIGIBLE`, uploaded April 25, 2026, expires July 24, 2026)
+  - Content Rights is saved as `DOES_NOT_USE_THIRD_PARTY_CONTENT`
+  - Review submissions: none yet
+  - Build `54` TestFlight `What To Test` copy is saved
+  - Build `54` internal beta state is `IN_BETA_TESTING`
+  - Build `54` external beta state is `BETA_APPROVED`
+  - Public TestFlight link is active at `https://testflight.apple.com/join/3rpWQq49`
+  - Public TestFlight group has build `54` attached, along with prior builds `52`, `51`, and `48`
 - Corrected iPhone 6.5-inch App Store screenshots are uploaded with the current app icon
 - App Store promotional text, description, and keywords were saved on April 24, 2026
 - App Store metadata was re-audited and improved on April 26, 2026:
@@ -30,17 +38,16 @@ Use this after the repo gates are green and the backend/site changes are already
 
 ### 1. Complete App Store Connect declarations and submit
 
-1. Save Content Rights once the final legal representation is confirmed.
-2. Update App Privacy from `Data Not Collected` to match the live privacy policy and production telemetry behavior.
-3. Complete Digital Services Act setup if Apple requires trader/contact information for the account.
-4. Attach the latest processed build before App Review.
-5. Click `Add for Review` only after the declarations are complete.
+1. Update App Privacy from `Data Not Collected` to match the live privacy policy and production telemetry behavior.
+2. Complete Digital Services Act setup if Apple requires trader/contact information for the account.
+3. Leave build `54` selected for App Review unless a newer launch candidate is uploaded.
+4. Click `Add for Review` only after the declarations are complete.
 
 ### 2. Monitor public TestFlight
 
 1. Confirm the public link is still `https://testflight.apple.com/join/3rpWQq49`.
 2. If Apple shows a tester notification action, use it.
-3. Watch incoming public-test feedback for the latest public build.
+3. Watch incoming public-test feedback for build `54`.
 
 ### 3. Confirm IAP state in App Store Connect
 
@@ -50,7 +57,7 @@ Confirmed in App Store Connect:
 - `com.catalystcash.pro.yearly.v2`
 - `com.catalystcash.pro.lifetime.v2`
 
-All three are currently `Ready to Submit`, and all three are already set to `submitWithNextAppStoreVersion = true`. That means they are configured to ride with the `2.0.0` app submission once you click `Add for Review`.
+All three are currently `Ready to Submit`. Monthly and yearly are in subscription group `Catalyst Cash Pro`; lifetime is a non-consumable IAP. They are not approved yet because app version `2.0.0` has not been submitted for review.
 
 ### 4. Confirm RevenueCat production mapping
 

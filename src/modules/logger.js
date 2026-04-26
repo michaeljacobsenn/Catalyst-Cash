@@ -117,7 +117,7 @@ function getConsoleMethod(level) {
 }
 
 function shouldEmitToConsole(level) {
-  return Boolean(import.meta.env.DEV) || level >= LEVELS.WARN;
+  return Boolean(import.meta.env?.DEV) || level >= LEVELS.WARN;
 }
 
 function shouldPersist(level) {

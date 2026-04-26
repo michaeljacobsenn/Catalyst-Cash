@@ -45,6 +45,7 @@ import {
   buildNewRenewal,
   buildRenewalDraft,
   getCancelUrl,
+  rolloverRenewalForToday,
 } from "./renewals/helpers";
 import {
   buildGroupedRenewalItems,
@@ -244,7 +245,7 @@ export default memo(function RenewalsTab({
     verticalAlign: "middle",
   };
 
-  // Auto-archive expired one-time items (runs as effect, not during render)
+  // Keep the upcoming list current even when the app stays open across due dates.
   useEffect(() => {
     if (!renewals?.length) return;
     const today = new Date().toISOString().slice(0, 10);
@@ -252,10 +253,10 @@ export default memo(function RenewalsTab({
       if (!prev?.length) return prev;
       let changed = false;
       const next = prev.map((renewal) => {
-        const isExpired = renewal.intervalUnit === "one-time" && renewal.nextDue && renewal.nextDue < today && !renewal.isCancelled;
-        if (isExpired && !renewal.archivedAt) {
+        const result = rolloverRenewalForToday(renewal, today);
+        if (result.changed) {
           changed = true;
-          return { ...renewal, archivedAt: today };
+          return result.renewal;
         }
         return renewal;
       });

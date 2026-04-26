@@ -6,6 +6,7 @@
 
   import { cmpString,fromCents,monthlyInterestCents,toBps,toCents } from "./moneyMath.js";
   import { clamp, getGradeLetter } from "./mathHelpers.js";
+  import { rolloverRenewalForToday } from "./renewalSchedule";
 
 // Helper: Add days to a date string (YYYY-MM-DD)
 export function addDays(dateStr, days) {
@@ -595,17 +596,20 @@ export function generateStrategy(config, snapshot) {
   // 3a. Renewals
   if (renewals && renewals.length > 0) {
     renewals.forEach(r => {
-      if (r.nextDue && daysBetween(snapshotDate, r.nextDue) <= daysToNextPaycheck) {
+      const effectiveRenewal = rolloverRenewalForToday(r, snapshotDate).renewal;
+      if (effectiveRenewal.isCancelled || effectiveRenewal.archivedAt || effectiveRenewal.isExpired || !effectiveRenewal.nextDue) return;
+      const daysToRenewal = daysBetween(snapshotDate, effectiveRenewal.nextDue);
+      if (daysToRenewal >= 0 && daysToRenewal <= daysToNextPaycheck) {
         // Only count if it's explicitly charged to checking (card charges are paid later via card minimums/full-pay).
-        const isCardCharge = isCardChargedRenewal(r, cards || []);
+        const isCardCharge = isCardChargedRenewal(effectiveRenewal, cards || []);
         if (!isCardCharge) {
-          const amountCents = toCents(r.amount);
+          const amountCents = toCents(effectiveRenewal.amount);
           if (amountCents > 0) {
             timeCriticalAmountCents += amountCents;
             timeCriticalItems.push({
-              name: normalizeName(r.name, "Renewal"),
+              name: normalizeName(effectiveRenewal.name, "Renewal"),
               amount: fromCents(amountCents),
-              due: r.nextDue,
+              due: effectiveRenewal.nextDue,
             });
           }
         }

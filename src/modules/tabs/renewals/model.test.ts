@@ -89,6 +89,183 @@ describe("renewals model", () => {
     expect(items.find((item) => item.name === "Concert Ticket")?.isExpired).toBe(true);
   });
 
+  it("projects recurring past due dates forward before active date sorting", () => {
+    const items = buildGroupedRenewalItems(
+      [
+        {
+          name: "Dad / EZPass",
+          amount: 52.5,
+          interval: 1,
+          intervalUnit: "weeks",
+          nextDue: "2026-04-21",
+          category: "transport",
+        },
+        {
+          name: "Google AI Pro",
+          amount: 20,
+          interval: 1,
+          intervalUnit: "months",
+          nextDue: "2026-04-22",
+          category: "subs",
+        },
+        {
+          name: "Gym",
+          amount: 29.26,
+          interval: 1,
+          intervalUnit: "months",
+          nextDue: "2026-04-27",
+          category: "medical",
+        },
+        {
+          name: "Expired One Time",
+          amount: 45,
+          interval: 1,
+          intervalUnit: "one-time",
+          nextDue: "2026-04-22",
+          category: "onetime",
+        },
+      ] as never[],
+      [],
+      "2026-04-25"
+    );
+
+    expect(items.find((item) => item.name === "Dad / EZPass")?.nextDue).toBe("2026-04-28");
+    expect(items.find((item) => item.name === "Google AI Pro")?.nextDue).toBe("2026-05-22");
+    expect(items.find((item) => item.name === "Gym")?.nextDue).toBe("2026-04-27");
+    expect(items.find((item) => item.name === "Expired One Time")?.isExpired).toBe(true);
+
+    const groups = buildRenewalGroups(items, {
+      sortBy: "date",
+      showInactive: false,
+      categoryMeta,
+    });
+
+    expect(groups[0]?.items.map((item) => item.name)).toEqual(["Gym", "Dad / EZPass", "Google AI Pro"]);
+  });
+
+  it("keeps duplicate subscriptions when names match but due dates or identities differ", () => {
+    const items = buildGroupedRenewalItems(
+      [
+        {
+          id: "icloud-personal",
+          name: "iCloud+",
+          amount: 2.99,
+          interval: 1,
+          intervalUnit: "months",
+          nextDue: "2026-04-22",
+          chargedToId: "delta-card",
+          category: "subs",
+        },
+        {
+          id: "icloud-family",
+          name: "iCloud+",
+          amount: 2.99,
+          interval: 1,
+          intervalUnit: "months",
+          nextDue: "2026-04-28",
+          chargedToId: "checking",
+          category: "subs",
+        },
+        {
+          id: "icloud-work",
+          name: "iCloud+",
+          amount: 2.99,
+          interval: 1,
+          intervalUnit: "months",
+          nextDue: "2026-04-28",
+          chargedToId: "business-card",
+          category: "subs",
+        },
+      ] as never[],
+      [],
+      "2026-04-25"
+    );
+
+    expect(items).toHaveLength(3);
+    expect(items.map((item) => item.originalIndex)).toEqual([0, 1, 2]);
+
+    const groups = buildRenewalGroups(items, {
+      sortBy: "date",
+      showInactive: false,
+      categoryMeta,
+    });
+
+    expect(groups[0]?.items.map((item) => `${item.id}:${item.nextDue}`)).toEqual([
+      "icloud-family:2026-04-28",
+      "icloud-work:2026-04-28",
+      "icloud-personal:2026-05-22",
+    ]);
+  });
+
+  it("does not suppress a real renewal just because a generated annual fee shares its name", () => {
+    const items = buildGroupedRenewalItems(
+      [
+        {
+          id: "manual-fee",
+          name: "Amex Gold Annual Fee",
+          amount: 325,
+          interval: 1,
+          intervalUnit: "years",
+          nextDue: "2026-05-01",
+          category: "subs",
+        },
+      ] as never[],
+      [
+        {
+          id: "card_2",
+          linkedCardId: "card_2",
+          cardName: "Amex Gold",
+          name: "Amex Gold Annual Fee",
+          amount: 325,
+          interval: 1,
+          intervalUnit: "years",
+          nextDue: "2026-06-01",
+          isCardAF: true,
+        },
+      ] as never[],
+      "2026-04-25"
+    );
+
+    expect(items.map((item) => `${item.id}:${item.nextDue}:${item.isCardAF ? "card" : "manual"}`)).toEqual([
+      "manual-fee:2026-05-01:manual",
+      "card_2:2026-06-01:card",
+    ]);
+  });
+
+  it("deduplicates generated annual fees only when durable card linkage matches", () => {
+    const items = buildGroupedRenewalItems(
+      [
+        {
+          id: "manual-linked-fee",
+          linkedCardId: "card_1",
+          name: "Chase Sapphire Annual Fee",
+          amount: 95,
+          interval: 1,
+          intervalUnit: "years",
+          nextDue: "2026-05-01",
+          category: "subs",
+        },
+      ] as never[],
+      [
+        {
+          id: "card_1",
+          linkedCardId: "card_1",
+          cardName: "Chase Sapphire",
+          name: "Chase Sapphire Annual Fee",
+          amount: 95,
+          interval: 1,
+          intervalUnit: "years",
+          nextDue: "2026-05-01",
+          isCardAF: true,
+        },
+      ] as never[],
+      "2026-04-25"
+    );
+
+    expect(items).toHaveLength(1);
+    expect(items[0]?.id).toBe("manual-linked-fee");
+  });
+
   it("hides inactive renewals by default and shows them when toggled on", () => {
     const items = [
       {
@@ -157,6 +334,17 @@ describe("renewals model", () => {
     expect(countInactiveRenewalItems(items as never[])).toBe(2);
     expect(isInactiveRenewal(items[2] as never)).toBe(true);
     expect(calculateMonthlyRenewalTotal(items as never[])).toBeCloseTo(101.6, 1);
+  });
+
+  it("normalizes cadence aliases for monthly totals", () => {
+    const items = [
+      { name: "Weekly Alias", amount: 10, interval: 1, intervalUnit: "weekly" },
+      { name: "Biweekly Alias", amount: 20, interval: 1, intervalUnit: "bi-weekly" },
+      { name: "Quarterly Alias", amount: 90, interval: 1, intervalUnit: "quarterly" },
+      { name: "Annual Alias", amount: 120, interval: 1, intervalUnit: "annual" },
+    ];
+
+    expect(calculateMonthlyRenewalTotal(items as never[])).toBeCloseTo(10 * 4.33 + (20 / 2) * 4.33 + 30 + 10, 1);
   });
 
   it("renders legacy demo categories that still count as active", () => {

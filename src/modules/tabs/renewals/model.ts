@@ -1,6 +1,6 @@
 import type { Renewal } from "../../../types/index.js";
 
-import { toGroupedRenewalItem } from "./helpers";
+import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, toGroupedRenewalItem } from "./helpers";
 
 export interface RenewalDraftState {
   name: string;
@@ -88,11 +88,12 @@ function todayIsoDate() {
 }
 
 function intervalToMonths(interval?: number, unit?: string) {
-  const safeInterval = interval || 1;
-  if (unit === "days") return safeInterval / 30.44;
-  if (unit === "weeks") return safeInterval / 4.33;
-  if (unit === "years") return safeInterval * 12;
-  if (unit === "one-time") return 999;
+  const safeInterval = normalizeRenewalIntervalAmount(interval, unit);
+  const normalizedUnit = normalizeRenewalIntervalUnit(unit);
+  if (normalizedUnit === "days") return safeInterval / 30.44;
+  if (normalizedUnit === "weeks") return safeInterval / 4.33;
+  if (normalizedUnit === "years") return safeInterval * 12;
+  if (normalizedUnit === "one-time") return 999;
   return safeInterval;
 }
 
@@ -124,7 +125,31 @@ export function createEmptyRenewalFormState(): RenewalDraftState {
 }
 
 export function isInactiveRenewal(item: Pick<Renewal, "isCancelled" | "isExpired" | "archivedAt" | "interval">) {
-  return Boolean(item.isCancelled || item.isExpired || item.archivedAt || (item.interval || 0) <= 0);
+  const interval = Number(item.interval);
+  return Boolean(item.isCancelled || item.isExpired || item.archivedAt || (Number.isFinite(interval) && interval <= 0));
+}
+
+function normalizeMergeText(value?: string) {
+  return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function renewalFingerprint(item: Pick<Renewal, "name" | "amount" | "nextDue" | "interval" | "intervalUnit" | "chargedToId" | "chargedTo" | "isCardAF">) {
+  return [
+    normalizeMergeText(item.name),
+    Number(item.amount || 0).toFixed(2),
+    item.nextDue || "",
+    String(normalizeRenewalIntervalAmount(item.interval, item.intervalUnit)),
+    normalizeRenewalIntervalUnit(item.intervalUnit),
+    normalizeMergeText(item.chargedToId || item.chargedTo),
+    item.isCardAF ? "card-af" : "manual",
+  ].join("|");
+}
+
+function isSameAnnualFeeSource(item: GroupedRenewalItem, annualFee: Renewal) {
+  if (item.linkedCardId && annualFee.linkedCardId) return item.linkedCardId === annualFee.linkedCardId;
+  if (item.linkedCardAF && annualFee.cardName) return normalizeMergeText(item.linkedCardAF) === normalizeMergeText(annualFee.cardName);
+  if (!item.isCardAF && !item.isAnnualFee) return false;
+  return renewalFingerprint(item) === renewalFingerprint({ ...annualFee, isCardAF: true });
 }
 
 export function buildGroupedRenewalItems(
@@ -135,12 +160,7 @@ export function buildGroupedRenewalItems(
   const items = renewals.map((renewal, index) => toGroupedRenewalItem(renewal, index, now));
 
   for (const annualFee of cardAnnualFees) {
-    const exists = items.some(
-      (item) =>
-        (item.linkedCardId && annualFee.linkedCardId && item.linkedCardId === annualFee.linkedCardId) ||
-        item.name === annualFee.name ||
-        item.linkedCardAF === annualFee.cardName
-    );
+    const exists = items.some((item) => isSameAnnualFeeSource(item, annualFee));
 
     if (!exists) {
       items.push(toGroupedRenewalItem(annualFee, items.length, now));
@@ -225,8 +245,8 @@ export function calculateMonthlyRenewalTotal(items: GroupedRenewalItem[] = []) {
   for (const item of items) {
     if (isInactiveRenewal(item)) continue;
 
-    const interval = item.interval || 1;
-    const unit = item.intervalUnit || "months";
+    const interval = normalizeRenewalIntervalAmount(item.interval, item.intervalUnit);
+    const unit = normalizeRenewalIntervalUnit(item.intervalUnit);
 
     if (unit === "days") total += (item.amount / interval) * 30.44;
     else if (unit === "weeks") total += (item.amount / interval) * 4.33;

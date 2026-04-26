@@ -123,4 +123,19 @@ describe("getOptimalCard", () => {
     expect(best?.rewardNotes).toContain("Chase Travel");
     expect(best?.effectiveYield).toBe(2.25);
   });
+
+  it("uses credit headroom and utilization as safety tie-breakers", () => {
+    const best = getOptimalCard(
+      [
+        { id: "nearly-full", name: "Apple Card", balance: 980, limit: 1000 },
+        { id: "roomy", name: "Citi Double Cash Credit Card", balance: 100, limit: 5000 },
+      ],
+      "shopping",
+      {},
+      { spendAmount: 75 }
+    );
+
+    expect(best?.id).toBe("roomy");
+    expect(best?.availableCredit).toBe(4900);
+  });
 });

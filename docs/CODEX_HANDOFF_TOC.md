@@ -402,18 +402,19 @@ Primary docs:
 - `docs/APP_STORE_CONNECT_RUNBOOK.md`
 
 Current known state:
-- Xcode archive/upload for Catalyst Cash `2.0.0 (52)` was manually completed earlier.
+- Xcode archive/upload for Catalyst Cash `2.0.0 (54)` was manually completed earlier.
 - App Store Connect screenshots were manually updated by the user earlier.
-- Latest docs were updated toward build `54` for repo/native state, but App Store Connect needs live checking for latest processed build.
+- App Store Connect live check on April 26, 2026 confirmed build `54` is selected for iOS version `2.0.0`, `VALID`, `APP_STORE_ELIGIBLE`, and `usesNonExemptEncryption: false`.
+- App Store Connect live check confirmed Content Rights is `DOES_NOT_USE_THIRD_PARTY_CONTENT`.
+- App Store Connect live check confirmed build `54` TestFlight `What To Test` copy is saved.
+- Build `54` is `BETA_APPROVED` for external TestFlight and attached to the public group; prior builds `52`, `51`, and `48` are still present.
+- App Store Connect live check confirmed IAP products `com.catalystcash.pro.monthly.v2`, `com.catalystcash.pro.yearly.v2`, and `com.catalystcash.pro.lifetime.v2` exist and are `READY_TO_SUBMIT`, not yet approved because app version `2.0.0` has not been submitted.
 - Do not click final App Store submission/add-for-review without explicit confirmation.
 
 Manual App Store items that may remain:
-- Confirm latest processed build selected for iOS version.
 - Confirm App Privacy answers.
-- Confirm Content Rights.
 - Confirm DSA declarations.
-- Confirm IAP products attached/submitted/approved as required.
-- Confirm TestFlight tester notes/group access.
+- Submit IAP products with app version `2.0.0` and confirm Apple approval.
 - Confirm physical-device smoke test on a real iPhone.
 
 Targeted search:

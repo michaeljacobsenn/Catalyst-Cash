@@ -11,13 +11,30 @@ const SUB_KEYWORDS = [
     "apple bill", "disney plus", "disney+", "hbo max", "max.com", "peacock", "paramount",
     "gym", "planet fitness", "equinox", "peloton", "strava", "anytime fitness",
     "adobe", "microsoft", "google one", "google storage", "icloud", "dropbox",
+    "chatgpt", "openai", "open ai",
     "nytimes", "wsj", "washington post", "patreon", "substack",
     "internet", "comcast", "xfinity", "verizon", "t-mobile", "att", "at&t", "mint mobile",
     "insurance", "geico", "state farm", "progressive", "allstate", "lemonade",
     "electric", "water", "gas", "utility", "trash"
 ];
 
-const IGNORE_KEYWORDS = ["payroll", "deposit", "transfer", "payment", "atm", "cash", "venmo", "zelle", "paypal", "credit"];
+const HARD_IGNORE_KEYWORDS = ["payroll", "deposit", "transfer", "atm", "cash", "venmo", "zelle", "paypal"];
+const SOFT_PAYMENT_NOISE_KEYWORDS = ["payment", "credit"];
+const ONE_TIME_NOISE_PATTERNS = [
+    /\bone[-\s]?time\b/i,
+    /\bsingle\s+(purchase|charge|use)\b/i,
+    /\bcredit\s+pack\b/i,
+    /\btoken\s+pack\b/i,
+    /\btop[-\s]?up\b/i,
+    /\breload\b/i,
+    /\bgift\s+card\b/i,
+    /\bevent\s+ticket\b/i,
+    /\bticketmaster\b/i,
+    /\b(order|receipt)\s+#?\d{3,}\b/i,
+    /\busage[-\s]?based\b/i,
+    /\bpay[-\s]?as[-\s]?you[-\s]?go\b/i,
+    /\boverage\b/i,
+];
 
 /**
  * Normalize a merchant name for deduplication and comparison.
@@ -27,7 +44,7 @@ const IGNORE_KEYWORDS = ["payroll", "deposit", "transfer", "payment", "atm", "ca
  *   "AMZN PRIME*1234" → "amzn prime"
  *   "Planet Fitness Inc." → "planet fitness"
  */
-function normalizeMerchantName(raw) {
+export function normalizeMerchantName(raw) {
     if (!raw) return "";
     return raw
         .toLowerCase()
@@ -39,43 +56,144 @@ function normalizeMerchantName(raw) {
         .trim();
 }
 
-/**
- * Check if a candidate name matches any existing renewal name,
- * using both exact and fuzzy substring matching.
- */
-function matchesExistingRenewal(candidateName, trackedSet, trackedList) {
-    const norm = normalizeMerchantName(candidateName);
-    if (!norm) return true; // Skip empty names
+function amountKey(amount) {
+    return Math.round((Math.abs(parseFloat(amount) || 0)) * 100);
+}
 
-    // 1. Exact normalized match
-    if (trackedSet.has(norm)) return true;
+function getDayOfMonth(dateValue) {
+    const parsed = new Date(`${dateValue || ""}T12:00:00Z`);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return parsed.getUTCDate();
+}
 
-    // 2. Fuzzy: check if any tracked name is a substring of candidate or vice versa
-    for (const tracked of trackedList) {
-        if (!tracked) continue;
-        if (norm.includes(tracked) || tracked.includes(norm)) return true;
-        // Also check if the first meaningful word matches (e.g. "netflix" in "netflix.com billing")
-        const normFirst = norm.split(" ")[0];
-        const trackedFirst = tracked.split(" ")[0];
-        if (normFirst.length >= 4 && normFirst === trackedFirst) return true;
+function sameDayCluster(left, right) {
+    if (left == null || right == null) return false;
+    const direct = Math.abs(left - right);
+    const wrapped = Math.min(left, right) + 31 - Math.max(left, right);
+    return Math.min(direct, wrapped) <= 2;
+}
+
+function splitByRenewalDay(entries) {
+    const sorted = [...entries].sort((a, b) => {
+        const dateCompare = (a.date || "").localeCompare(b.date || "");
+        if (dateCompare !== 0) return dateCompare;
+        return String(a.id || a.description || "").localeCompare(String(b.id || b.description || ""));
+    });
+    const clusters = [];
+
+    for (const entry of sorted) {
+        const day = getDayOfMonth(entry.date);
+        const cluster = clusters.find(item => sameDayCluster(item.anchorDay, day));
+        if (cluster) {
+            cluster.entries.push(entry);
+            const days = cluster.entries.map(item => getDayOfMonth(item.date)).filter(dayValue => dayValue != null);
+            cluster.anchorDay = Math.round(days.reduce((sum, value) => sum + value, 0) / Math.max(days.length, 1));
+        } else {
+            clusters.push({ anchorDay: day, entries: [entry] });
+        }
     }
 
-    return false;
+    return clusters.length ? clusters : [{ anchorDay: null, entries: sorted }];
+}
+
+function getBillingCycleKey(entry) {
+    const parsed = new Date(`${entry?.date || ""}T12:00:00Z`);
+    if (Number.isNaN(parsed.getTime())) return entry?.date || "unknown";
+    return `${parsed.getUTCFullYear()}-${String(parsed.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function splitDuplicateOccurrenceLanes(entries) {
+    const byCycle = new Map();
+    for (const entry of entries) {
+        const cycleKey = getBillingCycleKey(entry);
+        if (!byCycle.has(cycleKey)) byCycle.set(cycleKey, []);
+        byCycle.get(cycleKey).push(entry);
+    }
+
+    for (const cycleEntries of byCycle.values()) {
+        cycleEntries.sort((a, b) => {
+            const dateCompare = (a.date || "").localeCompare(b.date || "");
+            if (dateCompare !== 0) return dateCompare;
+            return String(a.id || a.description || "").localeCompare(String(b.id || b.description || ""));
+        });
+    }
+
+    const maxOccurrences = Math.max(...Array.from(byCycle.values()).map(cycleEntries => cycleEntries.length), 1);
+    const lanes = Array.from({ length: maxOccurrences }, () => []);
+    const sortedCycles = Array.from(byCycle.keys()).sort();
+
+    for (const cycleKey of sortedCycles) {
+        const cycleEntries = byCycle.get(cycleKey) || [];
+        cycleEntries.forEach((entry, index) => {
+            lanes[index].push(entry);
+        });
+    }
+
+    return lanes.filter(lane => lane.length > 0);
+}
+
+export function splitSubscriptionTransactionLanes(entries = []) {
+    const partitions = new Map();
+
+    for (const entry of entries) {
+        // Do not split by payment source here. Users often move a subscription
+        // from one card to another; same merchant + amount + cycle is still one lane.
+        const key = `amount:${amountKey(entry.amount)}`;
+        if (!partitions.has(key)) partitions.set(key, []);
+        partitions.get(key).push(entry);
+    }
+
+    const lanes = [];
+    for (const [partitionKey, partitionEntries] of partitions) {
+        const dayClusters = splitByRenewalDay(partitionEntries);
+        dayClusters.forEach((cluster, clusterIndex) => {
+            splitDuplicateOccurrenceLanes(cluster.entries).forEach((laneEntries, occurrenceIndex) => {
+                lanes.push({
+                    key: `${partitionKey}|day:${cluster.anchorDay ?? "unknown"}|occ:${occurrenceIndex}`,
+                    entries: laneEntries,
+                    renewalDay: cluster.anchorDay,
+                    occurrenceIndex,
+                    clusterIndex,
+                });
+            });
+        });
+    }
+
+    return lanes;
+}
+
+function trackingBucketKey(item) {
+    const name = normalizeMerchantName(String(item.name || "").replace(/\s+#\d+$/, ""));
+    const renewalDay = getDayOfMonth(item.nextDue);
+    return `${name}|${amountKey(item.amount)}|day:${renewalDay ?? "unknown"}`;
+}
+
+function buildExistingRenewalBuckets(existingRenewals = []) {
+    const buckets = new Map();
+    for (const renewal of existingRenewals || []) {
+        if (!renewal || renewal.isCancelled || renewal.archivedAt || renewal.isExpired) continue;
+        const key = trackingBucketKey(renewal);
+        buckets.set(key, (buckets.get(key) || 0) + 1);
+    }
+    return buckets;
 }
 
 /**
  * Estimate the next due date based on the last transaction date and detected frequency.
  */
 function estimateNextDue(lastDate, frequency) {
-    const d = new Date(lastDate);
+    const parts = String(lastDate || "").split("T")[0].split("-").map(Number);
+    const d = parts.length === 3 && parts.every(Number.isFinite)
+        ? new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 12))
+        : new Date(lastDate);
     if (isNaN(d.getTime())) return "";
     switch (frequency) {
-        case "weekly": d.setDate(d.getDate() + 7); break;
-        case "bi-weekly": d.setDate(d.getDate() + 14); break;
-        case "monthly": d.setMonth(d.getMonth() + 1); break;
-        case "quarterly": d.setMonth(d.getMonth() + 3); break;
-        case "annual": d.setFullYear(d.getFullYear() + 1); break;
-        default: d.setMonth(d.getMonth() + 1); break;
+        case "weekly": d.setUTCDate(d.getUTCDate() + 7); break;
+        case "bi-weekly": d.setUTCDate(d.getUTCDate() + 14); break;
+        case "monthly": d.setUTCMonth(d.getUTCMonth() + 1); break;
+        case "quarterly": d.setUTCMonth(d.getUTCMonth() + 3); break;
+        case "annual": d.setUTCFullYear(d.getUTCFullYear() + 1); break;
+        default: d.setUTCMonth(d.getUTCMonth() + 1); break;
     }
     return d.toISOString().split("T")[0];
 }
@@ -91,6 +209,237 @@ function frequencyToInterval(frequency) {
         case "annual": return { interval: 1, intervalUnit: "years" };
         default: return { interval: 1, intervalUnit: "months" };
     }
+}
+
+function detectRecurringFrequency(entries) {
+    const dates = entries
+        .map(e => new Date(`${String(e.date || "").split("T")[0]}T12:00:00Z`))
+        .filter(d => !isNaN(d.getTime()))
+        .sort((a, b) => a - b);
+
+    if (dates.length < 2) return null;
+
+    const gaps = [];
+    for (let i = 1; i < dates.length; i++) {
+        const gap = (dates[i] - dates[i - 1]) / (1000 * 60 * 60 * 24);
+        if (gap > 0) gaps.push(gap);
+    }
+    if (gaps.length === 0) return null;
+
+    const avgGap = gaps.reduce((s, g) => s + g, 0) / gaps.length;
+    const maxSpread = Math.max(...gaps) - Math.min(...gaps);
+
+    if (avgGap >= 5 && avgGap <= 9 && maxSpread <= 3) return "weekly";
+    if (avgGap >= 11 && avgGap <= 17 && maxSpread <= 5) return "bi-weekly";
+    if (avgGap >= 24 && avgGap <= 38 && maxSpread <= 8) return "monthly";
+    if (avgGap >= 75 && avgGap <= 105 && maxSpread <= 18) return "quarterly";
+    if (avgGap >= 330 && avgGap <= 400 && maxSpread <= 35) return "annual";
+    return null;
+}
+
+function looksLikeOneTimeNoise(transaction) {
+    const text = [
+        transaction?.description,
+        transaction?.name,
+        transaction?.merchant_name,
+        transaction?.category,
+        transaction?.subcategory,
+    ].filter(Boolean).join(" ");
+    return ONE_TIME_NOISE_PATTERNS.some(pattern => pattern.test(text));
+}
+
+function getRecurringSignal(description, categoryText, subcategoryText) {
+    if (
+        categoryText.includes("utilities") ||
+        subcategoryText.includes("utilities") ||
+        categoryText.includes("telecommunication") ||
+        subcategoryText.includes("cable")
+    ) {
+        return { matched: true, category: "housing" };
+    }
+    if (categoryText.includes("insurance")) {
+        return { matched: true, category: "insurance" };
+    }
+    if (SUB_KEYWORDS.some(k => description.includes(k))) return { matched: true, category: "subs" };
+    if (
+        categoryText.includes("subscription") ||
+        subcategoryText.includes("subscription") ||
+        categoryText.includes("streaming") ||
+        subcategoryText.includes("streaming")
+    ) {
+        return { matched: true, category: "subs" };
+    }
+    return { matched: false, category: "subs" };
+}
+
+function hasCatalogRecurringMerchant(description) {
+    return SUB_KEYWORDS.some(k => description.includes(k));
+}
+
+export function buildDetectedSubscriptionCandidates({
+    txns = [],
+    existingRenewals = [],
+    cards = [],
+    bankAccounts = [],
+    dismissedIds = new Set(),
+} = {}) {
+    // Group transactions by normalized merchant name; split parallel subscription lanes later.
+    const merchantGroups = new Map();
+
+    for (const t of txns || []) {
+        if (t.isCredit) continue;
+        if (t.amount < 1 || t.amount > 2500) continue;
+        if (looksLikeOneTimeNoise(t)) continue;
+
+        const desc = (t.description || "").toLowerCase();
+        const categoryText = String(t.category || "").toLowerCase();
+        const subcategoryText = String(t.subcategory || "").toLowerCase();
+        const signal = getRecurringSignal(desc, categoryText, subcategoryText);
+
+        if (!signal.matched) continue;
+        if (HARD_IGNORE_KEYWORDS.some(k => desc.includes(k))) continue;
+        if (
+            SOFT_PAYMENT_NOISE_KEYWORDS.some(k => desc.includes(k)) &&
+            signal.category === "subs" &&
+            !hasCatalogRecurringMerchant(desc)
+        ) {
+            continue;
+        }
+        const category = signal.category;
+
+        const normalizedName = normalizeMerchantName(t.description);
+        if (!normalizedName || normalizedName.length < 3) continue;
+
+        if (!merchantGroups.has(normalizedName)) {
+            merchantGroups.set(normalizedName, {
+                txns: [],
+                rawName: t.description,
+                category,
+            });
+        }
+        const group = merchantGroups.get(normalizedName);
+        group.txns.push({
+            id: t.id || t.transactionId,
+            amount: Math.abs(parseFloat(t.amount) || 0),
+            date: t.date,
+            accountId: t.accountId,
+            linkedCardId: t.linkedCardId,
+            linkedBankAccountId: t.linkedBankAccountId,
+            accountName: t.accountName,
+            institution: t.institution,
+            description: t.description,
+        });
+        if ((t.description || "").length > (group.rawName || "").length) group.rawName = t.description;
+    }
+
+    const candidates = [];
+
+    for (const [normName, group] of merchantGroups) {
+        const lanes = splitSubscriptionTransactionLanes(group.txns);
+        const laneCandidates = [];
+
+        for (const lane of lanes) {
+            const entries = lane.entries;
+            if (entries.length < 2) continue;
+
+            const amounts = entries.map(e => e.amount).filter(a => a > 0);
+            if (amounts.length === 0) continue;
+            const avg = amounts.reduce((s, a) => s + a, 0) / amounts.length;
+
+            let confidence = 0.6;
+            const frequency = detectRecurringFrequency(entries);
+            if (!frequency) continue;
+
+            const maxVariance = group.category === "housing" ? 0.25 : 0.15;
+            const consistent = amounts.every(a => Math.abs(a - avg) / Math.max(avg, 1) < maxVariance);
+            if (!consistent) continue;
+            confidence = Math.min(0.6 + entries.length * 0.1, 1.0);
+
+            let cleanName = group.rawName.split(/[\d*#-]/)[0].trim();
+            if (cleanName.length < 3) cleanName = group.rawName.trim();
+            cleanName = cleanName
+                .toLowerCase()
+                .replace(/\b\w/g, c => c.toUpperCase())
+                .replace(/\s+/g, " ")
+                .trim();
+
+            const sortedByDate = [...entries].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+            const mostRecent = sortedByDate[0];
+            const { interval, intervalUnit } = frequencyToInterval(frequency);
+            const nextDue = estimateNextDue(mostRecent?.date, frequency);
+
+            const matchingCard = cards.find(card =>
+                (mostRecent?.linkedCardId && card?.id === mostRecent.linkedCardId) ||
+                card?._plaidAccountId === mostRecent?.accountId
+            );
+            const matchingBankAccount = !matchingCard
+                ? bankAccounts.find(account =>
+                    (mostRecent?.linkedBankAccountId && account?.id === mostRecent.linkedBankAccountId) ||
+                    account?._plaidAccountId === mostRecent?.accountId
+                )
+                : null;
+
+            laneCandidates.push({
+                id: `sub_${cyrb53(`${normName}|${lane.key}`)}`,
+                baseName: cleanName,
+                name: cleanName,
+                amount: Math.round(avg * 100) / 100,
+                interval,
+                intervalUnit,
+                cadence: `${interval} ${intervalUnit}`,
+                category: group.category,
+                source: `Detected from ${entries.length} transaction${entries.length > 1 ? "s" : ""}${lanes.length > 1 ? " in a separate billing lane" : ""}`,
+                chargedTo: matchingCard
+                    ? getShortCardLabel(cards, matchingCard)
+                    : matchingBankAccount
+                        ? getBankAccountLabel(bankAccounts, matchingBankAccount)
+                        : mostRecent?.accountName || mostRecent?.institution || "",
+                chargedToId: matchingCard?.id || matchingBankAccount?.id || "",
+                chargedToType: matchingCard
+                    ? RENEWAL_PAYMENT_TYPES.card
+                    : matchingBankAccount
+                        ? RENEWAL_PAYMENT_TYPES.bank
+                        : "",
+                nextDue,
+                txDate: mostRecent?.date || "",
+                confidence,
+                frequency,
+                _trackingKey: "",
+            });
+        }
+
+        laneCandidates
+            .sort((a, b) => {
+                const dueCompare = (a.nextDue || "").localeCompare(b.nextDue || "");
+                if (dueCompare !== 0) return dueCompare;
+                return (a.txDate || "").localeCompare(b.txDate || "");
+            })
+            .forEach((candidate, index) => {
+                candidate.name = laneCandidates.length > 1 ? `${candidate.baseName} #${index + 1}` : candidate.baseName;
+                candidate._trackingKey = trackingBucketKey(candidate);
+                delete candidate.baseName;
+            });
+
+        candidates.push(...laneCandidates);
+    }
+
+    const existingBuckets = buildExistingRenewalBuckets(existingRenewals);
+    const untrackedCandidates = [];
+    for (const candidate of candidates) {
+        const remainingTracked = existingBuckets.get(candidate._trackingKey) || 0;
+        if (remainingTracked > 0) {
+            existingBuckets.set(candidate._trackingKey, remainingTracked - 1);
+            continue;
+        }
+        if (!dismissedIds.has(candidate.id)) untrackedCandidates.push(candidate);
+    }
+
+    return untrackedCandidates
+        .map(({ _trackingKey, ...candidate }) => candidate)
+        .sort((a, b) => {
+            if (b.confidence !== a.confidence) return b.confidence - a.confidence;
+            return (b.txDate || "").localeCompare(a.txDate || "");
+        });
 }
 
 /**
@@ -127,192 +476,12 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
                     return;
                 }
 
-                const txns = stored.data;
-
-                // Build a normalized set of existing renewal names for fuzzy matching
-                const trackedNormalized = (existingRenewals || [])
-                    .map(r => normalizeMerchantName(r.name))
-                    .filter(Boolean);
-                const trackedSet = new Set(trackedNormalized);
-
-                // Group transactions by normalized merchant name for frequency detection
-                const merchantGroups = new Map(); // normalizedName → { txns: [], rawName, category }
-
-                for (const t of txns) {
-                    if (t.isCredit) continue;
-                    if (t.amount < 1 || t.amount > 2500) continue;
-
-                    const desc = (t.description || "").toLowerCase();
-                    if (IGNORE_KEYWORDS.some(k => desc.includes(k))) continue;
-
-                    let isMatch = false;
-                    let category = "subs";
-
-                    // 1. Direct Keyword Match
-                    if (SUB_KEYWORDS.some(k => desc.includes(k))) {
-                        isMatch = true;
-                    }
-                    // 2. Plaid Category Match
-                    else if (
-                        t.category?.includes("subscription") ||
-                        t.subcategory?.includes("subscription") ||
-                        t.category?.includes("streaming") ||
-                        t.subcategory?.includes("streaming")
-                    ) {
-                        isMatch = true;
-                    }
-                    else if (
-                        t.category?.includes("utilities") ||
-                        t.subcategory?.includes("utilities") ||
-                        t.category?.includes("telecommunication") ||
-                        t.subcategory?.includes("cable")
-                    ) {
-                        isMatch = true;
-                        category = "housing";
-                    }
-                    else if (t.category?.includes("insurance")) {
-                        isMatch = true;
-                        category = "insurance";
-                    }
-
-                    if (!isMatch) continue;
-
-                    // Clean and normalize the name
-                    const normalizedName = normalizeMerchantName(t.description);
-                    if (!normalizedName || normalizedName.length < 3) continue;
-
-                    // Skip if already tracked (fuzzy match)
-                    if (matchesExistingRenewal(normalizedName, trackedSet, trackedNormalized)) continue;
-
-                    // Group by normalized name (cross-institution dedup)
-                    if (!merchantGroups.has(normalizedName)) {
-                        merchantGroups.set(normalizedName, {
-                            txns: [],
-                            rawName: t.description,
-                            category,
-                            accountId: t.accountId,
-                            linkedCardId: t.linkedCardId,
-                            linkedBankAccountId: t.linkedBankAccountId,
-                            accountName: t.accountName,
-                            institution: t.institution,
-                        });
-                    }
-                    const group = merchantGroups.get(normalizedName);
-                    group.txns.push({
-                        amount: Math.abs(parseFloat(t.amount) || 0),
-                        date: t.date,
-                        accountId: t.accountId,
-                    });
-                    // Keep the best raw name (longest, most descriptive)
-                    if (t.description.length > group.rawName.length) {
-                        group.rawName = t.description;
-                    }
-                }
-
-                // Analyze each merchant group for recurring pattern
-                const candidates = [];
-
-                for (const [normName, group] of merchantGroups) {
-                    const entries = group.txns;
-                    if (entries.length < 1) continue;
-
-                    // Check amount consistency across occurrences
-                    const amounts = entries.map(e => e.amount).filter(a => a > 0);
-                    if (amounts.length === 0) continue;
-                    const avg = amounts.reduce((s, a) => s + a, 0) / amounts.length;
-
-                    // For single transactions, use them as-is with lower confidence
-                    let confidence = 0.6;
-                    let frequency = "monthly"; // Default assumption
-
-                    if (entries.length >= 2) {
-                        // Check amount variance (within 15% tolerance for utility bills)
-                        const maxVariance = group.category === "housing" ? 0.25 : 0.15;
-                        const consistent = amounts.every(a => Math.abs(a - avg) / avg < maxVariance);
-                        if (!consistent) continue; // Too much variance — likely not recurring
-
-                        // Detect frequency from date gaps
-                        const dates = entries
-                            .map(e => new Date(e.date))
-                            .filter(d => !isNaN(d.getTime()))
-                            .sort((a, b) => a - b);
-
-                        if (dates.length >= 2) {
-                            const gaps = [];
-                            for (let i = 1; i < dates.length; i++) {
-                                gaps.push((dates[i] - dates[i - 1]) / (1000 * 60 * 60 * 24));
-                            }
-                            const avgGap = gaps.reduce((s, g) => s + g, 0) / gaps.length;
-                            if (avgGap < 10) frequency = "weekly";
-                            else if (avgGap < 20) frequency = "bi-weekly";
-                            else if (avgGap < 45) frequency = "monthly";
-                            else if (avgGap < 100) frequency = "quarterly";
-                            else frequency = "annual";
-                        }
-
-                        confidence = Math.min(0.6 + entries.length * 0.1, 1.0);
-                    }
-
-                    // Build a clean display name (Title Case)
-                    let cleanName = group.rawName.split(/[\d*#-]/)[0].trim();
-                    if (cleanName.length < 3) cleanName = group.rawName.trim();
-                    cleanName = cleanName
-                        .replace(/\b\w/g, c => c.toUpperCase())
-                        .replace(/\s+/g, " ")
-                        .trim();
-
-                    const suggestionId = `sub_${cyrb53(normName)}`;
-                    if (dismissedIds.has(suggestionId)) continue;
-
-                    // Find the most recent transaction for date estimation
-                    const sortedByDate = [...entries].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-                    const mostRecent = sortedByDate[0];
-                    const { interval, intervalUnit } = frequencyToInterval(frequency);
-                    const nextDue = estimateNextDue(mostRecent?.date, frequency);
-
-                    // Resolve payment method
-                    const matchingCard = cards.find(card =>
-                        (group.linkedCardId && card?.id === group.linkedCardId) ||
-                        card?._plaidAccountId === group.accountId
-                    );
-                    const matchingBankAccount = !matchingCard
-                        ? bankAccounts.find(account =>
-                            (group.linkedBankAccountId && account?.id === group.linkedBankAccountId) ||
-                            account?._plaidAccountId === group.accountId
-                        )
-                        : null;
-
-                    candidates.push({
-                        id: suggestionId,
-                        name: cleanName,
-                        amount: Math.round(avg * 100) / 100,
-                        interval,
-                        intervalUnit,
-                        cadence: `${interval} ${intervalUnit}`,
-                        category: group.category,
-                        source: `Detected from ${entries.length} transaction${entries.length > 1 ? "s" : ""}`,
-                        chargedTo: matchingCard
-                            ? getShortCardLabel(cards, matchingCard)
-                            : matchingBankAccount
-                                ? getBankAccountLabel(bankAccounts, matchingBankAccount)
-                                : group.accountName || group.institution,
-                        chargedToId: matchingCard?.id || matchingBankAccount?.id || "",
-                        chargedToType: matchingCard
-                            ? RENEWAL_PAYMENT_TYPES.card
-                            : matchingBankAccount
-                                ? RENEWAL_PAYMENT_TYPES.bank
-                                : "",
-                        nextDue,
-                        txDate: mostRecent?.date || "",
-                        confidence,
-                        frequency,
-                    });
-                }
-
-                // Sort: highest confidence first, then most recent
-                const results = candidates.sort((a, b) => {
-                    if (b.confidence !== a.confidence) return b.confidence - a.confidence;
-                    return (b.txDate || "").localeCompare(a.txDate || "");
+                const results = buildDetectedSubscriptionCandidates({
+                    txns: stored.data,
+                    existingRenewals,
+                    cards,
+                    bankAccounts,
+                    dismissedIds,
                 });
 
                 setDetected(results);
@@ -324,7 +493,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
         }
 
         scan();
-    }, [existingRenewals, isPro]);
+    }, [existingRenewals, cards, bankAccounts, isPro]);
 
     const dismissSuggestion = async (suggestionId) => {
         setDetected(prev => prev.filter(s => s.id !== suggestionId));

@@ -53,6 +53,22 @@ describe("daily brief model", () => {
     expect(brief.nextBill?.daysUntilDue).toBe(2);
   });
 
+  it("rolls stale recurring due dates before choosing the next actionable bill", () => {
+    const brief = buildDailyBriefModel({
+      safetySnapshot: { level: "safe", safeToSpend: 900 },
+      financialConfig: { payday: "Friday", weeklySpendAllowance: 300 },
+      renewals: [
+        { id: "weekly", name: "Weekly Membership", amount: 25, interval: 1, intervalUnit: "weeks", nextDue: "2026-04-24" },
+        { id: "one-time", name: "Old One-Time", amount: 500, interval: 1, intervalUnit: "one-time", nextDue: "2026-04-24" },
+      ],
+      asOfDate: "2026-04-25",
+    });
+
+    expect(brief.nextBill?.name).toBe("Weekly Membership");
+    expect(brief.nextBill?.due).toBe("2026-05-01");
+    expect(brief.nextBill?.daysUntilDue).toBe(6);
+  });
+
   it("flags spend pace when recent outflows exceed the weekly allowance", () => {
     const brief = buildDailyBriefModel({
       safetySnapshot: { level: "safe", safeToSpend: 500 },

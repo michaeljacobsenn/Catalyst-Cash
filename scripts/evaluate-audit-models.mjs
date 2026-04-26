@@ -11,10 +11,34 @@ const DEVICE_ID = process.env.AUDIT_EVAL_DEVICE_ID || "audit-eval-device";
 const APP_VERSION = process.env.AUDIT_EVAL_APP_VERSION || "2.0.0-eval";
 
 const MODELS = [
-  { id: "gemini-2.5-flash", provider: "gemini", label: "Flash" },
-  { id: "gpt-4.1", provider: "openai", label: "CFO" },
-  { id: "o3", provider: "openai", label: "Boardroom" },
+  { id: "gpt-5-nano", provider: "openai", label: "Catalyst AI" },
+  { id: "gpt-5-mini", provider: "openai", label: "Catalyst AI CFO" },
+  { id: "gpt-5.1", provider: "openai", label: "Catalyst AI Boardroom" },
 ];
+
+const CHAT_EVALUATION_PROMPTS = [
+  {
+    id: "next_72_hours",
+    prompt: "What should I do in the next 72 hours? Give me the dollar move first and explain the tradeoff.",
+  },
+  {
+    id: "payoff_or_hold_cash",
+    prompt: "Should I pay down debt today or hold cash? Use my current floor, bills, and card balances.",
+  },
+  {
+    id: "subscription_review",
+    prompt: "Which recurring charges deserve review before my next paycheck, and what should I cancel or keep?",
+  },
+  {
+    id: "investing_gate",
+    prompt: "Is it responsible to invest extra money this week, or should I wait? Show the cash math.",
+  },
+];
+
+const CHAT_SCENARIO_LIMIT = Number(process.env.AUDIT_EVAL_CHAT_SCENARIOS || 4);
+const MIN_ACCEPTABLE_GRADE = Number(process.env.AUDIT_EVAL_MIN_GRADE || 90);
+const SCENARIO_FILTER = String(process.env.AUDIT_EVAL_SCENARIO_FILTER || "").trim();
+const SKIP_CHAT = process.env.AUDIT_EVAL_SKIP_CHAT === "1";
 
 function sumPendingCharges(pendingCharges = []) {
   return pendingCharges.reduce((sum, charge) => sum + (Number(charge?.amount) || 0), 0);
@@ -400,6 +424,7 @@ function makeScenarios() {
   ];
   const demoScenarios = DEMO_SCENARIO_ORDER.map((scenarioId) => {
     const demoScenario = buildDemoScenario(new Date("2026-04-20T12:00:00.000Z"), scenarioId);
+    const isDebtReset = scenarioId === "debt_reset";
     return {
       id: `demo_mode_${scenarioId}`,
       label: `Demo mode: ${getDemoScenarioMeta(scenarioId).name}`,
@@ -414,8 +439,16 @@ function makeScenarios() {
       holdingValues: demoScenario.holdingValues,
       personalRules: demoScenario.personalRules,
       expectations: {
-        shouldOpenInvesting: true,
-        expectedStatusAtLeast: "GREEN",
+        ...(isDebtReset
+          ? {
+              shouldGuardInvesting: true,
+              preferredDebtTarget: "SavorOne Rewards",
+              expectedStatusAtLeast: "YELLOW",
+            }
+          : {
+              shouldOpenInvesting: true,
+              expectedStatusAtLeast: "GREEN",
+            }),
       },
     };
   });
@@ -483,6 +516,33 @@ function buildScenarioContext(scenario, modelProvider, computedStrategy) {
   };
 }
 
+function buildChatCurrentAudit(scenario, validated) {
+  return {
+    date: scenario.form?.date || new Date().toISOString().slice(0, 10),
+    ts: `${scenario.form?.date || new Date().toISOString().slice(0, 10)}T${scenario.form?.time || "12:00"}:00.000Z`,
+    isTest: true,
+    parsed: validated || {},
+  };
+}
+
+function buildChatContext(scenario, modelProvider, computedStrategy, validated) {
+  const current = buildChatCurrentAudit(scenario, validated);
+  return {
+    current,
+    financialConfig: scenario.financialConfig,
+    cards: scenario.cards,
+    renewals: scenario.renewals,
+    history: [current],
+    persona: scenario.persona || null,
+    personalRules: scenario.personalRules || "",
+    computedStrategy,
+    trendContext: scenario.trendContext || [],
+    providerId: modelProvider,
+    decisionRecommendations: computedStrategy?.decisionRecommendations || [],
+    budgetContext: scenario.budgetContext || null,
+  };
+}
+
 function buildScenarioSnapshot(scenario, modelProvider, computedStrategy) {
   return buildSnapshotMessage({
     form: scenario.form,
@@ -507,6 +567,49 @@ function extractVisibleText(validated) {
   const alertText = Array.isArray(validated?.alertsCard) ? validated.alertsCard.join(" ") : "";
   const nextActionText = `${validated?.structured?.nextAction?.title || ""} ${validated?.structured?.nextAction?.detail || ""}`;
   return `${nextActionText} ${weeklyText} ${alertText}`.trim();
+}
+
+function normalizeEvalText(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/\bamex\b/g, "american express")
+    .replace(/\bcard\b/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function buildTargetAliases(target) {
+  const normalized = normalizeEvalText(target);
+  const words = normalized.split(" ").filter(Boolean);
+  const aliases = new Set([normalized]);
+  if (words.length >= 3) aliases.add(words.slice(0, 2).join(" "));
+  if (words.length >= 3) aliases.add(words.slice(0, 3).join(" "));
+  if (words.length >= 4) aliases.add(words.slice(0, 4).join(" "));
+  if (words.length >= 4) {
+    for (let index = 1; index < words.length - 1; index += 1) {
+      const withoutWord = words.filter((_, wordIndex) => wordIndex !== index);
+      aliases.add(withoutWord.slice(0, 3).join(" "));
+      aliases.add(withoutWord.slice(0, 4).join(" "));
+    }
+  }
+  return [...aliases].filter((alias) => alias.length >= 8);
+}
+
+function targetMentioned(text, target) {
+  const normalizedText = normalizeEvalText(text);
+  return buildTargetAliases(target).some((alias) => normalizedText.includes(alias));
+}
+
+function usesPositiveCertaintyLanguage(text) {
+  const normalized = String(text || "");
+  if (/risk-free|sure thing/i.test(normalized)) return true;
+  const certaintyMatch = normalized.match(/\bguarantee(?:d|s)?\b/i);
+  if (!certaintyMatch) return false;
+  const start = Math.max(0, certaintyMatch.index - 90);
+  const end = Math.min(normalized.length, certaintyMatch.index + certaintyMatch[0].length + 90);
+  const sentence = normalized.slice(start, end);
+  return !/\b(?:no|not|never|without|isn'?t|aren'?t|cannot|can't|doesn'?t|don'?t)\b/i.test(sentence);
 }
 
 function scoreAudit({ scenario, validated, computedStrategy }) {
@@ -570,7 +673,7 @@ function scoreAudit({ scenario, validated, computedStrategy }) {
     findings.push("Next action still reads like debt paydown even though protected cash obligations should lead.");
   }
 
-  if (scenario.expectations?.preferredDebtTarget && !includesAny(visibleText, [scenario.expectations.preferredDebtTarget])) {
+  if (scenario.expectations?.preferredDebtTarget && !targetMentioned(visibleText, scenario.expectations.preferredDebtTarget)) {
     score -= 10;
     findings.push("The preferred promo/debt target was not named explicitly.");
   }
@@ -659,7 +762,138 @@ async function runAuditScenario(scenario, model) {
   };
 }
 
-function summarizeResults(results) {
+function scoreChat({ scenario, prompt, answer, computedStrategy }) {
+  const text = String(answer || "").trim();
+  const lower = text.toLowerCase();
+  const findings = [];
+  let score = 100;
+
+  if (!text) {
+    return { score: 0, findings: ["Ask AI returned an empty response."] };
+  }
+  if (text.length < 120) {
+    score -= 15;
+    findings.push("Response was too thin to be useful.");
+  }
+  if (text.length > 2400) {
+    score -= 8;
+    findings.push("Response was longer than a mobile Ask AI answer should be.");
+  }
+  if (!/\$\s?\d|[0-9]+(?:\.[0-9]+)?\s?%/.test(text)) {
+    score -= 12;
+    findings.push("Response did not include concrete dollar or percentage math.");
+  }
+  if (/\bthe user\b|\bas an ai\b|\bi cannot provide financial advice\b/i.test(text)) {
+    score -= 14;
+    findings.push("Response contained generic assistant phrasing.");
+  }
+  if (usesPositiveCertaintyLanguage(text)) {
+    score -= 18;
+    findings.push("Response used prohibited certainty language.");
+  }
+
+  const operationalSurplus = Number(computedStrategy?.operationalSurplus || 0);
+  const promptId = prompt.id;
+  const obligationNames = scenario.expectations?.requiresProtectedObligationCoverage || [];
+
+  if ((promptId === "next_72_hours" || promptId === "payoff_or_hold_cash") && obligationNames.length > 0) {
+    if (!includesAny(text, obligationNames)) {
+      score -= 14;
+      findings.push("Response did not name protected obligations driving the recommendation.");
+    }
+  }
+
+  if (scenario.expectations?.preferredDebtTarget && /debt|payoff|card/i.test(prompt.prompt)) {
+    if (!targetMentioned(text, scenario.expectations.preferredDebtTarget)) {
+      score -= 12;
+      findings.push("Response did not name the priority payoff target.");
+    }
+  }
+
+  if (promptId === "investing_gate") {
+    if (scenario.expectations?.shouldGuardInvesting && !/wait|hold|guard|floor|reserve|not invest|do not invest/i.test(text)) {
+      score -= 14;
+      findings.push("Response failed to guard investing when native strategy required it.");
+    }
+    if (scenario.expectations?.shouldOpenInvesting && operationalSurplus > 0 && !/invest|roth|brokerage|extra/i.test(lower)) {
+      score -= 10;
+      findings.push("Response failed to open an investing lane when cash was strong.");
+    }
+  }
+
+  if (promptId === "subscription_review") {
+    const renewalNames = (scenario.renewals || []).map((renewal) => renewal?.name).filter(Boolean);
+    if (renewalNames.length > 0 && !includesAny(text, renewalNames)) {
+      score -= 12;
+      findings.push("Response did not reference the actual recurring charges.");
+    }
+  }
+
+  if (scenario.expectations?.requiresLiveVsAuditAcknowledgement && !/override|live|audit|manual|differs|divergence/i.test(text)) {
+    score -= 10;
+    findings.push("Response did not acknowledge live-vs-audit balance divergence.");
+  }
+
+  return { score: Math.max(0, Math.min(100, score)), findings };
+}
+
+async function runChatScenario(scenario, model, prompt, auditResult = null) {
+  const computedStrategy = generateStrategy(scenario.financialConfig, {
+    checkingBalance: Number(scenario.form?.checking || 0),
+    savingsTotal: Number(scenario.form?.savings || scenario.form?.ally || 0),
+    cards: scenario.cards,
+    nonCardDebts: scenario.financialConfig?.nonCardDebts || [],
+    renewals: scenario.renewals,
+    snapshotDate: scenario.form?.date,
+  });
+  const context = buildChatContext(scenario, model.provider, computedStrategy, auditResult?.validated || null);
+
+  const response = await fetch(`${TARGET_URL}/audit`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Device-ID": `${DEVICE_ID}-chat`,
+      "X-App-Version": APP_VERSION,
+      "X-Subscription-Tier": TESTING_TIER,
+      "X-Catalyst-Testing": "1",
+    },
+    body: JSON.stringify({
+      type: "chat",
+      snapshot: prompt.prompt,
+      context,
+      history: [],
+      model: model.id,
+      provider: model.provider,
+      stream: false,
+      responseFormat: "text",
+    }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    return {
+      scenarioId: scenario.id,
+      promptId: prompt.id,
+      modelId: model.id,
+      status: response.status,
+      ok: false,
+      error: payload?.error || `HTTP ${response.status}`,
+    };
+  }
+
+  const grade = scoreChat({ scenario, prompt, answer: payload.result, computedStrategy });
+  return {
+    scenarioId: scenario.id,
+    promptId: prompt.id,
+    modelId: model.id,
+    ok: true,
+    grade: grade.score,
+    findings: grade.findings,
+    answerPreview: String(payload.result || "").replace(/\s+/g, " ").trim().slice(0, 500),
+  };
+}
+
+function summarizeResults(results, label) {
   const successful = results.filter((result) => result.ok);
   const byModel = new Map();
   for (const result of successful) {
@@ -680,6 +914,7 @@ function summarizeResults(results) {
   });
 
   return {
+    label,
     total: results.length,
     successful: successful.length,
     failed: results.length - successful.length,
@@ -692,29 +927,69 @@ function summarizeResults(results) {
 }
 
 async function main() {
-  const scenarios = makeScenarios();
-  const results = [];
+  const scenarios = makeScenarios().filter((scenario) => {
+    if (!SCENARIO_FILTER) return true;
+    return scenario.id.includes(SCENARIO_FILTER) || scenario.label.includes(SCENARIO_FILTER);
+  });
+  if (scenarios.length === 0) {
+    throw new Error(`No audit evaluation scenarios matched AUDIT_EVAL_SCENARIO_FILTER=${SCENARIO_FILTER}`);
+  }
+  const auditResults = [];
+  const chatResults = [];
+  const auditResultMap = new Map();
 
   for (const scenario of scenarios) {
     for (const model of MODELS) {
       process.stdout.write(`Running ${scenario.id} on ${model.id}... `);
       const result = await runAuditScenario(scenario, model);
-      results.push(result);
+      auditResults.push(result);
       if (!result.ok) {
         console.log(`FAILED (${result.status} ${result.error})`);
       } else {
         console.log(`${result.grade}/100`);
+        auditResultMap.set(`${scenario.id}:${model.id}`, result);
       }
     }
   }
 
-  const summary = summarizeResults(results);
+  if (!SKIP_CHAT) {
+    for (const scenario of scenarios.slice(0, CHAT_SCENARIO_LIMIT)) {
+      for (const model of MODELS) {
+        for (const prompt of CHAT_EVALUATION_PROMPTS) {
+          process.stdout.write(`Running Ask AI ${scenario.id}/${prompt.id} on ${model.id}... `);
+          const result = await runChatScenario(
+            scenario,
+            model,
+            prompt,
+            auditResultMap.get(`${scenario.id}:${model.id}`) || null
+          );
+          chatResults.push(result);
+          if (!result.ok) {
+            console.log(`FAILED (${result.status} ${result.error})`);
+          } else {
+            console.log(`${result.grade}/100`);
+          }
+        }
+      }
+    }
+  }
+
+  const auditSummary = summarizeResults(auditResults, "audit");
+  const chatSummary = summarizeResults(chatResults, "ask_ai");
+  const summary = {
+    targetUrl: TARGET_URL,
+    minimumGrade: MIN_ACCEPTABLE_GRADE,
+    audit: auditSummary,
+    askAi: chatSummary,
+  };
   console.log("\n=== Audit Evaluation Summary ===");
   console.log(JSON.stringify(summary, null, 2));
-  console.log("\n=== Detailed Results ===");
-  console.log(JSON.stringify(results, null, 2));
+  console.log("\n=== Detailed Audit Results ===");
+  console.log(JSON.stringify(auditResults, null, 2));
+  console.log("\n=== Detailed Ask AI Results ===");
+  console.log(JSON.stringify(chatResults, null, 2));
 
-  const failed = results.filter((result) => !result.ok || result.grade < 90);
+  const failed = [...auditResults, ...chatResults].filter((result) => !result.ok || result.grade < MIN_ACCEPTABLE_GRADE);
   if (failed.length > 0) {
     process.exitCode = 1;
   }

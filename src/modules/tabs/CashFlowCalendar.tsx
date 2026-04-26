@@ -3,6 +3,7 @@
   import { T } from "../constants.js";
   import { addDays,daysBetween,getNextDateForDayOfMonth,getNextPayday } from "../engine.js";
   import { Lock } from "../icons";
+  import { rolloverRenewalForToday } from "../renewalSchedule";
   import UiGlyph from "../UiGlyph.js";
   import { Card,Label } from "../ui.js";
 
@@ -83,23 +84,25 @@ export default function CashFlowCalendar({ config, cards = [], renewals = [], ch
     // Map renewals/bills
     const bills: ScheduledAmount[] = [];
     renewals.forEach((r) => {
-      let dueDate = r.nextDue;
+      const effectiveRenewal = rolloverRenewalForToday(r, today).renewal;
+      if (effectiveRenewal.isCancelled || effectiveRenewal.archivedAt || effectiveRenewal.isExpired) return;
+      let dueDate = effectiveRenewal.nextDue;
       // Estimate nextDue if missing, based on cadence
       if (!dueDate) {
         if (
-          r.cadence === "monthly" ||
-          (r.interval === 1 && (r.intervalUnit === "months" || r.intervalUnit === "month"))
+          effectiveRenewal.cadence === "monthly" ||
+          (effectiveRenewal.interval === 1 && (effectiveRenewal.intervalUnit === "months" || effectiveRenewal.intervalUnit === "month"))
         ) {
-          dueDate = getNextDateForDayOfMonth(today, (r as Renewal & { dueDay?: number }).dueDay || 1);
+          dueDate = getNextDateForDayOfMonth(today, (effectiveRenewal as Renewal & { dueDay?: number }).dueDay || 1);
         } else {
           return; // Skip non-monthly renewals without a date — can't estimate
         }
       }
       const diff = daysBetween(today, dueDate);
       if (dueDate && diff >= 0 && diff <= daysAhead) {
-        const isCard = cards.some(c => (c.name || "").toLowerCase() === (r.chargedTo || "").toLowerCase());
+        const isCard = cards.some(c => (c.name || "").toLowerCase() === (effectiveRenewal.chargedTo || "").toLowerCase());
         if (!isCard) {
-          bills.push({ date: dueDate, name: r.name, amount: r.amount || 0 });
+          bills.push({ date: dueDate, name: effectiveRenewal.name, amount: effectiveRenewal.amount || 0 });
         }
       }
     });

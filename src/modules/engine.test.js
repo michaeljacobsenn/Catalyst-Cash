@@ -75,6 +75,24 @@ describe("Engine Strategy Logic - generateStrategy", () => {
     expect(strategy.operationalSurplus).toBe(0);
   });
 
+  it("rolls recurring renewals and excludes expired one-time expenses from time-critical bills", () => {
+    const strategy = generateStrategy(baseConfig, {
+      snapshotDate: "2024-01-01",
+      checkingBalance: 2500,
+      savingsTotal: 500,
+      cards: [],
+      renewals: [
+        { name: "Weekly Membership", amount: 50, interval: 1, intervalUnit: "weeks", nextDue: "2023-12-29" },
+        { name: "Expired One-Time", amount: 999, interval: 1, intervalUnit: "one-time", nextDue: "2023-12-31" },
+      ],
+    });
+
+    expect(strategy.timeCriticalAmount).toBe(50);
+    expect(strategy.timeCriticalItems).toEqual([
+      { name: "Weekly Membership", amount: 50, due: "2024-01-05" },
+    ]);
+  });
+
   it("properly identifies time-critical vs non-time-critical minimums", () => {
     const strategy = generateStrategy(baseConfig, {
       snapshotDate: "2024-01-01", // Mon, next payday Friday 1/5

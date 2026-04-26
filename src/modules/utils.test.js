@@ -463,6 +463,55 @@ describe("parseAudit", () => {
     expect(parsed.consistency.expectedOperationalSurplus).toBe(175);
   });
 
+  it("repairs open-surplus hold-steady audits into concrete allocation moves", () => {
+    const raw = JSON.stringify({
+      headerCard: { status: "GREEN" },
+      healthScore: { score: 100, grade: "A+", trend: "up", summary: "Strong." },
+      dashboardCard: [
+        { category: "Checking", amount: "$3,400.00", status: "Protected" },
+        { category: "Available", amount: "$2,175.00", status: "Deploy" },
+      ],
+      weeklyMoves: ["Hold the line until the next audit refresh."],
+      alertsCard: [],
+      nextAction: "Hold the line until the next audit refresh.",
+      radar: [],
+      longRangeRadar: [],
+      milestones: [],
+      investments: { gateStatus: "Open" },
+    });
+
+    const parsed = validateParsedAuditConsistency(parseAudit(raw), {
+      nativeScore: 100,
+      nativeRiskFlags: [],
+      operationalSurplus: 2175,
+      formData: {
+        date: "2026-04-20",
+        checking: "3400",
+        savings: "0",
+        roth: "12500",
+        debts: [],
+      },
+      financialConfig: {
+        weeklySpendAllowance: 525,
+        emergencyFloor: 700,
+        investmentRoth: 12500,
+      },
+      cards: [],
+      renewals: [],
+      computedStrategy: {
+        operationalSurplus: 2175,
+        debtStrategy: { target: null, amount: 0 },
+        auditSignals: { debt: { total: 0 } },
+      },
+      investmentAnchors: { balance: 12500, asOf: "2026-04-20", gateStatus: "Open" },
+    });
+
+    expect(parsed.structured.nextAction.title).toContain("Fund Roth IRA");
+    expect(parsed.structured.nextAction.amount).toBe("$2,175.00");
+    expect(parsed.weeklyMoves[0]).toContain("$2,175.00");
+    expect(parsed.consistency.deterministicPlanReanchored).toBe(true);
+  });
+
   it("preserves an explicit AI next action when surplus exists without protection pressure", () => {
     const raw = JSON.stringify({
       headerCard: { status: "GREEN", details: ["Cash floor protected"] },

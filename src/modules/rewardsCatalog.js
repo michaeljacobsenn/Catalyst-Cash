@@ -1262,11 +1262,25 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
       capKey: rewardInfo.capKey,
       merchantBrand: rewardInfo.merchantBrand,
       merchantType: rewardInfo.merchantType,
+      availableCredit:
+        Number(card?.limit ?? card?.creditLimit) > 0
+          ? Math.max(0, Number(card?.limit ?? card?.creditLimit) - (Number(card?.balance) || 0))
+          : null,
+      utilization:
+        Number(card?.limit ?? card?.creditLimit) > 0
+          ? Math.max(0, Number(card?.balance) || 0) / Number(card?.limit ?? card?.creditLimit)
+          : 0,
     };
   });
 
-  // Sort by highest effective yield
-  scored.sort((a, b) => b.effectiveYield - a.effectiveYield);
+  scored.sort((a, b) => {
+    const aCanCover = a.availableCredit == null || spendAmount <= 0 || a.availableCredit >= spendAmount;
+    const bCanCover = b.availableCredit == null || spendAmount <= 0 || b.availableCredit >= spendAmount;
+    if (aCanCover !== bCanCover) return aCanCover ? -1 : 1;
+    if (b.effectiveYield !== a.effectiveYield) return b.effectiveYield - a.effectiveYield;
+    if (a.utilization !== b.utilization) return a.utilization - b.utilization;
+    return String(a.cardName || "").localeCompare(String(b.cardName || ""));
+  });
   
   return scored[0];
 }

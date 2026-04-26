@@ -99,4 +99,49 @@ describe("ai chat transport", () => {
     expect(brief.renewals.monthlyEstimate).toBeCloseTo(15.49);
     expect(brief.auditHistory).toHaveLength(1);
   });
+
+  it("rolls stale renewals before compressing Ask AI financial context", () => {
+    const brief = buildCompactFinancialBrief({
+      current: {
+        date: "2026-04-25",
+        parsed: {
+          dashboardCard: [],
+        },
+      },
+      financialConfig: { currencyCode: "USD" },
+      cards: [],
+      renewals: [
+        { name: "Weekly Membership", amount: 25, interval: 1, intervalUnit: "weeks", nextDue: "2026-04-24" },
+        { name: "Old One-Time", amount: 500, interval: 1, intervalUnit: "one-time", nextDue: "2026-04-24" },
+      ],
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.renewals.items).toEqual([
+      expect.objectContaining({ name: "Weekly Membership", nextDue: "2026-05-01" }),
+    ]);
+  });
+
+  it("normalizes renewal cadence before summarizing monthly Ask AI context", () => {
+    const brief = buildCompactFinancialBrief({
+      current: {
+        date: "2026-04-25",
+        parsed: {
+          dashboardCard: [],
+        },
+      },
+      financialConfig: { currencyCode: "USD" },
+      cards: [],
+      renewals: [
+        { name: "Weekly Gym", amount: 25, interval: 1, intervalUnit: "weekly", nextDue: "2026-04-30" },
+        { name: "Quarterly Insurance", amount: 300, interval: 1, intervalUnit: "quarterly", nextDue: "2026-05-15" },
+        { name: "Daily Parking", amount: 4, interval: 1, intervalUnit: "days", nextDue: "2026-04-26" },
+      ],
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.renewals.monthlyEstimate).toBeCloseTo(330.45, 2);
+  });
 });

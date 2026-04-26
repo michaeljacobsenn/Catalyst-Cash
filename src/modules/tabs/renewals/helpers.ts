@@ -1,4 +1,11 @@
 import { formatInterval } from "../../constants.js";
+export {
+  getProjectedRenewalNextDue,
+  normalizeRenewalIntervalAmount,
+  normalizeRenewalIntervalUnit,
+  rolloverRenewalForToday,
+} from "../../renewalSchedule";
+import { getProjectedRenewalNextDue, normalizeRenewalIntervalUnit } from "../../renewalSchedule";
 
 import type { Renewal } from "../../../types/index.js";
 
@@ -59,11 +66,20 @@ export function buildNewRenewal(form, chargedToLabel: string): Renewal {
 }
 
 export function toGroupedRenewalItem(renewal: Renewal, originalIndex: number, now: string) {
-  return {
+  const nextDue = getProjectedRenewalNextDue(renewal, now);
+  const item = {
     ...renewal,
     originalIndex,
-    isExpired: Boolean(renewal.intervalUnit === "one-time" && renewal.nextDue && renewal.nextDue < now && !renewal.isCancelled),
+    isExpired: Boolean(
+      normalizeRenewalIntervalUnit(renewal.intervalUnit) === "one-time" &&
+        renewal.nextDue &&
+        renewal.nextDue < now &&
+        !renewal.isCancelled
+    ),
   };
+  if (nextDue) item.nextDue = nextDue;
+  else delete item.nextDue;
+  return item;
 }
 
 export const CANCELLATION_LINKS = {

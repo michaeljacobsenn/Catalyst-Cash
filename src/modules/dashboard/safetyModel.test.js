@@ -61,4 +61,22 @@ describe("buildDashboardSafetyModel", () => {
     expect(snapshot.safeToSpend).toBe(-1275);
     expect(snapshot.primaryRisk).toBe("floor-gap");
   });
+
+  it("rolls recurring renewals and ignores expired one-time expenses in protected cash", () => {
+    const snapshot = buildDashboardSafetyModel({
+      spendableCash: 1000,
+      pendingCharges: 0,
+      floor: 0,
+      weeklySpendAllowance: 0,
+      renewals: [
+        { name: "Weekly Membership", amount: 25, interval: 1, intervalUnit: "weeks", nextDue: "2026-04-24" },
+        { name: "Old One-Time", amount: 500, interval: 1, intervalUnit: "one-time", nextDue: "2026-04-24" },
+      ],
+      cards: [],
+      todayStr: "2026-04-25",
+    });
+
+    expect(snapshot.upcomingBills30d).toBe(25);
+    expect(snapshot.protectedNeed).toBe(25);
+  });
 });
