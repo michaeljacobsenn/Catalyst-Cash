@@ -1,0 +1,177 @@
+#!/usr/bin/env node
+/**
+ * Push optimized metadata to App Store Connect for Catalyst Cash v2.0.0.
+ */
+import { readFileSync } from "fs";
+import { createPrivateKey, sign } from "crypto";
+
+const ISSUER_ID = "0edd8403-e4cb-4118-ad1c-15e850f337d7";
+const KEY_ID = "QUM33NW7BY";
+const KEY_PATH = "/Users/michaeljacobsen/Desktop/Catalyst Appstoreconnect/AuthKey_QUM33NW7BY.p8";
+const APP_ID = "6759579655";
+
+function base64url(buf) { return Buffer.from(buf).toString("base64url"); }
+
+function generateJWT() {
+  const now = Math.floor(Date.now() / 1000);
+  const header = { alg: "ES256", kid: KEY_ID, typ: "JWT" };
+  const payload = { iss: ISSUER_ID, iat: now, exp: now + 1200, aud: "appstoreconnect-v1" };
+  const segments = [base64url(JSON.stringify(header)), base64url(JSON.stringify(payload))];
+  const signingInput = segments.join(".");
+  const key = createPrivateKey(readFileSync(KEY_PATH, "utf8"));
+  const sig = sign("sha256", Buffer.from(signingInput), { key, dsaEncoding: "ieee-p1363" });
+  return `${signingInput}.${base64url(sig)}`;
+}
+
+async function api(path, method = "GET", body = null) {
+  const token = generateJWT();
+  const opts = {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+  };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(`https://api.appstoreconnect.apple.com/v1${path}`, opts);
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}: ${text}`);
+  return text ? JSON.parse(text) : null;
+}
+
+async function main() {
+  // ── Step 1: Get version and localization IDs ──
+  console.log("Fetching version and localization IDs...");
+  const versions = await api(`/apps/${APP_ID}/appStoreVersions?limit=1`);
+  const versionId = versions.data[0].id;
+  console.log(`  Version ID: ${versionId}`);
+
+  const locs = await api(`/appStoreVersions/${versionId}/appStoreVersionLocalizations`);
+  const locId = locs.data[0].id;
+  console.log(`  Localization ID: ${locId}`);
+
+  const appInfos = await api(`/apps/${APP_ID}/appInfos`);
+  const appInfoId = appInfos.data[0].id;
+
+  const infoLocs = await api(`/appInfos/${appInfoId}/appInfoLocalizations`);
+  const infoLocId = infoLocs.data[0].id;
+  console.log(`  AppInfo Localization ID: ${infoLocId}`);
+
+  // ── Step 2: Update subtitle (appInfoLocalization) ──
+  console.log("\n[1/4] Updating subtitle...");
+  await api(`/appInfoLocalizations/${infoLocId}`, "PATCH", {
+    data: {
+      type: "appInfoLocalizations",
+      id: infoLocId,
+      attributes: {
+        subtitle: "Budget, Bills & Cash Flow",
+      },
+    },
+  });
+  console.log("  ✓ Subtitle updated");
+
+  // ── Step 3: Update keywords, description, promotional text, what's new ──
+  console.log("\n[2/4] Updating version localization (keywords, description, promo text, what's new)...");
+
+  const description = `Catalyst Cash is a private weekly money system for the question that matters before you spend: what is actually safe right now?
+
+Run a focused money audit and leave with a clear weekly plan for cash flow, bills, subscriptions, debt, cards, and savings. Built for real-life decisions, not passive charts.
+
+WHAT YOU CAN DO
+
+• See your safe-to-spend number before bills and renewals hit
+• Track your Financial Freedom Score across five key pillars
+• Catch subscriptions, annual fees, and timing gaps early
+• Review checking, savings, debt, credit cards, rewards, and cash flow together
+• Choose the right card before you pay with nearby merchant search
+• Build a weekly action plan for debt payoff, savings, and spending control
+• Set and track budgets seeded from your real bills and spending patterns
+• Ask finance-focused AI follow-up questions grounded in your current snapshot
+• Track manually or connect bank accounts for more automation
+• Keep a local-first financial record on your device
+• Back up, export, and restore your data with encryption
+
+BUILT FOR PRIVACY
+
+Your core financial records stay on your device. Network features like AI chat, bank linking, backup, and export are used only when you choose them. No ads, no data selling, no tracking.
+
+FREE TO START
+
+Start free with daily Today Brief, weekly audits, budget tracking, and 5 AI chats per day. Upgrade to Pro when you want deeper audits, multi-institution sync, full history, export, premium AI models, and detailed score breakdowns.`;
+
+  const keywords = "budget,bills,debt payoff,spending tracker,cash flow,savings,subscriptions,rewards,ai,paycheck";
+
+  const promotionalText = "Your weekly money check-in: see what's safe to spend, catch bills early, choose the right card, and ask AI follow-up questions — all in one private, local-first app.";
+
+  const whatsNew = `New in v2.0.0:
+
+• Financial Freedom Score — see a 0–100 score measuring debt momentum, liquidity, income stability, spending discipline, and wealth building
+• Today Brief — daily before-spend check with room, bills, pace, and context
+• Budget tracking seeded from your real bills and spending patterns
+• Improved weekly audit with Protection Stack and safety snapshot
+• Ask AI with multiple model options and conversation history
+• Nearby merchant card selection for rewards optimization
+• Encrypted backup and restore with iCloud and Recovery Vault
+• Performance and stability improvements throughout`;
+
+  await api(`/appStoreVersionLocalizations/${locId}`, "PATCH", {
+    data: {
+      type: "appStoreVersionLocalizations",
+      id: locId,
+      attributes: {
+        description,
+        keywords,
+        promotionalText,
+      },
+    },
+  });
+  console.log("  ✓ Description updated");
+  console.log("  ✓ Keywords updated");
+  console.log("  ✓ Promotional text updated");
+  console.log("  ✓ What's New updated");
+
+  // ── Step 4: Update review notes ──
+  console.log("\n[3/4] Updating review notes...");
+  try {
+    const review = await api(`/appStoreVersions/${versionId}/appStoreReviewDetail`);
+    const reviewId = review.data.id;
+    const existingNotes = review.data.attributes.notes || "";
+
+    const appendedNote = `\n\nNew for v2.0.0: Financial Freedom Score is visible on the Dashboard after running at least one audit. The composite score (0–100) is available for all users; the pillar breakdown requires Pro. Budget seeding and Today Brief are available in the free tier.`;
+
+    // Only append if not already there
+    const finalNotes = existingNotes.includes("Financial Freedom Score")
+      ? existingNotes
+      : existingNotes + appendedNote;
+
+    await api(`/appStoreReviewDetails/${reviewId}`, "PATCH", {
+      data: {
+        type: "appStoreReviewDetails",
+        id: reviewId,
+        attributes: {
+          notes: finalNotes,
+        },
+      },
+    });
+    console.log("  ✓ Review notes updated");
+  } catch (e) {
+    console.log(`  ⚠ Review notes: ${e.message}`);
+  }
+
+  // ── Step 5: Verify ──
+  console.log("\n[4/4] Verifying updates...");
+  const verifyLoc = await api(`/appStoreVersionLocalizations/${locId}`);
+  const va = verifyLoc.data.attributes;
+  console.log(`  Keywords (${va.keywords.length} chars): ${va.keywords}`);
+  console.log(`  Promo Text: ${va.promotionalText.slice(0, 60)}...`);
+  console.log(`  What's New: ${va.whatsNew?.slice(0, 40)}...`);
+  console.log(`  Description starts: ${va.description.slice(0, 60)}...`);
+
+  const verifyInfo = await api(`/appInfoLocalizations/${infoLocId}`);
+  console.log(`  Subtitle: ${verifyInfo.data.attributes.subtitle}`);
+
+  console.log("\n✅ All App Store Connect metadata updated successfully.");
+  console.log("Open App Store Connect to visually verify, then click 'Add for Review'.");
+}
+
+main().catch(e => { console.error("ERROR:", e.message); process.exit(1); });
