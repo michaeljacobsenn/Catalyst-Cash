@@ -34,7 +34,7 @@
         href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap"
         rel="stylesheet" />
     <meta name="robots" content="index, follow" />
-    <link rel="stylesheet" href="/style.css?v=4.7" />
+    <link rel="stylesheet" href="/style.css?v=4.8" />
 
     <style>
         .compare-summary-strip {
@@ -109,6 +109,17 @@
             padding: 5px 10px;
             border-radius: 999px;
             font-family: "IBM Plex Mono", monospace;
+            z-index: 2;
+            white-space: nowrap;
+        }
+
+        .competitor-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 28px;
+            padding-top: 14px;
+            overflow: visible;
         }
 
         .comp-name {
@@ -773,7 +784,7 @@
                             </div>
                             <div class="compare-price-option">
                                 <span>Lifetime</span>
-                                <strong>$199.99</strong>
+                                <strong>$249.99</strong>
                                 <small>One-time access, no renewal.</small>
                             </div>
                         </div>

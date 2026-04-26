@@ -104,6 +104,7 @@ a {
 .page {
   position: relative;
   z-index: 1;
+  padding-top: 84px;
 }
 
 .shell {
@@ -151,8 +152,10 @@ a {
 }
 
 nav {
-  position: sticky;
+  position: fixed;
   top: 4px;
+  left: 0;
+  right: 0;
   z-index: 80;
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
