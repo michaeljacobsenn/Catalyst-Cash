@@ -5,6 +5,7 @@ const PLAN_CATALOG_PATH = path.join(__dirname, "../src/modules/planCatalog.js");
 const SITE_INDEX_HTM_PATH = path.join(__dirname, "../site/index.html");
 const SITE_COMPARE_HTM_PATH = path.join(__dirname, "../site/compare.html");
 const SITE_FAQ_HTM_PATH = path.join(__dirname, "../site/faq.html");
+const SITE_ROOT = path.join(__dirname, "../site");
 
 function getConstant(filePath, regex, fallback) {
   try {
@@ -74,5 +75,24 @@ function updateSiteHtml(filePath) {
 updateSiteHtml(SITE_INDEX_HTM_PATH);
 updateSiteHtml(SITE_COMPARE_HTM_PATH);
 updateSiteHtml(SITE_FAQ_HTM_PATH);
+
+const cleanUrlPages = [
+  ["compare.html", "compare/index.html"],
+  ["faq.html", "faq/index.html"],
+  ["guide.html", "guide/index.html"],
+  ["privacy.html", "privacy/index.html"],
+  ["security.html", "security/index.html"],
+  ["terms.html", "terms/index.html"],
+  ["ref.html", "ref/index.html"],
+];
+
+for (const [source, destination] of cleanUrlPages) {
+  const sourcePath = path.join(SITE_ROOT, source);
+  const destinationPath = path.join(SITE_ROOT, destination);
+  if (!fs.existsSync(sourcePath)) continue;
+  fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
+  fs.copyFileSync(sourcePath, destinationPath);
+  console.log(`Synced clean URL -> /${path.dirname(destination)}`);
+}
 
 console.log("✅ Marketing site pricing synced with code variables.");

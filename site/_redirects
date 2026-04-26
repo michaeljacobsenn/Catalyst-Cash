@@ -1,1 +1,2 @@
 /.well-known/apple-app-site-association /aasa.json 200
+/ref/* /ref/ 200

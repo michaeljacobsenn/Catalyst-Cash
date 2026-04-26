@@ -7,7 +7,7 @@ Use this after the repo gates are green and before opening launch or a public Te
 - App: `Catalyst Cash`
 - Bundle ID: `com.jacobsen.portfoliopro`
 - Version: `2.0.0`
-- Build: `49`
+- Build: `54`
 
 ## Production backend
 
@@ -25,7 +25,7 @@ Use this after the repo gates are green and before opening launch or a public Te
 
 ## App Store Connect and RevenueCat
 
-- Latest TestFlight build matches this repo launch candidate
+- Latest TestFlight/App Store Connect build matches this repo launch candidate
 - The build is available to the intended tester group
 - Corrected App Store screenshots are uploaded for the 6.5-inch iPhone slot
 - App Store privacy declarations match the live privacy policy before review submission
@@ -37,6 +37,11 @@ Use this after the repo gates are green and before opening launch or a public Te
 - RevenueCat active offering maps to the same product IDs
 - RevenueCat entitlement ID matches `Catalyst Cash Pro`
 - Restore purchases works in TestFlight
+- Referral offer code setup:
+  - App Store Connect offer `Referral Free Month` exists for `com.catalystcash.pro.monthly.v2`
+  - Sandbox batch `497128` exists for testing
+  - Production one-time-use codes must be generated after the app/subscription are approved and active
+  - Production code count should be at least `2 * expected confirmed referrals`
 
 ## AI vendor billing
 
@@ -47,13 +52,14 @@ Use this after the repo gates are green and before opening launch or a public Te
 
 ## Physical-device gate
 
-- Run the full manual checklist in [IOS_LAUNCH_CHECKLIST.md](/Users/michaeljacobsen/Desktop/PortfolioPro Public/docs/IOS_LAUNCH_CHECKLIST.md)
+- Run the full manual checklist in [IOS_LAUNCH_CHECKLIST.md](/Users/michaeljacobsen/Desktop/CatalystCash/docs/IOS_LAUNCH_CHECKLIST.md)
 - Do not ship if any ship blocker in that checklist fails
 
 ## Public testing posture
 
-- Public TestFlight keeps build `49` live for the public testing wave
+- Public TestFlight uses the latest processed build intended for the public testing wave
 - Marketing/site CTA points to the live public TestFlight link
-- Privacy policy at `https://catalystcash.app/privacy` reflects optional AI, Plaid, rewards location, purchase, and telemetry behavior
+- Privacy policy at `https://catalystcash.app/privacy` and `https://catalystcash.app/privacy.html` reflects optional AI, Plaid, rewards location, purchase, and telemetry behavior
+- `https://catalystcash.app/.well-known/apple-app-site-association` does not claim broad Universal Links; normal website visits must remain website-first
 - Feedback email is `support@catalystcash.app`
 - Testers know where to send bugs, screenshots, and reproduction steps

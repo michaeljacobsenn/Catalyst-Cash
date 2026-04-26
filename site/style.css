@@ -240,6 +240,11 @@ nav {
   transform: translateY(-1px);
 }
 
+.nav-links a[aria-current="page"] {
+  color: var(--text);
+  font-weight: 700;
+}
+
 .nav-cta,
 .button-primary,
 .button-secondary {
@@ -917,6 +922,189 @@ h2 {
   gap: 16px;
 }
 
+.page-device-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 420px;
+  border-radius: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background:
+    radial-gradient(circle at 24% 14%, rgba(16, 185, 129, 0.18), transparent 34%),
+    radial-gradient(circle at 78% 88%, rgba(138, 99, 210, 0.16), transparent 36%),
+    linear-gradient(145deg, rgba(15, 23, 42, 0.88), rgba(6, 10, 19, 0.94));
+  box-shadow: 0 26px 54px rgba(0, 0, 0, 0.34);
+}
+
+.page-device-card::before {
+  content: "";
+  position: absolute;
+  inset: 18px;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 54px 54px;
+  mask-image: linear-gradient(135deg, rgba(0, 0, 0, 0.9), transparent 78%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.page-device-phone {
+  position: absolute;
+  right: clamp(12px, 3.5vw, 34px);
+  bottom: -28px;
+  width: min(210px, 42%);
+  aspect-ratio: 430 / 982;
+  padding: 9px;
+  border-radius: 42px;
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.08) 18%, rgba(0, 0, 0, 0.7) 56%, rgba(255, 255, 255, 0.16)),
+    #111722;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 34px 54px rgba(0, 0, 0, 0.46),
+    inset -8px 0 16px rgba(255, 255, 255, 0.07),
+    inset 7px 0 16px rgba(0, 0, 0, 0.48);
+  transform: rotate(6deg);
+}
+
+.page-device-phone::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  width: 74px;
+  height: 20px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #01030a;
+  z-index: 2;
+}
+
+.page-device-phone img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 34px;
+  background: #030712;
+}
+
+.page-device-caption {
+  position: absolute;
+  left: 24px;
+  right: 56%;
+  bottom: 24px;
+  display: grid;
+  gap: 8px;
+}
+
+.page-device-caption span {
+  color: var(--green);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.page-device-caption strong {
+  color: var(--text);
+  font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+}
+
+.page-device-caption p {
+  color: var(--muted);
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.page-device-card--rail {
+  min-height: 460px;
+}
+
+.guide-hero-side .page-device-card {
+  min-height: 410px;
+}
+
+.page-phone-showcase {
+  position: relative;
+  min-height: 390px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  background:
+    radial-gradient(circle at 52% 45%, rgba(16, 185, 129, 0.16), transparent 34%),
+    radial-gradient(circle at 68% 60%, rgba(138, 99, 210, 0.12), transparent 38%);
+}
+
+.page-phone-showcase .page-mini-phone {
+  --page-phone-status-height: 42px;
+  --page-phone-crop-top: 0px;
+  position: relative;
+  justify-self: auto;
+  width: clamp(172px, 15vw, 218px);
+  aspect-ratio: 430 / 982;
+  padding: 8px;
+  border-radius: 38px;
+  transform: rotate(5deg) perspective(900px) rotateY(-8deg);
+  transform-origin: center;
+  box-shadow:
+    0 34px 58px rgba(0, 0, 0, 0.50),
+    12px 6px 20px rgba(0, 0, 0, 0.34),
+    inset -8px 0 16px rgba(255, 255, 255, 0.08),
+    inset 7px 0 16px rgba(0, 0, 0, 0.52);
+}
+
+.page-phone-showcase .page-mini-phone .hero-phone-glass {
+  border-radius: 31px;
+  display: grid;
+  grid-template-rows: var(--page-phone-status-height) minmax(0, 1fr);
+}
+
+.page-phone-showcase .page-mini-phone::before {
+  inset: 6px;
+  border-radius: 34px;
+}
+
+.page-phone-showcase .page-mini-phone .hero-phone-status {
+  display: grid;
+  padding: 8px 14px 5px;
+  font-size: 0.62rem;
+  background: linear-gradient(180deg, #050912 0%, #050912 74%, rgba(5, 9, 18, 0.94));
+}
+
+.page-phone-showcase .page-mini-phone .hero-phone-island {
+  width: 68px;
+  height: 19px;
+}
+
+.page-phone-showcase .page-mini-phone .hero-phone-screen {
+  height: 100%;
+}
+
+.page-phone-showcase .page-mini-phone .hero-phone-screen img {
+  border-radius: 0;
+  object-fit: cover;
+  object-position: center top;
+  height: calc(100% + var(--page-phone-crop-top));
+  transform: translateY(calc(-1 * var(--page-phone-crop-top)));
+}
+
+.faq-hero .page-device-card,
+.legal-content .page-device-card {
+  margin-top: 24px;
+}
+
+.legal-content .page-device-card {
+  margin-bottom: 8px;
+}
+
 .guide-stat-card span {
   display: inline-flex;
   margin-bottom: 10px;
@@ -960,6 +1148,22 @@ h2 {
   .guide-hero {
     grid-template-columns: 1fr;
   }
+
+  .page-device-card {
+    min-height: 360px;
+  }
+
+  .page-device-phone {
+    width: min(210px, 48%);
+  }
+
+  .page-phone-showcase {
+    min-height: 330px;
+  }
+
+  .page-phone-showcase .page-mini-phone {
+    width: 170px;
+  }
 }
 
 @media (max-width: 600px) {
@@ -967,6 +1171,34 @@ h2 {
   .fit-grid,
   .app-map-grid {
     grid-template-columns: 1fr;
+  }
+
+  .page-device-card {
+    min-height: 330px;
+  }
+
+  .page-device-phone {
+    right: 16px;
+    width: 150px;
+  }
+
+  .page-phone-showcase {
+    min-height: 280px;
+  }
+
+  .page-phone-showcase .page-mini-phone {
+    width: 148px;
+    transform: rotate(3deg);
+  }
+
+  .page-device-caption {
+    left: 18px;
+    right: 42%;
+    bottom: 18px;
+  }
+
+  .page-device-caption p {
+    display: none;
   }
 }
 
@@ -1630,6 +1862,14 @@ footer {
 
   .nav-links.open a:nth-child(6) {
     transition-delay: 0.35s;
+  }
+
+  .nav-links.open a:nth-child(7) {
+    transition-delay: 0.4s;
+  }
+
+  .nav-links.open a:nth-child(8) {
+    transition-delay: 0.45s;
   }
 
   .nav-links a:hover,
@@ -3514,8 +3754,8 @@ p.lead {
 }
 
 .legal-content h1 {
-  font-size: clamp(2rem, 4.5vw, 3.5rem);
-  line-height: 1.1;
+  font-size: clamp(2.85rem, 4.4vw, 4.6rem);
+  line-height: 1.04;
   letter-spacing: -0.03em;
   margin-bottom: 24px;
 }
@@ -3530,8 +3770,8 @@ p.lead {
 
 .legal-content p,
 .legal-content li {
-  font-size: 1.05rem;
-  line-height: 1.6;
+  font-size: clamp(1.05rem, 1.38vw, 1.24rem);
+  line-height: 1.58;
   color: var(--muted);
   margin-bottom: 16px;
 }
@@ -3729,6 +3969,52 @@ p.lead {
   margin-bottom: 24px;
 }
 
+.legal-hero-split {
+  padding: clamp(76px, 8vw, 116px) 0 42px;
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(190px, 250px);
+  justify-content: center;
+  gap: clamp(38px, 5vw, 78px);
+  align-items: center;
+  width: min(100%, 1220px);
+  margin-inline: auto;
+}
+
+.legal-hero-split .header-wrapper {
+  margin: 0 !important;
+  height: auto !important;
+  min-height: 0;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: left !important;
+}
+
+.legal-hero-split .page-phone-showcase {
+  min-height: 430px;
+  align-self: center;
+  justify-content: flex-start;
+}
+
+.legal-hero-split .page-mini-phone {
+  width: clamp(190px, 16vw, 232px);
+}
+
+@media (max-width: 560px) {
+  .legal-hero-split {
+    grid-template-columns: 1fr;
+    padding-top: 40px;
+  }
+
+  .legal-hero-split .header-wrapper {
+    align-items: center;
+    text-align: center !important;
+  }
+
+  .legal-hero-split .page-phone-showcase {
+    justify-content: center;
+  }
+}
+
 /* ─── Accessible Focus Indicators ──────────────────────────────── */
 :focus-visible {
   outline: 2px solid var(--purple);
@@ -3742,23 +4028,45 @@ p.lead {
 
 /* FAQ PAGE */
 .faq-hero {
-  padding: 88px 0 18px;
+  padding: clamp(76px, 8vw, 116px) 0 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 670px) minmax(190px, 250px);
+  justify-content: center;
+  gap: clamp(38px, 5vw, 78px);
+  align-items: center;
+  width: min(100%, 1220px);
+  margin-inline: auto;
 }
 
 .faq-copy h1 {
-  max-width: 11ch;
+  max-width: 13ch;
   margin: 14px 0 12px;
+  font-size: clamp(3rem, 4.45vw, 4.65rem);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
 }
 
 .faq-copy .hero-sub {
-  max-width: 38rem;
+  max-width: 50rem;
+  font-size: clamp(1.06rem, 1.38vw, 1.24rem);
+  line-height: 1.62;
 }
 
 .faq-copy-minimal {
-  max-width: 44rem;
+  max-width: 46rem;
+}
+
+.faq-hero .page-phone-showcase {
+  min-height: 430px;
+  justify-content: flex-start;
+}
+
+.faq-hero .page-mini-phone {
+  width: clamp(190px, 16vw, 232px);
 }
 
 .faq-search-panel {
+  grid-column: 1 / -1;
   margin-top: 24px;
   padding: 24px;
   border-radius: 22px;
@@ -4015,7 +4323,15 @@ p.lead {
   color: var(--text);
 }
 
-@media (max-width: 980px) {
+@media (max-width: 560px) {
+  .faq-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .faq-hero .page-phone-showcase {
+    justify-content: center;
+  }
+
   .faq-search-top {
     align-items: flex-start;
   }
@@ -4051,5 +4367,150 @@ p.lead {
     grid-row: 1 / span 2;
     grid-column: 2 / 3;
     align-self: start;
+  }
+}
+
+/* Main page hero normalization */
+.guide-hero,
+.faq-hero,
+.legal-hero-split,
+.compare-hero {
+  padding: clamp(74px, 8vw, 108px) 0 28px;
+  grid-template-columns: minmax(0, 1.02fr) minmax(280px, 0.78fr);
+  gap: clamp(28px, 4vw, 64px);
+  align-items: center;
+}
+
+.compare-hero {
+  padding-top: clamp(86px, 8.8vw, 118px);
+}
+
+.guide-hero-copy,
+.faq-copy,
+.compare-hero-copy,
+.legal-hero-copy {
+  max-width: 49rem;
+}
+
+.guide-hero-copy h1,
+.faq-copy h1,
+.compare-hero-copy h1,
+.legal-hero-copy h1 {
+  max-width: 12ch;
+  margin: 14px 0;
+  font-size: clamp(3.12rem, 4.55vw, 4.88rem);
+  line-height: 1.04;
+  letter-spacing: -0.05em;
+}
+
+.guide-hero-copy .hero-sub,
+.faq-copy .hero-sub,
+.compare-hero-copy .hero-sub,
+.legal-hero-copy .hero-sub {
+  max-width: 45rem;
+  margin-bottom: 0;
+  font-size: clamp(1.03rem, 1.2vw, 1.18rem);
+  line-height: 1.62;
+}
+
+.guide-hero-side,
+.compare-hero-side {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.page-phone-showcase {
+  min-height: 420px;
+  justify-content: flex-start;
+}
+
+.faq-hero .page-phone-showcase,
+.legal-hero-split .page-phone-showcase {
+  min-height: 420px;
+  justify-content: flex-start;
+}
+
+.page-phone-showcase .page-mini-phone {
+  width: clamp(188px, 16vw, 230px);
+}
+
+.faq-hero .page-mini-phone,
+.legal-hero-split .page-mini-phone {
+  width: clamp(188px, 16vw, 230px);
+}
+
+.legal-hero-copy .meta {
+  margin-top: 24px;
+  margin-bottom: 0;
+}
+
+@media (max-width: 980px) {
+  .guide-hero,
+  .faq-hero,
+  .legal-hero-split,
+  .compare-hero {
+    grid-template-columns: 1fr;
+    gap: 22px;
+    padding-top: 72px;
+  }
+
+  .guide-hero-copy,
+  .faq-copy,
+  .compare-hero-copy,
+  .legal-hero-copy {
+    max-width: none;
+  }
+
+  .legal-hero-split .header-wrapper {
+    align-items: flex-start;
+    text-align: left !important;
+  }
+
+  .page-phone-showcase {
+    min-height: 340px;
+    justify-content: center;
+  }
+
+  .faq-hero .page-phone-showcase,
+  .legal-hero-split .page-phone-showcase {
+    min-height: 340px;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 600px) {
+  .guide-hero,
+  .faq-hero,
+  .legal-hero-split,
+  .compare-hero {
+    padding-top: 56px;
+    gap: 18px;
+  }
+
+  .guide-hero-copy h1,
+  .faq-copy h1,
+  .compare-hero-copy h1,
+  .legal-hero-copy h1 {
+    max-width: 11ch;
+    font-size: clamp(2.72rem, 12vw, 3.8rem);
+  }
+
+  .page-phone-showcase {
+    min-height: 300px;
+  }
+
+  .faq-hero .page-phone-showcase,
+  .legal-hero-split .page-phone-showcase {
+    min-height: 300px;
+  }
+
+  .page-phone-showcase .page-mini-phone {
+    width: min(210px, 58vw);
+  }
+
+  .faq-hero .page-mini-phone,
+  .legal-hero-split .page-mini-phone {
+    width: min(210px, 58vw);
   }
 }

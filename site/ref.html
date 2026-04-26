@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="apple-itunes-app" content="app-id=6759579655, app-argument=catalystcash://ref" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0C121B" />
+  <title>You were invited to Catalyst Cash</title>
+  <meta name="description"
+    content="Use a Catalyst Cash referral code to join the privacy-first iPhone money system with Today Brief, Spend Check, weekly audits, bills, rewards, Ask AI, and encrypted backup." />
+  <meta property="og:title" content="You were invited to Catalyst Cash" />
+  <meta property="og:description"
+    content="Join the privacy-first iPhone money system with local-first records, a useful free tier, Today Brief, Spend Check, weekly audits, bills, rewards, and Ask AI." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://catalystcash.app/ref" />
+  <meta property="og:image" content="https://catalystcash.app/img/share-card-20260425-v4.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Catalyst Cash share card showing the iPhone Today Brief and Spend Check dashboard." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="You were invited to Catalyst Cash" />
+  <meta name="twitter:description" content="A privacy-first iPhone money system with local-first records and a serious free tier." />
+  <meta name="twitter:image" content="https://catalystcash.app/img/share-card-20260425-v4.png" />
+  <link rel="canonical" href="https://catalystcash.app/ref" />
+  <link rel="icon" href="/favicon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap"
+    rel="stylesheet" />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="stylesheet" href="/style.css?v=4.5" />
+</head>
+
+<body>
+  <div class="accent-line"></div>
+  <main class="shell" style="min-height:100vh;display:grid;place-items:center;">
+    <section class="panel" style="max-width:860px;text-align:center;overflow:hidden;position:relative;">
+      <div class="eyebrow" style="margin-bottom:20px;">Referral invite</div>
+      <h1 style="max-width:none;">You were invited to Catalyst Cash.</h1>
+      <p class="hero-sub" style="margin:0 auto 24px;max-width:48rem;">
+        Join the privacy-first iPhone money system for Today Brief, Spend Check, weekly audits, bills, rewards, Ask AI,
+        and encrypted backup. Your referral code is ready to redeem inside the app.
+      </p>
+      <div class="glass-card" style="max-width:420px;margin:0 auto 24px;padding:20px;border-radius:24px;">
+        <div class="micro-label">Referral Code</div>
+        <strong id="ref-code" style="display:block;margin-top:8px;font-size:clamp(2rem,7vw,3.8rem);letter-spacing:.08em;">CC-------</strong>
+        <p style="margin:10px 0 0;color:var(--muted);">Open Settings in Catalyst Cash and redeem this code after joining.</p>
+      </div>
+      <div class="button-stack" style="justify-content:center;">
+        <a id="open-app-link" href="catalystcash://ref" class="button-primary">Open App with Code</a>
+        <a href="https://testflight.apple.com/join/3rpWQq49" class="button-secondary">Join TestFlight</a>
+        <a href="/privacy.html" class="button-secondary">Read Privacy</a>
+        <a href="/guide.html" class="button-secondary">See How It Works</a>
+      </div>
+    </section>
+  </main>
+  <script>
+    (function () {
+      var match = window.location.pathname.match(/\/ref\/([^/?#]+)/i);
+      var params = new URLSearchParams(window.location.search);
+      var rawCode = (match && match[1]) || params.get("code") || "";
+      var code = rawCode ? decodeURIComponent(rawCode).toUpperCase() : "";
+      var appLink = "catalystcash://ref";
+      if (/^CC-[A-Z0-9]{6}$/.test(code)) {
+        document.getElementById("ref-code").textContent = code;
+        document.title = "Use referral " + code + " | Catalyst Cash";
+        appLink = "catalystcash://ref/" + encodeURIComponent(code);
+        var banner = document.querySelector('meta[name="apple-itunes-app"]');
+        if (banner) banner.setAttribute("content", "app-id=6759579655, app-argument=" + appLink);
+      }
+      document.getElementById("open-app-link").setAttribute("href", appLink);
+    }());
+  </script>
+</body>
+
+</html>

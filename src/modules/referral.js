@@ -13,7 +13,7 @@
 //   5. Server verifies purchase → promotes to "confirmed"
 //   6. Both parties get credited
 //
-// Referral deep links: https://catalystcash.app/ref/{CODE}
+// Referral links are website-first: https://catalystcash.app/ref/{CODE}
 // ═══════════════════════════════════════════════════════════════
 
 import { Capacitor } from "@capacitor/core";
@@ -22,6 +22,7 @@ import { getOrCreateDeviceId } from "./subscription.js";
 import { db } from "./utils.js";
 
 const REFERRAL_CODE_KEY = "referral-code";
+const REFERRAL_REGISTERED_KEY = "referral-registered";
 const REFERRAL_STATS_KEY = "referral-stats";
 const PENDING_REFERRAL_KEY = "pending-referral-code";
 const REFERRAL_REDEEMED_KEY = "referral-redeemed"; // has this device redeemed a referral?
@@ -34,6 +35,7 @@ const REFERRAL_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
 let referralStatsSyncPromise = null;
 let lastReferralStatsSyncAt = 0;
 let lastReferralStatsSyncError = "";
+let referralRegisterPromise = null;
 
 async function copyText(text) {
   const normalizedText = String(text || "").trim();
@@ -86,6 +88,97 @@ function generateRandomCode(length = CODE_LENGTH) {
   return `${CODE_PREFIX}-${code}`;
 }
 
+async function withTimeout(promise, timeoutMs = 350) {
+  let timer = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise(resolve => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function getReferralIdentity() {
+  const deviceId = await getOrCreateDeviceId();
+  let revenueCatAppUserId = null;
+  let actorId = null;
+
+  try {
+    const { getRevenueCatAppUserId } = await import("./revenuecat.js");
+    revenueCatAppUserId = await withTimeout(getRevenueCatAppUserId().catch(() => null));
+  } catch { /* RevenueCat is optional for referral capture */ }
+
+  try {
+    const { getIdentitySession } = await import("./identitySession.js");
+    const session = await withTimeout(getIdentitySession(false).catch(() => null), 750);
+    actorId = String(session?.actorId || "").trim() || null;
+    revenueCatAppUserId = revenueCatAppUserId || String(session?.revenueCatAppUserId || "").trim() || null;
+  } catch { /* Protected identity may be unavailable on web or early boot */ }
+
+  return { deviceId, revenueCatAppUserId, actorId };
+}
+
+async function registerReferralCode(code, { force = false } = {}) {
+  if (!code || !/^CC-[A-Z0-9]{6}$/.test(code)) return null;
+  if (referralRegisterPromise) return referralRegisterPromise;
+
+  referralRegisterPromise = (async () => {
+    try {
+      const identity = await getReferralIdentity();
+      const registered = await db.get(REFERRAL_REGISTERED_KEY);
+      const registrationKey = [
+        code,
+        identity.deviceId || "",
+        identity.actorId || "",
+        identity.revenueCatAppUserId || "",
+      ].join(":");
+      if (!force && registered?.registrationKey === registrationKey) {
+        return { ok: true, status: "already_registered" };
+      }
+
+      const { fetchJson } = await import("./api.js");
+      const result = await fetchJson("/referral/register", {
+        method: "POST",
+        body: JSON.stringify({
+          code,
+          deviceId: identity.deviceId,
+          actorId: identity.actorId,
+          revenueCatAppUserId: identity.revenueCatAppUserId,
+        }),
+      });
+
+      if (result?.ok) {
+        await db.set(REFERRAL_REGISTERED_KEY, {
+          registrationKey,
+          code,
+          deviceId: identity.deviceId,
+          actorId: identity.actorId,
+          revenueCatAppUserId: identity.revenueCatAppUserId,
+          syncedAt: new Date().toISOString(),
+        });
+      }
+      return result || null;
+    } catch (err) {
+      void log.warn("referral", "Failed to register referral code", { error: err?.message });
+      return {
+        ok: false,
+        error: err?.message || "registration_failed",
+        retryable: String(err?.message || "").toLowerCase().includes("code already taken"),
+      };
+    }
+  })();
+
+  try {
+    return await referralRegisterPromise;
+  } finally {
+    referralRegisterPromise = null;
+  }
+}
+
 /**
  * Get the user's referral code, generating one if it doesn't exist.
  * The code is persisted in local DB and tied to the device ID.
@@ -93,11 +186,25 @@ function generateRandomCode(length = CODE_LENGTH) {
 export async function getReferralCode() {
   try {
     const existing = await db.get(REFERRAL_CODE_KEY);
-    if (existing && typeof existing === "string") return existing;
+    if (existing && typeof existing === "string") {
+      void registerReferralCode(existing).then(async (result) => {
+        if (!result?.retryable) return;
+        const replacement = generateRandomCode();
+        await db.set(REFERRAL_CODE_KEY, replacement);
+        await db.del(REFERRAL_REGISTERED_KEY);
+        await registerReferralCode(replacement, { force: true });
+      });
+      return existing;
+    }
 
-    const code = generateRandomCode();
-    await db.set(REFERRAL_CODE_KEY, code);
-    return code;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const code = generateRandomCode();
+      await db.set(REFERRAL_CODE_KEY, code);
+      const result = await registerReferralCode(code, { force: true });
+      if (!result?.retryable) return code;
+    }
+
+    return await db.get(REFERRAL_CODE_KEY);
   } catch (err) {
     void log.warn("referral", "Failed to get/generate referral code", { error: err?.message });
     return null;
@@ -145,9 +252,12 @@ export async function syncReferralStats() {
   lastReferralStatsSyncAt = now;
   referralStatsSyncPromise = (async () => {
   try {
-    const deviceId = await getOrCreateDeviceId();
+    const identity = await getReferralIdentity();
     const { fetchJson } = await import("./api.js");
-    const result = await fetchJson(`/referral/stats?deviceId=${encodeURIComponent(deviceId)}`);
+    const query = new URLSearchParams({ deviceId: identity.deviceId });
+    if (identity.actorId) query.set("actorId", identity.actorId);
+    if (identity.revenueCatAppUserId) query.set("revenueCatAppUserId", identity.revenueCatAppUserId);
+    const result = await fetchJson(`/referral/stats?${query.toString()}`);
 
     if (result?.ok) {
       lastReferralStatsSyncError = "";
@@ -328,13 +438,15 @@ export async function redeemReferralCode(code) {
   if (await hasRedeemedReferral()) return { ok: false, error: "You've already used a referral code" };
 
   try {
-    const deviceId = await getOrCreateDeviceId();
+    const identity = await getReferralIdentity();
     const { fetchJson } = await import("./api.js");
     const result = await fetchJson("/referral/redeem", {
       method: "POST",
       body: JSON.stringify({
         code: normalized,
-        deviceId,
+        deviceId: identity.deviceId,
+        actorId: identity.actorId,
+        revenueCatAppUserId: identity.revenueCatAppUserId,
         refereeCode: myCode, // So the worker knows who the referee is
       }),
     });
@@ -369,11 +481,15 @@ export async function confirmReferral() {
   if (await isReferralConfirmed()) return { ok: true, status: "already_confirmed" };
 
   try {
-    const deviceId = await getOrCreateDeviceId();
+    const identity = await getReferralIdentity();
     const { fetchJson } = await import("./api.js");
     const result = await fetchJson("/referral/confirm", {
       method: "POST",
-      body: JSON.stringify({ deviceId }),
+      body: JSON.stringify({
+        deviceId: identity.deviceId,
+        actorId: identity.actorId,
+        revenueCatAppUserId: identity.revenueCatAppUserId,
+      }),
     });
 
     if (result?.status === "confirmed" || result?.status === "already_confirmed") {

@@ -618,15 +618,9 @@ export function useAppForegroundRefresh(
 }
 
 /**
- * Routes deep links / Universal Links to the correct tab.
- * Handles catalystcash.app URLs and custom scheme com.jacobsen.portfoliopro://
- *
- * URL pattern → tab:
- *   /audit         → input (start audit)
- *   /history       → history
- *   /settings      → settings
- *   /cards         → portfolio
- *   / (default)    → dashboard
+ * Routes explicit app links to the correct tab.
+ * Universal Links are intentionally disabled for catalystcash.app so the public
+ * domain remains website-first; only custom schemes should route app screens.
  */
 export function useDeepLinkRouting(navTo: (tab: AppTab) => void) {
   const navToRef = useRef(navTo);
@@ -641,7 +635,18 @@ export function useDeepLinkRouting(navTo: (tab: AppTab) => void) {
       handle = await CapApp.addListener("appUrlOpen", (event: { url: string }) => {
         try {
           const url = new URL(event.url);
-          const path = url.pathname.replace(/^\//, "").toLowerCase();
+          const protocol = url.protocol.replace(/:$/, "").toLowerCase();
+          const host = url.hostname.toLowerCase();
+          const pathFromUrl = url.pathname.replace(/^\//, "").toLowerCase();
+          const isCatalystWebsiteUrl = (protocol === "http" || protocol === "https") && host === "catalystcash.app";
+
+          const isWebProtocol = protocol === "http" || protocol === "https";
+          let path = pathFromUrl;
+          if (!isWebProtocol && host && pathFromUrl) {
+            path = `${host}/${pathFromUrl}`;
+          } else if (!isWebProtocol && !pathFromUrl) {
+            path = host;
+          }
 
           // ── Referral deep link: /ref/{CODE} ──
           const refMatch = path.match(/^ref\/([a-z0-9-]+)$/i);
@@ -650,6 +655,13 @@ export function useDeepLinkRouting(navTo: (tab: AppTab) => void) {
             void import("../referral.js").then((mod) => mod.storePendingReferral(code)).catch(() => {});
             navToRef.current("settings");
             void log.info("deeplink", "Referral deep link captured", { code });
+            return;
+          }
+
+          if (isCatalystWebsiteUrl) {
+            void log.info("deeplink", "Ignored website URL; catalystcash.app is web-first", {
+              path: pathFromUrl || "/",
+            });
             return;
           }
 
