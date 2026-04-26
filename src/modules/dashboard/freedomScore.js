@@ -26,7 +26,7 @@ function lerp(value, inLo, inHi, outLo, outHi) {
 
 function parseCurrency(v) {
   if (typeof v === "number" && Number.isFinite(v)) return v;
-  const n = parseFloat(String(v || "0").replace(/[^0-9.\-]/g, ""));
+  const n = parseFloat(String(v || "0").replace(/[^0-9.-]/g, ""));
   return Number.isFinite(n) ? n : 0;
 }
 
@@ -172,7 +172,7 @@ function scoreIncomeStability({ financialConfig, auditHistory }) {
 }
 
 // ── Pillar: Spending Discipline (20%) ──────────────────────────────
-function scoreSpendingDiscipline({ budgetActuals, weeklySpendAllowance, auditHistory }) {
+function scoreSpendingDiscipline({ weeklySpendAllowance, auditHistory }) {
   const allowance = parseCurrency(weeklySpendAllowance);
 
   // Check budget adherence across audit history

@@ -23,6 +23,7 @@ const OUTPUT_DIR = path.resolve("output/playwright/visual-pass-core-surfaces");
 const API_HOST_PATTERN = "(?:api\\.catalystcash\\.app|catalystcash-api\\.portfoliopro-app\\.workers\\.dev)";
 const CONFIG_ROUTE = new RegExp(`https://${API_HOST_PATTERN}/config$`);
 const MARKET_ROUTE = new RegExp(`https://${API_HOST_PATTERN}/market(?:\\?.*)?$`);
+const REFERRAL_REGISTER_ROUTE = new RegExp(`https://${API_HOST_PATTERN}/referral/register$`);
 const REFERRAL_STATS_ROUTE = new RegExp(`https://${API_HOST_PATTERN}/referral/stats(?:\\?.*)?$`);
 const OTA_CATALOG_ROUTE = /^https:\/\/catalystcash\.app\/data\/catalog\.json(?:\?.*)?$/;
 const OTA_MERCHANTS_ROUTE = /^https:\/\/catalystcash\.app\/data\/merchants\.json(?:\?.*)?$/;
@@ -351,6 +352,14 @@ async function applyBaseRoutes(page) {
         pendingReferred: 0,
         bonusMonthsEarned: 0,
       }),
+    });
+  });
+
+  await page.route(REFERRAL_REGISTER_ROUTE, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, status: "registered" }),
     });
   });
 

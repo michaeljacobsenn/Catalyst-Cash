@@ -103,17 +103,6 @@ Start free with daily Today Brief, weekly audits, budget tracking, and 5 AI chat
 
   const promotionalText = "Your weekly money check-in: see what's safe to spend, catch bills early, choose the right card, and ask AI follow-up questions — all in one private, local-first app.";
 
-  const whatsNew = `New in v2.0.0:
-
-• Financial Freedom Score — see a 0–100 score measuring debt momentum, liquidity, income stability, spending discipline, and wealth building
-• Today Brief — daily before-spend check with room, bills, pace, and context
-• Budget tracking seeded from your real bills and spending patterns
-• Improved weekly audit with Protection Stack and safety snapshot
-• Ask AI with multiple model options and conversation history
-• Nearby merchant card selection for rewards optimization
-• Encrypted backup and restore with iCloud and Recovery Vault
-• Performance and stability improvements throughout`;
-
   await api(`/appStoreVersionLocalizations/${locId}`, "PATCH", {
     data: {
       type: "appStoreVersionLocalizations",

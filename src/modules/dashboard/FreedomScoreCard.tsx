@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { T } from "../constants.js";
-import { ChevronDown, Lock } from "../icons";
+import { Activity, ChevronDown, DollarSign, Lock, Shield, Target, TrendingUp } from "../icons";
 
 /**
  * @typedef {Object} PillarData
@@ -22,11 +22,11 @@ import { ChevronDown, Lock } from "../icons";
  */
 
 const PILLAR_META = [
-  { key: "debtMomentum",      name: "Debt Momentum",       emoji: "🎯", accentKey: "amber" },
-  { key: "liquidityShield",   name: "Liquidity Shield",    emoji: "🛡️", accentKey: "blue" },
-  { key: "incomeStability",   name: "Income Stability",    emoji: "💰", accentKey: "green" },
-  { key: "spendingDiscipline",name: "Spending Discipline",  emoji: "📊", accentKey: "purple" },
-  { key: "wealthBuilding",    name: "Wealth Building",     emoji: "🚀", accentKey: "emerald" },
+  { key: "debtMomentum",      name: "Debt Momentum",       Icon: Target,     accentKey: "amber" },
+  { key: "liquidityShield",   name: "Liquidity Shield",    Icon: Shield,     accentKey: "blue" },
+  { key: "incomeStability",   name: "Income Stability",    Icon: DollarSign, accentKey: "green" },
+  { key: "spendingDiscipline",name: "Spending Discipline",  Icon: Activity,   accentKey: "purple" },
+  { key: "wealthBuilding",    name: "Wealth Building",     Icon: TrendingUp, accentKey: "emerald" },
 ];
 
 function pillarColor(accentKey) {
@@ -234,7 +234,7 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
           {/* Pro-gated pillar detail */}
           {proEnabled ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {PILLAR_META.map(({ key, name, emoji, accentKey }) => {
+              {PILLAR_META.map(({ key, name, Icon, accentKey }) => {
                 const pillar = pillars[key];
                 if (!pillar) return null;
                 const color = pillarColor(accentKey);
@@ -257,7 +257,7 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
                       }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ fontSize: 14 }}>{emoji}</span>
+                        <Icon size={14} color={color} strokeWidth={2.4} />
                         <span
                           style={{
                             fontSize: 11,
@@ -346,7 +346,7 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
                   userSelect: "none",
                 }}
               >
-                {PILLAR_META.map(({ key, name, emoji }) => (
+                {PILLAR_META.map(({ key, name, Icon }) => (
                   <div
                     key={key}
                     style={{
@@ -357,7 +357,7 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                      <span style={{ fontSize: 14 }}>{emoji}</span>
+                      <Icon size={14} color={T.text.secondary} strokeWidth={2.4} />
                       <span style={{ fontSize: 11, fontWeight: 800, color: T.text.primary }}>{name}</span>
                     </div>
                     <div style={{ height: 5, borderRadius: 3, background: T.bg.surface }} />
