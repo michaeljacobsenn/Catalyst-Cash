@@ -1074,14 +1074,21 @@ h2 {
 
 .page-phone-showcase .page-mini-phone .hero-phone-status {
   display: grid;
-  padding: 8px 14px 5px;
-  font-size: 0.62rem;
+  grid-template-columns: auto minmax(44px, 1fr) auto;
+  gap: 5px;
+  padding: 8px 10px 5px;
+  font-size: 0.6rem;
   background: linear-gradient(180deg, #050912 0%, #050912 74%, rgba(5, 9, 18, 0.94));
 }
 
 .page-phone-showcase .page-mini-phone .hero-phone-island {
-  width: 68px;
-  height: 19px;
+  justify-self: center;
+  width: 56px;
+  height: 18px;
+}
+
+.page-phone-showcase .page-mini-phone .hero-phone-status-icons {
+  gap: 3px;
 }
 
 .page-phone-showcase .page-mini-phone .hero-phone-screen {
@@ -1090,10 +1097,10 @@ h2 {
 
 .page-phone-showcase .page-mini-phone .hero-phone-screen img {
   border-radius: 0;
-  object-fit: cover;
+  object-fit: contain;
   object-position: center top;
-  height: calc(100% + var(--page-phone-crop-top));
-  transform: translateY(calc(-1 * var(--page-phone-crop-top)));
+  height: 100%;
+  transform: none;
 }
 
 .faq-hero .page-device-card,
@@ -4468,13 +4475,13 @@ p.lead {
   }
 
   .page-phone-showcase {
-    min-height: 340px;
+    min-height: 300px;
     justify-content: center;
   }
 
   .faq-hero .page-phone-showcase,
   .legal-hero-split .page-phone-showcase {
-    min-height: 340px;
+    min-height: 300px;
     justify-content: center;
   }
 }
@@ -4484,7 +4491,7 @@ p.lead {
   .faq-hero,
   .legal-hero-split,
   .compare-hero {
-    padding-top: 56px;
+    padding-top: 74px;
     gap: 18px;
   }
 
@@ -4497,20 +4504,20 @@ p.lead {
   }
 
   .page-phone-showcase {
-    min-height: 300px;
+    min-height: 250px;
   }
 
   .faq-hero .page-phone-showcase,
   .legal-hero-split .page-phone-showcase {
-    min-height: 300px;
+    min-height: 250px;
   }
 
   .page-phone-showcase .page-mini-phone {
-    width: min(210px, 58vw);
+    width: min(178px, 46vw);
   }
 
   .faq-hero .page-mini-phone,
   .legal-hero-split .page-mini-phone {
-    width: min(210px, 58vw);
+    width: min(178px, 46vw);
   }
 }

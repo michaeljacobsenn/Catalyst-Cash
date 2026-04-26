@@ -46,6 +46,8 @@ import {
 } from "../icons";
 import { log } from "../logger.js";
 import { fetchAllTransactions, getConnections } from "../plaid.js";
+import { normalizeRewardOffers } from "../rewardOffers.js";
+import type { RewardOffer } from "../rewardOffers.js";
 import {
   applyStoredTransactionOverrides,
   getHydratedStoredTransactions,
@@ -53,6 +55,7 @@ import {
 } from "../storedTransactions.js";
 import { saveTransactionLinkOverride } from "../transactionLinkOverrides.js";
 import { Card } from "../ui.js";
+import { db } from "../utils.js";
 import "./TransactionFeed.css";
 import {
   analyzeTransactionRewards,
@@ -80,6 +83,7 @@ import type {
 import { useTransactionFeedGestures } from "./transactionFeed/useTransactionFeedGestures";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
+const ACTIVE_OFFERS_KEY = "cw-active-offers";
 
 interface ToastApi {
   success?: (message: string) => void;
@@ -141,6 +145,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [reviewingTransactionId, setReviewingTransactionId] = useState<string | null>(null);
   const [transactionLinkOverrides, setTransactionLinkOverrides] = useState<TransactionLinkOverrideMap>({});
+  const [activeOffers, setActiveOffers] = useState<RewardOffer[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const activeCreditCards = useMemo(() => cards.filter(card => card.type === "credit" || !card.type), [cards]);
@@ -167,6 +172,10 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         setLoading(false);
       }
     })();
+  }, []);
+
+  useEffect(() => {
+    db.get(ACTIVE_OFFERS_KEY).then(value => setActiveOffers(normalizeRewardOffers(value))).catch(() => setActiveOffers([]));
   }, []);
 
   // ── Refresh from Plaid ──
@@ -246,8 +255,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     [transactions, searchQuery, activeCategory, activeAccount]
   );
   const rewardAnalysis = useMemo(
-    () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations),
-    [filtered, cards, financialConfig?.customValuations]
+    () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, activeOffers),
+    [activeOffers, filtered, cards, financialConfig?.customValuations]
   );
   const displayTransactions = rewardAnalysis.transactions;
   const grouped = useMemo(

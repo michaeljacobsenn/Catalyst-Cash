@@ -9,6 +9,7 @@ import {
   buildTransactionStats,
   filterTransactions,
   groupTransactionsByDate,
+  isExpenseTransaction,
 } from "./derived";
 
 describe("transaction feed derived state", () => {
@@ -77,6 +78,18 @@ describe("transaction feed derived state", () => {
       amount: 65,
       pct: 100,
     });
+  });
+
+  it("excludes payments and transfers from spend totals and category breakdowns", () => {
+    const transactions = [
+      { date: "2026-04-10", amount: 200, category: "payment", description: "Payment Thank You" },
+      { date: "2026-04-10", amount: 300, category: "transfer", description: "Transfer to savings" },
+      { date: "2026-04-10", amount: 45, category: "Dining", description: "Cafe" },
+    ];
+
+    expect(isExpenseTransaction(transactions[0] as never)).toBe(false);
+    expect(buildTransactionStats(transactions as never[]).totalSpent).toBe(45);
+    expect(buildCategoryBreakdown(transactions as never[], { ShoppingCart, HelpCircle })).toHaveLength(1);
   });
 
   it("analyzes rewards into row-level comparisons and a summary", () => {
@@ -157,5 +170,31 @@ describe("transaction feed derived state", () => {
     expect(summary.totalTxns).toBe(1);
     expect(summary.badTxns).toBe(0);
     expect(summary.totalMissedValue).toBe(0);
+  });
+
+  it("uses active card offers when ranking transaction rewards", () => {
+    const { transactions, summary } = analyzeTransactionRewards(
+      [
+        {
+          id: "txn-1",
+          date: "2026-04-12",
+          amount: 100,
+          category: "shopping",
+          description: "Target",
+          accountName: "Quicksilver",
+          institution: "Capital One",
+        },
+      ] as never[],
+      [
+        { id: "used", name: "Quicksilver Cash Rewards" },
+        { id: "target-offer", name: "Prime Visa" },
+      ] as never[],
+      undefined,
+      [{ id: "offer-1", cardId: "target-offer", merchantName: "Target", percentBack: 10 }]
+    );
+
+    expect(transactions[0]?.optimalCard?.id).toBe("target-offer");
+    expect(transactions[0]?.rewardComparison?.optimalYield).toBeGreaterThan(10);
+    expect(summary.badTxns).toBe(1);
   });
 });

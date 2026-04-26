@@ -1,4 +1,5 @@
 import type { Card as PortfolioCard, CustomValuations } from "../../../types/index.js";
+import type { RewardOffer } from "../../rewardOffers.js";
 
 import {
   buildRewardComparison,
@@ -104,13 +105,19 @@ export function groupTransactionsByDate(
 }
 
 export function buildTransactionStats(transactions: TransactionRecord[] = []): TransactionStats {
-  const totalSpent = transactions.filter((transaction) => !transaction.isCredit).reduce((sum, transaction) => sum + transaction.amount, 0);
+  const totalSpent = transactions.filter(isExpenseTransaction).reduce((sum, transaction) => sum + transaction.amount, 0);
   const totalReceived = transactions.filter((transaction) => transaction.isCredit).reduce((sum, transaction) => sum + transaction.amount, 0);
   return {
     totalSpent,
     totalReceived,
     count: transactions.length,
   };
+}
+
+export function isExpenseTransaction(transaction: TransactionRecord | null | undefined): transaction is TransactionRecord {
+  if (!transaction || transaction.isCredit || !(Number(transaction.amount) > 0)) return false;
+  const categoryKey = getNormalizedCategoryKey(transaction.category, transaction.description);
+  return !["payments", "transfer", "income", "interest"].includes(categoryKey);
 }
 
 export function buildCategoryBreakdown(
@@ -120,7 +127,7 @@ export function buildCategoryBreakdown(
   const map = new Map<string, number>();
 
   for (const transaction of transactions) {
-    if (transaction.isCredit) continue;
+    if (!isExpenseTransaction(transaction)) continue;
     const category = getNormalizedCategoryKey(transaction.category, transaction.description);
     map.set(category, (map.get(category) || 0) + transaction.amount);
   }
@@ -144,7 +151,8 @@ export function buildCategoryBreakdown(
 export function analyzeTransactionRewards(
   transactions: TransactionRecord[] = [],
   cards: PortfolioCard[] = [],
-  customValuations?: CustomValuations
+  customValuations?: CustomValuations,
+  activeOffers: RewardOffer[] = []
 ): {
   transactions: TransactionRecord[];
   summary: MissedOpportunitySummary;
@@ -171,9 +179,8 @@ export function analyzeTransactionRewards(
 
   const analyzableTransactions = resetTransactions.filter(
     (transaction) =>
-      !transaction.isCredit &&
+      isExpenseTransaction(transaction) &&
       Boolean(transaction.category) &&
-      transaction.amount > 0 &&
       isTransactionInSameMonth(transaction.date)
   );
   const rewardCapUsage = estimateRewardCapUsage(cards, analyzableTransactions);
@@ -185,6 +192,7 @@ export function analyzeTransactionRewards(
   for (const transaction of analyzableTransactions) {
     const comparison = buildRewardComparison(transaction, cards, customValuations, {
       usedCaps: rewardCapUsage,
+      activeOffers,
     });
     if (!comparison) continue;
 

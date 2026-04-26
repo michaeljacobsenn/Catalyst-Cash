@@ -1159,6 +1159,9 @@ export async function fetchAllTransactions(days = 30, options = {}) {
 
   const stored = { data: all, fetchedAt: new Date().toISOString() };
   await db.set(TRANSACTIONS_STORAGE_KEY, stored);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("catalyst-stored-transactions-updated", { detail: { fetchedAt: stored.fetchedAt } }));
+  }
   return stored;
 }
 

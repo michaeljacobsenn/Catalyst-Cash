@@ -526,6 +526,15 @@ function inferFallbackMove({ operationalSurplus = 0, riskFlags = [], debtTotal =
     };
   }
 
+  if (available > 0) {
+    return {
+      title: "Assign operational surplus",
+      detail: "With no tracked debt, assign this week's operational surplus to the next reserve or investing target instead of leaving it idle.",
+      amount: formatMoney(available),
+      priority: "required",
+    };
+  }
+
   return {
     title: "Hold the line",
     detail: "Keep spending controlled and protect cash until the next audit refresh.",

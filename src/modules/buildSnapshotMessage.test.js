@@ -138,6 +138,41 @@ describe("buildSnapshotMessage", () => {
     expect(msg).toContain("Food: $85.50");
   });
 
+  it("adds a no-debt capital deployment signal when verified surplus is available", () => {
+    const params = baseParams();
+    params.form.debts = [];
+    params.computedStrategy = {
+      operationalSurplus: 1200,
+      debtStrategy: { target: null, amount: 0 },
+      auditSignals: {
+        debt: { total: 0 },
+        emergencyFund: { current: 10000, target: 8000 },
+      },
+    };
+
+    const msg = buildSnapshotMessage(params);
+
+    expect(msg).toContain("Capital Deployment Signal: $1200.00 verified surplus with no tracked debt");
+    expect(msg).toContain("tax-advantaged or brokerage");
+  });
+
+  it("keeps reserve funding ahead of investing when a no-debt surplus has an emergency gap", () => {
+    const params = baseParams();
+    params.form.debts = [];
+    params.computedStrategy = {
+      operationalSurplus: 750,
+      debtStrategy: { target: null, amount: 0 },
+      auditSignals: {
+        debt: { total: 0 },
+        emergencyFund: { current: 2000, target: 5000 },
+      },
+    };
+
+    const msg = buildSnapshotMessage(params);
+
+    expect(msg).toContain("fill the $3000.00 reserve gap before optional investing");
+  });
+
   it("omits non-card debts because they live in structured context", () => {
     const params = baseParams();
     params.activeConfig.nonCardDebts = [{ name: "Student Loan", type: "loan", balance: 25000, minimum: 250, apr: 5.5 }];

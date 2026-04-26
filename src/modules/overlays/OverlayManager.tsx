@@ -311,11 +311,6 @@ export default function OverlayManager({
                 navTo(target);
               }}
             />
-          ) : !display ? (
-            (() => {
-              setTimeout(() => navTo("dashboard"), 0);
-              return null;
-            })()
           ) : (
             <ErrorBoundary name="Results">
               <Suspense fallback={<TabFallback />}>

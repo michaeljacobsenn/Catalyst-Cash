@@ -4,6 +4,7 @@ import type { Card as PortfolioCard, CustomValuations } from "../../../types/ind
 import { T } from "../../constants.js";
 import { inferMerchantIdentity } from "../../merchantIdentity.js";
 import { getCardMultiplier, getOptimalCard } from "../../rewardsCatalog.js";
+import type { RewardOffer } from "../../rewardOffers.js";
 import type { CategoryMeta } from "./types";
 
 interface TransactionRewardInput {
@@ -299,7 +300,7 @@ export function buildRewardComparison(
   txn: TransactionRewardInput,
   cards: PortfolioCard[],
   customValuations: CustomValuations | undefined,
-  options: { usedCaps?: Record<string, Record<string, number> | number | string> } = {}
+  options: { usedCaps?: Record<string, Record<string, number> | number | string>; activeOffers?: RewardOffer[] } = {}
 ) {
   if (!txn || txn.isCredit || !txn.category || txn.amount <= 0 || !Array.isArray(cards) || cards.length === 0) {
     return null;
@@ -316,9 +317,11 @@ export function buildRewardComparison(
   const bestCard = getOptimalCard(cards, merchantIdentity.rewardCategory || txn.category || "catch-all", customValuations, {
     merchantIdentity,
     merchantId: txn.merchantId,
+    merchantName: txn.merchantName || txn.description || txn.name || "",
     spendAmount: txn.amount,
     capMode: "conservative",
     usedCaps: options.usedCaps || {},
+    activeOffers: options.activeOffers || [],
   });
   if (!bestCard) return null;
 
@@ -330,9 +333,11 @@ export function buildRewardComparison(
     const usedCardData = getOptimalCard([usedCard], merchantIdentity.rewardCategory || txn.category || "catch-all", customValuations, {
       merchantIdentity,
       merchantId: txn.merchantId,
+      merchantName: txn.merchantName || txn.description || txn.name || "",
       spendAmount: txn.amount,
       capMode: "conservative",
       usedCaps: options.usedCaps || {},
+      activeOffers: options.activeOffers || [],
     });
     if (usedCardData?.effectiveYield) {
       actualYield = usedCardData.effectiveYield;

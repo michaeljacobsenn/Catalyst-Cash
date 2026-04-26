@@ -1,6 +1,8 @@
 import { getStoredTransactions } from "./plaid.js";
 import { loadTransactionLinkOverrides } from "./transactionLinkOverrides.js";
 
+export const STORED_TRANSACTIONS_UPDATED_EVENT = "catalyst-stored-transactions-updated";
+
 export function normalizeStoredTransactions(result) {
   return {
     data: result?.data || result?.transactions || [],

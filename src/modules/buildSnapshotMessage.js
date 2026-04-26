@@ -330,6 +330,27 @@ export function buildSnapshotMessage({
   if (sr?.pct != null) {
     headerLines.push(`Savings Rate: ${sr.pct}% of weekly income ($${sr.weeklySurplus?.toFixed(2) ?? "?"} / $${sr.weeklyIncome?.toFixed(2) ?? "?"})`);
   }
+  const operationalSurplus = Number(computedStrategy?.operationalSurplus || 0);
+  const debtTotal = Number(computedStrategy?.auditSignals?.debt?.total || 0);
+  const emergencyCurrent = Number(computedStrategy?.auditSignals?.emergencyFund?.current || 0);
+  const emergencyTarget = Number(computedStrategy?.auditSignals?.emergencyFund?.target || 0);
+  const emergencyGap = Math.max(0, emergencyTarget - emergencyCurrent);
+  const debtTarget = String(computedStrategy?.debtStrategy?.target || "").trim();
+  const debtAmount = Number(computedStrategy?.debtStrategy?.amount || 0);
+  if (operationalSurplus > 0) {
+    if (debtTotal > 0) {
+      headerLines.push(
+        `Capital Deployment Signal: $${operationalSurplus.toFixed(2)} verified surplus. ` +
+        (debtTarget && debtAmount > 0
+          ? `Native debt target is ${debtTarget} for $${debtAmount.toFixed(2)} before optional investing.`
+          : "Use it only after protected cash, minimums, and hard-deadline obligations are covered.")
+      );
+    } else if (emergencyGap > 0) {
+      headerLines.push(`Capital Deployment Signal: $${operationalSurplus.toFixed(2)} verified surplus with no tracked debt; fill the $${emergencyGap.toFixed(2)} reserve gap before optional investing.`);
+    } else {
+      headerLines.push(`Capital Deployment Signal: $${operationalSurplus.toFixed(2)} verified surplus with no tracked debt and reserves at/above target; assign it to the best tax-advantaged or brokerage contribution path instead of leaving it idle.`);
+    }
+  }
   const cappedTransactions = Array.isArray(parsedTransactions) ? parsedTransactions.slice(0, 12) : [];
   const totalSpend = cappedTransactions.reduce((s, t) => s + t.amount, 0);
   const days = new Set(cappedTransactions.map(t => t.date)).size || 1;

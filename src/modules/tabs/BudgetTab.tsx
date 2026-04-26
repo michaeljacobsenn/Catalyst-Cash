@@ -23,6 +23,7 @@ import { shouldShowGating } from "../subscription.js";
 import UiGlyph from "../UiGlyph.js";
 import { Badge, Card } from "../ui.js";
 import { fmt } from "../utils.js";
+import { buildBudgetCoach } from "../budgetCoach.js";
 import { BUCKET_CONFIG, getActualSpendForLine } from "../budgetEngine.js";
 import { BUDGET_BUCKET_ORDER, DEFAULT_BUDGET_ICONS } from "../budgetBuckets.js";
 import ProBanner from "./ProBanner.js";
@@ -635,6 +636,20 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
     { label: "Wants", value: totalWants, tone: BUCKET_CONFIG.wants.color },
     { label: "Savings", value: totalSavings, tone: BUCKET_CONFIG.savings.color },
   ];
+  const budgetCoach = useMemo(
+    () => buildBudgetCoach({ totalBills, totalNeeds, totalWants, totalSavings, totalAssigned, readyToAssign }, lines),
+    [lines, readyToAssign, totalAssigned, totalBills, totalNeeds, totalWants, totalSavings]
+  );
+  const budgetCoachTone =
+    budgetCoach.tone === "red"
+      ? T.status.red
+      : budgetCoach.tone === "amber"
+        ? T.status.amber
+        : budgetCoach.tone === "blue"
+          ? T.status.blue
+          : budgetCoach.tone === "green"
+            ? T.status.green
+            : T.text.secondary;
 
   return (
     <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
@@ -818,6 +833,71 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 </div>
               ))}
             </div>
+          </div>
+
+          <div
+            style={{
+              padding: isNarrowPhone ? "14px" : "16px",
+              borderRadius: 20,
+              border: `1px solid ${budgetCoachTone}28`,
+              background: `${budgetCoachTone}10`,
+              display: "grid",
+              gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto",
+              gap: 12,
+              alignItems: "center",
+            }}
+          >
+            <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 10 }}>
+              <div
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 12,
+                  background: `${budgetCoachTone}14`,
+                  border: `1px solid ${budgetCoachTone}24`,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
+                {budgetCoach.tone === "red" || budgetCoach.tone === "amber" ? <AlertTriangle size={16} color={budgetCoachTone} /> : <CheckCircle size={16} color={budgetCoachTone} />}
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: budgetCoachTone, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 5 }}>
+                  Next best budget move
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 900, color: T.text.primary, lineHeight: 1.22 }}>
+                  {budgetCoach.title}
+                </div>
+                <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 5 }}>
+                  {budgetCoach.detail}
+                </div>
+              </div>
+            </div>
+            {budgetCoach.bucket && BUCKET_CONFIG[budgetCoach.bucket as Bucket] ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingBucket(budgetCoach.bucket as Bucket);
+                  haptic.selection();
+                }}
+                style={{
+                  minHeight: 40,
+                  padding: "0 14px",
+                  borderRadius: 999,
+                  border: `1px solid ${budgetCoachTone}30`,
+                  background: T.bg.surface,
+                  color: budgetCoachTone,
+                  fontSize: 11,
+                  fontWeight: 900,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Add to {BUCKET_CONFIG[budgetCoach.bucket as Bucket].label}
+              </button>
+            ) : null}
           </div>
         </Card>
 

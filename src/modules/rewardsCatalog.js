@@ -8,6 +8,7 @@
  */
 
 import { inferMerchantIdentity } from "./merchantIdentity.js";
+import { getBestRewardOfferBoost } from "./rewardOffers.js";
 
 // Point Valuations (Cents Per Point/Mile)
 // Used to normalize 3x points vs 3% cash back.
@@ -1225,7 +1226,18 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
   const scored = cards.map(card => {
     const rewardInfo = getCardMultiplier(card.name, category, customValuations, options);
     let finalYield = rewardInfo.effectiveYield;
-
+    const offerBoost = getBestRewardOfferBoost({
+      offers: options?.activeOffers,
+      card,
+      category,
+      merchantName:
+        options?.merchantName ||
+        options?.merchantIdentity?.merchantName ||
+        options?.merchantIdentity?.merchantBrand ||
+        "",
+      spendAmount,
+      referenceDate: options?.referenceDate,
+    });
     if (rewardInfo.cap) {
       const capKeys = [rewardInfo.capKey, category, options?.merchantIdentity?.rewardCategory].filter(Boolean);
       const { used, hasTrackedCap } = readTrackedCapAmount(usedCaps, card.id, capKeys);
@@ -1247,6 +1259,9 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
         finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
       }
     }
+    if (offerBoost.yieldBoost > 0) {
+      finalYield = parseFloat((finalYield + offerBoost.yieldBoost).toFixed(2));
+    }
 
     return {
       ...card,
@@ -1257,6 +1272,9 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
       currency: rewardInfo.currency,
       cardName: card.name,
       rewardNotes: rewardInfo.notes,
+      rewardOffer: offerBoost.offer,
+      rewardOfferValue: offerBoost.value,
+      rewardOfferYieldBoost: offerBoost.yieldBoost,
       rewardCap: rewardInfo.cap,
       capPeriod: rewardInfo.capPeriod,
       capKey: rewardInfo.capKey,

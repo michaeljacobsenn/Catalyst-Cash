@@ -7,6 +7,9 @@
   import { inferMerchantIdentity } from "../merchantIdentity.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
+  import { getBestRewardOfferBoost, normalizeRewardOffers } from "../rewardOffers.js";
+  import type { RewardOffer } from "../rewardOffers.js";
+  import type { SignupBonus, SignupBonusProgress } from "../signupBonuses.js";
   import GeoSuggestWidget from "../dashboard/GeoSuggestWidget.js";
   import { haptic } from "../haptics.js";
   import RewardCardVisual from "../RewardCardVisual.js";
@@ -42,13 +45,15 @@
   import { extractCategoryByKeywords,MERCHANT_DATABASE } from "../merchantDatabase.js";
   import { getCardMultiplier,VALUATIONS } from "../rewardsCatalog.js";
   import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
-  import { getHydratedStoredTransactions } from "../storedTransactions.js";
+import { getHydratedStoredTransactions, STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
   import { Badge,Card,FormGroup,FormRow,InlineTooltip,Skeleton } from "../ui.js";
   import { db } from "../utils.js";
   import { estimateRewardCapUsage, getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
   import { analyzeTransactionRewards } from "./transactionFeed/derived";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
+const LazyRewardOffersPanel = lazy(() => import("./RewardOffersPanel.js"));
+const LazySignupBonusPanel = lazy(() => import("./SignupBonusPanel.js"));
 
 // ── Controversial Merchants (coded differently across card issuers) ──
 // These are merchants where the same transaction can be categorized under
@@ -65,17 +70,17 @@ const CONTROVERSIAL_MERCHANTS = {
   "circle k":     { issuers: "Chase → Gas · Capital One → Other", tip: "Circle K is often coded as gas but can fall into other categories.", overrides: { "chase": "gas", "capital one": "catch-all" } },
   "racetrac":     { issuers: "Various → Gas or Other", tip: "RaceTrac is a gas/convenience hybrid; coding varies by issuer.", overrides: {} },
   // Superstores — wholesale/superstore (no grocery bonus) at most, but some edge cases
-  "walmart":      { issuers: "Most → Wholesale/Other · Amex Gold → Check Notes", tip: "Walmart is excluded from grocery bonuses at most issuers and counts as wholesale/other.", overrides: {} },
-  "target":       { issuers: "Most → Wholesale/Other", tip: "Target is excluded from grocery bonuses at most issuers — it codes as wholesale or general retail.", overrides: {} },
+  "walmart":      { issuers: "Most → Wholesale/Other · Amex Gold → Check Notes", tip: "Walmart usually misses grocery bonuses and codes as wholesale/other.", overrides: {} },
+  "target":       { issuers: "Most → Wholesale/Other", tip: "Target usually codes as wholesale or general retail.", overrides: {} },
   "meijer":       { issuers: "Some → Groceries · Others → Wholesale", tip: "Meijer is coded as groceries at some issuers but wholesale/other at others.", overrides: { "chase": "groceries", "citi": "groceries" } },
   // Online ambiguity
-  "paypal":       { issuers: "Citi/Chase → Online Shopping · Amex/Capital One → Catch-all", tip: "PayPal transactions may or may not trigger online shopping bonuses depending on issuer.", overrides: { "citi": "online_shopping", "chase": "online_shopping", "amex": "catch-all", "capital one": "catch-all" } },
+  "paypal":       { issuers: "Citi/Chase → Online Shopping · Amex/Capital One → Catch-all", tip: "PayPal online-shopping bonuses vary by issuer.", overrides: { "citi": "online_shopping", "chase": "online_shopping", "amex": "catch-all", "capital one": "catch-all" } },
   "venmo":        { issuers: "Most → Catch-all", tip: "Venmo purchases vary widely; many issuers treat them as catch-all.", overrides: {} },
   // Travel ambiguity
   "airbnb":       { issuers: "Chase/Amex → Travel · Capital One → Catch-all", tip: "Airbnb codes as travel at premium cards but catch-all at others.", overrides: { "chase": "travel", "amex": "travel", "capital one": "catch-all" } },
   "vrbo":         { issuers: "Chase → Travel · Others → Catch-all", tip: "VRBO may or may not trigger travel bonuses depending on your card issuer.", overrides: { "chase": "travel", "amex": "travel" } },
   // Warehouse gas — same issuer can split gas vs membership
-  "costco gas":   { issuers: "Citi Costco → Gas · Others → Varies", tip: "Costco gas stations at most issuers code as gas, but the Costco membership fee does not.", overrides: { "citi": "gas" } },
+  "costco gas":   { issuers: "Citi Costco → Gas · Others → Varies", tip: "Costco gas usually codes as gas; membership fees do not.", overrides: { "citi": "gas" } },
   "sam's club":   { issuers: "Most → Wholesale · Walmart Visa → Special rate", tip: "Sam's Club often codes as wholesale clubs, not grocery.", overrides: {} },
 };
 
@@ -170,6 +175,11 @@ type Recommendation = Omit<PortfolioCard, "notes"> & {
   mobileWallet: number | null;
   issuerCategory: string | null;
   effectiveCategory: string;
+  rewardOffer?: RewardOffer | null;
+  rewardOfferValue?: number;
+  rewardOfferYieldBoost?: number;
+  signupBonusProgress?: SignupBonusProgress | null;
+  signupBonusYield?: number;
 };
 
 interface RewardSnapshotSummary {
@@ -237,6 +247,8 @@ interface CardWizardTabProps {
 
 type UsedCaps = Record<string, number | "">;
 type StatementCycleSpendMap = Record<string, Record<string, number>>;
+const ACTIVE_OFFERS_KEY = "cw-active-offers";
+const SIGNUP_BONUSES_KEY = "cw-signup-bonuses";
 
 function formatRewardNumber(value: number) {
   const normalized = Number.isFinite(value) ? Number.parseFloat(value.toFixed(2)) : 0;
@@ -419,17 +431,31 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
     return () => window.removeEventListener(REWARDS_RUNTIME_UPDATED_EVENT, syncRuntime as EventListener);
   }, []);
 
-  // 150/100 Feature: Sign-Up Bonus Target — persisted via db (consistent with app data layer)
-  const [subTargetId, setSubTargetId] = useState<string | null>(null);
-  useEffect(() => {
-    db.get("cw-sub-target").then(val => { if (typeof val === "string") setSubTargetId(val); });
-  }, []);
-
   // 150/100 Feature: Quarterly Cap Tracker — persisted via db (consistent with app data layer)
   const [usedCaps, setUsedCaps] = useState<UsedCaps>({});
   const [statementCycleSpend, setStatementCycleSpend] = useState<StatementCycleSpendMap>({});
+  const [activeOffers, setActiveOffers] = useState<RewardOffer[]>([]);
+  const [signupBonuses, setSignupBonuses] = useState<SignupBonus[]>([]);
+  const [signupBonusProgress, setSignupBonusProgress] = useState<SignupBonusProgress[]>([]);
+  const [rewardTransactions, setRewardTransactions] = useState<unknown[]>([]);
   useEffect(() => {
     db.get("cw-used-caps").then(val => { if (val && typeof val === "object") setUsedCaps(val as UsedCaps); });
+  }, []);
+  useEffect(() => {
+    db.get(ACTIVE_OFFERS_KEY).then(val => setActiveOffers(normalizeRewardOffers(val))).catch(() => setActiveOffers([]));
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const { normalizeSignupBonuses } = await import("../signupBonuses.js");
+      const val = await db.get(SIGNUP_BONUSES_KEY);
+      if (!cancelled) setSignupBonuses(normalizeSignupBonuses(val));
+    })().catch(() => {
+      if (!cancelled) setSignupBonuses([]);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleUpdateUsedCap = (cardId: string, e: React.ChangeEvent<HTMLInputElement>) => {
@@ -437,6 +463,19 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
     const newCaps: UsedCaps = { ...usedCaps, [cardId]: val === "" ? "" : parseFloat(val) };
     setUsedCaps(newCaps);
     db.set("cw-used-caps", newCaps);
+  };
+
+  const persistActiveOffers = (nextOffers: RewardOffer[]) => {
+    const normalized = normalizeRewardOffers(nextOffers);
+    setActiveOffers(normalized);
+    db.set(ACTIVE_OFFERS_KEY, normalized);
+  };
+
+  const persistSignupBonuses = async (nextBonuses: SignupBonus[]) => {
+    const { normalizeSignupBonuses } = await import("../signupBonuses.js");
+    const normalized = normalizeSignupBonuses(nextBonuses);
+    setSignupBonuses(normalized);
+    db.set(SIGNUP_BONUSES_KEY, normalized);
   };
 
   const filteredMerchants = useMemo(() => {
@@ -472,16 +511,33 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
   const categoryTileHeight = denseEmbedded ? 92 : compactEmbedded ? 98 : 108;
 
   useEffect(() => {
-    (async () => {
+    let cancelled = false;
+    const syncRewardTransactions = () => {
+      (async () => {
       const stored = await getHydratedStoredTransactions();
+      if (cancelled) return;
+      setRewardTransactions(stored.data || []);
       const spendMap = estimateRewardCapUsage(
         activeCreditCards,
         stored.data as unknown as Parameters<typeof estimateRewardCapUsage>[1]
       );
       setStatementCycleSpend(spendMap);
-    })().catch(() => {
-      setStatementCycleSpend({});
-    });
+      })().catch(() => {
+        if (cancelled) return;
+        setRewardTransactions([]);
+        setStatementCycleSpend({});
+      });
+    };
+    syncRewardTransactions();
+    if (typeof window !== "undefined") {
+      window.addEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
+    }
+    return () => {
+      cancelled = true;
+      if (typeof window !== "undefined") {
+        window.removeEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
+      }
+    };
   }, [activeCreditCards]);
 
   const customValuations = (financialConfig?.customValuations || {}) as CatalystCashConfig["customValuations"];
@@ -491,6 +547,38 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
   const quickGridColumns = isLargeTablet ? "repeat(4, minmax(0, 1fr))" : isTablet ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))";
   const walletGridColumns = isTablet ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))";
   const earningsProfileColumns = isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(5, minmax(0, 1fr))";
+  useEffect(() => {
+    let cancelled = false;
+    if (!proEnabled || signupBonuses.length === 0) {
+      setSignupBonusProgress([]);
+      return undefined;
+    }
+    (async () => {
+      const { buildSignupBonusProgressList } = await import("../signupBonuses.js");
+      const progress = buildSignupBonusProgressList({
+        bonuses: signupBonuses,
+        cards: activeCreditCards,
+        transactions: rewardTransactions as never[],
+        customValuations,
+      });
+      if (!cancelled) setSignupBonusProgress(progress);
+    })().catch(() => {
+      if (!cancelled) setSignupBonusProgress([]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCreditCards, customValuations, proEnabled, rewardTransactions, signupBonuses]);
+  const activeSignupBonusByCard = useMemo(() => {
+    const map = new Map<string, SignupBonusProgress>();
+    signupBonusProgress.forEach((progress) => {
+      if (progress.status === "completed" || progress.status === "expired" || progress.remainingSpend <= 0) return;
+      const cardId = String(progress.bonus.cardId || "").trim();
+      if (!cardId || map.has(cardId)) return;
+      map.set(cardId, progress);
+    });
+    return map;
+  }, [signupBonusProgress]);
 
   useEffect(() => {
     let cancelled = false;
@@ -499,7 +587,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
       const analysis = analyzeTransactionRewards(
         stored.data as never[],
         activeCreditCards,
-        customValuations
+        customValuations,
+        activeOffers
       );
 
       const topMissedTransaction = (analysis.transactions as Array<{
@@ -588,7 +677,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
     return () => {
       cancelled = true;
     };
-  }, [activeCreditCards, customValuations]);
+  }, [activeCreditCards, activeOffers, customValuations]);
 
   const categoryLeaders = useMemo<RewardCategoryLeader[]>(() => {
     return QUICK_CATEGORIES.slice(0, 6)
@@ -675,7 +764,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
       haptic.success();
     } catch (err) {
       void log.warn("card-wizard", "AI categorization failed", { error: err });
-      setError("We could not place that merchant with confidence. Pick the closest category below.");
+      setError("Pick the closest category below.");
     } finally {
       setCategorizing(false);
     }
@@ -715,18 +804,6 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
     setResolvedCategory(categoryId);
     setResolvedMerchant({ name: query || categoryId.replace("_", " "), category: categoryId, color: null });
     if (query) addToHistory({ name: query, category: categoryId, color: null });
-  };
-
-  const handleToggleSubTarget = (e: React.MouseEvent<HTMLElement>, cardId: string) => {
-    e.stopPropagation();
-    haptic.selection();
-    if (subTargetId === cardId) {
-      setSubTargetId(null);
-      db.del("cw-sub-target");
-    } else {
-      setSubTargetId(cardId);
-      db.set("cw-sub-target", cardId);
-    }
   };
 
   const updateCPP = (currency: string, valStr: string) => {
@@ -778,6 +855,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
       let blendedMsg: string | null = null;
       let isCappedOut = false;
       const spend = parseFloat(spendAmount) || 0;
+      const offerBoost = getBestRewardOfferBoost({
+        offers: activeOffers,
+        card,
+        category: effectiveCategory,
+        merchantName: merchantName || null,
+        spendAmount: spend,
+      });
+      const signupProgress = proEnabled ? activeSignupBonusByCard.get(String(card.id)) || null : null;
       const autoTrackedCap = statementCycleSpend[String(card.id)]?.[effectiveCategory] || 0;
       const usedCapValue = usedCaps[card.id] === "" || usedCaps[card.id] == null
         ? autoTrackedCap
@@ -794,17 +879,31 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
           if (spendAtHighRate === 0) {
             isCappedOut = true;
             finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
-            blendedMsg = `Cap exhausted. Now earning base ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
+            blendedMsg = `Cap exhausted. Base ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
           } else {
             const blendedReturn = (spendAtHighRate * rewardInfo.multiplier * rewardInfo.cpp / 100) + (spendAtBaseRate * rewardInfo.base * rewardInfo.cpp / 100);
             finalYield = parseFloat(((blendedReturn / spend) * 100).toFixed(2));
-            blendedMsg = `Blended rate: $${spendAtHighRate} at ${formatRewardRate(rewardInfo.multiplier, rewardInfo.currency)} + $${spendAtBaseRate} at ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
+            blendedMsg = `Blended: $${spendAtHighRate} at ${formatRewardRate(rewardInfo.multiplier, rewardInfo.currency)} + $${spendAtBaseRate} at ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
           }
         } else if (used >= rewardInfo.cap) {
           isCappedOut = true;
           finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
-          blendedMsg = `Cap exhausted. Now earning base ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
+          blendedMsg = `Cap exhausted. Base ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
         }
+      }
+      if (offerBoost.yieldBoost > 0) {
+        finalYield = parseFloat((finalYield + offerBoost.yieldBoost).toFixed(2));
+      }
+      let signupBonusYield = 0;
+      let signupBonusPurchaseValue = 0;
+      if (signupProgress && signupProgress.remainingSpend > 0) {
+        const eligibleSpend = spend > 0 ? Math.min(spend, signupProgress.remainingSpend) : signupProgress.remainingSpend;
+        const valuePerDollar = signupProgress.bonus.spendRequired > 0 ? signupProgress.rewardValue / signupProgress.bonus.spendRequired : 0;
+        signupBonusPurchaseValue = Math.round((eligibleSpend * valuePerDollar) * 100) / 100;
+        signupBonusYield = spend > 0 ? Math.round(((signupBonusPurchaseValue / spend) * 100) * 100) / 100 : signupProgress.bonusYield;
+      }
+      if (signupBonusYield > 0) {
+        finalYield = parseFloat((finalYield + signupBonusYield).toFixed(2));
       }
 
       const recommendation: Recommendation = {
@@ -824,6 +923,11 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
         utilization,
         rotating: rewardInfo.rotating,
         mobileWallet: rewardInfo.mobileWallet,
+        rewardOffer: offerBoost.offer,
+        rewardOfferValue: offerBoost.value,
+        rewardOfferYieldBoost: offerBoost.yieldBoost,
+        signupBonusProgress: signupProgress,
+        signupBonusYield,
         // Issuer-specific category scoring
         issuerCategory: issuerCategory || null,
         effectiveCategory,
@@ -832,10 +936,6 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
     });
 
     scored.sort((a, b) => {
-      // Sign-Up Bonus override always wins
-      if (a.id === subTargetId) return -1;
-      if (b.id === subTargetId) return 1;
-
       if (b.effectiveYield !== a.effectiveYield) {
         return b.effectiveYield - a.effectiveYield;
       }
@@ -843,7 +943,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
     });
 
     return scored;
-  }, [resolvedCategory, resolvedMerchant, activeCreditCards, customValuations, subTargetId, spendAmount, statementCycleSpend, usedCaps]);
+  }, [resolvedCategory, resolvedMerchant, activeCreditCards, activeOffers, activeSignupBonusByCard, customValuations, proEnabled, spendAmount, statementCycleSpend, usedCaps]);
 
   const dollarReturn = (yield_: number) => {
     const amt = parseFloat(spendAmount);
@@ -1184,6 +1284,32 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
               </button>
             ))}
           </div>
+        )}
+
+        {!resolvedCategory && !showValuations && !categorizing && !error && (
+          <Suspense fallback={null}>
+            <LazyRewardOffersPanel
+              activeCreditCards={activeCreditCards}
+              activeOffers={activeOffers}
+              isNarrowPhone={isNarrowPhone}
+              onChange={persistActiveOffers}
+            />
+          </Suspense>
+        )}
+
+        {!resolvedCategory && !showValuations && !categorizing && !error && (
+          <Suspense fallback={null}>
+            <LazySignupBonusPanel
+              activeCreditCards={activeCreditCards}
+              bonuses={signupBonuses}
+              transactions={rewardTransactions}
+              customValuations={customValuations}
+              isNarrowPhone={isNarrowPhone}
+              proEnabled={proEnabled}
+              onChange={persistSignupBonuses}
+              onUpgrade={() => setShowPaywall(true)}
+            />
+          </Suspense>
         )}
 
         {!resolvedCategory && !showValuations && !categorizing && !error && (
@@ -1816,33 +1942,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
                   />
                 </div>
 
-                <div>
-                  <button
-                    type="button"
-                    className="hover-btn"
-                      onClick={(e) => handleToggleSubTarget(e, winner.id)}
-                      style={{
-                        padding: "6px 12px", borderRadius: 8,
-                        background: winner.id === subTargetId ? T.accent.primary : T.bg.elevated,
-                        color: winner.id === subTargetId ? "#fff" : T.text.secondary,
-                        border: winner.id === subTargetId ? "none" : `1px solid ${T.border.default}`, 
-                        fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6,
-                        boxShadow: winner.id === subTargetId ? T.shadow.sm : "none",
-                        transition: "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease"
-                      }}
-                    >
-                      <Package size={12} fill={winner.id === subTargetId ? "currentColor" : "none"} />
-                      {winner.id === subTargetId ? "Bonus focus enabled" : "Set bonus focus"}
-                    </button>
-                </div>
-
                 <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: isNarrowPhone ? "wrap" : "nowrap" }}>
                   <div>
                     <p style={{ fontSize: 11, fontWeight: 700, margin: "0 0 4px 0", color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                      {winner.id === subTargetId ? "Bonus focus" : "Expected value"}
+                      {winner.signupBonusYield ? "Bonus value" : "Expected value"}
                     </p>
-                    <div className="score-pop" style={{ fontSize: winner.id === subTargetId ? 32 : 44, fontWeight: 900, letterSpacing: "-0.04em", margin: 0, lineHeight: 1, filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.08))", color: winner.id === subTargetId ? T.accent.primary : T.status.green }}>
-                      {winner.id === subTargetId ? "Bonus focus" : `${winner.effectiveYield}%`}
+                    <div className="score-pop" style={{ fontSize: 44, fontWeight: 900, letterSpacing: "-0.04em", margin: 0, lineHeight: 1, filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.08))", color: winner.signupBonusYield ? T.status.purple : T.status.green }}>
+                      {winner.effectiveYield}%
                     </div>
                     <p style={{ fontSize: 13, fontWeight: 600, marginTop: 8, color: T.text.secondary }}>
                       {formatRewardRate(winner.currentMultiplier, winner.currency)} on {formatRewardCategoryLabel(winner.effectiveCategory || resolvedCategory)}
@@ -1851,9 +1957,9 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
                         <span style={{ fontSize: 10, color: T.text.dim, fontWeight: 500 }}> (coded as {formatRewardCategoryLabel(winner.issuerCategory)} at {winner.institution})</span>
                       )}
                     </p>
-                    {dollarReturn(winner.effectiveYield) && winner.id !== subTargetId && (
+                    {dollarReturn(winner.effectiveYield) && (
                       <p style={{ fontSize: 15, fontWeight: 800, marginTop: 4, color: T.text.primary }}>
-                        About ${dollarReturn(winner.effectiveYield)} back
+                        About ${dollarReturn(winner.effectiveYield)} {winner.signupBonusYield ? `if bonus spend is hit by ${winner.signupBonusProgress?.bonus.endDate || "deadline"}` : "back"}
                       </p>
                     )}
                   </div>
@@ -1881,6 +1987,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
                     <div className="fade-in" style={{ padding: 12, borderRadius: 12, background: T.bg.surface, border: `1px solid ${T.status.amber}`, display: "flex", alignItems: "flex-start", gap: 10, animationDelay: "0.35s" }}>
                       <AlertCircle size={16} color={T.status.amber} style={{ marginTop: 2, flexShrink: 0 }} />
                       <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: T.status.amber }}>{winner.blendedMsg}</p>
+                    </div>
+                  )}
+                  {winner.rewardOffer && (
+                    <div className="fade-in" style={{ padding: 12, borderRadius: 12, background: `${T.status.green}12`, border: `1px solid ${T.status.green}24`, display: "flex", alignItems: "flex-start", gap: 10, animationDelay: "0.36s" }}>
+                      <Sparkles size={16} color={T.status.green} style={{ marginTop: 2, flexShrink: 0 }} />
+                      <p style={{ margin: 0, fontSize: 12, fontWeight: 650, color: T.status.green }}>
+                        Active offer included: {winner.rewardOffer.merchantName || formatRewardCategoryLabel(winner.rewardOffer.category)} adds {winner.rewardOfferYieldBoost}% value{winner.rewardOfferValue && winner.rewardOfferValue > 0 ? `, about ${formatCompactCurrency(winner.rewardOfferValue)}` : ""}.
+                      </p>
                     </div>
                   )}
                   {winner.cap && !winner.isCappedOut && (
@@ -2026,7 +2140,6 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
                          <div style={{ minWidth: 0 }}>
                            <p style={{ fontSize: 14, fontWeight: 700, color: T.text.primary, margin: "0 0 2px 0", lineHeight: 1 }}>{card.name}</p>
                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                             {card.id === subTargetId && <Badge variant="purple" style={{ fontSize: 9, padding: "2px 6px" }}>Bonus focus</Badge>}
                              {card.currency !== "CASH" && card.cpp !== 1.0 && (
                                <Badge variant="gray" style={{ fontSize: 9, padding: "2px 6px" }}>{card.cpp}¢ / pt</Badge>
                              )}
@@ -2038,6 +2151,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
                              {card.isFlexible && <Badge variant="amber" style={{ fontSize: 9, padding: "2px 6px" }}>Conditional</Badge>}
                              {card.rotating && <Badge variant="purple" style={{ fontSize: 9, padding: "2px 6px" }}>Rotating</Badge>}
                              {card.mobileWallet && <Badge variant="blue" style={{ fontSize: 9, padding: "2px 6px" }}>{formatRewardRateShort(card.mobileWallet, card.currency)} wallet</Badge>}
+                             {card.signupBonusYield ? <Badge variant="purple" style={{ fontSize: 9, padding: "2px 6px" }}>+{card.signupBonusYield}% bonus</Badge> : null}
                            </div>
                            {card.cap && (
                               <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 6, background: T.bg.surface, padding: "4px 8px", borderRadius: 6, border: `1px solid ${T.border.subtle}`, width: "fit-content" }}>
@@ -2056,29 +2170,19 @@ export default function CardWizardTab({ proEnabled = false, embedded = false }: 
                          </div>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: isNarrowPhone ? "flex-start" : "flex-end", position: "relative" }}>
-                        <div style={{ fontSize: 18, fontWeight: 800, color: card.id === subTargetId ? T.status.purple : T.text.primary, letterSpacing: "-0.02em" }}>
-                           {card.id === subTargetId ? "Bonus focus" : `${card.effectiveYield}%`}
+                        <div style={{ fontSize: 18, fontWeight: 800, color: card.signupBonusYield ? T.status.purple : T.text.primary, letterSpacing: "-0.02em" }}>
+                           {card.effectiveYield}%
                         </div>
-                        {winner && card.id !== subTargetId && (
+                        {winner && (
                           <span style={{ fontSize: 11, color: T.text.dim, fontWeight: 600 }}>
                             {winner.effectiveYield > card.effectiveYield ? `${(winner.effectiveYield - card.effectiveYield).toFixed(1)}% behind winner` : "Matches winner"}
                           </span>
                         )}
-                        {dollarReturn(card.effectiveYield) && card.id !== subTargetId && (
+                        {dollarReturn(card.effectiveYield) && (
                           <span style={{ fontSize: 11, color: T.text.muted, fontWeight: 600 }}>
                             ${dollarReturn(card.effectiveYield)} back
                           </span>
                         )}
-                        <button type="button"
-                          className="hover-btn"
-                          onClick={(e) => handleToggleSubTarget(e, card.id)}
-                          style={{
-                            background: "transparent", border: "none", color: card.id === subTargetId ? T.text.dim : T.accent.primary,
-                            fontSize: 10, fontWeight: 700, marginTop: 4, cursor: "pointer", textDecoration: "underline"
-                          }}
-                        >
-                          {card.id === subTargetId ? "Clear bonus focus" : "Set bonus focus"}
-                        </button>
                       </div>
                     </div>
                   ))}

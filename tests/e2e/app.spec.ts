@@ -37,6 +37,10 @@ function getImmediateNextActionRegion(page: Page) {
   return page.getByRole("region", { name: "Immediate Next Action" });
 }
 
+const NO_DEBT_FIRST_AUDIT_NEXT_ACTION = "Send $4,600.00 from Checking to Vault.";
+const NO_DEBT_SECOND_AUDIT_NEXT_ACTION = "Send $2,400.00 from Checking to Vault.";
+const IMPORTED_AUDIT_NEXT_ACTION = "Route $300 to Chase Freedom this week and keep checking above $900.";
+
 async function expectNextActionCopy(page: Page, copy: string) {
   const nextActionRegion = getImmediateNextActionRegion(page);
   await expect(nextActionRegion).toBeVisible();
@@ -167,7 +171,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     }
 
     await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, "Route $300 to Chase Freedom this week and keep checking above $900.");
+    await expectNextActionCopy(page, NO_DEBT_FIRST_AUDIT_NEXT_ACTION);
   });
 
   test("keeps the current audit result when navigating away and returning to Results", async ({ page }) => {
@@ -199,7 +203,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await latestAuditButton.click();
 
     await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, "Route $300 to Chase Freedom this week and keep checking above $900.");
+    await expectNextActionCopy(page, NO_DEBT_FIRST_AUDIT_NEXT_ACTION);
   });
 
   test("restores a prior audit after a fresh reload and surfaces the saved result", async ({ page }) => {
@@ -259,7 +263,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await importAuditFromHistory(page, JSON.stringify(AUDIT_FIXTURE));
 
     await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, "Route $300 to Chase Freedom this week and keep checking above $900.");
+    await expectNextActionCopy(page, IMPORTED_AUDIT_NEXT_ACTION);
   });
 
   test("replaces an imported audit cleanly when the user runs a second audit", async ({ page, context }) => {
@@ -275,7 +279,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await importAuditFromHistory(page, JSON.stringify(AUDIT_FIXTURE));
 
     await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, "Route $300 to Chase Freedom this week and keep checking above $900.");
+    await expectNextActionCopy(page, IMPORTED_AUDIT_NEXT_ACTION);
 
     await page.getByRole("button", { name: "Back", exact: true }).first().click();
     await page.waitForTimeout(500);
@@ -305,15 +309,15 @@ test.describe("Catalyst Cash end-to-end", () => {
     }
 
     await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, "Pause nonessential spending until your checking buffer recovers.");
-    await expect(page.getByText("Route $300 to Chase Freedom this week and keep checking above $900.")).toHaveCount(0);
+    await expectNextActionCopy(page, NO_DEBT_SECOND_AUDIT_NEXT_ACTION);
+    await expect(page.getByText(IMPORTED_AUDIT_NEXT_ACTION)).toHaveCount(0);
 
     await page.getByRole("button", { name: "Back", exact: true }).first().click();
     await expect(page.getByText("LATEST AUDIT")).toBeVisible();
     const latestAuditButton = page.getByRole("button", { name: /LATEST AUDIT/i }).first();
     await expect(latestAuditButton).toBeVisible();
     await latestAuditButton.click();
-    await expectNextActionCopy(page, "Pause nonessential spending until your checking buffer recovers.");
+    await expectNextActionCopy(page, NO_DEBT_SECOND_AUDIT_NEXT_ACTION);
   });
 
   test("rejects invalid pasted audit JSON with a visible error", async ({ page, context }) => {

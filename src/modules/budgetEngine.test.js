@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { buildBudgetCoach } from "./budgetCoach.js";
 import { computeBudgetStatus, computeCycleIncome, getActualSpendForLine, inferBucket, suggestLinesFromRenewals } from "./budgetEngine.js";
 
 describe("computeCycleIncome", () => {
@@ -46,6 +47,38 @@ describe("computeCycleIncome", () => {
       totalSavings: 300,
       totalAssigned: 1575,
       readyToAssign: 425,
+    });
+  });
+
+  it("recommends the next assignment when a paycheck still has unassigned cash", () => {
+    const status = computeBudgetStatus(
+      [
+        { bucket: "bills", amount: 900 },
+        { bucket: "needs", amount: 300 },
+        { bucket: "wants", amount: 100 },
+      ],
+      1800
+    );
+
+    expect(buildBudgetCoach(status, [])).toMatchObject({
+      action: "assign-surplus",
+      bucket: "savings",
+      amount: 500,
+    });
+  });
+
+  it("points over-assigned plans at the largest flexible line first", () => {
+    const lines = [
+      { id: "rent", name: "Rent", bucket: "bills", amount: 1200 },
+      { id: "travel", name: "Travel", bucket: "wants", amount: 450 },
+      { id: "roth", name: "Roth", bucket: "savings", amount: 200 },
+    ];
+    const status = computeBudgetStatus(lines, 1600);
+
+    expect(buildBudgetCoach(status, lines)).toMatchObject({
+      action: "trim-overage",
+      lineId: "travel",
+      amount: 250,
     });
   });
 
