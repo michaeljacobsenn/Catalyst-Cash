@@ -72,12 +72,12 @@ export function PendingChargesSection({
       <div
         style={{
           position: "absolute",
-          right: -20,
-          bottom: -20,
-          width: 60,
-          height: 60,
+          right: -8,
+          bottom: -12,
+          width: 44,
+          height: 44,
           background: T.status.amber,
-          filter: "blur(40px)",
+          filter: "blur(28px)",
           opacity: 0.06,
           borderRadius: "50%",
           pointerEvents: "none",

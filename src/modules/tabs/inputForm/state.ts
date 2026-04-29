@@ -6,7 +6,7 @@ import type {
   Card,
   CatalystCashConfig,
 } from "../../../types/index.js";
-import { resolveCardLabel } from "../../cards.js";
+import { buildCardSelectionGroups, resolveCardLabel, sortCardsForSelection } from "../../cards.js";
 import { buildSnapshotMessage } from "../../buildSnapshotMessage.js";
 import { DEFAULT_FINANCIAL_CONFIG } from "../../contexts/SettingsContext.js";
 import { getPlaidAutoFill } from "../../plaid/autoFill.js";
@@ -35,6 +35,7 @@ interface CardSelectGroup {
 }
 
 type SelectableCard = Pick<Card, "institution" | "id" | "name" | "nickname">;
+type CardSelectionGroup = { label: string; cards: SelectableCard[] };
 
 export interface AddableDebtCard {
   cardId: string;
@@ -280,19 +281,11 @@ export function buildCardSelectGroups(
   cards: SelectableCard[] = [],
   getShortCardLabel: (cards: SelectableCard[], card: SelectableCard) => string
 ): CardSelectGroup[] {
-  const groupedCards = new Map<string, typeof cards>();
-  for (const card of cards) {
-    const institution = String(card?.institution || "").trim() || "Other";
-    const bucket = groupedCards.get(institution) || [];
-    bucket.push(card);
-    groupedCards.set(institution, bucket);
-  }
-
-  return Array.from(groupedCards.entries()).map(([institution, institutionCards]) => ({
-    label: institution,
-    options: institutionCards.map((card) => ({
-      value: String(card.id || card.name || institution),
-      label: getShortCardLabel(cards, card).replace(`${institution} `, ""),
+  return (buildCardSelectionGroups(cards, getShortCardLabel) as CardSelectionGroup[]).map((group) => ({
+    label: group.label,
+    options: group.cards.map((card) => ({
+      value: String(card.id || card.name || group.label),
+      label: getShortCardLabel(cards, card).replace(`${group.label} `, ""),
     })),
   }));
 }
@@ -302,7 +295,7 @@ export function buildAddableDebtCards(
   debts: Array<Pick<InputDebt, "cardId">> = []
 ): AddableDebtCard[] {
   const selectedCardIds = new Set(debts.map((debt) => normalizeCardId(debt?.cardId)).filter(Boolean));
-  return cards.reduce<AddableDebtCard[]>((items, card) => {
+  return (sortCardsForSelection(cards) as SelectableCard[]).reduce<AddableDebtCard[]>((items, card) => {
     const cardId = normalizeCardId(card?.id);
     if (!cardId || selectedCardIds.has(cardId)) return items;
     items.push({

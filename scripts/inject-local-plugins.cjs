@@ -13,11 +13,22 @@ const path = require("path");
 
 const CONFIG_PATH = path.join(__dirname, "..", "ios", "App", "App", "capacitor.config.json");
 const NATIVE_PLUGIN_CLASSES = [
+  "AppPlugin",
+  "CAPBrowserPlugin",
+  "FilesystemPlugin",
+  "HapticsPlugin",
+  "LocalNotificationsPlugin",
+  "PreferencesPlugin",
+  "SharePlugin",
+  "SplashScreenPlugin",
+  "StatusBarPlugin",
+  "BiometricAuthNative",
   "SignInWithApple",
   "SecureStoragePlugin",
   "PurchasesPlugin",
   "RevenueCatUIPlugin",
   "FaceIdPlugin",
+  "NearbyPlacesPlugin",
   "PdfViewerPlugin",
   "ICloudSyncPlugin",
   "ExportFilePlugin",

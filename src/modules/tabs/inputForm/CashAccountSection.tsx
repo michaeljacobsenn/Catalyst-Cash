@@ -86,12 +86,12 @@ export function CashAccountSection({
       <div
         style={{
           position: "absolute",
-          right: -18,
-          top: -18,
-          width: 60,
-          height: 60,
+          right: -8,
+          top: -12,
+          width: 44,
+          height: 44,
           background: toneColor,
-          filter: "blur(40px)",
+          filter: "blur(28px)",
           opacity: 0.07,
           borderRadius: "50%",
           pointerEvents: "none",

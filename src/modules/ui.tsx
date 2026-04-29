@@ -131,10 +131,58 @@ export const GlobalStyles = () => {
     ? `0 0 0 2px ${T.accent.primaryDim}, 0 10px 22px rgba(94,121,201,0.08)`
     : `0 0 0 2px ${T.accent.primaryDim}, 0 8px 16px rgba(0,0,0,0.08)`;
 
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return undefined;
+
+    let frame = 0;
+    const updateViewportVars = () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        const viewport = window.visualViewport;
+        const layoutHeight = Math.round(window.innerHeight || 0);
+        const viewportHeight = Math.round(viewport?.height || layoutHeight || 0);
+        const width = Math.round(viewport?.width || window.innerWidth || 0);
+        const offsetTop = Math.round(viewport?.offsetTop || 0);
+        const keyboardOverlap = Math.max(0, layoutHeight - viewportHeight - offsetTop);
+        const keyboardOpen = keyboardOverlap > 80;
+        const height = keyboardOpen ? layoutHeight : viewportHeight;
+        if (height > 0) document.documentElement.style.setProperty("--cc-app-height", `${height}px`);
+        if (width > 0) document.documentElement.style.setProperty("--cc-app-width", `${width}px`);
+        document.documentElement.style.setProperty("--cc-keyboard-overlap", `${keyboardOverlap}px`);
+        document.documentElement.toggleAttribute("data-keyboard-open", keyboardOpen);
+      });
+    };
+
+    const updateAfterForeground = () => {
+      updateViewportVars();
+      window.setTimeout(updateViewportVars, 120);
+      window.setTimeout(updateViewportVars, 420);
+    };
+
+    updateViewportVars();
+    window.addEventListener("resize", updateViewportVars, { passive: true });
+    window.addEventListener("orientationchange", updateAfterForeground, { passive: true });
+    window.addEventListener("focus", updateAfterForeground, { passive: true });
+    document.addEventListener("visibilitychange", updateAfterForeground);
+    window.visualViewport?.addEventListener("resize", updateViewportVars, { passive: true });
+
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", updateViewportVars);
+      window.removeEventListener("orientationchange", updateAfterForeground);
+      window.removeEventListener("focus", updateAfterForeground);
+      document.removeEventListener("visibilitychange", updateAfterForeground);
+      window.visualViewport?.removeEventListener("resize", updateViewportVars);
+    };
+  }, []);
+
   return (
   <style>{`
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-    html,body,#root{height:100dvh;height:100vh;background:${appShellBackground};background-attachment:fixed;font-family:${T.font.sans};color:${T.text.primary};-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow:hidden;-webkit-text-size-adjust:100%}
+    :root{--cc-app-height:100dvh;--cc-app-width:100vw;--cc-keyboard-overlap:0px}
+    html,body,#root{width:100%;min-width:0;height:100vh;height:var(--cc-app-height);max-height:var(--cc-app-height);background:${appShellBackground};background-attachment:fixed;font-family:${T.font.sans};color:${T.text.primary};-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation}
+    body{position:fixed;inset:0;overscroll-behavior:none}
+    button,input,textarea,select{font:inherit;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-margin-top:calc(var(--top-bar-h,48px) + env(safe-area-inset-top,0px) + 18px);scroll-margin-bottom:calc(var(--cc-keyboard-overlap,0px) + 96px)}
     html[data-theme-switching="true"],html[data-theme-switching="true"] body{background:var(--cc-bg-base, ${T.bg.base}) !important}
     html[data-theme-switching="true"] *,html[data-theme-switching="true"] *::before,html[data-theme-switching="true"] *::after{
       transition:none !important;
@@ -158,7 +206,6 @@ export const GlobalStyles = () => {
     }
     input::placeholder,textarea::placeholder{color:${T.text.muted};font-weight:400}
     input[type="number"]{font-family:${T.font.mono};font-weight:600}
-    input[type="date"]{font-family:${T.font.mono}}
     textarea{resize:vertical;min-height:96px;line-height:1.5}
     input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
     input[type="number"]{-moz-appearance:textfield}
@@ -369,6 +416,11 @@ export const GlobalStyles = () => {
     :root{--top-bar-h:48px;--page-bottom-padding:clamp(16px,2vh,24px)}
     .safe-scroll-body{
       padding-bottom:max(var(--page-bottom-clearance, var(--page-bottom-padding)), env(safe-area-inset-bottom, 0px));
+      scroll-padding-top:calc(var(--top-bar-h,48px) + env(safe-area-inset-top,0px) + 16px);
+      scroll-padding-bottom:max(var(--page-bottom-clearance, var(--page-bottom-padding)), calc(var(--cc-keyboard-overlap,0px) + 24px));
+    }
+    html[data-keyboard-open] .safe-scroll-body{
+      padding-bottom:max(var(--page-bottom-clearance, var(--page-bottom-padding)), calc(var(--cc-keyboard-overlap,0px) + 28px));
     }
     .safe-pane{
       padding-top:calc(var(--top-bar-h,0px) + env(safe-area-inset-top,0px));
@@ -454,7 +506,7 @@ export const GlobalStyles = () => {
     /* ── Keyboard-aware scrolling: let the environment variable shift content ── */
     @supports (padding-bottom: env(keyboard-inset-height, 0px)){
       .safe-scroll-body{
-        padding-bottom:max(var(--page-bottom-padding), env(keyboard-inset-height,0px));
+        padding-bottom:max(var(--page-bottom-clearance, var(--page-bottom-padding)), env(keyboard-inset-height,0px), calc(var(--cc-keyboard-overlap,0px) + 28px));
       }
     }
   `}</style>

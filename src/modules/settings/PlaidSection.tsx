@@ -9,6 +9,7 @@ import { reviewPlaidDuplicateCandidates } from "../plaidDuplicateResolution.js";
   import {
     applyBalanceSync,
     connectBank,
+    dedupePlaidPortfolioRecords,
     disconnectConnectionPortfolioRecords,
     ensureConnectionAccountsPresent,
     fetchBalancesAndLiabilities,
@@ -80,6 +81,9 @@ export default function PlaidSection({
   const [activeFreeConnectionId, setActiveFreeConnectionId] = useState<string | null>(null);
   const [hasFreeTierPausedConnections, setHasFreeTierPausedConnections] = useState(false);
   const reconnectQueue = plaidConnections.filter((connection) => connection?._needsReconnect);
+  const visibleConnections = reconnectQueue.length > 0
+    ? plaidConnections.filter((connection) => !connection?._needsReconnect)
+    : plaidConnections;
 
   const reloadConnections = async () => {
     const accessState = await reconcilePlaidConnectionAccess(cards, bankAccounts);
@@ -209,8 +213,12 @@ export default function PlaidSection({
         cards,
         bankAccounts,
       });
-      const allCards = [...cards, ...duplicateReview.newCards];
-      const allBanks = [...bankAccounts, ...duplicateReview.newBankAccounts];
+      const dedupedConnectionState = dedupePlaidPortfolioRecords(
+        [...cards, ...duplicateReview.newCards],
+        [...bankAccounts, ...duplicateReview.newBankAccounts]
+      );
+      let allCards = dedupedConnectionState.cards as PortfolioCard[];
+      let allBanks = dedupedConnectionState.bankAccounts as BankAccount[];
       await saveConnectionLinks(connection);
 
       setCards(allCards);
@@ -223,8 +231,14 @@ export default function PlaidSection({
         const refreshed = await fetchBalancesAndLiabilities(connection.id);
         if (refreshed) {
           const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests) as BalanceSyncResult;
-          setCards(syncData.updatedCards);
-          setBankAccounts(syncData.updatedBankAccounts);
+          const dedupedSyncState = dedupePlaidPortfolioRecords(
+            syncData.updatedCards,
+            syncData.updatedBankAccounts
+          );
+          allCards = dedupedSyncState.cards as PortfolioCard[];
+          allBanks = dedupedSyncState.bankAccounts as BankAccount[];
+          setCards(allCards);
+          setBankAccounts(allBanks);
           if (syncData.updatedPlaidInvestments) {
             setFinancialConfig({
               type: "SET_FIELD",
@@ -344,16 +358,24 @@ export default function PlaidSection({
             cards: baseCards,
             bankAccounts: baseBankAccounts,
           });
-          const mergedCards = [...baseCards, ...duplicateReview.newCards];
-          const mergedBanks = [...baseBankAccounts, ...duplicateReview.newBankAccounts];
+          const dedupedMergedState = dedupePlaidPortfolioRecords(
+            [...baseCards, ...duplicateReview.newCards],
+            [...baseBankAccounts, ...duplicateReview.newBankAccounts]
+          );
+          const mergedCards = dedupedMergedState.cards as PortfolioCard[];
+          const mergedBanks = dedupedMergedState.bankAccounts as BankAccount[];
           const syncData = applyBalanceSync(
             refreshed,
             mergedCards,
             mergedBanks,
             hydratedState.updatedPlaidInvestments
           ) as BalanceSyncResult;
-          setCards(syncData.updatedCards);
-          setBankAccounts(syncData.updatedBankAccounts);
+          const dedupedSyncState = dedupePlaidPortfolioRecords(
+            syncData.updatedCards,
+            syncData.updatedBankAccounts
+          );
+          setCards(dedupedSyncState.cards as PortfolioCard[]);
+          setBankAccounts(dedupedSyncState.bankAccounts as BankAccount[]);
           if (syncData.updatedPlaidInvestments) {
             setFinancialConfig({
               type: "SET_FIELD",
@@ -444,55 +466,163 @@ export default function PlaidSection({
             </span>
           </div>
           <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.55, margin: "0 0 10px" }}>
-            Your cards and accounts stay visible while these banks are offline. Reconnect each institution below to resume live balances and transactions.
+            Your cards and accounts stay visible while these banks are offline. Reconnect uses Plaid's repair flow for the
+            existing bank connection, so it does not count as a new institution.
           </p>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {reconnectQueue.map((conn) => (
-              <div
-                key={`queue-${conn.id}`}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  padding: "10px 12px",
-                  borderRadius: 12,
-                  background: T.bg.card,
-                  border: `1px solid ${T.border.subtle}`,
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>
-                    {conn.institutionName || "Linked bank"}
-                  </div>
-                  <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2 }}>
-                    {(conn.accounts?.length || 0)} reconnect-ready account{(conn.accounts?.length || 0) === 1 ? "" : "s"}
-                  </div>
-                </div>
-                <button type="button"
-                  onClick={() => handleReconnect(conn)}
-                  disabled={reconnectingId === conn.id}
+            {reconnectQueue.map((conn) => {
+              const isDisconnectPromptOpen = confirmingDisconnect?.id === conn.id;
+
+              return (
+                <div
+                  key={`queue-${conn.id}`}
                   style={{
-                    padding: "0 12px",
-                    height: 34,
-                    borderRadius: T.radius.sm,
-                    border: `1px solid ${T.accent.primary}35`,
-                    background: `${T.accent.primary}14`,
-                    color: T.accent.primary,
-                    cursor: reconnectingId === conn.id ? "not-allowed" : "pointer",
-                    fontSize: 12,
-                    fontWeight: 700,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    opacity: reconnectingId === conn.id ? 0.7 : 1,
+                    padding: "10px 12px",
+                    borderRadius: 12,
+                    background: T.bg.card,
+                    border: `1px solid ${T.border.subtle}`,
                   }}
                 >
-                  {reconnectingId === conn.id ? <RefreshCw size={14} style={spinningIconStyle} /> : <RefreshCw size={14} />}
-                  {reconnectingId === conn.id ? "Reconnecting..." : "Reconnect"}
-                </button>
-              </div>
-            ))}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "minmax(0, 1fr) auto",
+                      alignItems: "center",
+                      gap: 12,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>
+                        {conn.institutionName || "Linked bank"}
+                      </div>
+                      <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2 }}>
+                        {(conn.accounts?.length || 0)} account{(conn.accounts?.length || 0) === 1 ? "" : "s"} ready to repair
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <button type="button"
+                        onClick={() => handleReconnect(conn)}
+                        disabled={reconnectingId === conn.id || disconnectingId === conn.id}
+                        style={{
+                          padding: "0 12px",
+                          height: 34,
+                          borderRadius: T.radius.sm,
+                          border: `1px solid ${T.accent.primary}35`,
+                          background: `${T.accent.primary}14`,
+                          color: T.accent.primary,
+                          cursor: reconnectingId === conn.id || disconnectingId === conn.id ? "not-allowed" : "pointer",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          opacity: reconnectingId === conn.id || disconnectingId === conn.id ? 0.7 : 1,
+                        }}
+                      >
+                        {reconnectingId === conn.id ? <RefreshCw size={14} style={spinningIconStyle} /> : <RefreshCw size={14} />}
+                        {reconnectingId === conn.id ? "Repairing..." : "Repair"}
+                      </button>
+                      <button type="button"
+                        onClick={() => setConfirmingDisconnect({ id: conn.id })}
+                        disabled={reconnectingId === conn.id || disconnectingId === conn.id}
+                        aria-label={`Disconnect ${conn.institutionName || "bank"}`}
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: T.radius.sm,
+                          border: "none",
+                          background: T.status.redDim,
+                          color: T.status.red,
+                          cursor: reconnectingId === conn.id || disconnectingId === conn.id ? "not-allowed" : "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          opacity: reconnectingId === conn.id || disconnectingId === conn.id ? 0.6 : 1,
+                        }}
+                      >
+                        <Unplug size={15} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {isDisconnectPromptOpen && (
+                    <div
+                      style={{
+                        marginTop: 10,
+                        padding: "12px",
+                        borderRadius: 12,
+                        border: `1px solid ${T.status.red}22`,
+                        background: `linear-gradient(180deg, ${T.bg.card} 0%, ${T.bg.elevated} 100%)`,
+                      }}
+                    >
+                      <div style={{ fontSize: 12, fontWeight: 800, color: T.text.primary, marginBottom: 4 }}>
+                        Remove {conn.institutionName || "this bank"}?
+                      </div>
+                      <div style={{ fontSize: 11, lineHeight: 1.5, color: T.text.secondary, marginBottom: 12 }}>
+                        Keep Manual preserves the cards and cash accounts as editable records. Remove Accounts deletes the linked portfolio records for this bank.
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
+                        <button type="button"
+                          onClick={() => setConfirmingDisconnect(null)}
+                          disabled={disconnectingId === conn.id}
+                          style={{
+                            minHeight: 38,
+                            padding: "0 12px",
+                            borderRadius: T.radius.sm,
+                            border: `1px solid ${T.border.default}`,
+                            background: T.bg.card,
+                            color: T.text.secondary,
+                            cursor: disconnectingId === conn.id ? "not-allowed" : "pointer",
+                            fontSize: 12,
+                            fontWeight: 600,
+                            opacity: disconnectingId === conn.id ? 0.6 : 1,
+                          }}
+                        >
+                          Cancel
+                        </button>
+                        <button type="button"
+                          onClick={() => handleDisconnect(conn, { keepManual: true })}
+                          disabled={disconnectingId === conn.id}
+                          style={{
+                            minHeight: 38,
+                            padding: "0 12px",
+                            borderRadius: T.radius.sm,
+                            border: `1px solid ${T.accent.primary}30`,
+                            background: `${T.accent.primary}12`,
+                            color: T.accent.primary,
+                            cursor: disconnectingId === conn.id ? "not-allowed" : "pointer",
+                            fontSize: 12,
+                            fontWeight: 700,
+                            opacity: disconnectingId === conn.id ? 0.6 : 1,
+                          }}
+                        >
+                          {disconnectingId === conn.id ? "Removing..." : "Keep Manual"}
+                        </button>
+                      </div>
+                      <button type="button"
+                        onClick={() => handleDisconnect(conn, { keepManual: false })}
+                        disabled={disconnectingId === conn.id}
+                        style={{
+                          width: "100%",
+                          minHeight: 40,
+                          padding: "0 14px",
+                          borderRadius: T.radius.sm,
+                          border: "none",
+                          background: T.status.red,
+                          color: "white",
+                          cursor: disconnectingId === conn.id ? "not-allowed" : "pointer",
+                          fontSize: 12,
+                          fontWeight: 800,
+                          opacity: disconnectingId === conn.id ? 0.6 : 1,
+                        }}
+                      >
+                        {disconnectingId === conn.id ? "Removing..." : "Remove Accounts"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -504,9 +634,16 @@ export default function PlaidSection({
             title="No linked accounts yet."
             message="Link a bank once and Catalyst will keep balances, cards, and transactions synced without manual re-entry."
           />
+        ) : visibleConnections.length === 0 && reconnectQueue.length > 0 ? (
+          <NoticeBanner
+            tone="info"
+            compact
+            title="All linked banks need reconnecting."
+            message="Use the reconnect queue above to restore live balances. Catalyst keeps the restored cards and accounts visible while access is offline."
+          />
         ) : (
           <ListSection>
-            {[...plaidConnections]
+            {[...visibleConnections]
               .sort((a, b) => (a.institutionName || "").localeCompare(b.institutionName || ""))
               .map((conn, index, arr) => {
                 const isDisconnectPromptOpen = confirmingDisconnect?.id === conn.id;

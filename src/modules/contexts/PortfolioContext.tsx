@@ -24,6 +24,7 @@ import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import {
     applyBalanceSync,
     autoMatchAccounts,
+    dedupePlaidPortfolioRecords,
     ensureConnectionAccountsPresent,
     fetchBalancesAndLiabilities,
     getConnections,
@@ -303,6 +304,8 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
             activeCards = hydrated.updatedCards;
             activeBankAccounts = hydrated.updatedBankAccounts;
             plaidInvestments = hydrated.updatedPlaidInvestments;
+            cardsChanged = cardsChanged || Boolean(hydrated.changed);
+            banksChanged = banksChanged || Boolean(hydrated.changed);
           }
 
           if (activeCards.length !== preReconnectCardCount) cardsChanged = true;
@@ -323,6 +326,13 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           cardsChanged = true;
           banksChanged = true;
         }
+      }
+      const dedupedPlaidState = dedupePlaidPortfolioRecords(activeCards, activeBankAccounts);
+      if (dedupedPlaidState.changed) {
+        activeCards = dedupedPlaidState.cards;
+        activeBankAccounts = dedupedPlaidState.bankAccounts;
+        cardsChanged = true;
+        banksChanged = true;
       }
       const accessState = await reconcilePlaidConnectionAccess(activeCards, activeBankAccounts);
       if (accessState.cardsChanged || accessState.bankAccountsChanged) {

@@ -677,7 +677,7 @@ async function captureBillsState(page, outputDir) {
   await waitForAppShell(page);
   await clickMainTab(page, "Cashflow");
   await page.getByRole("button", { name: "Bills", exact: true }).click();
-  await page.getByText(/Recurring Load|Monthly Burn Rate/i).first().waitFor({ state: "visible", timeout: 15000 });
+  await page.getByText(/Recurring commitments|Monthly Burn Rate/i).first().waitFor({ state: "visible", timeout: 15000 });
   return captureSamples(page, outputDir, "bills", { rootSelector: MAIN_PAGE_SELECTOR });
 }
 
@@ -692,9 +692,9 @@ async function captureVaultState(page, outputDir) {
 async function captureRewardsState(page, outputDir) {
   await waitForAppShell(page);
   await clickMainTab(page, "Portfolio");
-  await page.getByRole("button", { name: "Rewards", exact: true }).click();
+  await page.getByRole("button", { name: "Best Card", exact: true }).click();
   await page.getByText("Choose the right card").waitFor({ state: "visible", timeout: 15000 });
-  const home = await captureSamples(page, outputDir, "rewards-home", { rootSelector: MAIN_PAGE_SELECTOR });
+  const home = await captureSamples(page, outputDir, "best-card-home", { rootSelector: MAIN_PAGE_SELECTOR });
 
   const searchBox = page.getByPlaceholder("Amazon, Uber, Starbucks");
   await searchBox.fill("Amazon");
@@ -703,8 +703,13 @@ async function captureRewardsState(page, outputDir) {
   await page.getByPlaceholder("Spend amount (optional)").fill("125");
   await page.waitForTimeout(350);
 
-  const result = await captureSamples(page, outputDir, "rewards-result", { rootSelector: MAIN_PAGE_SELECTOR });
-  return { home, result };
+  const result = await captureSamples(page, outputDir, "best-card-result", { rootSelector: MAIN_PAGE_SELECTOR });
+
+  await page.getByRole("button", { name: "Rewards", exact: true }).click();
+  await page.getByText("Bonuses and activated offers").waitFor({ state: "visible", timeout: 15000 });
+  const tracker = await captureSamples(page, outputDir, "rewards-tracker", { rootSelector: MAIN_PAGE_SELECTOR });
+
+  return { home, result, tracker };
 }
 
 async function captureChatState(page, outputDir) {
@@ -836,8 +841,9 @@ async function run() {
     bills: maxOverflow(deviceReport.bills),
     budget: maxOverflow(deviceReport.budget),
     vault: maxOverflow(deviceReport.vault),
-    rewardsHome: maxOverflow(deviceReport.rewards?.home),
-    rewardsResult: maxOverflow(deviceReport.rewards?.result),
+    bestCardHome: maxOverflow(deviceReport.rewards?.home),
+    bestCardResult: maxOverflow(deviceReport.rewards?.result),
+    rewardsTracker: maxOverflow(deviceReport.rewards?.tracker),
     chatEmpty: maxOverflow(deviceReport.chat?.empty),
     chatHistory: maxOverflow(deviceReport.chat?.history),
     settings: maxOverflow(deviceReport.settings),

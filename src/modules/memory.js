@@ -105,7 +105,8 @@ export async function loadMemory() {
  */
 async function persistMemory(memory) {
   const scopedKey = await getScopedMemoryKey();
-  const payload = await encryptAtRest(memory, db).catch(() => memory);
+  const payload = await encryptAtRest(memory, db).catch(() => null);
+  if (!payload) return;
   await db.set(scopedKey, payload);
 }
 

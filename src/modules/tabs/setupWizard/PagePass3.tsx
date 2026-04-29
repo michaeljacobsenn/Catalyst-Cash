@@ -9,6 +9,7 @@ import {
   applyBalanceSync,
   autoMatchAccounts,
   connectBank,
+  dedupePlaidPortfolioRecords,
   fetchBalancesAndLiabilities,
   getConnections,
   saveConnectionLinks,
@@ -75,7 +76,7 @@ export function PagePass3({
       await connectBank(
         async connection => {
           try {
-            const existingCards = (await db.get("cards")) || [];
+            const existingCards = (await db.get("card-portfolio")) || [];
             const existingBanks = (await db.get("bank-accounts")) || [];
             const existingConfig = (await db.get("financial-config")) || {};
             const plaidInvestments = existingConfig.plaidInvestments || [];
@@ -108,11 +109,15 @@ export function PagePass3({
               return [...existing, ...incoming.filter((item) => item.id && !ids.has(item.id))];
             }
 
-            const allCards = mergeUniqueById(existingCards, duplicateReview.newCards);
-            const allBanks = mergeUniqueById(existingBanks, duplicateReview.newBankAccounts);
+            const dedupedState = dedupePlaidPortfolioRecords(
+              mergeUniqueById(existingCards, duplicateReview.newCards),
+              mergeUniqueById(existingBanks, duplicateReview.newBankAccounts)
+            );
+            const allCards = dedupedState.cards;
+            const allBanks = dedupedState.bankAccounts;
             const allInvests = mergeUniqueById(plaidInvestments, newPlaidInvestments);
 
-            await db.set("cards", allCards);
+            await db.set("card-portfolio", allCards);
             await db.set("bank-accounts", allBanks);
             if (newPlaidInvestments.length > 0) {
               existingConfig.plaidInvestments = allInvests;
@@ -127,8 +132,12 @@ export function PagePass3({
                   updatedBankAccounts: unknown[];
                   updatedPlaidInvestments?: unknown[];
                 };
-                await db.set("cards", syncData.updatedCards);
-                await db.set("bank-accounts", syncData.updatedBankAccounts);
+                const dedupedSyncState = dedupePlaidPortfolioRecords(
+                  syncData.updatedCards,
+                  syncData.updatedBankAccounts
+                );
+                await db.set("card-portfolio", dedupedSyncState.cards);
+                await db.set("bank-accounts", dedupedSyncState.bankAccounts);
                 if (syncData.updatedPlaidInvestments) {
                   existingConfig.plaidInvestments = syncData.updatedPlaidInvestments;
                   await db.set("financial-config", sanitizeManualInvestmentHoldings(existingConfig));
@@ -179,8 +188,8 @@ export function PagePass3({
       await withBiometricPromptTimeout(
         () => FaceId.authenticate({ reason: "Verify to enable Face ID / Touch ID for app lock" }),
         {
-          timeoutMs: 12000,
-          timeoutMessage: "Biometric verification timed out",
+          timeoutMs: 30000,
+          timeoutMessage: "Biometric verification did not finish",
         }
       );
       updateSecurity("useFaceId", true);

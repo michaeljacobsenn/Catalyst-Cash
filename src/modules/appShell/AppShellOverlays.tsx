@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { MapPin } from "../icons";
-import { APP_VERSION, T } from "../constants.js";
+import { MapPin, Zap } from "../icons";
+import { T } from "../constants.js";
 import UiGlyph from "../UiGlyph.js";
 import { GlobalStyles } from "../ui.js";
 
@@ -83,12 +83,36 @@ export function AiConsentModal({ open, onCancel, onConfirm }: ConsentModalProps)
           boxShadow: T.shadow.elevated,
         }}
       >
-        <div style={{ fontSize: 18, fontWeight: 800, marginBottom: 10, color: T.text.primary }}>AI Data Consent</div>
-        <p style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.6, marginBottom: 20 }}>
-          When you run an audit, the financial data you enter is sent to your selected AI provider using your API key.
-          We do not sell AI access or store your data on our servers. By continuing, you agree to this data transfer.
+        <div style={{ fontSize: 18, fontWeight: 850, marginBottom: 8, color: T.text.primary, letterSpacing: "-0.01em" }}>AI Data Consent</div>
+        <p style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.55, margin: "0 0 14px" }}>
+          Catalyst needs your permission before any audit, Ask AI, or AI merchant lookup sends financial context to OpenAI.
         </p>
-        <div style={{ display: "flex", gap: 12 }}>
+        <div
+          style={{
+            display: "grid",
+            gap: 8,
+            marginBottom: 18,
+            padding: "12px 12px",
+            borderRadius: T.radius.lg,
+            border: `1px solid ${T.border.subtle}`,
+            background: T.bg.elevated,
+          }}
+        >
+          {[
+            "Sent only after consent: your question plus minimized balances, merchants, bills, renewals, goals, preferences, and recent audit context.",
+            "Recipient: OpenAI through Catalyst Cash's backend proxy.",
+            "Left out or redacted: private account identifiers, access credentials, and sensitive number patterns.",
+          ].map((item) => (
+            <div key={item} style={{ display: "grid", gridTemplateColumns: "6px 1fr", gap: 9, alignItems: "start" }}>
+              <span style={{ width: 6, height: 6, borderRadius: 99, background: T.accent.primary, marginTop: 7 }} />
+              <span style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45 }}>{item}</span>
+            </div>
+          ))}
+        </div>
+        <p style={{ fontSize: 12, color: T.text.muted, lineHeight: 1.45, margin: "0 0 20px" }}>
+          We do not sell your personal data, and AI providers must protect the data they process for Catalyst.
+        </p>
+        <div style={{ display: "flex", gap: 10 }}>
           <button type="button"
             onClick={onCancel}
             style={{
@@ -243,6 +267,29 @@ export function SimulatedNotificationBanner({
 }
 
 export function LoadingScreen() {
+  const prefersLight =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: light)").matches;
+  const palette = prefersLight
+    ? {
+        base: "#f6f8fc",
+        card: "#ffffff",
+        elevated: "#edf2f8",
+        border: "rgba(144, 155, 175, 0.28)",
+        text: "#121826",
+        secondary: "#68758a",
+        shadow: "0 28px 80px rgba(65, 78, 102, 0.16)",
+      }
+    : {
+        base: T.bg.base,
+        card: T.bg.card,
+        elevated: T.bg.elevated,
+        border: T.border.default,
+        text: T.text.primary,
+        secondary: T.text.secondary,
+        shadow: "0 28px 80px rgba(0,0,0,.32)",
+      };
   return (
     <div
       style={{
@@ -251,107 +298,91 @@ export function LoadingScreen() {
         alignItems: "center",
         justifyContent: "center",
         height: "100dvh",
-        background: T.bg.base,
+        background: `radial-gradient(circle at 50% 34%, ${T.accent.primary}12, transparent 32%), ${palette.base}`,
         position: "relative",
         overflow: "hidden",
+        padding: "32px",
       }}
     >
       <GlobalStyles />
       <style>{`
-@keyframes loadBarFill { 0% { width: 18%; } 50% { width: 62%; } 100% { width: 88%; } }
-@keyframes textReveal { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: translateY(0); } }
-@keyframes softDrift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes launchPulse { 0%, 100% { opacity: .72; transform: scale(.985); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes launchBar { 0% { transform: translateX(-72%); } 100% { transform: translateX(112%); } }
       `}</style>
       <div
         style={{
-          width: "min(320px, calc(100vw - 40px))",
-          padding: "28px 24px 24px",
-          borderRadius: 28,
-          border: `1px solid ${T.border.subtle}`,
-          background: T.bg.card,
-          boxShadow: T.shadow.elevated,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          textAlign: "center",
-          animation: "textReveal .45s ease-out both",
+          width: "min(310px, 78vw)",
+          borderRadius: 30,
+          border: `1px solid ${palette.border}`,
+          background: `linear-gradient(160deg, ${palette.card}, ${palette.elevated})`,
+          boxShadow: palette.shadow,
+          padding: "26px 24px 22px",
+          display: "grid",
+          justifyItems: "center",
+          gap: 14,
         }}
       >
         <div
           style={{
-            width: 88,
-            height: 88,
-            marginBottom: 22,
-            padding: 10,
-            borderRadius: 28,
-            background: T.bg.elevated,
-            border: `1px solid ${T.border.default}`,
-            animation: "softDrift 3.2s ease-in-out infinite",
+            width: 66,
+            height: 66,
+            borderRadius: 22,
+            border: `1px solid ${T.accent.primary}32`,
+            background: `linear-gradient(145deg, ${T.accent.primary}24, ${T.accent.emerald}18)`,
+            color: palette.text,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            animation: "launchPulse 1.7s ease-in-out infinite",
           }}
         >
-          <img
-            src="/icon-512.png"
-            alt=""
+          <Zap size={32} strokeWidth={2.4} />
+        </div>
+        <div style={{ textAlign: "center" }}>
+          <div
             style={{
-              width: "100%",
+              fontSize: 18,
+              fontWeight: 900,
+              letterSpacing: "-0.02em",
+              color: palette.text,
+              lineHeight: 1.1,
+            }}
+          >
+            Catalyst Cash
+          </div>
+          <div
+            style={{
+              marginTop: 6,
+              fontSize: 12,
+              fontWeight: 700,
+              color: palette.secondary,
+              lineHeight: 1.35,
+            }}
+          >
+            Preparing your private workspace
+          </div>
+        </div>
+        <div
+          aria-hidden="true"
+          style={{
+            width: "100%",
+            height: 5,
+            borderRadius: 999,
+            background: prefersLight ? "rgba(130, 144, 168, 0.16)" : "rgba(255,255,255,0.08)",
+            overflow: "hidden",
+            marginTop: 2,
+          }}
+        >
+          <div
+            style={{
+              width: "56%",
               height: "100%",
-              borderRadius: 20,
-              display: "block",
+              borderRadius: 999,
+              background: `linear-gradient(90deg, ${T.accent.primary}, ${T.accent.emerald})`,
+              animation: "launchBar 1.45s ease-in-out infinite",
             }}
           />
         </div>
-      <h1 style={{ fontSize: 30, fontWeight: 900, letterSpacing: "-0.03em", marginBottom: 6, animation: "textReveal .6s ease-out .12s both" }}>
-        Catalyst Cash
-      </h1>
-      <p
-        style={{
-          fontSize: 11,
-          color: T.text.dim,
-          fontFamily: T.font.mono,
-          letterSpacing: "0.08em",
-          fontWeight: 700,
-          textTransform: "uppercase",
-          marginBottom: 10,
-          animation: "textReveal .6s ease-out .18s both",
-        }}
-      >
-        Preparing your dashboard
-      </p>
-      <p style={{ margin: "0 0 20px", fontSize: 13, lineHeight: 1.55, color: T.text.secondary, animation: "textReveal .6s ease-out .24s both" }}>
-        Loading your local record, weekly summary, and restore state.
-      </p>
-      <div
-        style={{
-          width: "100%",
-          height: 6,
-          borderRadius: 999,
-          background: T.bg.elevated,
-          overflow: "hidden",
-          animation: "textReveal .6s ease-out .3s both",
-          position: "relative",
-        }}
-      >
-        <div
-          style={{
-            height: "100%",
-            borderRadius: 999,
-            background: `linear-gradient(90deg, ${T.accent.primary}, ${T.accent.emerald})`,
-            animation: "loadBarFill 3s ease-out forwards",
-          }}
-        />
-      </div>
-      <p
-        style={{
-          fontSize: 9,
-          color: T.text.muted,
-          fontFamily: T.font.mono,
-          marginTop: 16,
-          animation: "textReveal .6s ease-out .36s both",
-          opacity: 0.55,
-        }}
-      >
-        v{APP_VERSION}
-      </p>
       </div>
     </div>
   );

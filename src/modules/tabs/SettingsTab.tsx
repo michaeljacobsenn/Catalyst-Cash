@@ -835,8 +835,8 @@ export default function SettingsTab({
       await withBiometricPromptTimeout(
         () => FaceId.authenticate({ reason: "Verify to enable Face ID / Touch ID for app lock" }),
         {
-          timeoutMs: 12000,
-          timeoutMessage: "Biometric verification timed out",
+          timeoutMs: 30000,
+          timeoutMessage: "Biometric verification did not finish",
         }
       );
 

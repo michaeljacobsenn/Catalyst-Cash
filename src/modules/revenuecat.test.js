@@ -28,7 +28,7 @@ async function loadRevenueCatModule() {
   };
   const activatePro = vi.fn(async () => true);
   const deactivatePro = vi.fn(async () => true);
-  const openUrl = vi.fn(async () => undefined);
+  const browserOpen = vi.fn(async () => undefined);
 
   vi.doMock("@capacitor/core", () => ({
     Capacitor: {
@@ -37,9 +37,9 @@ async function loadRevenueCatModule() {
     },
   }));
 
-  vi.doMock("@capacitor/app", () => ({
-    App: {
-      openUrl,
+  vi.doMock("@capacitor/browser", () => ({
+    Browser: {
+      open: browserOpen,
     },
   }));
 
@@ -68,7 +68,7 @@ async function loadRevenueCatModule() {
   vi.stubEnv("VITE_REVENUECAT_KEY", "test_rc_key");
 
   const mod = await import("./revenuecat.js");
-  return { mod, purchases, activatePro, deactivatePro, openUrl };
+  return { mod, purchases, activatePro, deactivatePro, browserOpen };
 }
 
 afterEach(() => {
@@ -221,12 +221,13 @@ describe("revenuecat", () => {
   });
 
   it("opens Apple subscription management when asked to manage Pro", async () => {
-    const { mod, openUrl } = await loadRevenueCatModule();
+    const { mod, browserOpen } = await loadRevenueCatModule();
 
     await expect(mod.presentCustomerCenter()).resolves.toBeUndefined();
 
-    expect(openUrl).toHaveBeenCalledWith({
-      url: "itms-apps://apps.apple.com/account/subscriptions",
+    expect(browserOpen).toHaveBeenCalledWith({
+      url: "https://apps.apple.com/account/subscriptions",
+      presentationStyle: "fullscreen",
     });
   });
 });

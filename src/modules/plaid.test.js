@@ -4,6 +4,7 @@ import {
   autoMatchAccounts,
   applyBalanceSync,
   collectConnectionCreditLimits,
+  dedupePlaidPortfolioRecords,
   ensureConnectionAccountsPresent,
   disconnectConnectionPortfolioRecords,
   filterTransactionsForConnection,
@@ -203,6 +204,118 @@ describe("Plaid matching", () => {
     expect(matched).toHaveLength(1);
     expect(connection.accounts[0].linkedCardId).toBe("plaid_acct_123");
     expect(duplicateCandidates).toEqual([]);
+  });
+
+  it("repairs an existing linked card when Plaid rotates the account id during reconnect", () => {
+    const connection = {
+      id: "item_1",
+      institutionName: "Capital One",
+      accounts: [
+        {
+          plaidAccountId: "acct_new",
+          name: "Quicksilver Cash Rewards",
+          officialName: "Quicksilver Cash Rewards",
+          type: "credit",
+          subtype: "credit card",
+          mask: "1234",
+          linkedCardId: null,
+          linkedBankAccountId: null,
+          balance: { current: 45, available: 955, limit: 1000 },
+        },
+      ],
+    };
+
+    const cards = [
+      {
+        id: "card_existing",
+        institution: "Capital One",
+        name: "Quicksilver Cash Rewards",
+        last4: "1234",
+        _plaidAccountId: "acct_old",
+        _plaidConnectionId: "item_1",
+      },
+    ];
+
+    const { newCards, matched, repairedLinks } = autoMatchAccounts(connection, cards, [], null);
+    expect(newCards).toHaveLength(0);
+    expect(matched).toHaveLength(1);
+    expect(repairedLinks).toBe(1);
+    expect(connection.accounts[0].linkedCardId).toBe("card_existing");
+    expect(cards[0]._plaidAccountId).toBe("acct_new");
+    expect(cards[0]._plaidBalance).toBe(45);
+  });
+
+  it("repairs an existing linked bank account when Plaid rotates the account id during reconnect", () => {
+    const connection = {
+      id: "item_ally",
+      institutionName: "Ally Bank",
+      accounts: [
+        {
+          plaidAccountId: "acct_new",
+          name: "High Yield Savings",
+          officialName: "High Yield Savings",
+          type: "depository",
+          subtype: "savings",
+          mask: "7777",
+          linkedCardId: null,
+          linkedBankAccountId: null,
+          balance: { current: 1200, available: 1200 },
+        },
+      ],
+    };
+
+    const bankAccounts = [
+      {
+        id: "bank_existing",
+        bank: "Ally",
+        accountType: "savings",
+        name: "High Yield Savings",
+        notes: "Auto-imported from Plaid (···7777)",
+        _plaidAccountId: "acct_old",
+        _plaidConnectionId: "item_ally",
+      },
+    ];
+
+    const { newBankAccounts, matched, repairedLinks } = autoMatchAccounts(connection, [], bankAccounts, null);
+    expect(newBankAccounts).toHaveLength(0);
+    expect(matched).toHaveLength(1);
+    expect(repairedLinks).toBe(1);
+    expect(connection.accounts[0].linkedBankAccountId).toBe("bank_existing");
+    expect(bankAccounts[0]._plaidAccountId).toBe("acct_new");
+    expect(bankAccounts[0]._plaidBalance).toBe(1200);
+  });
+
+  it("deduplicates repaired cards while preserving manual metadata and the latest Plaid link", () => {
+    const { cards } = dedupePlaidPortfolioRecords(
+      [
+        {
+          id: "card_existing",
+          institution: "Capital One",
+          name: "Savor Cash Rewards",
+          last4: "1111",
+          paymentDueDay: 27,
+          annualFee: 0,
+          _plaidAccountId: "acct_old",
+          _plaidConnectionId: "item_1",
+        },
+        {
+          id: "plaid_acct_new",
+          institution: "Capital One",
+          name: "Savor Cash Rewards",
+          last4: "1111",
+          _plaidAccountId: "acct_new",
+          _plaidConnectionId: "item_1",
+          _plaidBalance: 12,
+        },
+      ],
+      []
+    );
+
+    expect(cards).toHaveLength(1);
+    expect(cards[0].id).toBe("card_existing");
+    expect(cards[0].paymentDueDay).toBe(27);
+    expect(cards[0]._plaidAccountId).toBe("acct_new");
+    expect(cards[0]._plaidBalance).toBe(12);
   });
 
   it("does not materialize likely duplicates during non-interactive hydration", () => {

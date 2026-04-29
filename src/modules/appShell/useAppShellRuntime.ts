@@ -19,6 +19,46 @@ interface SimulatedNotification {
   store: string;
 }
 
+const STARTUP_IDLE_DELAY_MS = 1400;
+
+type IdleDeadline = { didTimeout: boolean; timeRemaining: () => number };
+type StartupIdleTarget = typeof globalThis & {
+  requestIdleCallback?: (callback: (deadline: IdleDeadline) => void, options?: { timeout?: number }) => number;
+  cancelIdleCallback?: (handle: number) => void;
+  requestAnimationFrame?: (callback: FrameRequestCallback) => number;
+  cancelAnimationFrame?: (handle: number) => void;
+};
+
+export function scheduleAfterStartupIdle(task: () => void, delayMs = STARTUP_IDLE_DELAY_MS) {
+  const target = globalThis as StartupIdleTarget;
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  let idleHandle: number | null = null;
+  let frameHandle: number | null = null;
+  let cancelled = false;
+
+  const run = () => {
+    if (cancelled) return;
+    timeoutHandle = setTimeout(() => {
+      if (!cancelled) task();
+    }, Math.max(0, delayMs));
+  };
+
+  if (typeof target.requestIdleCallback === "function") {
+    idleHandle = target.requestIdleCallback(run, { timeout: Math.max(500, delayMs) });
+  } else if (typeof target.requestAnimationFrame === "function") {
+    frameHandle = target.requestAnimationFrame(run);
+  } else {
+    run();
+  }
+
+  return () => {
+    cancelled = true;
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+    if (idleHandle != null && typeof target.cancelIdleCallback === "function") target.cancelIdleCallback(idleHandle);
+    if (frameHandle != null && typeof target.cancelAnimationFrame === "function") target.cancelAnimationFrame(frameHandle);
+  };
+}
+
 function getHouseholdSyncDelayMs() {
   const override =
     (typeof globalThis !== "undefined" && globalThis.__E2E_HOUSEHOLD_SYNC_DELAY__) ||
@@ -31,31 +71,24 @@ function getHouseholdSyncDelayMs() {
 
 export function useBootServices(setProEnabled: (value: boolean) => void) {
   useEffect(() => {
-    void import("../ota.js")
-      .then(({ syncOTAData }) => syncOTAData())
-      .catch(() => {});
+    return scheduleAfterStartupIdle(() => {
+      void import("../ota.js")
+        .then(({ syncOTAData }) => syncOTAData())
+        .catch(() => {});
+    }, 1200);
   }, []);
 
   useEffect(() => {
     let cancelled = false;
 
-    const boot = async () => {
-      await syncRemoteGatingMode();
-      const { initRevenueCat } = await import("../revenuecat.js");
-      await initRevenueCat();
-      void import("../identitySession.js")
-        .then(({ getIdentitySession }) => getIdentitySession())
-        .catch(() => {});
-
+    const syncLocalProState = () => {
       const mode = getGatingMode();
-      if (cancelled) return;
-
       if (mode === "off" || mode === "soft") {
         setProEnabled(true);
         return;
       }
 
-      isPro()
+      void isPro()
         .then(value => {
           if (!cancelled) setProEnabled(value);
         })
@@ -64,9 +97,27 @@ export function useBootServices(setProEnabled: (value: boolean) => void) {
         });
     };
 
-    void boot();
+    const boot = async () => {
+      syncLocalProState();
+      await syncRemoteGatingMode().catch(() => {});
+      if (!cancelled) syncLocalProState();
+
+      const { initRevenueCat } = await import("../revenuecat.js");
+      await initRevenueCat();
+      if (!cancelled) syncLocalProState();
+
+      scheduleAfterStartupIdle(() => {
+        if (cancelled) return;
+        void import("../identitySession.js")
+          .then(({ getIdentitySession }) => getIdentitySession())
+          .catch(() => {});
+      }, 500);
+    };
+
+    const cancelBoot = scheduleAfterStartupIdle(() => void boot());
     return () => {
       cancelled = true;
+      cancelBoot();
     };
   }, [setProEnabled]);
 

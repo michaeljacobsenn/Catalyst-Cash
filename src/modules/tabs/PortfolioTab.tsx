@@ -8,7 +8,8 @@ const loadCardWizardTab = () => import("./CardWizardTab.js");
 const CardPortfolioTab = lazy(loadCardPortfolioTab);
 const CardWizardTab = lazy(loadCardWizardTab);
 
-type PortfolioView = "vault" | "rewards";
+type PortfolioView = "vault" | "bestCard" | "rewards";
+const PORTFOLIO_VIEW_STORAGE_KEY = "portfolio-active-view";
 
 interface PortfolioTabProps {
   onViewTransactions?: (() => void) | undefined;
@@ -40,6 +41,7 @@ interface CardWizardTabProps {
   proEnabled?: boolean;
   embedded?: boolean;
   privacyMode?: boolean;
+  mode?: "best-card" | "rewards";
 }
 
 const TypedViewToggle = ViewToggle as unknown as (props: ViewToggleProps) => React.ReactNode;
@@ -60,7 +62,12 @@ const PortfolioViewFallback = () => (
 );
 
 export default function PortfolioTab({ onViewTransactions, proEnabled = false, privacyMode = false, themeTick = 0 }: PortfolioTabProps) {
-  const [activeView, setActiveView] = useState<PortfolioView>("vault");
+  const [activeView, setActiveView] = useState<PortfolioView>(() => {
+    if (typeof window === "undefined") return "vault";
+    const saved = window.localStorage.getItem(PORTFOLIO_VIEW_STORAGE_KEY);
+    if (saved === "bestCard" || saved === "rewards" || saved === "vault") return saved;
+    return "vault";
+  });
   const _portfolioTypesAnchor: { cards?: Card[]; bankAccounts?: BankAccount[] } = {};
   void _portfolioTypesAnchor;
 
@@ -68,13 +75,21 @@ export default function PortfolioTab({ onViewTransactions, proEnabled = false, p
   React.useEffect(() => {
     const handleSwitch = (event: Event): void => {
       const customEvent = event as SwitchPortfolioViewEvent;
-      if (customEvent.detail === "vault" || customEvent.detail === "rewards") {
+      if (customEvent.detail === "vault" || customEvent.detail === "bestCard" || customEvent.detail === "rewards") {
         setActiveView(customEvent.detail);
+        window.localStorage.setItem(PORTFOLIO_VIEW_STORAGE_KEY, customEvent.detail);
       }
     };
     window.addEventListener("switch-portfolio-view", handleSwitch);
     return () => window.removeEventListener("switch-portfolio-view", handleSwitch);
   }, []);
+
+  const handleViewChange = (nextView: PortfolioView) => {
+    setActiveView(nextView);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(PORTFOLIO_VIEW_STORAGE_KEY, nextView);
+    }
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -109,10 +124,11 @@ export default function PortfolioTab({ onViewTransactions, proEnabled = false, p
         <TypedViewToggle
           options={[
             { id: "vault", label: "Vault" },
+            { id: "bestCard", label: "Best Card" },
             { id: "rewards", label: "Rewards" },
           ]}
           active={activeView}
-          onChange={setActiveView}
+          onChange={handleViewChange}
           variant="underline"
         />
       </div>
@@ -123,9 +139,14 @@ export default function PortfolioTab({ onViewTransactions, proEnabled = false, p
             <TypedCardPortfolioTab onViewTransactions={onViewTransactions} proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} />
           </Suspense>
         </div>
+        <div style={{ display: activeView === "bestCard" ? "flex" : "none", flex: 1, minHeight: 0, width: "100%" }}>
+          <Suspense fallback={<PortfolioViewFallback />}>
+            <TypedCardWizardTab proEnabled={proEnabled} embedded privacyMode={privacyMode} mode="best-card" />
+          </Suspense>
+        </div>
         <div style={{ display: activeView === "rewards" ? "flex" : "none", flex: 1, minHeight: 0, width: "100%" }}>
           <Suspense fallback={<PortfolioViewFallback />}>
-            <TypedCardWizardTab proEnabled={proEnabled} embedded privacyMode={privacyMode} />
+            <TypedCardWizardTab proEnabled={proEnabled} embedded privacyMode={privacyMode} mode="rewards" />
           </Suspense>
         </div>
       </div>

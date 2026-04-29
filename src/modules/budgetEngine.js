@@ -108,7 +108,6 @@ const WANT_KEYWORDS = [
 ];
 
 const SAVINGS_KEYWORDS = [
-  "save",
   "savings",
   "emergency",
   "goal",
@@ -124,6 +123,33 @@ const SAVINGS_KEYWORDS = [
   "hsa",
   "escrow",
 ];
+
+const RENEWAL_CATEGORY_BUCKET_HINTS = {
+  af: "bills",
+  annual_fee: "bills",
+  bills: "bills",
+  fixed: "bills",
+  housing: "bills",
+  insurance: "bills",
+  utilities: "bills",
+  medical: "needs",
+  health: "needs",
+  essentials: "needs",
+  transport: "needs",
+  transportation: "needs",
+  childcare: "needs",
+  subs: "wants",
+  subscription: "wants",
+  subscriptions: "wants",
+  entertainment: "wants",
+  shopping: "wants",
+  onetime: "wants",
+  "one-time": "wants",
+  sinking: "savings",
+  savings: "savings",
+  goal: "savings",
+  goals: "savings",
+};
 
 function includesAny(value, keywords) {
   return keywords.some(keyword => value.includes(keyword));
@@ -194,13 +220,30 @@ function scoreBudgetActualMatch(lineName, categoryName) {
   return 30 + overlap * 10;
 }
 
-/** @returns {"bills" | "needs" | "wants" | "savings"} */
-export function inferBucket(name) {
+function inferExplicitBucket(name) {
   const n = (name || "").toLowerCase();
   if (includesAny(n, SAVINGS_KEYWORDS)) return "savings";
   if (includesAny(n, BILL_KEYWORDS)) return "bills";
   if (includesAny(n, WANT_KEYWORDS)) return "wants";
   if (includesAny(n, NEED_KEYWORDS)) return "needs";
+  return null;
+}
+
+/** @returns {"bills" | "needs" | "wants" | "savings"} */
+export function inferBucket(name) {
+  return inferExplicitBucket(name) || "needs";
+}
+
+/** @returns {"bills" | "needs" | "wants" | "savings"} */
+export function inferBucketFromRenewal(renewal) {
+  const name = String(renewal?.name || "");
+  const explicitNameBucket = inferExplicitBucket(name);
+  if (explicitNameBucket) return explicitNameBucket;
+
+  const category = normalizeBudgetMatchText(renewal?.category || renewal?.source || "");
+  const categoryHint = RENEWAL_CATEGORY_BUCKET_HINTS[category];
+  if (categoryHint) return categoryHint;
+
   return "needs";
 }
 
@@ -314,7 +357,7 @@ export function suggestLinesFromRenewals(renewals, payFrequency) {
         id: `auto-renewal-${String(renewal.id || renewal.name).replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${Date.now()}`,
         name: String(renewal.name).trim(),
         amount: cycleAmount,
-        bucket: inferBucket(descriptor),
+        bucket: inferBucketFromRenewal(renewal),
         icon: inferIcon(descriptor),
         isAuto: true,
       };
@@ -383,6 +426,48 @@ export function getActualSpendForLine(auditCategories, lineName, payFrequency) {
   const matchedMonthlySpend = exactOrSubstringSpend + tokenOverlapSpend;
   if (!matchedMonthlySpend) return 0;
   return Math.round((matchedMonthlySpend / paychecksPerMonth(payFrequency)) * 100) / 100;
+}
+
+/**
+ * Assign each audit category to the single best budget line.
+ *
+ * This prevents one real spending category from being counted into several
+ * similar budget lines, which makes bucket totals look inflated and stale.
+ * @param {Record<string, { total?: number }>} auditCategories
+ * @param {Array<{ id?: string, name?: string, bucket?: string }>} lines
+ * @param {import("../../types/index.js").PayFrequency} payFrequency
+ */
+export function getActualSpendForLines(auditCategories, lines, payFrequency) {
+  const actuals = {};
+  if (!auditCategories || !Array.isArray(lines) || lines.length === 0) return actuals;
+
+  const perMonth = paychecksPerMonth(payFrequency);
+  for (const [categoryName, data] of Object.entries(auditCategories)) {
+    const monthly = data?.total ?? 0;
+    if (!monthly) continue;
+
+    const inferredBucket = inferBucket(categoryName);
+    let bestLine = null;
+    let bestScore = 0;
+
+    for (const line of lines) {
+      const rawScore = scoreBudgetActualMatch(line?.name, categoryName);
+      if (rawScore <= 0) continue;
+      const bucketBonus = line?.bucket === inferredBucket ? 6 : 0;
+      const score = rawScore + bucketBonus;
+      if (score > bestScore) {
+        bestLine = line;
+        bestScore = score;
+      }
+    }
+
+    if (!bestLine || bestScore < 46) continue;
+    const key = String(bestLine.id || bestLine.name || "");
+    if (!key) continue;
+    actuals[key] = Math.round((((actuals[key] || 0) * perMonth + monthly) / perMonth) * 100) / 100;
+  }
+
+  return actuals;
 }
 
 export const BUCKET_CONFIG = BUDGET_BUCKET_CONFIG;

@@ -6,7 +6,8 @@
   import { createPortal } from "react-dom";
   import SearchableSelect from "../SearchableSelect.js";
   import { getBankNames,getBankProducts } from "../bankCatalog.js";
-  import { T } from "../constants.js";
+import { T } from "../constants.js";
+import DatePickerField from "../DatePickerField.js";
   import { haptic } from "../haptics.js";
   import {
     AlertTriangle,
@@ -969,10 +970,12 @@ export default function AddAccountSheet({
                   />
                 </FormRow>
                 <FormRow label="Target Date" isLast>
-                  <input
-                    type="date"
+                  <DatePickerField
                     value={goalForm.targetDate}
-                    onChange={e => setGoalForm(p => ({ ...p, targetDate: e.target.value }))}
+                    onChange={(targetDate) => setGoalForm(p => ({ ...p, targetDate }))}
+                    placeholder="Select target"
+                    ariaLabel="Goal target date"
+                    title="Select goal target date"
                     style={{ ...formInputStyle, fontFamily: T.font.sans, color: goalForm.targetDate ? T.text.primary : T.text.muted }}
                   />
                 </FormRow>

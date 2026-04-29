@@ -23,6 +23,7 @@ export interface SignupBonusProgress {
   totalSpend: number;
   remainingSpend: number;
   progressPct: number;
+  effectiveStartDate: string | null;
   daysLeft: number | null;
   requiredDailySpend: number;
   rewardValue: number;
@@ -68,6 +69,17 @@ function isBonusSpendTransaction(transaction: BonusTransaction) {
   if (!transaction || transaction.isCredit || !(toNumber(transaction.amount) > 0)) return false;
   const category = normalizeText(transaction.category || transaction.description);
   return !["payment", "payments", "transfer", "income", "interest"].includes(category);
+}
+
+function getEarliestLinkedSpendDate(transactions: BonusTransaction[], cardId: string, endDate: string | null) {
+  return (transactions || []).reduce<string | null>((earliest, transaction) => {
+    if (!isBonusSpendTransaction(transaction)) return earliest;
+    if (String(transaction.linkedCardId || "").trim() !== cardId) return earliest;
+    const date = normalizeDate(transaction.date);
+    if (!date) return earliest;
+    if (endDate && date > endDate) return earliest;
+    return !earliest || date < earliest ? date : earliest;
+  }, null);
 }
 
 export function normalizeSignupBonuses(value: unknown): SignupBonus[] {
@@ -116,6 +128,7 @@ export function calculateSignupBonusProgress({
   const normalized = normalizeSignupBonuses([bonus])[0] || bonus;
   const startDate = normalized.startDate || null;
   const endDate = normalized.endDate || null;
+  const effectiveStartDate = startDate || getEarliestLinkedSpendDate(transactions || [], normalized.cardId, endDate);
   const trackedSpend = (transactions || []).reduce((sum, transaction) => {
     if (!isBonusSpendTransaction(transaction)) return sum;
     if (String(transaction.linkedCardId || "").trim() !== normalized.cardId) return sum;
@@ -134,7 +147,7 @@ export function calculateSignupBonusProgress({
   const today = new Date(referenceDate);
   today.setHours(0, 0, 0, 0);
   const parsedEnd = endDate ? new Date(`${endDate}T00:00:00`) : null;
-  const parsedStart = startDate ? new Date(`${startDate}T00:00:00`) : null;
+  const parsedStart = effectiveStartDate ? new Date(`${effectiveStartDate}T00:00:00`) : null;
   const daysLeft = parsedEnd ? Math.max(0, dayDiff(today, parsedEnd) + 1) : null;
   const requiredDailySpend = daysLeft && daysLeft > 0 ? Math.round((remainingSpend / daysLeft) * 100) / 100 : remainingSpend;
   const totalWindowDays = parsedStart && parsedEnd ? Math.max(1, dayDiff(parsedStart, parsedEnd) + 1) : null;
@@ -155,6 +168,7 @@ export function calculateSignupBonusProgress({
     totalSpend,
     remainingSpend,
     progressPct: Math.round(progressPct * 10) / 10,
+    effectiveStartDate,
     daysLeft,
     requiredDailySpend,
     rewardValue,

@@ -32,7 +32,7 @@ export async function authenticateBiometric() {
 
 const PIN_MAX_ATTEMPTS = 5;
 const PIN_LOCKOUT_SECS = 30;
-const LOCK_SCREEN_BIOMETRIC_TIMEOUT_MS = 12000;
+const LOCK_SCREEN_BIOMETRIC_TIMEOUT_MS = 30000;
 
 export default function LockScreen() {
   const { appPasscode, useFaceId, setIsLocked } = useSecurity();
@@ -103,7 +103,7 @@ export default function LockScreen() {
         () => FaceId.authenticate({ reason: "Unlock Catalyst Cash" }),
         {
           timeoutMs: LOCK_SCREEN_BIOMETRIC_TIMEOUT_MS,
-          timeoutMessage: "Face ID took too long to respond",
+          timeoutMessage: "Face ID did not finish",
         }
       );
       setStatus("unlocked");
@@ -113,7 +113,7 @@ export default function LockScreen() {
       const message = e instanceof Error ? e.message : String(e);
       void log.warn("security", "Biometric authentication failed", { message });
       setShowPinPad(true);
-      showError(message.includes("too long") ? "Face ID timed out — use PIN" : "Face ID unavailable — use PIN");
+      showError(message.includes("did not finish") ? "Face ID did not finish — use PIN" : "Face ID unavailable — use PIN");
     } finally {
       endBiometricInteraction();
     }

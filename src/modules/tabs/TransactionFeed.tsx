@@ -642,7 +642,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                 lineHeight: 1.45,
                 margin: 0 
               }}>
-                About <strong style={{ color: T.text.primary, fontVariantNumeric: "tabular-nums" }}>{missedOpportunities.totalMissedValue.toLocaleString("en-US", { style: "currency", currency: "USD" })}</strong> in value was left on the table this month across {missedOpportunities.badTxns} transactions. The review rows below call out the better card when Catalyst can identify one.
+                About <strong style={{ color: T.text.primary, fontVariantNumeric: "tabular-nums" }}>{missedOpportunities.totalMissedValue.toLocaleString("en-US", { style: "currency", currency: "USD" })}</strong> in value was left on the table this month across {missedOpportunities.badTxns} transactions. The ledger rows below call out the better card when Catalyst can identify one.
               </p>
             </div>
           </div>

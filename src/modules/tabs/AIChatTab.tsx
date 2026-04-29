@@ -249,7 +249,7 @@ export default memo(function AIChatTab({
   void onBack;
   const { current, history, trendContext } = useAudit();
   const online = useOnlineStatus();
-  const { apiKey, aiProvider, aiModel, financialConfig, persona, personalRules, setAiModel } = useSettings();
+  const { apiKey, aiProvider, aiModel, financialConfig, persona, personalRules, aiConsent, setShowAiConsent, setAiModel } = useSettings();
   const { cards, renewals, bankAccounts } = usePortfolio();
   const { privacyMode } = useSecurity() as SecurityApi;
   const { navState, clearNavState, registerChatStreamAbort } = useNavigation() as NavigationApi;
@@ -449,6 +449,12 @@ export default memo(function AIChatTab({
       if (!trimmedText || !visibleText || isStreamingRef.current) return;
       if (!online) {
         setError("You're offline. Ask AI resumes when you reconnect. Existing chat history is still available.");
+        haptic.medium();
+        return;
+      }
+      if (!aiConsent) {
+        setShowAiConsent(true);
+        setError("Review and approve AI Data Consent before Ask AI sends financial context to OpenAI.");
         haptic.medium();
         return;
       }
@@ -846,6 +852,8 @@ export default memo(function AIChatTab({
       chatQuota,
       chatFeedbackProfile,
       rememberFacts,
+      aiConsent,
+      setShowAiConsent,
       setAiModel,
       online,
     ]
@@ -983,6 +991,8 @@ export default memo(function AIChatTab({
     chipMarginBottom,
     promptClamp,
   } = getChatViewportDensity({ embedded, viewport });
+  const useCompactSuggestionSet = embedded && viewport.height <= 900;
+  const visibleSuggestions = useCompactSuggestionSet ? suggestions.slice(0, 2) : suggestions;
 
   return (
     <div
@@ -1051,12 +1061,12 @@ export default memo(function AIChatTab({
         className="scroll-area"
         style={{
           flex: 1,
-          overflowY: messages.length === 0 ? "hidden" : "auto",
+          overflowY: "auto",
           padding:
             messages.length === 0
               ? compactEmbedded
-                ? "4px 14px 18px"
-                : "10px 14px 22px"
+                ? "4px 14px 28px"
+                : "10px 14px 34px"
               : "58px 14px 16px",
           display: "flex",
           flexDirection: "column",
@@ -1074,7 +1084,7 @@ export default memo(function AIChatTab({
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "flex-start",
-              minHeight: "100%",
+              minHeight: messages.length === 0 ? "auto" : "100%",
               width: "100%",
               maxWidth: compactEmbedded ? "100%" : 560,
               margin: "0 auto",
@@ -1170,13 +1180,17 @@ export default memo(function AIChatTab({
                 className="scroll-area hide-scrollbar"
                 style={{
                   display: "grid",
-                  gridTemplateColumns: suggestionColumns === 1 ? "1fr" : "1fr 1fr",
+                  gridTemplateColumns: useCompactSuggestionSet
+                    ? "1fr 1fr"
+                    : suggestionColumns === 1
+                      ? "1fr"
+                      : "1fr 1fr",
                   gap: suggestionGridGap,
                   width: "100%",
                   paddingBottom: ultraDenseEmbedded ? 0 : denseEmbedded ? 2 : 4,
                 }}
               >
-                {suggestions.map((s, i) => (
+                {visibleSuggestions.map((s, i) => (
                 <button type="button"
                   key={i}
                   className="card-press"
@@ -1199,7 +1213,13 @@ export default memo(function AIChatTab({
                     textAlign: "center",
                     lineHeight: 1.3,
                     width: "100%",
-                    minHeight: suggestionCardMinHeight,
+                    minHeight: useCompactSuggestionSet
+                      ? ultraDenseEmbedded
+                        ? 74
+                        : denseEmbedded
+                          ? 80
+                          : 88
+                      : suggestionCardMinHeight,
                     transition: "transform .3s cubic-bezier(.16,1,.3,1), opacity .3s cubic-bezier(.16,1,.3,1), background-color .3s cubic-bezier(.16,1,.3,1), border-color .3s cubic-bezier(.16,1,.3,1), color .3s cubic-bezier(.16,1,.3,1), box-shadow .3s cubic-bezier(.16,1,.3,1)",
                     animation: `chatBubbleIn .5s cubic-bezier(.16,1,.3,1) ${i * 0.08}s both`,
                   }}
@@ -1552,36 +1572,36 @@ export default memo(function AIChatTab({
         {showChatQuotaStatus && (
           <div
             style={{
-              marginBottom: 10,
+              marginBottom: 7,
               display: "flex",
-              alignItems: !proEnabled ? "stretch" : "center",
+              alignItems: "center",
               justifyContent: "space-between",
-              gap: 10,
-              padding: "9px 12px",
-              borderRadius: 14,
+              gap: 8,
+              padding: "7px 10px",
+              borderRadius: 13,
               background: `${chatQuotaTone}10`,
               border: `1px solid ${chatQuotaTone}24`,
-              flexWrap: "wrap",
+              flexWrap: "nowrap",
             }}
           >
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: chatQuotaTone, letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                Ask AI capacity
+              <div style={{ fontSize: 10.5, fontWeight: 850, color: chatQuotaTone, letterSpacing: "0.03em", textTransform: "uppercase" }}>
+                Capacity
               </div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: T.text.primary, marginTop: 2 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 750, color: T.text.primary, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {chatQuotaStatusCopy}
               </div>
               {!proEnabled && (
-                <div style={{ fontSize: 11, color: T.text.secondary, marginTop: 4, lineHeight: 1.35 }}>
+                <div style={{ fontSize: 10, color: T.text.secondary, marginTop: 3, lineHeight: 1.25 }}>
                   {chatQuota.remaining > 0 && chatQuota.remaining <= 2
                     ? "Running low? Pro unlocks 30 chats/day with CFO reasoning."
                     : "Pro unlocks 30 Ask AI chats/day, CFO reasoning, and Boardroom depth."}
                 </div>
               )}
             </div>
-            <div style={{ minWidth: !proEnabled ? 128 : 82, textAlign: "right", marginLeft: "auto" }}>
+            <div style={{ width: proEnabled ? 118 : 128, textAlign: "right", marginLeft: "auto", flexShrink: 0 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: T.text.secondary }}>
+                <div style={{ fontSize: 10.5, fontWeight: 750, color: T.text.secondary }}>
                   {chatQuotaModelLabel}
                 </div>
                 {!proEnabled && (
@@ -1610,7 +1630,7 @@ export default memo(function AIChatTab({
                   </button>
                 )}
               </div>
-              <div style={{ marginTop: 6, width: "100%", height: 5, background: T.border.subtle, borderRadius: 999, overflow: "hidden" }}>
+              <div style={{ marginTop: 5, width: "100%", height: 4, background: T.border.subtle, borderRadius: 999, overflow: "hidden" }}>
                 <div
                   style={{
                     height: "100%",
@@ -1661,7 +1681,7 @@ export default memo(function AIChatTab({
           style={{
             display: "flex",
             alignItems: "flex-end",
-            gap: 8,
+            gap: 7,
           }}
         >
           <div
@@ -1669,13 +1689,13 @@ export default memo(function AIChatTab({
               flex: 1,
               position: "relative",
               background: T.bg.elevated,
-              borderRadius: 24, // Fully rounded pill shape
+              borderRadius: 22,
               border: `1.5px solid ${inputFocused ? T.border.focus : T.border.default}`,
               transition: "border-color .18s ease, box-shadow .18s ease",
-              boxShadow: inputFocused ? `0 0 0 2px ${T.accent.primary}14, 0 10px 20px rgba(0,0,0,0.08)` : T.shadow.elevated,
+              boxShadow: inputFocused ? `0 0 0 2px ${T.accent.primary}12, 0 8px 16px rgba(0,0,0,0.08)` : T.shadow.elevated,
               display: "flex",
               alignItems: "center",
-              padding: "4px 4px 4px 16px", // Asymmetric padding to wrap around the perfect circle submit button
+              padding: "3px 3px 3px 14px",
             }}
           >
             <textarea
@@ -1704,17 +1724,17 @@ export default memo(function AIChatTab({
               rows={1}
               style={{
                 flex: 1,
-                padding: "8px 8px 8px 0",
+                padding: "7px 8px 7px 0",
                 background: "transparent",
                 border: "none",
                 outline: "none",
                 color: T.text.primary,
-                fontSize: 14,
-                lineHeight: 1.4,
+                fontSize: 13.5,
+                lineHeight: 1.32,
                 fontFamily: T.font.sans,
                 resize: "none",
-                maxHeight: 120,
-                minHeight: 20,
+                maxHeight: 92,
+                minHeight: 19,
                 WebkitUserSelect: "text",
                 userSelect: "text",
                 boxShadow: "none",
@@ -1730,8 +1750,8 @@ export default memo(function AIChatTab({
                 onMouseOver={e => e.currentTarget.style.transform = "scale(0.95)"}
                 onMouseOut={e => e.currentTarget.style.transform = "scale(1)"}
                 style={{
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   borderRadius: "50%",
                   flexShrink: 0,
                   border: `1px solid ${T.status.red}40`,
@@ -1759,8 +1779,8 @@ export default memo(function AIChatTab({
                 aria-label="Send message"
                 title="Send message"
                 style={{
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   borderRadius: "50%",
                   flexShrink: 0,
                   border: `1px solid ${input.trim() && online ? `${T.accent.primary}24` : T.border.subtle}`,
@@ -1775,7 +1795,7 @@ export default memo(function AIChatTab({
                 }}
               >
                 <ArrowUpRight
-                  size={20}
+                  size={18}
                   strokeWidth={2.5}
                   color={input.trim() && online ? T.accent.primary : T.text.muted}
                 />
@@ -1788,17 +1808,22 @@ export default memo(function AIChatTab({
         <div
           style={{
             display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
             justifyContent: "center",
-            marginTop: 8,
-            fontSize: 10,
+            marginTop: 5,
+            fontSize: 9.5,
             color: T.text.dim,
             fontFamily: T.font.mono,
+            lineHeight: 1.45,
+            textAlign: "center",
+            gap: 2,
           }}
         >
           {privacyMode ? (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, opacity: 0.8 }}>
               <UiGlyph glyph="🔒" size={12} color={T.text.dim} />
-              Privacy mode · chats are not stored
+              Privacy mode · chats are not saved
             </span>
           ) : chatQuota.limit !== Infinity ? (
             <span style={{ opacity: 0.8 }}>

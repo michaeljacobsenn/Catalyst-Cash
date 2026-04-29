@@ -1,5 +1,5 @@
 const DEFAULT_BIOMETRIC_GRACE_MS = 2500;
-const DEFAULT_BIOMETRIC_PROMPT_TIMEOUT_MS = 12000;
+const DEFAULT_BIOMETRIC_PROMPT_TIMEOUT_MS = 30000;
 
 export interface DeviceAuthAvailability {
   isAvailable?: boolean;

@@ -25,8 +25,10 @@ Use this after the repo gates are green and before opening launch or a public Te
 
 ## App Store Connect and RevenueCat
 
-- App Store Connect version `2.0.0` has build `54` selected, and build `54` is `VALID` / `APP_STORE_ELIGIBLE`
-- Public TestFlight has build `54` Beta Approved and attached to the public group
+- App Store Connect version `2.0.0` rejected build `55` on April 28, 2026.
+- Current App Store submission is build `56`, waiting for review.
+- If another binary is needed after build `56`, the next App Store upload build should be `57`.
+- Public TestFlight build state should be rechecked after build `57` is processed.
 - Corrected App Store screenshots are uploaded for the 6.5-inch iPhone slot
 - App Store privacy declarations match the live privacy policy before review submission
 - Content Rights is `DOES_NOT_USE_THIRD_PARTY_CONTENT`; Digital Services Act setup is completed before review submission when required
@@ -58,7 +60,7 @@ Use this after the repo gates are green and before opening launch or a public Te
 ## Public testing posture
 
 - Public TestFlight uses the latest processed build intended for the public testing wave
-  - April 26 live check: public group has build `54` attached, with prior builds `52`, `51`, and `48` still present
+  - Current App Store submission uses build `56`; attach build `57` only if another upload becomes necessary.
 - Marketing/site CTA points to the live public TestFlight link
 - Privacy policy at `https://catalystcash.app/privacy` and `https://catalystcash.app/privacy.html` reflects optional AI, Plaid, rewards location, purchase, and telemetry behavior
 - `https://catalystcash.app/.well-known/apple-app-site-association` does not claim broad Universal Links; normal website visits must remain website-first

@@ -203,6 +203,34 @@ describe("secureStore", () => {
     await expect(mod.getSecureItem("app-passcode")).resolves.toBe("2468");
   });
 
+  it("retries native writes once after a transient bridge timeout", async () => {
+    globalThis.__E2E_SECURE_STORE_TIMEOUT_MS__ = 5;
+    const nativeStore = new Map();
+    let firstSetAttempt = true;
+    const plugin = {
+      keys: vi.fn(async () => ({ value: [] })),
+      get: vi.fn(async ({ key }) => ({ value: nativeStore.get(key) ?? null })),
+      set: vi.fn(({ key, value }) => {
+        if (firstSetAttempt && key === "identity-session") {
+          firstSetAttempt = false;
+          return new Promise(() => {});
+        }
+        nativeStore.set(key, value);
+        return Promise.resolve({ value: true });
+      }),
+      remove: vi.fn(async ({ key }) => {
+        nativeStore.delete(key);
+        return { value: true };
+      }),
+    };
+
+    const { mod } = await loadSecureStore({ native: true, plugin });
+
+    await expect(mod.setSecureItem("identity-session", { token: "session" })).resolves.toBe(true);
+    await expect(mod.getSecureItem("identity-session")).resolves.toEqual({ token: "session" });
+    expect(plugin.set).toHaveBeenCalledTimes(2);
+  });
+
   it("negative-caches missing native keys to avoid repeated bridge misses", async () => {
     const plugin = {
       keys: vi.fn(async () => ({ value: [] })),

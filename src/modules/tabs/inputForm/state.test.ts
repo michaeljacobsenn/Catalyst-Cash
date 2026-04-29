@@ -385,18 +385,25 @@ describe("input form state helpers", () => {
     ).toBe(false);
   });
 
-  it("buildCardSelectGroups keeps institution grouping stable", () => {
+  it("buildCardSelectGroups sorts institutions and cards alphabetically", () => {
     const groups = buildCardSelectGroups(
       [
         { id: "1", institution: "Chase", name: "Freedom Unlimited" },
         { id: "2", institution: "Amex", name: "Gold" },
+        { id: "3", institution: "Chase", name: "Amazon Visa" },
       ],
       (_cards: unknown[], card: { name: string }) => card.name
     );
 
     expect(groups).toEqual([
-      { label: "Chase", options: [{ value: "1", label: "Freedom Unlimited" }] },
       { label: "Amex", options: [{ value: "2", label: "Gold" }] },
+      {
+        label: "Chase",
+        options: [
+          { value: "3", label: "Amazon Visa" },
+          { value: "1", label: "Freedom Unlimited" },
+        ],
+      },
     ]);
   });
 

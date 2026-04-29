@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard } from "../../types/index.js";
-import { getShortCardLabel } from "../cards.js";
+import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import { T } from "../constants.js";
+import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
+import { Calendar, CreditCard, DollarSign, Edit3, Store, Target, Trash2 } from "../icons";
 import { normalizeRewardOffers } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import { Card } from "../ui.js";
@@ -26,24 +29,94 @@ interface RewardOffersPanelProps {
   onChange: (offers: RewardOffer[]) => void;
 }
 
+const EMPTY_OFFER_FORM = {
+  cardId: "",
+  merchantName: "",
+  category: "",
+  percentBack: "",
+  fixedValue: "",
+  minSpend: "",
+  maxReward: "",
+  expiresAt: "",
+  notes: "",
+};
+
+function formatMoney(value: unknown) {
+  const number = Number(value) || 0;
+  return `$${Math.round(number).toLocaleString("en-US")}`;
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return "No expiry";
+  const date = new Date(`${value}T00:00:00`);
+  if (!Number.isFinite(date.getTime())) return value;
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function formatCategoryLabel(value?: string | null) {
+  const category = OFFER_CATEGORIES.find((item) => item.id === value);
+  return category?.label || value || "Any category";
+}
+
+function formatOfferBenefit(offer: RewardOffer) {
+  const percentBack = Number(offer.percentBack) || 0;
+  const fixedValue = Number(offer.fixedValue) || 0;
+  if (percentBack > 0 && fixedValue > 0) return `${percentBack}% back + ${formatMoney(fixedValue)}`;
+  if (percentBack > 0) return `${percentBack}% back`;
+  if (fixedValue > 0) return `${formatMoney(fixedValue)} back`;
+  return "Offer value";
+}
+
 export default function RewardOffersPanel({ activeCreditCards, activeOffers, isNarrowPhone, onChange }: RewardOffersPanelProps) {
   const [showOfferForm, setShowOfferForm] = useState(false);
-  const [offerForm, setOfferForm] = useState({
-    cardId: "",
-    merchantName: "",
-    category: "",
-    percentBack: "",
-    fixedValue: "",
-    minSpend: "",
-    expiresAt: "",
-    notes: "",
-  });
+  const [showAllOffers, setShowAllOffers] = useState(false);
+  const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
+  const [offerStep, setOfferStep] = useState<0 | 1>(0);
+  const [offerForm, setOfferForm] = useState(EMPTY_OFFER_FORM);
+  const formRef = useRef<HTMLDivElement | null>(null);
   const activeOfferCount = activeOffers.length;
+  const visibleOffers = showAllOffers ? activeOffers : activeOffers.slice(0, 3);
+  const cardGroups = useMemo(
+    () => buildCardSelectionGroups(activeCreditCards, getShortCardLabel) as Array<{ label: string; cards: PortfolioCard[] }>,
+    [activeCreditCards]
+  );
+
+  useEffect(() => {
+    if (!showOfferForm) return undefined;
+    const handle = window.setTimeout(() => {
+      formRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 60);
+    return () => window.clearTimeout(handle);
+  }, [showOfferForm]);
+
+  const resetForm = () => {
+    setOfferForm(EMPTY_OFFER_FORM);
+    setEditingOfferId(null);
+    setOfferStep(0);
+  };
+
+  const startEditOffer = (offer: RewardOffer) => {
+    setOfferForm({
+      cardId: String(offer.cardId || ""),
+      merchantName: String(offer.merchantName || ""),
+      category: String(offer.category || ""),
+      percentBack: offer.percentBack == null ? "" : String(offer.percentBack),
+      fixedValue: offer.fixedValue == null ? "" : String(offer.fixedValue),
+      minSpend: offer.minSpend == null ? "" : String(offer.minSpend),
+      maxReward: offer.maxReward == null ? "" : String(offer.maxReward),
+      expiresAt: String(offer.expiresAt || ""),
+      notes: String(offer.notes || ""),
+    });
+    setEditingOfferId(offer.id);
+    setOfferStep(0);
+    setShowOfferForm(true);
+    haptic.selection();
+  };
 
   const saveOffer = () => {
     const card = activeCreditCards.find((candidate) => String(candidate.id) === offerForm.cardId);
     const normalized = normalizeRewardOffers([{
-      id: `offer-${Date.now()}`,
+      id: editingOfferId || `offer-${Date.now()}`,
       cardId: offerForm.cardId || null,
       cardName: card?.name || null,
       merchantName: offerForm.merchantName.trim() || null,
@@ -51,12 +124,16 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
       percentBack: offerForm.percentBack ? parseFloat(offerForm.percentBack) : null,
       fixedValue: offerForm.fixedValue ? parseFloat(offerForm.fixedValue) : null,
       minSpend: offerForm.minSpend ? parseFloat(offerForm.minSpend) : null,
+      maxReward: offerForm.maxReward ? parseFloat(offerForm.maxReward) : null,
       expiresAt: offerForm.expiresAt || null,
       notes: offerForm.notes.trim() || null,
     }])[0];
     if (!normalized) return;
-    onChange([normalized, ...activeOffers].slice(0, 20));
-    setOfferForm({ cardId: "", merchantName: "", category: "", percentBack: "", fixedValue: "", minSpend: "", expiresAt: "", notes: "" });
+    const nextOffers = editingOfferId
+      ? activeOffers.map((offer) => (offer.id === editingOfferId ? normalized : offer))
+      : [normalized, ...activeOffers].slice(0, 20);
+    onChange(nextOffers);
+    resetForm();
     setShowOfferForm(false);
     haptic.success();
   };
@@ -66,39 +143,43 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
       variant="glass"
       className="fade-in"
       style={{
-        padding: isNarrowPhone ? "16px 14px" : "18px",
-        borderRadius: 24,
+        padding: isNarrowPhone ? "14px 12px" : "16px",
+        borderRadius: 22,
         display: "grid",
-        gap: 12,
+        gap: 10,
         border: `1px solid ${activeOfferCount > 0 ? `${T.status.green}24` : T.border.subtle}`,
+        background: `radial-gradient(circle at 92% 12%, ${T.status.green}12, transparent 30%), radial-gradient(circle at 8% 96%, ${T.accent.primary}08, transparent 34%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
+        boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.035)`,
       }}
     >
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
+          <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>
             Activated offers
           </div>
-          <div style={{ fontSize: 14, fontWeight: 900, color: T.text.primary, lineHeight: 1.2 }}>
-            {activeOfferCount > 0 ? `${activeOfferCount} manual ${activeOfferCount === 1 ? "offer" : "offers"} active` : "Add issuer offers after you activate them"}
+          <div style={{ fontSize: 13.5, fontWeight: 900, color: T.text.primary, lineHeight: 1.2 }}>
+            {activeOfferCount > 0 ? `${activeOfferCount} active ${activeOfferCount === 1 ? "offer" : "offers"}` : "Track activated offers"}
           </div>
-          <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 5, maxWidth: 520 }}>
-            Add issuer-app offers manually, then Catalyst ranks them alongside base rewards without a browser extension.
+          <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.4, marginTop: 4, maxWidth: 520 }}>
+            Add only high-value issuer offers you expect to use; Catalyst caps the tracker to keep it useful.
           </div>
           {activeOfferCount === 0 && (
-            <div style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.45, marginTop: 6, fontStyle: "italic" }}>
-              How it works: Activate an offer in your card's app (Chase, Amex, etc.), then tap "Add offer" here so Catalyst factors it into reward rankings.
+            <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.35, marginTop: 4, fontStyle: "italic" }}>
+              Activate in your card app first, then add the terms here.
             </div>
           )}
         </div>
         <button
           type="button"
           onClick={() => {
+            if (showOfferForm) resetForm();
+            else setOfferStep(0);
             setShowOfferForm(!showOfferForm);
             haptic.selection();
           }}
           style={{
-            minHeight: 38,
-            padding: "0 14px",
+            minHeight: 34,
+            padding: "0 12px",
             borderRadius: 999,
             border: `1px solid ${T.accent.primary}30`,
             background: `${T.accent.primary}12`,
@@ -108,54 +189,296 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
             cursor: "pointer",
           }}
         >
-          {showOfferForm ? "Close" : "Add offer"}
+          {showOfferForm ? "Close" : "Add"}
         </button>
       </div>
 
       {showOfferForm && (
-        <div style={{ display: "grid", gap: 10 }}>
-          <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) minmax(0, 1fr)", gap: 10 }}>
-            <select data-unstyled="true" value={offerForm.cardId} onChange={(event) => setOfferForm((prev) => ({ ...prev, cardId: event.target.value }))} aria-label="Offer card" style={inputStyle}>
-              <option value="">Any card</option>
-              {activeCreditCards.map((card) => <option key={card.id} value={card.id}>{getShortCardLabel(activeCreditCards, card) || card.name}</option>)}
-            </select>
-            <input value={offerForm.merchantName} onChange={(event) => setOfferForm((prev) => ({ ...prev, merchantName: event.target.value }))} placeholder="Merchant, e.g. Target" aria-label="Offer merchant" style={inputStyle} />
+        <div ref={formRef} style={formShellStyle}>
+          <div style={formHeaderStyle}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary }}>
+                {editingOfferId ? "Edit activated offer" : "Add activated offer"}
+              </div>
+              <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35, marginTop: 2 }}>
+                Add the merchant first, then the value terms. Expiry and caps keep rankings honest.
+              </div>
+            </div>
+            <StepTabs step={offerStep} labels={["Where", "Value"]} onChange={setOfferStep} />
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(5, minmax(0, 1fr))", gap: 10 }}>
-            <select data-unstyled="true" value={offerForm.category} onChange={(event) => setOfferForm((prev) => ({ ...prev, category: event.target.value }))} aria-label="Offer category" style={compactInputStyle}>
-              <option value="">Any category</option>
-              {OFFER_CATEGORIES.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
-            </select>
-            <input type="number" inputMode="decimal" value={offerForm.percentBack} onChange={(event) => setOfferForm((prev) => ({ ...prev, percentBack: event.target.value }))} placeholder="% back" aria-label="Offer percent back" style={compactInputStyle} />
-            <input type="number" inputMode="decimal" value={offerForm.fixedValue} onChange={(event) => setOfferForm((prev) => ({ ...prev, fixedValue: event.target.value }))} placeholder="$ back" aria-label="Offer fixed reward" style={compactInputStyle} />
-            <input type="number" inputMode="decimal" value={offerForm.minSpend} onChange={(event) => setOfferForm((prev) => ({ ...prev, minSpend: event.target.value }))} placeholder="Min $" aria-label="Offer minimum spend" style={compactInputStyle} />
-            <input type="date" value={offerForm.expiresAt} onChange={(event) => setOfferForm((prev) => ({ ...prev, expiresAt: event.target.value }))} aria-label="Offer expiry" style={compactInputStyle} />
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto", gap: 10 }}>
-            <input value={offerForm.notes} onChange={(event) => setOfferForm((prev) => ({ ...prev, notes: event.target.value }))} placeholder="Optional note" aria-label="Offer note" style={inputStyle} />
-            <button type="button" onClick={saveOffer} style={{ minHeight: 44, padding: "0 16px", borderRadius: 14, border: "none", background: T.accent.primary, color: "#fff", fontSize: 13, fontWeight: 900, cursor: "pointer" }}>
-              Save offer
-            </button>
-          </div>
+          {offerStep === 0 ? (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) minmax(0, 1fr)", gap: 10 }}>
+                <Field label="Card" hint="Choose the card where you activated the offer, or leave as any card.">
+                  <select data-unstyled="true" value={offerForm.cardId} onChange={(event) => setOfferForm((prev) => ({ ...prev, cardId: event.target.value }))} aria-label="Offer card" style={inputStyle}>
+                    <option value="">Any card</option>
+                    {cardGroups.map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.cards.map((card) => <option key={card.id} value={card.id}>{getShortCardLabel(activeCreditCards, card) || card.name}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Merchant" hint="Use the store name when the offer is merchant-specific.">
+                  <input value={offerForm.merchantName} onChange={(event) => setOfferForm((prev) => ({ ...prev, merchantName: event.target.value }))} placeholder="Target, Uber, Starbucks" aria-label="Offer merchant" style={inputStyle} />
+                </Field>
+              </div>
+              <Field label="Category">
+                <select data-unstyled="true" value={offerForm.category} onChange={(event) => setOfferForm((prev) => ({ ...prev, category: event.target.value }))} aria-label="Offer category" style={inputStyle}>
+                  <option value="">Any category</option>
+                  {OFFER_CATEGORIES.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
+                </select>
+              </Field>
+              <button type="button" onClick={() => { setOfferStep(1); haptic.selection(); }} style={primaryActionStyle}>
+                Continue
+              </button>
+            </>
+          ) : (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))", gap: 10 }}>
+                <Field label="Percent back">
+                  <input type="number" inputMode="decimal" value={offerForm.percentBack} onChange={(event) => setOfferForm((prev) => ({ ...prev, percentBack: event.target.value }))} placeholder="10" aria-label="Offer percent back" style={compactInputStyle} />
+                </Field>
+                <Field label="Dollar back">
+                  <input type="number" inputMode="decimal" value={offerForm.fixedValue} onChange={(event) => setOfferForm((prev) => ({ ...prev, fixedValue: event.target.value }))} placeholder="15" aria-label="Offer fixed reward" style={compactInputStyle} />
+                </Field>
+                <Field label="Minimum spend">
+                  <input type="number" inputMode="decimal" value={offerForm.minSpend} onChange={(event) => setOfferForm((prev) => ({ ...prev, minSpend: event.target.value }))} placeholder="75" aria-label="Offer minimum spend" style={compactInputStyle} />
+                </Field>
+                <Field label="Max reward">
+                  <input type="number" inputMode="decimal" value={offerForm.maxReward} onChange={(event) => setOfferForm((prev) => ({ ...prev, maxReward: event.target.value }))} placeholder="20" aria-label="Offer maximum reward" style={compactInputStyle} />
+                </Field>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 0.7fr) minmax(0, 1fr)", gap: 10 }}>
+                <Field label="Expiration date">
+                  <DatePickerField value={offerForm.expiresAt} onChange={(expiresAt) => setOfferForm((prev) => ({ ...prev, expiresAt }))} placeholder="Select expiry" ariaLabel="Offer expiry" title="Select offer expiration date" style={inputStyle} />
+                </Field>
+                <Field label="Note">
+                  <input value={offerForm.notes} onChange={(event) => setOfferForm((prev) => ({ ...prev, notes: event.target.value }))} placeholder="Online only, in-app offer, one-time use" aria-label="Offer note" style={inputStyle} />
+                </Field>
+              </div>
+              <div style={formActionRowStyle}>
+                <button type="button" onClick={() => { setOfferStep(0); haptic.selection(); }} style={secondaryActionStyle}>
+                  Back
+                </button>
+                <button type="button" onClick={saveOffer} style={primaryActionStyle}>
+                  {editingOfferId ? "Save changes" : "Save offer"}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
       {activeOfferCount > 0 && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {activeOffers.slice(0, 4).map((offer) => (
-            <button key={offer.id} type="button" onClick={() => onChange(activeOffers.filter((item) => item.id !== offer.id))} style={{ minHeight: 32, padding: "0 10px", borderRadius: 999, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, color: T.text.secondary, fontSize: 11, fontWeight: 800, cursor: "pointer" }} title="Tap to remove offer">
-              {(offer.merchantName || offer.category || "Offer")} · {offer.percentBack ? `${offer.percentBack}%` : `$${offer.fixedValue}`} back
-            </button>
+        <div style={{ display: "grid", gap: 10 }}>
+          {visibleOffers.map((offer) => (
+            <SavedOfferCard
+              key={offer.id}
+              offer={offer}
+              activeCreditCards={activeCreditCards}
+              onEdit={() => startEditOffer(offer)}
+              onRemove={() => {
+                onChange(activeOffers.filter((item) => item.id !== offer.id));
+                haptic.warning();
+              }}
+            />
           ))}
+          {activeOfferCount > visibleOffers.length && (
+            <button type="button" onClick={() => setShowAllOffers(true)} style={smallSecondaryButtonStyle}>
+              Show {activeOfferCount - visibleOffers.length} more offers
+            </button>
+          )}
+          {showAllOffers && activeOfferCount > 3 && (
+            <button type="button" onClick={() => setShowAllOffers(false)} style={smallSecondaryButtonStyle}>
+              Show fewer offers
+            </button>
+          )}
         </div>
       )}
     </Card>
   );
 }
 
+function StepTabs({ step, labels, onChange }: { step: 0 | 1; labels: string[]; onChange: (step: 0 | 1) => void }) {
+  return (
+    <div style={stepTabsStyle} role="tablist" aria-label="Offer form steps">
+      {labels.map((label, index) => {
+        const tabStep = index as 0 | 1;
+        const active = step === tabStep;
+        return (
+          <button
+            key={label}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => {
+              onChange(tabStep);
+              haptic.selection();
+            }}
+            style={{
+              ...stepTabStyle,
+              background: active ? `${T.status.green}18` : "transparent",
+              color: active ? T.status.green : T.text.dim,
+              borderColor: active ? `${T.status.green}34` : "transparent",
+            }}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label style={{ display: "grid", gap: 5, minWidth: 0 }}>
+      <span style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+        {label}
+      </span>
+      {children}
+      {hint ? <span style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.35 }}>{hint}</span> : null}
+    </label>
+  );
+}
+
+function SavedOfferCard({
+  offer,
+  activeCreditCards,
+  onEdit,
+  onRemove,
+}: {
+  offer: RewardOffer;
+  activeCreditCards: PortfolioCard[];
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  const card = activeCreditCards.find((candidate) => String(candidate.id) === String(offer.cardId || ""));
+  const cardName = card ? getShortCardLabel(activeCreditCards, card) || card.name : offer.cardName || "Any card";
+  const target = offer.merchantName || formatCategoryLabel(offer.category);
+  const minSpend = Number(offer.minSpend) > 0 ? `Min ${formatMoney(offer.minSpend)}` : "No minimum";
+  const maxReward = Number(offer.maxReward) > 0 ? `Cap ${formatMoney(offer.maxReward)}` : "No cap";
+
+  return (
+    <div style={savedCardStyle}>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+        <div style={{ minWidth: 0, display: "grid", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+            <span style={iconBubbleStyle}><Store size={14} color={T.status.green} /></span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>{target}</div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: T.status.green, marginTop: 2 }}>{formatOfferBenefit(offer)}</div>
+            </div>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          <IconButton label="Edit offer" onClick={onEdit}><Edit3 size={14} /></IconButton>
+          <IconButton label="Remove offer" onClick={onRemove}><Trash2 size={14} /></IconButton>
+        </div>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+        <OfferMeta icon={<CreditCard size={12} />} label={cardName} />
+        <OfferMeta icon={<Target size={12} />} label={formatCategoryLabel(offer.category)} />
+        <OfferMeta icon={<DollarSign size={12} />} label={`${minSpend} · ${maxReward}`} />
+        <OfferMeta icon={<Calendar size={12} />} label={formatDate(offer.expiresAt)} />
+      </div>
+      {offer.notes ? <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>{offer.notes}</div> : null}
+    </div>
+  );
+}
+
+function OfferMeta({ icon, label }: { icon: ReactNode; label: string }) {
+  return (
+    <div style={{ minHeight: 30, display: "flex", alignItems: "center", gap: 6, padding: "0 8px", borderRadius: 10, border: `1px solid ${T.border.subtle}`, background: `${T.bg.surface}99`, color: T.text.secondary, fontSize: 10, fontWeight: 800, minWidth: 0 }}>
+      <span style={{ display: "flex", color: T.text.dim, flexShrink: 0 }}>{icon}</span>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+    </div>
+  );
+}
+
+function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} style={{ width: 34, height: 34, borderRadius: 12, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, color: T.text.secondary, display: "grid", placeItems: "center", cursor: "pointer" }}>
+      {children}
+    </button>
+  );
+}
+
+const formShellStyle = {
+  display: "grid",
+  gap: 10,
+  padding: 10,
+  borderRadius: 18,
+  border: `1px solid ${T.border.subtle}`,
+  background: `${T.bg.surface}55`,
+} as const;
+
+const formHeaderStyle = {
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) auto",
+  alignItems: "start",
+  gap: 10,
+} as const;
+
+const stepTabsStyle = {
+  minHeight: 30,
+  padding: 3,
+  borderRadius: 999,
+  border: `1px solid ${T.border.subtle}`,
+  background: `${T.bg.card}80`,
+  display: "flex",
+  alignItems: "center",
+  gap: 3,
+} as const;
+
+const stepTabStyle = {
+  minHeight: 24,
+  padding: "0 9px",
+  borderRadius: 999,
+  border: "1px solid transparent",
+  fontSize: 10,
+  fontWeight: 900,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+} as const;
+
+const smallSecondaryButtonStyle = {
+  minHeight: 40,
+  padding: "0 12px",
+  borderRadius: 12,
+  border: `1px solid ${T.border.default}`,
+  background: T.bg.surface,
+  color: T.text.primary,
+  fontSize: 12,
+  fontWeight: 900,
+  cursor: "pointer",
+} as const;
+
+const savedCardStyle = {
+  padding: 12,
+  borderRadius: 18,
+  border: `1px solid ${T.status.green}24`,
+  background: `linear-gradient(135deg, ${T.status.green}12, ${T.bg.card} 58%)`,
+  display: "grid",
+  gap: 10,
+  boxShadow: "0 10px 30px rgba(0,0,0,0.12)",
+} as const;
+
+const iconBubbleStyle = {
+  width: 32,
+  height: 32,
+  borderRadius: 12,
+  display: "grid",
+  placeItems: "center",
+  background: `${T.status.green}14`,
+  border: `1px solid ${T.status.green}24`,
+  flexShrink: 0,
+} as const;
+
 const inputStyle = {
-  minHeight: 44,
-  borderRadius: 14,
+  minHeight: 42,
+  borderRadius: 13,
   border: `1px solid ${T.border.default}`,
   background: T.bg.surface,
   color: T.text.primary,
@@ -168,4 +491,35 @@ const compactInputStyle = {
   ...inputStyle,
   padding: "0 10px",
   fontSize: 12,
+} as const;
+
+const formActionRowStyle = {
+  display: "grid",
+  gridTemplateColumns: "86px minmax(0, 1fr)",
+  gap: 8,
+  alignItems: "center",
+} as const;
+
+const primaryActionStyle = {
+  minHeight: 42,
+  padding: "0 14px",
+  borderRadius: 13,
+  border: "none",
+  background: T.accent.primary,
+  color: "#fff",
+  fontSize: 13,
+  fontWeight: 900,
+  cursor: "pointer",
+} as const;
+
+const secondaryActionStyle = {
+  minHeight: 42,
+  padding: "0 12px",
+  borderRadius: 13,
+  border: `1px solid ${T.border.default}`,
+  background: `${T.bg.surface}99`,
+  color: T.text.secondary,
+  fontSize: 12,
+  fontWeight: 900,
+  cursor: "pointer",
 } as const;

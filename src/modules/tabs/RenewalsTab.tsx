@@ -634,297 +634,154 @@ export default memo(function RenewalsTab({
             </div>
           </div>
 
-        {/* Recurring load */}
+        {/* Recurring commitments */}
         <Card
           animate
           style={{
-            padding: isNarrowPhone ? "16px 14px" : "18px 16px",
-            background: `linear-gradient(160deg, ${T.bg.card}, ${T.accent.primary}05)`,
-            borderColor: `${T.accent.primary}14`,
-            boxShadow: `${T.shadow.elevated}, 0 0 18px ${T.accent.primaryDim}`,
+            padding: isNarrowPhone ? "16px" : "18px",
+            background: `radial-gradient(circle at 92% 12%, ${T.accent.primary}18, transparent 30%), radial-gradient(circle at 8% 92%, ${T.status.green}10, transparent 34%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
+            borderColor: `${T.border.default}`,
+            boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.045), 0 0 0 1px ${T.accent.primary}08`,
             marginBottom: 16,
             display: "grid",
-            gap: 12,
+            gap: 14,
+            overflow: "hidden",
           }}
         >
-          <div
-            style={{
-              display: "grid",
-              gap: 12,
-              alignItems: "stretch",
-            }}
-          >
-            <div
-              style={{
-                padding: "16px 16px 14px",
-                borderRadius: 20,
-                border: `1px solid ${T.border.subtle}`,
-                background: `radial-gradient(circle at top right, rgba(255,255,255,0.035), transparent 42%), linear-gradient(180deg, ${T.bg.surface}, rgba(255,255,255,0.015))`,
-                boxShadow: `inset 0 1px 0 rgba(255,255,255,0.025), 0 0 0 1px rgba(0,0,0,0.02)`,
-                display: "grid",
-                gap: 12,
-                minWidth: 0,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 10, fontWeight: 800, color: T.text.secondary, textTransform: "uppercase", letterSpacing: "0.12em", fontFamily: T.font.mono }}>
-                    Recurring Load
-                  </div>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: isNarrowPhone ? "flex-start" : "flex-end" }}>
-                  <Badge
-                    variant="outline"
-                    style={{
-                      color: T.accent.primary,
-                      borderColor: `${T.accent.primary}35`,
-                      background: `${T.accent.primary}12`,
-                    }}
-                  >
-                    {activeItemCount} Active
-                  </Badge>
-                  {inactiveItemCount > 0 && (
-                    <Badge
-                      variant="outline"
-                      style={{
-                        color: T.text.secondary,
-                        borderColor: `${T.border.subtle}`,
-                        background: T.bg.surface,
-                      }}
-                    >
-                      {inactiveItemCount} Inactive
-                    </Badge>
-                  )}
-                </div>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, minWidth: 0 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 11, fontWeight: 850, color: T.text.secondary, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 7 }}>
+                Recurring commitments
               </div>
-              <div
+              <Mono size={isNarrowPhone ? 36 : 42} weight={900} color={T.text.primary} style={{ lineHeight: 0.98, letterSpacing: 0 }}>
+                {fmt(monthlyTotal)}
+              </Mono>
+              <div style={{ marginTop: 9, color: T.text.secondary, fontSize: 13, lineHeight: 1.45 }}>
+                Monthly load across {activeItemCount || 0} active item{activeItemCount === 1 ? "" : "s"}.
+              </div>
+              <div style={{ marginTop: 12, width: "100%", maxWidth: 360, height: 4, borderRadius: 999, background: T.bg.surface, overflow: "hidden" }}>
+                <div
+                  style={{
+                    width: `${Math.min(100, Math.max(8, activeItemCount * 4))}%`,
+                    height: "100%",
+                    borderRadius: 999,
+                    background: `linear-gradient(90deg, ${T.accent.primary}, ${T.status.green})`,
+                  }}
+                />
+              </div>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 7, alignItems: "flex-end", flexShrink: 0 }}>
+              <Badge
+                variant="outline"
                 style={{
-                  display: "grid",
-                  gridTemplateColumns: isNarrowPhone
-                    ? "minmax(0, 1.18fr) minmax(124px, 0.82fr)"
-                    : "minmax(0, 1.28fr) minmax(168px, 0.72fr)",
-                  gap: 10,
-                  alignItems: "stretch",
+                  color: T.accent.primary,
+                  borderColor: `${T.accent.primary}35`,
+                  background: `${T.accent.primary}12`,
+                  fontSize: 10,
                 }}
               >
-                <div
+                {activeItemCount} active
+              </Badge>
+              {inactiveItemCount > 0 && (
+                <Badge
+                  variant="outline"
                   style={{
-                    minHeight: isNarrowPhone ? 108 : 116,
-                    padding: "16px 16px 14px",
-                    borderRadius: 18,
-                    border: `1px solid ${T.border.subtle}`,
-                    background: `radial-gradient(circle at top right, rgba(255,255,255,0.03), transparent 46%), linear-gradient(180deg, ${T.bg.card}, rgba(255,255,255,0.018))`,
-                    display: "grid",
-                    alignContent: "space-between",
-                    gap: 10,
-                    minWidth: 0,
-                    boxShadow: `inset 0 1px 0 rgba(255,255,255,0.025), 0 10px 20px rgba(0,0,0,0.06)`,
+                    color: T.text.secondary,
+                    borderColor: T.border.subtle,
+                    background: T.bg.surface,
+                    fontSize: 10,
                   }}
                 >
-                  <div style={{ fontSize: 10, fontWeight: 800, color: T.text.secondary, textTransform: "uppercase", letterSpacing: "0.1em", fontFamily: T.font.mono }}>
-                    Monthly
-                  </div>
-                  <Mono size={isNarrowPhone ? 24 : 31} weight={800} color={T.accent.primary} style={{ lineHeight: 1.02 }}>
-                    {fmt(monthlyTotal)}
-                  </Mono>
-                  <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.4 }}>
-                    Active monthly commitments.
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    display: "grid",
-                    gap: 10,
-                    minWidth: 0,
-                  }}
-                >
-                  {[
-                    {
-                      label: "Weekly",
-                      value: `${fmt(weeklyRunRate)}/wk`,
-                      accent: true,
-                    },
-                    {
-                      label: "Yearly",
-                      value: `${fmt(annualRunRate)}/yr`,
-                      accent: false,
-                    },
-                  ].map((metric) => (
-                    <div
-                      key={metric.label}
-                      style={{
-                        minHeight: isNarrowPhone ? 48 : 53,
-                        padding: isNarrowPhone ? "10px 12px" : "12px 14px",
-                        borderRadius: 18,
-                        border: `1px solid ${metric.accent ? `${T.accent.primary}16` : `${T.text.dim}18`}`,
-                        background: metric.accent
-                          ? `linear-gradient(180deg, ${T.bg.surface}, rgba(255,255,255,0.02))`
-                          : `radial-gradient(circle at top right, rgba(255,255,255,0.025), transparent 58%), linear-gradient(180deg, ${T.bg.surface}, rgba(255,255,255,0.01))`,
-                        display: "grid",
-                        gap: 4,
-                        alignContent: "center",
-                        minWidth: 0,
-                        boxShadow: metric.accent ? `inset 0 1px 0 rgba(255,255,255,0.02)` : undefined,
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontSize: 10,
-                          fontWeight: 800,
-                          color: metric.accent ? T.text.secondary : T.text.secondary,
-                          textTransform: "uppercase",
-                          letterSpacing: "0.08em",
-                        }}
-                      >
-                        {metric.label}
-                      </div>
-                      <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
-                        <Mono
-                          size={isNarrowPhone ? 13 : metric.accent ? 15 : 14}
-                          weight={800}
-                          color={metric.accent ? T.accent.primary : T.text.primary}
-                          style={{ lineHeight: 1.05, minWidth: 0 }}
-                        >
-                          {metric.accent ? fmt(weeklyRunRate) : fmt(annualRunRate)}
-                        </Mono>
-                        <span style={{ fontSize: 10, fontWeight: 700, color: T.text.dim, whiteSpace: "nowrap", lineHeight: 1.1 }}>
-                          {metric.accent ? "Per week" : "Per year"}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+                  {inactiveItemCount} inactive
+                </Badge>
+              )}
             </div>
           </div>
 
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-              gap: 10,
-              alignItems: "stretch",
+              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+              gap: 8,
             }}
           >
-            <div
-              style={{
-                padding: "14px 14px 13px",
-                borderRadius: 18,
-                border: `1px solid ${T.status.amber}24`,
-                background: `radial-gradient(circle at top right, ${T.status.amber}14, transparent 46%), linear-gradient(180deg, ${T.bg.surface}, ${T.status.amberDim})`,
-                boxShadow: `inset 0 1px 0 rgba(255,255,255,0.02), 0 0 0 1px rgba(0,0,0,0.02)`,
-                display: "grid",
-                gridTemplateRows: "auto auto auto",
-                gap: 10,
-                minHeight: isNarrowPhone ? 122 : 132,
-              }}
-            >
+            {[
+              { label: "Weekly", value: fmt(weeklyRunRate), sub: "per week", color: T.accent.primary },
+              { label: "Annual", value: fmt(annualRunRate), sub: "per year", color: T.text.primary },
+              { label: "Avg item", value: fmt(averageActiveItemMonthly), sub: "per month", color: T.status.green },
+            ].map((metric) => (
               <div
+                key={metric.label}
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  flexWrap: "nowrap",
+                  minWidth: 0,
+                  minHeight: 72,
+                  padding: "11px 10px",
+                  borderRadius: 16,
+                  border: `1px solid ${metric.color}18`,
+                  background: `linear-gradient(180deg, ${metric.color}0D, rgba(255,255,255,0.012))`,
+                  display: "grid",
+                  alignContent: "space-between",
+                  gap: 6,
                 }}
               >
-                <div style={{ fontSize: 10, fontWeight: 800, color: T.status.amber, textTransform: "uppercase", letterSpacing: "0.08em" }}>
-                  Due next
+                <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0 }}>
+                  {metric.label}
                 </div>
-                {nextDueItem ? (
-                  <span
-                    style={{
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                      color: T.status.amber,
-                      lineHeight: 1,
-                      whiteSpace: "nowrap",
-                      flexShrink: 0,
-                    }}
-                  >
-                    {formatRenewalDueDate(nextDueItem.nextDue)}
-                  </span>
-                ) : null}
-              </div>
-              <div style={{ fontSize: isNarrowPhone ? 16 : 18, fontWeight: 800, color: T.text.primary, lineHeight: 1.18 }}>
-                {nextDueItem ? nextDueItem.name : "No due date set"}
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "flex-start",
-                  gap: 8,
-                  flexWrap: "wrap",
-                  marginTop: "auto",
-                }}
-              >
-                {nextDueItem ? (
-                  <>
-                    <div
-                      style={{
-                        minHeight: 28,
-                        padding: "0 10px",
-                        borderRadius: 999,
-                        border: `1px solid ${T.status.amber}28`,
-                        background: `${T.status.amberDim}`,
-                        display: "inline-flex",
-                        alignItems: "center",
-                      }}
-                    >
-                      <Mono size={11.5} weight={800} color={T.status.amber}>
-                        {fmt(nextDueItem.amount || 0)}
-                      </Mono>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.35 }}>
-                    Set a due date
+                <div style={{ minWidth: 0 }}>
+                  <Mono size={isNarrowPhone ? 13 : 15} weight={850} color={metric.color} style={{ lineHeight: 1.05, letterSpacing: 0 }}>
+                    {metric.value}
+                  </Mono>
+                  <div style={{ color: T.text.dim, fontSize: 10.5, fontWeight: 750, lineHeight: 1.15, marginTop: 3 }}>
+                    {metric.sub}
                   </div>
-                )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) auto",
+              alignItems: "center",
+              gap: 12,
+              minHeight: 68,
+              padding: "13px 14px",
+              borderRadius: 18,
+              border: `1px solid ${nextDueItem ? `${T.accent.primary}24` : T.border.subtle}`,
+              background: nextDueItem
+                ? `linear-gradient(135deg, ${T.accent.primaryDim}, ${T.bg.surface} 58%, ${T.bg.card})`
+                : `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={{ color: T.text.dim, fontSize: 10, fontWeight: 850, textTransform: "uppercase", letterSpacing: 0, marginBottom: 5 }}>
+                Next due
+              </div>
+              <div style={{ color: T.text.primary, fontSize: 15, fontWeight: 850, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {nextDueItem ? nextDueItem.name : "No upcoming due date"}
+              </div>
+              <div style={{ marginTop: 4, color: T.text.secondary, fontSize: 11.5, lineHeight: 1.25 }}>
+                {nextDueItem ? formatRenewalDueDate(nextDueItem.nextDue) : "Add a due date to improve cash-flow timing."}
               </div>
             </div>
-
             <div
               style={{
-                padding: "14px 14px 13px",
-                borderRadius: 18,
-                border: `1px solid ${T.status.green}24`,
-                background: `radial-gradient(circle at top right, ${T.status.green}14, transparent 46%), linear-gradient(180deg, ${T.bg.surface}, ${T.status.greenDim})`,
-                boxShadow: `inset 0 1px 0 rgba(255,255,255,0.02), 0 0 0 1px rgba(0,0,0,0.02)`,
-                display: "grid",
-                gridTemplateRows: "auto auto auto",
-                gap: 10,
-                minHeight: isNarrowPhone ? 122 : 132,
+                minHeight: 34,
+                padding: "0 12px",
+                borderRadius: 999,
+                border: `1px solid ${nextDueItem ? `${T.accent.primary}32` : T.border.subtle}`,
+                background: nextDueItem ? `${T.accent.primary}14` : T.bg.elevated,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                minWidth: 82,
+                flexShrink: 0,
               }}
             >
-              <div style={{ fontSize: 10, fontWeight: 800, color: T.status.green, textTransform: "uppercase", letterSpacing: "0.08em" }}>
-                Average item
-              </div>
-              <div style={{ fontSize: isNarrowPhone ? 18 : 22, fontWeight: 800, color: T.status.green, lineHeight: 1.15 }}>
-                {fmt(averageActiveItemMonthly)}
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: "auto" }}>
-                <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.35 }}>
-                  Per month across {activeItemCount || 0} active items.
-                </div>
-                <div
-                  style={{
-                    minHeight: 26,
-                    padding: "0 9px",
-                    borderRadius: 999,
-                    border: `1px solid ${T.status.green}22`,
-                    background: `${T.status.greenDim}`,
-                    display: "inline-flex",
-                    alignItems: "center",
-                  }}
-                >
-                  <span style={{ fontSize: 10.5, fontWeight: 800, color: T.status.green, lineHeight: 1 }}>
-                    Baseline
-                  </span>
-                </div>
-              </div>
+              <Mono size={12} weight={850} color={nextDueItem ? T.accent.primary : T.text.dim} style={{ letterSpacing: 0 }}>
+                {nextDueItem ? fmt(nextDueItem.amount || 0) : "--"}
+              </Mono>
             </div>
           </div>
         </Card>

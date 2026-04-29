@@ -148,6 +148,20 @@ function roundMoney(value: unknown): number {
   return Math.round(numeric * 100) / 100;
 }
 
+function safeContextLabel(value: unknown, fallback = ""): string {
+  const sanitized = String(value ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\[.*?\]/g, "")
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[email]")
+    .replace(/\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/g, "[ssn]")
+    .replace(/\b(?:\d[ -]?){13,19}\b/g, "[card/account]")
+    .replace(/\b\d{9,17}\b/g, "[account]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  return sanitized || fallback;
+}
+
 function getMonthlyPayPeriods(payFrequency: string | null | undefined): number {
   const normalized = String(payFrequency || "bi-weekly").trim().toLowerCase();
   if (normalized === "weekly") return 52 / 12;
@@ -226,13 +240,13 @@ function summarizeCards(cards: Card[] | null | undefined) {
       return (Number(right?.limit) || 0) - (Number(left?.limit) || 0);
     })
     .slice(0, 5)
-    .map((card) => {
+    .map((card, index) => {
       const balance = roundMoney(card?.balance);
       const limit = roundMoney(card?.limit ?? card?.creditLimit);
       return {
-        id: String(card?.id || ""),
-        name: String(card?.name || "Card"),
-        institution: String(card?.institution || card?.issuer || ""),
+        id: `card-${index + 1}`,
+        name: safeContextLabel(card?.name, `Credit card ${index + 1}`),
+        institution: safeContextLabel(card?.institution || card?.issuer, ""),
         balance,
         limit,
         utilization: limit > 0 ? Math.round((balance / limit) * 1000) / 10 : null,
@@ -242,7 +256,7 @@ function summarizeCards(cards: Card[] | null | undefined) {
         annualFeeDue: card?.annualFeeDue ? String(card.annualFeeDue) : null,
         statementCloseDay: toNumber(card?.statementCloseDay),
         paymentDueDay: toNumber(card?.paymentDueDay ?? card?.dueDay),
-        last4: String(card?.last4 || card?.mask || "").trim() || null,
+        last4: null,
         plaidLinked: Boolean(card?._plaidAccountId || card?._plaidConnectionId),
       };
     });
@@ -294,16 +308,19 @@ function summarizeBankAccounts(bankAccounts: BankAccount[] | null | undefined) {
     .filter(Boolean)
     .sort((left, right) => (Number(right?._plaidBalance ?? right?.balance) || 0) - (Number(left?._plaidBalance ?? left?.balance) || 0))
     .slice(0, 4)
-    .map((account) => ({
-      id: String(account?.id || ""),
-      name: String(account?.name || "Bank account"),
-      bank: String(account?.bank || ""),
-      accountType: String(account?.accountType || ""),
-      balance: toNumber(account?._plaidBalance ?? account?.balance),
-      apy: toNumber(account?.apy),
-      plaidLinked: Boolean(account?._plaidAccountId || account?._plaidConnectionId),
-      reconnectRequired: Boolean(account?._plaidManualFallback),
-    }));
+    .map((account, index) => {
+      const accountType = String(account?.accountType || "").trim();
+      return {
+        id: `bank-${index + 1}`,
+        name: `${accountType || "Bank"} account ${index + 1}`,
+        bank: String(account?.bank || "") ? `Bank ${index + 1}` : "",
+        accountType: String(account?.accountType || ""),
+        balance: toNumber(account?._plaidBalance ?? account?.balance),
+        apy: toNumber(account?.apy),
+        plaidLinked: Boolean(account?._plaidAccountId || account?._plaidConnectionId),
+        reconnectRequired: Boolean(account?._plaidManualFallback),
+      };
+    });
 }
 
 function summarizeNearTermFunding(renewals: Renewal[] | null | undefined, todayStr = new Date().toISOString().slice(0, 10)) {
@@ -422,7 +439,7 @@ export function buildCompactFinancialBrief({
     snapshotDate: current?.date || null,
     currencyCode: String(financialConfig?.currencyCode || "USD"),
     profile: {
-      preferredName: String(financialConfig?.preferredName || "").trim(),
+      preferredName: safeContextLabel(financialConfig?.preferredName, ""),
       birthYear,
       age: birthYear != null ? currentYear - birthYear : null,
       payFrequency: String(financialConfig?.payFrequency || "bi-weekly"),
@@ -436,8 +453,8 @@ export function buildCompactFinancialBrief({
       sources: (Array.isArray(financialConfig?.incomeSources) ? financialConfig.incomeSources : [])
         .filter(Boolean)
         .slice(0, 2)
-        .map((source) => ({
-          name: String(source?.name || "Income"),
+        .map((source, index) => ({
+          name: safeContextLabel(source?.name, `Income source ${index + 1}`),
           amount: roundMoney(source?.amount),
           frequency: String(source?.frequency || "monthly"),
           type: String(source?.type || ""),

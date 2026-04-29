@@ -166,9 +166,30 @@ function getSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {
 }
 
 function getFooterLabel(card: Pick<Card, "last4" | "mask">, highlight?: string | null) {
-  if (highlight) return highlight;
+  if (highlight) {
+    const rate = String(highlight).match(/\d+(?:\.\d+)?\s*(?:%|x)/i);
+    return rate ? rate[0].replace(/\s+/g, "") : highlight;
+  }
   const digits = String(card.last4 || card.mask || "").replace(/\D/g, "").slice(-4);
   return digits ? `•••• ${digits}` : "Catalyst";
+}
+
+function formatCardSurfaceName(name: string | null | undefined, size: RewardCardVisualSize) {
+  const cleaned = String(name || "Catalyst Card")
+    .replace(/\bAmerican Express Card\b/gi, "Amex")
+    .replace(/\bAmerican Express\b/gi, "Amex")
+    .replace(/\bBusiness\b/gi, "Biz")
+    .replace(/\bCredit Card\b/gi, "")
+    .replace(/\bVisa Signature\b/gi, "Visa")
+    .replace(/\bWorld Elite Mastercard\b/gi, "Mastercard")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (size !== "mini") return cleaned;
+
+  const words = cleaned.split(" ").filter(Boolean);
+  if (words.length <= 3 && cleaned.length <= 24) return cleaned;
+  return words.slice(0, 3).join(" ");
 }
 
 export default function RewardCardVisual({
@@ -179,13 +200,14 @@ export default function RewardCardVisual({
   style,
 }: RewardCardVisualProps) {
   const theme = getSurfaceTheme(card);
+  const displayName = formatCardSurfaceName(card.name, size);
 
   const sizeConfig = {
     mini: {
       height: 64,
-      padding: 10,
-      titleSize: 11,
-      subtitleSize: 9,
+      padding: 8,
+      titleSize: 9.5,
+      subtitleSize: 8,
       badgeSize: 8,
       footerSize: 8.5,
       radius: 16,
@@ -255,7 +277,8 @@ export default function RewardCardVisual({
               display: "inline-flex",
               alignItems: "center",
               minHeight: 20,
-              padding: "0 8px",
+              maxWidth: size === "mini" ? "calc(100% - 32px)" : "calc(100% - 38px)",
+              padding: size === "mini" ? "0 6px" : "0 8px",
               borderRadius: 999,
               background: theme.badgeBg,
               color: theme.badgeText,
@@ -265,6 +288,8 @@ export default function RewardCardVisual({
               textTransform: "uppercase",
               fontFamily: T.font.mono,
               whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
             }}
           >
             {getIssuerLabel(card.institution || "")}
@@ -275,6 +300,7 @@ export default function RewardCardVisual({
               height: size === "mini" ? 22 : 26,
               borderRadius: size === "mini" ? 8 : 10,
               background: "rgba(255,255,255,0.12)",
+              border: "1px solid rgba(255,255,255,0.14)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -298,12 +324,12 @@ export default function RewardCardVisual({
             maxWidth: size === "hero" ? "74%" : "78%",
             overflow: "hidden",
             display: "-webkit-box",
-            WebkitLineClamp: size === "hero" ? 2 : 3,
+            WebkitLineClamp: size === "mini" ? 2 : size === "hero" ? 2 : 3,
             WebkitBoxOrient: "vertical",
             wordBreak: "break-word",
           }}
         >
-          {card.name}
+          {displayName}
         </div>
 
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 10 }}>
@@ -314,6 +340,9 @@ export default function RewardCardVisual({
               fontWeight: 700,
               letterSpacing: "0.02em",
               minWidth: 0,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
             }}
           >
             {subtitle || "Recommended now"}
@@ -323,10 +352,13 @@ export default function RewardCardVisual({
               fontSize: sizeConfig.footerSize,
               color: theme.text,
               fontWeight: 800,
-              letterSpacing: "0.08em",
+              letterSpacing: 0,
               fontFamily: T.font.mono,
               textTransform: "uppercase",
               whiteSpace: "nowrap",
+              maxWidth: "42%",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
             }}
           >
             {getFooterLabel(card, highlight)}

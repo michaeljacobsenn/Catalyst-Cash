@@ -1519,15 +1519,37 @@ export default {
         const reqBody = await request.json();
 
         if (url.pathname === "/plaid/link-token") {
+          const replaceItemId = String(reqBody.replaceItemId || "").trim();
           const linkTokenCooldownResponse = await buildPlaidCooldownResponse({
             db: env.DB,
             userId: plaidActor.userId,
             action: "link-token",
+            scope: replaceItemId || "global",
             cooldownMs: PLAID_LINK_TOKEN_COOLDOWN_MS,
             message: "Please wait a moment before starting another Plaid connection flow.",
             cors,
           });
           if (linkTokenCooldownResponse) return linkTokenCooldownResponse;
+
+          const replacementItem = replaceItemId
+            ? await getDbFirstResult(
+                env.DB,
+                "SELECT user_id, access_token FROM plaid_items WHERE item_id = ? AND user_id = ?",
+                [replaceItemId, plaidActor.userId]
+              )
+            : null;
+          if (replaceItemId && !replacementItem?.access_token) {
+            return new Response(
+              JSON.stringify({
+                error: "plaid_item_not_found",
+                message: "This bank connection is no longer active. Remove it, then link the bank again if you still use it.",
+              }),
+              {
+                status: 404,
+                headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+              }
+            );
+          }
 
           plaidEndpoint = "/link/token/create";
           const webhookUrl = env.PLAID_WEBHOOK_URL || `${url.origin}/plaid/webhook`;
@@ -1538,12 +1560,16 @@ export default {
             country_codes: ["US"],
             language: "en",
             user: { client_user_id: plaidActor.userId },
-            products: ["transactions"],
-            optional_products: ["liabilities", "investments"],
             webhook: webhookUrl,
           };
+          if (replacementItem?.access_token) {
+            plaidBody.access_token = replacementItem.access_token;
+          } else {
+            plaidBody.products = ["transactions"];
+            plaidBody.optional_products = ["liabilities", "investments"];
+          }
           const plaidData = await fetchPlaidJson(plaidDomain, plaidEndpoint, env, plaidBody);
-          await markPlaidAction(env.DB, plaidActor.userId, "link-token");
+          await markPlaidAction(env.DB, plaidActor.userId, "link-token", replaceItemId || "global");
           return new Response(JSON.stringify({ link_token: plaidData.link_token }), {
             status: 200,
             headers: buildHeaders(cors, { "Content-Type": "application/json" }),
@@ -1573,10 +1599,23 @@ export default {
                 [replaceItemId, plaidActor.userId]
               )
             : null;
-          const existingCount = Math.max(0, (existingItems?.length || 0) - (replacementItem ? 1 : 0));
+          if (replaceItemId && !replacementItem?.access_token) {
+            return new Response(
+              JSON.stringify({
+                error: "plaid_item_not_found",
+                message: "This bank connection is no longer active. Remove it, then link the bank again if you still use it.",
+              }),
+              {
+                status: 404,
+                headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+              }
+            );
+          }
+          const isReconnectExchange = Boolean(replacementItem?.access_token);
+          const existingCount = Math.max(0, (existingItems?.length || 0) - (isReconnectExchange ? 1 : 0));
           const institutionLimit = PLAID_INSTITUTION_LIMITS[tierId] || PLAID_INSTITUTION_LIMITS.free;
 
-          if (existingCount >= institutionLimit) {
+          if (!isReconnectExchange && existingCount >= institutionLimit) {
             return new Response(
               JSON.stringify({
                 error: "institution_limit",

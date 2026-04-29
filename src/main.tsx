@@ -27,16 +27,69 @@ const BootFallback = () => (
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
-      background: BOOT_BG,
+      background: `radial-gradient(circle at 50% 34%, rgba(109,142,217,.12), transparent 34%), ${BOOT_BG}`,
       color: "#f8fafc",
       fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-      fontSize: 14,
-      fontWeight: 700,
-      letterSpacing: "0.04em",
-      textTransform: "uppercase",
+      padding: 32,
     }}
   >
-    Loading Catalyst Cash…
+    <div
+      style={{
+        width: "min(310px, 78vw)",
+        borderRadius: 30,
+        border: "1px solid rgba(116, 129, 154, 0.22)",
+        background: "linear-gradient(160deg, #121a27, #151f30)",
+        boxShadow: "0 28px 80px rgba(0,0,0,.32)",
+        padding: "26px 24px 22px",
+        display: "grid",
+        justifyItems: "center",
+        gap: 14,
+      }}
+    >
+      <div
+        style={{
+          width: 66,
+          height: 66,
+          borderRadius: 22,
+          border: "1px solid rgba(109,142,217,.32)",
+          background: "linear-gradient(145deg, rgba(109,142,217,.24), rgba(72,238,165,.18))",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: 30,
+          fontWeight: 900,
+          lineHeight: 1,
+        }}
+      >
+        C
+      </div>
+      <div style={{ textAlign: "center" }}>
+        <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.1 }}>Catalyst Cash</div>
+        <div style={{ marginTop: 6, fontSize: 12, fontWeight: 700, color: "#aab5c7", lineHeight: 1.35 }}>
+          Preparing your private workspace
+        </div>
+      </div>
+      <div
+        aria-hidden="true"
+        style={{
+          width: "100%",
+          height: 5,
+          borderRadius: 999,
+          background: "rgba(255,255,255,0.08)",
+          overflow: "hidden",
+          marginTop: 2,
+        }}
+      >
+        <div
+          style={{
+            width: "56%",
+            height: "100%",
+            borderRadius: 999,
+            background: "linear-gradient(90deg, #6D8ED9, #48EEA5)",
+          }}
+        />
+      </div>
+    </div>
   </div>
 );
 

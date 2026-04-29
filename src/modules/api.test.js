@@ -26,8 +26,16 @@ vi.mock("./fetchWithRetry.js", () => ({
   fetchWithRetry: vi.fn(),
 }));
 
-import { callAudit, fetchGatingConfig, getBackendUrl, streamAudit } from "./api.js";
+vi.mock("./utils.js", () => ({
+  db: {
+    get: vi.fn(async () => true),
+    set: vi.fn(async () => undefined),
+  },
+}));
+
+import { batchCategorizeTransactions, callAudit, classifyMerchant, fetchGatingConfig, getBackendUrl, streamAudit } from "./api.js";
 import { fetchWithRetry } from "./fetchWithRetry.js";
+import { db } from "./utils.js";
 
 function makeStreamingResponse(reader) {
   return {
@@ -43,6 +51,8 @@ function makeStreamingResponse(reader) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.mocked(db.get).mockResolvedValue(true);
+  vi.mocked(db.set).mockResolvedValue(undefined);
 });
 
 describe("streamAudit stream cleanup", () => {
@@ -223,6 +233,28 @@ describe("callAudit", () => {
 
     expect(result).toBe('{"ok":true}');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchWithRetry).not.toHaveBeenCalled();
+  });
+});
+
+describe("AI utility consent guard", () => {
+  it("does not send merchant classification to the backend before AI consent", async () => {
+    vi.mocked(db.get).mockResolvedValue(false);
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await expect(classifyMerchant("Local cafe")).resolves.toBe("catch-all");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchWithRetry).not.toHaveBeenCalled();
+  });
+
+  it("does not send batch transaction categorization to the backend before AI consent", async () => {
+    vi.mocked(db.get).mockResolvedValue(false);
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await expect(batchCategorizeTransactions(["Local cafe", "Market"])).resolves.toEqual({});
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(fetchWithRetry).not.toHaveBeenCalled();
   });
 });

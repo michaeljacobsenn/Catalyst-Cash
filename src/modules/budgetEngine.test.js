@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildBudgetCoach } from "./budgetCoach.js";
-import { computeBudgetStatus, computeCycleIncome, getActualSpendForLine, inferBucket, suggestLinesFromRenewals } from "./budgetEngine.js";
+import { computeBudgetStatus, computeCycleIncome, getActualSpendForLine, getActualSpendForLines, inferBucket, suggestLinesFromRenewals } from "./budgetEngine.js";
 
 describe("computeCycleIncome", () => {
   it("falls back to paycheckStandard when no income sources are configured", () => {
@@ -27,6 +27,7 @@ describe("computeCycleIncome", () => {
     expect(inferBucket("Dining Out")).toBe("wants");
     expect(inferBucket("Subscriptions")).toBe("wants");
     expect(inferBucket("Emergency Fund")).toBe("savings");
+    expect(inferBucket("DentalSave Plan")).toBe("needs");
   });
 
   it("returns totals for bills, needs, wants, and savings", () => {
@@ -89,6 +90,7 @@ describe("computeCycleIncome", () => {
           { id: "rent", name: "Rent", amount: 1800, interval: 1, intervalUnit: "months" },
           { id: "netflix", name: "Netflix", amount: 15.99, interval: 1, intervalUnit: "months" },
           { id: "car-insurance", name: "Car Insurance", amount: 210, interval: 6, intervalUnit: "months" },
+          { id: "dental", name: "DentalSave Plan", amount: 27.72, interval: 1, intervalUnit: "months", category: "sinking" },
           { id: "fee", name: "Annual Fee", amount: 95, interval: 1, intervalUnit: "years", isAnnualFee: true },
           { id: "paused", name: "Paused", amount: 25, interval: 1, intervalUnit: "months", isCancelled: true },
         ],
@@ -97,6 +99,7 @@ describe("computeCycleIncome", () => {
     ).toMatchObject([
       { name: "Rent", bucket: "bills", amount: 829.49, isAuto: true },
       { name: "Car Insurance", bucket: "bills", amount: 16.13, isAuto: true },
+      { name: "DentalSave Plan", bucket: "needs", amount: 12.77, isAuto: true },
       { name: "Netflix", bucket: "wants", amount: 7.37, isAuto: true },
     ]);
   });
@@ -128,5 +131,25 @@ describe("computeCycleIncome", () => {
         "monthly"
       )
     ).toBe(339);
+  });
+
+  it("assigns each audit category to one best budget line", () => {
+    expect(
+      getActualSpendForLines(
+        {
+          Groceries: { total: 315 },
+          Dining: { total: 180 },
+        },
+        [
+          { id: "food", name: "Food", bucket: "needs" },
+          { id: "groceries", name: "Groceries", bucket: "needs" },
+          { id: "dining", name: "Dining Out", bucket: "wants" },
+        ],
+        "monthly"
+      )
+    ).toEqual({
+      groceries: 315,
+      dining: 180,
+    });
   });
 });

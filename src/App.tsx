@@ -42,6 +42,7 @@
   import { installGlobalHandlers } from "./modules/errorReporter.js";
   import { normalizeAppError } from "./modules/appErrors.js";
   import { haptic } from "./modules/haptics.js";
+  import LockScreen from "./modules/LockScreen.js";
   import { log } from "./modules/logger.js";
   import BottomNavBar from "./modules/navigation/BottomNavBar.js";
   import ScrollSnapContainer from "./modules/navigation/ScrollSnapContainer.js";
@@ -55,7 +56,6 @@
   import type { AuditRecord,BankAccount,Card as CardType,CatalystCashConfig,ParsedAudit,PlaidInvestmentAccount,Renewal } from "./types/index.js";
 // Payday reminder scheduling is handled in SettingsContext
 installGlobalHandlers();
-const LockScreen = lazy(() => import("./modules/LockScreen.js"));
 const SetupWizard = lazy(() => import("./modules/tabs/SetupWizard.js"));
 const loadNotificationPrePrompt = () => import("./modules/tabs/NotificationPrePrompt.js");
 const NotificationPrePrompt = lazy(loadNotificationPrePrompt);
@@ -75,12 +75,46 @@ interface AppFinancialConfigExtras {
   };
 }
 
+function sanitizeNumericValue(value: string, allowDecimal: boolean) {
+  const cleaned = value
+    .replace(/[^\d.]/g, "")
+    .replace(/\.(?=.*\.)/g, "");
+  return allowDecimal ? cleaned : cleaned.replace(/\./g, "");
+}
+
+function isNumericInput(element: EventTarget | null): element is HTMLInputElement {
+  if (!(element instanceof HTMLInputElement)) return false;
+  const inputMode = String(element.inputMode || "").toLowerCase();
+  return element.type === "number" || inputMode === "decimal" || inputMode === "numeric";
+}
+
 function CatalystCashShell() {
   const toast = useToast();
   const appToast = toast as AppToastApi | undefined;
   useEffect(() => {
     if (appToast) window.toast = appToast;
   }, [appToast]);
+  useEffect(() => {
+    const beforeInput = (event: InputEvent) => {
+      if (!isNumericInput(event.target) || !event.data) return;
+      const allowDecimal = String(event.target.inputMode || "").toLowerCase() !== "numeric";
+      if (!/^\d+$/.test(event.data) && !(allowDecimal && event.data === "." && !event.target.value.includes("."))) {
+        event.preventDefault();
+      }
+    };
+    const input = (event: Event) => {
+      if (!isNumericInput(event.target)) return;
+      const allowDecimal = String(event.target.inputMode || "").toLowerCase() !== "numeric";
+      const nextValue = sanitizeNumericValue(event.target.value, allowDecimal);
+      if (event.target.value !== nextValue) event.target.value = nextValue;
+    };
+    document.addEventListener("beforeinput", beforeInput);
+    document.addEventListener("input", input);
+    return () => {
+      document.removeEventListener("beforeinput", beforeInput);
+      document.removeEventListener("input", input);
+    };
+  }, []);
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const warmup = () => {
@@ -364,7 +398,11 @@ function CatalystCashShell() {
 
   const [proEnabled, setProEnabled] = useState(false);
   useBootServices(setProEnabled);
-  useAppForegroundRefresh(ready, refreshAppState);
+  const refreshCurrentAppState = useCallback(
+    () => refreshAppState(renderedBaseTab),
+    [refreshAppState, renderedBaseTab]
+  );
+  useAppForegroundRefresh(ready, refreshCurrentAppState);
   useDeepLinkRouting(navTo);
   useNotificationDeepLinks(navTo);
 
@@ -778,9 +816,7 @@ function CatalystCashShell() {
         }}
       >
         <GlobalStyles />
-        <Suspense fallback={<TabFallback />}>
-          <LockScreen />
-        </Suspense>
+        <LockScreen />
       </div>
     );
 

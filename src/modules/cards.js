@@ -50,3 +50,35 @@ export function getShortCardLabel(cards, card) {
   const index = dupes.findIndex(c => c.id === card.id);
   return `${base} #${index >= 0 ? index + 1 : 1}`;
 }
+
+export function getCardInstitutionLabel(card) {
+  return String(card?.institution || card?.issuer || card?.bank || "").trim() || "Other";
+}
+
+export function sortCardsForSelection(cards = [], labelFn = getShortCardLabel) {
+  const sourceCards = Array.isArray(cards) ? cards : [];
+  return [...sourceCards].sort((left, right) => {
+    const institutionCompare = getCardInstitutionLabel(left).localeCompare(getCardInstitutionLabel(right), undefined, { sensitivity: "base" });
+    if (institutionCompare !== 0) return institutionCompare;
+    const leftLabel = labelFn(sourceCards, left) || left?.nickname || left?.name || "";
+    const rightLabel = labelFn(sourceCards, right) || right?.nickname || right?.name || "";
+    const cardCompare = String(leftLabel).localeCompare(String(rightLabel), undefined, { sensitivity: "base" });
+    if (cardCompare !== 0) return cardCompare;
+    return String(left?.id || "").localeCompare(String(right?.id || ""), undefined, { sensitivity: "base" });
+  });
+}
+
+export function buildCardSelectionGroups(cards = [], labelFn = getShortCardLabel) {
+  const sourceCards = Array.isArray(cards) ? cards : [];
+  const groups = [];
+  for (const card of sortCardsForSelection(sourceCards, labelFn)) {
+    const institution = getCardInstitutionLabel(card);
+    let group = groups.find((entry) => entry.label === institution);
+    if (!group) {
+      group = { label: institution, cards: [] };
+      groups.push(group);
+    }
+    group.cards.push(card);
+  }
+  return groups;
+}

@@ -2,7 +2,9 @@ import type { CSSProperties, ChangeEvent, ReactNode } from "react";
 
 import type { BankAccount, Card as PortfolioCard } from "../../../types/index.js";
 
+import { buildCardSelectionGroups } from "../../cards.js";
 import { T } from "../../constants.js";
+import DatePickerField from "../../DatePickerField.js";
 import {
   getBankAccountLabel,
   getRenewalPaymentOptionValue,
@@ -128,11 +130,7 @@ export function PaymentMethodSelect({
   cards: PortfolioCard[];
   bankAccounts: BankAccount[];
 }) {
-  const cardGroups: Record<string, PortfolioCard[]> = {};
-  cards.forEach((card) => {
-    const group = `Cards · ${card.institution || "Linked"}`;
-    (cardGroups[group] = cardGroups[group] || []).push(card);
-  });
+  const cardGroups = buildCardSelectionGroups(cards) as Array<{ label: string; cards: PortfolioCard[] }>;
 
   const bankGroups: Record<string, BankAccount[]> = {};
   bankAccounts.forEach((account) => {
@@ -151,11 +149,11 @@ export function PaymentMethodSelect({
         group,
       }))
     ),
-    ...Object.entries(cardGroups).flatMap(([group, groupedCards]) =>
-      groupedCards.map((card) => ({
+    ...cardGroups.flatMap((group) =>
+      group.cards.map((card) => ({
         value: `card:${card.id || ""}`,
         label: resolveRenewalPaymentState({ chargedToType: "card", chargedToId: card.id }, cards, []).chargedTo,
-        group,
+        group: `Cards · ${group.label}`,
       }))
     ),
   ];
@@ -238,11 +236,12 @@ export function RenewalScheduleFields({
         </div>
       </FormRow>
       <FormRow label="Next Due Date" isLast>
-        <input
-          type="date"
+        <DatePickerField
           value={value.nextDue}
-          onChange={(event) => onChange({ nextDue: event.target.value })}
-          aria-label="Next due date"
+          onChange={(nextDue) => onChange({ nextDue })}
+          placeholder="Select due date"
+          ariaLabel="Next due date"
+          title="Select next due date"
           style={{
             ...formInputStyle,
             fontFamily: T.font.sans,

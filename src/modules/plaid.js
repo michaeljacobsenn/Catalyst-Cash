@@ -260,12 +260,14 @@ export async function purgeBrokenConnections() {
  * Step 1: Get a Link token from our backend.
  * The backend calls Plaid's /link/token/create endpoint.
  */
-export async function createLinkToken() {
+export async function createLinkToken(options = {}) {
   const timeout = createAbortTimeout(LINK_TOKEN_TIMEOUT_MS, "Plaid link token");
   try {
+    const body = {};
+    if (options.replaceItemId) body.replaceItemId = options.replaceItemId;
     const res = await fetchPlaidBackend(`${API_BASE}/plaid/link-token`, {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify(body),
       signal: timeout.signal,
     });
     if (!res.ok) {
@@ -303,7 +305,7 @@ export async function openPlaidLink(options = {}) {
   }
 
   activePlaidLinkPromise = withPlaidTimeout(async () => {
-    const { skipLimit = false } = options;
+    const { skipLimit = false, replaceItemId = null } = options;
 
     const conns = await getConnections();
 
@@ -353,7 +355,7 @@ export async function openPlaidLink(options = {}) {
     void log.warn("plaid", "Creating link token...");
     let linkToken;
     try {
-      linkToken = await createLinkToken();
+      linkToken = await createLinkToken({ replaceItemId });
       void log.warn("plaid", "Link token obtained:", linkToken ? "OK" : "EMPTY");
     } catch (e) {
       void log.error("plaid", "createLinkToken failed", { error: e?.message || e });
@@ -462,6 +464,12 @@ async function persistConnection(connection, itemId) {
   }
   if (idx >= 0) {
     const oldAccounts = conns[idx].accounts || [];
+    if (!normalized.accounts.length && oldAccounts.length) {
+      normalized.accounts = oldAccounts;
+    }
+    normalized.institutionName = normalized.institutionName || conns[idx].institutionName;
+    normalized.institutionId = normalized.institutionId || conns[idx].institutionId;
+    normalized.institutionLogo = normalized.institutionLogo || conns[idx].institutionLogo || null;
     for (const newAcct of normalized.accounts) {
       const oldMatch = oldAccounts.find(oa => oa.mask === newAcct.mask && oa.type === newAcct.type);
       if (oldMatch) {
@@ -480,10 +488,10 @@ async function persistConnection(connection, itemId) {
 
 async function runLinkFlow({ onSuccess, onError, skipLimit = false, replaceItemId = null } = {}) {
   try {
-    const { publicToken, metadata } = await openPlaidLink({ skipLimit });
-    const { itemId } = await exchangeToken(publicToken, {
-      replaceItemId,
-    });
+    const { publicToken, metadata } = await openPlaidLink({ skipLimit, replaceItemId });
+    const { itemId } = replaceItemId
+      ? { itemId: replaceItemId }
+      : await exchangeToken(publicToken, { replaceItemId });
 
     const connection = await persistConnection({
       institutionName: metadata.institution?.name || "Unknown Bank",
@@ -1285,6 +1293,260 @@ function sameInstitution(a, b) {
   return normText(normA) === normText(normB);
 }
 
+function sameConnection(record, connectionId) {
+  return Boolean(
+    record?._plaidConnectionId &&
+      connectionId &&
+      String(record._plaidConnectionId).trim() === String(connectionId).trim()
+  );
+}
+
+function normalizedAccountName(account) {
+  return normText(account?.officialName || account?.name);
+}
+
+function findUnique(items) {
+  return Array.isArray(items) && items.length === 1 ? items[0] : null;
+}
+
+function findCardMatchForPlaidAccount(cards = [], acct, normalizedInst, connectionId) {
+  const matchByPlaidId = cards.find(c => c?._plaidAccountId === acct.plaidAccountId);
+  if (matchByPlaidId) return matchByPlaidId;
+
+  const acctLast4 = normDigits(acct.mask).slice(-4) || null;
+  if (!acctLast4) return null;
+
+  const candidates = cards.filter(c => sameInstitution(c?.institution, normalizedInst) && extractLast4(c) === acctLast4);
+  const sameConnectionMatch = findUnique(candidates.filter(c => sameConnection(c, connectionId)));
+  if (sameConnectionMatch) return sameConnectionMatch;
+
+  // Manual cards have no Plaid id yet. These are safe to attach by issuer + last4.
+  return findUnique(candidates.filter(c => !c?._plaidAccountId));
+}
+
+function findBankMatchForPlaidAccount(bankAccounts = [], acct, normalizedInst, connectionId) {
+  const matchByPlaidId = bankAccounts.find(b => b?._plaidAccountId === acct.plaidAccountId);
+  if (matchByPlaidId) return matchByPlaidId;
+
+  const acctLast4 = normDigits(acct.mask).slice(-4) || null;
+  const acctType = acct.subtype === "savings" ? "savings" : "checking";
+  const acctName = normalizedAccountName(acct);
+  const candidates = bankAccounts.filter(account => {
+    if (!sameInstitution(account?.bank, normalizedInst)) return false;
+    if (account?.accountType && account.accountType !== acctType) return false;
+    const accountLast4 = extractLast4(account);
+    if (acctLast4 && accountLast4) return accountLast4 === acctLast4;
+    return acctName && normText(account?.name) === acctName;
+  });
+
+  const sameConnectionMatch = findUnique(candidates.filter(account => sameConnection(account, connectionId)));
+  if (sameConnectionMatch) return sameConnectionMatch;
+  return findUnique(candidates.filter(account => !account?._plaidAccountId));
+}
+
+function repairCardPlaidLink(card, acct, connection, plaidBalance) {
+  if (!card) return false;
+  const acctLast4 = normDigits(acct.mask).slice(-4) || null;
+  const before = JSON.stringify([
+    card._plaidAccountId,
+    card._plaidConnectionId,
+    card.mask,
+    card.last4,
+    card._plaidBalance,
+    card._plaidAvailable,
+    card._plaidLimit,
+  ]);
+
+  card._plaidAccountId = acct.plaidAccountId;
+  card._plaidConnectionId = connection.id;
+  if (!card.mask && acct.mask) card.mask = acct.mask;
+  if (!card.last4 && acctLast4) card.last4 = acctLast4;
+  if (plaidBalance.current !== null && plaidBalance.current !== undefined) card._plaidBalance = plaidBalance.current;
+  if (plaidBalance.available !== null && plaidBalance.available !== undefined) card._plaidAvailable = plaidBalance.available;
+  if (plaidBalance.limit !== null && plaidBalance.limit !== undefined) card._plaidLimit = plaidBalance.limit;
+
+  return before !== JSON.stringify([
+    card._plaidAccountId,
+    card._plaidConnectionId,
+    card.mask,
+    card.last4,
+    card._plaidBalance,
+    card._plaidAvailable,
+    card._plaidLimit,
+  ]);
+}
+
+function repairBankPlaidLink(account, acct, connection) {
+  if (!account) return false;
+  const before = JSON.stringify([
+    account._plaidAccountId,
+    account._plaidConnectionId,
+    account._plaidBalance,
+    account._plaidAvailable,
+  ]);
+
+  account._plaidAccountId = acct.plaidAccountId;
+  account._plaidConnectionId = connection.id;
+  if (acct.balance?.current !== null && acct.balance?.current !== undefined) account._plaidBalance = acct.balance.current;
+  if (acct.balance?.available !== null && acct.balance?.available !== undefined) account._plaidAvailable = acct.balance.available;
+
+  return before !== JSON.stringify([
+    account._plaidAccountId,
+    account._plaidConnectionId,
+    account._plaidBalance,
+    account._plaidAvailable,
+  ]);
+}
+
+function cardDedupeKey(card) {
+  const inst = normText(normalizeInstitution(card?.institution) || card?.institution);
+  const name = normText(card?.name || card?.nickname);
+  const last4 = extractLast4(card);
+  if (!inst || !name) return null;
+  if (last4) return `card|${inst}|${name}|${last4}`;
+  if (card?._plaidConnectionId) return `card|${inst}|${name}|conn:${String(card._plaidConnectionId)}`;
+  return null;
+}
+
+function bankDedupeKey(account) {
+  const bank = normText(normalizeInstitution(account?.bank) || account?.bank);
+  const name = normText(account?.name);
+  const type = normText(account?.accountType);
+  const last4 = extractLast4(account);
+  if (!bank || !name) return null;
+  if (last4) return `bank|${bank}|${type}|${name}|${last4}`;
+  if (account?._plaidConnectionId) return `bank|${bank}|${type}|${name}|conn:${String(account._plaidConnectionId)}`;
+  return null;
+}
+
+function countFilledFields(record, fields) {
+  return fields.reduce((score, field) => {
+    const value = record?.[field];
+    return score + (value !== null && value !== undefined && value !== "" ? 1 : 0);
+  }, 0);
+}
+
+function pickBestCardRecord(group) {
+  return group
+    .map((card, index) => ({
+      card,
+      index,
+      score:
+        countFilledFields(card, [
+          "annualFee",
+          "annualFeeDue",
+          "apr",
+          "statementCloseDay",
+          "paymentDueDay",
+          "minPayment",
+          "limit",
+        ]) +
+        (String(card?.notes || "").startsWith("Auto-imported from Plaid") ? 0 : 1) +
+        (String(card?.id || "").startsWith("plaid_") ? 0 : 1),
+    }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)[0]?.card;
+}
+
+function pickBestBankRecord(group) {
+  return group
+    .map((account, index) => ({
+      account,
+      index,
+      score:
+        countFilledFields(account, ["apy", "notes", "_plaidBalance", "_plaidAvailable"]) +
+        (String(account?.id || "").startsWith("plaid_") ? 0 : 1),
+    }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)[0]?.account;
+}
+
+function mergePlaidMetadata(keeper, duplicate, plaidFields) {
+  const merged = { ...duplicate, ...keeper };
+  for (const field of plaidFields) {
+    if (duplicate?.[field] !== null && duplicate?.[field] !== undefined && duplicate?.[field] !== "") {
+      merged[field] = duplicate[field];
+    }
+  }
+  for (const [field, value] of Object.entries(duplicate || {})) {
+    if (merged[field] === null || merged[field] === undefined || merged[field] === "") {
+      merged[field] = value;
+    }
+  }
+  return merged;
+}
+
+export function dedupePlaidPortfolioRecords(cards = [], bankAccounts = []) {
+  const cardGroups = new Map();
+  for (const card of cards) {
+    const key = cardDedupeKey(card);
+    if (!key) continue;
+    if (!cardGroups.has(key)) cardGroups.set(key, []);
+    cardGroups.get(key).push(card);
+  }
+
+  const removedCardIds = new Set();
+  const cardReplacements = new Map();
+  for (const group of cardGroups.values()) {
+    if (group.length < 2) continue;
+    const keeper = pickBestCardRecord(group);
+    if (!keeper) continue;
+    let merged = { ...keeper };
+    for (const duplicate of group) {
+      if (duplicate === keeper) continue;
+      merged = mergePlaidMetadata(merged, duplicate, [
+        "_plaidAccountId",
+        "_plaidConnectionId",
+        "_plaidBalance",
+        "_plaidAvailable",
+        "_plaidLimit",
+        "mask",
+        "last4",
+      ]);
+      removedCardIds.add(duplicate.id);
+    }
+    cardReplacements.set(keeper.id, merged);
+  }
+
+  const bankGroups = new Map();
+  for (const account of bankAccounts) {
+    const key = bankDedupeKey(account);
+    if (!key) continue;
+    if (!bankGroups.has(key)) bankGroups.set(key, []);
+    bankGroups.get(key).push(account);
+  }
+
+  const removedBankIds = new Set();
+  const bankReplacements = new Map();
+  for (const group of bankGroups.values()) {
+    if (group.length < 2) continue;
+    const keeper = pickBestBankRecord(group);
+    if (!keeper) continue;
+    let merged = { ...keeper };
+    for (const duplicate of group) {
+      if (duplicate === keeper) continue;
+      merged = mergePlaidMetadata(merged, duplicate, [
+        "_plaidAccountId",
+        "_plaidConnectionId",
+        "_plaidBalance",
+        "_plaidAvailable",
+      ]);
+      removedBankIds.add(duplicate.id);
+    }
+    bankReplacements.set(keeper.id, merged);
+  }
+
+  return {
+    cards: cards
+      .filter(card => !removedCardIds.has(card?.id))
+      .map(card => cardReplacements.get(card?.id) || card),
+    bankAccounts: bankAccounts
+      .filter(account => !removedBankIds.has(account?.id))
+      .map(account => bankReplacements.get(account?.id) || account),
+    changed: removedCardIds.size > 0 || removedBankIds.size > 0,
+    removedCardCount: removedCardIds.size,
+    removedBankAccountCount: removedBankIds.size,
+  };
+}
+
 /**
  * Auto-match Plaid accounts to existing cards and bank accounts.
  *
@@ -1354,6 +1616,7 @@ export function autoMatchAccounts(
   const newCards = [];
   const newBankAccounts = [];
   const newPlaidInvestments = [];
+  let repairedLinks = 0;
   /** @type {Array<{ kind: "card" | "bank", plaidAccountId: string, importedId: string, importedLabel: string, institution: string, existingIds: string[] }>} */
   const duplicateCandidates = [];
 
@@ -1369,16 +1632,10 @@ export function autoMatchAccounts(
       const plaidBalance = normalizePlaidBalanceSnapshot(acct.balance, null, { deriveLimit: true });
 
       // Try to match to existing card
-      const matchByPlaidId = cards.find(c => c._plaidAccountId === acct.plaidAccountId);
-      const matchByMask =
-        !matchByPlaidId && acctLast4
-          ? cards.find(
-              c => !c?._plaidAccountId && sameInstitution(c.institution, normalizedInst) && extractLast4(c) === acctLast4
-            )
-          : null;
+      const cardMatch = findCardMatchForPlaidAccount(cards, acct, normalizedInst, connection.id);
 
       const duplicateMatches =
-        !matchByPlaidId && !matchByMask && acctName
+        !cardMatch && acctName
           ? findLikelyCardDuplicates(
               cards.filter((card) => !card?._plaidAccountId),
               {
@@ -1389,8 +1646,8 @@ export function autoMatchAccounts(
             )
           : [];
 
-      const cardMatch = matchByPlaidId || matchByMask;
       if (cardMatch) {
+        if (repairCardPlaidLink(cardMatch, acct, connection, plaidBalance)) repairedLinks += 1;
         linkedId = cardMatch.id;
         linkedType = "card";
         acct.linkedCardId = cardMatch.id;
@@ -1444,8 +1701,8 @@ export function autoMatchAccounts(
       }
     } else if (acct.type === "depository") {
       // Try to match to existing bank account
-      const matchByPlaidId = bankAccounts.find(b => b._plaidAccountId === acct.plaidAccountId);
-      const duplicateMatches = !matchByPlaidId
+      const bankMatch = findBankMatchForPlaidAccount(bankAccounts, acct, normalizedInst, connection.id);
+      const duplicateMatches = !bankMatch
         ? findLikelyBankDuplicates(bankAccounts.filter((account) => !account?._plaidAccountId), {
             bank: normalizedInst,
             accountType: acct.subtype === "savings" ? "savings" : "checking",
@@ -1453,8 +1710,8 @@ export function autoMatchAccounts(
           })
         : [];
 
-      const bankMatch = matchByPlaidId;
       if (bankMatch) {
+        if (repairBankPlaidLink(bankMatch, acct, connection)) repairedLinks += 1;
         linkedId = bankMatch.id;
         linkedType = "bank";
         acct.linkedBankAccountId = bankMatch.id;
@@ -1528,7 +1785,7 @@ export function autoMatchAccounts(
     }
   }
 
-  return { matched, unmatched, newCards, newBankAccounts, newPlaidInvestments, duplicateCandidates };
+  return { matched, unmatched, newCards, newBankAccounts, newPlaidInvestments, duplicateCandidates, repairedLinks };
 }
 
 function mergeUniqueById(existing = [], incoming = []) {
@@ -1548,7 +1805,7 @@ export function ensureConnectionAccountsPresent(
   plaidInvestments = [],
   options = {}
 ) {
-  const { newCards, newBankAccounts, newPlaidInvestments, duplicateCandidates = [] } = autoMatchAccounts(
+  const { newCards, newBankAccounts, newPlaidInvestments, duplicateCandidates = [], repairedLinks = 0 } = autoMatchAccounts(
     connection,
     cards,
     bankAccounts,
@@ -1565,6 +1822,11 @@ export function ensureConnectionAccountsPresent(
     importedBankAccounts: newBankAccounts.length,
     importedPlaidInvestments: newPlaidInvestments.length,
     duplicateCandidates,
+    changed:
+      repairedLinks > 0 ||
+      newCards.length > 0 ||
+      newBankAccounts.length > 0 ||
+      newPlaidInvestments.length > 0,
   };
 }
 

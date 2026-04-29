@@ -3,7 +3,7 @@ import { Preferences } from "@capacitor/preferences";
 import { log } from "./logger.js";
 
 const FALLBACK_PREFIX = "secure:";
-const DEFAULT_NATIVE_TIMEOUT_MS = 1800;
+const DEFAULT_NATIVE_TIMEOUT_MS = 5000;
 const NATIVE_PROBE_RETRY_DELAY_MS = 350;
 const NATIVE_PLUGIN_NEGATIVE_TTL_MS = 30_000;
 const MISSING_KEY_NEGATIVE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -218,6 +218,26 @@ async function callNativePlugin(plugin, operation, payload) {
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function writeNativeSecureItem(plugin, key, serialized) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await callNativePlugin(plugin, "set", { key, value: serialized });
+      patchNativeKeysCache(key, true);
+      return true;
+    } catch (error) {
+      lastError = error;
+      if (!isBridgeTimeoutError(error) || attempt >= 1) break;
+      await sleep(NATIVE_PROBE_RETRY_DELAY_MS);
+    }
+  }
+  if (lastError && isBridgeTimeoutError(lastError)) {
+    nativePluginUnavailableUntil = Date.now() + NATIVE_PLUGIN_NEGATIVE_TTL_MS;
+    securePluginPromise = null;
+  }
+  return false;
 }
 
 async function probeNativePlugin(plugin) {
@@ -450,13 +470,10 @@ export async function setSecureItem(key, value) {
   pendingNativeReadCache.delete(key);
   clearMissingKey(key);
   if (plugin) {
-    try {
-      await callNativePlugin(plugin, "set", { key, value: serialized });
-      patchNativeKeysCache(key, true);
+    if (await writeNativeSecureItem(plugin, key, serialized)) {
       return true;
-    } catch {
-      // Native secret persistence fails closed on native platforms.
     }
+    // Native secret persistence fails closed on native platforms.
   }
   await removeFallback(key);
   return false;
@@ -468,13 +485,7 @@ export async function setNativeSecureItem(key, value) {
   if (!plugin) return false;
   pendingNativeReadCache.delete(key);
   clearMissingKey(key);
-  try {
-    await callNativePlugin(plugin, "set", { key, value: serialize(value) });
-    patchNativeKeysCache(key, true);
-    return true;
-  } catch {
-    return false;
-  }
+  return writeNativeSecureItem(plugin, key, serialize(value));
 }
 
 export async function deleteSecureItem(key) {

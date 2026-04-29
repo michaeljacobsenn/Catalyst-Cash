@@ -108,7 +108,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     setInputMounted(false);
     setOverlaySourceTab(null);
     setOverlayBaseTab(null);
-    lastCenterTab.current = nextTab === "dashboard" || nextTab === "input" ? nextTab : "dashboard";
+    lastCenterTab.current = SWIPE_TAB_ORDER.includes(nextTab) ? nextTab : "dashboard";
     inputBackTarget.current = "dashboard";
     window.history.replaceState({ tab: nextTab, viewingTs: null }, "", "");
   }, []);
@@ -190,7 +190,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
 
     if (newTab !== "results") setResultsBackTarget(null);
     if (newTab === "input") setInputMounted(true);
-    if (newTab === "dashboard" || newTab === "input") lastCenterTab.current = newTab;
+    if (SWIPE_TAB_ORDER.includes(newTab)) lastCenterTab.current = newTab;
     if (newTab === "input") inputBackTarget.current = "dashboard";
 
     window.history.pushState({ tab: newTab, viewingTs: viewState?.ts }, "", "");
@@ -202,7 +202,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     setTab(prev => {
       if (prev === newTab) return prev;
       if (newTab === "input") setInputMounted(true);
-      if (newTab === "dashboard" || newTab === "input") lastCenterTab.current = newTab;
+      if (SWIPE_TAB_ORDER.includes(newTab)) lastCenterTab.current = newTab;
       setOverlaySourceTab(null);
       setOverlayBaseTab(null);
       setNavState(null);
@@ -223,7 +223,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
 
       window.dispatchEvent(new CustomEvent("app-scroll-to-tab", { detail: nextTab }));
       if (nextTab === "input") setInputMounted(true);
-      if (nextTab === "dashboard" || nextTab === "input") lastCenterTab.current = nextTab;
+      if (SWIPE_TAB_ORDER.includes(nextTab)) lastCenterTab.current = nextTab;
       window.history.pushState({ tab: nextTab, viewingTs: null }, "", "");
       return nextTab;
     });

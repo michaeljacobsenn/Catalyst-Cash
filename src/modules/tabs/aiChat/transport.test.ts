@@ -82,7 +82,8 @@ describe("ai chat transport", () => {
         incomeSources: [{ name: "Acme Corp", amount: 2200, frequency: "bi-weekly", type: "salary", nextDate: "2026-03-29" }],
         nonCardDebts: [{ name: "Student Loan", balance: 12000, apr: 5.5, minPayment: 180 }],
       },
-      cards: [{ id: "card_1", name: "Chase Sapphire Preferred", balance: 600, limit: 12000, apr: 24.99, _plaidAccountId: "acct_1" }],
+      cards: [{ id: "card_1", name: "Chase Sapphire Preferred", institution: "Chase", balance: 600, limit: 12000, apr: 24.99, last4: "1234", _plaidAccountId: "acct_1" }],
+      bankAccounts: [{ id: "bank_real_1", name: "Everyday Checking", bank: "Chase", accountType: "checking", balance: 3250, _plaidAccountId: "bank_acct_1" }],
       renewals: [{ name: "Netflix", amount: 15.49, interval: 1, intervalUnit: "months", nextDue: "2026-04-02" }],
       history: [{ date: "2026-03-20", ts: "audit-1", isTest: false, parsed: { netWorth: 41000, healthScore: { score: 82, grade: "B" } } }],
       trendContext: [{ date: "2026-03-20", score: 82, status: "GREEN", checking: 2900, vault: 7900, totalDebt: 12600 }],
@@ -91,11 +92,21 @@ describe("ai chat transport", () => {
     expect(brief.snapshot.netWorth).toBe(42000);
     expect(brief.profile.preferredName).toBe("Michael");
     expect(brief.income.estimatedMonthly).toBeCloseTo(4766.67, 2);
+    expect(brief.income.sources[0]?.name).toBe("Acme Corp");
     expect(brief.cards[0]).toMatchObject({
+      id: "card-1",
       name: "Chase Sapphire Preferred",
+      institution: "Chase",
       utilization: 5,
+      last4: null,
       plaidLinked: true,
     });
+    expect(JSON.stringify(brief)).not.toContain("card_1");
+    expect(JSON.stringify(brief)).not.toContain("1234");
+    expect(JSON.stringify(brief)).not.toContain("Everyday Checking");
+    expect(JSON.stringify(brief)).not.toContain("bank_real_1");
+    expect(JSON.stringify(brief)).not.toContain("bank_acct_1");
+    expect(brief.bankAccounts[0]).toMatchObject({ id: "bank-1", name: "checking account 1", bank: "Bank 1" });
     expect(brief.renewals.monthlyEstimate).toBeCloseTo(15.49);
     expect(brief.auditHistory).toHaveLength(1);
   });

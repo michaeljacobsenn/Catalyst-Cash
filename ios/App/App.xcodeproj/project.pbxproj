@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		1991E67975C25490F64FD4FA /* FaceIdPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDA224D0215F347BF5E6BB27 /* FaceIdPlugin.swift */; };
+		22B73FA93D6240A19B1DF7E0 /* NearbyPlacesPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22B73FA93D6240A19B1DF7DF /* NearbyPlacesPlugin.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -26,6 +27,7 @@
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
+		22B73FA93D6240A19B1DF7DF /* NearbyPlacesPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NearbyPlacesPlugin.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* Catalyst Cash.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Catalyst Cash.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -89,6 +91,7 @@
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 				DDA224D0215F347BF5E6BB27 /* FaceIdPlugin.swift */,
+				22B73FA93D6240A19B1DF7DF /* NearbyPlacesPlugin.swift */,
 				9D0E1F2A3B4C5D6E7F8090A2 /* PdfViewerPlugin.swift */,
 				7C6A5B4D3E2F1A0B9C8D7E70 /* ExportFilePlugin.swift */,
 				7C6A5B4D3E2F1A0B9C8D7E72 /* ExportFilePlugin.m */,
@@ -239,6 +242,7 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				1991E67975C25490F64FD4FA /* FaceIdPlugin.swift in Sources */,
+				22B73FA93D6240A19B1DF7E0 /* NearbyPlacesPlugin.swift in Sources */,
 				9D0E1F2A3B4C5D6E7F8090A1 /* PdfViewerPlugin.swift in Sources */,
 				7C6A5B4D3E2F1A0B9C8D7E6F /* ExportFilePlugin.swift in Sources */,
 				7C6A5B4D3E2F1A0B9C8D7E71 /* ExportFilePlugin.m in Sources */,
@@ -396,7 +400,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 54;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = 4ETPMUFF46;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Catalyst Cash";
@@ -423,7 +427,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.release.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 54;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = 4ETPMUFF46;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Catalyst Cash";

@@ -1,6 +1,6 @@
 # Catalyst Cash Codex Handoff TOC
 
-Last updated: 2026-04-25
+Last updated: 2026-04-28
 Repo root: `/Users/michaeljacobsen/Desktop/CatalystCash`
 
 Use this file as a compact starting map. Do not rely on it as the only source of truth. Before editing, run `git status --short`, then use the smallest targeted `rg` command for the area you are changing.
@@ -23,7 +23,9 @@ Current deployment state:
 - Latest website deploy verified on Cloudflare Pages.
 - Production clean URLs verified: `/`, `/faq`, `/privacy`, `/terms`, `/guide`, `/compare`, `/security`, `/ref/CC-ABC123` all return 200.
 - AASA verified empty at `/.well-known/apple-app-site-association`, so the website remains website-first.
-- App Store Connect build 2.0.0 (52) was uploaded manually from Xcode earlier; check App Store Connect for processing/submission status before assuming release readiness.
+- App Store Connect build 2.0.0 (55) was rejected on April 28, 2026.
+- Current App Store submission is 2.0.0 (56), waiting for review.
+- If another binary is needed after build 56, the next build number should be 2.0.0 (57).
 
 When done, summarize changed files, commands run, deploy status, and any App Store/manual blockers.
 ```
@@ -33,11 +35,11 @@ When done, summarize changed files, commands run, deploy status, and any App Sto
 The repo has a large dirty worktree with mixed app, site, generated asset, and launch-document changes. Treat existing modifications as intentional unless proven otherwise.
 
 High-level dirty areas currently include:
-- Native/site routing: `capacitor.config.json`, iOS entitlements, AASA files, referral handling.
-- Dashboard/Today Brief UI and safety logic.
-- Renewals/subscription detection and scheduling logic.
-- Website copy, share card, clean URL output directories, and deployed static site.
-- Launch/App Store documentation.
+- Launch/App Store documentation: `docs/APP_STORE_CONNECT_RUNBOOK.md`.
+- Website copy/static pages: `site/guide.html`, `site/privacy.html`, `site/security.html`, `site/terms.html`.
+- App shell, budget, Ask AI, renewals, rewards, cards, portfolio, transaction feed, and secure-store modules under `src/modules`.
+- New public data catalogs: `public/data/catalog.json`, `public/data/merchants.json`.
+- Worker telemetry route/test changes.
 
 Run:
 
@@ -402,16 +404,18 @@ Primary docs:
 - `docs/APP_STORE_CONNECT_RUNBOOK.md`
 
 Current known state:
-- Xcode archive/upload for Catalyst Cash `2.0.0 (54)` was manually completed earlier.
-- App Store Connect screenshots were manually updated by the user earlier.
-- App Store Connect live check on April 26, 2026 confirmed build `54` is selected for iOS version `2.0.0`, `VALID`, `APP_STORE_ELIGIBLE`, and `usesNonExemptEncryption: false`.
-- App Store Connect live check confirmed Content Rights is `DOES_NOT_USE_THIRD_PARTY_CONTENT`.
-- App Store Connect live check confirmed build `54` TestFlight `What To Test` copy is saved.
-- Build `54` is `BETA_APPROVED` for external TestFlight and attached to the public group; prior builds `52`, `51`, and `48` are still present.
-- App Store Connect live check confirmed IAP products `com.catalystcash.pro.monthly.v2`, `com.catalystcash.pro.yearly.v2`, and `com.catalystcash.pro.lifetime.v2` exist and are `READY_TO_SUBMIT`, not yet approved because app version `2.0.0` has not been submitted.
+- Latest website deploy has been verified on Cloudflare Pages.
+- Production clean URLs verified: `/`, `/faq`, `/privacy`, `/terms`, `/guide`, `/compare`, `/security`, `/ref/CC-ABC123` all return 200.
+- AASA verified empty at `/.well-known/apple-app-site-association`, so the website remains website-first.
+- App Store Connect build `2.0.0 (55)` was rejected on April 28, 2026.
+- Current App Store submission: `2.0.0 (56)`, waiting for review.
+- Next App Store upload build number, if another binary is needed: `2.0.0 (57)`.
+- Check App Store Connect for current processing, selected-build, TestFlight, and submission status before assuming release readiness.
+- Older launch docs may still mention build `54`; build `56` is currently submitted, and build `57` is the next binary number only if another upload is needed.
 - Do not click final App Store submission/add-for-review without explicit confirmation.
 
 Manual App Store items that may remain:
+- Confirm which build should be selected/submitted in App Store Connect.
 - Confirm App Privacy answers.
 - Confirm DSA declarations.
 - Submit IAP products with app version `2.0.0` and confirm Apple approval.
@@ -420,7 +424,7 @@ Manual App Store items that may remain:
 Targeted search:
 
 ```bash
-rg "App Store|App Privacy|Content Rights|DSA|IAP|TestFlight|build 52|build 54|2.0.0|latest processed|READY_TO_SUBMIT|RevenueCat" docs ios src site -n
+rg "App Store|App Privacy|Content Rights|DSA|IAP|TestFlight|build 52|build 54|build 55|build 56|build 57|2.0.0|latest processed|READY_TO_SUBMIT|RevenueCat" docs ios src site -n
 ```
 
 ## Full Verification Commands

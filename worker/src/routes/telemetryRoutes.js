@@ -6,11 +6,25 @@ const FUNNEL_STAGE_ORDER = [
   "trial_started",
   "converted",
 ];
+const MAX_CONTEXT_STRING_LENGTH = 200;
+
+function sanitizeTelemetryString(value) {
+  return String(value ?? "")
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[EMAIL]")
+    .replace(/\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/g, "[PHONE]")
+    .replace(/\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/g, "[SSN]")
+    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/g, "Bearer [REDACTED]")
+    .replace(/sk-[A-Za-z0-9]{20,}/g, "[API_KEY]")
+    .replace(/\b[A-F0-9]{8}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{12}\b/gi, "[UUID]")
+    .replace(/\b(?:\d[ -]?){13,19}\b/g, "[CARD_OR_ACCOUNT]")
+    .replace(/\b[A-Za-z0-9]{32,}\b/g, "[TOKEN]")
+    .slice(0, MAX_CONTEXT_STRING_LENGTH);
+}
 
 function sanitizeTelemetryContext(value, depth = 0) {
   if (depth >= 3) return undefined;
   if (value == null) return value;
-  if (typeof value === "string") return value.slice(0, 200);
+  if (typeof value === "string") return sanitizeTelemetryString(value);
   if (typeof value === "number" || typeof value === "boolean") return value;
   if (Array.isArray(value)) {
     return value
@@ -22,11 +36,11 @@ function sanitizeTelemetryContext(value, depth = 0) {
     return Object.fromEntries(
       Object.entries(value)
         .slice(0, 20)
-        .map(([key, item]) => [String(key).slice(0, 60), sanitizeTelemetryContext(item, depth + 1)])
+        .map(([key, item]) => [sanitizeTelemetryString(key).slice(0, 60), sanitizeTelemetryContext(item, depth + 1)])
         .filter(([, item]) => item !== undefined)
     );
   }
-  return String(value).slice(0, 200);
+  return sanitizeTelemetryString(value);
 }
 
 async function persistTelemetryEvent(db, entry) {

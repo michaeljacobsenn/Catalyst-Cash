@@ -64,7 +64,8 @@ async function main() {
       type: "appInfoLocalizations",
       id: infoLocId,
       attributes: {
-        subtitle: "Budget, Bills & Cash Flow",
+        subtitle: "Know What's Safe to Spend",
+        privacyPolicyUrl: "https://catalystcash.app/privacy",
       },
     },
   });
@@ -93,15 +94,22 @@ WHAT YOU CAN DO
 
 BUILT FOR PRIVACY
 
-Your core financial records stay on your device. Network features like AI chat, bank linking, backup, and export are used only when you choose them. No ads, no data selling, no tracking.
+Your core financial records stay on your device. AI audits and Ask AI require in-app AI Data Consent before a request is sent. AI requests use minimized financial context and are routed through Catalyst's backend proxy to OpenAI, our current production AI provider. Network features like AI chat, bank linking, backup, and export are used only when you choose them. No ads, no data selling, no tracking.
 
 FREE TO START
 
-Start free with daily Today Brief, weekly audits, budget tracking, and 5 AI chats per day. Upgrade to Pro when you want deeper audits, multi-institution sync, full history, export, premium AI models, and detailed score breakdowns.`;
+Start free with daily Today Brief, weekly audits, budget tracking, and 5 AI chats per day. Upgrade to Pro when you want deeper audits, multi-institution sync, full history, export, premium AI models, and detailed score breakdowns.
+
+Catalyst Cash Pro Monthly: $12.99 for 1 month.
+Catalyst Cash Pro Annual: $109.99 for 1 year ($9.17/month equivalent).
+Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period.
+
+Terms of Use: https://catalystcash.app/terms
+Privacy Policy: https://catalystcash.app/privacy`;
 
   const keywords = "budget,bills,debt payoff,spending tracker,cash flow,savings,subscriptions,rewards,ai,paycheck";
 
-  const promotionalText = "Your weekly money check-in: see what's safe to spend, catch bills early, choose the right card, and ask AI follow-up questions — all in one private, local-first app.";
+  const promotionalText = "Your weekly money check-in: see what's safe to spend, catch bills early, choose the right card, and ask AI follow-up questions in one private, local-first app.";
 
   await api(`/appStoreVersionLocalizations/${locId}`, "PATCH", {
     data: {
@@ -126,12 +134,12 @@ Start free with daily Today Brief, weekly audits, budget tracking, and 5 AI chat
     const reviewId = review.data.id;
     const existingNotes = review.data.attributes.notes || "";
 
-    const appendedNote = `\n\nNew for v2.0.0: Financial Freedom Score is visible on the Dashboard after running at least one audit. The composite score (0–100) is available for all users; the pillar breakdown requires Pro. Budget seeding and Today Brief are available in the free tier.`;
+    const responseNote = `April 28 App Review response: Resubmission build 56 requires in-app AI Data Consent before audits or Ask AI send any request to a third-party AI service. The consent sheet explains what data is sent, identifies OpenAI as the current production AI provider, states that requests go through Catalyst's backend proxy, and confirms private account identifiers/access details are excluded or redacted. AI merchant lookup and batch transaction categorization are also blocked until this consent exists. The Privacy Policy also discloses AI data collection, use, recipient, consent, and retention. The Pro paywall displays the auto-renewable subscription title, duration, price, price per unit where applicable, and functional Privacy Policy and Terms links. App Store description includes Terms of Use and Privacy Policy links.`;
+    const legacyResponseNotePattern = /April 28 App Review response:[\s\S]*?App Store description includes Terms of Use and Privacy Policy links\./;
 
-    // Only append if not already there
-    const finalNotes = existingNotes.includes("Financial Freedom Score")
-      ? existingNotes
-      : existingNotes + appendedNote;
+    const finalNotes = legacyResponseNotePattern.test(existingNotes)
+      ? existingNotes.replace(legacyResponseNotePattern, responseNote)
+      : `${existingNotes}\n\n${responseNote}`;
 
     await api(`/appStoreReviewDetails/${reviewId}`, "PATCH", {
       data: {

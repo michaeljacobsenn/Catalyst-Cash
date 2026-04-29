@@ -1929,12 +1929,22 @@ describe("AI provider routing and gating", () => {
           event: "export_used",
           type: "support",
           timestamp: new Date().toISOString(),
-          context: { kind: "spreadsheet" },
+          context: {
+            kind: "spreadsheet",
+            note: "Contact person@example.com, SSN 123-45-6789, card 4111 1111 1111 1111, token abcdefghijklmnopqrstuvwxyz123456",
+          },
         }),
       }),
       env,
       makeCtx()
     );
+    expect(env.DB.telemetryEvents[1].context_json).toContain("[EMAIL]");
+    expect(env.DB.telemetryEvents[1].context_json).toContain("[SSN]");
+    expect(env.DB.telemetryEvents[1].context_json).toContain("[CARD_OR_ACCOUNT]");
+    expect(env.DB.telemetryEvents[1].context_json).toContain("[TOKEN]");
+    expect(env.DB.telemetryEvents[1].context_json).not.toContain("person@example.com");
+    expect(env.DB.telemetryEvents[1].context_json).not.toContain("123-45-6789");
+    expect(env.DB.telemetryEvents[1].context_json).not.toContain("4111 1111 1111 1111");
 
     const summaryResponse = await worker.fetch(
       new Request("https://api.catalystcash.app/api/admin/telemetry-summary?days=14", {
@@ -2703,6 +2713,48 @@ describe("Plaid transaction sync migration", () => {
     });
   });
 
+  it("creates Plaid update-mode link tokens for reconnects using the existing item", async () => {
+    const env = makeEnv({ DB: new FakeD1() });
+    const session = await issueSessionFor(env, { "X-Device-ID": "update-mode-device" });
+    env.DB.plaidItems = [
+      {
+        item_id: "item-to-repair",
+        user_id: session.payload.actorId,
+        access_token: "access-repair",
+        transactions_cursor: null,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/link/token/create")) {
+        const body = JSON.parse(String(init?.body || "{}"));
+        expect(body).toMatchObject({
+          access_token: "access-repair",
+          client_name: "Catalyst Cash",
+        });
+        expect(body.products).toBeUndefined();
+        expect(body.optional_products).toBeUndefined();
+        return new Response(JSON.stringify({ link_token: "link-update-token" }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/link-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({ replaceItemId: "item-to-repair" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ link_token: "link-update-token" });
+  });
+
   it("enforces the live institution limit during exchange for free users", async () => {
     const env = makeEnv({
       GATING_MODE: "live",
@@ -2740,6 +2792,56 @@ describe("Plaid transaction sync migration", () => {
       error: "institution_limit",
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not count a reconnect exchange against the institution limit", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "pro-repair-device" });
+    env.DB.plaidItems = Array.from({ length: 9 }, (_, index) => ({
+      item_id: `item-${index}`,
+      user_id: session.payload.actorId,
+      access_token: `access-${index}`,
+      transactions_cursor: null,
+    }));
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/item/public_token/exchange")) {
+        return new Response(
+          JSON.stringify({
+            item_id: "item-repaired",
+            access_token: "access-repaired",
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/item/remove")) {
+        return new Response(JSON.stringify({ removed: true }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Subscription-Tier": "pro",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "public-token", replaceItemId: "item-3" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ item_id: "item-repaired" });
+    expect(fetchMock).toHaveBeenCalled();
   });
 
   it("treats reconnect exchange as a replacement and revokes the old plaid item", async () => {

@@ -4,6 +4,7 @@
   import SearchableSelect from "../SearchableSelect.js";
   import { INSTITUTIONS,ISSUER_COLORS,T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
+  import DatePickerField from "../DatePickerField.js";
   import { haptic } from "../haptics.js";
   import { Check,CheckCircle2,ChevronDown,CreditCard,Edit3 } from "../icons";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
@@ -290,7 +291,9 @@ export default function CreditCardsSection({
             >
                 {checked && <Check size={12} color={T.bg.base} strokeWidth={3} />}
             </div>
-            <span style={{ fontSize: 12, color: T.text.secondary }}>Active Promo APR?</span>
+            <span style={{ fontSize: 12, color: T.text.secondary }}>
+                Active promo APR payoff window? <span style={{ fontSize: 10, color: T.text.dim }}>(not a rewards bonus)</span>
+            </span>
         </label>
     );
 
@@ -478,7 +481,7 @@ export default function CreditCardsSection({
                                                         </div>
                                                         <div style={{ flex: 0.5, position: "relative" }}>
                                                             <span style={{ position: "absolute", left: 10, top: "8px", color: T.text.dim, fontSize: 11, fontWeight: 700, pointerEvents: "none" }}>AF DUE</span>
-                                                            <input type="date" value={editForm.annualFeeDue} onChange={e => setEditForm(p => ({ ...p, annualFeeDue: e.target.value }))} aria-label="Annual fee due date" style={{ ...compactInputStyle, padding: "20px 10px 6px 10px", height: "100%" }} />
+                                                            <DatePickerField compact value={editForm.annualFeeDue} onChange={(annualFeeDue) => setEditForm(p => ({ ...p, annualFeeDue }))} placeholder="Select date" ariaLabel="Annual fee due date" title="Select annual fee due date" style={{ ...compactInputStyle, padding: "20px 10px 6px 10px", height: "100%" }} />
                                                         </div>
                                                     </div>
                                                     <div style={{ marginTop: -4, paddingLeft: 4 }}>
@@ -501,7 +504,7 @@ export default function CreditCardsSection({
                                                             </div>
                                                             <div style={{ flex: 0.5, position: "relative" }}>
                                                                 <span style={{ position: "absolute", left: 10, top: "8px", color: T.text.dim, fontSize: 11, fontWeight: 700, pointerEvents: "none" }}>PROMO EXP</span>
-                                                                <input type="date" value={editForm.promoAprExp} onChange={e => setEditForm(p => ({ ...p, promoAprExp: e.target.value }))} aria-label="Promo APR expiration date" style={{ ...compactInputStyle, padding: "20px 10px 6px 10px", height: "100%" }} />
+                                                                <DatePickerField compact value={editForm.promoAprExp} onChange={(promoAprExp) => setEditForm(p => ({ ...p, promoAprExp }))} placeholder="Select date" ariaLabel="Promo APR expiration date" title="Select promo APR expiration date" style={{ ...compactInputStyle, padding: "20px 10px 6px 10px", height: "100%" }} />
                                                             </div>
                                                         </div>
                                                     )}

@@ -33,6 +33,26 @@ function normalize(value: unknown) {
     .trim();
 }
 
+function normalizeCategory(value: unknown) {
+  const key = normalize(value);
+  if (!key) return "";
+  if (/(food drink|food and drink|dining|restaurant|restaurants|coffee|cafe|bar)/.test(key)) return "dining";
+  if (/(grocery|groceries|supermarket|market)/.test(key)) return "groceries";
+  if (/(gas|gasoline|fuel|service station)/.test(key)) return "gas";
+  if (/(travel|flight|hotel|lodging|airline|rental car|rideshare|transit)/.test(key)) return "travel";
+  if (/(shopping|retail|department store|online shopping)/.test(key)) return "shopping";
+  if (/(streaming|subscription|subscriptions|entertainment)/.test(key)) return "streaming";
+  if (/(drugstore|pharmacy)/.test(key)) return "drugstores";
+  return key;
+}
+
+function normalizeDate(value: unknown) {
+  const text = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const date = new Date(`${text}T00:00:00`);
+  return Number.isFinite(date.getTime()) ? text : null;
+}
+
 function isOfferExpired(offer: RewardOffer, referenceDate = new Date()) {
   if (!offer.expiresAt) return false;
   const parsed = new Date(`${offer.expiresAt}T23:59:59`);
@@ -56,7 +76,7 @@ export function normalizeRewardOffers(value: unknown): RewardOffer[] {
         fixedValue: raw.fixedValue == null ? null : toNumber(raw.fixedValue),
         minSpend: raw.minSpend == null ? null : toNumber(raw.minSpend),
         maxReward: raw.maxReward == null ? null : toNumber(raw.maxReward),
-        expiresAt: raw.expiresAt == null ? null : String(raw.expiresAt),
+        expiresAt: normalizeDate(raw.expiresAt),
         notes: raw.notes == null ? null : String(raw.notes),
       }];
     })
@@ -94,9 +114,9 @@ export function rewardOfferMatches({
   if (!cardMatches) return false;
 
   const offerMerchant = normalize(offer.merchantName);
-  const offerCategory = normalize(offer.category);
+  const offerCategory = normalizeCategory(offer.category);
   const merchant = normalize(merchantName);
-  const categoryKey = normalize(category);
+  const categoryKey = normalizeCategory(category);
   const merchantMatches = offerMerchant ? Boolean(merchant && (merchant.includes(offerMerchant) || offerMerchant.includes(merchant))) : false;
   const categoryMatches = offerCategory ? Boolean(categoryKey && (categoryKey === offerCategory || categoryKey.includes(offerCategory))) : false;
 

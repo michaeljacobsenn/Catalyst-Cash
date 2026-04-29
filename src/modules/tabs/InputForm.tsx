@@ -983,7 +983,7 @@ export default function InputForm({
         </Card>
       )}
       <div style={{ marginBottom: 20 }}>
-        <AuditDateCard value={form.date} onChange={(event) => s("date", event.target.value)} />
+        <AuditDateCard value={form.date} onChange={(date) => s("date", date)} />
         {(showCheckingAccount || showSavingsAccount) && (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {showCheckingAccount && (

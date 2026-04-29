@@ -4,6 +4,7 @@
   import { Mono } from "../components.js";
   import { T } from "../constants.js";
   import { useSettings } from "../contexts/SettingsContext.js";
+  import DatePickerField from "../DatePickerField.js";
   import { AlertTriangle,Check,ChevronDown,Edit3,Link2,Plus,Target,Trash2,TrendingDown,TrendingUp,Wallet } from "../icons";
   import UiGlyph from "../UiGlyph.js";
   import { Badge,Card } from "../ui.js";
@@ -259,10 +260,13 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         }}
                                                                     />
                                                                 </div>
-                                                                <input
-                                                                    type="date"
+                                                                <DatePickerField
+                                                                    compact
                                                                     value={goal.targetDate || ""}
-                                                                    onChange={e => updateGoal(i, "targetDate", e.target.value)}
+                                                                    onChange={(targetDate) => updateGoal(i, "targetDate", targetDate)}
+                                                                    placeholder="Select target"
+                                                                    ariaLabel="Goal target date"
+                                                                    title="Select goal target date"
                                                                     style={{
                                                                         width: "100%",
                                                                         padding: "6px",

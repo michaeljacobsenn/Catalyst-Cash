@@ -346,6 +346,8 @@ export async function callAudit(
  */
 export async function classifyMerchant(merchantName) {
   try {
+    const aiConsent = await db.get("ai-consent-accepted");
+    if (!aiConsent) return "catch-all";
     const deviceId = await getOrCreateDeviceId();
     
     // We intentionally force GPT-5 nano for low-cost rapid classification.
@@ -395,6 +397,8 @@ export async function classifyMerchant(merchantName) {
 export async function batchCategorizeTransactions(merchantNames) {
   if (!merchantNames || merchantNames.length === 0) return {};
   try {
+    const aiConsent = await db.get("ai-consent-accepted");
+    if (!aiConsent) return {};
     const deviceId = await getOrCreateDeviceId();
     
     // We intentionally force GPT-5 nano for low-cost rapid classification.

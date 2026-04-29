@@ -80,6 +80,7 @@ describe("buildSnapshotMessage", () => {
     expect(msg).toContain("Pending Charges:");
     expect(msg).toContain("$75.00");
     expect(msg).toContain("Groceries");
+    expect(msg).toContain("(confirmed)");
   });
 
   it("includes the mapped obligations horizon instead of the legacy renewals block", () => {
@@ -92,6 +93,50 @@ describe("buildSnapshotMessage", () => {
   it("includes user notes", () => {
     const msg = buildSnapshotMessage(baseParams());
     expect(msg).toContain("Paid rent already");
+  });
+
+  it("redacts high-risk personal data from user notes", () => {
+    const params = baseParams();
+    params.form.notes = "Email me at person@example.com, SSN 123-45-6789, card 4111 1111 1111 1111.";
+    const msg = buildSnapshotMessage(params);
+
+    expect(msg).toContain("[email]");
+    expect(msg).toContain("[ssn]");
+    expect(msg).toContain("[card/account]");
+    expect(msg).not.toContain("person@example.com");
+    expect(msg).not.toContain("123-45-6789");
+    expect(msg).not.toContain("4111 1111 1111 1111");
+  });
+
+  it("keeps useful merchant context while anonymizing linked cash account labels in audit prompts", () => {
+    const params = baseParams();
+    params.form.cashAccounts = [
+      {
+        accountType: "checking",
+        bank: "Capital One",
+        name: "Michael 360 Checking",
+        amount: 1200,
+      },
+      {
+        accountType: "savings",
+        bank: "Ally",
+        name: "Emergency Fund",
+        amount: 5000,
+      },
+    ];
+    params.parsedTransactions = [
+      { date: "2026-03-04", amount: 14.25, description: "Local Pharmacy", category: "Health" },
+    ];
+
+    const msg = buildSnapshotMessage(params);
+
+    expect(msg).toContain("Checking Account 1: $1200.00");
+    expect(msg).toContain("Savings Account 1: $5000.00");
+    expect(msg).toContain("Local Pharmacy [Health]");
+    expect(msg).not.toContain("Capital One");
+    expect(msg).not.toContain("Michael 360 Checking");
+    expect(msg).not.toContain("Ally");
+    expect(msg).not.toContain("Emergency Fund");
   });
 
   it("includes habit count when tracked", () => {

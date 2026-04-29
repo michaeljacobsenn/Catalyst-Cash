@@ -17,6 +17,19 @@ import {
   scrubPII,
 } from "./helpers.js";
 
+interface ChatSummaryPayload {
+  text: string;
+  ts?: number;
+}
+
+async function encryptForLocalPersistence(data: unknown): Promise<AtRestEncryptedPayload | null> {
+  return encryptAtRest(data, db).catch(() => null) as Promise<AtRestEncryptedPayload | null>;
+}
+
+function isChatSummaryPayload(value: unknown): value is ChatSummaryPayload {
+  return Boolean(value && typeof value === "object" && typeof (value as ChatSummaryPayload).text === "string");
+}
+
 export function useAIChatPersistence({ privacyMode, aiProvider, aiModel, sessionSummary = null }) {
   const [messages, setMessages] = useState<ChatHistoryMessage[]>([]);
   const [memoryData, setMemoryData] = useState<AiMemory | null>(null);
@@ -31,23 +44,36 @@ export function useAIChatPersistence({ privacyMode, aiProvider, aiModel, session
           const decrypted = await decryptAtRestDetailed(saved as AtRestEncryptedPayload, db);
           saved = decrypted.data as ChatHistoryMessage[] | null;
           if (decrypted.usedLegacyKey && Array.isArray(saved)) {
-            const migrated = await encryptAtRest(saved, db).catch(() => saved);
-            await db.set(CHAT_STORAGE_KEY, migrated);
+            const migrated = await encryptForLocalPersistence(saved);
+            if (migrated) await db.set(CHAT_STORAGE_KEY, migrated);
           }
         } catch {
           saved = null;
         }
+      } else if (Array.isArray(saved)) {
+        const migrated = await encryptForLocalPersistence(saved);
+        if (migrated) await db.set(CHAT_STORAGE_KEY, migrated);
+        else await db.del(CHAT_STORAGE_KEY);
       }
       if (Array.isArray(saved) && saved.length) {
         const fresh = pruneExpired(saved);
         setMessages(fresh);
         if (fresh.length !== saved.length) {
-          const encrypted = await encryptAtRest(fresh, db).catch(() => fresh);
-          db.set(CHAT_STORAGE_KEY, encrypted);
+          const encrypted = await encryptForLocalPersistence(fresh);
+          if (encrypted) db.set(CHAT_STORAGE_KEY, encrypted);
+          else db.del(CHAT_STORAGE_KEY);
         }
       }
-      const summary = (await db.get(CHAT_SUMMARY_KEY)) as { text: string; ts?: number } | null;
-      if (summary?.text && Date.now() - (summary.ts || 0) < SUMMARY_TTL_MS) {
+      let summary = (await db.get(CHAT_SUMMARY_KEY)) as ChatSummaryPayload | AtRestEncryptedPayload | null;
+      if (isEncrypted(summary)) {
+        const decrypted = await decryptAtRestDetailed(summary as AtRestEncryptedPayload, db).catch(() => ({ data: null }));
+        summary = isChatSummaryPayload(decrypted.data) ? decrypted.data : null;
+      } else if (isChatSummaryPayload(summary)) {
+        const encryptedSummary = await encryptForLocalPersistence(summary);
+        if (encryptedSummary) await db.set(CHAT_SUMMARY_KEY, encryptedSummary);
+        else await db.del(CHAT_SUMMARY_KEY);
+      }
+      if (isChatSummaryPayload(summary) && Date.now() - (summary.ts || 0) < SUMMARY_TTL_MS) {
         setStoredSessionSummary(summary.text);
       } else if (summary) {
         db.del(CHAT_SUMMARY_KEY);
@@ -63,17 +89,24 @@ export function useAIChatPersistence({ privacyMode, aiProvider, aiModel, session
       if (privacyMode) return;
       const trimmed = msgs.slice(-MAX_MESSAGES);
       const scrubbed = trimmed.map(message => ({ ...message, content: scrubPII(message.content) }));
-      const payload = await encryptAtRest(scrubbed, db).catch(() => scrubbed);
-      db.set(CHAT_STORAGE_KEY, payload);
+      const payload = await encryptForLocalPersistence(scrubbed);
+      if (payload) db.set(CHAT_STORAGE_KEY, payload);
+      else db.del(CHAT_STORAGE_KEY);
 
       if (trimmed.length >= CONTEXT_SUMMARIZE_THRESHOLD) {
         const topics = trimmed
           .filter(message => message.role === "user")
           .slice(-6)
-          .map(message => (message.content.length > 80 ? message.content.slice(0, 77) + "..." : message.content))
+          .map(message => {
+            const scrubbedContent = scrubPII(message.content);
+            return scrubbedContent.length > 80 ? scrubbedContent.slice(0, 77) + "..." : scrubbedContent;
+          })
           .join(" | ");
         if (topics) {
-          db.set(CHAT_SUMMARY_KEY, { text: `Prior session topics: ${topics}`, ts: Date.now() });
+          const summaryPayload = { text: `Prior session topics: ${topics}`, ts: Date.now() };
+          const encryptedSummary = await encryptForLocalPersistence(summaryPayload);
+          if (encryptedSummary) db.set(CHAT_SUMMARY_KEY, encryptedSummary);
+          else db.del(CHAT_SUMMARY_KEY);
         }
       }
     },

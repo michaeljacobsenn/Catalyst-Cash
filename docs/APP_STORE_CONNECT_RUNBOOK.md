@@ -2,27 +2,23 @@
 
 Use this after the repo gates are green and the backend/site changes are already live.
 
-## Current state as of April 26, 2026
+## Current state as of April 28, 2026
 
 - Production config is live with `gatingMode: "live"` at `https://api.catalystcash.app/config`
 - Production health must advertise OpenAI as the default provider at `https://api.catalystcash.app/health`
 - Repo gates passed on this machine: `lint`, `typecheck`, `prompts:check`, targeted unit tests, production `build`, and `test:e2e:critical`
 - Latest deployed Worker version from this machine: `6dcb6b98-a6ed-41b2-b3c8-3d3d718e562d`
 - Latest deployed Pages preview from this machine: `https://a758ab9d.catalystcash.pages.dev`
-- Latest signed App Store Connect upload previously sent from this machine: build `54`
+- Latest App Review rejection in `/Users/michaeljacobsen/Downloads/IMG_8787.pdf` reviewed build `2.0.0 (55)` on April 28, 2026.
 - App: `Catalyst Cash`
 - Bundle ID: `com.jacobsen.portfoliopro`
 - Version: `2.0.0`
-- App Store Connect live check on April 26, 2026:
-  - `iOS App Version 2.0.0` is `PREPARE_FOR_SUBMISSION`
-  - Selected App Store build is `54` (`VALID`, `APP_STORE_ELIGIBLE`, uploaded April 25, 2026, expires July 24, 2026)
-  - Content Rights is saved as `DOES_NOT_USE_THIRD_PARTY_CONTENT`
-  - Review submissions: none yet
-  - Build `54` TestFlight `What To Test` copy is saved
-  - Build `54` internal beta state is `IN_BETA_TESTING`
-  - Build `54` external beta state is `BETA_APPROVED`
-  - Public TestFlight link is active at `https://testflight.apple.com/join/3rpWQq49`
-  - Public TestFlight group has build `54` attached, along with prior builds `52`, `51`, and `48`
+- Current App Store resubmission build: `2.0.0 (56)`, waiting for review.
+- Next App Store upload build number, if another binary is needed: `57`.
+- App Store Connect rejection on April 28, 2026:
+  - `iOS App Version 2.0.0` build `55` is rejected.
+  - Apple cited Guidelines `5.1.1(i)` / `5.1.2(i)` because AI data sharing needed clearer in-app disclosure, recipient identification, and permission before sending data.
+  - Apple cited Guideline `3.1.2(c)` because auto-renewable subscription metadata needed a Terms of Use link and in-app subscription title, length, price, unit price, and legal links.
 - Corrected iPhone 6.5-inch App Store screenshots are uploaded with the current app icon
 - App Store promotional text, description, and keywords were saved on April 24, 2026
 - App Store metadata was re-audited and improved on April 26, 2026:
@@ -36,12 +32,15 @@ Use this after the repo gates are green and the backend/site changes are already
 
 ## Minimal manual actions left
 
-### 1. Complete App Store Connect declarations and submit
+### 1. Complete App Store Connect declarations and resubmit
 
-1. Update App Privacy from `Data Not Collected` to match the live privacy policy and production telemetry behavior.
-2. Complete Digital Services Act setup if Apple requires trader/contact information for the account.
-3. Leave build `54` selected for App Review unless a newer launch candidate is uploaded.
-4. Click `Add for Review` only after the declarations are complete.
+1. Update App Privacy from `Data Not Collected` to match the live privacy policy and production telemetry behavior. Use the disclosure posture below; do not describe the app as data-not-collected because optional AI, Plaid, purchase, telemetry, restore, and support flows can send minimized data.
+2. Confirm the Privacy Policy URL is `https://catalystcash.app/privacy`.
+3. Add `https://catalystcash.app/terms` to the App Description as the Terms of Use link, or add the custom EULA in App Store Connect if using Apple's EULA field.
+4. Update App Review Notes with the April 28 response text below.
+5. Complete Digital Services Act setup if Apple requires trader/contact information for the account.
+6. Confirm build `56` is selected for the current review. If another binary is needed, upload build `57`.
+7. Click `Add for Review` only after the declarations are complete.
 
 ### 2. Monitor public TestFlight
 
@@ -137,7 +136,9 @@ No account signup or login is required. Reviewers can complete onboarding with m
 
 ### App Review Notes
 
-No account signup or login is required. Reviewers can complete onboarding with manual entry or Load Demo Data; bank linking via Plaid is optional and not required for review. Primary flows are onboarding, first audit, dashboard/results, weekly briefing, encrypted backup/export, restore, and subscription purchase or restore. Core records remain stored locally on device. Network calls are limited to optional AI, Plaid, and provider features.
+No account signup or login is required. Reviewers can complete onboarding with manual entry or Load Demo Data; bank linking via Plaid is optional and not required for review. Primary flows are onboarding, first audit, dashboard/results, weekly briefing, offline handling, encrypted backup/export, restore, and subscription purchase or restore. Core records remain stored locally on device. Network calls are limited to optional AI, Plaid, and provider features.
+
+April 28 App Review response: Resubmission build 56 requires in-app AI Data Consent before audits or Ask AI send any request to a third-party AI service. The consent sheet explains the categories of data sent, identifies OpenAI as the current production AI provider, states that requests go through Catalyst Cash's backend proxy, and confirms private account identifiers/access details are excluded or redacted. AI merchant lookup and batch transaction categorization are also blocked until this consent exists. The Privacy Policy discloses AI data collection, use, recipient, consent, and retention. The Pro paywall displays the auto-renewable subscription title, duration, price, price per unit where applicable, and functional Privacy Policy and Terms links. The App Store description includes Terms of Use and Privacy Policy links.
 
 ## Recommended App Privacy disclosure posture
 
@@ -147,6 +148,9 @@ No account signup or login is required. Reviewers can complete onboarding with m
 - Likely purposes: app functionality, analytics, and product personalization
 - Linked to user: yes where tied to device, actor, Plaid, RevenueCat, or backend identifiers
 - Third-party advertising: no
+- Customer-facing privacy posture: core records are local-first; AI requests use the card, merchant, and money context needed for specific guidance; private account identifiers and access details are excluded or redacted; raw financial payloads are not retained on Catalyst servers.
+- AI disclosure posture: audits and Ask AI require explicit in-app AI Data Consent before sending data to OpenAI through Catalyst Cash's backend proxy. The app discloses that requests can include user questions, minimized financial context, preferences, recent audit context, and chat context needed for useful answers.
+- App Review note to preserve: no login is required, Plaid is optional, and reviewers can complete the core flow with manual data or demo data.
 
 ## Recommended App Store copy
 
@@ -182,4 +186,11 @@ Use Catalyst Cash to:
 
 Catalyst Cash is built for people who want an active money system, not passive charts. Open the app, run the audit, understand the week, and move forward with a sharper plan.
 
-Privacy-first by design: your core records stay local on your device. Optional online features are used only when you choose them, such as AI, account linking, backup, restore, or export workflows.
+Privacy-first by design: your core records stay local on your device. AI audits and Ask AI require in-app AI Data Consent before a request is sent. AI requests use minimized financial context and are routed through Catalyst Cash's backend proxy to OpenAI, our current production AI provider. Optional online features are used only when you choose them, such as AI, account linking, backup, restore, or export workflows.
+
+Catalyst Cash Pro Monthly: $12.99 for 1 month.
+Catalyst Cash Pro Annual: $109.99 for 1 year ($9.17/month equivalent).
+Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period.
+
+Terms of Use: https://catalystcash.app/terms
+Privacy Policy: https://catalystcash.app/privacy

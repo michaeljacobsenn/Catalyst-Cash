@@ -469,6 +469,8 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             const active = plan === p;
             const isYearly = p === "yearly";
             const isLifetime = p === "lifetime";
+            const planTitle = p === "monthly" ? "Catalyst Cash Pro Monthly" : p === "yearly" ? "Catalyst Cash Pro Annual" : "Catalyst Cash Pro Lifetime";
+            const planLength = p === "monthly" ? "1 month" : p === "yearly" ? "1 year" : "lifetime";
             const planBadge = isYearly
               ? `Most popular · ${pricing.savings}`
               : isLifetime
@@ -553,6 +555,21 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                 )}
                 <div
                   style={{
+                    fontSize: 10,
+                    fontWeight: 800,
+                    color: active ? T.accent.primary : T.text.primary,
+                    fontFamily: T.font.mono,
+                    lineHeight: 1.2,
+                    letterSpacing: "0.01em",
+                    minHeight: 24,
+                    display: "flex",
+                    alignItems: "center",
+                  }}
+                >
+                  {planTitle}
+                </div>
+                <div
+                  style={{
                     fontSize: 16,
                     fontWeight: 800,
                     color: active ? T.accent.primary : T.text.primary,
@@ -564,7 +581,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                   {pricing.price}
                 </div>
                 <div style={{ fontSize: 9, color: T.text.dim, fontWeight: 600, lineHeight: 1.2 }}>
-                  {isLifetime ? "one-time" : `per ${pricing.period}`}
+                  {isLifetime ? "one-time" : `per ${pricing.period}`} · {planLength}
                 </div>
                 {pricing.perMonth && (
                   <div
@@ -730,7 +747,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
               textAlign: "center",
             }}
           >
-            Payment is charged to your Apple ID.
+            Catalyst Cash Pro Monthly is $12.99 for 1 month. Catalyst Cash Pro Annual is $109.99 for 1 year ($9.17/month equivalent). Payment is charged to your Apple ID.
             {plan === "lifetime"
               ? " This is a one-time, non-recurring purchase. You will never be charged again."
               : " Subscription auto-renews unless cancelled at least 24 hours before the end of the current period."}

@@ -13,6 +13,7 @@ import {
   CheckCircle,
   PiggyBank,
   Plus,
+  RefreshCw,
   Target,
   Trash2,
   TrendingUp,
@@ -24,7 +25,7 @@ import UiGlyph from "../UiGlyph.js";
 import { Badge, Card } from "../ui.js";
 import { fmt } from "../utils.js";
 import { buildBudgetCoach } from "../budgetCoach.js";
-import { BUCKET_CONFIG, getActualSpendForLine } from "../budgetEngine.js";
+import { BUCKET_CONFIG, getActualSpendForLines } from "../budgetEngine.js";
 import { BUDGET_BUCKET_ORDER, DEFAULT_BUDGET_ICONS } from "../budgetBuckets.js";
 import ProBanner from "./ProBanner.js";
 
@@ -195,30 +196,35 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
   const barColor = isOver ? T.status.red : isWarning ? T.status.amber : BUCKET_CONFIG[line.bucket].color;
   const hasActuals = normalizedActualSpend > 0;
   const bucketLabel = BUCKET_CONFIG[line.bucket].label;
+  const compactStatus = hasActuals
+    ? isOver
+      ? `${formatBudgetCompact(Math.abs(remaining))} over`
+      : `${formatBudgetCompact(Math.max(remaining, 0))} left`
+    : "Waiting";
 
   return (
     <div
       style={{
-        padding: isNarrowPhone ? "14px 14px 12px" : "16px 16px 14px",
+        padding: isNarrowPhone ? "9px 10px" : "10px 12px",
         borderTop: `1px solid ${T.border.subtle}`,
         display: "grid",
-        gap: 12,
+        gap: 8,
       }}
     >
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr) auto" : "minmax(0, 1fr) auto auto",
-          gap: 10,
-          alignItems: "start",
+          gridTemplateColumns: "minmax(0, 1fr) auto auto",
+          gap: 8,
+          alignItems: "center",
         }}
       >
-        <div style={{ minWidth: 0, display: "flex", gap: 10 }}>
+        <div style={{ minWidth: 0, display: "flex", gap: 8, alignItems: "center" }}>
           <div
             style={{
-              width: 40,
-              height: 40,
-              borderRadius: 14,
+              width: 30,
+              height: 30,
+              borderRadius: 11,
               background: `${BUCKET_CONFIG[line.bucket].color}12`,
               border: `1px solid ${BUCKET_CONFIG[line.bucket].color}20`,
               display: "flex",
@@ -227,18 +233,18 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
               flexShrink: 0,
             }}
           >
-            <UiGlyph glyph={line.icon} size={18} color={BUCKET_CONFIG[line.bucket].color} />
+            <UiGlyph glyph={line.icon} size={14} color={BUCKET_CONFIG[line.bucket].color} />
           </div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 15, fontWeight: 800, color: T.text.primary, lineHeight: 1.2, wordBreak: "break-word" }}>
+            <div style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {line.name}
             </div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 3, alignItems: "center" }}>
               <span
                 style={{
-                  fontSize: 10,
+                  fontSize: 8.5,
                   fontWeight: 800,
-                  letterSpacing: "0.04em",
+                  letterSpacing: "0.035em",
                   textTransform: "uppercase",
                   color: line.needsReview ? T.status.amber : T.text.dim,
                 }}
@@ -246,10 +252,16 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
                 {line.needsReview ? "Review bucket" : bucketLabel}
               </span>
               {line.isAuto ? (
-                <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase", color: T.accent.primary }}>
-                  From audit
+                <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: "0.035em", textTransform: "uppercase", color: T.accent.primary }}>
+                  Audit
                 </span>
               ) : null}
+              <span style={{ fontSize: 10, color: hasActuals ? (isOver ? T.status.red : T.text.secondary) : T.text.dim, fontWeight: 800 }}>
+                {hasActuals ? `${formatBudgetCompact(normalizedActualSpend)} spent` : "No audit"}
+              </span>
+              <span style={{ fontSize: 10, color: isOver ? T.status.red : isWarning ? T.status.amber : T.status.green, fontWeight: 850 }}>
+                {compactStatus}
+              </span>
             </div>
           </div>
         </div>
@@ -267,10 +279,10 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
             }}
             style={{
               display: "grid",
-              gridTemplateColumns: isNarrowPhone ? "minmax(92px, 1fr) 40px" : "minmax(104px, 1fr) 40px",
+              gridTemplateColumns: "minmax(88px, 1fr) 34px",
               gap: 6,
               alignItems: "center",
-              gridColumn: isNarrowPhone ? "1 / -1" : undefined,
+              gridColumn: isNarrowPhone ? "2 / span 2" : undefined,
             }}
           >
             <div style={{ position: "relative" }}>
@@ -284,12 +296,12 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
                 aria-label={`Edit ${line.name} amount`}
                 style={{
                   width: "100%",
-                  minHeight: 40,
-                  padding: "8px 10px 8px 24px",
-                  borderRadius: 12,
+                  minHeight: 34,
+                  padding: "7px 9px 7px 22px",
+                  borderRadius: 10,
                   border: `1px solid ${T.accent.primary}`,
                   color: T.accent.primary,
-                  fontSize: 14,
+                  fontSize: 12,
                   fontWeight: 800,
                   boxShadow: "none",
                 }}
@@ -299,9 +311,9 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
               type="submit"
               aria-label="Save budget amount"
               style={{
-                width: 40,
-                height: 40,
-                borderRadius: 12,
+                width: 34,
+                height: 34,
+                borderRadius: 10,
                 border: "none",
                 background: T.accent.primary,
                 color: "#fff",
@@ -323,13 +335,13 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
               haptic.light();
             }}
             style={{
-              minHeight: 40,
-              padding: "0 14px",
-              borderRadius: 12,
+              minHeight: 34,
+              padding: "0 10px",
+              borderRadius: 10,
               border: `1px solid ${T.border.default}`,
               background: T.bg.surface,
               color: T.text.primary,
-              fontSize: 14,
+              fontSize: 12,
               fontWeight: 900,
               letterSpacing: "-0.02em",
               cursor: "pointer",
@@ -347,9 +359,9 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
             onDelete();
           }}
           style={{
-            width: 40,
-            height: 40,
-            borderRadius: 12,
+            width: 34,
+            height: 34,
+            borderRadius: 10,
             border: "none",
             background: T.bg.surface,
             color: T.text.muted,
@@ -366,36 +378,12 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: isNarrowPhone ? "repeat(3, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr)) auto",
-          gap: 8,
-          alignItems: "stretch",
+          gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr)" : "minmax(160px, 0.35fr) minmax(0, 1fr)",
+          gap: 7,
+          alignItems: "center",
         }}
       >
-        {[
-          { label: "Planned", value: formatBudgetCompact(line.amount), tone: T.text.primary },
-          { label: "Spent", value: hasActuals ? formatBudgetCompact(normalizedActualSpend) : "No audit", tone: hasActuals ? T.text.primary : T.text.dim },
-          { label: "Left", value: hasActuals ? (isOver ? `-${formatBudgetCompact(Math.abs(remaining)).slice(1)}` : formatBudgetCompact(Math.max(remaining, 0))) : "Waiting", tone: isOver ? T.status.red : isWarning ? T.status.amber : T.status.green },
-        ].map((stat) => (
-          <div
-            key={stat.label}
-            style={{
-              padding: "10px 10px 9px",
-              borderRadius: 14,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.surface,
-              minWidth: 0,
-            }}
-          >
-            <div style={{ fontSize: 9, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-              {stat.label}
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 800, color: stat.tone, marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {stat.value}
-            </div>
-          </div>
-        ))}
-
-        <div style={{ minWidth: 0, gridColumn: isNarrowPhone ? "1 / -1" : undefined }}>
+        <div style={{ minWidth: 0 }}>
           <div style={{ position: "relative" }}>
             <select
               data-unstyled="true"
@@ -407,13 +395,13 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
               }}
               style={{
                 width: "100%",
-                minHeight: 44,
-                padding: "12px 30px 12px 12px",
-                borderRadius: 14,
+                minHeight: 32,
+                padding: "7px 26px 7px 10px",
+                borderRadius: 10,
                 border: `1px solid ${line.needsReview ? `${T.status.amber}55` : T.border.subtle}`,
                 background: line.needsReview ? `${T.status.amber}12` : T.bg.surface,
                 color: line.needsReview ? T.status.amber : T.text.primary,
-                fontSize: 12,
+                fontSize: 10.5,
                 fontWeight: 800,
                 boxShadow: "none",
               }}
@@ -432,7 +420,7 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
       </div>
 
       <div style={{ display: "grid", gap: 8 }}>
-        <div style={{ width: "100%", height: 6, borderRadius: 999, background: T.bg.surface, overflow: "hidden" }}>
+        <div style={{ width: "100%", height: 5, borderRadius: 999, background: T.bg.surface, overflow: "hidden" }}>
           <div
             style={{
               height: "100%",
@@ -443,7 +431,7 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
             }}
           />
         </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: line.needsReview ? "flex" : "none", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
           <span style={{ fontSize: 11, color: hasActuals ? (isOver ? T.status.red : T.text.secondary) : T.text.dim, fontWeight: 700 }}>
             {hasActuals ? (isOver ? `${formatBudgetMoney(Math.abs(remaining))} over plan` : `${formatBudgetMoney(Math.max(remaining, 0))} still available`) : "Run an audit to compare planned vs actual."}
           </span>
@@ -490,6 +478,8 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
     updateLine,
     deleteLine,
     suggestFromAudit,
+    syncFromCurrentExpenses,
+    clearBudget,
     totalBills,
     totalNeeds,
     totalWants,
@@ -561,6 +551,26 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
     haptic.success();
   }, [missingTrackedBillPromptKey, missingTrackedBills, suggestFromAudit]);
 
+  const handleSyncCurrentExpenses = useCallback(async () => {
+    if (!hasSeedSources) return;
+    setSeedPending(true);
+    await syncFromCurrentExpenses(auditCategories, { renewals: activeRenewals });
+    setSeedPending(false);
+    setDismissed(false);
+    setDismissedTrackedBillPromptKey("");
+    haptic.success();
+  }, [activeRenewals, auditCategories, hasSeedSources, syncFromCurrentExpenses]);
+
+  const handleClearBudget = useCallback(async () => {
+    if (!lines.length) return;
+    const shouldClear = typeof window === "undefined" || window.confirm("Clear this budget plan? You can rebuild it from current expenses afterward.");
+    if (!shouldClear) return;
+    await clearBudget();
+    setDismissed(false);
+    setDismissedTrackedBillPromptKey("");
+    haptic.success();
+  }, [clearBudget, lines.length]);
+
   const linesByBucket = useMemo(() => {
     const map: Record<Bucket, BudgetLine[]> = { bills: [], needs: [], wants: [], savings: [] };
     for (const line of lines) map[line.bucket as Bucket]?.push(line);
@@ -572,24 +582,29 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
     [lines]
   );
 
+  const actualSpendByLine = useMemo(
+    () => auditCategories ? getActualSpendForLines(auditCategories, lines, financialConfig.payFrequency) as Record<string, number> : {},
+    [auditCategories, financialConfig.payFrequency, lines]
+  );
+
   const overspentLines = useMemo(() => {
     if (!auditCategories) return [];
     return lines
       .map((line) => {
-        const actual = getActualSpendForLine(auditCategories, line.name, financialConfig.payFrequency) as number;
+        const actual = actualSpendByLine[line.id] || 0;
         const overBy = actual - line.amount;
         return { line, actual, overBy };
       })
       .filter((entry) => entry.overBy > 0)
       .sort((left, right) => right.overBy - left.overBy);
-  }, [lines, auditCategories, financialConfig.payFrequency]);
+  }, [lines, auditCategories, actualSpendByLine]);
 
   const bucketSummaries = useMemo(() => {
     return BUCKET_ORDER.map((bucket) => {
       const bucketLines = linesByBucket[bucket] ?? [];
       const assigned = bucketLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
       const actual = auditCategories
-        ? bucketLines.reduce((sum, line) => sum + (getActualSpendForLine(auditCategories, line.name, financialConfig.payFrequency) as number), 0)
+        ? bucketLines.reduce((sum, line) => sum + (actualSpendByLine[line.id] || 0), 0)
         : 0;
       const remaining = assigned - actual;
       const progress = assigned > 0 ? Math.min(actual / assigned, 1) : 0;
@@ -605,7 +620,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
         share,
       };
     });
-  }, [auditCategories, financialConfig.payFrequency, linesByBucket, totalAssigned]);
+  }, [actualSpendByLine, auditCategories, linesByBucket, totalAssigned]);
 
   const largestBucket = useMemo(
     () => bucketSummaries.reduce((largest, currentBucket) => (currentBucket.assigned > largest.assigned ? currentBucket : largest), bucketSummaries[0] || {
@@ -683,8 +698,9 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
           style={{
             padding: isNarrowPhone ? "18px 16px" : "22px 22px",
             borderRadius: 28,
-            border: `1px solid ${T.border.subtle}`,
-            background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
+            border: `1px solid ${planningStatusColor}18`,
+            background: `radial-gradient(circle at 92% 12%, ${planningStatusColor}14, transparent 30%), radial-gradient(circle at 8% 96%, ${T.status.green}0C, transparent 34%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
+            boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.04), 0 0 0 1px ${planningStatusColor}06`,
             display: "grid",
             gap: 16,
           }}
@@ -694,7 +710,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
                 {cycleLabel} take-home
               </div>
-              <div style={{ fontSize: isNarrowPhone ? 30 : 38, fontWeight: 900, color: T.text.primary, letterSpacing: "-0.05em", lineHeight: 1 }}>
+              <div style={{ fontSize: isNarrowPhone ? 30 : 38, fontWeight: 900, color: T.text.primary, letterSpacing: 0, lineHeight: 1 }}>
                 {cycleIncome > 0 ? formatBudgetMoney(cycleIncome) : "Add take-home pay"}
               </div>
               <div style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.5, marginTop: 8, maxWidth: 520 }}>
@@ -716,7 +732,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>
                 {planningStatusLabel}
               </div>
-              <div style={{ fontSize: isNarrowPhone ? 24 : 28, fontWeight: 900, color: planningStatusColor, letterSpacing: "-0.04em", lineHeight: 1.02 }}>
+              <div style={{ fontSize: isNarrowPhone ? 24 : 28, fontWeight: 900, color: planningStatusColor, letterSpacing: 0, lineHeight: 1.02 }}>
                 {isComplete ? "Balanced" : `${isOver ? "-" : ""}${formatBudgetMoney(Math.abs(readyToAssign))}`}
               </div>
               <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45, marginTop: 6 }}>
@@ -735,7 +751,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 width: `${Math.max(0, Math.min(assignedPercent, 1)) * 100}%`,
                 height: "100%",
                 borderRadius: 999,
-                background: isOver ? T.status.red : isComplete ? T.status.green : T.accent.primary,
+                background: isOver ? T.status.red : isComplete ? `linear-gradient(90deg, ${T.status.green}, ${T.accent.primary})` : `linear-gradient(90deg, ${T.accent.primary}, ${T.status.green})`,
                 transition: "width 0.35s ease",
               }}
             />
@@ -780,7 +796,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                     padding: "12px 12px 11px",
                     borderRadius: 18,
                     border: `1px solid ${T.border.subtle}`,
-                    background: T.bg.surface,
+                    background: `linear-gradient(180deg, ${T.bg.surface}, rgba(255,255,255,0.012))`,
                     minWidth: 0,
                   }}
                 >
@@ -792,7 +808,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                       {metric.label}
                     </div>
                   </div>
-                  <div style={{ fontSize: 18, fontWeight: 900, color: metric.tone, letterSpacing: "-0.03em", lineHeight: 1.05 }}>
+                  <div style={{ fontSize: 18, fontWeight: 900, color: metric.tone, letterSpacing: 0, lineHeight: 1.05 }}>
                     {metric.value}
                   </div>
                   <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45, marginTop: 6 }}>
@@ -824,7 +840,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   <div style={{ fontSize: 10, fontWeight: 800, color: allocation.tone, textTransform: "uppercase", letterSpacing: "0.06em" }}>
                     {allocation.label}
                   </div>
-                  <div style={{ fontSize: isNarrowPhone ? 20 : 22, fontWeight: 900, color: T.text.primary, letterSpacing: "-0.03em", lineHeight: 1 }}>
+                  <div style={{ fontSize: isNarrowPhone ? 20 : 22, fontWeight: 900, color: T.text.primary, letterSpacing: 0, lineHeight: 1 }}>
                     {allocation.value > 0 ? formatBudgetMoney(allocation.value) : "$0"}
                   </div>
                   <div style={{ fontSize: 11, color: T.text.secondary, fontWeight: 700 }}>
@@ -899,6 +915,71 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               </button>
             ) : null}
           </div>
+
+          {(lines.length > 0 || hasSeedSources) && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                flexWrap: "wrap",
+                paddingTop: 2,
+              }}
+            >
+              <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45, maxWidth: 520 }}>
+                Refresh from current bills and audit spending whenever your plan looks stale.
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginLeft: "auto" }}>
+                <button
+                  type="button"
+                  onClick={handleSyncCurrentExpenses}
+                  disabled={!hasSeedSources || seedPending}
+                  style={{
+                    minHeight: 36,
+                    padding: "0 12px",
+                    borderRadius: 999,
+                    border: `1px solid ${T.accent.primary}28`,
+                    background: `${T.accent.primary}12`,
+                    color: T.accent.primary,
+                    fontSize: 11,
+                    fontWeight: 850,
+                    cursor: hasSeedSources && !seedPending ? "pointer" : "not-allowed",
+                    opacity: hasSeedSources && !seedPending ? 1 : 0.55,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 7,
+                  }}
+                >
+                  <RefreshCw size={13} />
+                  {seedPending ? "Syncing…" : "Sync current expenses"}
+                </button>
+                {lines.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearBudget}
+                    style={{
+                      minHeight: 36,
+                      padding: "0 12px",
+                      borderRadius: 999,
+                      border: `1px solid ${T.border.subtle}`,
+                      background: T.bg.surface,
+                      color: T.text.secondary,
+                      fontSize: 11,
+                      fontWeight: 850,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 7,
+                    }}
+                  >
+                    <Trash2 size={13} />
+                    Clear plan
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </Card>
 
         {showSeedBanner && (
@@ -1157,34 +1238,36 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               key={bucket}
               variant="glass"
               style={{
-                padding: isNarrowPhone ? "16px 14px" : "18px 18px",
-                borderRadius: 26,
+                padding: isNarrowPhone ? "11px 10px" : "14px 14px",
+                borderRadius: 20,
                 overflow: "hidden",
                 display: "grid",
-                gap: 12,
+                gap: 8,
               }}
             >
-              <div style={{ display: "flex", alignItems: isNarrowPhone ? "flex-start" : "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 10 }}>
-                  <div style={{ width: 38, height: 38, borderRadius: 14, background: `${cfg.color}12`, border: `1px solid ${cfg.color}20`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                    <UiGlyph glyph={cfg.emoji} size={18} color={cfg.color} />
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ width: 30, height: 30, borderRadius: 11, background: `${cfg.color}12`, border: `1px solid ${cfg.color}20`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <UiGlyph glyph={cfg.emoji} size={14} color={cfg.color} />
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 16, fontWeight: 900, color: T.text.primary, letterSpacing: "-0.02em" }}>{cfg.label}</div>
-                    <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 4, maxWidth: 520 }}>{cfg.description}</div>
+                    <div style={{ fontSize: 14, fontWeight: 900, color: T.text.primary, letterSpacing: "-0.02em" }}>{cfg.label}</div>
+                    {!isNarrowPhone ? (
+                      <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35, marginTop: 2, maxWidth: 520 }}>{cfg.description}</div>
+                    ) : null}
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", width: isNarrowPhone ? "100%" : undefined }}>
                   {summary ? (
                     <>
-                      <div style={{ padding: "7px 10px", borderRadius: 999, background: `${cfg.color}10`, border: `1px solid ${cfg.color}24`, color: cfg.color, fontSize: 11, fontWeight: 800 }}>
+                      <div style={{ padding: "5px 8px", borderRadius: 999, background: `${cfg.color}10`, border: `1px solid ${cfg.color}24`, color: cfg.color, fontSize: 10, fontWeight: 800 }}>
                         {summary.lineCount} {summary.lineCount === 1 ? "line" : "lines"}
                       </div>
-                      <div style={{ padding: "7px 10px", borderRadius: 999, background: T.bg.surface, border: `1px solid ${T.border.subtle}`, color: T.text.primary, fontSize: 11, fontWeight: 800 }}>
+                      <div style={{ padding: "5px 8px", borderRadius: 999, background: T.bg.surface, border: `1px solid ${T.border.subtle}`, color: T.text.primary, fontSize: 10, fontWeight: 800 }}>
                         {summary.assigned > 0 ? `${formatBudgetMoney(summary.assigned)} planned` : "No funding"}
                       </div>
                       {hasAudit && summary.actual > 0 ? (
-                        <div style={{ padding: "7px 10px", borderRadius: 999, background: T.bg.surface, border: `1px solid ${T.border.subtle}`, color: summary.remaining < 0 ? T.status.red : T.text.secondary, fontSize: 11, fontWeight: 800 }}>
+                        <div style={{ padding: "5px 8px", borderRadius: 999, background: T.bg.surface, border: `1px solid ${T.border.subtle}`, color: summary.remaining < 0 ? T.status.red : T.text.secondary, fontSize: 10, fontWeight: 800 }}>
                           {formatBudgetMoney(summary.actual)} spent
                         </div>
                       ) : null}
@@ -1197,13 +1280,13 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                       haptic.light();
                     }}
                     style={{
-                      minHeight: 36,
-                      padding: "0 14px",
+                      minHeight: 30,
+                      padding: "0 10px",
                       borderRadius: 999,
                       border: `1px solid ${cfg.color}30`,
                       background: `${cfg.color}12`,
                       color: cfg.color,
-                      fontSize: 11,
+                      fontSize: 10,
                       fontWeight: 800,
                       cursor: "pointer",
                       marginLeft: isNarrowPhone ? "auto" : 0,
@@ -1229,24 +1312,22 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               {bucketLines.length === 0 && !isAdding ? (
                 <div
                   style={{
-                    padding: "18px 16px",
-                    borderRadius: 20,
+                    padding: "12px",
+                    borderRadius: 14,
                     border: `1px solid ${T.border.subtle}`,
                     background: T.bg.surface,
                     textAlign: "center",
                     color: T.text.secondary,
-                    fontSize: 13,
-                    lineHeight: 1.5,
+                    fontSize: 12,
+                    lineHeight: 1.4,
                   }}
                 >
                   No {cfg.label.toLowerCase()} lines yet. Add the recurring or planned items you want this bucket to hold.
                 </div>
               ) : (
-                <div style={{ borderRadius: 20, border: `1px solid ${T.border.subtle}`, overflow: "hidden", background: T.bg.card }}>
+                <div style={{ borderRadius: 15, border: `1px solid ${T.border.subtle}`, overflow: "hidden", background: T.bg.card }}>
                   {bucketLines.map((line, index) => {
-                    const actual = auditCategories
-                      ? (getActualSpendForLine(auditCategories, line.name, financialConfig.payFrequency) as number)
-                      : 0;
+                    const actual = auditCategories ? actualSpendByLine[line.id] || 0 : 0;
                     return (
                       <div key={line.id} style={{ borderTop: index === 0 ? "none" : `1px solid ${T.border.subtle}` }}>
                         <BudgetLineRow

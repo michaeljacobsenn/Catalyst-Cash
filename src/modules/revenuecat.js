@@ -1,4 +1,4 @@
-  import { App } from "@capacitor/app";
+  import { Browser } from "@capacitor/browser";
   import { Capacitor } from "@capacitor/core";
   import { LOG_LEVEL,Purchases,PURCHASES_ERROR_CODE } from "@revenuecat/purchases-capacitor";
   import { log } from "./logger.js";
@@ -65,6 +65,24 @@ async function getRevenueCatUI() {
     revenueCatUiPromise = import("@revenuecat/purchases-capacitor-ui").then(mod => mod.RevenueCatUI).catch(() => null);
   }
   return revenueCatUiPromise;
+}
+
+async function openAppleSubscriptionManagement() {
+  await Browser.open({
+    url: APPLE_SUBSCRIPTIONS_URL,
+    presentationStyle: "fullscreen",
+  });
+}
+
+function fallbackToAppleSubscriptionsUrl() {
+  if (typeof window === "undefined") return false;
+
+  try {
+    window.location.href = APPLE_SUBSCRIPTIONS_NATIVE_URL;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function getEntitlementInfo(customerInfo) {
@@ -420,21 +438,16 @@ export async function presentCustomerCenter() {
   }
 
   try {
-    await App.openUrl({ url: APPLE_SUBSCRIPTIONS_NATIVE_URL });
+    await openAppleSubscriptionManagement();
     return;
-  } catch (nativeError) {
-    log.info("revenuecat", "Falling back to web subscription management", {
-      error: nativeError instanceof Error ? nativeError.message : "unknown",
+  } catch (browserError) {
+    log.warn("revenuecat", "Subscription management browser handoff failed", {
+      error: browserError instanceof Error ? browserError.message : "unknown",
     });
   }
 
-  try {
-    await App.openUrl({ url: APPLE_SUBSCRIPTIONS_URL });
+  if (fallbackToAppleSubscriptionsUrl()) {
     return;
-  } catch (webError) {
-    log.warn("revenuecat", "Subscription management handoff failed", {
-      error: webError instanceof Error ? webError.message : "unknown",
-    });
   }
 
   if (window.toast)

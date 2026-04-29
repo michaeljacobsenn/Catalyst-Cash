@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import type { Renewal } from "../../types/index.js";
+import type { PayFrequency, Renewal } from "../../types/index.js";
 import { useSettings } from "./SettingsContext.js";
 import { computeBudgetStatus, computeCycleIncome, suggestLinesFromAudit, suggestLinesFromRenewals } from "../budgetEngine.js";
 import { normalizeBudgetLines } from "../budgetBuckets.js";
@@ -25,6 +25,8 @@ interface BudgetContextValue {
   updateLine: (id: string, patch: Partial<BudgetLine>) => Promise<void>;
   deleteLine: (id: string) => Promise<void>;
   suggestFromAudit: (auditCategories: Record<string, { total?: number }> | null, options?: { renewals?: Renewal[] }) => Promise<void>;
+  syncFromCurrentExpenses: (auditCategories: Record<string, { total?: number }> | null, options?: { renewals?: Renewal[] }) => Promise<void>;
+  clearBudget: () => Promise<void>;
   totalBills: number;
   totalNeeds: number;
   totalWants: number;
@@ -44,6 +46,25 @@ function normalizeLineNameKey(value: string) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+}
+
+function buildCurrentExpenseSuggestions(
+  auditCategories: Record<string, { total?: number }> | null,
+  renewals: Renewal[] | undefined,
+  payFrequency: PayFrequency | undefined
+) {
+  const normalizedPayFrequency = payFrequency || "monthly";
+  const suggestions = [
+    ...(suggestLinesFromRenewals(renewals || [], normalizedPayFrequency) as BudgetLine[]),
+    ...(suggestLinesFromAudit(auditCategories || {}, normalizedPayFrequency) as BudgetLine[]),
+  ];
+  const seen = new Set<string>();
+  return suggestions.filter((line) => {
+    const nameKey = normalizeLineNameKey(line.name);
+    if (!nameKey || seen.has(nameKey)) return false;
+    seen.add(nameKey);
+    return true;
+  });
 }
 
 export function BudgetProvider({ children }: BudgetProviderProps) {
@@ -94,10 +115,7 @@ export function BudgetProvider({ children }: BudgetProviderProps) {
 
   const suggestFromAudit = useCallback(async (auditCategories: Record<string, { total?: number }> | null, options?: { renewals?: Renewal[] }) => {
     const existingNames = new Set(lines.map(line => normalizeLineNameKey(line.name)));
-    const mergedSuggestions = [
-      ...(suggestLinesFromRenewals(options?.renewals || [], financialConfig.payFrequency) as BudgetLine[]),
-      ...(suggestLinesFromAudit(auditCategories || {}, financialConfig.payFrequency) as BudgetLine[]),
-    ];
+    const mergedSuggestions = buildCurrentExpenseSuggestions(auditCategories, options?.renewals, financialConfig.payFrequency);
     const nextNames = new Set(existingNames);
     const newLines = mergedSuggestions.filter((line) => {
       const nameKey = normalizeLineNameKey(line.name);
@@ -108,11 +126,19 @@ export function BudgetProvider({ children }: BudgetProviderProps) {
     if (newLines.length > 0) await persist([...lines, ...newLines]);
   }, [lines, persist, financialConfig.payFrequency]);
 
+  const syncFromCurrentExpenses = useCallback(async (auditCategories: Record<string, { total?: number }> | null, options?: { renewals?: Renewal[] }) => {
+    await persist(buildCurrentExpenseSuggestions(auditCategories, options?.renewals, financialConfig.payFrequency));
+  }, [persist, financialConfig.payFrequency]);
+
+  const clearBudget = useCallback(async () => {
+    await persist([]);
+  }, [persist]);
+
   return (
     <BudgetContext.Provider value={{
       lines,
       cycleIncome,
-      addLine, updateLine, deleteLine, suggestFromAudit,
+      addLine, updateLine, deleteLine, suggestFromAudit, syncFromCurrentExpenses, clearBudget,
       ...status,
       isBudgetReady,
     }}>

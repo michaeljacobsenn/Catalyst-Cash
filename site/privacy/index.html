@@ -72,8 +72,8 @@
           <h1>Your core financial data stays close to you.</h1>
           <p class="hero-sub">
             Catalyst Cash is built around local-first storage. The app keeps your core financial records on your device.
-            When you use AI features, the app sends scrubbed prompts through the Catalyst Cash backend proxy to
-            the selected model provider. Your raw financial payloads are not stored on our servers. The backend
+            When you use AI features, the app sends only the context needed for useful guidance through the Catalyst Cash backend proxy to
+            the selected model provider. Card names, merchant context, and money amounts may be included so answers stay specific; private account identifiers and access details are left out. Your raw financial payloads are not stored on our servers. The backend
             logs a short scrubbed excerpt of the AI response (up to 600 characters) for service reliability;
             this fragment never contains account numbers, balances, or other raw financial data.
           </p>
@@ -162,9 +162,12 @@
             <span>2</span>
             <h2>Information sent when you use AI features</h2>
             <ul>
-              <li>When you run an audit or AskAI chat, the app sends a scrubbed and minimized request through the Catalyst Cash
-                backend proxy.</li>
+              <li>Before an audit or AskAI chat sends data to an AI service, the app asks for your AI Data Consent in the app.</li>
+              <li>When you run an audit or AskAI chat after consenting, the app sends a scrubbed and minimized request through the Catalyst Cash
+                backend proxy. The request can include useful context such as card names, merchant descriptions, balances, deadlines, and goals so the answer is not generic.</li>
+              <li>Private account identifiers, access details, and sensitive number patterns are excluded or redacted before the request is sent.</li>
               <li>The proxy forwards the request to the selected production AI provider, currently OpenAI.</li>
+              <li>Catalyst uses production AI providers that are required to protect customer data they process for Catalyst and not sell it.</li>
               <li>Your raw financial payload is not stored on our servers. A short scrubbed excerpt of the AI
                 response (up to 600 characters, no account numbers or balances) is logged for service reliability
                 analysis and automatically purged after 30 days on a rolling basis.</li>
@@ -223,7 +226,7 @@
             <h2>Operational telemetry</h2>
             <ul>
               <li>In production, Catalyst Cash may send scrubbed funnel milestones, support-risk events, and error diagnostics to help keep the app reliable.</li>
-              <li>Telemetry is designed to avoid raw financial details, account numbers, contact details, API keys, and access tokens.</li>
+              <li>Telemetry is designed to avoid raw financial details, account numbers, contact details, API keys, and access tokens. The backend also redacts high-risk patterns before telemetry context is stored.</li>
               <li>These events may include a device identifier, timestamp, app action label, sanitized context, stack trace, or user-agent details.</li>
             </ul>
           </div>

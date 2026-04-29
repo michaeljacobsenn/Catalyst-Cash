@@ -36,6 +36,8 @@ let referralStatsSyncPromise = null;
 let lastReferralStatsSyncAt = 0;
 let lastReferralStatsSyncError = "";
 let referralRegisterPromise = null;
+let lastReferralRegisterAttemptAt = 0;
+let lastReferralRegisterError = "";
 
 async function copyText(text) {
   const normalizedText = String(text || "").trim();
@@ -125,9 +127,14 @@ async function getReferralIdentity() {
 async function registerReferralCode(code, { force = false } = {}) {
   if (!code || !/^CC-[A-Z0-9]{6}$/.test(code)) return null;
   if (referralRegisterPromise) return referralRegisterPromise;
+  const now = Date.now();
+  if (!force && lastReferralRegisterError && now - lastReferralRegisterAttemptAt < REFERRAL_SYNC_COOLDOWN_MS) {
+    return { ok: false, error: lastReferralRegisterError, throttled: true };
+  }
 
   referralRegisterPromise = (async () => {
     try {
+      lastReferralRegisterAttemptAt = Date.now();
       const identity = await getReferralIdentity();
       const registered = await db.get(REFERRAL_REGISTERED_KEY);
       const registrationKey = [
@@ -152,6 +159,7 @@ async function registerReferralCode(code, { force = false } = {}) {
       });
 
       if (result?.ok) {
+        lastReferralRegisterError = "";
         await db.set(REFERRAL_REGISTERED_KEY, {
           registrationKey,
           code,
@@ -163,11 +171,15 @@ async function registerReferralCode(code, { force = false } = {}) {
       }
       return result || null;
     } catch (err) {
-      void log.warn("referral", "Failed to register referral code", { error: err?.message });
+      const errorMessage = String(err?.message || "registration_failed");
+      if (errorMessage !== lastReferralRegisterError) {
+        lastReferralRegisterError = errorMessage;
+        void log.warn("referral", "Failed to register referral code", { error: errorMessage });
+      }
       return {
         ok: false,
-        error: err?.message || "registration_failed",
-        retryable: String(err?.message || "").toLowerCase().includes("code already taken"),
+        error: errorMessage,
+        retryable: errorMessage.toLowerCase().includes("code already taken"),
       };
     }
   })();

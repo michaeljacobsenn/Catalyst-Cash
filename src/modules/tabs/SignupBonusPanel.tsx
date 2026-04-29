@@ -1,30 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
-import { getShortCardLabel } from "../cards.js";
+import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import { T } from "../constants.js";
+import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
+import { Calendar, CreditCard, DollarSign, Edit3, Trash2 } from "../icons";
+import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
 import type { SignupBonus } from "../signupBonuses.js";
 import { buildSignupBonusProgressList, normalizeSignupBonuses } from "../signupBonuses.js";
 import { shouldShowGating } from "../subscription.js";
 import { Card } from "../ui.js";
 import { db } from "../utils.js";
-
-const BONUS_CURRENCIES = [
-  { id: "CASH", label: "$ cash" },
-  { id: "CHASE_UR", label: "Chase UR" },
-  { id: "AMEX_MR", label: "Amex MR" },
-  { id: "CAPITAL_ONE", label: "Capital One" },
-  { id: "CITI_TYP", label: "Citi TYP" },
-  { id: "BILT", label: "Bilt" },
-  { id: "DELTA_SKYMILES", label: "Delta" },
-  { id: "UNITED_MILES", label: "United" },
-  { id: "AA_AADVANTAGE", label: "AA" },
-  { id: "SOUTHWEST_RR", label: "Southwest" },
-  { id: "HYATT_POINTS", label: "Hyatt" },
-  { id: "MARRIOTT_BONVOY", label: "Marriott" },
-  { id: "HILTON_HONORS", label: "Hilton" },
-];
 
 interface SignupBonusPanelProps {
   activeCreditCards: PortfolioCard[];
@@ -38,6 +26,40 @@ interface SignupBonusPanelProps {
 }
 
 const SIGNUP_BONUS_NOTIFIED_KEY = "cw-signup-bonus-notified";
+const EMPTY_BONUS_FORM = {
+  cardId: "",
+  rewardAmount: "",
+  spendRequired: "",
+  startDate: "",
+  endDate: "",
+  manualSpent: "",
+  notes: "",
+};
+
+const CURRENCY_LABELS: Record<string, string> = {
+  CASH: "cash back",
+  CHASE_UR: "Chase Ultimate Rewards",
+  AMEX_MR: "Amex Membership Rewards",
+  CAPITAL_ONE: "Capital One miles",
+  CITI_TYP: "Citi ThankYou points",
+  BILT: "Bilt points",
+  DELTA_SKYMILES: "Delta SkyMiles",
+  UNITED_MILES: "United miles",
+  AA_AADVANTAGE: "AAdvantage miles",
+  SOUTHWEST_RR: "Southwest points",
+  HILTON_HONORS: "Hilton points",
+  MARRIOTT_BONVOY: "Marriott points",
+  HYATT_POINTS: "Hyatt points",
+  IHG_POINTS: "IHG points",
+  JETBLUE_POINTS: "JetBlue points",
+  ALASKA_MILES: "Alaska miles",
+  AEROPLAN: "Aeroplan points",
+  AVIOS: "Avios",
+  WYNDHAM: "Wyndham points",
+  WELLS_FARGO: "Wells Fargo rewards",
+  DISCOVER: "Discover cash back",
+  BOFA_POINTS: "Bank of America points",
+};
 
 function formatMoney(value: number) {
   return `$${Math.round(Number(value) || 0).toLocaleString("en-US")}`;
@@ -48,18 +70,89 @@ function formatRewardAmount(amount: number, currency: string) {
   return `${Math.round(amount).toLocaleString("en-US")} pts`;
 }
 
+function normalizeName(value: unknown) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/\b(american express|visa signature|world elite mastercard|visa|mastercard|credit|card|rewards)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function findCatalogRules(card?: PortfolioCard | null) {
+  if (!card) return null;
+  const names = [card.name, card.nickname].map(normalizeName).filter(Boolean);
+  if (names.length === 0) return null;
+
+  for (const [catalogName, rules] of Object.entries(REWARDS_CATALOG)) {
+    if (names.some((name) => normalizeName(catalogName) === name)) return rules as { currency?: string };
+  }
+
+  const scored = Object.entries(REWARDS_CATALOG)
+    .map(([catalogName, rules]) => {
+      const catalogKey = normalizeName(catalogName);
+      const match = names.some((name) => name.includes(catalogKey) || catalogKey.includes(name));
+      return { rules: rules as { currency?: string }, score: match ? catalogKey.length : 0 };
+    })
+    .sort((left, right) => right.score - left.score)[0];
+  return scored && scored.score > 6 ? scored.rules : null;
+}
+
+function inferRewardCurrency(card?: PortfolioCard | null) {
+  const catalogCurrency = String(findCatalogRules(card)?.currency || "").trim().toUpperCase();
+  if (catalogCurrency) return catalogCurrency;
+
+  const text = normalizeName(`${card?.institution || ""} ${card?.name || ""} ${card?.nickname || ""}`);
+  if (!text) return "CASH";
+  if (text.includes("delta")) return "DELTA_SKYMILES";
+  if (text.includes("united")) return "UNITED_MILES";
+  if (text.includes("southwest")) return "SOUTHWEST_RR";
+  if (text.includes("hyatt")) return "HYATT_POINTS";
+  if (text.includes("marriott") || text.includes("bonvoy")) return "MARRIOTT_BONVOY";
+  if (text.includes("hilton")) return "HILTON_HONORS";
+  if (text.includes("ihg")) return "IHG_POINTS";
+  if (text.includes("jetblue")) return "JETBLUE_POINTS";
+  if (text.includes("alaska")) return "ALASKA_MILES";
+  if (text.includes("aeroplan")) return "AEROPLAN";
+  if (text.includes("avios") || text.includes("british airways") || text.includes("iberia") || text.includes("aer lingus")) return "AVIOS";
+  if (text.includes("wyndham")) return "WYNDHAM";
+  if (text.includes("american airlines") || text.includes("aadvantage")) return "AA_AADVANTAGE";
+  if (text.includes("sapphire") || text.includes("freedom") || text.includes("ink") || text.includes("chase")) return "CHASE_UR";
+  if (text.includes("amex") || text.includes("american express") || text.includes("membership rewards")) return "AMEX_MR";
+  if (text.includes("venture") || text.includes("capital one miles")) return "CAPITAL_ONE";
+  if (text.includes("citi") || text.includes("thankyou")) return "CITI_TYP";
+  if (text.includes("bilt")) return "BILT";
+  if (text.includes("discover")) return "DISCOVER";
+  if (text.includes("bank of america") || text.includes("bofa")) return "BOFA_POINTS";
+  if (text.includes("wells fargo")) return "WELLS_FARGO";
+  return "CASH";
+}
+
+function formatCurrencyLabel(currency: string) {
+  return CURRENCY_LABELS[String(currency || "CASH").toUpperCase()] || String(currency || "points").replace(/_/g, " ").toLowerCase();
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return "No deadline";
+  const date = new Date(`${value}T00:00:00`);
+  if (!Number.isFinite(date.getTime())) return value;
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function formatCardDisplayName(cards: PortfolioCard[], card?: PortfolioCard | null, fallback = "Card bonus") {
+  if (!card) return fallback;
+  const nickname = String(card.nickname || "").trim();
+  if (nickname) return nickname;
+  return getShortCardLabel(cards, card) || card.name || fallback;
+}
+
 export default function SignupBonusPanel({ activeCreditCards, bonuses, transactions, customValuations, isNarrowPhone, proEnabled = false, onChange, onUpgrade }: SignupBonusPanelProps) {
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({
-    cardId: "",
-    rewardAmount: "",
-    rewardCurrency: "CHASE_UR",
-    spendRequired: "",
-    startDate: "",
-    endDate: "",
-    manualSpent: "",
-    notes: "",
-  });
+  const [editingBonusId, setEditingBonusId] = useState<string | null>(null);
+  const [formStep, setFormStep] = useState<0 | 1>(0);
+  const [form, setForm] = useState(EMPTY_BONUS_FORM);
+  const [showStartDate, setShowStartDate] = useState(false);
+  const formRef = useRef<HTMLDivElement | null>(null);
 
   const progressList = useMemo(
     () => buildSignupBonusProgressList({
@@ -72,6 +165,14 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   );
   const activeCount = progressList.filter((item) => item.status !== "completed" && item.status !== "expired").length;
   const trackerLocked = shouldShowGating() && !proEnabled;
+  const selectedCard = activeCreditCards.find((candidate) => String(candidate.id) === form.cardId) || null;
+  const cardGroups = useMemo(
+    () => buildCardSelectionGroups(activeCreditCards, (cards, card) => formatCardDisplayName(cards as PortfolioCard[], card as PortfolioCard, String(card?.name || "Card"))) as Array<{ label: string; cards: PortfolioCard[] }>,
+    [activeCreditCards]
+  );
+  const inferredCurrency = inferRewardCurrency(selectedCard);
+  const inferredCurrencyLabel = formatCurrencyLabel(inferredCurrency);
+  const detectedCentsPerPoint = Number((VALUATIONS as Record<string, number>)[inferredCurrency] || 1);
 
   useEffect(() => {
     if (trackerLocked || progressList.length === 0) return undefined;
@@ -86,7 +187,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       const { scheduleSignupBonusCompletionNotification } = await import("../signupBonusNotifications.js");
       for (const item of freshCompletions) {
         if (cancelled) return;
-        const cardName = item.card ? getShortCardLabel(activeCreditCards, item.card) || item.card.name : item.bonus.cardName || "your card";
+        const cardName = formatCardDisplayName(activeCreditCards, item.card, item.bonus.cardName || "your card");
         const rewardLabel = formatRewardAmount(item.bonus.rewardAmount, item.bonus.rewardCurrency);
         window.toast?.success?.(`${cardName} welcome bonus target hit. Confirm the bonus posts with your issuer.`);
         await scheduleSignupBonusCompletionNotification({ id: item.bonus.id, cardName, rewardLabel });
@@ -99,14 +200,47 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
     };
   }, [activeCreditCards, progressList, trackerLocked]);
 
+  useEffect(() => {
+    if (!showForm) return undefined;
+    const handle = window.setTimeout(() => {
+      formRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 60);
+    return () => window.clearTimeout(handle);
+  }, [showForm]);
+
+  const resetForm = () => {
+    setForm(EMPTY_BONUS_FORM);
+    setEditingBonusId(null);
+    setFormStep(0);
+    setShowStartDate(false);
+  };
+
+  const startEditBonus = (bonus: SignupBonus) => {
+    setForm({
+      cardId: String(bonus.cardId || ""),
+      rewardAmount: String(bonus.rewardAmount || ""),
+      spendRequired: String(bonus.spendRequired || ""),
+      startDate: String(bonus.startDate || ""),
+      endDate: String(bonus.endDate || ""),
+      manualSpent: bonus.manualSpent == null ? "" : String(bonus.manualSpent),
+      notes: String(bonus.notes || ""),
+    });
+    setEditingBonusId(bonus.id);
+    setFormStep(0);
+    setShowForm(true);
+    setShowStartDate(Boolean(bonus.startDate));
+    haptic.selection();
+  };
+
   const saveBonus = () => {
     const card = activeCreditCards.find((candidate) => String(candidate.id) === form.cardId);
+    const rewardCurrency = inferRewardCurrency(card);
     const normalized = normalizeSignupBonuses([{
-      id: `signup-bonus-${Date.now()}`,
+      id: editingBonusId || `signup-bonus-${Date.now()}`,
       cardId: form.cardId,
       cardName: card?.name || null,
       rewardAmount: form.rewardAmount,
-      rewardCurrency: form.rewardCurrency,
+      rewardCurrency,
       spendRequired: form.spendRequired,
       startDate: form.startDate || null,
       endDate: form.endDate || null,
@@ -114,8 +248,11 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       notes: form.notes.trim() || null,
     }])[0];
     if (!normalized) return;
-    onChange([normalized, ...bonuses].slice(0, 20));
-    setForm({ cardId: "", rewardAmount: "", rewardCurrency: "CHASE_UR", spendRequired: "", startDate: "", endDate: "", manualSpent: "", notes: "" });
+    const nextBonuses = editingBonusId
+      ? bonuses.map((bonus) => (bonus.id === editingBonusId ? normalized : bonus))
+      : [normalized, ...bonuses].slice(0, 20);
+    onChange(nextBonuses);
+    resetForm();
     setShowForm(false);
     haptic.success();
   };
@@ -158,91 +295,166 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       variant="glass"
       className="fade-in"
       style={{
-        padding: isNarrowPhone ? "16px 14px" : "18px",
-        borderRadius: 24,
+        padding: isNarrowPhone ? "14px 12px" : "16px",
+        borderRadius: 22,
         display: "grid",
-        gap: 12,
+        gap: 10,
         border: `1px solid ${activeCount > 0 ? `${T.status.purple}28` : T.border.subtle}`,
+        background: `radial-gradient(circle at 92% 12%, ${T.status.purple}14, transparent 30%), radial-gradient(circle at 10% 96%, ${T.accent.primary}0B, transparent 34%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
+        boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.035)`,
       }}
     >
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
+          <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>
             Sign-up bonuses
           </div>
-          <div style={{ fontSize: 14, fontWeight: 900, color: T.text.primary, lineHeight: 1.2 }}>
-            {activeCount > 0 ? `${activeCount} active ${activeCount === 1 ? "bonus" : "bonuses"} tracked` : "Track welcome offers by deadline"}
+          <div style={{ fontSize: 13.5, fontWeight: 900, color: T.text.primary, lineHeight: 1.2 }}>
+            {activeCount > 0 ? `${activeCount} active ${activeCount === 1 ? "bonus" : "bonuses"}` : "Track welcome offers"}
           </div>
-          <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 5, maxWidth: 560 }}>
-            Add the required spend and deadline. Catalyst auto-updates from linked-card purchases and ranks active bonuses against normal rewards.
+          <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.4, marginTop: 4, maxWidth: 560 }}>
+            Card spend updates progress when linked; reward type is inferred automatically.
           </div>
         </div>
-        <button type="button" onClick={() => { setShowForm(!showForm); haptic.selection(); }} style={pillButtonStyle}>
-          {showForm ? "Close" : "Add bonus"}
+        <button
+          type="button"
+          onClick={() => {
+            if (showForm) resetForm();
+            else setFormStep(0);
+            setShowForm(!showForm);
+            haptic.selection();
+          }}
+          style={{ ...pillButtonStyle, minHeight: 34, padding: "0 12px" }}
+        >
+          {showForm ? "Close" : "Add"}
         </button>
       </div>
 
       {showForm && (
-        <div style={{ display: "grid", gap: 10 }}>
-          <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) repeat(2, minmax(0, 0.8fr))", gap: 10 }}>
-            <select data-unstyled="true" value={form.cardId} onChange={(event) => setForm((prev) => ({ ...prev, cardId: event.target.value }))} aria-label="Bonus card" style={inputStyle}>
-              <option value="">Choose card</option>
-              {activeCreditCards.map((card) => <option key={card.id} value={card.id}>{getShortCardLabel(activeCreditCards, card) || card.name}</option>)}
-            </select>
-            <input type="number" inputMode="decimal" value={form.rewardAmount} onChange={(event) => setForm((prev) => ({ ...prev, rewardAmount: event.target.value }))} placeholder="Bonus amount" aria-label="Bonus amount" style={inputStyle} />
-            <select data-unstyled="true" value={form.rewardCurrency} onChange={(event) => setForm((prev) => ({ ...prev, rewardCurrency: event.target.value }))} aria-label="Bonus currency" style={inputStyle}>
-              {BONUS_CURRENCIES.map((currency) => <option key={currency.id} value={currency.id}>{currency.label}</option>)}
-            </select>
+        <div ref={formRef} style={formShellStyle}>
+          <div style={formHeaderStyle}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary }}>
+                {editingBonusId ? "Edit sign-up bonus" : "Add sign-up bonus"}
+              </div>
+              <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35, marginTop: 2 }}>
+                Enter issuer terms in two quick steps. Reward type is inferred from the card.
+              </div>
+            </div>
+            <StepTabs step={formStep} labels={["Reward", "Tracking"]} onChange={setFormStep} />
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))", gap: 10 }}>
-            <input type="number" inputMode="decimal" value={form.spendRequired} onChange={(event) => setForm((prev) => ({ ...prev, spendRequired: event.target.value }))} placeholder="Spend required" aria-label="Spend required" style={inputStyle} />
-            <input type="date" value={form.startDate} onChange={(event) => setForm((prev) => ({ ...prev, startDate: event.target.value }))} aria-label="Bonus start date" style={inputStyle} />
-            <input type="date" value={form.endDate} onChange={(event) => setForm((prev) => ({ ...prev, endDate: event.target.value }))} aria-label="Bonus deadline" style={inputStyle} />
-            <input type="number" inputMode="decimal" value={form.manualSpent} onChange={(event) => setForm((prev) => ({ ...prev, manualSpent: event.target.value }))} placeholder="Manual spent" aria-label="Manual spent" style={inputStyle} />
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto", gap: 10 }}>
-            <input value={form.notes} onChange={(event) => setForm((prev) => ({ ...prev, notes: event.target.value }))} placeholder="Optional note" aria-label="Bonus note" style={inputStyle} />
-            <button type="button" onClick={saveBonus} style={{ minHeight: 44, padding: "0 16px", borderRadius: 14, border: "none", background: T.accent.primary, color: "#fff", fontSize: 13, fontWeight: 900, cursor: "pointer" }}>
-              Save bonus
-            </button>
-          </div>
+          {formStep === 0 ? (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) minmax(0, 0.8fr)", gap: 10 }}>
+                <Field label="Card" hint="Pick the card tied to this welcome offer.">
+                  <select data-unstyled="true" value={form.cardId} onChange={(event) => setForm((prev) => ({ ...prev, cardId: event.target.value }))} aria-label="Bonus card" style={inputStyle}>
+                    <option value="">Choose card</option>
+                    {cardGroups.map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.cards.map((card) => <option key={card.id} value={card.id}>{formatCardDisplayName(activeCreditCards, card, card.name || "Card")}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Bonus amount" hint={inferredCurrency === "CASH" ? "Cash amount, like 200." : "Point amount, like 60000."}>
+                  <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.rewardAmount} onChange={(event) => setForm((prev) => ({ ...prev, rewardAmount: event.target.value }))} placeholder={inferredCurrency === "CASH" ? "200" : "60000"} aria-label="Bonus amount" style={inputStyle} />
+                </Field>
+              </div>
+              <div style={detectedCurrencyStyle}>
+                <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>Detected reward</div>
+                <div style={{ fontSize: 12, fontWeight: 900, color: selectedCard ? T.text.primary : T.text.dim, lineHeight: 1.25 }}>{selectedCard ? inferredCurrencyLabel : "Choose a card"}</div>
+                <div style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.3 }}>
+                  {selectedCard ? `${detectedCentsPerPoint.toFixed(1)} c/pt value used` : "No manual point picker needed"}
+                </div>
+              </div>
+              <button type="button" onClick={() => { setFormStep(1); haptic.selection(); }} style={primaryActionStyle}>
+                Continue
+              </button>
+            </>
+          ) : (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+                <Field label="Spend required">
+                  <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.spendRequired} onChange={(event) => setForm((prev) => ({ ...prev, spendRequired: event.target.value }))} placeholder="3000" aria-label="Spend required" style={inputStyle} />
+                </Field>
+                <Field label="Deadline">
+                  <DatePickerField value={form.endDate} onChange={(endDate) => setForm((prev) => ({ ...prev, endDate }))} placeholder="Select deadline" ariaLabel="Bonus deadline" title="Select bonus deadline" style={inputStyle} />
+                </Field>
+                <Field label="Manual spent">
+                  <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.manualSpent} onChange={(event) => setForm((prev) => ({ ...prev, manualSpent: event.target.value }))} placeholder="0" aria-label="Manual spent" style={inputStyle} />
+                </Field>
+              </div>
+              <div style={trackingStartStyle}>
+                <span>
+                  {form.startDate
+                    ? `Start: ${formatDate(form.startDate)}`
+                    : "Start: earliest linked card transaction"}
+                </span>
+                {showStartDate ? (
+                  <div style={{ width: 138 }}>
+                    <DatePickerField compact value={form.startDate} onChange={(startDate) => setForm((prev) => ({ ...prev, startDate }))} placeholder="Select start" ariaLabel="Bonus tracking start date" title="Select bonus tracking start date" style={{ minHeight: 30, fontSize: 10.5, borderRadius: 999 }} />
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setShowStartDate(true)} style={linkButtonStyle}>
+                    Set date
+                  </button>
+                )}
+              </div>
+              <Field label="Note">
+                <input value={form.notes} onChange={(event) => setForm((prev) => ({ ...prev, notes: event.target.value }))} placeholder="Offer source, annual fee timing, exclusions" aria-label="Bonus note" style={inputStyle} />
+              </Field>
+              <div style={formActionRowStyle}>
+                <button type="button" onClick={() => { setFormStep(0); haptic.selection(); }} style={secondaryActionStyle}>
+                  Back
+                </button>
+                <button type="button" onClick={saveBonus} style={primaryActionStyle}>
+                  {editingBonusId ? "Save changes" : "Save bonus"}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
       {progressList.length > 0 && (
         <div style={{ display: "grid", gap: 10 }}>
-          {progressList.slice(0, 3).map((item) => {
+          {progressList.map((item) => {
             const tone = item.status === "expired" ? T.status.red : item.status === "behind" ? T.status.amber : item.status === "completed" ? T.status.green : T.status.purple;
             const statusLabel = item.status === "completed" ? "Goal hit" : item.status === "expired" ? "Expired" : item.status === "behind" ? "Needs more spend" : "On track";
             return (
-              <div key={item.bonus.id} style={{ padding: 12, borderRadius: 16, border: `1px solid ${tone}24`, background: `${tone}10`, display: "grid", gap: 8 }}>
-                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+              <div key={item.bonus.id} style={{ padding: 10, borderRadius: 16, border: `1px solid ${tone}24`, background: `linear-gradient(135deg, ${tone}10, ${T.bg.card} 58%)`, display: "grid", gap: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.12)" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.2 }}>
-                      {item.card ? getShortCardLabel(activeCreditCards, item.card) || item.card.name : item.bonus.cardName || "Card bonus"}
+                    <div style={{ fontSize: 12.5, fontWeight: 950, color: T.text.primary, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {formatCardDisplayName(activeCreditCards, item.card, item.bonus.cardName || "Card bonus")}
                     </div>
-                    <div style={{ fontSize: 11, fontWeight: 750, color: T.text.secondary, marginTop: 3 }}>
-                      {formatRewardAmount(item.bonus.rewardAmount, item.bonus.rewardCurrency)} after {formatMoney(item.bonus.spendRequired)}
+                    <div style={{ fontSize: 11, fontWeight: 850, color: tone, marginTop: 2, lineHeight: 1.2 }}>
+                      {formatRewardAmount(item.bonus.rewardAmount, item.bonus.rewardCurrency)} {formatCurrencyLabel(item.bonus.rewardCurrency)}
                     </div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                    <span style={{ padding: "4px 8px", borderRadius: 999, background: `${tone}18`, color: tone, fontSize: 10, fontWeight: 900, whiteSpace: "nowrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ padding: "3px 7px", borderRadius: 999, background: `${tone}18`, color: tone, fontSize: 9.5, fontWeight: 900, whiteSpace: "nowrap" }}>
                       {statusLabel}
                     </span>
-                    <button type="button" onClick={() => onChange(bonuses.filter((bonus) => bonus.id !== item.bonus.id))} style={{ border: "none", background: "transparent", color: T.text.dim, fontSize: 11, fontWeight: 850, cursor: "pointer" }}>
-                      Remove
-                    </button>
+                    <IconButton label="Edit bonus" onClick={() => startEditBonus(item.bonus)}><Edit3 size={13} /></IconButton>
+                    <IconButton label="Remove bonus" onClick={() => { onChange(bonuses.filter((bonus) => bonus.id !== item.bonus.id)); haptic.warning(); }}><Trash2 size={13} /></IconButton>
                   </div>
                 </div>
-                <div style={{ height: 8, borderRadius: 999, background: T.bg.surface, overflow: "hidden", border: `1px solid ${T.border.subtle}` }}>
+                <div style={{ height: 7, borderRadius: 999, background: T.bg.surface, overflow: "hidden", border: `1px solid ${T.border.subtle}` }}>
                   <div style={{ width: `${item.progressPct}%`, height: "100%", background: tone }} />
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 7 }}>
                   <MiniStat label="Spent" value={formatMoney(item.totalSpend)} />
                   <MiniStat label="Left" value={formatMoney(item.remainingSpend)} />
                   <MiniStat label="Pace" value={item.daysLeft === null ? "No deadline" : `${formatMoney(item.requiredDailySpend)}/day`} />
                   <MiniStat label="Bonus yield" value={`${item.bonusYield}%`} />
                 </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  <BonusMeta icon={<CreditCard size={11} />} label={`${formatMoney(item.bonus.spendRequired)} req.`} />
+                  <BonusMeta icon={<Calendar size={11} />} label={formatDate(item.bonus.endDate)} />
+                  <BonusMeta icon={<DollarSign size={11} />} label={`${formatMoney(item.rewardValue)} value`} />
+                </div>
+                {item.bonus.notes ? <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>{item.bonus.notes}</div> : null}
               </div>
             );
           })}
@@ -252,24 +464,191 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   );
 }
 
-function MiniStat({ label, value }: { label: string; value: string }) {
+function StepTabs({ step, labels, onChange }: { step: 0 | 1; labels: string[]; onChange: (step: 0 | 1) => void }) {
   return (
-    <div style={{ minWidth: 0 }}>
-      <div style={{ fontSize: 9, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>{label}</div>
-      <div style={{ fontSize: 12, fontWeight: 900, color: T.text.primary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
+    <div style={stepTabsStyle} role="tablist" aria-label="Bonus form steps">
+      {labels.map((label, index) => {
+        const tabStep = index as 0 | 1;
+        const active = step === tabStep;
+        return (
+          <button
+            key={label}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => {
+              onChange(tabStep);
+              haptic.selection();
+            }}
+            style={{
+              ...stepTabStyle,
+              background: active ? `${T.status.purple}20` : "transparent",
+              color: active ? T.status.purple : T.text.dim,
+              borderColor: active ? `${T.status.purple}38` : "transparent",
+            }}
+          >
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-const inputStyle = {
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label style={{ display: "grid", gap: 5, minWidth: 0 }}>
+      <span style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+        {label}
+      </span>
+      {children}
+      {hint ? <span style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.35 }}>{hint}</span> : null}
+    </label>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ fontSize: 8.5, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</div>
+      <div style={{ fontSize: 11.5, fontWeight: 900, color: T.text.primary, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
+    </div>
+  );
+}
+
+function BonusMeta({ icon, label }: { icon: ReactNode; label: string }) {
+  return (
+    <div style={{ minHeight: 26, display: "flex", alignItems: "center", gap: 5, padding: "0 7px", borderRadius: 999, border: `1px solid ${T.border.subtle}`, background: `${T.bg.surface}99`, color: T.text.secondary, fontSize: 9.5, fontWeight: 800, minWidth: 0 }}>
+      <span style={{ display: "flex", color: T.text.dim, flexShrink: 0 }}>{icon}</span>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+    </div>
+  );
+}
+
+function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} style={{ width: 30, height: 30, borderRadius: 10, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, color: T.text.secondary, display: "grid", placeItems: "center", cursor: "pointer" }}>
+      {children}
+    </button>
+  );
+}
+
+const formShellStyle = {
+  display: "grid",
+  gap: 10,
+  padding: 10,
+  borderRadius: 18,
+  border: `1px solid ${T.border.subtle}`,
+  background: `${T.bg.surface}55`,
+} as const;
+
+const formHeaderStyle = {
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) auto",
+  alignItems: "start",
+  gap: 10,
+} as const;
+
+const stepTabsStyle = {
+  minHeight: 30,
+  padding: 3,
+  borderRadius: 999,
+  border: `1px solid ${T.border.subtle}`,
+  background: `${T.bg.card}80`,
+  display: "flex",
+  alignItems: "center",
+  gap: 3,
+} as const;
+
+const stepTabStyle = {
+  minHeight: 24,
+  padding: "0 9px",
+  borderRadius: 999,
+  border: "1px solid transparent",
+  fontSize: 10,
+  fontWeight: 900,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+} as const;
+
+const trackingStartStyle = {
+  minHeight: 30,
+  padding: "5px 8px",
+  borderRadius: 999,
+  border: `1px solid ${T.border.subtle}`,
+  background: `${T.bg.surface}55`,
+  color: T.text.dim,
+  fontSize: 10.5,
+  fontWeight: 750,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 8,
+} as const;
+
+const linkButtonStyle = {
+  border: "none",
+  background: "transparent",
+  color: T.accent.primary,
+  fontSize: 10.5,
+  fontWeight: 900,
+  cursor: "pointer",
+  padding: 0,
+} as const;
+
+const detectedCurrencyStyle = {
   minHeight: 44,
   borderRadius: 14,
+  border: `1px solid ${T.border.default}`,
+  background: `${T.bg.surface}88`,
+  color: T.text.primary,
+  padding: "8px 12px",
+  display: "grid",
+  gap: 3,
+  alignContent: "center",
+} as const;
+
+const inputStyle = {
+  minHeight: 42,
+  borderRadius: 13,
   border: `1px solid ${T.border.default}`,
   background: T.bg.surface,
   color: T.text.primary,
   padding: "0 12px",
   fontSize: 13,
   fontWeight: 800,
+  scrollMarginBottom: "calc(var(--cc-keyboard-overlap, 0px) + 110px)",
+} as const;
+
+const formActionRowStyle = {
+  display: "grid",
+  gridTemplateColumns: "86px minmax(0, 1fr)",
+  gap: 8,
+  alignItems: "center",
+} as const;
+
+const primaryActionStyle = {
+  minHeight: 42,
+  padding: "0 14px",
+  borderRadius: 13,
+  border: "none",
+  background: T.accent.primary,
+  color: "#fff",
+  fontSize: 13,
+  fontWeight: 900,
+  cursor: "pointer",
+} as const;
+
+const secondaryActionStyle = {
+  minHeight: 42,
+  padding: "0 12px",
+  borderRadius: 13,
+  border: `1px solid ${T.border.default}`,
+  background: `${T.bg.surface}99`,
+  color: T.text.secondary,
+  fontSize: 12,
+  fontWeight: 900,
+  cursor: "pointer",
 } as const;
 
 const pillButtonStyle = {
