@@ -15,6 +15,7 @@ import {
   materializeManualFallbackForConnections,
   mergeServerPlaidItemInventory,
   normalizePlaidBalanceSnapshot,
+  normalizePlaidLinkExitError,
   shouldEnforcePreferredFreeConnectionSwitchCooldown,
 } from "./plaid.js";
 
@@ -28,6 +29,52 @@ describe("Plaid OAuth redirects", () => {
     expect(capturePlaidOAuthRedirect("https://catalystcash.app/plaid-oauth?oauth_state_id=abc123")).toBe(true);
     expect(capturePlaidOAuthRedirect("catalystcash://plaid-oauth?oauth_state_id=abc123")).toBe(true);
     expect(capturePlaidOAuthRedirect("catalystcash://settings")).toBe(false);
+  });
+});
+
+describe("Plaid Link errors", () => {
+  it("maps Discover institution outage errors to the known Plaid issue message", () => {
+    const err = normalizePlaidLinkExitError(
+      {
+        error_code: "INSTITUTION_NOT_RESPONDING",
+        error_type: "INSTITUTION_ERROR",
+        error_message: "this institution is not currently responding to this request. please try again soon",
+      },
+      {
+        institution: {
+          institution_id: "ins_33",
+          name: "Discover",
+        },
+      }
+    );
+
+    expect(err.message).toContain("Discover is temporarily unavailable through Plaid");
+    expect(err.message).toContain("KI756737");
+    expect(err.code).toBe("INSTITUTION_NOT_RESPONDING");
+    expect(err.type).toBe("INSTITUTION_ERROR");
+    expect(err.institutionName).toBe("Discover");
+    expect(err.knownIssueId).toBe("KI756737");
+    expect(err.retryable).toBe(false);
+  });
+
+  it("keeps the Plaid message for other institution errors", () => {
+    const err = normalizePlaidLinkExitError(
+      {
+        display_message: "The bank could not be reached.",
+        error_code: "INSTITUTION_NOT_RESPONDING",
+        error_type: "INSTITUTION_ERROR",
+      },
+      {
+        institution: {
+          institution_id: "ins_56",
+          name: "Chase",
+        },
+      }
+    );
+
+    expect(err.message).toBe("The bank could not be reached.");
+    expect(err.institutionId).toBe("ins_56");
+    expect(err.knownIssueId).toBeUndefined();
   });
 });
 

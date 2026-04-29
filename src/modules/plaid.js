@@ -64,6 +64,10 @@ const PLAID_OAUTH_RETURN_GRACE_MS = 12_000;
 const PLAID_OAUTH_REDIRECT_EVENT = "catalyst-plaid-oauth-redirect";
 const PLAID_NATIVE_OAUTH_REDIRECT_URI = "https://catalystcash.app/plaid-oauth";
 const PLAID_LEGACY_OAUTH_REDIRECT_URI = "catalystcash://plaid-oauth";
+const DISCOVER_INSTITUTION_ID = "ins_33";
+const DISCOVER_KNOWN_ISSUE_ID = "KI756737";
+const DISCOVER_KNOWN_ISSUE_MESSAGE =
+  "Discover is temporarily unavailable through Plaid. Plaid is tracking elevated Discover errors (KI756737). Track this card manually for now and try again after Plaid resolves the issue.";
 let activePlaidLinkPromise = null;
 let pendingPlaidOAuthRedirectUri = null;
 
@@ -165,6 +169,42 @@ export function capturePlaidOAuthRedirect(url) {
     window.dispatchEvent(new CustomEvent(PLAID_OAUTH_REDIRECT_EVENT, { detail: { url } }));
   }
   return true;
+}
+
+function getPlaidLinkErrorField(err, metadata, key) {
+  return err?.[key] || metadata?.[key] || metadata?.error?.[key] || metadata?.link_session_exit?.[key] || null;
+}
+
+function getPlaidInstitution(metadata = {}) {
+  return metadata?.institution || metadata?.link_session_exit?.institution || metadata?.metadata?.institution || {};
+}
+
+export function normalizePlaidLinkExitError(err, metadata = {}) {
+  const institution = getPlaidInstitution(metadata);
+  const institutionId = String(institution?.institution_id || metadata?.institution_id || "").trim();
+  const institutionName = String(institution?.name || metadata?.institution_name || "").trim();
+  const errorCode = getPlaidLinkErrorField(err, metadata, "error_code");
+  const errorType = getPlaidLinkErrorField(err, metadata, "error_type");
+  const defaultMessage =
+    getPlaidLinkErrorField(err, metadata, "display_message") ||
+    getPlaidLinkErrorField(err, metadata, "error_message") ||
+    "Plaid Link exited";
+  const isDiscover =
+    institutionId === DISCOVER_INSTITUTION_ID || institutionName.toLowerCase().includes("discover");
+  const isInstitutionOutage =
+    errorCode === "INSTITUTION_NOT_RESPONDING" || errorType === "INSTITUTION_ERROR";
+  const normalized = new Error(isDiscover && isInstitutionOutage ? DISCOVER_KNOWN_ISSUE_MESSAGE : defaultMessage);
+
+  if (errorCode) normalized.code = errorCode;
+  if (errorType) normalized.type = errorType;
+  if (institutionId) normalized.institutionId = institutionId;
+  if (institutionName || isDiscover) normalized.institutionName = institutionName || "Discover";
+  if (isDiscover && isInstitutionOutage) {
+    normalized.knownIssueId = DISCOVER_KNOWN_ISSUE_ID;
+    normalized.retryable = false;
+  }
+
+  return normalized;
 }
 
 function consumePlaidOAuthRedirectUri() {
@@ -765,6 +805,7 @@ export async function openPlaidLink(options = {}) {
       let nativeUrlHandle = null;
       let nativeStateHandle = null;
       let resumedRedirectUri = null;
+      let latestEventMetadata = null;
       const incompleteOAuthMessage =
         "Bank connection did not finish. Return to Catalyst Cash and try again when your bank is ready.";
       const clearOAuthTimers = () => {
@@ -826,19 +867,20 @@ export async function openPlaidLink(options = {}) {
           onSuccess: (publicToken, metadata) => {
             finish(() => resolve({ publicToken, metadata }));
           },
-          onExit: (err, _metadata) => {
+          onExit: (err, metadata) => {
             if (oauthInProgress && !err) {
               void log.info("plaid", "Plaid OAuth handoff started; waiting for app redirect");
               startOAuthHandoffTimer();
               return;
             }
             if (err) {
-              finish(() => reject(new Error(err.display_message || err.error_message || "Plaid Link exited")));
+              finish(() => reject(normalizePlaidLinkExitError(err, metadata || latestEventMetadata)));
             } else {
               finish(() => reject(new Error("cancelled")));
             }
           },
           onEvent: (eventName, metadata) => {
+            latestEventMetadata = metadata || latestEventMetadata;
             const normalizedEvent = String(eventName || "").toUpperCase();
             const normalizedView = String(metadata?.view_name || "").toLowerCase();
             if (normalizedEvent === "OPEN_OAUTH" || normalizedView === "oauth") {
