@@ -227,4 +227,83 @@ describe("subscription auto-detection", () => {
       nextDue: "2026-03-08",
     });
   });
+
+  it("maps detected utilities to housing instead of subscriptions", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        {
+          id: "xfinity-jan",
+          description: "XFINITY INTERNET AUTOPAY",
+          amount: 82,
+          date: "2026-01-12",
+          category: "subscription",
+        },
+        {
+          id: "xfinity-feb",
+          description: "XFINITY INTERNET AUTOPAY",
+          amount: 82,
+          date: "2026-02-12",
+          category: "subscription",
+        },
+      ],
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      name: "Xfinity Internet Autopay",
+      category: "housing",
+    });
+  });
+
+  it("maps stable transportation charges to transport", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        {
+          id: "ezpass-jan",
+          description: "EZPASS REBILL",
+          amount: 52.5,
+          date: "2026-01-04",
+          category: "TRANSPORTATION",
+          subcategory: "TOLLS_AND_BRIDGES",
+        },
+        {
+          id: "ezpass-feb",
+          description: "EZPASS REBILL",
+          amount: 52.5,
+          date: "2026-02-04",
+          category: "TRANSPORTATION",
+          subcategory: "TOLLS_AND_BRIDGES",
+        },
+      ],
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]?.category).toBe("transport");
+  });
+
+  it("maps fitness and health renewals to medical", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        {
+          id: "planet-jan",
+          description: "PLANET FITNESS CLUB FEE",
+          amount: 24.99,
+          date: "2026-01-20",
+          category: "PERSONAL_CARE",
+          subcategory: "GYMS_AND_FITNESS_CENTERS",
+        },
+        {
+          id: "planet-feb",
+          description: "PLANET FITNESS CLUB FEE",
+          amount: 24.99,
+          date: "2026-02-20",
+          category: "PERSONAL_CARE",
+          subcategory: "GYMS_AND_FITNESS_CENTERS",
+        },
+      ],
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]?.category).toBe("medical");
+  });
 });

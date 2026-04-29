@@ -18,6 +18,78 @@ const SUB_KEYWORDS = [
     "electric", "water", "gas", "utility", "trash"
 ];
 
+const RECURRING_CATEGORY_RULES = [
+    {
+        category: "insurance",
+        categoryTerms: ["insurance"],
+        descriptionTerms: [
+            "insurance", "geico", "state farm", "progressive", "allstate", "lemonade",
+            "liberty mutual", "nationwide", "usaa insurance", "travelers insurance",
+        ],
+    },
+    {
+        category: "housing",
+        categoryTerms: [
+            "rent and utilities", "utilities", "utility", "telecommunication", "cable",
+            "internet and cable", "home and bills", "rent", "mortgage",
+        ],
+        descriptionTerms: [
+            "rent", "mortgage", "hoa", "electric", "water", "utility", "utilities",
+            "trash", "sewer", "internet", "comcast", "xfinity", "spectrum", "cox",
+            "verizon", "t-mobile", "tmobile", "att", "at&t", "mint mobile",
+            "frontier", "optimum", "fios",
+        ],
+    },
+    {
+        category: "transport",
+        categoryTerms: [
+            "transportation", "transport", "automotive", "gas", "parking", "tolls",
+            "public transit", "taxi", "rideshare",
+        ],
+        descriptionTerms: [
+            "ezpass", "e-zpass", "e zpass", "toll", "parking", "metrocard", "mta",
+            "nj transit", "amtrak", "uber", "lyft", "shell", "exxon", "chevron",
+            "bp", "sunoco", "marathon", "wawa",
+        ],
+    },
+    {
+        category: "medical",
+        categoryTerms: [
+            "medical", "health", "healthcare", "pharmacy", "personal care", "fitness",
+        ],
+        descriptionTerms: [
+            "doctor", "clinic", "dental", "dentist", "therapy", "therapist",
+            "pharmacy", "cvs", "walgreens", "rite aid", "gym", "planet fitness",
+            "equinox", "peloton", "strava", "anytime fitness", "fitbit",
+            "myfitnesspal", "whoop",
+        ],
+    },
+    {
+        category: "essentials",
+        categoryTerms: [
+            "groceries", "grocery", "supermarket", "essential", "essentials",
+        ],
+        descriptionTerms: [
+            "instacart", "whole foods", "kroger", "aldi", "wegmans", "safeway",
+            "publix", "chewy autoship", "autoship", "subscribe and save",
+        ],
+    },
+    {
+        category: "subs",
+        categoryTerms: [
+            "subscription", "subscriptions", "streaming", "entertainment", "music",
+            "video", "digital", "software",
+        ],
+        descriptionTerms: [
+            "netflix", "spotify", "hulu", "amazon prime", "amzn prime",
+            "apple.com/bill", "apple bill", "disney plus", "disney+", "hbo max",
+            "max.com", "peacock", "paramount", "adobe", "microsoft", "google one",
+            "google storage", "icloud", "dropbox", "chatgpt", "openai", "open ai",
+            "nytimes", "wsj", "washington post", "patreon", "substack",
+        ],
+    },
+];
+
 const HARD_IGNORE_KEYWORDS = ["payroll", "deposit", "transfer", "atm", "cash", "venmo", "zelle", "paypal"];
 const SOFT_PAYMENT_NOISE_KEYWORDS = ["payment", "credit"];
 const ONE_TIME_NOISE_PATTERNS = [
@@ -248,26 +320,29 @@ function looksLikeOneTimeNoise(transaction) {
     return ONE_TIME_NOISE_PATTERNS.some(pattern => pattern.test(text));
 }
 
+function normalizeCategoryText(value) {
+    return String(value || "")
+        .toLowerCase()
+        .replace(/[_/-]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function includesAnyTerm(text, terms) {
+    return terms.some(term => text.includes(term));
+}
+
 function getRecurringSignal(description, categoryText, subcategoryText) {
-    if (
-        categoryText.includes("utilities") ||
-        subcategoryText.includes("utilities") ||
-        categoryText.includes("telecommunication") ||
-        subcategoryText.includes("cable")
-    ) {
-        return { matched: true, category: "housing" };
-    }
-    if (categoryText.includes("insurance")) {
-        return { matched: true, category: "insurance" };
-    }
-    if (SUB_KEYWORDS.some(k => description.includes(k))) return { matched: true, category: "subs" };
-    if (
-        categoryText.includes("subscription") ||
-        subcategoryText.includes("subscription") ||
-        categoryText.includes("streaming") ||
-        subcategoryText.includes("streaming")
-    ) {
-        return { matched: true, category: "subs" };
+    const sourceCategory = `${normalizeCategoryText(categoryText)} ${normalizeCategoryText(subcategoryText)}`.trim();
+    const normalizedDescription = normalizeCategoryText(description);
+
+    for (const rule of RECURRING_CATEGORY_RULES) {
+        if (
+            includesAnyTerm(sourceCategory, rule.categoryTerms) ||
+            includesAnyTerm(normalizedDescription, rule.descriptionTerms)
+        ) {
+            return { matched: true, category: rule.category };
+        }
     }
     return { matched: false, category: "subs" };
 }
