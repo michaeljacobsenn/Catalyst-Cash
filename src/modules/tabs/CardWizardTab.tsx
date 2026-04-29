@@ -11,6 +11,7 @@
   import type { RewardOffer } from "../rewardOffers.js";
   import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
   import type { SignupBonus, SignupBonusProgress } from "../signupBonuses.js";
+  import { SIGNUP_BONUS_PROGRESS_CACHE_KEY, normalizeSignupBonusProgressCache } from "../signupBonuses.js";
   import GeoSuggestWidget from "../dashboard/GeoSuggestWidget.js";
   import { haptic } from "../haptics.js";
   import RewardCardVisual from "../RewardCardVisual.js";
@@ -563,6 +564,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const [activeOffers, setActiveOffers] = useState<RewardOffer[]>([]);
   const [signupBonuses, setSignupBonuses] = useState<SignupBonus[]>([]);
   const [signupBonusProgress, setSignupBonusProgress] = useState<SignupBonusProgress[]>([]);
+  const [signupBonusProgressCache, setSignupBonusProgressCache] = useState(() => normalizeSignupBonusProgressCache(null));
   const [rewardTransactions, setRewardTransactions] = useState<unknown[]>([]);
   useEffect(() => {
     db.get("cw-used-caps").then(val => { if (val && typeof val === "object") setUsedCaps(val as UsedCaps); });
@@ -579,6 +581,19 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     })().catch(() => {
       if (!cancelled) setSignupBonuses([]);
     });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY)
+      .then((value) => {
+        if (!cancelled) setSignupBonusProgressCache(normalizeSignupBonusProgressCache(value));
+      })
+      .catch(() => {
+        if (!cancelled) setSignupBonusProgressCache(normalizeSignupBonusProgressCache(null));
+      });
     return () => {
       cancelled = true;
     };
@@ -745,6 +760,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
         cards: activeCreditCards,
         transactions: rewardTransactions as never[],
         customValuations,
+        progressCache: signupBonusProgressCache,
       });
       if (!cancelled) setSignupBonusProgress(progress);
     })().catch(() => {
@@ -753,12 +769,12 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     return () => {
       cancelled = true;
     };
-  }, [activeCreditCards, customValuations, proEnabled, rewardTransactions, signupBonuses]);
+  }, [activeCreditCards, customValuations, proEnabled, rewardTransactions, signupBonuses, signupBonusProgressCache]);
   const activeSignupBonusByCard = useMemo(() => {
     const map = new Map<string, SignupBonusProgress>();
     signupBonusProgress.forEach((progress) => {
       if (progress.status === "completed" || progress.status === "expired" || progress.remainingSpend <= 0) return;
-      const cardId = String(progress.bonus.cardId || "").trim();
+      const cardId = String(progress.card?.id || progress.bonus.cardId || "").trim();
       if (!cardId || map.has(cardId)) return;
       map.set(cardId, progress);
     });

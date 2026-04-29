@@ -55,6 +55,123 @@ describe("signup bonus tracking", () => {
     expect(progress.status).toBe("behind");
   });
 
+  it("counts Plaid account-id matches when linkedCardId is missing", () => {
+    const progress = calculateSignupBonusProgress({
+      bonus: {
+        id: "bonus-account-id",
+        cardId: "card-delta",
+        rewardAmount: 90000,
+        rewardCurrency: "DELTA_SKYMILES",
+        spendRequired: 6000,
+        startDate: "2026-04-20",
+        endDate: "2026-07-20",
+      },
+      card: {
+        id: "card-delta",
+        institution: "American Express",
+        name: "Delta SkyMiles Gold Business American Express Card",
+        _plaidAccountId: "acct_delta",
+      } as any,
+      transactions: [
+        { accountId: "acct_delta", amount: 325.12, date: "2026-04-25", category: "Travel" },
+        { accountId: "acct_other", amount: 500, date: "2026-04-25", category: "Travel" },
+      ],
+      referenceDate: new Date("2026-04-29T12:00:00"),
+    });
+
+    expect(progress.trackedSpend).toBe(325.12);
+    expect(progress.matchedTransactionCount).toBe(1);
+    expect(progress.dataStatus).toBe("live");
+  });
+
+  it("resolves a reconnected card by stored card name when the local id changed", () => {
+    const progress = buildSignupBonusProgressList({
+      bonuses: [
+        {
+          id: "bonus-reconnected",
+          cardId: "old-local-id",
+          cardName: "Delta SkyMiles Gold Business American Express Card",
+          rewardAmount: 90000,
+          rewardCurrency: "DELTA_SKYMILES",
+          spendRequired: 6000,
+        },
+      ],
+      cards: [
+        {
+          id: "new-local-id",
+          institution: "American Express",
+          name: "Delta SkyMiles Gold Business American Express Card",
+          _plaidAccountId: "acct_delta_new",
+        } as any,
+      ],
+      transactions: [
+        { accountId: "acct_delta_new", amount: 900, date: "2026-04-28", category: "Shopping" },
+      ],
+      referenceDate: new Date("2026-04-29T12:00:00"),
+    });
+
+    expect(progress[0]?.card?.id).toBe("new-local-id");
+    expect(progress[0]?.trackedSpend).toBe(900);
+  });
+
+  it("uses cached progress when the current Plaid transaction cache is empty", () => {
+    const progress = calculateSignupBonusProgress({
+      bonus: {
+        id: "bonus-cached",
+        cardId: "card-delta",
+        rewardAmount: 90000,
+        rewardCurrency: "DELTA_SKYMILES",
+        spendRequired: 6000,
+        endDate: "2026-07-20",
+      },
+      card: {
+        id: "card-delta",
+        institution: "American Express",
+        name: "Delta SkyMiles Gold Business American Express Card",
+        _plaidAccountId: "acct_delta",
+      } as any,
+      transactions: [],
+      progressCache: {
+        "bonus-cached": {
+          bonusId: "bonus-cached",
+          cardId: "card-delta",
+          cardFingerprint: "acct:acct_delta",
+          rewardAmount: 90000,
+          rewardCurrency: "DELTA_SKYMILES",
+          spendRequired: 6000,
+          trackedSpend: 1234.56,
+          effectiveStartDate: "2026-04-20",
+          matchedTransactionCount: 4,
+          updatedAt: "2026-04-29T18:00:00.000Z",
+        },
+      },
+      referenceDate: new Date("2026-04-29T12:00:00"),
+    });
+
+    expect(progress.trackedSpend).toBe(1234.56);
+    expect(progress.remainingSpend).toBe(4765.44);
+    expect(progress.dataStatus).toBe("cached");
+    expect(progress.cachedAt).toBe("2026-04-29T18:00:00.000Z");
+  });
+
+  it("marks progress missing instead of pretending zero spend when no transactions are cached", () => {
+    const progress = calculateSignupBonusProgress({
+      bonus: {
+        id: "bonus-missing",
+        cardId: "card-delta",
+        rewardAmount: 90000,
+        rewardCurrency: "DELTA_SKYMILES",
+        spendRequired: 6000,
+        endDate: "2026-07-20",
+      },
+      transactions: [],
+      referenceDate: new Date("2026-04-29T12:00:00"),
+    });
+
+    expect(progress.trackedSpend).toBe(0);
+    expect(progress.dataStatus).toBe("missing");
+  });
+
   it("uses the earliest linked purchase as the effective start when start date is blank", () => {
     const progress = calculateSignupBonusProgress({
       bonus: {

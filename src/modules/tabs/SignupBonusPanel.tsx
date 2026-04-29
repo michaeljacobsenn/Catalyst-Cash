@@ -6,11 +6,17 @@ import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import { T } from "../constants.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
-import { Calendar, CreditCard, DollarSign, Edit3, Trash2 } from "../icons";
+import { Calendar, Check, CreditCard, DollarSign, Edit3, Trash2 } from "../icons";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
 import SearchableSelect from "../SearchableSelect.js";
 import type { SignupBonus } from "../signupBonuses.js";
-import { buildSignupBonusProgressList, normalizeSignupBonuses } from "../signupBonuses.js";
+import {
+  SIGNUP_BONUS_PROGRESS_CACHE_KEY,
+  buildSignupBonusProgressCacheEntry,
+  buildSignupBonusProgressList,
+  normalizeSignupBonusProgressCache,
+  normalizeSignupBonuses,
+} from "../signupBonuses.js";
 import { shouldShowGating } from "../subscription.js";
 import { Card } from "../ui.js";
 import { db } from "../utils.js";
@@ -153,6 +159,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   const [formStep, setFormStep] = useState<0 | 1>(0);
   const [form, setForm] = useState(EMPTY_BONUS_FORM);
   const [showStartDate, setShowStartDate] = useState(false);
+  const [progressCache, setProgressCache] = useState(() => normalizeSignupBonusProgressCache(null));
   const formRef = useRef<HTMLDivElement | null>(null);
 
   const progressList = useMemo(
@@ -161,11 +168,14 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       cards: activeCreditCards,
       transactions: transactions as never[],
       ...(customValuations ? { customValuations } : {}),
+      progressCache,
     }),
-    [activeCreditCards, bonuses, customValuations, transactions]
+    [activeCreditCards, bonuses, customValuations, progressCache, transactions]
   );
   const activeCount = progressList.filter((item) => item.status !== "completed" && item.status !== "expired").length;
   const activeProgressList = progressList.filter((item) => item.status !== "completed" && item.status !== "expired");
+  const missingProgressCount = activeProgressList.filter((item) => item.dataStatus === "missing").length;
+  const cachedProgressCount = activeProgressList.filter((item) => item.dataStatus === "cached").length;
   const totalRewardValue = activeProgressList.reduce((sum, item) => sum + item.rewardValue, 0);
   const totalRemainingSpend = activeProgressList.reduce((sum, item) => sum + item.remainingSpend, 0);
   const nextDeadline = activeProgressList
@@ -190,6 +200,51 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   const inferredCurrency = inferRewardCurrency(selectedCard);
   const inferredCurrencyLabel = formatCurrencyLabel(inferredCurrency);
   const detectedCentsPerPoint = Number((VALUATIONS as Record<string, number>)[inferredCurrency] || 1);
+
+  useEffect(() => {
+    let cancelled = false;
+    db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY)
+      .then((value) => {
+        if (!cancelled) setProgressCache(normalizeSignupBonusProgressCache(value));
+      })
+      .catch(() => {
+        if (!cancelled) setProgressCache(normalizeSignupBonusProgressCache(null));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (trackerLocked || progressList.length === 0) return;
+    const liveEntries = progressList
+      .filter((item) => item.dataStatus === "live" && item.trackedSpend > 0)
+      .map(buildSignupBonusProgressCacheEntry)
+      .filter(Boolean);
+    if (liveEntries.length === 0) return;
+    setProgressCache((current) => {
+      const next = { ...current };
+      let changed = false;
+      for (const entry of liveEntries) {
+        if (!entry) continue;
+        const previous = next[entry.bonusId];
+        if (
+          !previous ||
+          previous.trackedSpend !== entry.trackedSpend ||
+          previous.matchedTransactionCount !== entry.matchedTransactionCount ||
+          previous.cardFingerprint !== entry.cardFingerprint ||
+          previous.spendRequired !== entry.spendRequired ||
+          previous.rewardAmount !== entry.rewardAmount ||
+          previous.rewardCurrency !== entry.rewardCurrency
+        ) {
+          next[entry.bonusId] = entry;
+          changed = true;
+        }
+      }
+      if (changed) void db.set(SIGNUP_BONUS_PROGRESS_CACHE_KEY, next);
+      return changed ? next : current;
+    });
+  }, [progressList, trackerLocked]);
 
   useEffect(() => {
     if (trackerLocked || progressList.length === 0) return undefined;
@@ -350,7 +405,12 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
         {[
           { label: "Bonus value", value: totalRewardValue > 0 ? formatMoney(totalRewardValue) : "$0", detail: activeCount > 0 ? "active value" : "add an offer", tone: T.status.purple },
-          { label: "Spend left", value: totalRemainingSpend > 0 ? formatMoney(totalRemainingSpend) : "$0", detail: activeCount > 0 ? "to unlock" : "nothing due", tone: totalRemainingSpend > 0 ? T.accent.primary : T.status.green },
+          {
+            label: "Spend left",
+            value: totalRemainingSpend > 0 ? formatMoney(totalRemainingSpend) : "$0",
+            detail: missingProgressCount > 0 ? "sync needed" : cachedProgressCount > 0 ? "last known" : activeCount > 0 ? "to unlock" : "nothing due",
+            tone: missingProgressCount > 0 ? T.status.amber : totalRemainingSpend > 0 ? T.accent.primary : T.status.green,
+          },
           { label: "Next deadline", value: nextDeadline ? formatDate(nextDeadline.bonus.endDate) : "None", detail: nextDeadline?.daysLeft != null ? `${nextDeadline.daysLeft} days left` : "no active deadline", tone: nextDeadline ? T.status.amber : T.text.dim },
         ].map((metric) => (
           <div key={metric.label} style={{ minWidth: 0, padding: "11px 10px", borderRadius: 16, border: `1px solid ${metric.tone}20`, background: `linear-gradient(180deg, ${metric.tone}0F, rgba(255,255,255,0.012))`, display: "grid", gap: 5 }}>
@@ -449,8 +509,13 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       {progressList.length > 0 && (
         <div style={{ display: "grid", gap: 10 }}>
           {progressList.map((item) => {
-            const tone = item.status === "expired" ? T.status.red : item.status === "behind" ? T.status.amber : item.status === "completed" ? T.status.green : T.status.purple;
-            const statusLabel = item.status === "completed" ? "Goal hit" : item.status === "expired" ? "Expired" : item.status === "behind" ? "Needs more spend" : "On track";
+            const tone = item.dataStatus === "missing" ? T.status.amber : item.status === "expired" ? T.status.red : item.status === "behind" ? T.status.amber : item.status === "completed" ? T.status.green : T.status.purple;
+            const statusLabel = item.dataStatus === "missing"
+              ? "Sync needed"
+              : item.dataStatus === "cached"
+                ? "Last known"
+                : item.status === "completed" ? "Goal hit" : item.status === "expired" ? "Expired" : item.status === "behind" ? "Needs more spend" : "On track";
+            const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Sync needed" : formatMoney(item.totalSpend);
             return (
               <div key={item.bonus.id} style={{ padding: 10, borderRadius: 16, border: `1px solid ${tone}24`, background: `linear-gradient(135deg, ${tone}10, ${T.bg.card} 58%)`, display: "grid", gap: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.12)" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
@@ -474,7 +539,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                   <div style={{ width: `${item.progressPct}%`, height: "100%", background: tone }} />
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 7 }}>
-                  <MiniStat label="Spent" value={formatMoney(item.totalSpend)} />
+                  <MiniStat label="Spent" value={spentValue} />
                   <MiniStat label="Left" value={formatMoney(item.remainingSpend)} />
                   <MiniStat label="Pace" value={item.daysLeft === null ? "No deadline" : `${formatMoney(item.requiredDailySpend)}/day`} />
                   <MiniStat label="Bonus yield" value={`${item.bonusYield}%`} />
@@ -483,6 +548,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                   <BonusMeta icon={<CreditCard size={11} />} label={`${formatMoney(item.bonus.spendRequired)} req.`} />
                   <BonusMeta icon={<Calendar size={11} />} label={formatDate(item.bonus.endDate)} />
                   <BonusMeta icon={<DollarSign size={11} />} label={`${formatMoney(item.rewardValue)} value`} />
+                  {item.dataStatus === "cached" ? <BonusMeta icon={<Check size={11} />} label="last known progress" /> : null}
                 </div>
                 {item.bonus.notes ? <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>{item.bonus.notes}</div> : null}
               </div>

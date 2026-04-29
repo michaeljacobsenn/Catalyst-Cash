@@ -2,7 +2,12 @@ import type { Card as PortfolioCard, CustomValuations } from "../types/index.js"
 
 import { normalizeRewardOffers } from "./rewardOffers.js";
 import type { RewardOffer } from "./rewardOffers.js";
-import { buildSignupBonusProgressList, normalizeSignupBonuses } from "./signupBonuses.js";
+import {
+  SIGNUP_BONUS_PROGRESS_CACHE_KEY,
+  buildSignupBonusProgressList,
+  normalizeSignupBonusProgressCache,
+  normalizeSignupBonuses,
+} from "./signupBonuses.js";
 import type { SignupBonusProgress } from "./signupBonuses.js";
 import { getHydratedStoredTransactions } from "./storedTransactions.js";
 import { db } from "./utils.js";
@@ -31,10 +36,11 @@ export async function loadRewardDecisionContext({
   cards?: PortfolioCard[] | null;
   customValuations?: CustomValuations | null;
 }) {
-  const [storedOffers, storedBonuses, storedTransactions] = await Promise.all([
+  const [storedOffers, storedBonuses, storedTransactions, storedProgressCache] = await Promise.all([
     db.get(ACTIVE_OFFERS_KEY),
     db.get(SIGNUP_BONUSES_KEY),
     getHydratedStoredTransactions().catch(() => ({ data: [] })),
+    db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY).catch(() => null),
   ]);
   const activeOffers = normalizeRewardOffers(storedOffers);
   const signupBonuses = normalizeSignupBonuses(storedBonuses);
@@ -44,6 +50,7 @@ export async function loadRewardDecisionContext({
     cards: Array.isArray(cards) ? cards : [],
     transactions: transactions as never[],
     customValuations: customValuations || {},
+    progressCache: normalizeSignupBonusProgressCache(storedProgressCache),
   }).filter((item) => item.status !== "completed" && item.status !== "expired");
 
   return {
@@ -83,6 +90,7 @@ export function buildRewardDecisionPromptContext({
     requiredDailySpend: money(progress.requiredDailySpend),
     effectiveBonusYield: progress.bonusYield,
     status: progress.status,
+    dataStatus: progress.dataStatus,
     deadline: progress.bonus.endDate || null,
   }));
 
