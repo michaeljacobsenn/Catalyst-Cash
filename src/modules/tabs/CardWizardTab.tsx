@@ -9,6 +9,7 @@
   import { useSettings } from "../contexts/SettingsContext.js";
   import { getBestRewardOfferBoost, normalizeRewardOffers } from "../rewardOffers.js";
   import type { RewardOffer } from "../rewardOffers.js";
+  import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
   import type { SignupBonus, SignupBonusProgress } from "../signupBonuses.js";
   import GeoSuggestWidget from "../dashboard/GeoSuggestWidget.js";
   import { haptic } from "../haptics.js";
@@ -242,8 +243,6 @@ interface CardWizardTabProps {
 
 type UsedCaps = Record<string, number | "">;
 type StatementCycleSpendMap = Record<string, Record<string, number>>;
-const ACTIVE_OFFERS_KEY = "cw-active-offers";
-const SIGNUP_BONUSES_KEY = "cw-signup-bonuses";
 
 function formatRewardNumber(value: number) {
   const normalized = Number.isFinite(value) ? Number.parseFloat(value.toFixed(2)) : 0;

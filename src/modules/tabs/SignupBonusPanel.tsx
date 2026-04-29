@@ -164,6 +164,12 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
     [activeCreditCards, bonuses, customValuations, transactions]
   );
   const activeCount = progressList.filter((item) => item.status !== "completed" && item.status !== "expired").length;
+  const activeProgressList = progressList.filter((item) => item.status !== "completed" && item.status !== "expired");
+  const totalRewardValue = activeProgressList.reduce((sum, item) => sum + item.rewardValue, 0);
+  const totalRemainingSpend = activeProgressList.reduce((sum, item) => sum + item.remainingSpend, 0);
+  const nextDeadline = activeProgressList
+    .filter((item) => item.bonus.endDate)
+    .sort((left, right) => String(left.bonus.endDate).localeCompare(String(right.bonus.endDate)))[0] || null;
   const trackerLocked = shouldShowGating() && !proEnabled;
   const selectedCard = activeCreditCards.find((candidate) => String(candidate.id) === form.cardId) || null;
   const cardGroups = useMemo(
@@ -306,14 +312,14 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
     >
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>
+          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 5 }}>
             Sign-up bonuses
           </div>
-          <div style={{ fontSize: 13.5, fontWeight: 900, color: T.text.primary, lineHeight: 1.2 }}>
+          <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
             {activeCount > 0 ? `${activeCount} active ${activeCount === 1 ? "bonus" : "bonuses"}` : "Track welcome offers"}
           </div>
-          <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.4, marginTop: 4, maxWidth: 560 }}>
-            Card spend updates progress when linked; reward type is inferred automatically.
+          <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 5, maxWidth: 560 }}>
+            Card spend updates progress when linked. Catalyst includes eligible welcome bonus value in Best Card, Ask AI, and audit decisions.
           </div>
         </div>
         <button
@@ -328,6 +334,20 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
         >
           {showForm ? "Close" : "Add"}
         </button>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+        {[
+          { label: "Bonus value", value: totalRewardValue > 0 ? formatMoney(totalRewardValue) : "$0", detail: activeCount > 0 ? "active value" : "add an offer", tone: T.status.purple },
+          { label: "Spend left", value: totalRemainingSpend > 0 ? formatMoney(totalRemainingSpend) : "$0", detail: activeCount > 0 ? "to unlock" : "nothing due", tone: totalRemainingSpend > 0 ? T.accent.primary : T.status.green },
+          { label: "Next deadline", value: nextDeadline ? formatDate(nextDeadline.bonus.endDate) : "None", detail: nextDeadline?.daysLeft != null ? `${nextDeadline.daysLeft} days left` : "no active deadline", tone: nextDeadline ? T.status.amber : T.text.dim },
+        ].map((metric) => (
+          <div key={metric.label} style={{ minWidth: 0, padding: "11px 10px", borderRadius: 16, border: `1px solid ${metric.tone}20`, background: `linear-gradient(180deg, ${metric.tone}0F, rgba(255,255,255,0.012))`, display: "grid", gap: 5 }}>
+            <div style={{ fontSize: 9.5, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>{metric.label}</div>
+            <div style={{ fontSize: 16, fontWeight: 950, color: metric.tone, lineHeight: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{metric.value}</div>
+            <div style={{ fontSize: 10.5, fontWeight: 750, color: T.text.secondary, lineHeight: 1.25 }}>{metric.detail}</div>
+          </div>
+        ))}
       </div>
 
       {showForm && (

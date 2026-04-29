@@ -30,6 +30,7 @@ import { log } from "../logger.js";
 import { extractMemoryTags, extractUserMemoryFacts } from "../memory.js";
 import { isLikelyNetworkError, isLikelyProviderAvailabilityError, toUserFacingRequestError } from "../networkErrors.js";
 import { useOnlineStatus } from "../onlineStatus.js";
+import { buildRewardDecisionPromptContext, loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { buildScrubber } from "../scrubber.js";
 import {
   checkChatQuota,
@@ -545,9 +546,21 @@ export default memo(function AIChatTab({
         history,
         trendContext,
       });
+      const rewardDecisionContext = await loadRewardDecisionContext({
+        cards,
+        customValuations: financialConfig?.customValuations || {},
+      })
+        .then(buildRewardDecisionPromptContext)
+        .catch((loadError) => {
+          log.warn("chat", "Failed to load rewards decision context", {
+            error: loadError instanceof Error ? loadError.message : String(loadError),
+          });
+          return null;
+        });
       const promptContext = {
         variant: extraPromptContext?.variant || "default",
         financialBrief,
+        rewardDecisionContext,
         persona,
         personalRules: personalRules || "",
         providerId: aiProvider,

@@ -622,26 +622,11 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
     });
   }, [actualSpendByLine, auditCategories, linesByBucket, totalAssigned]);
 
-  const largestBucket = useMemo(
-    () => bucketSummaries.reduce((largest, currentBucket) => (currentBucket.assigned > largest.assigned ? currentBucket : largest), bucketSummaries[0] || {
-      bucket: "bills" as Bucket,
-      config: BUCKET_CONFIG.bills,
-      lineCount: 0,
-      assigned: 0,
-      actual: 0,
-      remaining: 0,
-      progress: 0,
-      share: 0,
-    }),
-    [bucketSummaries]
-  );
-
   const fundedBuckets = bucketSummaries.filter((bucket) => bucket.assigned > 0).length;
   const assignedPercent = cycleIncome > 0 ? Math.min(totalAssigned / cycleIncome, 1.4) : 0;
   const cycleLabel = financialConfig.payFrequency?.replace("-", " ") ?? "Per paycheck";
   const isComplete = Math.abs(readyToAssign) < READY_TO_ASSIGN_EPSILON && lines.length > 0;
   const isOver = !isComplete && readyToAssign < 0;
-  const planningStatusLabel = isOver ? "Over-assigned" : isComplete ? "Balanced" : "Ready to assign";
   const planningStatusColor = isOver ? T.status.red : isComplete ? T.status.green : T.accent.primary;
   const topOverspend = overspentLines[0] || null;
   const summaryGridColumns = isLargeTablet ? "repeat(4, minmax(0, 1fr))" : isTablet ? "repeat(2, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))";
@@ -692,6 +677,80 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
           </Suspense>
         )}
 
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: isNarrowPhone ? "1fr 1fr" : "minmax(0, 1fr) auto auto",
+            gap: 10,
+            alignItems: "center",
+          }}
+        >
+          <Badge
+            variant="outline"
+            style={{
+              minHeight: 36,
+              justifyContent: "center",
+              background: T.bg.elevated,
+              borderColor: T.border.default,
+              color: T.text.secondary,
+              fontSize: 12,
+              fontWeight: 850,
+            }}
+          >
+            {lines.length} Budget {lines.length === 1 ? "Line" : "Lines"}
+          </Badge>
+          <button
+            type="button"
+            onClick={() => {
+              setAddingBucket((budgetCoach.bucket as Bucket) || "bills");
+              haptic.selection();
+            }}
+            style={{
+              minHeight: 40,
+              padding: "0 18px",
+              borderRadius: 999,
+              border: `1px solid ${T.border.default}`,
+              background: T.bg.elevated,
+              color: T.text.primary,
+              fontSize: 13,
+              fontWeight: 900,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+            }}
+          >
+            <Plus size={15} />
+            Add
+          </button>
+          <button
+            type="button"
+            onClick={handleSyncCurrentExpenses}
+            disabled={!hasSeedSources || seedPending}
+            style={{
+              minHeight: 40,
+              padding: "0 18px",
+              borderRadius: 999,
+              border: `1px solid ${T.border.default}`,
+              background: T.bg.elevated,
+              color: hasSeedSources ? T.text.primary : T.text.dim,
+              fontSize: 13,
+              fontWeight: 900,
+              cursor: hasSeedSources && !seedPending ? "pointer" : "not-allowed",
+              opacity: hasSeedSources && !seedPending ? 1 : 0.62,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              gridColumn: isNarrowPhone ? "1 / -1" : undefined,
+            }}
+          >
+            <RefreshCw size={15} />
+            {seedPending ? "Syncing" : "Sync"}
+          </button>
+        </div>
+
         <Card
           variant="glass"
           className="slide-up"
@@ -707,16 +766,20 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
         >
           <div style={{ display: "flex", alignItems: isNarrowPhone ? "flex-start" : "center", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
-                {cycleLabel} take-home
+              <div style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 7 }}>
+                Paycheck plan
               </div>
-              <div style={{ fontSize: isNarrowPhone ? 30 : 38, fontWeight: 900, color: T.text.primary, letterSpacing: 0, lineHeight: 1 }}>
-                {cycleIncome > 0 ? formatBudgetMoney(cycleIncome) : "Add take-home pay"}
+              <div style={{ fontSize: isNarrowPhone ? 38 : 44, fontWeight: 950, color: planningStatusColor, letterSpacing: 0, lineHeight: 0.98 }}>
+                {isComplete ? "Balanced" : `${isOver ? "-" : ""}${formatBudgetMoney(Math.abs(readyToAssign))}`}
               </div>
               <div style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.5, marginTop: 8, maxWidth: 520 }}>
                 {cycleIncome > 0
-                  ? `Assigned ${formatBudgetMoney(totalAssigned)} across ${fundedBuckets || 0} funded buckets. ${largestBucket?.assigned > 0 ? `${largestBucket.config.label} holds ${Math.round(largestBucket.share * 100)}% of the current plan.` : "Start with the bills and essentials you know you need to cover."}`
-                  : "Set your standard paycheck in Financial Profile so Catalyst can calculate ready-to-assign cash each cycle."}
+                  ? isComplete
+                    ? `Every dollar in your ${cycleLabel} cycle has a job across ${fundedBuckets || 0} funded buckets.`
+                    : isOver
+                      ? `${formatBudgetMoney(Math.abs(readyToAssign))} over-assigned. Trim lower-priority lines before the next paycheck lands.`
+                      : `${formatBudgetMoney(readyToAssign)} still available after planned bills, needs, wants, and savings.`
+                  : "Set take-home pay in Financial Profile so Catalyst can calculate what is ready to assign."}
               </div>
             </div>
 
@@ -729,18 +792,14 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 background: `${planningStatusColor}12`,
               }}
             >
-              <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>
-                {planningStatusLabel}
+              <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 5 }}>
+                {cycleLabel} take-home
               </div>
-              <div style={{ fontSize: isNarrowPhone ? 24 : 28, fontWeight: 900, color: planningStatusColor, letterSpacing: 0, lineHeight: 1.02 }}>
-                {isComplete ? "Balanced" : `${isOver ? "-" : ""}${formatBudgetMoney(Math.abs(readyToAssign))}`}
+              <div style={{ fontSize: isNarrowPhone ? 24 : 28, fontWeight: 950, color: T.text.primary, letterSpacing: 0, lineHeight: 1.02 }}>
+                {cycleIncome > 0 ? formatBudgetMoney(cycleIncome) : "Not set"}
               </div>
               <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45, marginTop: 6 }}>
-                {isOver
-                  ? "Trim lower-priority lines before the next paycheck lands."
-                  : isComplete
-                    ? "Every dollar has a job this cycle."
-                    : "Still available to place into a bucket."}
+                Assigned {formatBudgetMoney(totalAssigned)} across {lines.length} {lines.length === 1 ? "line" : "lines"}.
               </div>
             </div>
           </div>
@@ -819,32 +878,35 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
             })}
           </div>
 
-          <div style={{ display: "grid", gap: 8 }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
               Allocation mix
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+            <div style={{ height: 12, borderRadius: 999, background: T.bg.surface, border: `1px solid ${T.border.subtle}`, overflow: "hidden", display: "flex" }}>
               {allocationMix.map((allocation) => (
                 <div
                   key={allocation.label}
                   style={{
-                    minHeight: 84,
-                    padding: "12px 14px",
-                    borderRadius: 18,
-                    border: `1px solid ${allocation.tone}26`,
-                    background: `${allocation.tone}12`,
-                    display: "grid",
-                    gap: 8,
+                    width: `${totalAssigned > 0 ? Math.max(0, (allocation.value / totalAssigned) * 100) : 0}%`,
+                    minWidth: allocation.value > 0 ? 8 : 0,
+                    background: allocation.tone,
                   }}
-                >
-                  <div style={{ fontSize: 10, fontWeight: 800, color: allocation.tone, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                />
+              ))}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+              {allocationMix.map((allocation) => (
+                <div key={allocation.label} style={{ minWidth: 0, padding: "9px 10px", borderRadius: 14, border: `1px solid ${allocation.tone}22`, background: `${allocation.tone}0E` }}>
+                  <div style={{ fontSize: 10, fontWeight: 850, color: allocation.tone, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
                     {allocation.label}
                   </div>
-                  <div style={{ fontSize: isNarrowPhone ? 20 : 22, fontWeight: 900, color: T.text.primary, letterSpacing: 0, lineHeight: 1 }}>
-                    {allocation.value > 0 ? formatBudgetMoney(allocation.value) : "$0"}
-                  </div>
-                  <div style={{ fontSize: 11, color: T.text.secondary, fontWeight: 700 }}>
-                    {totalAssigned > 0 ? `${Math.round((allocation.value / totalAssigned) * 100)}% of assigned cash` : "0% of assigned cash"}
+                  <div style={{ marginTop: 5, display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+                    <span style={{ fontSize: 15, fontWeight: 950, color: T.text.primary, whiteSpace: "nowrap" }}>
+                      {allocation.value > 0 ? formatBudgetCompact(allocation.value) : "$0"}
+                    </span>
+                    <span style={{ fontSize: 11, fontWeight: 850, color: T.text.dim }}>
+                      {totalAssigned > 0 ? `${Math.round((allocation.value / totalAssigned) * 100)}%` : "0%"}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -927,33 +989,11 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 paddingTop: 2,
               }}
             >
-              <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45, maxWidth: 520 }}>
-                Refresh from current bills and audit spending whenever your plan looks stale.
+              <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45, maxWidth: 560, display: "flex", alignItems: "center", gap: 8 }}>
+                <CheckCircle size={14} color={T.status.green} />
+                Budget changes are included in your next audit snapshot.
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginLeft: "auto" }}>
-                <button
-                  type="button"
-                  onClick={handleSyncCurrentExpenses}
-                  disabled={!hasSeedSources || seedPending}
-                  style={{
-                    minHeight: 36,
-                    padding: "0 12px",
-                    borderRadius: 999,
-                    border: `1px solid ${T.accent.primary}28`,
-                    background: `${T.accent.primary}12`,
-                    color: T.accent.primary,
-                    fontSize: 11,
-                    fontWeight: 850,
-                    cursor: hasSeedSources && !seedPending ? "pointer" : "not-allowed",
-                    opacity: hasSeedSources && !seedPending ? 1 : 0.55,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 7,
-                  }}
-                >
-                  <RefreshCw size={13} />
-                  {seedPending ? "Syncing…" : "Sync current expenses"}
-                </button>
                 {lines.length > 0 && (
                   <button
                     type="button"

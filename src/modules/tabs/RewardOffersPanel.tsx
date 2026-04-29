@@ -75,6 +75,11 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
   const [offerForm, setOfferForm] = useState(EMPTY_OFFER_FORM);
   const formRef = useRef<HTMLDivElement | null>(null);
   const activeOfferCount = activeOffers.length;
+  const offerValueTotal = activeOffers.reduce((sum, offer) => sum + (Number(offer.fixedValue) || Number(offer.maxReward) || 0), 0);
+  const merchantOfferCount = activeOffers.filter((offer) => String(offer.merchantName || "").trim()).length;
+  const nextExpiringOffer = [...activeOffers]
+    .filter((offer) => offer.expiresAt)
+    .sort((left, right) => String(left.expiresAt).localeCompare(String(right.expiresAt)))[0] || null;
   const visibleOffers = showAllOffers ? activeOffers : activeOffers.slice(0, 3);
   const cardGroups = useMemo(
     () => buildCardSelectionGroups(activeCreditCards, getShortCardLabel) as Array<{ label: string; cards: PortfolioCard[] }>,
@@ -154,14 +159,14 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
     >
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>
+          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 5 }}>
             Activated offers
           </div>
-          <div style={{ fontSize: 13.5, fontWeight: 900, color: T.text.primary, lineHeight: 1.2 }}>
+          <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
             {activeOfferCount > 0 ? `${activeOfferCount} active ${activeOfferCount === 1 ? "offer" : "offers"}` : "Track activated offers"}
           </div>
-          <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.4, marginTop: 4, maxWidth: 520 }}>
-            Add only high-value issuer offers you expect to use; Catalyst caps the tracker to keep it useful.
+          <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 5, maxWidth: 520 }}>
+            Add high-value issuer offers you plan to use. Best Card, Ask AI, and audits use them only when the merchant, category, spend, and cap fit.
           </div>
           {activeOfferCount === 0 && (
             <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.35, marginTop: 4, fontStyle: "italic" }}>
@@ -191,6 +196,20 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
         >
           {showOfferForm ? "Close" : "Add"}
         </button>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+        {[
+          { label: "Tracked value", value: offerValueTotal > 0 ? formatMoney(offerValueTotal) : activeOfferCount ? "Variable" : "$0", detail: offerValueTotal > 0 ? "fixed or capped" : "percent offers", tone: T.status.green },
+          { label: "Merchant offers", value: `${merchantOfferCount}`, detail: activeOfferCount ? "direct matches" : "none yet", tone: merchantOfferCount > 0 ? T.accent.primary : T.text.dim },
+          { label: "Next expiry", value: nextExpiringOffer ? formatDate(nextExpiringOffer.expiresAt) : "None", detail: nextExpiringOffer ? nextExpiringOffer.merchantName || formatCategoryLabel(nextExpiringOffer.category) : "no active expiry", tone: nextExpiringOffer ? T.status.amber : T.text.dim },
+        ].map((metric) => (
+          <div key={metric.label} style={{ minWidth: 0, padding: "11px 10px", borderRadius: 16, border: `1px solid ${metric.tone}20`, background: `linear-gradient(180deg, ${metric.tone}0F, rgba(255,255,255,0.012))`, display: "grid", gap: 5 }}>
+            <div style={{ fontSize: 9.5, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>{metric.label}</div>
+            <div style={{ fontSize: 16, fontWeight: 950, color: metric.tone, lineHeight: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{metric.value}</div>
+            <div style={{ fontSize: 10.5, fontWeight: 750, color: T.text.secondary, lineHeight: 1.25, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{metric.detail}</div>
+          </div>
+        ))}
       </div>
 
       {showOfferForm && (

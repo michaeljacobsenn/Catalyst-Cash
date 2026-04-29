@@ -28,6 +28,7 @@ import { addMilestones, extractAuditMilestones, getMemoryBlock, loadMemory } fro
 import { isLikelyAbortError, isLikelyProviderAvailabilityError, toUserFacingRequestError } from "../networkErrors.js";
 import { readOnlineStatus } from "../onlineStatus.js";
 import { getBackendProvider, getModelDisplayName, getOperationalFallbackModels, getProvider } from "../providers.js";
+import { buildRewardDecisionPromptContext, loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { buildScrubber } from "../scrubber.js";
 import { getHistoryLimit, getOrCreateDeviceId, hasPaidProAccess, recordAuditUsage } from "../subscription.js";
 import { buildDegradedParsedAudit, cyrb53, db, detectAuditDrift, parseAudit, parseCurrency, validateParsedAuditConsistency } from "../utils.js";
@@ -395,6 +396,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
       let deviceId: string | null = null;
       let resolvedAuditModel = aiModel;
       let availabilityFallbackModel: string | null = null;
+      let rewardDecisionPromptContext: ReturnType<typeof buildRewardDecisionPromptContext> = null;
 
       try {
         if (manualResultText) {
@@ -445,6 +447,15 @@ export function AuditProvider({ children }: AuditProviderProps) {
             milestones: unknown[];
           };
           const memBlock = getMemoryBlock(memory);
+          rewardDecisionPromptContext = await loadRewardDecisionContext({
+            cards: strategyCards,
+            customValuations: financialConfig?.customValuations || {},
+          })
+            .then(buildRewardDecisionPromptContext)
+            .catch((error) => {
+              log.warn("audit", "Failed to load rewards decision context", { error });
+              return null;
+            });
 
           const activeScrubber = scrubber;
           const historyKey = `api-history-${aiProvider || "gemini"}`;
@@ -467,6 +478,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                 computedStrategy: computedStrategy || undefined,
                 chatContext,
                 memoryBlock: memBlock,
+                rewardDecisionContext: rewardDecisionPromptContext,
                 aiConsent,
                 // ── Paycheck CFO Budget ──────────────────────────────
                 // Budget lines from the user's paycheck-cycle budget.
@@ -626,6 +638,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                   financialConfig,
                   computedStrategy: deterministicComputedStrategy,
                   formData,
+                  rewardDecisionContext: rewardDecisionPromptContext,
                   aiConsent,
                 },
                 scrubber.scrub
