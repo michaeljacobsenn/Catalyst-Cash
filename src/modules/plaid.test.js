@@ -371,6 +371,53 @@ describe("Plaid matching", () => {
     expect(duplicateCandidates).toHaveLength(0);
     expect(connection.accounts[0].linkedCardId).toBeNull();
   });
+
+  it("materializes linked investment accounts even before a balance is available", () => {
+    const connection = {
+      id: "item_vanguard",
+      institutionName: "Vanguard",
+      accounts: [
+        {
+          plaidAccountId: "acct_roth",
+          name: "Roth IRA",
+          officialName: "Roth IRA",
+          type: "investment",
+          subtype: "ira",
+          mask: "1111",
+          balance: null,
+        },
+        {
+          plaidAccountId: "acct_brokerage",
+          name: "Brokerage Account",
+          officialName: "Brokerage Account",
+          type: "other",
+          subtype: "brokerage",
+          mask: "2222",
+          balance: null,
+        },
+      ],
+    };
+
+    const { matched, newPlaidInvestments } = autoMatchAccounts(connection, [], [], null, []);
+
+    expect(matched).toHaveLength(2);
+    expect(newPlaidInvestments).toEqual([
+      expect.objectContaining({
+        id: "plaid_acct_roth",
+        institution: "Vanguard",
+        bucket: "roth",
+        _plaidBalance: 0,
+      }),
+      expect.objectContaining({
+        id: "plaid_acct_brokerage",
+        institution: "Vanguard",
+        bucket: "brokerage",
+        _plaidBalance: 0,
+      }),
+    ]);
+    expect(connection.accounts[0].linkedInvestmentId).toBe("plaid_acct_roth");
+    expect(connection.accounts[1].linkedInvestmentId).toBe("plaid_acct_brokerage");
+  });
 });
 
 describe("Plaid free live-connection access", () => {

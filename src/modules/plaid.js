@@ -63,6 +63,66 @@ const PLAID_OAUTH_REDIRECT_EVENT = "catalyst-plaid-oauth-redirect";
 let activePlaidLinkPromise = null;
 let pendingPlaidOAuthRedirectUri = null;
 
+const INVESTMENT_ACCOUNT_SUBTYPES = new Set([
+  "401a",
+  "401k",
+  "403b",
+  "457b",
+  "529",
+  "brokerage",
+  "cash isa",
+  "crypto exchange",
+  "education savings account",
+  "fixed annuity",
+  "gic",
+  "health reimbursement arrangement",
+  "hsa",
+  "ira",
+  "isa",
+  "lif",
+  "life insurance",
+  "lira",
+  "lrif",
+  "lrsp",
+  "non custodial wallet",
+  "non taxable brokerage account",
+  "pension",
+  "profit sharing plan",
+  "rdsp",
+  "resp",
+  "retirement",
+  "rif",
+  "rlif",
+  "roth",
+  "roth 401k",
+  "rrif",
+  "rrsp",
+  "sep ira",
+  "simple ira",
+  "sipp",
+  "stock plan",
+  "tfsa",
+  "trust",
+  "ugma",
+  "utma",
+  "variable annuity",
+]);
+
+function normalizePlaidAccountType(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function isPlaidInvestmentAccount(account = {}) {
+  const type = normalizePlaidAccountType(account.type);
+  const subtype = normalizePlaidAccountType(account.subtype);
+  if (type === "investment") return true;
+  return (!type || type === "other") && INVESTMENT_ACCOUNT_SUBTYPES.has(subtype);
+}
+
+function getPlaidAccountType(account = {}) {
+  return isPlaidInvestmentAccount(account) ? "investment" : account.type;
+}
+
 function getPlaidOAuthRedirectUri() {
   const override =
     typeof window !== "undefined" && typeof window.__PLAID_OAUTH_REDIRECT_URI__ === "string"
@@ -894,7 +954,7 @@ async function runLinkFlow({ onSuccess, onError, skipLimit = false, replaceItemI
         plaidAccountId: a.id,
         name: a.name,
         officialName: a.official_name || a.name,
-        type: a.type, // "depository" | "credit" | "loan" | "investment"
+        type: getPlaidAccountType(a), // "depository" | "credit" | "loan" | "investment"
         subtype: a.subtype, // "checking" | "savings" | "credit card" | etc.
         mask: a.mask, // last 4 digits
         linkedCardId: null, // Will be auto-matched
@@ -2123,7 +2183,7 @@ export function autoMatchAccounts(
           });
         }
       }
-    } else if (acct.type === "investment") {
+    } else if (isPlaidInvestmentAccount(acct)) {
       // Try to match to existing plaid investment
       const matchByPlaidId = plaidInvestments.find(i => i._plaidAccountId === acct.plaidAccountId);
       if (matchByPlaidId) {

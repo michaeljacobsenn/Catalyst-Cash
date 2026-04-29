@@ -64,7 +64,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
         return (financialConfig?.plaidInvestments || []).some((pi: PlaidInvestmentAccount) => {
             if (pi.bucket !== bucket) return false;
             if (excludedInvestmentSourceIds.has(getPlaidInvestmentSourceId(pi))) return false;
-            return Math.abs(Number(pi._plaidBalance) || 0) > 0.004;
+            return true;
         });
     }, [excludedInvestmentSourceIds, excludedInvestmentSourceIdsList, financialConfig?.plaidInvestments, holdings]);
 
