@@ -20,6 +20,9 @@ interface SimulatedNotification {
 }
 
 const STARTUP_IDLE_DELAY_MS = 1400;
+const QUICK_FOREGROUND_REFRESH_SKIP_MS = 5 * 60 * 1000;
+const FOREGROUND_REFRESH_DELAY_MS = 2500;
+const AUTO_BACKUP_STARTUP_DELAY_MS = 60000;
 
 type IdleDeadline = { didTimeout: boolean; timeRemaining: () => number };
 type StartupIdleTarget = typeof globalThis & {
@@ -229,6 +232,19 @@ export function useAutoICloudBackup({
   appPasscode,
 }: AutoBackupParams) {
   const iCloudSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestBackupInputRef = useRef({
+    autoBackupInterval,
+    personalRules,
+    appPasscode,
+  });
+
+  useEffect(() => {
+    latestBackupInputRef.current = {
+      autoBackupInterval,
+      personalRules,
+      appPasscode,
+    };
+  }, [autoBackupInterval, history, renewals, cards, financialConfig, personalRules, appPasscode]);
 
   useEffect(() => {
     if (!ready) return;
@@ -238,22 +254,24 @@ export function useAutoICloudBackup({
 
     iCloudSyncTimer.current = setTimeout(async () => {
       try {
+        const latest = latestBackupInputRef.current;
+        if (latest.autoBackupInterval === "off") return;
         await performCloudBackup({
           upload: uploadToICloud,
-          passphrase: appPasscode || null,
-          personalRules,
-          interval: autoBackupInterval,
+          passphrase: latest.appPasscode || null,
+          personalRules: latest.personalRules,
+          interval: latest.autoBackupInterval,
         });
       } catch (error) {
         const failure = normalizeAppError(error, { context: "restore" });
         log.warn("icloud", "Auto-backup failed", { error: failure.rawMessage, kind: failure.kind });
       }
-    }, 15000);
+    }, AUTO_BACKUP_STARTUP_DELAY_MS);
 
     return () => {
       if (iCloudSyncTimer.current) clearTimeout(iCloudSyncTimer.current);
     };
-  }, [ready, autoBackupInterval, history, renewals, cards, financialConfig, personalRules, appPasscode]);
+  }, [ready, autoBackupInterval]);
 }
 
 interface RecoveryVaultSyncParams {
@@ -617,10 +635,13 @@ export function useLoadReadyHaptic(ready: boolean) {
  */
 export function shouldRefreshOnResume({
   biometricInteractionActive,
+  backgroundDurationMs = Infinity,
 }: {
   biometricInteractionActive: boolean;
+  backgroundDurationMs?: number;
 }): boolean {
-  return !biometricInteractionActive;
+  if (biometricInteractionActive) return false;
+  return backgroundDurationMs >= QUICK_FOREGROUND_REFRESH_SKIP_MS;
 }
 
 export function useAppForegroundRefresh(
@@ -634,28 +655,37 @@ export function useAppForegroundRefresh(
     if (!Capacitor.isNativePlatform() || !ready) return;
 
     let resumeHandle: { remove: () => Promise<void> } | null = null;
+    let pauseHandle: { remove: () => Promise<void> } | null = null;
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let pausedAt = 0;
 
     const register = async () => {
+      pauseHandle = await CapApp.addListener("pause", () => {
+        pausedAt = Date.now();
+      });
       resumeHandle = await CapApp.addListener("resume", () => {
+        const backgroundDurationMs = pausedAt > 0 ? Date.now() - pausedAt : Infinity;
         if (
           !shouldRefreshOnResume({
             biometricInteractionActive: isBiometricInteractionActive(),
+            backgroundDurationMs,
           })
         ) {
           return;
         }
         if (debounceTimer) clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
+          const latestBackgroundDurationMs = pausedAt > 0 ? Date.now() - pausedAt : Infinity;
           if (
             !shouldRefreshOnResume({
               biometricInteractionActive: isBiometricInteractionActive(),
+              backgroundDurationMs: latestBackgroundDurationMs,
             })
           ) {
             return;
           }
           refreshRef.current().catch(() => {});
-        }, 1500);
+        }, FOREGROUND_REFRESH_DELAY_MS);
       });
     };
 
@@ -663,6 +693,7 @@ export function useAppForegroundRefresh(
 
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
+      pauseHandle?.remove().catch(() => {});
       resumeHandle?.remove().catch(() => {});
     };
   }, [ready]);

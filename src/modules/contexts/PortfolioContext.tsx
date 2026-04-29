@@ -3,6 +3,7 @@
     useContext,
     useEffect,
     useMemo,
+    useRef,
     useState,
     type Dispatch,
     type ReactNode,
@@ -159,17 +160,15 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   const [badges, setBadges] = useState<BadgeMap>({});
   const [marketPrices, setMarketPrices] = useState<MarketPriceMap>({});
   const [isPortfolioReady, setIsPortfolioReady] = useState<boolean>(false);
+  const rehydratePromiseRef = useRef<Promise<void> | null>(null);
+  const isRehydratingPortfolioRef = useRef(false);
 
   const rehydratePortfolio = async (): Promise<void> => {
-    try {
-      setCards([]);
-      setBankAccounts([]);
-      setRenewals([]);
-      setCardCatalog(null);
-      setCardCatalogUpdatedAt(null);
-      setBadges({});
-      setMarketPrices({});
+    if (rehydratePromiseRef.current) return rehydratePromiseRef.current;
 
+    const task = (async (): Promise<void> => {
+      isRehydratingPortfolioRef.current = true;
+      try {
       const [rn, cp, ba, renewalsSeedVersion, loadedBadges, plaidConnections, qaSeedActive, catalogResult] = (await Promise.all([
         db.get("renewals"),
         db.get("card-portfolio"),
@@ -357,11 +356,21 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
       if (catalogResult.catalog) setCardCatalog(catalogResult.catalog);
       if (catalogResult.updatedAt) setCardCatalogUpdatedAt(catalogResult.updatedAt);
-    } catch (error: unknown) {
-      void log.error("portfolio", "Portfolio context initialization failed", error);
-      setRenewals([]);
-      setCards([]);
-    }
+      } catch (error: unknown) {
+        void log.error("portfolio", "Portfolio context initialization failed", error);
+        if (!isPortfolioReady) {
+          setRenewals([]);
+          setCards([]);
+          setBankAccounts([]);
+        }
+      } finally {
+        isRehydratingPortfolioRef.current = false;
+        rehydratePromiseRef.current = null;
+      }
+    })();
+
+    rehydratePromiseRef.current = task;
+    return task;
   };
 
   useEffect(() => {
@@ -377,15 +386,15 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   }, []);
 
   useEffect(() => {
-    if (isPortfolioReady) db.set("renewals", renewals);
+    if (isPortfolioReady && !isRehydratingPortfolioRef.current) db.set("renewals", renewals);
   }, [renewals, isPortfolioReady]);
 
   useEffect(() => {
-    if (isPortfolioReady) db.set("card-portfolio", cards);
+    if (isPortfolioReady && !isRehydratingPortfolioRef.current) db.set("card-portfolio", cards);
   }, [cards, isPortfolioReady]);
 
   useEffect(() => {
-    if (isPortfolioReady) db.set("bank-accounts", bankAccounts);
+    if (isPortfolioReady && !isRehydratingPortfolioRef.current) db.set("bank-accounts", bankAccounts);
   }, [bankAccounts, isPortfolioReady]);
 
   useEffect(() => {

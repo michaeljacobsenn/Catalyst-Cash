@@ -947,22 +947,6 @@ async function reconcileConnectionCreditLimitCache(connection) {
   }
 }
 
-function persistCreditLimitCacheEntry(institutionName, mask, limit) {
-  const key = getPlaidCreditLimitCacheKey(institutionName, mask);
-  const normalizedLimit = toFiniteMoney(limit);
-  if (!key || normalizedLimit == null || normalizedLimit <= 0) return;
-  void db.get(PLAID_CREDIT_LIMIT_CACHE_KEY)
-    .then((cache) => {
-      const currentCache = cache && typeof cache === "object" ? cache : {};
-      if (currentCache[key] === normalizedLimit) return null;
-      return db.set(PLAID_CREDIT_LIMIT_CACHE_KEY, {
-        ...currentCache,
-        [key]: normalizedLimit,
-      });
-    })
-    .catch(() => {});
-}
-
 /**
  * Fetch fresh balances for a connection from Plaid.
  * Our backend calls Plaid's /accounts/balance/get.
@@ -2204,7 +2188,6 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
           paymentDueDay: plaidDueDay != null ? plaidDueDay : (card.paymentDueDay ?? null),
           minPayment: liab.minimumPayment != null ? liab.minimumPayment : (card.minPayment ?? null),
         };
-        persistCreditLimitCacheEntry(connection.institutionName, acct.mask, updatedCards[idx].limit);
         void log.info("plaid", 
           `synced card "${updatedCards[idx].nickname || updatedCards[idx].name}": bal=${plaidBalance.current}, limit=${updatedCards[idx].limit}`
         );

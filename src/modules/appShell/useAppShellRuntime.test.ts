@@ -18,8 +18,18 @@ describe("shouldRefreshOnResume", () => {
     expect(
       shouldRefreshOnResume({
         biometricInteractionActive: false,
+        backgroundDurationMs: 10 * 60 * 1000,
       })
     ).toBe(true);
+  });
+
+  it("skips foreground refresh for quick bank-app handoffs", () => {
+    expect(
+      shouldRefreshOnResume({
+        biometricInteractionActive: false,
+        backgroundDurationMs: 30 * 1000,
+      })
+    ).toBe(false);
   });
 
   it("defers startup work until after the first idle window", () => {
