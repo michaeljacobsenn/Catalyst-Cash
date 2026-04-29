@@ -355,6 +355,7 @@ export async function restoreBackupPayload(backup) {
   if (!backup?.data || (backup.app !== "Catalyst Cash" && backup.app !== "FinAudit Pro")) {
     throw new Error("Invalid Catalyst Cash backup file");
   }
+  const existingAutoBackupInterval = await db.get("auto-backup-interval");
 
   const sanitizedPortfolio = sanitizeBackupPortfolioData({
     cards: backup.data["card-portfolio"],
@@ -378,7 +379,12 @@ export async function restoreBackupPayload(backup) {
     await db.set(key, normalizedValue);
     count++;
   }
-  await db.set("auto-backup-interval", "off");
+  await db.set(
+    "auto-backup-interval",
+    existingAutoBackupInterval && existingAutoBackupInterval !== "off"
+      ? existingAutoBackupInterval
+      : "off"
+  );
   await clearBackupMetadata();
 
   const sanitizedPlaid = backup.data["plaid-connections-sanitized"];

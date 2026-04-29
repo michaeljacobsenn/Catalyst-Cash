@@ -101,10 +101,11 @@ export function normalizeSecurityBootstrapState({
     ? (Number.isFinite(Number(lockTimeout)) ? Number(lockTimeout) : 0)
     : 0;
   const shouldResetPersistedAuth =
-    !hasSecureStorage ||
-    normalizedRequireAuth !== requireAuth ||
-    normalizedUseFaceId !== useFaceId ||
-    normalizedLockTimeout !== (Number.isFinite(Number(lockTimeout)) ? Number(lockTimeout) : 0);
+    hasSecureStorage && (
+      normalizedRequireAuth !== requireAuth ||
+      normalizedUseFaceId !== useFaceId ||
+      normalizedLockTimeout !== (Number.isFinite(Number(lockTimeout)) ? Number(lockTimeout) : 0)
+    );
 
   return {
     requireAuth: normalizedRequireAuth,
@@ -332,27 +333,29 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
 
   // Sync state to DB on change (after initial load)
   useEffect(() => {
-    if (isSecurityReady) db.set("require-auth", requireAuth);
-  }, [requireAuth, isSecurityReady]);
+    if (isSecurityReady && secretStorageStatus.mode === "native-secure") db.set("require-auth", requireAuth);
+  }, [requireAuth, isSecurityReady, secretStorageStatus.mode]);
   useEffect(() => {
-    if (isSecurityReady) db.set("use-face-id", useFaceId);
-  }, [useFaceId, isSecurityReady]);
+    if (isSecurityReady && secretStorageStatus.mode === "native-secure") db.set("use-face-id", useFaceId);
+  }, [useFaceId, isSecurityReady, secretStorageStatus.mode]);
   useEffect(() => {
-    if (isSecurityReady) db.set("lock-timeout", lockTimeout);
-  }, [lockTimeout, isSecurityReady]);
+    if (isSecurityReady && secretStorageStatus.mode === "native-secure") db.set("lock-timeout", lockTimeout);
+  }, [lockTimeout, isSecurityReady, secretStorageStatus.mode]);
   useEffect(() => {
     if (isSecurityReady) db.set("privacy-mode", privacyMode);
   }, [privacyMode, isSecurityReady]);
   useEffect(() => {
     if (!isSecurityReady) return;
+    if (secretStorageStatus.mode !== "native-secure") return;
     if (appPasscode) void setSecureItem("app-passcode", appPasscode);
     else void deleteSecureItem("app-passcode");
-  }, [appPasscode, isSecurityReady]);
+  }, [appPasscode, isSecurityReady, secretStorageStatus.mode]);
   useEffect(() => {
     if (!isSecurityReady) return;
+    if (secretStorageStatus.mode !== "native-secure") return;
     if (appleLinkedId) void setSecureItem("apple-linked-id", appleLinkedId);
     else void deleteSecureItem("apple-linked-id");
-  }, [appleLinkedId, isSecurityReady]);
+  }, [appleLinkedId, isSecurityReady, secretStorageStatus.mode]);
 
   const value: SecurityContextValue = {
     requireAuth,

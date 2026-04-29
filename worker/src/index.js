@@ -195,6 +195,53 @@ function hasLiabilityEligibleAccounts(payload = null) {
   });
 }
 
+async function describePlaidItemForClient(plaidDomain, env, row) {
+  const itemId = String(row?.item_id || "").trim();
+  const base = {
+    itemId,
+    institutionId: null,
+    institutionName: null,
+    healthy: false,
+    error: null,
+  };
+  if (!itemId || !row?.access_token) return base;
+
+  try {
+    const itemData = await fetchPlaidJson(plaidDomain, "/item/get", env, {
+      access_token: row.access_token,
+    });
+    const item = itemData?.item || {};
+    base.institutionId = item.institution_id || null;
+    base.healthy = !item.error;
+    base.error = item.error?.error_code || item.error?.error_message || null;
+
+    if (base.institutionId) {
+      try {
+        const institutionData = await fetchPlaidJson(plaidDomain, "/institutions/get_by_id", env, {
+          institution_id: base.institutionId,
+          country_codes: ["US"],
+          options: { include_optional_metadata: true },
+        });
+        base.institutionName = institutionData?.institution?.name || null;
+      } catch (institutionErr) {
+        workerLog(env, "warn", "plaid-proxy", "Failed to resolve Plaid institution name", {
+          itemId,
+          institutionId: base.institutionId,
+          error: institutionErr,
+        });
+      }
+    }
+  } catch (err) {
+    base.error = err?.message || "item_lookup_failed";
+    workerLog(env, "warn", "plaid-proxy", "Failed to inspect Plaid item", {
+      itemId,
+      error: err,
+    });
+  }
+
+  return base;
+}
+
 function getLatestTimestampMillis(rows = [], allowedItemIds = null) {
   const allowed = allowedItemIds instanceof Set ? allowedItemIds : null;
   let latest = 0;
@@ -1518,7 +1565,25 @@ export default {
       try {
         const reqBody = await request.json();
 
-        if (url.pathname === "/plaid/link-token") {
+        if (url.pathname === "/plaid/items") {
+          const { results: itemRows } = await env.DB.prepare(
+            "SELECT access_token, item_id FROM plaid_items WHERE user_id = ?"
+          ).bind(plaidActor.userId).all();
+          const items = [];
+          for (const row of itemRows || []) {
+            items.push(await describePlaidItemForClient(plaidDomain, env, row));
+          }
+          return new Response(
+            JSON.stringify({
+              count: items.length,
+              items,
+            }),
+            {
+              status: 200,
+              headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+            }
+          );
+        } else if (url.pathname === "/plaid/link-token") {
           const replaceItemId = String(reqBody.replaceItemId || "").trim();
           const linkTokenCooldownResponse = await buildPlaidCooldownResponse({
             db: env.DB,

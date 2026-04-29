@@ -2755,6 +2755,97 @@ describe("Plaid transaction sync migration", () => {
     await expect(response.json()).resolves.toMatchObject({ link_token: "link-update-token" });
   });
 
+  it("returns the authenticated actor's Plaid item inventory for hidden connection repair", async () => {
+    const env = makeEnv({ DB: new FakeD1() });
+    const session = await issueSessionFor(env, { "X-Device-ID": "inventory-device" });
+    const otherSession = await issueSessionFor(env, { "X-Device-ID": "other-inventory-device" });
+    env.DB.plaidItems = [
+      {
+        item_id: "item-visible",
+        user_id: session.payload.actorId,
+        access_token: "access-visible",
+        transactions_cursor: null,
+      },
+      {
+        item_id: "item-hidden",
+        user_id: session.payload.actorId,
+        access_token: "access-hidden",
+        transactions_cursor: null,
+      },
+      {
+        item_id: "item-other",
+        user_id: otherSession.payload.actorId,
+        access_token: "access-other",
+        transactions_cursor: null,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input, init) => {
+      const url = String(input);
+      const body = JSON.parse(String(init?.body || "{}"));
+      if (url.endsWith("/item/get")) {
+        const itemId = body.access_token === "access-visible" ? "item-visible" : "item-hidden";
+        const institutionId = body.access_token === "access-visible" ? "ins_visible" : "ins_hidden";
+        return new Response(
+          JSON.stringify({
+            item: {
+              item_id: itemId,
+              institution_id: institutionId,
+              error: body.access_token === "access-hidden"
+                ? { error_code: "ITEM_LOGIN_REQUIRED" }
+                : null,
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/institutions/get_by_id")) {
+        return new Response(
+          JSON.stringify({
+            institution: {
+              institution_id: body.institution_id,
+              name: body.institution_id === "ins_visible" ? "Visible Bank" : "Hidden Bank",
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({}),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.count).toBe(2);
+    expect(payload.items).toEqual([
+      {
+        itemId: "item-visible",
+        institutionId: "ins_visible",
+        institutionName: "Visible Bank",
+        healthy: true,
+        error: null,
+      },
+      {
+        itemId: "item-hidden",
+        institutionId: "ins_hidden",
+        institutionName: "Hidden Bank",
+        healthy: false,
+        error: "ITEM_LOGIN_REQUIRED",
+      },
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it("enforces the live institution limit during exchange for free users", async () => {
     const env = makeEnv({
       GATING_MODE: "live",

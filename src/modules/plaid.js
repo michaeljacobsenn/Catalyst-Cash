@@ -133,8 +133,11 @@ async function fetchPlaidBackend(url, init = {}, options = {}) {
   }
 }
 
-export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = []) {
-  const connections = await getConnections();
+export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = [], options = {}) {
+  const inventoryState = options?.includeServerInventory
+    ? await syncServerPlaidItemInventory()
+    : { connections: await getConnections() };
+  const connections = inventoryState.connections;
   const subscriptionState = await getSubscriptionState();
   const gatingEnforced = isGatingEnforced();
   const limit = gatingEnforced ? (INSTITUTION_LIMITS[subscriptionState?.tier] || INSTITUTION_LIMITS.free) : Infinity;
@@ -179,6 +182,74 @@ export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = 
     cardsChanged: fallbackState.changed,
     bankAccountsChanged: fallbackState.changed,
   };
+}
+
+export async function fetchServerPlaidItems() {
+  const res = await fetchPlaidBackend(`${API_BASE}/plaid/items`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Plaid item inventory failed: ${text || `HTTP ${res.status}`}`);
+  }
+  return res.json();
+}
+
+function buildServerOnlyConnection(item) {
+  return {
+    id: item.itemId,
+    institutionName: item.institutionName || "Bank connection",
+    institutionId: item.institutionId || null,
+    institutionLogo: null,
+    accounts: [],
+    _needsReconnect: true,
+    _serverOnly: true,
+    _serverItemError: item.error || null,
+  };
+}
+
+export async function syncServerPlaidItemInventory(existingConnections = null) {
+  const localConnections = Array.isArray(existingConnections) ? existingConnections : await getConnections();
+  try {
+    const inventory = await fetchServerPlaidItems();
+    const serverItems = Array.isArray(inventory?.items) ? inventory.items.filter(item => item?.itemId) : [];
+    const serverIds = new Set(serverItems.map(item => String(item.itemId)));
+    const localIds = new Set(localConnections.map(connection => String(connection?.id || "")).filter(Boolean));
+    const hiddenItems = serverItems.filter(item => !localIds.has(String(item.itemId)));
+    const visibleConnections = localConnections.filter(connection => {
+      const id = String(connection?.id || "");
+      return !connection?._serverOnly || serverIds.has(id);
+    });
+    const nextConnections = [
+      ...visibleConnections,
+      ...hiddenItems.map(buildServerOnlyConnection),
+    ];
+    const changed =
+      hiddenItems.length > 0 ||
+      nextConnections.length !== localConnections.length ||
+      nextConnections.some((connection, index) => connection?.id !== localConnections[index]?.id);
+    if (changed) await saveConnections(nextConnections);
+    return {
+      connections: nextConnections,
+      serverItemCount: serverItems.length,
+      hiddenItemCount: hiddenItems.length,
+      hiddenItems,
+      changed,
+    };
+  } catch (error) {
+    void log.warn("plaid", "Could not reconcile server Plaid items", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return {
+      connections: localConnections,
+      serverItemCount: localConnections.length,
+      hiddenItemCount: 0,
+      hiddenItems: [],
+      changed: false,
+      error,
+    };
+  }
 }
 
 function toFiniteMoney(value) {
@@ -307,7 +378,8 @@ export async function openPlaidLink(options = {}) {
   activePlaidLinkPromise = withPlaidTimeout(async () => {
     const { skipLimit = false, replaceItemId = null } = options;
 
-    const conns = await getConnections();
+    const inventoryState = await syncServerPlaidItemInventory();
+    const conns = inventoryState.connections;
 
     if (!skipLimit) {
       let subState = null;
@@ -319,8 +391,12 @@ export async function openPlaidLink(options = {}) {
       const tierId = subState?.tier || "free";
       const limit = INSTITUTION_LIMITS[tierId] || INSTITUTION_LIMITS.free;
 
-      if (isGatingEnforced() && conns.length >= limit) {
-        throw new Error(`Institution limit reached. Your ${tierId === "pro" ? "Pro" : "Free"} plan allows up to ${limit} bank connections.`);
+      const countedConnections = Math.max(conns.length, inventoryState.serverItemCount || 0);
+      if (isGatingEnforced() && countedConnections >= limit) {
+        const hiddenText = inventoryState.hiddenItemCount > 0
+          ? ` ${inventoryState.hiddenItemCount} hidden bank connection${inventoryState.hiddenItemCount === 1 ? "" : "s"} were restored to the repair list. Repair or remove one before linking another bank.`
+          : "";
+        throw new Error(`Institution limit reached. Your ${tierId === "pro" ? "Pro" : "Free"} plan allows up to ${limit} bank connections.${hiddenText}`);
       }
     }
 

@@ -10,6 +10,15 @@ const nativeSecureStatus = {
   message: "",
 };
 
+const nativeUnavailableStatus = {
+  platform: "native" as const,
+  available: false,
+  mode: "native-unavailable" as const,
+  canPersistSecrets: false,
+  isHardwareBacked: false,
+  message: "Secure storage unavailable",
+};
+
 describe("SecurityContext bootstrap normalization", () => {
   it("keeps app lock disabled when secure storage has no valid passcode", () => {
     expect(hasStoredAppPasscode(null)).toBe(false);
@@ -51,6 +60,26 @@ describe("SecurityContext bootstrap normalization", () => {
       shouldResetPersistedAuth: false,
     });
   });
+
+  it("does not mark persisted auth for reset when secure storage is temporarily unavailable", () => {
+    expect(
+      normalizeSecurityBootstrapState({
+        storageStatus: nativeUnavailableStatus,
+        requireAuth: true,
+        useFaceId: true,
+        lockTimeout: 300,
+        appPasscode: null,
+      }),
+    ).toMatchObject({
+      requireAuth: false,
+      useFaceId: false,
+      isLocked: false,
+      lockTimeout: 0,
+      appPasscode: "",
+      shouldResetPersistedAuth: false,
+    });
+  });
+
 
   it("suppresses relock when a biometric interaction is still active", () => {
     expect(

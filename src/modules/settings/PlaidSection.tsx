@@ -35,6 +35,8 @@ interface PlaidConnection {
   _freeTierPaused?: boolean;
   _pendingSync?: boolean;
   _error?: string;
+  _serverOnly?: boolean;
+  _serverItemError?: string | null;
   _syncStatus?: string;
   accounts?: PlaidConnectionAccount[];
 }
@@ -85,8 +87,13 @@ export default function PlaidSection({
     ? plaidConnections.filter((connection) => !connection?._needsReconnect)
     : plaidConnections;
 
+  const shouldRefreshForPlaidInventory = (message: string) =>
+    message.includes("Institution limit reached") ||
+    message.includes("hidden bank connection") ||
+    message.includes("Plaid item inventory");
+
   const reloadConnections = async () => {
-    const accessState = await reconcilePlaidConnectionAccess(cards, bankAccounts);
+    const accessState = await reconcilePlaidConnectionAccess(cards, bankAccounts, { includeServerInventory: true });
     if (accessState.cardsChanged) setCards(accessState.updatedCards);
     if (accessState.bankAccountsChanged) setBankAccounts(accessState.updatedBankAccounts);
     setPlaidConnections(accessState.connections || []);
@@ -163,6 +170,7 @@ export default function PlaidSection({
           const msg = err instanceof Error ? err.message : "Failed to link bank";
           if (msg === "cancelled") return;
           setConnectionStatus({ tone: "error", message: msg });
+          if (shouldRefreshForPlaidInventory(msg)) void reloadConnections().catch(() => {});
           window.toast?.error?.(msg);
         }
       );
@@ -170,6 +178,7 @@ export default function PlaidSection({
       void log.error("plaid", "Plaid initialization failed", err);
       const message = err instanceof Error ? err.message : "Failed to initialize Plaid";
       setConnectionStatus({ tone: "error", message });
+      if (shouldRefreshForPlaidInventory(message)) void reloadConnections().catch(() => {});
       window.toast?.error?.(message);
     } finally {
       setIsPlaidConnecting(false);
@@ -467,7 +476,8 @@ export default function PlaidSection({
           </div>
           <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.55, margin: "0 0 10px" }}>
             Your cards and accounts stay visible while these banks are offline. Reconnect uses Plaid's repair flow for the
-            existing bank connection, so it does not count as a new institution.
+            existing bank connection, so it does not count as a new institution. Hidden server connections are shown here
+            because they still count toward your bank limit until repaired or removed.
           </p>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {reconnectQueue.map((conn) => {
@@ -496,7 +506,9 @@ export default function PlaidSection({
                         {conn.institutionName || "Linked bank"}
                       </div>
                       <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2 }}>
-                        {(conn.accounts?.length || 0)} account{(conn.accounts?.length || 0) === 1 ? "" : "s"} ready to repair
+                        {conn._serverOnly
+                          ? `Hidden connection ready to repair${conn._serverItemError ? ` (${conn._serverItemError})` : ""}`
+                          : `${conn.accounts?.length || 0} account${(conn.accounts?.length || 0) === 1 ? "" : "s"} ready to repair`}
                       </div>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

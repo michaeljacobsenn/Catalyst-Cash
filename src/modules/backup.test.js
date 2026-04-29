@@ -392,7 +392,7 @@ describe("backup utilities", () => {
       ]);
     });
 
-    it("forces auto backup back to off during import even if the backup had it enabled", async () => {
+    it("preserves the local auto backup interval during import while ignoring the backup setting", async () => {
       dbStore.set("auto-backup-interval", "monthly");
       dbStore.set(LAST_CLOUD_BACKUP_TS_KEY, 123456789);
       dbStore.set(LAST_PORTABLE_BACKUP_TS_KEY, 123456789);
@@ -419,7 +419,7 @@ describe("backup utilities", () => {
       expect(dbStore.get("financial-config")).toEqual(
         expect.objectContaining({ budget: 500 })
       );
-      expect(dbStore.get("auto-backup-interval")).toBe("off");
+      expect(dbStore.get("auto-backup-interval")).toBe("monthly");
       expect(dbStore.get(LAST_CLOUD_BACKUP_TS_KEY)).toBeUndefined();
       expect(dbStore.get(LAST_PORTABLE_BACKUP_TS_KEY)).toBeUndefined();
       expect(dbStore.get(LAST_PORTABLE_BACKUP_KIND_KEY)).toBeUndefined();
