@@ -250,16 +250,36 @@ export async function fetchServerPlaidItems() {
 }
 
 function buildServerOnlyConnection(item) {
+  const needsReconnect = Boolean(item?.error);
   return {
     id: item.itemId,
     institutionName: item.institutionName || "Bank connection",
     institutionId: item.institutionId || null,
     institutionLogo: null,
     accounts: [],
-    _needsReconnect: true,
+    _needsReconnect: needsReconnect,
+    _pendingSync: !needsReconnect,
     _serverOnly: true,
     _serverItemError: item.error || null,
   };
+}
+
+function mergeServerInventoryIntoLocalConnection(connection, item) {
+  if (!item) return connection;
+  const needsReconnect = Boolean(item.error);
+  return {
+    ...connection,
+    institutionName: connection?.institutionName || item.institutionName || "Bank connection",
+    institutionId: connection?.institutionId || item.institutionId || null,
+    _needsReconnect: needsReconnect,
+    _serverItemError: item.error || null,
+    _pendingSync: needsReconnect ? false : Boolean(connection?._pendingSync),
+    _serverOnly: false,
+  };
+}
+
+function didConnectionInventoryChange(left, right) {
+  return JSON.stringify(left || null) !== JSON.stringify(right || null);
 }
 
 export async function syncServerPlaidItemInventory(existingConnections = null) {
@@ -267,13 +287,16 @@ export async function syncServerPlaidItemInventory(existingConnections = null) {
   try {
     const inventory = await fetchServerPlaidItems();
     const serverItems = Array.isArray(inventory?.items) ? inventory.items.filter(item => item?.itemId) : [];
+    const serverItemsById = new Map(serverItems.map(item => [String(item.itemId), item]));
     const serverIds = new Set(serverItems.map(item => String(item.itemId)));
     const localIds = new Set(localConnections.map(connection => String(connection?.id || "")).filter(Boolean));
     const hiddenItems = serverItems.filter(item => !localIds.has(String(item.itemId)));
-    const visibleConnections = localConnections.filter(connection => {
-      const id = String(connection?.id || "");
-      return !connection?._serverOnly || serverIds.has(id);
-    });
+    const visibleConnections = localConnections
+      .filter(connection => {
+        const id = String(connection?.id || "");
+        return !connection?._serverOnly || serverIds.has(id);
+      })
+      .map(connection => mergeServerInventoryIntoLocalConnection(connection, serverItemsById.get(String(connection?.id || ""))));
     const nextConnections = [
       ...visibleConnections,
       ...hiddenItems.map(buildServerOnlyConnection),
@@ -281,7 +304,7 @@ export async function syncServerPlaidItemInventory(existingConnections = null) {
     const changed =
       hiddenItems.length > 0 ||
       nextConnections.length !== localConnections.length ||
-      nextConnections.some((connection, index) => connection?.id !== localConnections[index]?.id);
+      nextConnections.some((connection, index) => didConnectionInventoryChange(connection, localConnections[index]));
     if (changed) await saveConnections(nextConnections);
     return {
       connections: nextConnections,
