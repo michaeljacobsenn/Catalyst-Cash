@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, CSSProperties, ChangeEvent, ReactNode } from "react";
 import { T } from "../../constants.js";
+import SearchableSelect from "../../SearchableSelect.js";
 
 export interface SelectOption {
   value: string | number;
@@ -151,47 +152,26 @@ export const WizSelect = ({
   options: Array<SelectOption | string | number>;
   disabled?: boolean;
   "aria-label"?: string;
-}) => (
-  <select
-    className="wiz-input"
-    value={value}
-    onChange={(e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)}
-    disabled={disabled}
-    aria-label={ariaLabel}
-    style={{
-      width: "100%",
-      height: 48,
-      padding: "0 14px",
-      borderRadius: T.radius.md,
-      background: T.bg.elevated,
-      border: `1px solid ${T.border.default}`,
-      color: T.text.primary,
-      fontSize: 14,
-      outline: "none",
-      fontFamily: T.font.sans,
-      boxSizing: "border-box",
-      transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
-      appearance: "none",
-      WebkitAppearance: "none",
-      backgroundImage:
-        "url('data:image/svg+xml;utf8,<svg fill=\"%238E8E93\" height=\"24\" viewBox=\"0 0 24 24\" width=\"24\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M7 10l5 5 5-5z\"/><path d=\"M0 0h24v24H0z\" fill=\"none\"/></svg>')",
-      backgroundRepeat: "no-repeat",
-      backgroundPositionX: "calc(100% - 8px)",
-      backgroundPositionY: "center",
-      opacity: disabled ? 0.55 : 1,
-      cursor: disabled ? "not-allowed" : "pointer",
-    }}
-  >
-    {options.map((option) => {
-      const normalized = typeof option === "string" || typeof option === "number" ? { value: option, label: String(option) } : option;
-      return (
-        <option key={String(normalized.value)} value={normalized.value} style={{ background: T.bg.elevated }}>
-          {normalized.label}
-        </option>
-      );
-    })}
-  </select>
-);
+}) => {
+  const normalizedOptions = options.map((option) => {
+    const normalized = typeof option === "string" || typeof option === "number" ? { value: option, label: String(option) } : option;
+    return { value: String(normalized.value), label: normalized.label };
+  });
+
+  return (
+    <SearchableSelect
+      options={normalizedOptions}
+      value={String(value)}
+      onChange={onChange}
+      placeholder={ariaLabel || "Choose option"}
+      searchPlaceholder="Search options"
+      disabled={disabled}
+      style={{
+        opacity: disabled ? 0.55 : 1,
+      }}
+    />
+  );
+};
 
 export const WizToggle = ({
   label,

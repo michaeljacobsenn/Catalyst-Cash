@@ -8,6 +8,7 @@ import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
 import { Calendar, CreditCard, DollarSign, Edit3, Trash2 } from "../icons";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
+import SearchableSelect from "../SearchableSelect.js";
 import type { SignupBonus } from "../signupBonuses.js";
 import { buildSignupBonusProgressList, normalizeSignupBonuses } from "../signupBonuses.js";
 import { shouldShowGating } from "../subscription.js";
@@ -175,6 +176,16 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   const cardGroups = useMemo(
     () => buildCardSelectionGroups(activeCreditCards, (cards, card) => formatCardDisplayName(cards as PortfolioCard[], card as PortfolioCard, String(card?.name || "Card"))) as Array<{ label: string; cards: PortfolioCard[] }>,
     [activeCreditCards]
+  );
+  const cardOptions = useMemo(
+    () => cardGroups.flatMap((group) =>
+      group.cards.map((card) => ({
+        value: String(card.id),
+        label: formatCardDisplayName(activeCreditCards, card, card.name || "Card"),
+        group: group.label,
+      }))
+    ),
+    [activeCreditCards, cardGroups]
   );
   const inferredCurrency = inferRewardCurrency(selectedCard);
   const inferredCurrencyLabel = formatCurrencyLabel(inferredCurrency);
@@ -367,14 +378,13 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
             <>
               <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) minmax(0, 0.8fr)", gap: 10 }}>
                 <Field label="Card" hint="Pick the card tied to this welcome offer.">
-                  <select data-unstyled="true" value={form.cardId} onChange={(event) => setForm((prev) => ({ ...prev, cardId: event.target.value }))} aria-label="Bonus card" style={inputStyle}>
-                    <option value="">Choose card</option>
-                    {cardGroups.map((group) => (
-                      <optgroup key={group.label} label={group.label}>
-                        {group.cards.map((card) => <option key={card.id} value={card.id}>{formatCardDisplayName(activeCreditCards, card, card.name || "Card")}</option>)}
-                      </optgroup>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    options={cardOptions}
+                    value={form.cardId || null}
+                    onChange={(cardId) => setForm((prev) => ({ ...prev, cardId }))}
+                    placeholder="Choose card"
+                    searchPlaceholder="Search cards"
+                  />
                 </Field>
                 <Field label="Bonus amount" hint={inferredCurrency === "CASH" ? "Cash amount, like 200." : "Point amount, like 60000."}>
                   <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.rewardAmount} onChange={(event) => setForm((prev) => ({ ...prev, rewardAmount: event.target.value }))} placeholder={inferredCurrency === "CASH" ? "200" : "60000"} aria-label="Bonus amount" style={inputStyle} />

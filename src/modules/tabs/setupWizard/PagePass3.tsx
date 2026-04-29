@@ -324,13 +324,13 @@ export function PagePass3({
           Retirement Tracking
         </h3>
         <p style={{ fontSize: 11, color: T.text.muted, margin: "0 0 16px 0" }}>
-          Let the AI optimize your retirement path and estimate tax savings.
+          Use manual targets only for accounts you will track outside Plaid. Linked investment accounts appear automatically after connection.
         </p>
       </div>
 
       <WizToggle
-        label="Track Roth IRA"
-        sub="The AI will direct extra cash here after debts"
+        label="Manual Roth IRA target"
+        sub="Leave off if you will track this through Plaid"
         checked={spending.trackRothContributions}
         onChange={v => updateSpending("trackRothContributions", v)}
       />
@@ -341,8 +341,8 @@ export function PagePass3({
       )}
 
       <WizToggle
-        label="Track 401k"
-        sub="Factor in employer matches and tax deductions"
+        label="Manual 401k target"
+        sub="Use for employer-match planning when it is not linked"
         checked={spending.track401k}
         onChange={v => updateSpending("track401k", v)}
       />

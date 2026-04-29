@@ -28,7 +28,6 @@
   import { refreshAppState as refreshAppStateModel,resetAppState } from "./modules/appRefreshModel.js";
   import { applyManualMoveCompletion } from "./modules/manualMoveCompletion.js";
   import { getMoveAssignmentOptions } from "./modules/moveSemantics.js";
-  import { T } from "./modules/constants.js";
   import { useAudit } from "./modules/contexts/AuditContext.js";
   import type { AppTab } from "./modules/contexts/NavigationContext.js";
   import { useNavigation } from "./modules/contexts/NavigationContext.js";
@@ -251,7 +250,7 @@ function CatalystCashShell() {
   }, []);
 
   const refreshAppState = useCallback(
-    async (nextTab: AppTab = "dashboard") => {
+    async (nextTab: AppTab = "dashboard", options: { resetNavigation?: boolean } = {}) => {
       await refreshAppStateModel({
         rehydrateSettings,
         rehydrateSecurity,
@@ -261,6 +260,7 @@ function CatalystCashShell() {
         resetNavigationState,
         clearUiState: clearShellRefreshState,
         nextTab,
+        resetNavigation: !!options.resetNavigation,
       });
     },
     [
@@ -273,7 +273,7 @@ function CatalystCashShell() {
       resetNavigationState,
     ]
   );
-  const handleFirstRunRestoreComplete = useCallback(() => refreshAppState("dashboard"), [refreshAppState]);
+  const handleFirstRunRestoreComplete = useCallback(() => refreshAppState("dashboard", { resetNavigation: true }), [refreshAppState]);
 
   function mergeUniqueById<T extends { id?: string | null }>(existing: T[] = [], incoming: T[] = []): T[] {
     const ids = new Set(existing.map((item) => item.id).filter(Boolean));
@@ -727,7 +727,7 @@ function CatalystCashShell() {
             () => clearHouseholdCredentials(),
           ],
           refresh: async () => {
-            await refreshAppState("dashboard");
+            await refreshAppState("dashboard", { resetNavigation: true });
             setIsResetting(false);
           },
         });
@@ -800,24 +800,6 @@ function CatalystCashShell() {
           </Suspense>
         </FirstRunRestoreGate>
       </>
-    );
-
-  if (isLocked)
-    return (
-      <div
-        style={{
-          width: "100%",
-          height: "100dvh",
-          maxWidth: 800,
-          margin: "0 auto",
-          background: T.bg.base,
-          fontFamily: T.font.sans,
-          overflow: "hidden",
-        }}
-      >
-        <GlobalStyles />
-        <LockScreen />
-      </div>
     );
 
   return (
@@ -959,6 +941,7 @@ function CatalystCashShell() {
         notification={simulatedNotification}
         onDismiss={dismissSimulatedNotification}
       />
+      {isLocked && <LockScreen />}
     </AppFrame>
   );
 }

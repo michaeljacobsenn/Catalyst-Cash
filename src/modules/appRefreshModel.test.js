@@ -22,7 +22,25 @@ describe("appRefreshModel", () => {
     expect(deps.rehydrateAudit).toHaveBeenCalledTimes(1);
     expect(deps.rehydrateNavigation).toHaveBeenCalledTimes(1);
     expect(deps.clearUiState).toHaveBeenCalledTimes(1);
-    expect(deps.resetNavigationState).toHaveBeenCalledWith("dashboard");
+    expect(deps.resetNavigationState).not.toHaveBeenCalled();
+  });
+
+  it("resets navigation only when the caller requests a screen reset", async () => {
+    const deps = {
+      rehydrateSettings: vi.fn().mockResolvedValue(undefined),
+      rehydrateSecurity: vi.fn().mockResolvedValue(undefined),
+      rehydratePortfolio: vi.fn().mockResolvedValue(undefined),
+      rehydrateAudit: vi.fn().mockResolvedValue(undefined),
+      rehydrateNavigation: vi.fn().mockResolvedValue(undefined),
+      resetNavigationState: vi.fn(),
+      clearUiState: vi.fn(),
+      nextTab: "portfolio",
+      resetNavigation: true,
+    };
+
+    await refreshAppState(deps);
+
+    expect(deps.resetNavigationState).toHaveBeenCalledWith("portfolio");
   });
 
   it("resets app state without relying on a page reload", async () => {

@@ -54,7 +54,21 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
         },
     ];
 
-    const enabledInvestments = investmentSections.filter(s => s.enabled || (holdings[s.key] || []).length > 0);
+    const hasVisibleInvestmentSource = useCallback((bucket: InvestmentBucket) => {
+        const manualItems = holdings[bucket] || [];
+        const hasManualHolding = manualItems.some((holding) =>
+            !!holding && !isManualHoldingExcluded(excludedInvestmentSourceIdsList, bucket, holding)
+        );
+        if (hasManualHolding) return true;
+
+        return (financialConfig?.plaidInvestments || []).some((pi: PlaidInvestmentAccount) => {
+            if (pi.bucket !== bucket) return false;
+            if (excludedInvestmentSourceIds.has(getPlaidInvestmentSourceId(pi))) return false;
+            return Math.abs(Number(pi._plaidBalance) || 0) > 0.004;
+        });
+    }, [excludedInvestmentSourceIds, excludedInvestmentSourceIdsList, financialConfig?.plaidInvestments, holdings]);
+
+    const enabledInvestments = investmentSections.filter(s => hasVisibleInvestmentSource(s.key));
 
     const allHoldingSymbols = useMemo(() => {
         const syms = new Set<string>();

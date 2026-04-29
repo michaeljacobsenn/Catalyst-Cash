@@ -310,7 +310,7 @@ interface HouseholdSyncParams {
   cards: CardType[];
   financialConfig: Record<string, unknown> | null | undefined;
   personalRules: string;
-  refreshAppState: (nextTab?: AppTab) => Promise<void>;
+  refreshAppState: (nextTab?: AppTab, options?: { resetNavigation?: boolean }) => Promise<void>;
   toast: ToastApi;
 }
 
@@ -387,7 +387,7 @@ export function useHouseholdSync({
   }, [online, ready, syncHouseholdState, toast]);
 
   const handleRestoreComplete = useCallback(async () => {
-    await refreshAppState("dashboard");
+    await refreshAppState("dashboard", { resetNavigation: true });
   }, [refreshAppState]);
 
   const handleHouseholdSyncConfigured = useCallback(async () => {
@@ -697,6 +697,18 @@ export function useDeepLinkRouting(navTo: (tab: AppTab) => void) {
             path = `${host}/${pathFromUrl}`;
           } else if (!isWebProtocol && !pathFromUrl) {
             path = host;
+          }
+
+          const isPlaidOAuthReturn =
+            url.searchParams.has("oauth_state_id") ||
+            host.includes("plaid-oauth") ||
+            path.includes("plaid-oauth");
+          if (isPlaidOAuthReturn) {
+            void import("../plaid.js")
+              .then((mod) => mod.capturePlaidOAuthRedirect?.(event.url))
+              .catch(() => {});
+            void log.info("deeplink", "Plaid OAuth deep link captured");
+            return;
           }
 
           // ── Referral deep link: /ref/{CODE} ──

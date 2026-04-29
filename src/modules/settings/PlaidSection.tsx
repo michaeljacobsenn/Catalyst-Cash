@@ -1,5 +1,5 @@
   import type { Dispatch,SetStateAction } from "react";
-import { useEffect,useState } from "react";
+import { useEffect,useMemo,useState } from "react";
   import type { BankAccount,CatalystCashConfig,PlaidInvestmentAccount,Card as PortfolioCard } from "../../types/index.js";
   import { T } from "../constants.js";
   import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
@@ -14,6 +14,8 @@ import { reviewPlaidDuplicateCandidates } from "../plaidDuplicateResolution.js";
     ensureConnectionAccountsPresent,
     fetchBalancesAndLiabilities,
     forceBackendSync,
+    getConnections,
+    getPreferredFreeConnectionId,
     purgeStoredTransactionsForConnection,
     reconcilePlaidConnectionAccess,
     reconnectBank,
@@ -63,6 +65,60 @@ interface DisconnectPromptState {
   keepManualDefault?: boolean;
 }
 
+function addDerivedConnection(
+  map: Map<string, PlaidConnection>,
+  connectionId: string | undefined,
+  institutionName: string | undefined,
+  accountId: string | undefined
+) {
+  const id = String(connectionId || "").trim();
+  if (!id) return;
+  const existing = map.get(id) || {
+    id,
+    institutionName: institutionName || "Linked bank",
+    accounts: [],
+  };
+  existing.institutionName = existing.institutionName || institutionName || "Linked bank";
+  const normalizedAccountId = String(accountId || "").trim();
+  if (normalizedAccountId && !existing.accounts?.some(account => account.id === normalizedAccountId)) {
+    existing.accounts = [...(existing.accounts || []), { id: normalizedAccountId }];
+  }
+  map.set(id, existing);
+}
+
+function deriveConnectionsFromPortfolio(
+  cards: PortfolioCard[],
+  bankAccounts: BankAccount[],
+  plaidInvestments: PlaidInvestmentAccount[] = []
+): PlaidConnection[] {
+  const map = new Map<string, PlaidConnection>();
+  cards.forEach(card => {
+    addDerivedConnection(
+      map,
+      card?._plaidConnectionId,
+      card?.institution || card?.issuer || "Card issuer",
+      card?._plaidAccountId || card?.id
+    );
+  });
+  bankAccounts.forEach(account => {
+    addDerivedConnection(
+      map,
+      account?._plaidConnectionId,
+      account?.bank || "Linked bank",
+      account?._plaidAccountId || account?.id
+    );
+  });
+  plaidInvestments.forEach(account => {
+    addDerivedConnection(
+      map,
+      account?._plaidConnectionId,
+      account?.institution || "Investment account",
+      account?._plaidAccountId || account?.id
+    );
+  });
+  return Array.from(map.values());
+}
+
 export default function PlaidSection({
   cards,
   setCards,
@@ -82,10 +138,15 @@ export default function PlaidSection({
   const [connectionStatus, setConnectionStatus] = useState<{ tone: "error" | "info"; message: string } | null>(null);
   const [activeFreeConnectionId, setActiveFreeConnectionId] = useState<string | null>(null);
   const [hasFreeTierPausedConnections, setHasFreeTierPausedConnections] = useState(false);
-  const reconnectQueue = plaidConnections.filter((connection) => connection?._needsReconnect);
+  const derivedConnections = useMemo(
+    () => deriveConnectionsFromPortfolio(cards, bankAccounts, financialConfig?.plaidInvestments || []),
+    [cards, bankAccounts, financialConfig?.plaidInvestments]
+  );
+  const displayConnections = plaidConnections.length > 0 ? plaidConnections : derivedConnections;
+  const reconnectQueue = displayConnections.filter((connection) => connection?._needsReconnect);
   const visibleConnections = reconnectQueue.length > 0
-    ? plaidConnections.filter((connection) => !connection?._needsReconnect)
-    : plaidConnections;
+    ? displayConnections.filter((connection) => !connection?._needsReconnect)
+    : displayConnections;
 
   const shouldRefreshForPlaidInventory = (message: string) =>
     message.includes("Institution limit reached") ||
@@ -104,7 +165,28 @@ export default function PlaidSection({
 
   // Load connections on mount
   useEffect(() => {
+    let cancelled = false;
+    const seedLocalConnections = async () => {
+      try {
+        const [localConnections, preferredId] = await Promise.all([
+          getConnections(),
+          getPreferredFreeConnectionId().catch(() => null),
+        ]);
+        const normalizedConnections = (localConnections || []).filter(Boolean) as PlaidConnection[];
+        if (cancelled) return;
+        setPlaidConnections(normalizedConnections);
+        setActiveFreeConnectionId(preferredId || null);
+        setHasFreeTierPausedConnections(normalizedConnections.some(connection => Boolean(connection?._freeTierPaused)));
+      } catch {
+        /* Derived portfolio rows still keep the screen populated while the server inventory loads. */
+      }
+    };
+
+    void seedLocalConnections();
     reloadConnections().catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleDisconnect = async (conn: PlaidConnection, options: { keepManual: boolean }) => {
@@ -640,7 +722,7 @@ export default function PlaidSection({
       )}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 20 }}>
-        {plaidConnections.length === 0 ? (
+        {displayConnections.length === 0 ? (
           <NoticeBanner
             tone="info"
             title="No linked accounts yet."

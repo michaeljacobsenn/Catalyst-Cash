@@ -7,6 +7,7 @@ export async function refreshAppState({
   resetNavigationState,
   clearUiState,
   nextTab = "dashboard",
+  resetNavigation = false,
 }) {
   await Promise.all([
     rehydrateSettings(),
@@ -16,7 +17,7 @@ export async function refreshAppState({
     rehydrateNavigation(),
   ]);
   clearUiState?.();
-  resetNavigationState?.(nextTab);
+  if (resetNavigation) resetNavigationState?.(nextTab);
 }
 
 export async function resetAppState({

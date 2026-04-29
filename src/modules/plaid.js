@@ -1,5 +1,7 @@
 // Plaid link, sync, and cached connection state.
 
+import { App as CapApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
 import { batchCategorizeTransactions } from "./api.js";
 import { getBackendUrl } from "./backendUrl.js";
 import { fetchWithRetry } from "./fetchWithRetry.js";
@@ -57,7 +59,58 @@ const EXCHANGE_TIMEOUT_MS = 20_000;
 const SYNC_FORCE_TIMEOUT_MS = 120_000;
 const SYNC_STATUS_TIMEOUT_MS = 30_000;
 const PLAID_LINK_UI_TIMEOUT_MS = 600_000; // 10 minutes
+const PLAID_OAUTH_REDIRECT_EVENT = "catalyst-plaid-oauth-redirect";
 let activePlaidLinkPromise = null;
+let pendingPlaidOAuthRedirectUri = null;
+
+function getPlaidOAuthRedirectUri() {
+  const override =
+    typeof window !== "undefined" && typeof window.__PLAID_OAUTH_REDIRECT_URI__ === "string"
+      ? window.__PLAID_OAUTH_REDIRECT_URI__.trim()
+      : "";
+  if (override) return override;
+  try {
+    return Capacitor.isNativePlatform() ? "catalystcash://plaid-oauth" : null;
+  } catch {
+    return null;
+  }
+}
+
+function isPlaidOAuthRedirectUri(url) {
+  if (!url || typeof url !== "string") return false;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.toLowerCase();
+    return (
+      parsed.searchParams.has("oauth_state_id") ||
+      parsed.href.includes("oauth_state_id=") ||
+      host.includes("plaid-oauth") ||
+      path.includes("plaid-oauth")
+    );
+  } catch {
+    return url.includes("oauth_state_id=");
+  }
+}
+
+export function capturePlaidOAuthRedirect(url) {
+  if (!isPlaidOAuthRedirectUri(url)) return false;
+  pendingPlaidOAuthRedirectUri = url;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(PLAID_OAUTH_REDIRECT_EVENT, { detail: { url } }));
+  }
+  return true;
+}
+
+function consumePlaidOAuthRedirectUri() {
+  const value = pendingPlaidOAuthRedirectUri;
+  pendingPlaidOAuthRedirectUri = null;
+  return value;
+}
+
+export function isPlaidLinkFlowActive() {
+  return Boolean(activePlaidLinkPromise);
+}
 
 function createAbortTimeout(ms, label = "Plaid request") {
   const controller = new AbortController();
@@ -336,6 +389,8 @@ export async function createLinkToken(options = {}) {
   try {
     const body = {};
     if (options.replaceItemId) body.replaceItemId = options.replaceItemId;
+    const redirectUri = options.redirectUri || getPlaidOAuthRedirectUri();
+    if (redirectUri) body.redirectUri = redirectUri;
     const res = await fetchPlaidBackend(`${API_BASE}/plaid/link-token`, {
       method: "POST",
       body: JSON.stringify(body),
@@ -442,42 +497,112 @@ export async function openPlaidLink(options = {}) {
       void log.warn("plaid", "Creating Plaid.create handler...");
       let settled = false;
       let timeoutId = null;
+      let oauthInProgress = false;
+      let handler = null;
+      let nativeUrlHandle = null;
+      let resumedRedirectUri = null;
+      const cleanup = () => {
+        window.removeEventListener(PLAID_OAUTH_REDIRECT_EVENT, handleOAuthRedirect);
+        if (nativeUrlHandle?.remove) {
+          void nativeUrlHandle.remove().catch(() => {});
+        }
+      };
       const finish = (fn) => {
         if (settled) return;
         settled = true;
         if (timeoutId) clearTimeout(timeoutId);
+        cleanup();
         fn();
       };
-      const handler = window.Plaid.create({
-        token: linkToken,
-        onSuccess: (publicToken, metadata) => {
-          finish(() => resolve({ publicToken, metadata }));
-        },
-        onExit: (err, _metadata) => {
-          if (err) {
-            finish(() => reject(new Error(err.display_message || err.error_message || "Plaid Link exited")));
-          } else {
-            finish(() => reject(new Error("cancelled")));
-          }
-        },
-        onEvent: (/* eventName, metadata */) => {
-          // Could log analytics here
-        },
-      });
+
+      const openHandler = (receivedRedirectUri = null) => {
+        const config = {
+          token: linkToken,
+          onSuccess: (publicToken, metadata) => {
+            finish(() => resolve({ publicToken, metadata }));
+          },
+          onExit: (err, _metadata) => {
+            if (oauthInProgress && !err) {
+              void log.warn("plaid", "Plaid OAuth handoff started; waiting for app redirect");
+              return;
+            }
+            if (err) {
+              finish(() => reject(new Error(err.display_message || err.error_message || "Plaid Link exited")));
+            } else {
+              finish(() => reject(new Error("cancelled")));
+            }
+          },
+          onEvent: (eventName, metadata) => {
+            if (eventName === "OPEN_OAUTH" || metadata?.view_name === "oauth") {
+              oauthInProgress = true;
+            }
+          },
+        };
+        if (receivedRedirectUri) {
+          config.receivedRedirectUri = receivedRedirectUri;
+        }
+        handler = window.Plaid.create(config);
+        try {
+          handler.open();
+          void log.warn("plaid", receivedRedirectUri ? "handler.open() called with OAuth redirect" : "handler.open() called");
+        } catch (err) {
+          finish(() => reject(new Error(err?.message || "Plaid Link failed to open")));
+        }
+      };
+
+      function handleOAuthRedirect(event) {
+        const redirectUri = event?.detail?.url || consumePlaidOAuthRedirectUri();
+        if (!redirectUri || settled) return;
+        if (redirectUri === resumedRedirectUri) return;
+        resumedRedirectUri = redirectUri;
+        oauthInProgress = false;
+        try {
+          handler?.destroy?.();
+        } catch {
+          /* best-effort reset before resuming OAuth */
+        }
+        void log.warn("plaid", "Resuming Plaid Link from OAuth redirect");
+        openHandler(redirectUri);
+      }
+
+      window.addEventListener(PLAID_OAUTH_REDIRECT_EVENT, handleOAuthRedirect);
+      try {
+        if (Capacitor.isNativePlatform()) {
+          CapApp.addListener("appUrlOpen", (event) => {
+            if (capturePlaidOAuthRedirect(event?.url || "")) {
+              void log.warn("plaid", "Captured Plaid OAuth app redirect");
+            }
+          })
+            .then(handle => {
+              nativeUrlHandle = handle;
+            })
+            .catch(error => {
+              void log.warn("plaid", "Could not attach native Plaid OAuth redirect listener", {
+                error: error?.message || String(error),
+              });
+            });
+        }
+      } catch {
+        /* Web and test environments do not need a native appUrlOpen listener. */
+      }
+
+      const initialRedirectUri =
+        options.receivedRedirectUri ||
+        consumePlaidOAuthRedirectUri() ||
+        (typeof window !== "undefined" && isPlaidOAuthRedirectUri(window.location?.href || "")
+          ? window.location.href
+          : null);
+
       timeoutId = setTimeout(() => {
         try {
-          handler.exit?.({ force: true });
+          handler?.exit?.({ force: true });
         } catch {
           /* best-effort close */
         }
         finish(() => reject(new Error("Plaid Link timed out. Please try again.")));
       }, PLAID_LINK_UI_TIMEOUT_MS);
-      try {
-        handler.open();
-        void log.warn("plaid", "handler.open() called");
-      } catch (err) {
-        finish(() => reject(new Error(err?.message || "Plaid Link failed to open")));
-      }
+
+      openHandler(initialRedirectUri);
     });
   }, PLAID_LINK_UI_TIMEOUT_MS + 10000, "Plaid Link flow").finally(() => {
     activePlaidLinkPromise = null;

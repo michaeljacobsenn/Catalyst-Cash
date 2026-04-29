@@ -9,6 +9,7 @@ import { haptic } from "../haptics.js";
 import { Calendar, CreditCard, DollarSign, Edit3, Store, Target, Trash2 } from "../icons";
 import { normalizeRewardOffers } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
+import SearchableSelect from "../SearchableSelect.js";
 import { Card } from "../ui.js";
 
 const OFFER_CATEGORIES = [
@@ -84,6 +85,23 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
   const cardGroups = useMemo(
     () => buildCardSelectionGroups(activeCreditCards, getShortCardLabel) as Array<{ label: string; cards: PortfolioCard[] }>,
     [activeCreditCards]
+  );
+  const cardOptions = useMemo(
+    () => [
+      { value: "", label: "Any card" },
+      ...cardGroups.flatMap((group) =>
+        group.cards.map((card) => ({
+          value: String(card.id),
+          label: getShortCardLabel(activeCreditCards, card) || card.name || "Card",
+          group: group.label,
+        }))
+      ),
+    ],
+    [activeCreditCards, cardGroups]
+  );
+  const categoryOptions = useMemo(
+    () => [{ value: "", label: "Any category" }, ...OFFER_CATEGORIES.map((category) => ({ value: category.id, label: category.label }))],
+    []
   );
 
   useEffect(() => {
@@ -229,24 +247,26 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
             <>
               <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) minmax(0, 1fr)", gap: 10 }}>
                 <Field label="Card" hint="Choose the card where you activated the offer, or leave as any card.">
-                  <select data-unstyled="true" value={offerForm.cardId} onChange={(event) => setOfferForm((prev) => ({ ...prev, cardId: event.target.value }))} aria-label="Offer card" style={inputStyle}>
-                    <option value="">Any card</option>
-                    {cardGroups.map((group) => (
-                      <optgroup key={group.label} label={group.label}>
-                        {group.cards.map((card) => <option key={card.id} value={card.id}>{getShortCardLabel(activeCreditCards, card) || card.name}</option>)}
-                      </optgroup>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    options={cardOptions}
+                    value={offerForm.cardId}
+                    onChange={(cardId) => setOfferForm((prev) => ({ ...prev, cardId }))}
+                    placeholder="Any card"
+                    searchPlaceholder="Search cards"
+                  />
                 </Field>
                 <Field label="Merchant" hint="Use the store name when the offer is merchant-specific.">
                   <input value={offerForm.merchantName} onChange={(event) => setOfferForm((prev) => ({ ...prev, merchantName: event.target.value }))} placeholder="Target, Uber, Starbucks" aria-label="Offer merchant" style={inputStyle} />
                 </Field>
               </div>
               <Field label="Category">
-                <select data-unstyled="true" value={offerForm.category} onChange={(event) => setOfferForm((prev) => ({ ...prev, category: event.target.value }))} aria-label="Offer category" style={inputStyle}>
-                  <option value="">Any category</option>
-                  {OFFER_CATEGORIES.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
-                </select>
+                <SearchableSelect
+                  options={categoryOptions}
+                  value={offerForm.category}
+                  onChange={(category) => setOfferForm((prev) => ({ ...prev, category }))}
+                  placeholder="Any category"
+                  searchPlaceholder="Search categories"
+                />
               </Field>
               <button type="button" onClick={() => { setOfferStep(1); haptic.selection(); }} style={primaryActionStyle}>
                 Continue

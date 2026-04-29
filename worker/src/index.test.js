@@ -2755,6 +2755,38 @@ describe("Plaid transaction sync migration", () => {
     await expect(response.json()).resolves.toMatchObject({ link_token: "link-update-token" });
   });
 
+  it("passes the approved native OAuth redirect URI into Plaid link token creation", async () => {
+    const env = makeEnv({ DB: new FakeD1() });
+    const session = await issueSessionFor(env, { "X-Device-ID": "plaid-oauth-device" });
+
+    const fetchMock = vi.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/link/token/create")) {
+        const body = JSON.parse(String(init?.body || "{}"));
+        expect(body).toMatchObject({
+          client_name: "Catalyst Cash",
+          redirect_uri: "catalystcash://plaid-oauth",
+        });
+        return new Response(JSON.stringify({ link_token: "link-oauth-token" }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/link-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({ redirectUri: "catalystcash://plaid-oauth" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ link_token: "link-oauth-token" });
+  });
+
   it("returns the authenticated actor's Plaid item inventory for hidden connection repair", async () => {
     const env = makeEnv({ DB: new FakeD1() });
     const session = await issueSessionFor(env, { "X-Device-ID": "inventory-device" });

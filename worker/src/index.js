@@ -1627,6 +1627,13 @@ export default {
             user: { client_user_id: plaidActor.userId },
             webhook: webhookUrl,
           };
+          const requestedRedirectUri = String(reqBody.redirectUri || "").trim();
+          if (
+            requestedRedirectUri === "catalystcash://plaid-oauth" ||
+            requestedRedirectUri === "https://catalystcash.app/plaid-oauth"
+          ) {
+            plaidBody.redirect_uri = requestedRedirectUri;
+          }
           if (replacementItem?.access_token) {
             plaidBody.access_token = replacementItem.access_token;
           } else {
