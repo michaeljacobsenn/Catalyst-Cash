@@ -134,11 +134,11 @@ export default function PageImport({
     const { count, plaidReconnectCount } = await restoreBackupPayload(backup);
     if (plaidReconnectCount > 0) {
       toast?.info?.(
-        `${plaidReconnectCount} bank connection${plaidReconnectCount > 1 ? "s" : ""} need re-linking — go to Settings → Plaid after setup`,
+        `${plaidReconnectCount} bank connection${plaidReconnectCount > 1 ? "s" : ""} need re-linking. Go to Settings > Bank Connections after setup.`,
         { duration: 6000 }
       );
     }
-    toast?.success?.(`Restored ${count} settings — existing data overwritten`);
+    toast?.success?.(`Restored ${count} settings. Existing data overwritten.`);
     setImported(true);
     return true;
   };
@@ -156,7 +156,7 @@ export default function PageImport({
       try {
         parsed = JSON.parse(text);
       } catch {
-        toast?.error?.("Invalid file — must be .json");
+        toast?.error?.("Invalid file. Must be .json.");
         setImporting(false);
         return;
       }
@@ -348,7 +348,7 @@ export default function PageImport({
       setPendingParsed(null);
       setPassphrase("");
     } catch {
-      toast?.error?.("Wrong passphrase — try again");
+      toast?.error?.("Wrong passphrase. Try again.");
     }
     setImporting(false);
   };
@@ -454,11 +454,11 @@ export default function PageImport({
       if (Object.keys(config).length > 0) {
         const existing = ((await db.get("financial-config")) || {}) as Record<string, unknown>;
         await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...existing, ...config, _fromSetupWizard: true }));
-        toast?.success?.(`Imported ${Object.keys(config).length} fields — existing values overwritten`);
+        toast?.success?.(`Imported ${Object.keys(config).length} fields. Existing values overwritten.`);
         await onImported?.();
         setImported(true);
       } else {
-        toast?.error?.("No filled fields found — enter values in the 'Your Value' column");
+        toast?.error?.("No filled fields found. Enter values in the 'Your Value' column.");
       }
     } catch (error: unknown) {
       const failure = normalizeAppError(error, { context: "restore" });

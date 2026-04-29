@@ -90,7 +90,7 @@ export default function LockScreen() {
       if (!canAttemptDeviceAuthentication(availability)) {
         setShowPinPad(true);
         setStatus("locked");
-        setErrorMsg("Face ID unavailable — use PIN");
+        setErrorMsg("Face ID unavailable. Use PIN.");
         setFailed(true);
         if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
         errorTimerRef.current = setTimeout(() => {
@@ -113,7 +113,7 @@ export default function LockScreen() {
       const message = e instanceof Error ? e.message : String(e);
       void log.warn("security", "Biometric authentication failed", { message });
       setShowPinPad(true);
-      showError(message.includes("did not finish") ? "Face ID did not finish — use PIN" : "Face ID unavailable — use PIN");
+      showError(message.includes("did not finish") ? "Face ID did not finish. Use PIN." : "Face ID unavailable. Use PIN.");
     } finally {
       endBiometricInteraction();
     }
@@ -141,7 +141,7 @@ export default function LockScreen() {
             setLockoutUntil(until);
             setLockoutRemaining(PIN_LOCKOUT_SECS);
             setPinAttempts(0);
-            showError(`Too many attempts — locked ${PIN_LOCKOUT_SECS}s`);
+            showError(`Too many attempts. Locked ${PIN_LOCKOUT_SECS}s.`);
           } else {
             showError(`Incorrect PIN (${PIN_MAX_ATTEMPTS - nextAttempts} left)`);
           }
@@ -288,7 +288,7 @@ export default function LockScreen() {
         }}
       >
         {isLockedOut
-          ? `LOCKED — RETRY IN ${lockoutRemaining}s`
+          ? `LOCKED. RETRY IN ${lockoutRemaining}s`
           : status === "authenticating"
             ? "AUTHENTICATING..."
             : status === "bypassing"

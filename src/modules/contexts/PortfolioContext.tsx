@@ -32,7 +32,7 @@ import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
     reconcilePlaidConnectionAccess,
     saveConnectionLinks,
   } from "../plaid.js";
-  import { scheduleBillReminders } from "../notifications.js";
+  import { scheduleBillReminders, schedulePlaidReconnectNotification } from "../notifications.js";
   import {
     FULL_PROFILE_QA_ACTIVE_KEY,
     shouldRecoverFromFullProfileQaSeed,
@@ -283,6 +283,9 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         .filter(connection => connection?._needsReconnect)
         .map(connection => String(connection.id || "").trim())
         .filter(Boolean);
+      if (reconnectIds.length > 0) {
+        void schedulePlaidReconnectNotification(plaidConnections).catch(() => {});
+      }
       if (reconnectIds.length > 0) {
         const reconnectConnections = plaidConnections.filter(
           (connection) => connection?._needsReconnect && Array.isArray(connection.accounts) && connection.accounts.length > 0

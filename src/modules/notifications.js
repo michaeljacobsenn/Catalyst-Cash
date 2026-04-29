@@ -1,11 +1,15 @@
-  import { Capacitor } from "@capacitor/core";
-  import { LocalNotifications } from "@capacitor/local-notifications";
-  import { log } from "./logger.js";
+import { Capacitor } from "@capacitor/core";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { Preferences } from "@capacitor/preferences";
+import { log } from "./logger.js";
 
 const PAYDAY_REMINDER_ID = 1001;
 const WEEKLY_AUDIT_NUDGE_ID = 1002;
 const BILL_REMINDER_BASE_ID = 2000; // IDs 2000-2099 reserved for bill reminders
 const GEOFENCE_SIM_NOTIFICATION_ID = 3001;
+const PLAID_RECONNECT_NOTIFICATION_ID = 5001;
+const PLAID_RECONNECT_NOTIFICATION_KEY = "cc-plaid-reconnect-notification-v1";
+const PLAID_RECONNECT_NOTIFICATION_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
 const DAY_MAP = {
   Sunday: 0,
@@ -52,13 +56,12 @@ export async function getNotificationPermission() {
   }
 }
 
-// ─── Geo-fence anti-spam cooldowns ───────────────────────────────────────────
 // Prevents notification spam when a user lingers near or re-enters a store.
 // Per-store cooldown: 30 minutes before we re-alert for the same location.
-// Global cooldown: 5 minutes between any geo-fence alert (different stores).
+// Global cooldown: 5 minutes between any geo-fence alert for different stores.
 const GEO_PER_STORE_COOLDOWN_MS = 30 * 60 * 1000; // 30 min
 const GEO_GLOBAL_COOLDOWN_MS = 5 * 60 * 1000;     // 5 min
-const _geoPerStoreCooldowns = new Map();            // store name → last fired ts
+const _geoPerStoreCooldowns = new Map();            // store name to last fired ts
 let _geoLastFiredTs = 0;                            // timestamp of last any-store alert
 
 /**
@@ -84,6 +87,65 @@ function recordGeoFired(store) {
   _geoPerStoreCooldowns.set(store, now);
 }
 
+function getReconnectableConnections(connections = []) {
+  return (Array.isArray(connections) ? connections : [])
+    .map((connection) => ({
+      id: String(connection?.id || connection?.itemId || "").trim(),
+      institutionName: String(connection?.institutionName || connection?.name || "Linked bank").trim() || "Linked bank",
+      needsReconnect: Boolean(connection?._needsReconnect || connection?.reconnectRequired || connection?.needsReconnect),
+    }))
+    .filter((connection) => connection.needsReconnect);
+}
+
+function buildReconnectFingerprint(connections = []) {
+  return getReconnectableConnections(connections)
+    .map((connection) => connection.id || connection.institutionName.toLowerCase())
+    .filter(Boolean)
+    .sort()
+    .join("|");
+}
+
+function buildPlaidReconnectBody(connections = []) {
+  const reconnectable = getReconnectableConnections(connections);
+  const count = reconnectable.length;
+  if (count === 1) {
+    const bankName = reconnectable[0]?.institutionName || "This bank";
+    return `${bankName} needs a quick reconnect before live balances can refresh. Tap to repair it in Bank Connections.`;
+  }
+  return `${count} linked banks need reconnecting before live balances can refresh. Tap to open Bank Connections.`;
+}
+
+async function shouldThrottlePlaidReconnectNotification(fingerprint) {
+  if (!fingerprint) return true;
+  try {
+    const { value } = await Preferences.get({ key: PLAID_RECONNECT_NOTIFICATION_KEY });
+    const previous = value ? JSON.parse(value) : null;
+    const previousTimestamp = Number(previous?.timestamp || 0);
+    const previousFingerprint = String(previous?.fingerprint || "");
+    if (
+      previousFingerprint === fingerprint &&
+      previousTimestamp > 0 &&
+      Date.now() - previousTimestamp < PLAID_RECONNECT_NOTIFICATION_COOLDOWN_MS
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+async function recordPlaidReconnectNotification(fingerprint) {
+  try {
+    await Preferences.set({
+      key: PLAID_RECONNECT_NOTIFICATION_KEY,
+      value: JSON.stringify({ fingerprint, timestamp: Date.now() }),
+    });
+  } catch {
+    // Best-effort cooldown only.
+  }
+}
+
 export async function triggerStoreArrivalNotification(store, body, { forceReset = false } = {}) {
   // Anti-spam: skip if within cooldown windows (QA preview bypasses this)
   if (isGeoOnCooldown(store, forceReset)) {
@@ -105,7 +167,7 @@ export async function triggerStoreArrivalNotification(store, body, { forceReset 
       notifications: [
         {
           id: GEOFENCE_SIM_NOTIFICATION_ID,
-          title: `${store} Nearby`,
+          title: "Nearby Card Match",
           body,
           schedule: { at: new Date(Date.now() + 750), allowWhileIdle: true },
           sound: "default",
@@ -123,10 +185,44 @@ export async function triggerStoreArrivalNotification(store, body, { forceReset 
   }
 }
 
+export async function schedulePlaidReconnectNotification(connections = [], { force = false } = {}) {
+  const reconnectable = getReconnectableConnections(connections);
+  if (!supportsLocalNotifications() || reconnectable.length === 0) return false;
+
+  const fingerprint = buildReconnectFingerprint(reconnectable);
+  if (!force && (await shouldThrottlePlaidReconnectNotification(fingerprint))) return false;
+
+  try {
+    const { display } = await LocalNotifications.checkPermissions();
+    if (display !== "granted") return false;
+
+    await LocalNotifications.cancel({ notifications: [{ id: PLAID_RECONNECT_NOTIFICATION_ID }] });
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: PLAID_RECONNECT_NOTIFICATION_ID,
+          title: reconnectable.length === 1 ? "Bank Reconnect Needed" : "Bank Connections Need Attention",
+          body: buildPlaidReconnectBody(reconnectable),
+          schedule: { at: new Date(Date.now() + 2500), allowWhileIdle: true },
+          sound: "default",
+          smallIcon: "ic_stat_icon_config_sample",
+          iconColor: "#FF7A86",
+          extra: { route: "settings" },
+        },
+      ],
+    });
+    await recordPlaidReconnectNotification(fingerprint);
+    return true;
+  } catch (err) {
+    void log.warn("notifications", "schedulePlaidReconnectNotification failed", { error: err });
+    return false;
+  }
+}
+
 /**
  * Compute the Date object for the next payday reminder.
  *
- * Fires AT paycheckTime on payday (money just landed — run your audit).
+ * Fires before paycheckTime on payday so users can refresh their snapshot.
  * Defaults to 09:00 on payday if paycheckTime is missing.
  * Always targets strictly the NEXT occurrence (never today if it already passed).
  */
@@ -150,7 +246,7 @@ export function computeNextReminderDate(payday, paycheckTime) {
     notifyHour = Math.floor(totalNotifyMin / 60);
     notifyMin = totalNotifyMin % 60;
   } else {
-    // No time known — fire at 09:00 on payday
+    // No time known, fire at 09:00 on payday
     notifyHour = 9;
     notifyMin = 0;
   }
@@ -171,6 +267,25 @@ export function computeNextReminderDate(payday, paycheckTime) {
   return candidate;
 }
 
+function formatPaycheckTimeLabel(paycheckTime) {
+  if (!paycheckTime || !/^\d{1,2}:\d{2}$/.test(paycheckTime)) return "";
+  const [hourRaw, minuteRaw] = paycheckTime.split(":").map(Number);
+  if (!Number.isFinite(hourRaw) || !Number.isFinite(minuteRaw)) return "";
+  const hour = ((hourRaw % 24) + 24) % 24;
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const displayHour = hour % 12 || 12;
+  return `${displayHour}:${String(minuteRaw).padStart(2, "0")} ${suffix}`;
+}
+
+function buildPaydayReminderBody(payday, paycheckTime) {
+  const dayName = payday || "payday";
+  const timeLabel = formatPaycheckTimeLabel(paycheckTime);
+  if (timeLabel) {
+    return `Your ${dayName} paycheck is expected today. Open Catalyst Cash to refresh your Money Snapshot before ${timeLabel}.`;
+  }
+  return `Your ${dayName} paycheck is expected today. Open Catalyst Cash to refresh your Money Snapshot.`;
+}
+
 /**
  * Cancel any existing payday reminder and schedule a new one.
  * Call this on app start and whenever payday/paycheckTime/toggle changes.
@@ -181,7 +296,7 @@ export async function schedulePaydayReminder(payday, paycheckTime) {
     // Guard: verify notification permission before scheduling
     const { display } = await LocalNotifications.checkPermissions();
     if (display !== "granted") {
-      void log.info("notifications", "schedulePaydayReminder skipped — permission not granted", { display });
+      void log.info("notifications", "schedulePaydayReminder skipped: permission not granted", { display });
       return false;
     }
 
@@ -190,15 +305,12 @@ export async function schedulePaydayReminder(payday, paycheckTime) {
     const fireAt = computeNextReminderDate(payday, paycheckTime);
     if (!fireAt) return false;
 
-    const dayName = payday || "payday";
-    const timeLabel = paycheckTime || "your paycheck";
-
     await LocalNotifications.schedule({
       notifications: [
         {
           id: PAYDAY_REMINDER_ID,
-          title: "Payday Today — Run Your Snapshot",
-          body: `${dayName} paycheck incoming. Open the app to run your financial audit before ${timeLabel}.`,
+          title: "Payday Check-In",
+          body: buildPaydayReminderBody(payday, paycheckTime),
           schedule: { at: fireAt, allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
@@ -229,7 +341,7 @@ export async function cancelPaydayReminder() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// BUDGET OVERRUN ALERT — fires immediately after audit completes
+// BUDGET OVERRUN ALERT: fires immediately after snapshot completes
 // when one or more budget lines exceeded their per-cycle target.
 // ═══════════════════════════════════════════════════════════════
 const BUDGET_OVERRUN_ID = 4001;
@@ -253,8 +365,8 @@ export async function scheduleOverrunNotification(overruns) {
       ? `Budget overrun: ${worst.name}`
       : `${overCount} budget lines over this cycle`;
     const body = overCount === 1
-      ? `You spent $${worst.actual.toFixed(0)} vs your $${worst.amount.toFixed(0)} target — $${(worst.actual - worst.amount).toFixed(0)} over.`
-      : `${worst.name} is the biggest overrun (+$${(worst.actual - worst.amount).toFixed(0)}). Check your Budget tab.`;
+      ? `${worst.name} is $${(worst.actual - worst.amount).toFixed(0)} over target. Open Budget to adjust before the next check-in.`
+      : `${worst.name} is the biggest overrun, up $${(worst.actual - worst.amount).toFixed(0)}. Open Budget to rebalance.`;
 
     await LocalNotifications.schedule({
       notifications: [{
@@ -276,12 +388,12 @@ export async function scheduleOverrunNotification(overruns) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// POST-AUDIT CELEBRATION — fires 3 hours after an audit
+// POST-SNAPSHOT CELEBRATION: fires 3 hours after a snapshot
 // ═══════════════════════════════════════════════════════════════
 const POST_AUDIT_CELEBRATION_ID = 1004;
 
 /**
- * Schedule a celebratory notification 3 hours after completing an audit.
+ * Schedule a celebratory notification 3 hours after completing a snapshot.
  * Reinforces the habit with positive feedback.
  */
 export async function schedulePostAuditCelebration(score, streak) {
@@ -298,10 +410,10 @@ export async function schedulePostAuditCelebration(score, streak) {
       score >= 90
         ? `Health score: ${score}! You're in elite territory.`
         : score >= 75
-          ? `Health score: ${score} — solid progress. Keep pushing.`
+          ? `Health score: ${score}. Solid progress. Keep going.`
           : score >= 50
-            ? `Health score: ${score} — building momentum. Every week counts.`
-            : `Health score: ${score} — you showed up. That's what matters.`,
+            ? `Health score: ${score}. Your plan is building momentum.`
+            : `Health score: ${score}. You checked in, and that keeps the plan moving.`,
     ];
     let body = messages[0];
     if (streak > 1) body += ` Week ${streak} streak active.`;
@@ -310,7 +422,7 @@ export async function schedulePostAuditCelebration(score, streak) {
       notifications: [
         {
           id: POST_AUDIT_CELEBRATION_ID,
-          title: "Audit Complete",
+          title: "Snapshot Complete",
           body,
           schedule: { at: fireAt, allowWhileIdle: true },
           sound: "default",
@@ -328,7 +440,7 @@ export async function schedulePostAuditCelebration(score, streak) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// MID-WEEK CHECK-IN — fires Wednesday at noon
+// MID-WEEK CHECK-IN: fires Wednesday at noon
 // ═══════════════════════════════════════════════════════════════
 const MID_WEEK_CHECK_IN_ID = 1005;
 
@@ -348,14 +460,14 @@ export async function scheduleMidWeekCheckIn(weeklyAllowance) {
 
     const body =
       weeklyAllowance > 0
-        ? `Halfway through the week — check if you're tracking under your $${weeklyAllowance} allowance.`
-        : `Halfway through the week — quick pulse check on your spending.`;
+        ? `Halfway through the week. Check if you're still tracking under your $${weeklyAllowance} allowance.`
+        : "Halfway through the week. Take a quick pulse check on spending.";
 
     await LocalNotifications.schedule({
       notifications: [
         {
           id: MID_WEEK_CHECK_IN_ID,
-          title: "Mid-Week Pulse",
+          title: "Weekly Pulse Check",
           body,
           schedule: { at: fireAt, every: "week", allowWhileIdle: true },
           sound: "default",
@@ -373,7 +485,7 @@ export async function scheduleMidWeekCheckIn(weeklyAllowance) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// MONTH-END SUMMARY — fires 28th of each month at 10am
+// MONTH-END SUMMARY: fires 28th of each month at 10am
 // ═══════════════════════════════════════════════════════════════
 const MONTH_END_SUMMARY_ID = 1006;
 
@@ -396,8 +508,8 @@ export async function scheduleMonthEndSummary() {
       notifications: [
         {
           id: MONTH_END_SUMMARY_ID,
-          title: "Month-End Check",
-          body: "Run a quick audit before the month closes to capture your full financial picture.",
+          title: "Month-End Snapshot",
+          body: "Refresh your Money Snapshot before the month closes so your plan stays current.",
           schedule: { at: fireAt, every: "month", allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
@@ -414,7 +526,7 @@ export async function scheduleMonthEndSummary() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// WEEKLY AUDIT NUDGE — fires every Sunday at 10am (repeating)
+// WEEKLY SNAPSHOT NUDGE: fires every Sunday at 10am, repeating
 // ═══════════════════════════════════════════════════════════════
 export async function scheduleWeeklyAuditNudge() {
   if (!supportsLocalNotifications()) return false;
@@ -436,7 +548,7 @@ export async function scheduleWeeklyAuditNudge() {
         {
           id: WEEKLY_AUDIT_NUDGE_ID,
           title: "Weekly Snapshot Time",
-          body: "Take 2 minutes to run your financial audit. Consistent tracking builds wealth.",
+          body: "Take 2 minutes to refresh balances, bills, and your next best move.",
           schedule: { at: fireAt, every: "week", allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
@@ -467,7 +579,7 @@ export async function cancelWeeklyAuditNudge() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// STREAK AT RISK NUDGE — fires Saturday 6pm if no audit this week
+// STREAK AT RISK NUDGE: fires Saturday 6pm if no snapshot this week
 // ═══════════════════════════════════════════════════════════════
 const STREAK_AT_RISK_ID = 1003;
 
@@ -482,7 +594,7 @@ export async function scheduleStreakAtRiskNudge(hasAuditThisWeek) {
     // Always cancel first
     await LocalNotifications.cancel({ notifications: [{ id: STREAK_AT_RISK_ID }] });
 
-    // If user already ran an audit this week, don't nag
+    // If user already ran a snapshot this week, skip the reminder.
     if (hasAuditThisWeek) return false;
 
     const { display } = await LocalNotifications.checkPermissions();
@@ -502,8 +614,8 @@ export async function scheduleStreakAtRiskNudge(hasAuditThisWeek) {
       notifications: [
         {
           id: STREAK_AT_RISK_ID,
-          title: "Your Streak Is at Risk",
-          body: "Run a quick 2-minute audit before the weekend ends to keep your streak alive.",
+          title: "Keep Your Money Streak",
+          body: "Refresh your Money Snapshot before the weekend ends to keep your weekly rhythm.",
           schedule: { at: fireAt, allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
@@ -533,7 +645,7 @@ export async function cancelStreakAtRiskNudge() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// BILL DUE REMINDERS — schedule from renewals data
+// BILL DUE REMINDERS: schedule from renewals data
 // Fires at 9am the day before due date
 // ═══════════════════════════════════════════════════════════════
 export async function scheduleBillReminders(renewals = []) {
@@ -568,7 +680,7 @@ export async function scheduleBillReminders(renewals = []) {
       notifications.push({
         id: BILL_REMINDER_BASE_ID + idx,
         title: `${name} Due Tomorrow`,
-        body: amount ? `${name} (${amount}) is due tomorrow. Make sure you're covered.` : `${name} is due tomorrow.`,
+        body: amount ? `${name} (${amount}) is due tomorrow. Check your cash plan before it posts.` : `${name} is due tomorrow. Check your cash plan before it posts.`,
         schedule: { at: fireAt, allowWhileIdle: true },
         sound: "default",
         smallIcon: "ic_stat_icon_config_sample",

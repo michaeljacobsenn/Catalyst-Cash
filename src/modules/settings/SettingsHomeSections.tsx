@@ -115,7 +115,7 @@ function ReferralCard() {
               Give a month, get a month
             </div>
             <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.4, marginTop: 2 }}>
-              Share your code — you both earn a free month of Pro
+              Share your code. You both earn a free month of Pro.
             </div>
           </div>
         </div>

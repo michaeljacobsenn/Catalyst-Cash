@@ -87,7 +87,7 @@ export function useDashboardChrome({ current, streak, autoBackupInterval, appPas
     const timeGreet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
     if (current?.date) {
       const daysSince = Math.floor((Date.now() - new Date(current.date).getTime()) / 86400000);
-      if (daysSince >= 7) return `Welcome back! It's been ${daysSince} days — let's catch up.`;
+      if (daysSince >= 7) return `Welcome back! It's been ${daysSince} days. Let's catch up.`;
     }
     if (streak > 1) return `${timeGreet}. W${streak} streak going strong.`;
     return `${timeGreet}. Let's check your numbers.`;

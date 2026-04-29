@@ -37,8 +37,8 @@ export async function scheduleSignupBonusCompletionNotification({ id, cardName, 
       notifications: [
         {
           id: notificationId,
-          title: "Welcome Bonus Hit",
-          body: `You reached the spend target on ${cleanCardName}. ${cleanReward} is now ready to confirm with the issuer.`,
+          title: "Welcome Bonus Ready",
+          body: `You reached the spend target on ${cleanCardName}. Check your issuer account to confirm ${cleanReward}.`,
           schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",

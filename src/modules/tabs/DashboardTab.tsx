@@ -107,7 +107,7 @@ export default memo(function DashboardTab({
     setBankAccounts,
     setFinancialConfig,
     cardCatalog,
-    successMessage: "Balances synced — run a new audit to reflect updated numbers",
+    successMessage: "Balances synced. Run a new audit to reflect updated numbers.",
     autoMaintain: true,
   });
 

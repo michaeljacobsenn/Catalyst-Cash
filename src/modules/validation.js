@@ -87,7 +87,7 @@ export function validateSnapshot(formData, _financialConfig = {}) {
       } else if (!isNaN(balance) && balance > 0) {
         errors.push({
           field: `debts[${i}].apr`,
-          message: `${debt.name || `Debt ${i + 1}`}: No APR set — Catalyst will assume 25% for payoff projections`,
+          message: `${debt.name || `Debt ${i + 1}`}: No APR set. Catalyst will assume 25% for payoff projections.`,
           severity: "warning",
         });
       }

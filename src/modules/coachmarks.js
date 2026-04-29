@@ -23,7 +23,7 @@ const COACHMARK_PREFIX = "coachmark-seen-";
  */
 export const COACHMARKS = {
   "first-audit": {
-    text: "Tap here to run your first financial audit — it only takes 2 minutes!",
+    text: "Tap here to run your first Money Snapshot. It only takes 2 minutes.",
     position: "below",
   },
   "card-portfolio": {

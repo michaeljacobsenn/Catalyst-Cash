@@ -364,7 +364,7 @@ export function AuditQuotaNotice({ auditQuota }: AuditQuotaNoticeProps) {
           <span style={{ fontSize: 12, fontWeight: 700, color: auditQuota.remaining > 0 ? T.text.secondary : T.status.red }}>
             {auditQuota.remaining > 0
               ? `This will use 1 of ${auditQuota.remaining} weekly audit${auditQuota.remaining === 1 ? "" : "s"} remaining`
-              : "Weekly audit limit reached — upgrade for 20/month"}
+              : "Weekly audit limit reached. Upgrade for 20/month."}
           </span>
         </div>
       )}
@@ -382,14 +382,14 @@ export function AuditQuotaNotice({ auditQuota }: AuditQuotaNoticeProps) {
             >
               {auditQuota.monthlyCap - auditQuota.monthlyUsed > 0
                 ? `This will use 1 of ${Math.max(0, auditQuota.monthlyCap - auditQuota.monthlyUsed)} monthly Pro audits remaining`
-                : "Monthly Pro audit limit reached — resets next billing cycle"}
+                : "Monthly Pro audit limit reached. Resets next billing cycle."}
             </span>
           </div>
         )}
       {auditQuota.softBlocked && (
         <div style={{ textAlign: "center", marginBottom: 16 }}>
           <span style={{ fontSize: 12, fontWeight: 600, color: T.status.amber }}>
-            You've exceeded the free quota — upgrade to Catalyst Cash Pro for higher limits
+            You've exceeded the free quota. Upgrade to Catalyst Cash Pro for higher limits.
           </span>
         </div>
       )}
@@ -432,7 +432,7 @@ export function ModelChatQuotaWidget({ chatQuota, setAiModel, proEnabled }: Mode
             {modelFull} daily AskAI limit reached
           </div>
           <div style={{ fontSize: 12, color: T.text.secondary }}>
-            Switch to {altLabel} — {chatQuota.alternateRemaining} chats remaining today
+            Switch to {altLabel}. {chatQuota.alternateRemaining} chats remaining today.
           </div>
         </div>
         <button type="button"
@@ -566,7 +566,7 @@ export function SubmitBar({ canSubmit, offline = false, isLoading, isTestMode, s
         <button type="button"
           onClick={() => canSubmit && setIsTestMode((prev) => !prev)}
           disabled={!canSubmit}
-          title="Toggle test mode — audit not saved"
+          title="Toggle test mode. Audit not saved."
           style={{
             minWidth: 82,
             height: 54,

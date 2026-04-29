@@ -643,7 +643,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
             hitDegradedFallback = true;
             parsed = buildDegradedParsedAudit({
               raw,
-              reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+              reason: "Full AI narrative unavailable. Showing deterministic engine signals only.",
               retryAttempted: true,
               computedStrategy: deterministicComputedStrategy,
               financialConfig,
@@ -665,7 +665,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
           hitDegradedFallback = true;
           parsed = buildDegradedParsedAudit({
             raw,
-            reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+            reason: "Full AI narrative unavailable. Showing deterministic engine signals only.",
             retryAttempted: true,
             computedStrategy: deterministicComputedStrategy,
             financialConfig,
@@ -738,7 +738,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
           parsed = validateParsedAuditConsistency(
             buildDegradedParsedAudit({
               raw,
-              reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+              reason: "Full AI narrative unavailable. Showing deterministic engine signals only.",
               retryAttempted: true,
               computedStrategy: deterministicComputedStrategy,
               financialConfig,
@@ -905,7 +905,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
         haptic.success();
         toast.success(
           testMode
-            ? "Test audit complete — saved to history"
+            ? "Test audit complete. Saved to history."
             : parsed.mode === "DEGRADED"
               ? "Audit completed with deterministic fallback"
               : availabilityFallbackModel
@@ -972,7 +972,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
           };
           if (nextModel) {
             (setAiModel as (m: string) => void)(nextModel);
-            setError(`Monthly ${modelNames[auditModelCap] || auditModelCap} audit limit reached. Switched to ${modelNames[nextModel] || nextModel} — run your audit again.`);
+            setError(`Monthly ${modelNames[auditModelCap] || auditModelCap} audit limit reached. Switched to ${modelNames[nextModel] || nextModel}. Run your audit again.`);
             haptic.error();
             // Stay on input — user just needs to tap Run Audit again
             setLoading(false);

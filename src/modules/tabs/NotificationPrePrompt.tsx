@@ -42,16 +42,16 @@ export default function NotificationPrePrompt({ onAllow, onSkip }: NotificationP
             Stay on top of your money
           </div>
           <div style={{ fontSize: 14, color: T.text.secondary, lineHeight: 1.6 }}>
-            Catalyst Cash uses notifications to remind you when your paycheck lands, so you can audit right away — before money drifts.
+            Catalyst Cash uses notifications for timely money check-ins, due bills, and card reminders when they can help you act.
           </div>
         </div>
 
         {/* Benefits list */}
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {[
-            ["💰", "Payday reminders — timed to your actual paycheck"],
+            ["💰", "Payday reminders timed to your actual paycheck"],
             ["📍", "Smart alerts when you're near a preferred store"],
-            ["🔔", "Budget overrun warnings before it's too late"],
+            ["🔔", "Budget alerts while there is still time to adjust"],
           ].map(([icon, text]) => (
             <div key={text} style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
               <UiGlyph glyph={icon} size={18} color={T.accent.primary} />

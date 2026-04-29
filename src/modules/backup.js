@@ -341,7 +341,7 @@ export async function exportBackup(passphrase) {
     ? backup.data["plaid-connections-sanitized"].length
     : 0;
 
-  if (!passphrase) throw new Error("Backup cancelled — passphrase required");
+  if (!passphrase) throw new Error("Backup cancelled. Passphrase required.");
   const envelope = await encrypt(JSON.stringify(backup), passphrase);
   const dateStr = exportedAt.split("T")[0];
   const filename = `CatalystCash_Backup_${dateStr}.enc`;
@@ -407,7 +407,7 @@ export async function restoreBackupPayload(backup) {
 export async function importBackup(file, getPassphrase) {
   return new Promise((resolve, reject) => {
     if (!isSupportedBackupFile(file)) {
-      reject(new Error("Unsupported backup file — choose a Catalyst Cash .enc or .json backup."));
+      reject(new Error("Unsupported backup file. Choose a Catalyst Cash .enc or .json backup."));
       return;
     }
     const reader = new FileReader();
@@ -425,14 +425,14 @@ export async function importBackup(file, getPassphrase) {
         if (isEncrypted(parsed)) {
           const passphrase = getPassphrase ? await getPassphrase() : null;
           if (!passphrase) {
-            reject(new Error("Import cancelled — passphrase required"));
+            reject(new Error("Import cancelled. Passphrase required."));
             return;
           }
           try {
             const plaintext = await decrypt(parsed, passphrase);
             backup = JSON.parse(plaintext);
           } catch (decErr) {
-            reject(new Error(decErr.message || "Decryption failed — wrong passphrase?"));
+            reject(new Error(decErr.message || "Decryption failed. Wrong passphrase?"));
             return;
           }
         } else {

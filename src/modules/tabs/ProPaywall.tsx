@@ -712,10 +712,10 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             {purchasing
               ? `Starting ${plan === "lifetime" ? "lifetime" : plan === "yearly" ? "yearly" : "monthly"} plan...`
               : plan === "yearly"
-                ? `Start Free Trial — then ${IAP_PRICING.yearly.price}/yr`
+                ? `Start Free Trial, then ${IAP_PRICING.yearly.price}/yr`
                 : plan === "lifetime"
-                  ? `Unlock Lifetime Pro — ${IAP_PRICING.lifetime.price}`
-                  : `Start Monthly — ${IAP_PRICING.monthly.price}/mo`}
+                  ? `Unlock Lifetime Pro for ${IAP_PRICING.lifetime.price}`
+                  : `Start Monthly for ${IAP_PRICING.monthly.price}/mo`}
           </button>
 
           <div style={{ textAlign: "center", paddingBottom: 4 }}>
@@ -825,7 +825,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                     padding: "10px 14px",
                     borderBottom: i < PAYWALL_FEATURES.length - 1 ? `1px solid ${T.border.subtle}` : "none",
                     fontSize: 11,
-                    color: f.free === "—" ? T.text.muted : T.text.secondary,
+                    color: f.free === "-" ? T.text.muted : T.text.secondary,
                     textAlign: "center",
                     display: "flex",
                     alignItems: "center",

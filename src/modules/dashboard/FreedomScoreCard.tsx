@@ -204,9 +204,9 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
             }}
           >
             {score >= 85 ? "Your financial position is exceptionally strong." :
-             score >= 70 ? "Solid foundation — keep building momentum." :
+             score >= 70 ? "Solid foundation. Keep building momentum." :
              score >= 50 ? "Making progress across multiple pillars." :
-             score >= 30 ? "Early stages — each improvement compounds." :
+             score >= 30 ? "Early stages. Each improvement compounds." :
              "Start filling in your profile to see this score grow."}
           </div>
         </div>

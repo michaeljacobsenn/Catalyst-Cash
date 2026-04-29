@@ -168,9 +168,9 @@ export function useSimulatedGeofenceNotification(
           capMode: "conservative",
         });
 
-        let recommendation = "Open Catalyst to see your best card.";
+        let recommendation = "Open Catalyst Cash to see the best card in your wallet.";
         if (optimal?.effectiveYield) {
-          recommendation = `Use your ${optimal.name} here for ${parseFloat(optimal.effectiveYield.toFixed(1))}% back!`;
+          recommendation = `Use ${optimal.name} here for ${parseFloat(optimal.effectiveYield.toFixed(1))}% back.`;
           if (optimal?.rewardNotes) {
             recommendation += " Check Catalyst for issuer-specific conditions.";
           }
@@ -185,7 +185,7 @@ export function useSimulatedGeofenceNotification(
         }
 
         setSimulatedNotification({
-          title: `${store} Nearby`,
+          title: "Nearby Card Match",
           body: recommendation,
           store,
         });

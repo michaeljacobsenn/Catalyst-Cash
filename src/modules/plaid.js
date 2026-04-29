@@ -419,7 +419,7 @@ export async function openPlaidLink(options = {}) {
         script.onerror = e => {
           clearTimeout(timer);
           void log.error("plaid", "SDK script FAILED to load", { error: e });
-          reject(new Error("Failed to load Plaid Link SDK — check network connectivity"));
+          reject(new Error("Failed to load Plaid Link SDK. Check network connectivity."));
         };
         document.head.appendChild(script);
       });
@@ -730,7 +730,7 @@ async function fetchCachedSyncStatus() {
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
-    void log.warn("plaid", `sync status FAILED: HTTP ${res.status} — ${errBody.substring(0, 200)}`);
+    void log.warn("plaid", `sync status FAILED: HTTP ${res.status}: ${errBody.substring(0, 200)}`);
     throw new Error(`Sync status failed: ${res.status}`);
   }
 

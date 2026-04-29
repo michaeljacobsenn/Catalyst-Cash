@@ -796,7 +796,7 @@ export default memo(function AIChatTab({
             const nextModel = getChatFallbackModel(modelCap, { proEnabled: canUseAlternateModels });
             if (nextModel) {
               (setAiModel as (m: string) => void)(nextModel);
-              setError(`Daily ${getChatModelDisplayName(modelCap)} limit reached. Switched to ${getChatModelDisplayName(nextModel)} — send your message again.`);
+              setError(`Daily ${getChatModelDisplayName(modelCap)} limit reached. Switched to ${getChatModelDisplayName(nextModel)}. Send your message again.`);
               // Remove the failed assistant message so user can retry cleanly
       setMessages(newMsgs);
               return;
@@ -1847,7 +1847,7 @@ export default memo(function AIChatTab({
             <ProBannerTyped
               onUpgrade={() => setShowPaywall(true)}
               label="Upgrade to Pro"
-              sublabel={`Only ${chatQuota.remaining} chats left today — Pro gives you 30/day`}
+              sublabel={`Only ${chatQuota.remaining} chats left today. Pro gives you 30/day.`}
             />
           </div>
         )}

@@ -273,7 +273,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
     purgeBrokenConnections()
       .then(count => {
         if (count > 0) {
-          window.toast?.info?.(`Removed ${count} broken connection(s) — please reconnect via Plaid`);
+          window.toast?.info?.(`Removed ${count} broken connection(s). Please reconnect via Plaid.`);
         }
       })
       .catch(() => { });

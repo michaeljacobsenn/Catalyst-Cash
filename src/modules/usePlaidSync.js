@@ -1,5 +1,5 @@
 /**
- * usePlaidSync — shared Plaid balance sync logic
+ * Shared Plaid balance sync logic.
  * Uses module-level state so sync status persists across tab switches.
  * Used by DashboardTab and CardPortfolioTab to avoid code duplication.
  */
@@ -22,6 +22,7 @@
     reconcilePlaidConnectionAccess,
     saveConnectionLinks,
   } from "./plaid.js";
+  import { schedulePlaidReconnectNotification } from "./notifications.js";
   import { getCurrentTier,getRawTier,isGatingEnforced } from "./subscription.js";
 
 // ── Module-level sync state ──────────────────────────────────
@@ -439,9 +440,9 @@ export async function refreshTransactionsAfterSync({
  * @param {Function} opts.setBankAccounts
  * @param {Function} opts.setFinancialConfig
  * @param {unknown}  [opts.cardCatalog]
- * @param {string}   [opts.successMessage] — custom toast on success
- * @param {boolean}  [opts.autoFetchTransactions] — also pull transactions (Accounts tab)
- * @param {boolean}  [opts.autoMaintain] — silent background Plaid upkeep on mount/foreground
+ * @param {string}   [opts.successMessage] custom toast on success
+ * @param {boolean}  [opts.autoFetchTransactions] also pull transactions (Accounts tab)
+ * @param {boolean}  [opts.autoMaintain] silent background Plaid upkeep on mount/foreground
  */
 export function usePlaidSync({
   cards,
@@ -478,9 +479,9 @@ export function usePlaidSync({
     const background = options.background === true;
     if (_isSyncing) return;
 
-    // Offline guard — avoid cryptic network errors
+    // Offline guard to avoid cryptic network errors.
     if (!readOnlineStatus()) {
-      if (!background && window.toast) window.toast.info("You're offline — connect to the internet to sync.");
+      if (!background && window.toast) window.toast.info("You're offline. Connect to the internet to sync.");
       return;
     }
 
@@ -492,13 +493,14 @@ export function usePlaidSync({
         .filter(([connectionId]) => connectionId)
     );
     if (conns.length === 0) {
-      if (!background && window.toast) window.toast.info("No bank connections — connect via Settings → Plaid");
+      if (!background && window.toast) window.toast.info("No bank connections. Connect via Settings > Bank Connections.");
       return;
     }
     const reconnectRequired = conns.filter(conn => conn?._needsReconnect);
     if (reconnectRequired.length === conns.length) {
+      void schedulePlaidReconnectNotification(reconnectRequired).catch(() => {});
       if (!background && window.toast) {
-        window.toast.info("Your linked banks need to be reconnected in Settings → Bank Connections before balances can sync.");
+        window.toast.info("Your linked banks need to be reconnected in Settings > Bank Connections before balances can sync.");
       }
       return;
     }
@@ -512,6 +514,10 @@ export function usePlaidSync({
       const connection = accessState.connections.find(conn => conn?.id === connectionId);
       return connection && !connection._needsReconnect;
     });
+    const accessReconnectRequired = (accessState.connections || []).filter(connection => connection?._needsReconnect);
+    if (accessReconnectRequired.length > 0) {
+      void schedulePlaidReconnectNotification(accessReconnectRequired).catch(() => {});
+    }
 
     if (accessState.cardsChanged) {
       setCards(accessState.updatedCards);
@@ -528,8 +534,8 @@ export function usePlaidSync({
       if (!background && window.toast) {
         window.toast.info(
           reconnectRequired.length === conns.length
-            ? "Your linked banks need to be reconnected in Settings → Bank Connections before balances can sync."
-            : "Choose one active bank in Settings → Bank Connections or reconnect a linked institution before syncing."
+            ? "Your linked banks need to be reconnected in Settings > Bank Connections before balances can sync."
+            : "Choose one active bank in Settings > Bank Connections or reconnect a linked institution before syncing."
         );
       }
       return;
@@ -626,19 +632,30 @@ export function usePlaidSync({
       let pendingCount = 0;
       const requestedCount = syncConnectionIds.length;
       const forceFailureIssues = (Array.isArray(forceSyncResult?.failedItems) ? forceSyncResult.failedItems : []).map((item) => {
-            const connectionId = String(item?.itemId || "").trim();
-            const mappedName = connectionNameById.get(connectionId);
-            const fallbackName =
-              mappedName ||
-              String(item?.institutionName || item?.name || item?.itemId || "Linked institution").trim();
-            return {
-              institutionName: fallbackName,
-              pending: false,
-              message: item?.reconnectRequired
-                ? `${item?.message || "Reconnect required."} Reconnect this institution in Settings → Bank Connections.`
-                : String(item?.message || forceSyncResult?.message || "Live sync failed before fresh balances were returned."),
-            };
-          });
+        const connectionId = String(item?.itemId || "").trim();
+        const mappedName = connectionNameById.get(connectionId);
+        const fallbackName =
+          mappedName ||
+          String(item?.institutionName || item?.name || item?.itemId || "Linked institution").trim();
+        return {
+          institutionName: fallbackName,
+          pending: false,
+          message: item?.reconnectRequired
+            ? `${item?.message || "Reconnect required."} Reconnect this institution in Settings > Bank Connections.`
+            : String(item?.message || forceSyncResult?.message || "Live sync failed before fresh balances were returned."),
+          reconnectRequired: Boolean(item?.reconnectRequired),
+        };
+      });
+      const reconnectFailureIssues = forceFailureIssues.filter(issue => issue.reconnectRequired);
+      if (reconnectFailureIssues.length > 0) {
+        void schedulePlaidReconnectNotification(
+          reconnectFailureIssues.map(issue => ({
+            id: issue.institutionName,
+            institutionName: issue.institutionName,
+            _needsReconnect: true,
+          }))
+        ).catch(() => {});
+      }
 
       for (const res of results) {
         if (!res._error && !res._pendingSync) {

@@ -36,7 +36,7 @@ function scoreDebtMomentum({ debts, auditHistory }) {
 
   // No debt → perfect score
   if (totalDebt <= 0) {
-    return { score: 100, label: "Debt-free", tip: "No revolving debt — keep it that way." };
+    return { score: 100, label: "Debt-free", tip: "No revolving debt. Keep it that way." };
   }
 
   // Check total credit utilization
@@ -78,7 +78,7 @@ function scoreDebtMomentum({ debts, auditHistory }) {
     score >= 20 ? "Elevated" : "Critical";
   const tip =
     score >= 80 ? "Low utilization with balances trending down." :
-    score >= 60 ? "Good momentum — keep targeting the highest-APR card first." :
+    score >= 60 ? "Good momentum. Keep targeting the highest-APR card first." :
     score >= 40 ? "Consider increasing your weekly payoff amount to accelerate progress." :
     "Focus extra cash on the highest-APR balance before adding new charges.";
 
@@ -119,10 +119,10 @@ function scoreLiquidityShield({ savings, weeklySpendAllowance, emergencyFloor })
     score >= 60 ? "Adequate" :
     score >= 40 ? "Thin" : "Exposed";
   const tip =
-    score >= 80 ? `${monthsCovered.toFixed(1)} months of expenses covered — excellent position.` :
-    score >= 60 ? "Build toward 3–6 months of expenses for a full emergency cushion." :
+    score >= 80 ? `${monthsCovered.toFixed(1)} months of expenses covered. Excellent position.` :
+    score >= 60 ? "Build toward 3 to 6 months of expenses for a full emergency cushion." :
     score >= 40 ? "Your buffer is thin. Prioritize saving before discretionary spending." :
-    "Critical gap — route any surplus to savings before next week.";
+    "Critical gap. Route any surplus to savings before next week.";
 
   return { score, label, tip };
 }
@@ -163,9 +163,9 @@ function scoreIncomeStability({ financialConfig, auditHistory }) {
     score >= 60 ? "Stable" :
     score >= 40 ? "Variable" : "Unstable";
   const tip =
-    score >= 80 ? "Income is consistent with regular surplus — strong foundation." :
+    score >= 80 ? "Income is consistent with regular surplus. Strong foundation." :
     score >= 60 ? "Stable income stream. Keep a slightly larger buffer for variable months." :
-    score >= 40 ? "Variable income detected — build a larger emergency cushion to smooth cash flow." :
+    score >= 40 ? "Variable income detected. Build a larger emergency cushion to smooth cash flow." :
     "Irregular income needs a larger savings buffer. Target 4+ months of expenses.";
 
   return { score, label, tip };
@@ -228,7 +228,7 @@ function scoreSpendingDiscipline({ weeklySpendAllowance, auditHistory }) {
     score >= 60 ? "Steady" :
     score >= 40 ? "Inconsistent" : "Overspending";
   const tip =
-    score >= 80 ? "Spending stays within budget most weeks — strong discipline." :
+    score >= 80 ? "Spending stays within budget most weeks. Strong discipline." :
     score >= 60 ? "Mostly on track. Review your top spending categories for quick wins." :
     score >= 40 ? "Spending exceeds budget too often. Try a no-spend day challenge." :
     "Spending consistently exceeds your budget. Consider tightening your weekly allowance or cutting recurring costs.";
@@ -280,10 +280,10 @@ function scoreWealthBuilding({ financialConfig, investmentTotal }) {
     score >= 40 ? "Emerging" :
     score >= 20 ? "Starting" : "Not started";
   const tip =
-    score >= 80 ? "Diversified portfolio with meaningful balances — keep compounding." :
+    score >= 80 ? "Diversified portfolio with meaningful balances. Keep compounding." :
     score >= 60 ? "Good foundation. Consider adding another account type for diversification." :
     score >= 40 ? "Investments are emerging. Automate contributions to build momentum." :
-    score >= 20 ? "Early stage — even small, consistent contributions compound significantly over time." :
+    score >= 20 ? "Early stage. Even small, consistent contributions compound significantly over time." :
     "Start with a Roth IRA or employer 401(k) match to begin building wealth.";
 
   return { score, label, tip };

@@ -70,7 +70,7 @@ export async function decrypt(envelope, passphrase) {
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
     return new TextDecoder().decode(plain);
   } catch {
-    throw new Error("Decryption failed — wrong passphrase");
+    throw new Error("Decryption failed. Wrong passphrase.");
   }
 }
 

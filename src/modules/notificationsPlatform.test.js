@@ -8,6 +8,10 @@ async function loadNotificationsModule({ native, pluginAvailable = false }) {
     schedule: vi.fn(async () => undefined),
     cancel: vi.fn(async () => undefined),
   };
+  const Preferences = {
+    get: vi.fn(async () => ({ value: null })),
+    set: vi.fn(async () => undefined),
+  };
 
   vi.doMock("@capacitor/core", () => ({
     Capacitor: {
@@ -19,12 +23,16 @@ async function loadNotificationsModule({ native, pluginAvailable = false }) {
   vi.doMock("@capacitor/local-notifications", () => ({
     LocalNotifications,
   }));
+  vi.doMock("@capacitor/preferences", () => ({
+    Preferences,
+  }));
 
   const mod = await import("./notifications.js");
-  return { mod, LocalNotifications };
+  return { mod, LocalNotifications, Preferences };
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.resetModules();
 });
@@ -38,6 +46,7 @@ describe("notifications platform gating", () => {
     await expect(mod.schedulePaydayReminder("Friday", "09:00")).resolves.toBe(false);
     await expect(mod.triggerStoreArrivalNotification("Whole Foods", "Use Gold card")).resolves.toBe(false);
     await expect(mod.scheduleBillReminders([{ nextDue: "2026-03-20", name: "Rent", amount: 1000 }])).resolves.toBe(0);
+    await expect(mod.schedulePlaidReconnectNotification([{ id: "item-1", institutionName: "Chase", _needsReconnect: true }])).resolves.toBe(false);
 
     expect(LocalNotifications.checkPermissions).not.toHaveBeenCalled();
     expect(LocalNotifications.schedule).not.toHaveBeenCalled();
@@ -53,5 +62,57 @@ describe("notifications platform gating", () => {
     expect(LocalNotifications.checkPermissions).toHaveBeenCalledTimes(1);
     expect(LocalNotifications.cancel).toHaveBeenCalledWith({ notifications: [{ id: 3001 }] });
     expect(LocalNotifications.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("schedules customer-friendly copy without em dashes", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 3, 29, 10, 0, 0, 0) });
+    const { mod, LocalNotifications } = await loadNotificationsModule({ native: true, pluginAvailable: true });
+
+    await expect(mod.schedulePaydayReminder("Wednesday", "18:00")).resolves.toBe(true);
+    await expect(mod.triggerStoreArrivalNotification("Whole Foods", "Use Freedom Unlimited here for 3% back.", { forceReset: true })).resolves.toBe(true);
+    await expect(mod.scheduleBillReminders([{ nextDue: "2026-05-20", name: "Rent", amount: 1000 }])).resolves.toBe(1);
+    await expect(mod.scheduleWeeklyAuditNudge()).resolves.toBe(true);
+    await expect(mod.scheduleMidWeekCheckIn(200)).resolves.toBe(true);
+    await expect(mod.scheduleMonthEndSummary()).resolves.toBe(true);
+    await expect(mod.scheduleStreakAtRiskNudge(false)).resolves.toBe(true);
+    await expect(mod.scheduleOverrunNotification([{ name: "Dining", amount: 100, actual: 135 }])).resolves.toBe(true);
+    await expect(mod.schedulePostAuditCelebration(75, 2)).resolves.toBe(true);
+
+    const notificationText = LocalNotifications.schedule.mock.calls
+      .flatMap(([payload]) => payload.notifications || [])
+      .flatMap(notification => [notification.title, notification.body])
+      .filter(Boolean)
+      .join("\n");
+
+    expect(notificationText).not.toMatch(/[—–]/);
+    expect(notificationText).not.toMatch(/financial audit|Run Your Snapshot|Audit Complete|Streak Is at Risk/);
+    expect(notificationText).toContain("Payday Check-In");
+    expect(notificationText).toContain("Your Wednesday paycheck is expected today. Open Catalyst Cash to refresh your Money Snapshot before 6:00 PM.");
+    expect(notificationText).toContain("Nearby Card Match");
+  });
+
+  it("schedules Plaid reconnect notifications with cooldown-friendly copy", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 3, 29, 10, 0, 0, 0) });
+    const { mod, LocalNotifications, Preferences } = await loadNotificationsModule({ native: true, pluginAvailable: true });
+
+    await expect(
+      mod.schedulePlaidReconnectNotification([
+        { id: "item-chase", institutionName: "Chase", _needsReconnect: true },
+        { id: "item-amex", institutionName: "American Express", _needsReconnect: true },
+      ])
+    ).resolves.toBe(true);
+
+    const scheduled = LocalNotifications.schedule.mock.calls.at(-1)?.[0]?.notifications?.[0];
+    expect(scheduled).toMatchObject({
+      id: 5001,
+      title: "Bank Connections Need Attention",
+      extra: { route: "settings" },
+    });
+    expect(scheduled.body).toBe("2 linked banks need reconnecting before live balances can refresh. Tap to open Bank Connections.");
+    expect(`${scheduled.title}\n${scheduled.body}`).not.toMatch(/[—–]/);
+    expect(Preferences.set).toHaveBeenCalledWith({
+      key: "cc-plaid-reconnect-notification-v1",
+      value: expect.stringContaining("item-amex|item-chase"),
+    });
   });
 });

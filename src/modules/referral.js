@@ -476,7 +476,7 @@ export async function redeemReferralCode(code) {
     return { ok: false, error: result?.error || "Redemption failed" };
   } catch (err) {
     void log.warn("referral", "Referral redemption failed", { error: err?.message });
-    return { ok: false, error: "Network error — try again later" };
+    return { ok: false, error: "Network error. Try again later." };
   }
 }
 
