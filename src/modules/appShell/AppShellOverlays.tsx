@@ -320,6 +320,7 @@ export function LoadingScreen() {
           display: "grid",
           justifyItems: "center",
           gap: 14,
+          transform: "translateZ(0)",
         }}
       >
         <div
@@ -334,6 +335,7 @@ export function LoadingScreen() {
             alignItems: "center",
             justifyContent: "center",
             animation: "launchPulse 1.7s ease-in-out infinite",
+            willChange: "transform, opacity",
           }}
         >
           <Zap size={32} strokeWidth={2.4} />
@@ -343,7 +345,7 @@ export function LoadingScreen() {
             style={{
               fontSize: 18,
               fontWeight: 900,
-              letterSpacing: "-0.02em",
+              letterSpacing: 0,
               color: palette.text,
               lineHeight: 1.1,
             }}
@@ -380,6 +382,7 @@ export function LoadingScreen() {
               borderRadius: 999,
               background: `linear-gradient(90deg, ${T.accent.primary}, ${T.accent.emerald})`,
               animation: "launchBar 1.45s ease-in-out infinite",
+              willChange: "transform",
             }}
           />
         </div>

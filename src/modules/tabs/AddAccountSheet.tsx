@@ -435,10 +435,10 @@ export default function AddAccountSheet({
                         fontSize: 15,
                         fontWeight: 800,
                         color: plaidLoading ? T.text.secondary : "#fff",
-                        letterSpacing: "-0.01em",
+                        letterSpacing: 0,
                       }}
                     >
-                      {plaidLoading ? "Connecting…" : "Connect with Plaid"}
+                      {plaidLoading ? "Connecting..." : "Connect with Plaid"}
                     </div>
                     <div
                       style={{

@@ -60,6 +60,7 @@ const loadNotificationPrePrompt = () => import("./modules/tabs/NotificationPrePr
 const NotificationPrePrompt = lazy(loadNotificationPrePrompt);
 const loadOverlayManager = () => import("./modules/overlays/OverlayManager.js");
 const OverlayManager = lazy(loadOverlayManager);
+const MIN_LAUNCH_SCREEN_MS = 1100;
 
 type AppToastApi = Window["toast"];
 
@@ -133,6 +134,11 @@ function CatalystCashShell() {
   }, []);
   const online = useOnlineStatus();
   useGlobalHaptics(); // Auto-haptic on every button tap
+  const [launchAnimationComplete, setLaunchAnimationComplete] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLaunchAnimationComplete(true), MIN_LAUNCH_SCREEN_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const {
     appPasscode,
@@ -783,7 +789,7 @@ function CatalystCashShell() {
   });
   useLoadReadyHaptic(ready);
 
-  if (!ready) return <LoadingScreen />;
+  if (!ready || !launchAnimationComplete) return <LoadingScreen />;
 
   if (!onboardingComplete)
     return (
