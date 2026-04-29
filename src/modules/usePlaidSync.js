@@ -509,7 +509,9 @@ export function usePlaidSync({
     const tier = await getCurrentTier();
     const rawTier = await getRawTier();
     const gatingEnforced = isGatingEnforced();
-    const accessState = await reconcilePlaidConnectionAccess(cards, bankAccounts);
+    const accessState = await reconcilePlaidConnectionAccess(cards, bankAccounts, {
+      plaidInvestments: financialConfig?.plaidInvestments || [],
+    });
     const syncConnectionIds = accessState.syncableConnectionIds.filter(connectionId => {
       const connection = accessState.connections.find(conn => conn?.id === connectionId);
       return connection && !connection._needsReconnect;

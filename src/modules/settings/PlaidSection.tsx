@@ -129,6 +129,16 @@ function normalizeConnectionDisplayKey(connection: PlaidConnection) {
   return name ? `name:${name}` : `connection:${connection?.id || ""}`;
 }
 
+function normalizeConnectionNameKey(connection: PlaidConnection) {
+  const name = String(connection?.institutionName || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s*-\s*(cards?|online|banking|credit|na|bank)$/i, "")
+    .replace(/\s+(credit union|bank|na|financial|card services?|savings bank|online)$/i, "")
+    .replace(/\s+/g, " ");
+  return name ? `name:${name}` : "";
+}
+
 function mergeConnectionAccounts(
   left: PlaidConnectionAccount[] = [],
   right: PlaidConnectionAccount[] = []
@@ -147,15 +157,19 @@ function mergeConnectionAccounts(
 
 function mergeConnectionRows(connections: PlaidConnection[]) {
   const grouped = new Map<string, PlaidConnection>();
+  const groupedKeysByName = new Map<string, string>();
   connections.forEach(connection => {
     if (!connection?.id) return;
     const key = normalizeConnectionDisplayKey(connection);
-    const existing = grouped.get(key);
+    const nameKey = normalizeConnectionNameKey(connection);
+    const targetKey = grouped.has(key) ? key : (nameKey ? groupedKeysByName.get(nameKey) : undefined) || key;
+    const existing = grouped.get(targetKey);
     if (!existing) {
-      grouped.set(key, {
+      grouped.set(targetKey, {
         ...connection,
         _repairConnection: connection._needsReconnect ? connection : connection._repairConnection,
       });
+      if (nameKey) groupedKeysByName.set(nameKey, targetKey);
       return;
     }
 
@@ -169,7 +183,7 @@ function mergeConnectionRows(connections: PlaidConnection[]) {
       (connection._needsReconnect ? connection : null) ||
       undefined;
 
-    grouped.set(key, {
+    grouped.set(targetKey, {
       ...primary,
       institutionName: primary.institutionName || secondary.institutionName,
       institutionId: primary.institutionId || secondary.institutionId || null,
@@ -182,6 +196,7 @@ function mergeConnectionRows(connections: PlaidConnection[]) {
       _serverItemError: existing._serverItemError || connection._serverItemError || null,
       _repairConnection: repairConnection,
     });
+    if (nameKey) groupedKeysByName.set(nameKey, targetKey);
   });
   return Array.from(grouped.values());
 }
@@ -210,7 +225,7 @@ export default function PlaidSection({
     [cards, bankAccounts, financialConfig?.plaidInvestments]
   );
   const displayConnections = useMemo(
-    () => mergeConnectionRows(plaidConnections.length > 0 ? plaidConnections : derivedConnections),
+    () => mergeConnectionRows([...plaidConnections, ...derivedConnections]),
     [plaidConnections, derivedConnections]
   );
   const reconnectQueue = displayConnections.filter((connection) => connection?._needsReconnect);
@@ -222,7 +237,10 @@ export default function PlaidSection({
     message.includes("Plaid item inventory");
 
   const reloadConnections = async () => {
-    const accessState = await reconcilePlaidConnectionAccess(cards, bankAccounts, { includeServerInventory: true });
+    const accessState = await reconcilePlaidConnectionAccess(cards, bankAccounts, {
+      includeServerInventory: true,
+      plaidInvestments: financialConfig?.plaidInvestments || [],
+    });
     if (accessState.cardsChanged) setCards(accessState.updatedCards);
     if (accessState.bankAccountsChanged) setBankAccounts(accessState.updatedBankAccounts);
     setPlaidConnections(accessState.connections || []);

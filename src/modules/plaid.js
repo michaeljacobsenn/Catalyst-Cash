@@ -186,10 +186,114 @@ async function fetchPlaidBackend(url, init = {}, options = {}) {
   }
 }
 
+function addDerivedPortfolioConnection(map, connectionId, institutionName, account) {
+  const id = String(connectionId || "").trim();
+  if (!id) return;
+  const existing = map.get(id) || {
+    id,
+    institutionName: institutionName || "Linked bank",
+    accounts: [],
+  };
+  existing.institutionName = existing.institutionName || institutionName || "Linked bank";
+  const accountKey = String(account?.plaidAccountId || account?.id || "").trim();
+  if (accountKey && !(existing.accounts || []).some(item => String(item?.plaidAccountId || item?.id || "") === accountKey)) {
+    existing.accounts = [...(existing.accounts || []), account];
+  }
+  map.set(id, existing);
+}
+
+export function deriveConnectionInventoryFromPortfolio(cards = [], bankAccounts = [], plaidInvestments = []) {
+  const map = new Map();
+  (Array.isArray(cards) ? cards : []).forEach(card => {
+    addDerivedPortfolioConnection(
+      map,
+      card?._plaidConnectionId,
+      card?.institution || card?.issuer || "Card issuer",
+      {
+        id: card?._plaidAccountId || card?.id,
+        plaidAccountId: card?._plaidAccountId || null,
+        linkedCardId: card?.id || null,
+      }
+    );
+  });
+  (Array.isArray(bankAccounts) ? bankAccounts : []).forEach(account => {
+    addDerivedPortfolioConnection(
+      map,
+      account?._plaidConnectionId,
+      account?.bank || "Linked bank",
+      {
+        id: account?._plaidAccountId || account?.id,
+        plaidAccountId: account?._plaidAccountId || null,
+        linkedBankAccountId: account?.id || null,
+      }
+    );
+  });
+  (Array.isArray(plaidInvestments) ? plaidInvestments : []).forEach(account => {
+    addDerivedPortfolioConnection(
+      map,
+      account?._plaidConnectionId,
+      account?.institution || "Investment account",
+      {
+        id: account?._plaidAccountId || account?.id,
+        plaidAccountId: account?._plaidAccountId || null,
+        linkedInvestmentId: account?.id || null,
+      }
+    );
+  });
+  return Array.from(map.values());
+}
+
+function mergeLocalConnectionInventoryRows(connections = []) {
+  const grouped = new Map();
+  const groupedKeysByName = new Map();
+
+  for (const connection of Array.isArray(connections) ? connections : []) {
+    if (!connection?.id) continue;
+    const idKey = `id:${String(connection.id)}`;
+    const nameKey = normalizeConnectionInstitutionKey(connection);
+    const targetKey = grouped.has(idKey) ? idKey : (nameKey ? groupedKeysByName.get(nameKey) : undefined) || idKey;
+    const existing = grouped.get(targetKey);
+
+    if (!existing) {
+      grouped.set(targetKey, {
+        ...connection,
+        accounts: mergeConnectionAccountRows(connection.accounts, []),
+      });
+      if (nameKey) groupedKeysByName.set(nameKey, targetKey);
+      continue;
+    }
+
+    const keepExistingIdentity = Boolean(existing?._serverOnly && !connection?._serverOnly);
+    const primary = keepExistingIdentity ? existing : connection;
+    const secondary = keepExistingIdentity ? connection : existing;
+    grouped.set(targetKey, {
+      ...primary,
+      institutionName: primary.institutionName || secondary.institutionName,
+      institutionId: primary.institutionId || secondary.institutionId || null,
+      institutionLogo: primary.institutionLogo || secondary.institutionLogo || null,
+      accounts: mergeConnectionAccountRows(existing.accounts, connection.accounts),
+      _needsReconnect: Boolean(existing._needsReconnect || connection._needsReconnect),
+      _pendingSync: Boolean(existing._pendingSync || connection._pendingSync),
+      _serverOnly: Boolean(existing._serverOnly && connection._serverOnly),
+      _serverItemError: existing._serverItemError || connection._serverItemError || null,
+    });
+    if (nameKey) groupedKeysByName.set(nameKey, targetKey);
+  }
+
+  return Array.from(grouped.values());
+}
+
 export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = [], options = {}) {
+  const baseConnections = await getConnections();
+  const derivedConnections = deriveConnectionInventoryFromPortfolio(
+    cards,
+    bankAccounts,
+    options?.plaidInvestments || []
+  );
+  const localConnections = mergeLocalConnectionInventoryRows([...baseConnections, ...derivedConnections]);
   const inventoryState = options?.includeServerInventory
-    ? await syncServerPlaidItemInventory()
-    : { connections: await getConnections() };
+    ? await syncServerPlaidItemInventory(localConnections)
+    : { connections: localConnections };
   const connections = inventoryState.connections;
   const subscriptionState = await getSubscriptionState();
   const gatingEnforced = isGatingEnforced();
@@ -267,15 +371,93 @@ function buildServerOnlyConnection(item) {
 function mergeServerInventoryIntoLocalConnection(connection, item) {
   if (!item) return connection;
   const needsReconnect = Boolean(item.error);
+  const hasLocalAccounts = Array.isArray(connection?.accounts) && connection.accounts.length > 0;
+  const remainsServerOnly = Boolean(connection?._serverOnly && !hasLocalAccounts);
   return {
     ...connection,
     institutionName: connection?.institutionName || item.institutionName || "Bank connection",
     institutionId: connection?.institutionId || item.institutionId || null,
     _needsReconnect: needsReconnect,
     _serverItemError: item.error || null,
-    _pendingSync: needsReconnect ? false : Boolean(connection?._pendingSync),
-    _serverOnly: false,
+    _pendingSync: needsReconnect ? false : Boolean(connection?._pendingSync || remainsServerOnly),
+    _serverOnly: remainsServerOnly,
   };
+}
+
+function normalizeConnectionInstitutionKey(value) {
+  const normalized = normalizeInstitution(value?.institutionName || value?.name || "");
+  const key = String(normalized || value?.institutionName || value?.name || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s*-\s*(cards?|online|banking|credit|na|bank)$/i, "")
+    .replace(/\s+(credit union|bank|na|financial|card services?|savings bank|online)$/i, "")
+    .replace(/\s+/g, " ");
+  return key;
+}
+
+function mergeConnectionAccountRows(left = [], right = []) {
+  const seen = new Set();
+  const merged = [];
+  for (const account of [...(left || []), ...(right || [])]) {
+    const key = String(account?.plaidAccountId || account?.id || "").trim() || JSON.stringify(account || {});
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(account);
+  }
+  return merged;
+}
+
+export function mergeServerPlaidItemInventory(localConnections = [], serverItems = []) {
+  const filteredServerItems = (Array.isArray(serverItems) ? serverItems : []).filter(item => item?.itemId);
+  const local = Array.isArray(localConnections) ? localConnections.filter(Boolean) : [];
+  const localById = new Map(local.map(connection => [String(connection?.id || ""), connection]).filter(([id]) => id));
+  const consumedLocalIds = new Set();
+  const nextConnections = [];
+
+  for (const item of filteredServerItems) {
+    const itemId = String(item.itemId);
+    let localMatch = localById.get(itemId);
+
+    if (!localMatch) {
+      const itemNameKey = normalizeConnectionInstitutionKey(item);
+      localMatch = local.find(connection => {
+        const connectionId = String(connection?.id || "");
+        if (!connectionId || consumedLocalIds.has(connectionId) || connection?._serverOnly) return false;
+        return itemNameKey && normalizeConnectionInstitutionKey(connection) === itemNameKey;
+      });
+    }
+
+    if (localMatch) {
+      const localId = String(localMatch.id || "");
+      if (localId) consumedLocalIds.add(localId);
+      const baseConnection = localId && localId !== itemId
+        ? {
+            ...localMatch,
+            id: itemId,
+            _previousPlaidConnectionIds: Array.from(new Set([
+              ...(Array.isArray(localMatch._previousPlaidConnectionIds) ? localMatch._previousPlaidConnectionIds : []),
+              localId,
+            ].filter(Boolean))),
+          }
+        : localMatch;
+      const mergedConnection = mergeServerInventoryIntoLocalConnection(baseConnection, item);
+      nextConnections.push({
+        ...mergedConnection,
+        accounts: mergeConnectionAccountRows(localMatch.accounts, mergedConnection.accounts),
+      });
+    } else {
+      nextConnections.push(buildServerOnlyConnection(item));
+    }
+  }
+
+  for (const connection of local) {
+    const id = String(connection?.id || "");
+    if (!id || consumedLocalIds.has(id)) continue;
+    if (connection?._serverOnly) continue;
+    nextConnections.push(connection);
+  }
+
+  return nextConnections;
 }
 
 function didConnectionInventoryChange(left, right) {
@@ -287,22 +469,9 @@ export async function syncServerPlaidItemInventory(existingConnections = null) {
   try {
     const inventory = await fetchServerPlaidItems();
     const serverItems = Array.isArray(inventory?.items) ? inventory.items.filter(item => item?.itemId) : [];
-    const serverItemsById = new Map(serverItems.map(item => [String(item.itemId), item]));
-    const serverIds = new Set(serverItems.map(item => String(item.itemId)));
-    const localIds = new Set(localConnections.map(connection => String(connection?.id || "")).filter(Boolean));
-    const hiddenItems = serverItems.filter(item => !localIds.has(String(item.itemId)));
-    const visibleConnections = localConnections
-      .filter(connection => {
-        const id = String(connection?.id || "");
-        return !connection?._serverOnly || serverIds.has(id);
-      })
-      .map(connection => mergeServerInventoryIntoLocalConnection(connection, serverItemsById.get(String(connection?.id || ""))));
-    const nextConnections = [
-      ...visibleConnections,
-      ...hiddenItems.map(buildServerOnlyConnection),
-    ];
+    const nextConnections = mergeServerPlaidItemInventory(localConnections, serverItems);
+    const hiddenItems = nextConnections.filter(connection => connection?._serverOnly);
     const changed =
-      hiddenItems.length > 0 ||
       nextConnections.length !== localConnections.length ||
       nextConnections.some((connection, index) => didConnectionInventoryChange(connection, localConnections[index]));
     if (changed) await saveConnections(nextConnections);

@@ -336,7 +336,9 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         cardsChanged = true;
         banksChanged = true;
       }
-      const accessState = await reconcilePlaidConnectionAccess(activeCards, activeBankAccounts);
+      const accessState = await reconcilePlaidConnectionAccess(activeCards, activeBankAccounts, {
+        plaidInvestments: Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [],
+      });
       if (accessState.cardsChanged || accessState.bankAccountsChanged) {
         activeCards = accessState.updatedCards;
         activeBankAccounts = accessState.updatedBankAccounts;

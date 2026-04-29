@@ -13,6 +13,7 @@ import {
   hydrateConnectionWithCachedCreditLimits,
   mapTransactionsFromSyncStatus,
   materializeManualFallbackForConnections,
+  mergeServerPlaidItemInventory,
   normalizePlaidBalanceSnapshot,
   shouldEnforcePreferredFreeConnectionSwitchCooldown,
 } from "./plaid.js";
@@ -409,6 +410,79 @@ describe("Plaid free live-connection access", () => {
     expect(getPreferredFreeConnectionSwitchCooldownRemaining(changedAt, now)).toBe(6 * 24 * 60 * 60 * 1000);
     expect(getPreferredFreeConnectionSwitchCooldownRemaining("2026-03-19T16:00:00.000Z", now)).toBe(0);
     expect(getPreferredFreeConnectionSwitchCooldownRemaining(null, now)).toBe(0);
+  });
+});
+
+describe("Plaid server inventory reconciliation", () => {
+  it("keeps local account metadata when server inventory reports the same institution with a new item id", () => {
+    const merged = mergeServerPlaidItemInventory(
+      [
+        {
+          id: "old_item_chase",
+          institutionName: "Chase",
+          accounts: [
+            {
+              plaidAccountId: "acct_card_1",
+              id: "acct_card_1",
+              linkedCardId: "card_1",
+            },
+          ],
+        },
+      ],
+      [
+        {
+          itemId: "new_item_chase",
+          institutionName: "Chase",
+          institutionId: "ins_56",
+          error: null,
+        },
+      ]
+    );
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({
+      id: "new_item_chase",
+      institutionName: "Chase",
+      institutionId: "ins_56",
+      _serverOnly: false,
+      _pendingSync: false,
+    });
+    expect(merged[0]._previousPlaidConnectionIds).toEqual(["old_item_chase"]);
+    expect(merged[0].accounts).toEqual([
+      expect.objectContaining({ plaidAccountId: "acct_card_1", linkedCardId: "card_1" }),
+    ]);
+  });
+
+  it("keeps truly hidden server items as pending placeholders without replacing local rows", () => {
+    const merged = mergeServerPlaidItemInventory(
+      [
+        {
+          id: "item_amex",
+          institutionName: "American Express",
+          accounts: [{ plaidAccountId: "acct_amex" }],
+        },
+      ],
+      [
+        {
+          itemId: "item_amex",
+          institutionName: "American Express",
+          institutionId: "ins_10",
+        },
+        {
+          itemId: "item_vanguard",
+          institutionName: "Vanguard",
+          institutionId: "ins_115616",
+        },
+      ]
+    );
+
+    expect(merged).toHaveLength(2);
+    expect(merged.find((connection) => connection.id === "item_amex")?.accounts).toHaveLength(1);
+    expect(merged.find((connection) => connection.id === "item_vanguard")).toMatchObject({
+      accounts: [],
+      _serverOnly: true,
+      _pendingSync: true,
+    });
   });
 });
 
