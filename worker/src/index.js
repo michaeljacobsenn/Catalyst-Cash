@@ -1628,17 +1628,14 @@ export default {
             webhook: webhookUrl,
           };
           const requestedRedirectUri = String(reqBody.redirectUri || "").trim();
-          if (
-            requestedRedirectUri === "catalystcash://plaid-oauth" ||
-            requestedRedirectUri === "https://catalystcash.app/plaid-oauth"
-          ) {
+          if (requestedRedirectUri === "https://catalystcash.app/plaid-oauth") {
             plaidBody.redirect_uri = requestedRedirectUri;
           }
           if (replacementItem?.access_token) {
             plaidBody.access_token = replacementItem.access_token;
           } else {
             plaidBody.products = ["transactions"];
-            plaidBody.optional_products = ["liabilities", "investments"];
+            plaidBody.additional_consented_products = ["liabilities", "investments"];
           }
           const plaidData = await fetchPlaidJson(plaidDomain, plaidEndpoint, env, plaidBody);
           await markPlaidAction(env.DB, plaidActor.userId, "link-token", replaceItemId || "global");

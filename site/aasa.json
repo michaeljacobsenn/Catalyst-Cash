@@ -1,6 +1,22 @@
 {
   "applinks": {
     "apps": [],
-    "details": []
+    "details": [
+      {
+        "appIDs": [
+          "4ETPMUFF46.com.jacobsen.portfoliopro"
+        ],
+        "components": [
+          {
+            "/": "/plaid-oauth",
+            "comment": "Plaid OAuth return path only. The rest of catalystcash.app stays website-first."
+          },
+          {
+            "/": "/plaid-oauth/",
+            "comment": "Trailing-slash fallback for the Plaid OAuth return path."
+          }
+        ]
+      }
+    ]
   }
 }

@@ -25,8 +25,8 @@ beforeEach(() => {
 
 describe("Plaid OAuth redirects", () => {
   it("captures Plaid OAuth return URLs without treating normal app links as Plaid", () => {
-    const redirectUrl = "catalystcash://plaid-oauth?oauth_state_id=abc123";
-    expect(capturePlaidOAuthRedirect(redirectUrl)).toBe(true);
+    expect(capturePlaidOAuthRedirect("https://catalystcash.app/plaid-oauth?oauth_state_id=abc123")).toBe(true);
+    expect(capturePlaidOAuthRedirect("catalystcash://plaid-oauth?oauth_state_id=abc123")).toBe(true);
     expect(capturePlaidOAuthRedirect("catalystcash://settings")).toBe(false);
   });
 });

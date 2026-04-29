@@ -701,8 +701,8 @@ export function useAppForegroundRefresh(
 
 /**
  * Routes explicit app links to the correct tab.
- * Universal Links are intentionally disabled for catalystcash.app so the public
- * domain remains website-first; only custom schemes should route app screens.
+ * Universal Links remain website-first except for the narrow Plaid OAuth return
+ * path, which must be HTTPS for production financial-institution OAuth.
  */
 export function useDeepLinkRouting(navTo: (tab: AppTab) => void) {
   const navToRef = useRef(navTo);

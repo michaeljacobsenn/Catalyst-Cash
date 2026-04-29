@@ -116,8 +116,8 @@ Current intent:
 - `https://catalystcash.app` should stay in browser and show the website.
 - Smart App Banner can suggest opening the app.
 - Custom scheme/deep-link/referral handling should still work for explicit app flows.
-- AASA should stay empty: `{ "applinks": { "apps": [], "details": [] } }`.
-- `applinks:catalystcash.app` should not be in iOS entitlements unless intentionally re-enabling universal links.
+- AASA should claim only `/plaid-oauth` for Plaid's production OAuth return path.
+- `applinks:catalystcash.app` should stay path-scoped through AASA; do not broaden it to normal website or referral routes.
 
 Targeted search:
 

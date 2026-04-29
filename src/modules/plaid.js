@@ -60,6 +60,8 @@ const SYNC_FORCE_TIMEOUT_MS = 120_000;
 const SYNC_STATUS_TIMEOUT_MS = 30_000;
 const PLAID_LINK_UI_TIMEOUT_MS = 600_000; // 10 minutes
 const PLAID_OAUTH_REDIRECT_EVENT = "catalyst-plaid-oauth-redirect";
+const PLAID_NATIVE_OAUTH_REDIRECT_URI = "https://catalystcash.app/plaid-oauth";
+const PLAID_LEGACY_OAUTH_REDIRECT_URI = "catalystcash://plaid-oauth";
 let activePlaidLinkPromise = null;
 let pendingPlaidOAuthRedirectUri = null;
 
@@ -130,7 +132,7 @@ function getPlaidOAuthRedirectUri() {
       : "";
   if (override) return override;
   try {
-    return Capacitor.isNativePlatform() ? "catalystcash://plaid-oauth" : null;
+    return Capacitor.isNativePlatform() ? PLAID_NATIVE_OAUTH_REDIRECT_URI : null;
   } catch {
     return null;
   }
@@ -145,6 +147,7 @@ function isPlaidOAuthRedirectUri(url) {
     return (
       parsed.searchParams.has("oauth_state_id") ||
       parsed.href.includes("oauth_state_id=") ||
+      parsed.href.startsWith(`${PLAID_LEGACY_OAUTH_REDIRECT_URI}?`) ||
       host.includes("plaid-oauth") ||
       path.includes("plaid-oauth")
     );

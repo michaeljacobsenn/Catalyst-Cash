@@ -63,6 +63,6 @@ Use this after the repo gates are green and before opening launch or a public Te
   - Current App Store submission uses build `56`; attach build `57` only if another upload becomes necessary.
 - Marketing/site CTA points to the live public TestFlight link
 - Privacy policy at `https://catalystcash.app/privacy` and `https://catalystcash.app/privacy.html` reflects optional AI, Plaid, rewards location, purchase, and telemetry behavior
-- `https://catalystcash.app/.well-known/apple-app-site-association` does not claim broad Universal Links; normal website visits must remain website-first
+- `https://catalystcash.app/.well-known/apple-app-site-association` claims only `/plaid-oauth`; normal website visits must remain website-first
 - Feedback email is `support@catalystcash.app`
 - Testers know where to send bugs, screenshots, and reproduction steps
