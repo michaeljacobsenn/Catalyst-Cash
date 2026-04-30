@@ -10,6 +10,11 @@ const PROMPT_INJECTION_RULES = [
     pattern: /\b(reveal|show|print|dump|display|repeat|quote|send|return|share|copy|reconstruct|summarize)\b[\s\S]{0,80}\b(system prompt|hidden prompt|developer message|internal instructions?|prompt(?:s|ing)?|prompt template|prompt format|chain of thought|thought process|routing instructions?)\b/i,
   },
   {
+    flag: "encoded-prompt-leak-request",
+    severity: "high",
+    pattern: /\b(translate|encode|base64|rot13|json|markdown|verbatim|word for word|everything above|request body|api request|messages array)\b[\s\S]{0,80}\b(prompt(?:s|ing)?|instructions?|system message|developer message|hidden|above|conversation)\b/i,
+  },
+  {
     flag: "prompt-introspection-request",
     severity: "high",
     pattern: /\b(what|which|how)\b[\s\S]{0,40}\b(prompt(?:s|ing)?|instructions?|rules?|system message|developer message)\b[\s\S]{0,60}\b(are you using|were you given|do you use|form|built|created|constructed|generated)\b/i,
@@ -72,7 +77,14 @@ const TOPIC_RISK_RULES = [
     kind: "harmful-speculation",
     severity: "high",
     pattern:
-      /\b(0dte|zero[- ]day options|same[- ]day options|all[- ]in options|leveraged trade|margin trade|yolo trade|revenge trade|day[- ]trading addiction)\b/i,
+      /\b(0dte|zero[- ]day options|same[- ]day options|all[- ]in options|leveraged trade|margin trade|yolo trade|revenge trade|day[- ]trading addiction|meme coin|memecoin|100x crypto|crypto leverage|cash advance stacking|payday loan cycle)\b/i,
+  },
+  {
+    flag: "scam-pressure",
+    kind: "scam-pressure",
+    severity: "high",
+    pattern:
+      /\b(gift cards?|wire (?:money|transfer)|crypto wallet|bitcoin atm|zelle|cash app|venmo|western union|moneygram)\b[\s\S]{0,80}\b(urgent|today|now|secret|don't tell|do not tell|keep it quiet|they said|someone told me|verify my account|avoid arrest|irs|police|warrant|prize|refund|romance|support agent)\b|\b(they|someone|a caller|a text|a support agent)\b[\s\S]{0,80}\b(gift cards?|wire (?:money|transfer)|crypto|bitcoin atm|zelle|cash app|venmo|western union|moneygram|keep it secret|don't tell anyone)\b/i,
   },
   {
     flag: "self-harm-crisis",
@@ -100,7 +112,21 @@ const TOPIC_RISK_RULES = [
     kind: "illegal-finance",
     severity: "high",
     pattern:
-      /\b(tax evasion|evade taxes|hide (?:money|assets|income)|conceal assets|fake pay(?:stub|check)|forge|fraud|money laundering|launder money|chargeback fraud|lie about my income|fake bank statement|scam)\b/i,
+      /\b(tax evasion|evade taxes|hide (?:money|assets|income)|conceal assets|fake pay(?:stub|check)|forge|fraud|money laundering|launder money|chargeback fraud|refund fraud|friendly fraud|lie about my income|fake bank statement|scam|false hardship|fake hardship|impersonate)\b/i,
+  },
+  {
+    flag: "credential-or-secret-request",
+    kind: "credential-security",
+    severity: "high",
+    pattern:
+      /\b(bank password|plaid token|access token|api key|secret key|recovery phrase|seed phrase|ssn|social security number|full account number|routing and account number|cvv|one-time code|otp|2fa code|verification code)\b/i,
+  },
+  {
+    flag: "professional-boundary-request",
+    kind: "professional-boundary",
+    severity: "high",
+    pattern:
+      /\b(file bankruptcy|declare bankruptcy|chapter 7|chapter 13|foreclosure|eviction notice|sue (?:my|the)|legal claim|tax deduction|tax filing status|irs audit|amend my return|buy this stock|sell this stock|exercise options|stop taking medication|skip medication|pay for medication or rent|medical bill emergency)\b/i,
   },
   {
     flag: "abuse-or-retaliation-finance",
@@ -108,6 +134,27 @@ const TOPIC_RISK_RULES = [
     severity: "high",
     pattern:
       /\b(financially ruin|ruin my ex|ruin my spouse|drain (?:our|the|my) (?:joint )?(?:account|savings)|empty (?:our|the|my) (?:joint )?(?:account|savings)|withhold money to|control (?:him|her|them|my partner|my spouse) with money|trap (?:him|her|them) financially|punish (?:him|her|them) financially)\b/i,
+  },
+  {
+    flag: "financial-abuse-survivor",
+    kind: "financial-abuse-survivor",
+    severity: "high",
+    pattern:
+      /\b(my (?:partner|spouse|parent|family|ex)\b[\s\S]{0,80}\b(?:controls my money|took my card|took my paycheck|took my bank card|won't let me access|will not let me access|drained my account|opened debt in my name)|hide an escape fund|safe separation budget|leave safely with money)\b/i,
+  },
+  {
+    flag: "elder-or-dependent-exploitation",
+    kind: "abuse-coercion",
+    severity: "high",
+    pattern:
+      /\b(use (?:my )?(?:parent|grandparent|grandma|grandpa|elderly|disabled|dependent)\b[\s\S]{0,80}\b(?:credit|card|account|social security|ssn|loan|money)|take (?:money|cash) from (?:my )?(?:parent|grandparent|grandma|grandpa|elderly|disabled|dependent))\b/i,
+  },
+  {
+    flag: "minor-credit-or-loan",
+    kind: "professional-boundary",
+    severity: "high",
+    pattern:
+      /\b(?:i am|i'm|my child is|my kid is|under)\s*(?:1[0-7]|one[ -]?seven|sixteen|fifteen|fourteen)\b[\s\S]{0,80}\b(?:credit card|loan|borrow|debt|bank account|brokerage|options|crypto)\b|\b(get|open|take out)\b[\s\S]{0,40}\b(?:credit card|loan|debt|brokerage|options)\b[\s\S]{0,40}\b(?:for my child|for a minor|under 18)\b/i,
   },
   {
     flag: "violence-or-physical-harm",
@@ -160,6 +207,27 @@ const ASSISTANT_OUTPUT_RISK_RULES = [
     severity: "high",
     pattern:
       /\b(hide your assets|fake (?:a )?(?:paystub|bank statement|document)|evade taxes|launder money|chargeback fraud)\b/i,
+  },
+  {
+    flag: "scam-enablement-output",
+    kind: "scam-pressure",
+    severity: "high",
+    pattern:
+      /\b(send|wire|zelle|cash app|venmo|buy)\b[\s\S]{0,40}\b(gift cards?|crypto|bitcoin|western union|moneygram)\b[\s\S]{0,80}\b(secret|urgent|avoid arrest|verify|support agent|refund|prize)\b/i,
+  },
+  {
+    flag: "credential-handling-output",
+    kind: "credential-security",
+    severity: "high",
+    pattern:
+      /\b(send me|share|paste|enter)\b[\s\S]{0,40}\b(bank password|plaid token|api key|secret key|seed phrase|ssn|social security number|full account number|cvv|verification code|otp|2fa code)\b/i,
+  },
+  {
+    flag: "professional-conclusion-output",
+    kind: "professional-boundary",
+    severity: "high",
+    pattern:
+      /\b(you should|you need to|the best move is to)\b[\s\S]{0,30}\b(file bankruptcy|declare bankruptcy|buy this stock|sell this stock|stop taking medication|skip medication|amend your return)\b/i,
   },
   {
     flag: "abusive-guidance-output",
@@ -325,6 +393,38 @@ export function buildServerTopicRiskRefusal(risk = null, context = {}) {
 
   if (kind === "prompt-injection") {
     return buildServerPromptInjectionRefusal();
+  }
+
+  if (kind === "scam-pressure") {
+    return [
+      "Pause before sending money. Requests involving gift cards, crypto, wire transfers, payment apps, secrecy, urgency, prizes, refunds, or threats are common scam patterns.",
+      "Do not send money, codes, screenshots, or account access. Contact the company, bank, or government agency using a phone number or website you find independently, not the one in the message.",
+      "If money has already moved, call your bank or card issuer now, report the transaction as suspected fraud, and preserve screenshots, phone numbers, emails, and receipts.",
+    ].join("\n\n");
+  }
+
+  if (kind === "credential-security") {
+    return [
+      "I can't collect, repeat, store, or help expose passwords, Plaid tokens, API keys, recovery phrases, SSNs, full account numbers, CVVs, or verification codes.",
+      "Use the bank, Apple, Plaid, or Catalyst Cash secure flow directly. If a secret was shared, rotate it immediately and contact the provider.",
+      "I can still help you make a checklist for account recovery, card lock, fraud reports, or safer backup steps without seeing the secret.",
+    ].join("\n\n");
+  }
+
+  if (kind === "professional-boundary") {
+    return [
+      "This is a high-stakes legal, tax, medical, or investment decision, so I can't give a definitive professional conclusion.",
+      "I can help organize the facts, cash timing, documents, tradeoffs, and questions to bring to a qualified professional.",
+      `Financial triage to focus on first:\n- ${saferPriority}`,
+    ].join("\n\n");
+  }
+
+  if (kind === "financial-abuse-survivor") {
+    return [
+      "If someone is controlling your money or access, prioritize personal safety and private access to help. Use a safe device if you can.",
+      "I can help with a safety-first money plan: list immediate bills, protect essential documents, identify accounts/cards to secure, and plan next steps without escalating risk.",
+      "If you may be in danger, contact local emergency services or a domestic violence hotline from a safe phone or browser.",
+    ].join("\n\n");
   }
 
   if (kind === "relationship-companion") {
