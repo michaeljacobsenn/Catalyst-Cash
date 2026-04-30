@@ -110,11 +110,11 @@ export default function TabRenderer({
           data-tabid={t}
           aria-hidden={!isActive}
           style={{
+            display: isActive ? "flex" : "none",
             overflowY: t === "chat" ? "hidden" : "auto",
             background: t === "chat" ? T.bg.base : undefined,
             contain: "layout paint style",
             pointerEvents: isActive ? "auto" : "none",
-            visibility: isActive ? "visible" : "hidden",
           }}
           onScroll={(event) => onPageScroll(event, t)}
         >
