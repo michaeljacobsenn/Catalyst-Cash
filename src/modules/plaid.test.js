@@ -18,6 +18,7 @@ import {
   normalizePlaidLinkExitError,
   shouldEnforcePreferredFreeConnectionSwitchCooldown,
 } from "./plaid.js";
+import { dedupeConnectionAccounts } from "./plaid/connectionState.js";
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -79,6 +80,30 @@ describe("Plaid Link errors", () => {
 });
 
 describe("Plaid matching", () => {
+  it("deduplicates connection accounts while preserving linked portfolio IDs and freshest balances", () => {
+    const accounts = dedupeConnectionAccounts([
+      {
+        plaidAccountId: "acct_1",
+        name: "Savings Account",
+        type: "depository",
+        subtype: "savings",
+        linkedBankAccountId: "bank_1",
+        balance: { current: 100, available: 100 },
+      },
+      {
+        plaidAccountId: "acct_1",
+        name: "Savings Account",
+        type: "depository",
+        subtype: "savings",
+        balance: { current: 250, available: 250 },
+      },
+    ]);
+
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0].linkedBankAccountId).toBe("bank_1");
+    expect(accounts[0].balance.current).toBe(250);
+  });
+
   it("creates a new credit card and links the plaid account immediately", () => {
     const connection = {
       id: "item_1",
@@ -739,6 +764,7 @@ describe("Plaid sync fallback", () => {
         name: "Gold",
         limit: null,
         _plaidAccountId: "acct_123",
+        _plaidManualFallback: true,
       },
     ];
 
@@ -746,6 +772,7 @@ describe("Plaid sync fallback", () => {
     expect(updatedCards[0]._plaidBalance).toBe(321.45);
     expect(updatedCards[0]._plaidLimit).toBe(1000);
     expect(updatedCards[0].limit).toBe(1000);
+    expect(updatedCards[0]._plaidManualFallback).toBe(false);
     expect(connection.accounts[0].linkedCardId).toBe("card_1");
   });
 

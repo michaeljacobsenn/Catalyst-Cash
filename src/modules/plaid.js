@@ -19,6 +19,7 @@ import { trackSupportEvent } from "./funnelAnalytics.js";
 import { recordFirstBankConnectionValue } from "./valueMoments.js";
 import {
   FREE_PLAID_CONNECTION_SWITCH_COOLDOWN_MS,
+  dedupeConnectionAccounts,
   getConnections,
   getPreferredFreeConnectionId,
   getPreferredFreeConnectionSwitchCooldownRemaining,
@@ -1022,7 +1023,7 @@ async function persistConnection(connection, itemId) {
     institutionName: connection.institutionName,
     institutionId: connection.institutionId,
     institutionLogo: connection.institutionLogo || null,
-    accounts: connection.accounts || [],
+    accounts: dedupeConnectionAccounts(connection.accounts || []),
     lastSync: null,
     _needsReconnect: false,
   };
@@ -1033,7 +1034,7 @@ async function persistConnection(connection, itemId) {
     idx = conns.findIndex(c => c.institutionId === normalized.institutionId);
   }
   if (idx >= 0) {
-    const oldAccounts = conns[idx].accounts || [];
+    const oldAccounts = dedupeConnectionAccounts(conns[idx].accounts || []);
     if (!normalized.accounts.length && oldAccounts.length) {
       normalized.accounts = oldAccounts;
     }
@@ -1041,16 +1042,22 @@ async function persistConnection(connection, itemId) {
     normalized.institutionId = normalized.institutionId || conns[idx].institutionId;
     normalized.institutionLogo = normalized.institutionLogo || conns[idx].institutionLogo || null;
     for (const newAcct of normalized.accounts) {
-      const oldMatch = oldAccounts.find(oa => oa.mask === newAcct.mask && oa.type === newAcct.type);
+      const oldMatch = oldAccounts.find(oa =>
+        (oa.plaidAccountId && oa.plaidAccountId === newAcct.plaidAccountId) ||
+        (oa.mask === newAcct.mask &&
+          oa.type === newAcct.type &&
+          (!oa.subtype || !newAcct.subtype || oa.subtype === newAcct.subtype))
+      );
       if (oldMatch) {
         newAcct.linkedCardId = oldMatch.linkedCardId || null;
         newAcct.linkedBankAccountId = oldMatch.linkedBankAccountId || null;
         newAcct.linkedInvestmentId = oldMatch.linkedInvestmentId || null;
       }
     }
+    normalized.accounts = dedupeConnectionAccounts(normalized.accounts);
     conns[idx] = normalized;
   } else {
-    conns.push(normalized);
+    conns.push({ ...normalized, accounts: dedupeConnectionAccounts(normalized.accounts) });
   }
   await saveConnections(conns);
   return normalized;
@@ -1720,11 +1727,29 @@ export async function fetchAllTransactions(days = 30, options = {}) {
   // ----------------------------------
 
   const stored = { data: all, fetchedAt: new Date().toISOString() };
-  await db.set(TRANSACTIONS_STORAGE_KEY, stored);
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("catalyst-stored-transactions-updated", { detail: { fetchedAt: stored.fetchedAt } }));
+  const previousStored = await db.get(TRANSACTIONS_STORAGE_KEY);
+  const previousData = Array.isArray(previousStored?.data) ? previousStored.data : [];
+  const shouldPreserveNonEmptyCache =
+    stored.data.length === 0 &&
+    previousData.length > 0 &&
+    conns.length > 0 &&
+    options.preserveNonEmptyCache !== false;
+  const nextStored = shouldPreserveNonEmptyCache
+    ? {
+        ...previousStored,
+        data: previousData,
+        fetchedAt: previousStored?.fetchedAt || stored.fetchedAt,
+        lastEmptyFetchAt: stored.fetchedAt,
+      }
+    : stored;
+  if (shouldPreserveNonEmptyCache) {
+    void log.warn("plaid", "Preserved non-empty Plaid transaction cache after an empty sync result.");
   }
-  return stored;
+  await db.set(TRANSACTIONS_STORAGE_KEY, nextStored);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("catalyst-stored-transactions-updated", { detail: { fetchedAt: nextStored.fetchedAt } }));
+  }
+  return nextStored;
 }
 
 /**
@@ -1909,10 +1934,12 @@ function repairCardPlaidLink(card, acct, connection, plaidBalance) {
     card._plaidBalance,
     card._plaidAvailable,
     card._plaidLimit,
+    card._plaidManualFallback,
   ]);
 
   card._plaidAccountId = acct.plaidAccountId;
   card._plaidConnectionId = connection.id;
+  card._plaidManualFallback = false;
   if (!card.mask && acct.mask) card.mask = acct.mask;
   if (!card.last4 && acctLast4) card.last4 = acctLast4;
   if (plaidBalance.current !== null && plaidBalance.current !== undefined) card._plaidBalance = plaidBalance.current;
@@ -1927,6 +1954,7 @@ function repairCardPlaidLink(card, acct, connection, plaidBalance) {
     card._plaidBalance,
     card._plaidAvailable,
     card._plaidLimit,
+    card._plaidManualFallback,
   ]);
 }
 
@@ -1937,10 +1965,12 @@ function repairBankPlaidLink(account, acct, connection) {
     account._plaidConnectionId,
     account._plaidBalance,
     account._plaidAvailable,
+    account._plaidManualFallback,
   ]);
 
   account._plaidAccountId = acct.plaidAccountId;
   account._plaidConnectionId = connection.id;
+  account._plaidManualFallback = false;
   if (acct.balance?.current !== null && acct.balance?.current !== undefined) account._plaidBalance = acct.balance.current;
   if (acct.balance?.available !== null && acct.balance?.available !== undefined) account._plaidAvailable = acct.balance.available;
 
@@ -1949,6 +1979,7 @@ function repairBankPlaidLink(account, acct, connection) {
     account._plaidConnectionId,
     account._plaidBalance,
     account._plaidAvailable,
+    account._plaidManualFallback,
   ]);
 }
 
@@ -2025,6 +2056,9 @@ function mergePlaidMetadata(keeper, duplicate, plaidFields) {
       merged[field] = value;
     }
   }
+  if (keeper?._plaidManualFallback === false || duplicate?._plaidManualFallback === false) {
+    merged._plaidManualFallback = false;
+  }
   return merged;
 }
 
@@ -2052,6 +2086,7 @@ export function dedupePlaidPortfolioRecords(cards = [], bankAccounts = []) {
         "_plaidBalance",
         "_plaidAvailable",
         "_plaidLimit",
+        "_plaidManualFallback",
         "mask",
         "last4",
       ]);
@@ -2082,6 +2117,7 @@ export function dedupePlaidPortfolioRecords(cards = [], bankAccounts = []) {
         "_plaidConnectionId",
         "_plaidBalance",
         "_plaidAvailable",
+        "_plaidManualFallback",
       ]);
       removedBankIds.add(duplicate.id);
     }
@@ -2396,7 +2432,7 @@ export async function saveConnectionLinks(connection) {
   if (idx < 0) return;
 
   const linkByAccountId = new Map(
-    connection.accounts.map(a => [
+    dedupeConnectionAccounts(connection.accounts).map(a => [
       a.plaidAccountId,
       {
         linkedCardId: a.linkedCardId,
@@ -2406,7 +2442,7 @@ export async function saveConnectionLinks(connection) {
     ])
   );
 
-  conns[idx].accounts = (conns[idx].accounts || []).map(acct => {
+  conns[idx].accounts = dedupeConnectionAccounts((conns[idx].accounts || []).map(acct => {
     const patch = linkByAccountId.get(acct.plaidAccountId);
     if (!patch) return acct;
     return {
@@ -2415,7 +2451,7 @@ export async function saveConnectionLinks(connection) {
       linkedBankAccountId: patch.linkedBankAccountId ?? acct.linkedBankAccountId ?? null,
       linkedInvestmentId: patch.linkedInvestmentId ?? acct.linkedInvestmentId ?? null,
     };
-  });
+  }));
 
   await saveConnections(conns);
 }
@@ -2472,8 +2508,12 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
   const updatedBankAccounts = [...bankAccounts];
   const updatedPlaidInvestments = [...plaidInvestments];
   const balanceSummary = [];
+  const connectionAccounts = dedupeConnectionAccounts(connection.accounts || []);
+  if (connection && Array.isArray(connection.accounts)) {
+    connection.accounts = connectionAccounts;
+  }
 
-  for (const acct of connection.accounts) {
+  for (const acct of connectionAccounts) {
     if (!acct.balance && !acct.liability) continue;
 
     // Self-healing fallback: recover link via plaid account id, then by institution + last4 mask.
@@ -2491,6 +2531,7 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
           // Repair the stale plaid account id for future syncs
           fallbackCard._plaidAccountId = acct.plaidAccountId;
           fallbackCard._plaidConnectionId = connection.id;
+          fallbackCard._plaidManualFallback = false;
         }
       }
     }
@@ -2570,6 +2611,7 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
           );
           fallbackBank._plaidAccountId = acct.plaidAccountId;
           fallbackBank._plaidConnectionId = connection.id;
+          fallbackBank._plaidManualFallback = false;
         }
       }
     }

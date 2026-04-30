@@ -367,25 +367,37 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       variant="glass"
       className="fade-in"
       style={{
-        padding: isNarrowPhone ? "14px 12px" : "16px",
-        borderRadius: 22,
+        padding: isNarrowPhone ? "16px 14px" : "18px",
+        borderRadius: 20,
         display: "grid",
-        gap: 10,
-        border: `1px solid ${activeCount > 0 ? `${T.status.purple}28` : T.border.subtle}`,
-        background: `radial-gradient(circle at 92% 12%, ${T.status.purple}14, transparent 30%), radial-gradient(circle at 10% 96%, ${T.accent.primary}0B, transparent 34%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
-        boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.035)`,
+        gap: 14,
+        border: `1px solid ${activeCount > 0 ? `${T.status.purple}24` : T.border.subtle}`,
+        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
+        boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,0.035)`,
       }}
     >
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 5 }}>
-            Sign-up bonuses
+          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 6 }}>
+            Rewards
           </div>
-          <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
-            {activeCount > 0 ? `${activeCount} active ${activeCount === 1 ? "bonus" : "bonuses"}` : "Track welcome offers"}
+          <div style={{ fontSize: isNarrowPhone ? 21 : 24, fontWeight: 950, color: T.text.primary, lineHeight: 1.05, letterSpacing: 0 }}>
+            Welcome bonus tracker
           </div>
-          <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 5, maxWidth: 560 }}>
-            Card spend updates progress when linked. Catalyst includes eligible welcome bonus value in Best Card, Ask AI, and audit decisions.
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
+            <span style={{ padding: "5px 9px", borderRadius: 999, border: `1px solid ${T.status.purple}24`, background: `${T.status.purple}10`, color: T.status.purple, fontSize: 10.5, fontWeight: 900 }}>
+              {activeCount} active
+            </span>
+            {missingProgressCount > 0 ? (
+              <span style={{ padding: "5px 9px", borderRadius: 999, border: `1px solid ${T.status.amber}24`, background: `${T.status.amber}10`, color: T.status.amber, fontSize: 10.5, fontWeight: 900 }}>
+                Awaiting transactions
+              </span>
+            ) : null}
+            {cachedProgressCount > 0 ? (
+              <span style={{ padding: "5px 9px", borderRadius: 999, border: `1px solid ${T.accent.primary}24`, background: `${T.accent.primary}10`, color: T.accent.primary, fontSize: 10.5, fontWeight: 900 }}>
+                Last known progress
+              </span>
+            ) : null}
           </div>
         </div>
         <button
@@ -404,19 +416,19 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
 
       <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
         {[
-          { label: "Bonus value", value: totalRewardValue > 0 ? formatMoney(totalRewardValue) : "$0", detail: activeCount > 0 ? "active value" : "add an offer", tone: T.status.purple },
+          { label: "Active value", value: totalRewardValue > 0 ? formatMoney(totalRewardValue) : "$0", detail: activeCount > 0 ? "eligible rewards" : "no offers", tone: T.text.primary },
           {
-            label: "Spend left",
+            label: "Remaining spend",
             value: totalRemainingSpend > 0 ? formatMoney(totalRemainingSpend) : "$0",
-            detail: missingProgressCount > 0 ? "sync needed" : cachedProgressCount > 0 ? "last known" : activeCount > 0 ? "to unlock" : "nothing due",
+            detail: missingProgressCount > 0 ? "pending sync" : cachedProgressCount > 0 ? "last known" : activeCount > 0 ? "to unlock" : "clear",
             tone: missingProgressCount > 0 ? T.status.amber : totalRemainingSpend > 0 ? T.accent.primary : T.status.green,
           },
-          { label: "Next deadline", value: nextDeadline ? formatDate(nextDeadline.bonus.endDate) : "None", detail: nextDeadline?.daysLeft != null ? `${nextDeadline.daysLeft} days left` : "no active deadline", tone: nextDeadline ? T.status.amber : T.text.dim },
+          { label: "Next deadline", value: nextDeadline ? formatDate(nextDeadline.bonus.endDate) : "None", detail: nextDeadline?.daysLeft != null ? `${nextDeadline.daysLeft} days left` : "no deadline", tone: nextDeadline ? T.status.amber : T.text.dim },
         ].map((metric) => (
-          <div key={metric.label} style={{ minWidth: 0, padding: "11px 10px", borderRadius: 16, border: `1px solid ${metric.tone}20`, background: `linear-gradient(180deg, ${metric.tone}0F, rgba(255,255,255,0.012))`, display: "grid", gap: 5 }}>
+          <div key={metric.label} style={{ minWidth: 0, padding: "12px 11px", borderRadius: 14, border: `1px solid ${T.border.subtle}`, background: `${T.bg.surface}78`, display: "grid", gap: 6 }}>
             <div style={{ fontSize: 9.5, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>{metric.label}</div>
-            <div style={{ fontSize: 16, fontWeight: 950, color: metric.tone, lineHeight: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{metric.value}</div>
-            <div style={{ fontSize: 10.5, fontWeight: 750, color: T.text.secondary, lineHeight: 1.25 }}>{metric.detail}</div>
+            <div style={{ fontSize: 18, fontWeight: 950, color: metric.tone, lineHeight: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{metric.value}</div>
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: T.text.secondary, lineHeight: 1.25 }}>{metric.detail}</div>
           </div>
         ))}
       </div>
@@ -515,30 +527,36 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
               : item.dataStatus === "cached"
                 ? "Last known"
                 : item.status === "completed" ? "Goal hit" : item.status === "expired" ? "Expired" : item.status === "behind" ? "Needs more spend" : "On track";
-            const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Sync needed" : formatMoney(item.totalSpend);
+            const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Pending" : formatMoney(item.totalSpend);
             return (
-              <div key={item.bonus.id} style={{ padding: 10, borderRadius: 16, border: `1px solid ${tone}24`, background: `linear-gradient(135deg, ${tone}10, ${T.bg.card} 58%)`, display: "grid", gap: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.12)" }}>
+              <div key={item.bonus.id} style={{ padding: isNarrowPhone ? 12 : 14, borderRadius: 16, border: `1px solid ${T.border.subtle}`, background: `${T.bg.card}E8`, display: "grid", gap: 11, boxShadow: "0 14px 34px rgba(0,0,0,0.16)" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 950, color: T.text.primary, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis" }}>
+                    <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.2 }}>
                       {formatCardDisplayName(activeCreditCards, item.card, item.bonus.cardName || "Card bonus")}
                     </div>
-                    <div style={{ fontSize: 11, fontWeight: 850, color: tone, marginTop: 2, lineHeight: 1.2 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 850, color: tone, marginTop: 4, lineHeight: 1.25 }}>
                       {formatRewardAmount(item.bonus.rewardAmount, item.bonus.rewardCurrency)} {formatCurrencyLabel(item.bonus.rewardCurrency)}
                     </div>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ padding: "3px 7px", borderRadius: 999, background: `${tone}18`, color: tone, fontSize: 9.5, fontWeight: 900, whiteSpace: "nowrap" }}>
+                    <span style={{ padding: "4px 8px", borderRadius: 999, border: `1px solid ${tone}24`, background: `${tone}12`, color: tone, fontSize: 9.5, fontWeight: 900, whiteSpace: "nowrap" }}>
                       {statusLabel}
                     </span>
                     <IconButton label="Edit bonus" onClick={() => startEditBonus(item.bonus)}><Edit3 size={13} /></IconButton>
                     <IconButton label="Remove bonus" onClick={() => { onChange(bonuses.filter((bonus) => bonus.id !== item.bonus.id)); haptic.warning(); }}><Trash2 size={13} /></IconButton>
                   </div>
                 </div>
-                <div style={{ height: 7, borderRadius: 999, background: T.bg.surface, overflow: "hidden", border: `1px solid ${T.border.subtle}` }}>
-                  <div style={{ width: `${item.progressPct}%`, height: "100%", background: tone }} />
+                <div style={{ display: "grid", gap: 6 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, color: T.text.secondary, fontSize: 10.5, fontWeight: 850 }}>
+                    <span>{Math.round(item.progressPct)}% complete</span>
+                    <span>{formatMoney(item.remainingSpend)} left</span>
+                  </div>
+                  <div style={{ height: 8, borderRadius: 999, background: `${T.bg.surface}CC`, overflow: "hidden", border: `1px solid ${T.border.subtle}` }}>
+                    <div style={{ width: `${item.progressPct}%`, height: "100%", borderRadius: 999, background: `linear-gradient(90deg, ${tone}, ${T.accent.primary})` }} />
+                  </div>
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 7 }}>
+                <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))", gap: 8, paddingTop: 2 }}>
                   <MiniStat label="Spent" value={spentValue} />
                   <MiniStat label="Left" value={formatMoney(item.remainingSpend)} />
                   <MiniStat label="Pace" value={item.daysLeft === null ? "No deadline" : `${formatMoney(item.requiredDailySpend)}/day`} />
@@ -605,9 +623,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div style={{ minWidth: 0 }}>
+    <div style={{ minWidth: 0, padding: "9px 10px", borderRadius: 12, border: `1px solid ${T.border.subtle}`, background: `${T.bg.surface}80` }}>
       <div style={{ fontSize: 8.5, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</div>
-      <div style={{ fontSize: 11.5, fontWeight: 900, color: T.text.primary, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
+      <div style={{ fontSize: 12.5, fontWeight: 950, color: T.text.primary, marginTop: 3, lineHeight: 1.12, overflowWrap: "anywhere" }}>{value}</div>
     </div>
   );
 }

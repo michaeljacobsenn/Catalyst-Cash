@@ -135,17 +135,19 @@ export const GlobalStyles = () => {
     if (typeof window === "undefined" || typeof document === "undefined") return undefined;
 
     let frame = 0;
+    let stableLayoutHeight = Math.round(window.innerHeight || window.visualViewport?.height || 0);
     const updateViewportVars = () => {
       if (frame) window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
         const viewport = window.visualViewport;
         const layoutHeight = Math.round(window.innerHeight || 0);
-        const viewportHeight = Math.round(viewport?.height || layoutHeight || 0);
+        const viewportHeight = Math.round(viewport?.height || layoutHeight || stableLayoutHeight || 0);
         const width = Math.round(viewport?.width || window.innerWidth || 0);
         const offsetTop = Math.round(viewport?.offsetTop || 0);
-        const keyboardOverlap = Math.max(0, layoutHeight - viewportHeight - offsetTop);
+        stableLayoutHeight = Math.max(stableLayoutHeight, layoutHeight, viewportHeight + offsetTop);
+        const keyboardOverlap = Math.max(0, stableLayoutHeight - viewportHeight - offsetTop);
         const keyboardOpen = keyboardOverlap > 80;
-        const height = keyboardOpen ? layoutHeight : viewportHeight;
+        const height = stableLayoutHeight || layoutHeight || viewportHeight;
         if (height > 0) document.documentElement.style.setProperty("--cc-app-height", `${height}px`);
         if (width > 0) document.documentElement.style.setProperty("--cc-app-width", `${width}px`);
         document.documentElement.style.setProperty("--cc-keyboard-overlap", `${keyboardOverlap}px`);
@@ -165,6 +167,7 @@ export const GlobalStyles = () => {
     window.addEventListener("focus", updateAfterForeground, { passive: true });
     document.addEventListener("visibilitychange", updateAfterForeground);
     window.visualViewport?.addEventListener("resize", updateViewportVars, { passive: true });
+    window.visualViewport?.addEventListener("scroll", updateViewportVars, { passive: true });
 
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
@@ -173,6 +176,7 @@ export const GlobalStyles = () => {
       window.removeEventListener("focus", updateAfterForeground);
       document.removeEventListener("visibilitychange", updateAfterForeground);
       window.visualViewport?.removeEventListener("resize", updateViewportVars);
+      window.visualViewport?.removeEventListener("scroll", updateViewportVars);
     };
   }, []);
 

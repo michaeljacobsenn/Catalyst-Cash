@@ -129,14 +129,18 @@ function weakTextMatch(left: string, right: string) {
 function findSignupBonusCard(cards: PortfolioCard[], bonus: SignupBonus) {
   const bonusCardId = normalizeId(bonus.cardId);
   const exact = cards.find((card) => normalizeId(card.id) === bonusCardId);
-  if (exact) return exact;
 
   const bonusName = compactText(bonus.cardName);
-  if (!bonusName) return null;
+  const isPlaidSynced = (card?: PortfolioCard | null) => Boolean(normalizeId(card?._plaidAccountId) && card?._plaidManualFallback !== true);
+  if (exact && (isPlaidSynced(exact) || !bonusName)) return exact;
+  if (!bonusName) return exact || null;
+
   const matchingCards = cards.filter((card) => getCardNames(card, null).some((name) => weakTextMatch(name, bonusName)));
+  const linkedMatches = matchingCards.filter(isPlaidSynced);
+  if (exact && exact._plaidManualFallback === true && linkedMatches.length === 1) return linkedMatches[0] || exact;
+  if (exact) return exact;
   if (matchingCards.length === 1) return matchingCards[0] || null;
 
-  const linkedMatches = matchingCards.filter((card) => normalizeId(card._plaidAccountId));
   return linkedMatches.length === 1 ? linkedMatches[0] || null : null;
 }
 

@@ -13,11 +13,61 @@ export const PLAID_MANUAL_SYNC_COOLDOWNS = {
 
 export const FREE_PLAID_CONNECTION_SWITCH_COOLDOWN_MS = PLAID_MANUAL_SYNC_COOLDOWNS.free;
 
+function accountIdentityKey(account = {}) {
+  const plaidId = String(account?.plaidAccountId || account?.id || "").trim();
+  if (plaidId) return `plaid:${plaidId}`;
+
+  const type = String(account?.type || "").trim().toLowerCase();
+  const subtype = String(account?.subtype || "").trim().toLowerCase();
+  const mask = String(account?.mask || "").trim();
+  const name = String(account?.officialName || account?.name || "").trim().toLowerCase();
+  if (!type && !subtype && !mask && !name) return null;
+  return `shape:${type}:${subtype}:${mask}:${name}`;
+}
+
+function mergeConnectionAccount(existing = {}, incoming = {}) {
+  return {
+    ...existing,
+    ...incoming,
+    linkedCardId: incoming.linkedCardId || existing.linkedCardId || null,
+    linkedBankAccountId: incoming.linkedBankAccountId || existing.linkedBankAccountId || null,
+    linkedInvestmentId: incoming.linkedInvestmentId || existing.linkedInvestmentId || null,
+    balance: incoming.balance || existing.balance || null,
+    liability: incoming.liability || existing.liability || null,
+  };
+}
+
+export function dedupeConnectionAccounts(accounts = []) {
+  const ordered = [];
+  const byKey = new Map();
+
+  for (const account of accounts || []) {
+    if (!account) continue;
+    const copy = { ...account };
+    const key = accountIdentityKey(copy);
+    if (!key) {
+      ordered.push(copy);
+      continue;
+    }
+    if (!byKey.has(key)) {
+      byKey.set(key, copy);
+      ordered.push(copy);
+      continue;
+    }
+    const merged = mergeConnectionAccount(byKey.get(key), copy);
+    byKey.set(key, merged);
+    const index = ordered.findIndex(item => item === byKey.get(key) || accountIdentityKey(item) === key);
+    if (index >= 0) ordered[index] = merged;
+  }
+
+  return ordered;
+}
+
 function sanitizeConnectionForStorage(connection = {}) {
   const { accessToken: _accessToken, ...rest } = connection;
   return {
     ...rest,
-    accounts: (connection.accounts || []).map((account) => ({ ...account })),
+    accounts: dedupeConnectionAccounts(connection.accounts || []),
   };
 }
 
@@ -41,8 +91,14 @@ export async function getConnections() {
   }
 
   const hasLegacyTokens = stored.some((connection) => connection && "accessToken" in connection);
-  if (deduplicated || hasLegacyTokens) {
+  const hasDedupedAccounts = sanitized.some((connection, index) => {
+    const originalCount = Array.isArray(stored[index]?.accounts) ? stored[index].accounts.length : 0;
+    const nextCount = Array.isArray(connection?.accounts) ? connection.accounts.length : 0;
+    return nextCount !== originalCount;
+  });
+  if (deduplicated || hasLegacyTokens || hasDedupedAccounts) {
     if (deduplicated) void log.warn("plaid", "Cleaned up duplicate connections from local storage.");
+    if (hasDedupedAccounts) void log.warn("plaid", "Cleaned up duplicate Plaid accounts from local connection storage.");
     if (hasLegacyTokens) void log.warn("plaid", "Removed legacy access tokens from local connection storage.");
     await db.set(PLAID_STORAGE_KEY, uniqueConns);
   }

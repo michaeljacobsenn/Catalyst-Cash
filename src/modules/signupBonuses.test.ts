@@ -114,6 +114,43 @@ describe("signup bonus tracking", () => {
     expect(progress[0]?.trackedSpend).toBe(900);
   });
 
+  it("prefers a live Plaid-linked duplicate over a stale manual fallback card", () => {
+    const progress = buildSignupBonusProgressList({
+      bonuses: [
+        {
+          id: "bonus-stale-manual",
+          cardId: "manual-card",
+          cardName: "Delta SkyMiles Gold Business American Express Card",
+          rewardAmount: 90000,
+          rewardCurrency: "DELTA_SKYMILES",
+          spendRequired: 6000,
+        },
+      ],
+      cards: [
+        {
+          id: "manual-card",
+          institution: "American Express",
+          name: "Delta SkyMiles Gold Business American Express Card",
+          _plaidManualFallback: true,
+        } as any,
+        {
+          id: "linked-card",
+          institution: "American Express",
+          name: "Delta SkyMiles Gold Business American Express Card",
+          _plaidAccountId: "acct_delta_live",
+          _plaidManualFallback: false,
+        } as any,
+      ],
+      transactions: [
+        { accountId: "acct_delta_live", amount: 450, date: "2026-04-28", category: "Shopping" },
+      ],
+      referenceDate: new Date("2026-04-29T12:00:00"),
+    });
+
+    expect(progress[0]?.card?.id).toBe("linked-card");
+    expect(progress[0]?.trackedSpend).toBe(450);
+  });
+
   it("uses cached progress when the current Plaid transaction cache is empty", () => {
     const progress = calculateSignupBonusProgress({
       bonus: {

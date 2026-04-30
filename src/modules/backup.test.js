@@ -347,7 +347,7 @@ describe("backup utilities", () => {
   describe("importBackup", () => {
     it("rejects unsupported backup files early", async () => {
       await expect(importBackup({ name: "backup.heic", type: "image/heic" }, vi.fn())).rejects.toThrow(
-        "Unsupported backup file — choose a Catalyst Cash .enc or .json backup."
+        "Unsupported backup file. Choose a Catalyst Cash .enc or .json backup."
       );
     });
 
