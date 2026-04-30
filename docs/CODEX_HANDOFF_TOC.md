@@ -1,6 +1,6 @@
 # Catalyst Cash Codex Handoff TOC
 
-Last updated: 2026-04-28
+Last updated: 2026-04-29
 Repo root: `/Users/michaeljacobsen/Desktop/CatalystCash`
 
 Use this file as a compact starting map. Do not rely on it as the only source of truth. Before editing, run `git status --short`, then use the smallest targeted `rg` command for the area you are changing.
@@ -27,12 +27,34 @@ Current deployment state:
 - Current App Store submission is 2.0.0 (56), waiting for review.
 - If another binary is needed after build 56, the next build number should be 2.0.0 (57).
 
+Latest completed Codex work:
+- Commit `79ca37e` (`Fix Plaid relink dedupe and rewards tracking`) fixed Plaid account dedupe, manual-fallback relink merging, signup bonus progress, the rewards tracker UI, and keyboard viewport sizing.
+- Backup bundle: `/Users/michaeljacobsen/Library/CloudStorage/GoogleDrive-michaeljacobsenn@gmail.com/My Drive/CatalystCash Backups/CatalystCash_20260429_225559_79ca37e.bundle`.
+- Verification completed: focused Plaid/signup bonus tests, full `npm test`, `npm run typecheck`, `npm run build`, `npm run sync`, and iOS simulator build for scheme `App`.
+- Discover connection errors were confirmed Plaid-side: Plaid Dashboard showed `INSTITUTION_NOT_RESPONDING` for Discover (`ins_33`) and known issue `KI756737: Elevated errors for Discover`.
+
 When done, summarize changed files, commands run, deploy status, and any App Store/manual blockers.
 ```
 
 ## Current Dirty Worktree Warning
 
 The repo has a large dirty worktree with mixed app, site, generated asset, and launch-document changes. Treat existing modifications as intentional unless proven otherwise.
+
+As of the 2026-04-29 handoff, `git status --porcelain` showed staged changes not made by the Plaid/rewards commit:
+- `site/compare.html`
+- `site/compare/index.html`
+- `site/faq.html`
+- `site/faq/index.html`
+- `site/index.html`
+- `site/privacy.html`
+- `site/privacy/index.html`
+- `site/security.html`
+- `site/security/index.html`
+- `src/App.tsx`
+- `src/modules/utils.test.js`
+- `src/modules/utils/auditModel.js`
+
+Do not unstage, revert, or commit these unless the user explicitly asks and the scope is confirmed.
 
 High-level dirty areas currently include:
 - Launch/App Store documentation: `docs/APP_STORE_CONNECT_RUNBOOK.md`.
@@ -328,6 +350,42 @@ Verification:
 ```bash
 npm run test:unit -- src/modules/backup.test.js src/modules/firstRunRestore.test.js
 npm run typecheck
+```
+
+## Plaid Connections / Portfolio Sync / Rewards Tracking
+
+Primary files:
+- `src/modules/plaid.js`
+- `src/modules/plaid/connectionState.js`
+- `src/modules/plaid.test.js`
+- `src/modules/signupBonuses.ts`
+- `src/modules/signupBonuses.test.ts`
+- `src/modules/tabs/SignupBonusPanel.tsx`
+- `src/modules/ui.tsx`
+
+Current behavior goals:
+- Bank Connections should count unique linked accounts only; duplicate Plaid account arrays must be collapsed before display/storage.
+- If an account unlinks or self-unlinks, keep the manual fallback record visible so the user does not lose the card/account.
+- If the same card/account is relinked later, merge Plaid metadata into the existing manual fallback record and clear `_plaidManualFallback` instead of creating a duplicate.
+- Signup bonus tracking should use the live Plaid-linked card when a stale manual fallback duplicate exists.
+- Empty Plaid transaction refreshes must not overwrite a previous non-empty transaction cache while linked connections still exist.
+- Discover failures are currently a Plaid-side institution outage (`INSTITUTION_NOT_RESPONDING`, known issue `KI756737`), so app behavior should explain/recover gracefully rather than treating it as local corruption.
+- Keyboard opening should not shrink/compress app chrome; `src/modules/ui.tsx` keeps a stable app height and exposes `--cc-keyboard-overlap`.
+
+Targeted search:
+
+```bash
+rg "dedupeConnectionAccounts|_plaidManualFallback|repairCardPlaidLink|repairBankPlaidLink|fetchAllTransactions|findSignupBonusCard|SignupBonusPanel|visualViewport|cc-keyboard-overlap" src/modules -n
+```
+
+Verification:
+
+```bash
+npm test -- src/modules/plaid.test.js src/modules/signupBonuses.test.ts
+npm test
+npm run typecheck
+npm run build
+npm run sync
 ```
 
 ## Pricing / Plans Consistency

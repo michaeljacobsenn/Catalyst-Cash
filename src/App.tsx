@@ -355,8 +355,8 @@ function CatalystCashShell() {
                 }
                 await saveConnectionLinks(refreshed);
               }
-            } catch (syncErr) {
-              console.warn("[Plaid] Post-link balance sync skipped:", syncErr);
+            } catch (syncErr: unknown) {
+              void log.warn("plaid", "Post-link balance sync skipped", { error: syncErr instanceof Error ? syncErr.message : String(syncErr) });
             }
 
             window.toast?.success?.("Bank linked successfully!");

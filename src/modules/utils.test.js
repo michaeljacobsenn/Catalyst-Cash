@@ -573,8 +573,9 @@ describe("parseAudit", () => {
     expect(parsed.consistency.deterministicPlanReanchored).not.toBe(true);
   });
 
-  it("logs non-canonical dashboard categories instead of silently dropping them", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("logs non-canonical dashboard categories instead of silently dropping them", async () => {
+    const { log } = await import("./logger.js");
+    const warnSpy = vi.spyOn(log, "warn").mockImplementation(() => {});
     const raw = JSON.stringify({
       headerCard: { status: "GREEN" },
       healthScore: { score: 88, grade: "B+", trend: "up", summary: "Solid." },
@@ -594,9 +595,11 @@ describe("parseAudit", () => {
     const parsed = validateParsedAuditConsistency(parseAudit(raw));
     expect(parsed.consistency.nonCanonicalDashboardCategories).toEqual(["Cash Buffer"]);
     expect(warnSpy).toHaveBeenCalledWith(
-      "[audit] Non-canonical dashboard categories detected:",
-      "Cash Buffer"
+      "audit",
+      "Non-canonical dashboard categories detected",
+      { categories: "Cash Buffer" }
     );
+    warnSpy.mockRestore();
   });
 
   it("re-anchors materially wrong health scores to the deterministic native score", () => {

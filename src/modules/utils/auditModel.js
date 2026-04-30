@@ -1,3 +1,4 @@
+import { log } from "../logger.js";
 import { clamp, getGradeLetter } from "../mathHelpers.js";
 import {
   CANONICAL_DASHBOARD_CATEGORIES,
@@ -404,7 +405,7 @@ export function normalizeDashboardCard(value) {
   }
   const uniqueNonCanonical = [...new Set(nonCanonicalCategories)];
   if (uniqueNonCanonical.length > 0) {
-    console.warn("[audit] Non-canonical dashboard categories detected:", uniqueNonCanonical.join(", "));
+    void log.warn("audit", "Non-canonical dashboard categories detected", { categories: uniqueNonCanonical.join(", ") });
   }
   return {
     rows: DASHBOARD_ROW_ORDER.map(
