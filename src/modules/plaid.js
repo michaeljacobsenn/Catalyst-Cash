@@ -705,11 +705,11 @@ export async function createLinkToken(options = {}) {
       let detail = `HTTP ${res.status}`;
       try {
         const parsed = JSON.parse(errBody);
-        detail = parsed.error_message || parsed.error || detail;
+        detail = parsed.message || parsed.error_message || parsed.error || detail;
       } catch {
         /* not JSON */
       }
-      throw new Error(`Link token failed: ${detail}`);
+      throw new Error(detail || "Bank linking is temporarily unavailable. Please try again in a few minutes.");
     }
     const data = await res.json();
     return data.link_token;

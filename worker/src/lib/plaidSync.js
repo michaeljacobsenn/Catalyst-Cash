@@ -76,6 +76,27 @@ export function mergePlaidTransactions(existingPayload, syncPayload) {
   };
 }
 
+function parsePlaidErrorBody(errorText) {
+  if (!errorText) return null;
+  try {
+    const parsed = JSON.parse(errorText);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildPlaidUpstreamError(endpoint, status, errorText) {
+  const plaidError = parsePlaidErrorBody(errorText);
+  const error = new Error(`Plaid ${endpoint} failed (${status})${errorText ? `: ${errorText}` : ""}`);
+  error.status = status;
+  error.plaidError = plaidError;
+  error.plaidErrorCode = plaidError?.error_code || null;
+  error.plaidErrorType = plaidError?.error_type || null;
+  error.plaidRequestId = plaidError?.request_id || null;
+  return error;
+}
+
 export async function fetchPlaidJson(plaidDomain, endpoint, env, body, fetchWithTimeout = createTimeoutFetch(PLAID_TIMEOUT_MS)) {
   const plaidRes = await fetchWithTimeout(`${plaidDomain}${endpoint}`, {
     method: "POST",
@@ -89,7 +110,7 @@ export async function fetchPlaidJson(plaidDomain, endpoint, env, body, fetchWith
 
   if (!plaidRes.ok) {
     const errorText = await plaidRes.text().catch(() => "");
-    throw new Error(`Plaid ${endpoint} failed (${plaidRes.status})${errorText ? `: ${errorText}` : ""}`);
+    throw buildPlaidUpstreamError(endpoint, plaidRes.status, errorText);
   }
 
   return plaidRes.json();

@@ -3218,6 +3218,80 @@ describe("Plaid transaction sync migration", () => {
     await expect(response.json()).resolves.toMatchObject({ link_token: "link-products-token" });
   });
 
+  it("falls back to transactions-only link tokens if Plaid rejects secondary consent products", async () => {
+    const env = makeEnv({ DB: new FakeD1() });
+    const session = await issueSessionFor(env, { "X-Device-ID": "plaid-products-fallback-device" });
+
+    const fetchMock = vi.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/link/token/create")) {
+        const body = JSON.parse(String(init?.body || "{}"));
+        if (fetchMock.mock.calls.length === 1) {
+          expect(body.additional_consented_products).toEqual(["liabilities", "investments"]);
+          return new Response(JSON.stringify({
+            error_code: "INVALID_FIELD",
+            error_message: "additional_consented_products contains a product that is not enabled",
+            request_id: "plaid-request-secondary-products",
+          }), { status: 400 });
+        }
+        expect(body.products).toEqual(["transactions"]);
+        expect(body.additional_consented_products).toBeUndefined();
+        return new Response(JSON.stringify({ link_token: "link-transactions-only-token" }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/link-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({ redirectUri: "https://catalystcash.app/plaid-oauth" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(response.json()).resolves.toMatchObject({ link_token: "link-transactions-only-token" });
+  });
+
+  it("returns sanitized Plaid link-token failures without leaking upstream body as HTTP 500", async () => {
+    const env = makeEnv({ DB: new FakeD1() });
+    const session = await issueSessionFor(env, { "X-Device-ID": "plaid-upstream-failure-device" });
+
+    vi.stubGlobal("fetch", vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/link/token/create")) {
+        return new Response(JSON.stringify({
+          error_code: "INTERNAL_SERVER_ERROR",
+          error_message: "sensitive upstream detail",
+          request_id: "plaid-request-500",
+        }), { status: 500 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    }));
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/link-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({ redirectUri: "https://catalystcash.app/plaid-oauth" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(502);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "plaid_upstream_error",
+      message: "Bank linking is temporarily unavailable. Please try again in a few minutes.",
+      plaidErrorCode: "INTERNAL_SERVER_ERROR",
+      plaidRequestId: "plaid-request-500",
+    });
+  });
+
   it("does not pass legacy custom-scheme OAuth redirect URIs to Plaid", async () => {
     const env = makeEnv({ DB: new FakeD1() });
     const session = await issueSessionFor(env, { "X-Device-ID": "plaid-legacy-oauth-device" });

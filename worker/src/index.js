@@ -208,6 +208,51 @@ function hasLiabilityEligibleAccounts(payload = null) {
   });
 }
 
+function isPlaidProductConsentRejection(err) {
+  const status = Number(err?.status || 0);
+  if (status < 400 || status >= 500) return false;
+  const plaidError = err?.plaidError || {};
+  const detail = [
+    plaidError.error_code,
+    plaidError.error_type,
+    plaidError.error_message,
+    err?.message,
+  ].filter(Boolean).join(" ").toLowerCase();
+  return /additional_consented_products|liabilities|investments|product|not enabled|not authorized|invalid product/.test(detail);
+}
+
+async function createPlaidLinkTokenWithFallback(plaidDomain, env, plaidEndpoint, plaidBody) {
+  try {
+    return await fetchPlaidJson(plaidDomain, plaidEndpoint, env, plaidBody);
+  } catch (err) {
+    if (!plaidBody?.additional_consented_products?.length || plaidBody.access_token || !isPlaidProductConsentRejection(err)) {
+      throw err;
+    }
+    const fallbackBody = { ...plaidBody };
+    delete fallbackBody.additional_consented_products;
+    return fetchPlaidJson(plaidDomain, plaidEndpoint, env, fallbackBody);
+  }
+}
+
+function buildPlaidProxyErrorResponse(err, url, cors) {
+  const status = Number(err?.status || 0);
+  const isPlaidUpstreamError = status >= 400 && status <= 599;
+  const publicStatus = isPlaidUpstreamError ? (status >= 500 ? 502 : 400) : 500;
+  const message = url.pathname === "/plaid/link-token"
+    ? "Bank linking is temporarily unavailable. Please try again in a few minutes."
+    : "Catalyst couldn't complete the Plaid request right now.";
+  const body = {
+    error: isPlaidUpstreamError ? "plaid_upstream_error" : "Plaid proxy error",
+    message,
+  };
+  if (err?.plaidErrorCode) body.plaidErrorCode = err.plaidErrorCode;
+  if (err?.plaidRequestId) body.plaidRequestId = err.plaidRequestId;
+  return new Response(JSON.stringify(body), {
+    status: publicStatus,
+    headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+  });
+}
+
 async function describePlaidItemForClient(plaidDomain, env, row) {
   const itemId = String(row?.item_id || "").trim();
   const base = {
@@ -1754,7 +1799,7 @@ export default {
             plaidBody.products = ["transactions"];
             plaidBody.additional_consented_products = ["liabilities", "investments"];
           }
-          const plaidData = await fetchPlaidJson(plaidDomain, plaidEndpoint, env, plaidBody);
+          const plaidData = await createPlaidLinkTokenWithFallback(plaidDomain, env, plaidEndpoint, plaidBody);
           await markPlaidAction(env.DB, plaidActor.userId, "link-token", replaceItemId || "global");
           return new Response(JSON.stringify({ link_token: plaidData.link_token }), {
             status: 200,
@@ -2624,10 +2669,7 @@ export default {
         }
       } catch (err) {
         workerLog(env, "error", "plaid-proxy", "Plaid proxy error", { error: err, path: url.pathname });
-        return new Response(JSON.stringify({ error: "Plaid proxy error", message: "Catalyst couldn't complete the Plaid request right now." }), {
-          status: 500,
-          headers: buildHeaders(cors, { "Content-Type": "application/json" }),
-        });
+        return buildPlaidProxyErrorResponse(err, url, cors);
       }
     }
 
