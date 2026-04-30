@@ -3,7 +3,6 @@ import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuditRecord, Card as CardType, Renewal } from "../../types/index.js";
 import { normalizeAppError } from "../appErrors.js";
-import { performCloudBackup } from "../backup.js";
 import { isBiometricInteractionActive } from "../biometricSession.js";
 import { uploadToICloud } from "../cloudSync.js";
 import { haptic } from "../haptics.js";
@@ -256,6 +255,7 @@ export function useAutoICloudBackup({
       try {
         const latest = latestBackupInputRef.current;
         if (latest.autoBackupInterval === "off") return;
+        const { performCloudBackup } = await import("../backup.js");
         await performCloudBackup({
           upload: uploadToICloud,
           passphrase: latest.appPasscode || null,

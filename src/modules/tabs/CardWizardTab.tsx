@@ -12,7 +12,6 @@
   import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
   import type { SignupBonus, SignupBonusProgress } from "../signupBonuses.js";
   import { SIGNUP_BONUS_PROGRESS_CACHE_KEY, normalizeSignupBonusProgressCache } from "../signupBonuses.js";
-  import GeoSuggestWidget from "../dashboard/GeoSuggestWidget.js";
   import { haptic } from "../haptics.js";
   import RewardCardVisual from "../RewardCardVisual.js";
   import {
@@ -56,6 +55,7 @@ import { getHydratedStoredTransactions, STORED_TRANSACTIONS_UPDATED_EVENT } from
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const LazyRewardOffersPanel = lazy(() => import("./RewardOffersPanel.js"));
 const LazySignupBonusPanel = lazy(() => import("./SignupBonusPanel.js"));
+const LazyGeoSuggestWidget = lazy(() => import("../dashboard/GeoSuggestWidget.js"));
 
 // ── Controversial Merchants (coded differently across card issuers) ──
 // These are merchants where the same transaction can be categorized under
@@ -1608,10 +1608,12 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
 
         {!resolvedCategory && !showValuations && !categorizing && (
           <div className="fade-in" style={{ display: "grid", gap: 8 }}>
-            <GeoSuggestWidget
-              prominent
-              onMerchantSelect={(merchant) => handleSelectMerchant(merchant, "nearby")}
-            />
+            <Suspense fallback={<Skeleton height={220} borderRadius={22} />}>
+              <LazyGeoSuggestWidget
+                prominent
+                onMerchantSelect={(merchant) => handleSelectMerchant(merchant, "nearby")}
+              />
+            </Suspense>
           </div>
         )}
 

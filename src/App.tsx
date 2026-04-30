@@ -36,8 +36,6 @@
   import { useSecurity } from "./modules/contexts/SecurityContext.js";
   import { useSettings } from "./modules/contexts/SettingsContext.js";
   import { ThemeProvider } from "./modules/contexts/ThemeContext.js";
-  import { getDemoAuditPayload } from "./modules/demoAudit.js";
-  import { getDefaultDemoScenarioId,getNextDemoScenarioId } from "./modules/demoScenario.js";
   import { installGlobalHandlers } from "./modules/errorReporter.js";
   import { normalizeAppError } from "./modules/appErrors.js";
   import { haptic } from "./modules/haptics.js";
@@ -553,6 +551,10 @@ function CatalystCashShell() {
   // Upgraded: lights up ALL 15+ dashboard sections with rich synthetic data
   // ═══════════════════════════════════════════════════════════════
   const handleDemoAudit = async () => {
+    const [{ getDemoAuditPayload }, { getDefaultDemoScenarioId, getNextDemoScenarioId }] = await Promise.all([
+      import("./modules/demoAudit.js"),
+      import("./modules/demoScenario.js"),
+    ]);
     const scenarioId = current?.isTest
       ? getNextDemoScenarioId(current.demoScenarioId)
       : getDefaultDemoScenarioId();

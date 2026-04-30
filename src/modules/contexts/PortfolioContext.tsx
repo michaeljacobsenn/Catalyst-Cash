@@ -22,17 +22,8 @@ import { log } from "../logger.js";
 import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { fetchMarketPrices } from "../marketData.js";
   import { relinkRenewalPaymentMethods } from "../renewalPaymentLinking.js";
-  import {
-    applyBalanceSync,
-    autoMatchAccounts,
-    dedupePlaidPortfolioRecords,
-    ensureConnectionAccountsPresent,
-    fetchBalancesAndLiabilities,
-    getConnections,
-    materializeManualFallbackForConnections,
-    reconcilePlaidConnectionAccess,
-    saveConnectionLinks,
-  } from "../plaid.js";
+  import { getConnections } from "../plaid/connectionState.js";
+  import { materializeManualFallbackForConnections } from "../plaid/connectionPortfolio.js";
   import { scheduleBillReminders, schedulePlaidReconnectNotification } from "../notifications.js";
   import {
     FULL_PROFILE_QA_ACTIVE_KEY,
@@ -92,6 +83,12 @@ async function rebuildPlaidLinkedPortfolio(
   plaidConnections: Array<{ id?: string; accounts?: unknown[] }>,
   cardCatalog: IssuerCardCatalog | null
 ) {
+  const {
+    applyBalanceSync,
+    autoMatchAccounts,
+    fetchBalancesAndLiabilities,
+    saveConnectionLinks,
+  } = await import("../plaid.js");
   let nextCards = [...cards];
   let nextBankAccounts = [...bankAccounts];
 
@@ -162,6 +159,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   const [isPortfolioReady, setIsPortfolioReady] = useState<boolean>(false);
   const rehydratePromiseRef = useRef<Promise<void> | null>(null);
   const isRehydratingPortfolioRef = useRef(false);
+  const loadPlaidHelpers = async () => import("../plaid.js");
 
   const rehydratePortfolio = async (): Promise<void> => {
     if (rehydratePromiseRef.current) return rehydratePromiseRef.current;
@@ -217,6 +215,11 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       let activeBankAccounts: BankAccount[] = ba || [];
       let cardsChanged = false;
       let banksChanged = false;
+      let plaidHelpers: Awaited<ReturnType<typeof loadPlaidHelpers>> | null = null;
+      const getPlaidHelpers = async () => {
+        plaidHelpers ||= await loadPlaidHelpers();
+        return plaidHelpers;
+      };
 
       const shouldRecoverQaSeed = shouldRecoverFromFullProfileQaSeed({
         qaSeedActive: Boolean(qaSeedActive),
@@ -290,6 +293,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           (connection) => connection?._needsReconnect && Array.isArray(connection.accounts) && connection.accounts.length > 0
         );
         if (reconnectConnections.length > 0) {
+          const { ensureConnectionAccountsPresent } = await getPlaidHelpers();
           const preReconnectCardCount = activeCards.length;
           const preReconnectBankCount = activeBankAccounts.length;
           let plaidInvestments = Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
@@ -329,21 +333,29 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           banksChanged = true;
         }
       }
-      const dedupedPlaidState = dedupePlaidPortfolioRecords(activeCards, activeBankAccounts);
-      if (dedupedPlaidState.changed) {
-        activeCards = dedupedPlaidState.cards;
-        activeBankAccounts = dedupedPlaidState.bankAccounts;
-        cardsChanged = true;
-        banksChanged = true;
-      }
-      const accessState = await reconcilePlaidConnectionAccess(activeCards, activeBankAccounts, {
-        plaidInvestments: Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [],
-      });
-      if (accessState.cardsChanged || accessState.bankAccountsChanged) {
-        activeCards = accessState.updatedCards;
-        activeBankAccounts = accessState.updatedBankAccounts;
-        cardsChanged = cardsChanged || accessState.cardsChanged;
-        banksChanged = banksChanged || accessState.bankAccountsChanged;
+      const hasPlaidPortfolioState =
+        plaidConnections.length > 0 ||
+        activeCards.some((card) => card?._plaidAccountId || card?._plaidConnectionId) ||
+        activeBankAccounts.some((account) => account?._plaidAccountId || account?._plaidConnectionId) ||
+        (Array.isArray(financialConfig?.plaidInvestments) && financialConfig.plaidInvestments.length > 0);
+      if (hasPlaidPortfolioState) {
+        const { dedupePlaidPortfolioRecords, reconcilePlaidConnectionAccess } = await getPlaidHelpers();
+        const dedupedPlaidState = dedupePlaidPortfolioRecords(activeCards, activeBankAccounts);
+        if (dedupedPlaidState.changed) {
+          activeCards = dedupedPlaidState.cards;
+          activeBankAccounts = dedupedPlaidState.bankAccounts;
+          cardsChanged = true;
+          banksChanged = true;
+        }
+        const accessState = await reconcilePlaidConnectionAccess(activeCards, activeBankAccounts, {
+          plaidInvestments: Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [],
+        });
+        if (accessState.cardsChanged || accessState.bankAccountsChanged) {
+          activeCards = accessState.updatedCards;
+          activeBankAccounts = accessState.updatedBankAccounts;
+          cardsChanged = cardsChanged || accessState.cardsChanged;
+          banksChanged = banksChanged || accessState.bankAccountsChanged;
+        }
       }
       if (renewalsChanged) db.set("renewals", activeRenewals);
       setRenewals(activeRenewals);

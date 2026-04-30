@@ -28,7 +28,6 @@ import { addMilestones, extractAuditMilestones, getMemoryBlock, loadMemory } fro
 import { isLikelyAbortError, isLikelyProviderAvailabilityError, toUserFacingRequestError } from "../networkErrors.js";
 import { readOnlineStatus } from "../onlineStatus.js";
 import { getBackendProvider, getModelDisplayName, getOperationalFallbackModels, getProvider } from "../providers.js";
-import { buildRewardDecisionPromptContext, loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { buildScrubber } from "../scrubber.js";
 import { getHistoryLimit, getOrCreateDeviceId, hasPaidProAccess, recordAuditUsage } from "../subscription.js";
 import { buildDegradedParsedAudit, cyrb53, db, detectAuditDrift, parseAudit, parseCurrency, validateParsedAuditConsistency } from "../utils.js";
@@ -396,7 +395,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
       let deviceId: string | null = null;
       let resolvedAuditModel = aiModel;
       let availabilityFallbackModel: string | null = null;
-      let rewardDecisionPromptContext: ReturnType<typeof buildRewardDecisionPromptContext> = null;
+      let rewardDecisionPromptContext: unknown = null;
 
       try {
         if (manualResultText) {
@@ -447,6 +446,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
             milestones: unknown[];
           };
           const memBlock = getMemoryBlock(memory);
+          const { buildRewardDecisionPromptContext, loadRewardDecisionContext } = await import("../rewardsDecisionContext.js");
           rewardDecisionPromptContext = await loadRewardDecisionContext({
             cards: strategyCards,
             customValuations: financialConfig?.customValuations || {},
