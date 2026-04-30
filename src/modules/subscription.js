@@ -88,12 +88,25 @@ function isPlainObject(value) {
   return value != null && typeof value === "object" && !Array.isArray(value);
 }
 
+function normalizeChatUsageMap(value) {
+  if (!isPlainObject(value)) return {};
+
+  const normalized = {};
+  for (const [modelId, rawCount] of Object.entries(value)) {
+    const effectiveModelId = normalizeModelId(modelId);
+    const count = Math.max(0, Math.floor(Number(rawCount) || 0));
+    if (!effectiveModelId || count <= 0) continue;
+    normalized[effectiveModelId] = Math.max(normalized[effectiveModelId] || 0, count);
+  }
+  return normalized;
+}
+
 function createSubscriptionState(raw) {
   const stored = isPlainObject(raw) ? raw : {};
   return {
     ...DEFAULT_STATE,
     ...stored,
-    chatMessagesByModel: isPlainObject(stored.chatMessagesByModel) ? { ...stored.chatMessagesByModel } : {},
+    chatMessagesByModel: normalizeChatUsageMap(stored.chatMessagesByModel),
   };
 }
 
@@ -178,6 +191,10 @@ function mergeKeychainCounters(state, keychainState, windows) {
 
   if (keychainState.chatDayKey === windows.dayKey) {
     state.chatMessagesToday = Math.max(state.chatMessagesToday || 0, keychainState.chatMessagesToday || 0);
+    const keychainChatMessagesByModel = normalizeChatUsageMap(keychainState.chatMessagesByModel);
+    for (const [modelId, count] of Object.entries(keychainChatMessagesByModel)) {
+      state.chatMessagesByModel[modelId] = Math.max(state.chatMessagesByModel[modelId] || 0, count);
+    }
   }
 }
 
@@ -197,6 +214,7 @@ function buildStoredCounters(state) {
     monthKey: state.monthKey,
     chatMessagesToday: state.chatMessagesToday,
     chatDayKey: state.chatDayKey,
+    chatMessagesByModel: normalizeChatUsageMap(state.chatMessagesByModel),
   };
 }
 

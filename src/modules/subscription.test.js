@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+const nativeSecureStore = vi.hoisted(() => new Map());
+
 // ── Mock the db module ────────────────────────────────────────
 // subscription.js imports { db } from "./utils.js"
 // We mock it to use an in-memory store so tests run without Capacitor.
@@ -12,6 +14,18 @@ vi.mock("./utils.js", () => ({
       return Promise.resolve();
     }),
   },
+}));
+
+vi.mock("@capacitor/core", () => ({
+  Capacitor: { isNativePlatform: () => true },
+}));
+
+vi.mock("./secureStore.js", () => ({
+  getNativeSecureItem: vi.fn(async (key) => nativeSecureStore.get(key) ?? null),
+  setNativeSecureItem: vi.fn(async (key, value) => {
+    nativeSecureStore.set(key, value);
+    return true;
+  }),
 }));
 
 import { db } from "./utils.js";
@@ -45,10 +59,12 @@ import {
   SUBSCRIPTION_STATE_CHANGED_EVENT,
   getUsageWindowKeys,
 } from "./subscription.js";
+import { PRO_MODEL_CAPS } from "./planCatalog.js";
 
 // ── Helper: clear mock store between tests ────────────────────
 beforeEach(() => {
   Object.keys(mockStore).forEach(k => delete mockStore[k]);
+  nativeSecureStore.clear();
   __setGatingModeForTests("soft");
   __resetSubscriptionCachesForTests();
   vi.clearAllMocks();
@@ -213,6 +229,36 @@ describe('Model Gating (launch mode "live")', () => {
       { modelId: "gpt-5-nano", remaining: 15, limit: 15 },
       { modelId: "gpt-5.1", remaining: 5, limit: 5 },
     ]);
+  });
+
+  it("recovers per-model Pro chat counters from native secure storage after local state loss", async () => {
+    __setGatingModeForTests("live");
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-04-30T12:00:00.000Z"));
+    await activatePro(IAP_PRODUCTS.monthly, 30, {
+      purchaseDate: "2026-04-15T09:30:00.000Z",
+      expiresAt: "2026-05-15T09:30:00.000Z",
+    });
+
+    for (let index = 0; index < PRO_MODEL_CAPS["gpt-5-mini"]; index += 1) {
+      await recordChatUsage("gpt-5-mini");
+    }
+
+    delete mockStore["subscription-state"];
+    __resetSubscriptionCachesForTests();
+    await activatePro(IAP_PRODUCTS.monthly, 30, {
+      purchaseDate: "2026-04-15T09:30:00.000Z",
+      expiresAt: "2026-05-15T09:30:00.000Z",
+    });
+
+    const state = await getSubscriptionState();
+    const quota = await checkChatQuota("gpt-5-mini");
+
+    expect(state.chatMessagesToday).toBe(PRO_MODEL_CAPS["gpt-5-mini"]);
+    expect(state.chatMessagesByModel["gpt-5-mini"]).toBe(PRO_MODEL_CAPS["gpt-5-mini"]);
+    expect(quota.allowed).toBe(false);
+    expect(quota.remaining).toBe(0);
+    expect(quota.dailyCapReached).toBeUndefined();
   });
 });
 
