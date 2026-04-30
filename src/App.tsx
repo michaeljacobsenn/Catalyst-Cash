@@ -366,14 +366,14 @@ function CatalystCashShell() {
               );
             }
           } catch (err) {
-            const failure = normalizeAppError(err, { context: "sync" });
+            const failure = normalizeAppError(err, { context: "plaid" });
             log.error("plaid", "Post-link processing failed", { error: failure.rawMessage, kind: failure.kind });
             window.toast?.info?.("Bank linked. If balances have not updated yet, try Sync again in a moment.");
           }
         },
         err => {
           if (window.toast) {
-            const failure = normalizeAppError(err, { context: "sync" });
+            const failure = normalizeAppError(err, { context: "plaid" });
             const msg = failure.userMessage || "Failed to link bank";
             if (msg === "cancelled") return;
             window.toast.error?.(msg);

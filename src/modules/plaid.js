@@ -709,7 +709,14 @@ export async function createLinkToken(options = {}) {
       } catch {
         /* not JSON */
       }
-      throw new Error(detail || "Bank linking is temporarily unavailable. Please try again in a few minutes.");
+      const message =
+        res.status >= 500 && detail === `HTTP ${res.status}`
+          ? "Bank linking is temporarily unavailable. Please try again in a few minutes."
+          : detail || "Bank linking is temporarily unavailable. Please try again in a few minutes.";
+      const error = new Error(message);
+      error.status = res.status;
+      error.retryable = res.status === 429 || res.status >= 500;
+      throw error;
     }
     const data = await res.json();
     return data.link_token;
@@ -1004,7 +1011,14 @@ export async function exchangeToken(publicToken, options = {}) {
       } catch {
         /* ignore non-JSON body */
       }
-      throw new Error(`Token exchange failed: ${detail}`);
+      const message =
+        res.status >= 500 && detail === `HTTP ${res.status}`
+          ? "Bank linking is temporarily unavailable. Please try again in a few minutes."
+          : `Token exchange failed: ${detail}`;
+      const error = new Error(message);
+      error.status = res.status;
+      error.retryable = res.status === 429 || res.status >= 500;
+      throw error;
     }
     const data = await res.json();
     return { itemId: data.item_id };

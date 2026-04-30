@@ -9,6 +9,21 @@ describe("normalizeAppError", () => {
     expect(failure.userMessage).toContain("live sync");
   });
 
+  it("maps raw Plaid server failures to bank-linking copy", () => {
+    const failure = normalizeAppError(new Error("HTTP 500"), { context: "plaid" });
+    expect(failure.kind).toBe("network");
+    expect(failure.recoverable).toBe(true);
+    expect(failure.userMessage).toContain("bank linking");
+    expect(failure.userMessage).not.toContain("HTTP 500");
+  });
+
+  it("maps Plaid provider throttles to recoverable bank-linking copy", () => {
+    const failure = normalizeAppError(new Error("HTTP 429 too many requests"), { context: "plaid" });
+    expect(failure.kind).toBe("network");
+    expect(failure.recoverable).toBe(true);
+    expect(failure.userMessage).toContain("Try again");
+  });
+
   it("maps secure storage failures to security-safe copy", () => {
     const failure = normalizeAppError(new Error("Secure storage is unavailable on this device"), { context: "security" });
     expect(failure.kind).toBe("auth");

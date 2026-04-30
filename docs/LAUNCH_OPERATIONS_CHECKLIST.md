@@ -7,7 +7,8 @@ Use this after the repo gates are green and before opening launch or a public Te
 - App: `Catalyst Cash`
 - Bundle ID: `com.jacobsen.portfoliopro`
 - Version: `2.0.0`
-- Build: `54`
+- Current submitted build: `56`
+- Next binary if needed: `57`
 
 ## Production backend
 
@@ -28,6 +29,7 @@ Use this after the repo gates are green and before opening launch or a public Te
 - App Store Connect version `2.0.0` rejected build `55` on April 28, 2026.
 - Current App Store submission is build `56`, waiting for review.
 - If another binary is needed after build `56`, the next App Store upload build should be `57`.
+- Build `57` archive exists locally, but upload/export is blocked until Apple's individual-to-organization membership migration restores Team ID `4ETPMUFF46` distribution signing access.
 - Public TestFlight build state should be rechecked after build `57` is processed.
 - Corrected App Store screenshots are uploaded for the 6.5-inch iPhone slot
 - App Store privacy declarations match the live privacy policy before review submission
@@ -59,8 +61,8 @@ Use this after the repo gates are green and before opening launch or a public Te
 
 ## Public testing posture
 
-- Public TestFlight uses the latest processed build intended for the public testing wave
-  - Current App Store submission uses build `56`; attach build `57` only if another upload becomes necessary.
+- Public TestFlight uses the latest processed build intended for the public testing wave.
+  - Current App Store submission uses build `56`; attach build `57` only if another upload becomes necessary and Apple signing access is restored.
 - Marketing/site CTA points to the live public TestFlight link
 - Privacy policy at `https://catalystcash.app/privacy` and `https://catalystcash.app/privacy.html` reflects optional AI, Plaid, rewards location, purchase, and telemetry behavior
 - `https://catalystcash.app/.well-known/apple-app-site-association` claims only `/plaid-oauth`; normal website visits must remain website-first

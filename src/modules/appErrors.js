@@ -13,9 +13,17 @@ function isNetwork(error) {
   const message = getMessage(error).toLowerCase();
   return (
     message.includes("failed to fetch") ||
+    message.includes("http 429") ||
+    message.includes("http 5") ||
     message.includes("network") ||
     message.includes("load failed") ||
     message.includes("cors") ||
+    message.includes("not responding") ||
+    message.includes("rate limit") ||
+    message.includes("server error") ||
+    message.includes("service unavailable") ||
+    message.includes("temporarily unavailable") ||
+    message.includes("too many requests") ||
     message.includes("timed out") ||
     message.includes("unavailable right now")
   );
@@ -67,6 +75,7 @@ export function normalizeAppError(error, options = {}) {
       context === "chat" ? "Ask AI" :
       context === "audit" ? "the audit service" :
       context === "sync" ? "live sync" :
+      context === "plaid" ? "bank linking" :
       context === "restore" ? "restore services" :
       "the service";
     return {
@@ -96,6 +105,8 @@ export function normalizeAppError(error, options = {}) {
     const userMessage =
       context === "restore"
         ? "That backup file couldn't be imported. Make sure it's a valid Catalyst Cash backup."
+        : context === "plaid"
+          ? "Bank linking couldn't finish because the provider returned incomplete or invalid data. Try again in a moment."
         : context === "sync"
           ? "Sync couldn't finish because the returned data was incomplete or invalid."
           : rawMessage || "The request data was invalid.";
@@ -111,6 +122,7 @@ export function normalizeAppError(error, options = {}) {
     context === "chat" ? "Ask AI hit an unexpected problem." :
     context === "audit" ? "The audit hit an unexpected problem." :
     context === "sync" ? "Sync hit an unexpected problem." :
+    context === "plaid" ? "Bank linking hit an unexpected problem. Try again in a moment." :
     context === "restore" ? "Restore hit an unexpected problem." :
     context === "security" ? "This security change couldn't be completed." :
     "Something went wrong.";

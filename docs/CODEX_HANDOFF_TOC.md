@@ -22,7 +22,7 @@ Important constraints:
 Current deployment state:
 - Latest website deploy verified on Cloudflare Pages.
 - Production clean URLs verified: `/`, `/faq`, `/privacy`, `/terms`, `/guide`, `/compare`, `/security`, `/ref/CC-ABC123` all return 200.
-- AASA verified empty at `/.well-known/apple-app-site-association`, so the website remains website-first.
+- AASA is path-scoped to `/plaid-oauth` only; the website remains website-first for normal and referral routes.
 - App Store Connect build 2.0.0 (55) was rejected on April 28, 2026.
 - Current App Store submission is 2.0.0 (56), waiting for review.
 - If another binary is needed after build 56, the next build number should be 2.0.0 (57).
@@ -464,10 +464,12 @@ Primary docs:
 Current known state:
 - Latest website deploy has been verified on Cloudflare Pages.
 - Production clean URLs verified: `/`, `/faq`, `/privacy`, `/terms`, `/guide`, `/compare`, `/security`, `/ref/CC-ABC123` all return 200.
-- AASA verified empty at `/.well-known/apple-app-site-association`, so the website remains website-first.
+- AASA is path-scoped to `/plaid-oauth` only; the website remains website-first for normal and referral routes.
 - App Store Connect build `2.0.0 (55)` was rejected on April 28, 2026.
 - Current App Store submission: `2.0.0 (56)`, waiting for review.
 - Next App Store upload build number, if another binary is needed: `2.0.0 (57)`.
+- Build `57` archive exists locally at `/Users/michaeljacobsen/Library/Developer/Xcode/Archives/2026-04-30/App 4-30-26, 1.38 PM.xcarchive`, but export/upload is blocked while Apple processes the individual-to-organization Developer Program migration for Team ID `4ETPMUFF46`.
+- Distribution CSR prepared for post-migration certificate creation: `/Users/michaeljacobsen/Desktop/CatalystCash Apple Signing/Michael_Jacobsen_Apple_Distribution_20260430.certSigningRequest`.
 - Check App Store Connect for current processing, selected-build, TestFlight, and submission status before assuming release readiness.
 - Older launch docs may still mention build `54`; build `56` is currently submitted, and build `57` is the next binary number only if another upload is needed.
 - Do not click final App Store submission/add-for-review without explicit confirmation.

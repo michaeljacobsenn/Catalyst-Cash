@@ -2,7 +2,7 @@
 
 Use this after the repo gates are green and the backend/site changes are already live.
 
-## Current state as of April 28, 2026
+## Current state as of April 30, 2026
 
 - Production config is live with `gatingMode: "live"` at `https://api.catalystcash.app/config`
 - Production health must advertise OpenAI as the default provider at `https://api.catalystcash.app/health`
@@ -15,6 +15,9 @@ Use this after the repo gates are green and the backend/site changes are already
 - Version: `2.0.0`
 - Current App Store resubmission build: `2.0.0 (56)`, waiting for review.
 - Next App Store upload build number, if another binary is needed: `57`.
+- Build `2.0.0 (57)` has been archived locally at `/Users/michaeljacobsen/Library/Developer/Xcode/Archives/2026-04-30/App 4-30-26, 1.38 PM.xcarchive`, but it cannot be exported/uploaded until Apple restores distribution signing access for Team ID `4ETPMUFF46`.
+- Apple Developer membership is currently migrating from individual to organization. Apple reports membership benefits are temporarily disabled; Certificates, Identifiers & Profiles and Xcode Organizer export both fail with `No Account for Team "4ETPMUFF46"` / missing `iOS Distribution` certificate.
+- Distribution CSR prepared for the post-migration certificate path: `/Users/michaeljacobsen/Desktop/CatalystCash Apple Signing/Michael_Jacobsen_Apple_Distribution_20260430.certSigningRequest`.
 - App Store Connect rejection on April 28, 2026:
   - `iOS App Version 2.0.0` build `55` is rejected.
   - Apple cited Guidelines `5.1.1(i)` / `5.1.2(i)` because AI data sharing needed clearer in-app disclosure, recipient identification, and permission before sending data.
@@ -39,7 +42,7 @@ Use this after the repo gates are green and the backend/site changes are already
 3. Add `https://catalystcash.app/terms` to the App Description as the Terms of Use link, or add the custom EULA in App Store Connect if using Apple's EULA field.
 4. Update App Review Notes with the April 28 response text below.
 5. Complete Digital Services Act setup if Apple requires trader/contact information for the account.
-6. Confirm build `56` is selected for the current review. If another binary is needed, upload build `57`.
+6. Confirm build `56` is selected for the current review. If another binary is needed, upload build `57` only after Apple Developer migration restores certificate/signing access.
 7. Click `Add for Review` only after the declarations are complete.
 
 ### 2. Monitor public TestFlight
@@ -112,7 +115,15 @@ Run the checks in [IOS_LAUNCH_CHECKLIST.md](/Users/michaeljacobsen/Desktop/Catal
 1. Open `https://catalystcash.app/` on an iPhone with Catalyst Cash installed.
 2. Confirm Safari stays on the marketing website unless the user explicitly taps Apple's top Open/View app banner.
 3. Confirm referral links like `https://catalystcash.app/ref/CC-ABC123` show the referral landing page and TestFlight CTA instead of a 404.
-4. Confirm `https://catalystcash.app/.well-known/apple-app-site-association` returns an empty `details` array.
+4. Confirm `https://catalystcash.app/.well-known/apple-app-site-association` stays path-scoped to `/plaid-oauth` only; normal website and referral routes must remain website-first.
+
+### 8. Complete build 57 upload after Apple migration
+
+1. Wait for Apple Developer Program migration to finish or ask Apple Developer Support to restore Team ID `4ETPMUFF46` certificate/signing access.
+2. Create an Apple Distribution certificate using `/Users/michaeljacobsen/Desktop/CatalystCash Apple Signing/Michael_Jacobsen_Apple_Distribution_20260430.certSigningRequest`.
+3. Install the downloaded `.cer`, then confirm `security find-identity -v -p codesigning` shows `Apple Distribution: Michael Jacobsen (4ETPMUFF46)`.
+4. Re-export or re-archive build `57`, then upload with Xcode Organizer or `xcodebuild -exportArchive`.
+5. Do not change `DEVELOPMENT_TEAM`; App Store Connect and Developer membership both confirm Team ID `4ETPMUFF46`.
 
 ## Paste-ready TestFlight copy
 
