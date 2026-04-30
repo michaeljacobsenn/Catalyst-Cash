@@ -1,10 +1,10 @@
   import { Capacitor } from "@capacitor/core";
-  import { useEffect,useRef,useState } from "react";
+  import { useEffect,useRef,useState,type CSSProperties } from "react";
   import { beginBiometricInteraction,canAttemptDeviceAuthentication,endBiometricInteraction,withBiometricPromptTimeout } from "./biometricSession.js";
   import { T } from "./constants.js";
   import { useSecurity } from "./contexts/SecurityContext.js";
   import { haptic } from "./haptics.js";
-  import { AlertCircle,Fingerprint,ShieldCheck } from "./icons";
+  import { AlertCircle,CheckCircle2,Fingerprint,Lock,ShieldCheck,Sparkles } from "./icons";
   import { log } from "./logger.js";
   import { FaceId } from "./utils.js";
 
@@ -27,8 +27,6 @@ export async function authenticateBiometric() {
     return false;
   }
 }
-
-
 
 const PIN_MAX_ATTEMPTS = 5;
 const PIN_LOCKOUT_SECS = 30;
@@ -154,8 +152,6 @@ export default function LockScreen() {
     }
   };
 
-
-  // Auto-trigger native auth on mount
   useEffect(() => {
     if (Capacitor.getPlatform() !== "web" && useFaceId) {
       if (hasAutoTriggeredRef.current) return;
@@ -171,7 +167,6 @@ export default function LockScreen() {
 
   const busy = status === "authenticating" || status === "bypassing" || status === "unlocked";
 
-  // Keyboard support: allow PIN entry via physical keyboard
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!showPinPad || isLockedOut || busy) return;
@@ -185,6 +180,70 @@ export default function LockScreen() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showPinPad, isLockedOut, busy, pinEntry, pinAttempts, expectedPinLength]);
 
+  const statusTone =
+    status === "unlocked"
+      ? T.status.green
+      : failed || isLockedOut
+        ? T.status.red
+        : status === "authenticating"
+          ? T.accent.primary
+          : T.accent.emerald;
+  const statusTitle =
+    isLockedOut
+      ? `Locked for ${lockoutRemaining}s`
+      : status === "authenticating"
+        ? "Face ID is checking"
+        : status === "unlocked"
+          ? "Workspace unlocked"
+          : failed
+            ? errorMsg || "Try again"
+            : showPinPad
+              ? "Enter your passcode"
+              : "Private workspace locked";
+  const statusSubtitle =
+    isLockedOut
+      ? "Too many attempts. Your local workspace is paused briefly."
+      : status === "authenticating"
+        ? "Keep Catalyst Cash open while iOS verifies your identity."
+        : status === "unlocked"
+          ? "Opening your private finance workspace."
+          : failed
+            ? "Use Face ID again or enter your passcode."
+            : showPinPad
+              ? "Your data stays on this iPhone behind your app lock."
+              : "Protected by your device and Catalyst Cash app lock.";
+  const digitButtonStyle: CSSProperties = {
+    width: 70,
+    height: 70,
+    borderRadius: 24,
+    border: "1px solid rgba(255,255,255,0.12)",
+    background: "linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.055))",
+    color: "#F8FAFC",
+    fontSize: 25,
+    fontWeight: 760,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "pointer",
+    WebkitTapHighlightColor: "transparent",
+    backdropFilter: "blur(16px)",
+    WebkitBackdropFilter: "blur(16px)",
+    boxShadow: "0 14px 28px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.12)",
+  };
+  const quietButtonStyle: CSSProperties = {
+    width: 70,
+    height: 70,
+    borderRadius: 24,
+    border: "1px solid rgba(255,255,255,0.08)",
+    background: "rgba(255,255,255,0.035)",
+    color: "#D7DEE9",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "pointer",
+    WebkitTapHighlightColor: "transparent",
+  };
+
   return (
     <div
       role="dialog"
@@ -194,288 +253,266 @@ export default function LockScreen() {
         position: "fixed",
         inset: 0,
         zIndex: 99999,
-        background: "#05050A",
+        overflow: "hidden",
         display: "flex",
-        flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        padding: "40px 32px",
-        gap: 0,
-        overflow: "hidden",
+        padding: "calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 22px)",
+        color: "#F8FAFC",
+        background: "linear-gradient(180deg, #060B12 0%, #0B1220 52%, #05080D 100%)",
       }}
     >
+      <style>{`
+@keyframes ccLockFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes ccLockSweep { 0% { transform: translateX(-35%) rotate(8deg); opacity: 0; } 35% { opacity: .42; } 100% { transform: translateX(35%) rotate(8deg); opacity: 0; } }
+@keyframes ccLockPulse { 0%, 100% { transform: scale(1); opacity: .62; } 50% { transform: scale(1.05); opacity: 1; } }
+@keyframes ccPinDotPop { 0% { transform: scale(.55); } 65% { transform: scale(1.22); } 100% { transform: scale(1); } }
+@keyframes ccPinShake { 0%, 100% { transform: translateX(0); } 22%, 66% { transform: translateX(-7px); } 44%, 88% { transform: translateX(7px); } }
+      `}</style>
+
       <div
+        aria-hidden="true"
         style={{
           position: "absolute",
-          top: "20%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
-          width: "150vw",
-          height: "100vh",
-          background: `radial-gradient(circle, ${T.accent.emerald}15 0%, transparent 60%)`,
-          zIndex: -1,
+          inset: 0,
+          background:
+            `radial-gradient(ellipse at 50% -10%, ${T.accent.primary}24 0%, transparent 44%), ` +
+            `linear-gradient(115deg, transparent 0%, ${T.accent.emerald}16 45%, transparent 74%)`,
           pointerEvents: "none",
-          animation: "ambientBreathe 8s ease-in-out infinite alternate",
         }}
       />
-      <style>{`
-@keyframes pinDotPop { 0% { transform: scale(0.5); } 60% { transform: scale(1.2); } 100% { transform: scale(1); } }
-@keyframes pinShake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
-@keyframes breathe { 0%, 100% { opacity: 0.6; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }
-@keyframes ambientBreathe { 0% { opacity: 0.5; transform: translate(-50%, -50%) scale(0.9); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } }
-            `}</style>
-      {/* App Icon */}
       <div
+        aria-hidden="true"
         style={{
-          width: 80,
-          height: 80,
-          borderRadius: 22,
-          overflow: "hidden",
-          boxShadow: "0 8px 32px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.08)",
-          marginBottom: 20,
+          position: "absolute",
+          top: "-10%",
+          bottom: "-10%",
+          width: "52%",
+          background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.11), transparent)",
+          filter: "blur(26px)",
+          animation: "ccLockSweep 7s ease-in-out infinite",
+          pointerEvents: "none",
+        }}
+      />
+
+      <section
+        className={failed ? "cc-lock-card-failed" : undefined}
+        style={{
+          position: "relative",
+          width: "min(100%, 360px)",
+          maxHeight: "100%",
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch",
+          borderRadius: 34,
+          border: "1px solid rgba(148,163,184,0.22)",
+          background: "linear-gradient(180deg, rgba(15,23,42,0.86), rgba(15,23,42,0.58))",
+          boxShadow: "0 30px 90px rgba(0,0,0,0.46), inset 0 1px 0 rgba(255,255,255,0.10)",
+          backdropFilter: "blur(28px) saturate(1.35)",
+          WebkitBackdropFilter: "blur(28px) saturate(1.35)",
+          padding: "24px 20px 20px",
         }}
       >
-        {status === "unlocked" ? (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, marginBottom: 18 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+            <div
+              style={{
+                width: 50,
+                height: 50,
+                borderRadius: 18,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: `linear-gradient(145deg, rgba(255,255,255,0.16), ${T.accent.primary}22)`,
+                border: "1px solid rgba(255,255,255,0.14)",
+                boxShadow: `0 14px 34px ${T.accent.primary}20`,
+              }}
+            >
+              {status === "unlocked" ? (
+                <ShieldCheck size={26} color={T.status.green} strokeWidth={1.8} />
+              ) : failed || isLockedOut ? (
+                <AlertCircle size={25} color={T.status.red} strokeWidth={1.9} />
+              ) : (
+                <span style={{ fontSize: 26, fontWeight: 900, color: "#FFFFFF", lineHeight: 1 }}>C</span>
+              )}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 11, fontFamily: T.font.mono, fontWeight: 850, color: "#94A3B8", letterSpacing: "0.12em", textTransform: "uppercase" }}>
+                Catalyst Cash
+              </div>
+              <div style={{ fontSize: 21, fontWeight: 900, color: "#F8FAFC", letterSpacing: "-0.02em", lineHeight: 1.05 }}>
+                App Lock
+              </div>
+            </div>
+          </div>
           <div
             style={{
-              width: "100%",
-              height: "100%",
-              background: `${T.status.green}22`,
+              width: 38,
+              height: 38,
+              borderRadius: 14,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
+              color: statusTone,
+              background: `${statusTone}14`,
+              border: `1px solid ${statusTone}28`,
             }}
           >
-            <ShieldCheck size={44} color={T.status.green} strokeWidth={1.5} />
-          </div>
-        ) : failed ? (
-          <div
-            style={{
-              width: "100%",
-              height: "100%",
-              background: `${T.status.red}22`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <AlertCircle size={44} color={T.status.red} strokeWidth={1.5} />
-          </div>
-        ) : (
-          <img src="/icon-192.png" alt="Catalyst Cash" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-        )}
-      </div>
-
-      <h1
-        style={{
-          fontSize: 28,
-          fontWeight: 900,
-          background: "linear-gradient(135deg, #FFF 30%, #A0AEC0 100%)",
-          WebkitBackgroundClip: "text",
-          WebkitTextFillColor: "transparent",
-          margin: 0,
-          marginBottom: 8,
-          letterSpacing: "-0.02em",
-        }}
-      >
-        Catalyst Cash
-      </h1>
-      <p
-        style={{
-          fontSize: 13,
-          fontFamily: T.font.mono,
-          letterSpacing: "0.06em",
-          color: failed ? T.status.red : T.text.muted,
-          marginBottom: 40,
-          marginTop: 0,
-        }}
-      >
-        {isLockedOut
-          ? `LOCKED. RETRY IN ${lockoutRemaining}s`
-          : status === "authenticating"
-            ? "AUTHENTICATING..."
-            : status === "bypassing"
-              ? "VERIFYING..."
-              : status === "unlocked"
-                ? "UNLOCKED"
-                : failed
-                  ? errorMsg.toUpperCase()
-                  : "APP IS LOCKED"}
-      </p>
-
-      {showPinPad ? (
-        <div style={{ width: "100%", maxWidth: 280, display: "flex", flexDirection: "column", alignItems: "center" }}>
-          {/* PIN Indicators */}
-          <div
-            style={{
-              display: "flex",
-              gap: 18,
-              marginBottom: 44,
-              height: 20,
-              alignItems: "center",
-              animation: failed ? "pinShake .4s ease" : "none",
-            }}
-          >
-            {Array.from({ length: expectedPinLength }, (_, i) => i).map(i => {
-              const filled = pinEntry.length > i;
-              return (
-                <div
-                  key={i}
-                  style={{
-                    width: 14,
-                    height: 14,
-                    borderRadius: 7,
-                    border: `1.5px solid ${failed ? T.status.red : T.accent.primary}`,
-                    background: filled ? (failed ? T.status.red : T.accent.primary) : "rgba(255,255,255,0.05)",
-                    boxShadow: filled && !failed ? `0 0 12px ${T.accent.primary}80` : "none",
-                    transition: "transform .2s cubic-bezier(.34, 1.56, .64, 1), opacity .2s cubic-bezier(.34, 1.56, .64, 1), background-color .2s cubic-bezier(.34, 1.56, .64, 1), border-color .2s cubic-bezier(.34, 1.56, .64, 1), color .2s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s cubic-bezier(.34, 1.56, .64, 1)",
-                    animation: filled && !failed ? "pinDotPop .3s ease" : "none",
-                  }}
-                />
-              );
-            })}
-          </div>
-
-          {/* Numpad */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(3, 1fr)",
-              gap: "16px 24px",
-              width: "100%",
-              paddingBottom: 16,
-            }}
-          >
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
-              <button type="button"
-                key={num}
-                onClick={() => handleNumPress(num)}
-                style={{
-                  width: 76,
-                  height: 76,
-                  borderRadius: 38,
-                  background: "rgba(255,255,255,0.06)",
-                  border: "1px solid rgba(255,255,255,0.05)",
-                  borderTop: "1px solid rgba(255,255,255,0.12)",
-                  borderLeft: "1px solid rgba(255,255,255,0.08)",
-                  color: "#FFF",
-                  fontSize: 28,
-                  fontWeight: 500,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
-                  WebkitTapHighlightColor: "transparent",
-                  backdropFilter: "blur(12px)",
-                  WebkitBackdropFilter: "blur(12px)",
-                  boxShadow: "0 8px 16px rgba(0,0,0,0.2)",
-                }}
-              >
-                {num}
-              </button>
-            ))}
-            <button type="button"
-              onClick={useFaceId ? tryDeviceAuth : undefined}
-              disabled={!useFaceId}
-              aria-label="Unlock with biometrics"
-              title="Unlock with biometrics"
-              style={{
-                width: 76,
-                height: 76,
-                borderRadius: 38,
-                background: "transparent",
-                border: "none",
-                color: useFaceId ? T.accent.primary : "transparent",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: useFaceId ? "pointer" : "default",
-                WebkitTapHighlightColor: "transparent",
-                opacity: useFaceId ? 1 : 0,
-              }}
-            >
-              <Fingerprint size={34} strokeWidth={1.5} style={{ animation: "breathe 3s ease-in-out infinite" }} />
-            </button>
-            <button type="button"
-              onClick={() => handleNumPress(0)}
-              style={{
-                width: 76,
-                height: 76,
-                borderRadius: 38,
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.05)",
-                borderTop: "1px solid rgba(255,255,255,0.12)",
-                borderLeft: "1px solid rgba(255,255,255,0.08)",
-                color: "#FFF",
-                fontSize: 28,
-                fontWeight: 500,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
-                WebkitTapHighlightColor: "transparent",
-                backdropFilter: "blur(12px)",
-                WebkitBackdropFilter: "blur(12px)",
-                boxShadow: "0 8px 16px rgba(0,0,0,0.2)",
-              }}
-            >
-              0
-            </button>
-            <button type="button"
-              onClick={() => handleNumPress("delete")}
-              style={{
-                width: 76,
-                height: 76,
-                borderRadius: 38,
-                background: "transparent",
-                border: "none",
-                color: "#FFF",
-                fontSize: 13,
-                fontWeight: 700,
-                letterSpacing: "0.05em",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                WebkitTapHighlightColor: "transparent",
-                opacity: 0.8,
-              }}
-            >
-              DELETE
-            </button>
+            {status === "unlocked" ? <CheckCircle2 size={20} /> : <Lock size={19} />}
           </div>
         </div>
-      ) : (
-        /* Primary: Native Device Auth Status Button (only shows when attempting Biometrics auto-trigger) */
-        <button type="button"
-          onClick={tryDeviceAuth}
-          disabled={busy}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 10,
-            width: "100%",
-            maxWidth: 320,
-            padding: "16px 20px",
-            borderRadius: 14,
-            border: "none",
-            background: `linear-gradient(135deg, ${T.accent.primary}, #6C60FF)`,
-            color: "white",
-            fontSize: 16,
-            fontWeight: 700,
-            cursor: busy ? "default" : "pointer",
-            opacity: busy ? 0.6 : 1,
-            boxShadow: `0 8px 24px ${T.accent.primary}55`,
-            marginBottom: 12,
-          }}
-        >
-          <Fingerprint size={20} style={{ animation: "breathe 3s ease-in-out infinite" }} />
-          {status === "authenticating" ? "Authenticating..." : "Unlock with Face ID"}
-        </button>
-      )}
+
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 20 }}>
+          <button
+            type="button"
+            onClick={useFaceId ? tryDeviceAuth : undefined}
+            disabled={!useFaceId || busy}
+            aria-label="Unlock with Face ID"
+            style={{
+              position: "relative",
+              width: 118,
+              height: 118,
+              borderRadius: 38,
+              border: `1px solid ${statusTone}30`,
+              background:
+                `linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0.045)), ` +
+                `radial-gradient(circle at 50% 25%, ${statusTone}26, transparent 68%)`,
+              color: statusTone,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: useFaceId && !busy ? "pointer" : "default",
+              boxShadow: `0 22px 48px rgba(0,0,0,0.26), 0 0 42px ${statusTone}18, inset 0 1px 0 rgba(255,255,255,0.14)`,
+              animation: "ccLockFloat 5.4s ease-in-out infinite",
+              WebkitTapHighlightColor: "transparent",
+            }}
+          >
+            <div
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                inset: 12,
+                borderRadius: 30,
+                border: `1px solid ${statusTone}34`,
+                animation: status === "authenticating" ? "ccLockPulse 1.5s ease-in-out infinite" : "none",
+              }}
+            />
+            {status === "unlocked" ? (
+              <ShieldCheck size={42} strokeWidth={1.55} />
+            ) : failed || isLockedOut ? (
+              <AlertCircle size={42} strokeWidth={1.55} />
+            ) : (
+              <Fingerprint size={48} strokeWidth={1.35} />
+            )}
+          </button>
+
+          <h1 style={{ margin: "18px 0 6px", fontSize: 25, fontWeight: 900, color: "#F8FAFC", letterSpacing: "-0.025em", lineHeight: 1.08 }}>
+            {statusTitle}
+          </h1>
+          <p style={{ margin: 0, maxWidth: 292, fontSize: 13, lineHeight: 1.45, color: "#AEB8C8" }}>
+            {statusSubtitle}
+          </p>
+        </div>
+
+        {showPinPad ? (
+          <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
+            <div
+              style={{
+                display: "flex",
+                gap: 10,
+                height: 18,
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 20,
+                animation: failed ? "ccPinShake .42s ease" : "none",
+              }}
+            >
+              {Array.from({ length: expectedPinLength }, (_, i) => {
+                const filled = pinEntry.length > i;
+                return (
+                  <div
+                    key={i}
+                    style={{
+                      width: filled ? 18 : 10,
+                      height: 10,
+                      borderRadius: 999,
+                      border: `1px solid ${failed ? T.status.red : `${statusTone}70`}`,
+                      background: filled ? (failed ? T.status.red : statusTone) : "rgba(255,255,255,0.055)",
+                      boxShadow: filled && !failed ? `0 0 18px ${statusTone}70` : "none",
+                      transition: "width .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease",
+                      animation: filled && !failed ? "ccPinDotPop .28s ease" : "none",
+                    }}
+                  />
+                );
+              })}
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(3, 70px)",
+                justifyContent: "center",
+                gap: "12px 16px",
+                width: "100%",
+              }}
+            >
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+                <button type="button" key={num} onClick={() => handleNumPress(num)} style={digitButtonStyle}>
+                  {num}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={useFaceId ? tryDeviceAuth : undefined}
+                disabled={!useFaceId}
+                aria-label="Unlock with biometrics"
+                title="Unlock with biometrics"
+                style={{ ...quietButtonStyle, opacity: useFaceId ? 1 : 0, color: statusTone }}
+              >
+                <Fingerprint size={27} strokeWidth={1.55} />
+              </button>
+              <button type="button" onClick={() => handleNumPress(0)} style={digitButtonStyle}>
+                0
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNumPress("delete")}
+                aria-label="Delete last digit"
+                style={{ ...quietButtonStyle, fontSize: 10, fontWeight: 850, fontFamily: T.font.mono, letterSpacing: "0.08em" }}
+              >
+                DEL
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={tryDeviceAuth}
+            disabled={busy}
+            style={{
+              width: "100%",
+              minHeight: 54,
+              borderRadius: 20,
+              border: `1px solid ${statusTone}28`,
+              background: `linear-gradient(135deg, ${statusTone}28, ${T.accent.primary}18)`,
+              color: "#F8FAFC",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 10,
+              fontSize: 15,
+              fontWeight: 850,
+              cursor: busy ? "default" : "pointer",
+              opacity: busy ? 0.72 : 1,
+              boxShadow: `0 18px 34px ${statusTone}18`,
+              WebkitTapHighlightColor: "transparent",
+            }}
+          >
+            <Fingerprint size={20} strokeWidth={1.7} />
+            {status === "authenticating" ? "Authenticating" : "Unlock with Face ID"}
+            <Sparkles size={15} strokeWidth={1.7} />
+          </button>
+        )}
+      </section>
     </div>
   );
 }

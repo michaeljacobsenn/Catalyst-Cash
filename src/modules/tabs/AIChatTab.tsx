@@ -37,13 +37,11 @@ import {
   hasPaidProAccess,
   isGatingEnforced,
   recordChatUsage,
-  shouldShowGating,
   SUBSCRIPTION_STATE_CHANGED_EVENT,
 } from "../subscription.js";
 import UiGlyph from "../UiGlyph.js";
 import { Skeleton as UISkeleton } from "../ui.js";
 import { db } from "../utils.js";
-import ProBanner from "./ProBanner.js";
 import { CHAT_STORAGE_KEY, ChatMarkdown, createChatMessage, getRandomSuggestions, stripThoughtProcess } from "./aiChat/helpers";
 import {
   buildChatFeedbackProfile,
@@ -110,12 +108,6 @@ interface SecurityApi {
   privacyMode: boolean;
 }
 
-interface ProBannerProps {
-  onUpgrade: () => void;
-  label: string;
-  sublabel?: string;
-}
-
 interface ProPaywallProps {
   onClose: () => void;
   source?: string;
@@ -150,7 +142,6 @@ interface ChatTopicRisk {
   rationale?: string;
 }
 
-const ProBannerTyped = ProBanner as unknown as (props: ProBannerProps) => ReactNode;
 const LazyProPaywallTyped = LazyProPaywall as unknown as (props: ProPaywallProps) => ReactNode;
 const Skeleton = UISkeleton as unknown as (props: SkeletonProps) => ReactNode;
 const analyzeChatInputRiskTyped = analyzeChatInputRisk as unknown as (text: string) => ChatInputRisk;
@@ -1591,37 +1582,30 @@ export default memo(function AIChatTab({
             </div>
           </div>
         )}
-        {showChatQuotaStatus && (
+        {showChatQuotaStatus && (proEnabled || chatQuota.remaining <= 1 || chatQuota.remaining === 0 || hasQuotaModelSwitch) && (
           <div
             style={{
-              marginBottom: 7,
+              marginBottom: 6,
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
               gap: 8,
-              padding: "7px 10px",
-              borderRadius: 13,
+              padding: "6px 9px",
+              borderRadius: 14,
               background: `${chatQuotaTone}10`,
-              border: `1px solid ${chatQuotaTone}24`,
+              border: `1px solid ${chatQuotaTone}22`,
               flexWrap: "nowrap",
             }}
           >
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 10.5, fontWeight: 850, color: chatQuotaTone, letterSpacing: "0.03em", textTransform: "uppercase" }}>
-                Capacity
+              <div style={{ fontSize: 9.5, fontWeight: 850, color: chatQuotaTone, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                Daily quota
               </div>
-              <div style={{ fontSize: 11.5, fontWeight: 750, color: T.text.primary, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              <div style={{ fontSize: 11, fontWeight: 760, color: T.text.primary, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {chatQuotaStatusCopy}
               </div>
-              {!proEnabled && (
-                <div style={{ fontSize: 10, color: T.text.secondary, marginTop: 3, lineHeight: 1.25 }}>
-                  {chatQuota.remaining > 0 && chatQuota.remaining <= 2
-                    ? "Running low? Pro unlocks 30 chats/day with CFO reasoning."
-                    : "Pro unlocks 30 Ask AI chats/day, CFO reasoning, and Boardroom depth."}
-                </div>
-              )}
             </div>
-            <div style={{ width: proEnabled ? 118 : 128, textAlign: "right", marginLeft: "auto", flexShrink: 0 }}>
+            <div style={{ width: proEnabled ? 108 : 98, textAlign: "right", marginLeft: "auto", flexShrink: 0 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
                 <div style={{ fontSize: 10.5, fontWeight: 750, color: T.text.secondary }}>
                   {chatQuotaModelLabel}
@@ -1632,9 +1616,9 @@ export default memo(function AIChatTab({
                     onClick={() => setShowPaywall(true)}
                     className="hover-btn"
                     style={{
-                      minHeight: 30,
+                      minHeight: 28,
                       minWidth: 0,
-                      padding: "6px 10px",
+                      padding: "5px 9px",
                       borderRadius: 999,
                       border: `1px solid ${T.accent.primary}36`,
                       background: `${T.accent.primary}14`,
@@ -1862,17 +1846,6 @@ export default memo(function AIChatTab({
             <span style={{ opacity: 0.8 }}>Encrypted local chat history auto-expires after 24 hours</span>
           )}
         </div>
-
-        {/* Free tier: upsell when quota is running low */}
-        {shouldShowGating() && chatQuota.remaining <= 3 && chatQuota.remaining > 0 && !proEnabled && (
-          <div style={{ marginTop: 8 }}>
-            <ProBannerTyped
-              onUpgrade={() => setShowPaywall(true)}
-              label="Upgrade to Pro"
-              sublabel={`Only ${chatQuota.remaining} chats left today. Pro gives you 30/day.`}
-            />
-          </div>
-        )}
 
         {showPaywall && (
           <Suspense fallback={null}>
