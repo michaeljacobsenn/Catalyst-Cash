@@ -329,16 +329,30 @@ export function LoadingScreen() {
             height: 66,
             borderRadius: 22,
             border: `1px solid ${T.accent.primary}32`,
-            background: `linear-gradient(145deg, ${T.accent.primary}24, ${T.accent.emerald}18)`,
+            background: palette.card,
             color: palette.text,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             animation: "launchPulse 1.7s ease-in-out infinite",
             willChange: "transform, opacity",
+            overflow: "hidden",
+            boxShadow: prefersLight
+              ? "0 14px 34px rgba(65, 78, 102, 0.12)"
+              : `0 16px 38px ${T.accent.primary}18`,
           }}
         >
-          <span style={{ fontSize: 30, fontWeight: 900, lineHeight: 1 }}>C</span>
+          <img
+            src="/icon-512.png"
+            alt=""
+            aria-hidden="true"
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              display: "block",
+            }}
+          />
         </div>
         <div style={{ textAlign: "center" }}>
           <div
