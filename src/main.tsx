@@ -33,6 +33,10 @@ const BootFallback = () => (
       padding: 32,
     }}
   >
+    <style>{`
+      @keyframes bootPulse { 0%, 100% { opacity: .72; transform: scale(.985); } 50% { opacity: 1; transform: scale(1); } }
+      @keyframes bootBar { 0% { transform: translateX(-72%); } 100% { transform: translateX(112%); } }
+    `}</style>
     <div
       style={{
         width: "min(310px, 78vw)",
@@ -44,6 +48,7 @@ const BootFallback = () => (
         display: "grid",
         justifyItems: "center",
         gap: 14,
+        transform: "translateZ(0)",
       }}
     >
       <div
@@ -59,6 +64,8 @@ const BootFallback = () => (
           fontSize: 30,
           fontWeight: 900,
           lineHeight: 1,
+          animation: "bootPulse 1.7s ease-in-out infinite",
+          willChange: "transform, opacity",
         }}
       >
         C
@@ -86,6 +93,8 @@ const BootFallback = () => (
             height: "100%",
             borderRadius: 999,
             background: "linear-gradient(90deg, #6D8ED9, #48EEA5)",
+            animation: "bootBar 1.45s ease-in-out infinite",
+            willChange: "transform",
           }}
         />
       </div>

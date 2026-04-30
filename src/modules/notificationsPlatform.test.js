@@ -65,12 +65,12 @@ describe("notifications platform gating", () => {
   });
 
   it("schedules customer-friendly copy without em dashes", async () => {
-    vi.useFakeTimers({ now: new Date(2026, 3, 29, 10, 0, 0, 0) });
+    vi.useFakeTimers({ now: new Date(2026, 3, 28, 10, 0, 0, 0) });
     const { mod, LocalNotifications } = await loadNotificationsModule({ native: true, pluginAvailable: true });
 
     await expect(mod.schedulePaydayReminder("Wednesday", "18:00")).resolves.toBe(true);
     await expect(mod.triggerStoreArrivalNotification("Whole Foods", "Use Freedom Unlimited here for 3% back.", { forceReset: true })).resolves.toBe(true);
-    await expect(mod.scheduleBillReminders([{ nextDue: "2026-05-20", name: "Rent", amount: 1000 }])).resolves.toBe(1);
+    await expect(mod.scheduleBillReminders([{ nextDue: "2026-05-20", name: "Phone", amount: 90 }])).resolves.toBe(1);
     await expect(mod.scheduleWeeklyAuditNudge()).resolves.toBe(true);
     await expect(mod.scheduleMidWeekCheckIn(200)).resolves.toBe(true);
     await expect(mod.scheduleMonthEndSummary()).resolves.toBe(true);
@@ -89,6 +89,32 @@ describe("notifications platform gating", () => {
     expect(notificationText).toContain("Payday Check-In");
     expect(notificationText).toContain("Your Wednesday paycheck is expected today. Open Catalyst Cash to refresh your Money Snapshot before 6:00 PM.");
     expect(notificationText).toContain("Nearby Card Match");
+  });
+
+  it("adds one early heads-up for large bills without daily countdown spam", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 3, 28, 10, 0, 0, 0) });
+    const { mod, LocalNotifications } = await loadNotificationsModule({ native: true, pluginAvailable: true });
+
+    await expect(
+      mod.scheduleBillReminders([
+        { nextDue: "2026-05-06", name: "Rent", amount: 1600 },
+        { nextDue: "2026-05-04", name: "Car insurance", amount: 650 },
+        { nextDue: "2026-05-02", name: "Phone", amount: 90 },
+      ])
+    ).resolves.toBe(5);
+
+    const scheduled = LocalNotifications.schedule.mock.calls.at(-1)?.[0]?.notifications || [];
+    expect(scheduled.map((notification) => notification.id)).toEqual([2100, 2000, 2101, 2001, 2002]);
+    expect(scheduled.map((notification) => notification.title)).toEqual([
+      "Rent Coming Up",
+      "Rent Due Tomorrow",
+      "Car insurance Coming Up",
+      "Car insurance Due Tomorrow",
+      "Phone Due Tomorrow",
+    ]);
+    expect(scheduled[0]?.body).toBe("Rent ($1600.00) is due in 7 days. Reserve cash now so it does not crowd the week.");
+    expect(scheduled[2]?.body).toBe("Car insurance ($650.00) is due in 5 days. Reserve cash now so it does not crowd the week.");
+    expect(scheduled.some((notification) => /due in 6 days|due in 4 days|due in 3 days|due in 2 days/.test(notification.body))).toBe(false);
   });
 
   it("schedules Plaid reconnect notifications with cooldown-friendly copy", async () => {

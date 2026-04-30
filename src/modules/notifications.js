@@ -5,11 +5,17 @@ import { log } from "./logger.js";
 
 const PAYDAY_REMINDER_ID = 1001;
 const WEEKLY_AUDIT_NUDGE_ID = 1002;
-const BILL_REMINDER_BASE_ID = 2000; // IDs 2000-2099 reserved for bill reminders
+const BILL_REMINDER_BASE_ID = 2000; // IDs 2000-2099 reserved for due-tomorrow bill reminders
+const LARGE_BILL_REMINDER_BASE_ID = 2100; // IDs 2100-2199 reserved for one early large-bill heads-up
 const GEOFENCE_SIM_NOTIFICATION_ID = 3001;
 const PLAID_RECONNECT_NOTIFICATION_ID = 5001;
 const PLAID_RECONNECT_NOTIFICATION_KEY = "cc-plaid-reconnect-notification-v1";
 const PLAID_RECONNECT_NOTIFICATION_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+const LARGE_BILL_REMINDER_TIERS = [
+  { minAmount: 1000, daysBefore: 7 },
+  { minAmount: 500, daysBefore: 5 },
+  { minAmount: 250, daysBefore: 3 },
+];
 
 const DAY_MAP = {
   Sunday: 0,
@@ -113,6 +119,18 @@ function buildPlaidReconnectBody(connections = []) {
     return `${bankName} needs a quick reconnect before live balances can refresh. Tap to repair it in Bank Connections.`;
   }
   return `${count} linked banks need reconnecting before live balances can refresh. Tap to open Bank Connections.`;
+}
+
+function getLargeBillLeadDays(amount) {
+  const normalizedAmount = Number(amount);
+  if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) return 0;
+  return LARGE_BILL_REMINDER_TIERS.find((tier) => normalizedAmount >= tier.minAmount)?.daysBefore || 0;
+}
+
+function formatBillAmount(amount) {
+  const normalizedAmount = Number(amount);
+  if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) return "";
+  return `$${normalizedAmount.toFixed(2)}`;
 }
 
 async function shouldThrottlePlaidReconnectNotification(fingerprint) {
@@ -651,9 +669,12 @@ export async function cancelStreakAtRiskNudge() {
 export async function scheduleBillReminders(renewals = []) {
   if (!supportsLocalNotifications()) return 0;
   try {
-    // Cancel all existing bill reminders (IDs 2000-2099)
+    // Cancel all existing bill reminders (IDs 2000-2199)
     const cancelIds = [];
-    for (let i = 0; i < 100; i++) cancelIds.push({ id: BILL_REMINDER_BASE_ID + i });
+    for (let i = 0; i < 100; i++) {
+      cancelIds.push({ id: BILL_REMINDER_BASE_ID + i });
+      cancelIds.push({ id: LARGE_BILL_REMINDER_BASE_ID + i });
+    }
     await LocalNotifications.cancel({ notifications: cancelIds });
 
     const now = new Date();
@@ -666,6 +687,32 @@ export async function scheduleBillReminders(renewals = []) {
       const dueDate = new Date(renewal.nextDue + "T12:00:00");
       if (isNaN(dueDate.getTime())) return;
 
+      const amount = formatBillAmount(renewal.amount);
+      const rawAmount = Number(renewal.amount);
+      const name = renewal.name || "Bill";
+
+      const largeBillLeadDays = getLargeBillLeadDays(rawAmount);
+      if (largeBillLeadDays > 1) {
+        const earlyFireAt = new Date(dueDate);
+        earlyFireAt.setDate(earlyFireAt.getDate() - largeBillLeadDays);
+        earlyFireAt.setHours(9, 0, 0, 0);
+
+        if (earlyFireAt.getTime() > now.getTime()) {
+          notifications.push({
+            id: LARGE_BILL_REMINDER_BASE_ID + idx,
+            title: `${name} Coming Up`,
+            body: amount
+              ? `${name} (${amount}) is due in ${largeBillLeadDays} days. Reserve cash now so it does not crowd the week.`
+              : `${name} is due in ${largeBillLeadDays} days. Reserve cash now so it does not crowd the week.`,
+            schedule: { at: earlyFireAt, allowWhileIdle: true },
+            sound: "default",
+            smallIcon: "ic_stat_icon_config_sample",
+            iconColor: "#E0A84D",
+            extra: { route: "cashflow" },
+          });
+        }
+      }
+
       // Notify at 9am the day before
       const fireAt = new Date(dueDate);
       fireAt.setDate(fireAt.getDate() - 1);
@@ -673,9 +720,6 @@ export async function scheduleBillReminders(renewals = []) {
 
       // Only schedule if the notification is in the future
       if (fireAt.getTime() <= now.getTime()) return;
-
-      const amount = renewal.amount ? `$${Number(renewal.amount).toFixed(2)}` : "";
-      const name = renewal.name || "Bill";
 
       notifications.push({
         id: BILL_REMINDER_BASE_ID + idx,

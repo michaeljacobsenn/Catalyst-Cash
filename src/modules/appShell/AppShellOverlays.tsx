@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MapPin, Zap } from "../icons";
+import { MapPin } from "../icons";
 import { T } from "../constants.js";
 import UiGlyph from "../UiGlyph.js";
 import { GlobalStyles } from "../ui.js";
@@ -338,7 +338,7 @@ export function LoadingScreen() {
             willChange: "transform, opacity",
           }}
         >
-          <Zap size={32} strokeWidth={2.4} />
+          <span style={{ fontSize: 30, fontWeight: 900, lineHeight: 1 }}>C</span>
         </div>
         <div style={{ textAlign: "center" }}>
           <div
