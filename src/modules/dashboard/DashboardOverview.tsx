@@ -105,6 +105,8 @@ export default function DashboardOverview({
 
   const showSavingsRate = fireProjection?.savingsRatePct != null && fireProjection.status === "ok";
   const showFreeBanner = shouldShowFreeBanner(proEnabled);
+  const runwayPct = Math.max(0, Math.min(100, Number.isFinite(score) ? score : 0));
+  const runwayMarkerPct = Math.max(2, Math.min(98, runwayPct));
 
   return (
     <>
@@ -193,7 +195,20 @@ export default function DashboardOverview({
               {privacyMode ? "••••••" : fmt(netWorth)}
             </div>
           </div>
-          <div className="runway-rail" aria-hidden="true" />
+          <div
+            className="runway-rail"
+            aria-label={`Money runway score ${Math.round(runwayPct)} percent`}
+            role="img"
+          >
+            <div
+              className="runway-fill"
+              style={{ width: `${runwayPct}%`, background: `linear-gradient(90deg, ${safeColor}, ${scoreColor})` }}
+            />
+            <div
+              className="runway-marker"
+              style={{ left: `${runwayMarkerPct}%`, borderColor: scoreColor, boxShadow: `0 0 0 4px ${scoreColor}18, 0 0 18px ${scoreColor}5c` }}
+            />
+          </div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>
               Portfolio view: accounts, debt, and ledger detail.

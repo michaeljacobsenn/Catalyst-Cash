@@ -153,8 +153,8 @@
   overflow: hidden;
   border-radius: 999px;
   background:
-    linear-gradient(90deg, rgba(67, 241, 154, 0.24), rgba(155, 108, 255, 0.20)),
-    repeating-linear-gradient(90deg, transparent 0 17px, rgba(114, 215, 255, 0.18) 17px 19px);
+    linear-gradient(90deg, rgba(67, 241, 154, 0.08), rgba(155, 108, 255, 0.10)),
+    repeating-linear-gradient(90deg, transparent 0 17px, rgba(114, 215, 255, 0.13) 17px 19px);
   border: 1px solid rgba(114, 215, 255, 0.12);
 }
 
@@ -166,6 +166,34 @@
   border-radius: inherit;
   background: linear-gradient(90deg, transparent, rgba(114, 215, 255, 0.48), transparent);
   animation: runwaySweep 4.6s ease-in-out infinite;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.runway-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  min-width: 6px;
+  max-width: 100%;
+  border-radius: inherit;
+  transition: width 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 1;
+}
+
+.runway-marker {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #101827;
+  border: 3px solid currentColor;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  transition: left 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
 }
 
 .radar-chip {
