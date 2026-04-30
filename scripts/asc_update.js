@@ -101,7 +101,7 @@ FREE TO START
 Start free with daily Today Brief, weekly audits, budget tracking, and 5 AI chats per day. Upgrade to Pro when you want deeper audits, multi-institution sync, full history, export, premium AI models, and detailed score breakdowns.
 
 Catalyst Cash Pro Monthly: $12.99 for 1 month.
-Catalyst Cash Pro Annual: $109.99 for 1 year ($9.17/month equivalent).
+Catalyst Cash Pro Annual: $119.99 for 1 year ($10.00/month equivalent).
 Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period.
 
 Terms of Use: https://catalystcash.app/terms

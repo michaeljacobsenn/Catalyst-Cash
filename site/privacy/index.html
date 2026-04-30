@@ -9,10 +9,10 @@
   <meta name="theme-color" content="#07111d" />
   <title>Catalyst Cash Privacy Policy</title>
   <meta name="description"
-    content="Learn how Catalyst Cash handles your data with local-first storage, scrubbed AI requests, secure storage, and encrypted backup options." />
+    content="Learn how Catalyst Cash handles your data with local-first storage, no data selling, optional Plaid, scrubbed AI requests, secure storage, and encrypted backup options." />
   <meta property="og:title" content="Catalyst Cash Privacy Policy" />
   <meta property="og:description"
-    content="Catalyst Cash is designed around local-first financial data, scrubbed AI requests, and tight backup and storage controls." />
+    content="Catalyst Cash is designed around local-first financial data, no data selling, optional Plaid, scrubbed AI requests, and tight backup and storage controls." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://catalystcash.app/privacy" />
   <meta property="og:image" content="https://catalystcash.app/img/share-card-20260425-v4.png" />
@@ -21,7 +21,7 @@
     <meta property="og:image:alt" content="Catalyst Cash share card showing the iPhone Today Brief and Spend Check dashboard." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Catalyst Cash Privacy Policy" />
-    <meta name="twitter:description" content="Learn how Catalyst Cash handles local-first storage, scrubbed AI requests, and encrypted backup options." />
+    <meta name="twitter:description" content="Learn how Catalyst Cash handles local-first storage, no data selling, optional Plaid, scrubbed AI requests, and encrypted backup options." />
     <meta name="twitter:image" content="https://catalystcash.app/img/share-card-20260425-v4.png" />
   <link rel="canonical" href="https://catalystcash.app/privacy" />
   <link rel="icon" href="/favicon.png" type="image/png" />
@@ -71,13 +71,13 @@
           <div class="eyebrow">Privacy policy</div>
           <h1>Your core financial data stays close to you.</h1>
           <p class="hero-sub">
-            Catalyst Cash is built around local-first storage. The app keeps your core financial records on your device.
-            When you use AI features, the app sends only the context needed for useful guidance through the Catalyst Cash backend proxy to
+            Catalyst Cash is built around local-first storage, optional connections, and a simple promise: we do not sell your personal data or use your financial data to build advertising profiles. The app keeps your core financial records on your device.
+            When you use Plaid, AI, rewards, or backup features, some data leaves the device because those features need a network service to work. When you use AI features, the app sends only the context needed for useful guidance through the Catalyst Cash backend proxy to
             the selected model provider. Card names, merchant context, and money amounts may be included so answers stay specific; private account identifiers and access details are left out. Your raw financial payloads are not stored on our servers. The backend
             logs a short scrubbed excerpt of the AI response (up to 600 characters) for service reliability;
-            this fragment never contains account numbers, balances, or other raw financial data.
+            this fragment never contains account numbers, balances, or other raw financial data. The backend also keeps daily usage counts for AI requests and Plaid refreshes by internal user ID so we can monitor costs and abuse without storing prompts, responses, or raw financial payloads in the usage tracker.
           </p>
-          <div class="meta">Effective date: 2026-03-05 | Last updated: 2026-04-26</div>
+          <div class="meta">Effective date: 2026-03-05 | Last updated: 2026-04-30</div>
         </div>
 
         <aside class="page-phone-showcase animate-fade-up delay-1" aria-label="Catalyst Cash privacy-first product preview">
@@ -129,6 +129,11 @@
             <p>Your balances, debts, budgets, settings, and audit history live on-device by default.</p>
           </div>
           <div class="summary-card">
+            <span>Not for sale</span>
+            <h2>No data selling or ad profiles</h2>
+            <p>Catalyst does not sell your personal data and does not use your financial data to build advertising profiles.</p>
+          </div>
+          <div class="summary-card">
             <span>Sent only when used</span>
             <h2>Scrubbed AI, Plaid, and rewards requests</h2>
             <p>AI requests, Plaid-linked account sync, and location-based rewards helpers only run when you choose to use those features.</p>
@@ -167,10 +172,12 @@
                 backend proxy. The request can include useful context such as card names, merchant descriptions, balances, deadlines, and goals so the answer is not generic.</li>
               <li>Private account identifiers, access details, and sensitive number patterns are excluded or redacted before the request is sent.</li>
               <li>The proxy forwards the request to the selected production AI provider, currently OpenAI.</li>
-              <li>Catalyst uses production AI providers that are required to protect customer data they process for Catalyst and not sell it.</li>
+              <li>OpenAI states that data sent to its API is not used to train or improve OpenAI models by default unless the customer explicitly opts in. Catalyst does not opt in to training on your API data.</li>
+              <li>OpenAI may retain API abuse-monitoring logs for up to 30 days unless a longer period is legally required. Catalyst also logs only the short scrubbed response excerpt described below for reliability.</li>
               <li>Your raw financial payload is not stored on our servers. A short scrubbed excerpt of the AI
                 response (up to 600 characters, no account numbers or balances) is logged for service reliability
                 analysis and automatically purged after 30 days on a rolling basis.</li>
+              <li>For cost and abuse monitoring, the backend records daily aggregate AI usage by internal user ID, feature, model, request count, token count, and success/error count. It does not store prompts, chat messages, AI responses, or raw financial payloads in this usage table.</li>
             </ul>
           </div>
           <div class="policy-card">
@@ -179,8 +186,8 @@
             <ul>
               <li>If you connect accounts with Plaid, your bank credentials are entered into Plaid's interface, not
                 ours.</li>
-              <li>Plaid may provide balances and transaction data to the app so your local records stay more current.
-              </li>
+              <li>Plaid may provide balances, account metadata, and transaction data to Catalyst so your local records stay more current.</li>
+              <li>Catalyst uses Plaid-linked data to power app features you choose, not to sell your data or build advertising profiles.</li>
               <li>Plaid's data handling is governed by <a href="https://plaid.com/legal/#end-user-privacy-policy"
                   target="_blank" rel="noreferrer">Plaid's End User Privacy Policy</a>.</li>
             </ul>
@@ -228,6 +235,7 @@
               <li>In production, Catalyst Cash may send scrubbed funnel milestones, support-risk events, and error diagnostics to help keep the app reliable.</li>
               <li>Telemetry is designed to avoid raw financial details, account numbers, contact details, API keys, and access tokens. The backend also redacts high-risk patterns before telemetry context is stored.</li>
               <li>These events may include a device identifier, timestamp, app action label, sanitized context, stack trace, or user-agent details.</li>
+              <li>Plaid and AI usage ROI tracking is limited to daily aggregate counts by internal user ID, feature/source, model, institution item, and estimated cost inputs. Admin reports avoid exposing raw AI prompts, responses, access tokens, or account payloads.</li>
             </ul>
           </div>
           <div class="policy-card">
@@ -236,8 +244,9 @@
             <ul>
               <li>We do not sell your personal data.</li>
               <li>We do not use your financial data for advertising profiles.</li>
+              <li>We do not sell Plaid-linked account data, AI prompts, chat content, audit history, or manually entered financial data.</li>
               <li>We do not store raw financial payloads on our servers. Only a short scrubbed AI response
-                excerpt is logged for reliability; it is purged after 30 days on a rolling basis.</li>
+                excerpt is logged for reliability; it is purged after 30 days on a rolling basis. Usage tracking stores operational counts and token totals, not the underlying financial content.</li>
             </ul>
           </div>
           <div class="policy-card">

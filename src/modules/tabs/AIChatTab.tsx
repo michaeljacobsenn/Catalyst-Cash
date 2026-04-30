@@ -483,8 +483,17 @@ export default memo(function AIChatTab({
         renewals,
         computedStrategy: chatStrategy,
       }) as DecisionRecommendation[];
-      const inputRisk = analyzeChatInputRiskTyped(trimmedText);
-      const topicRisk = analyzeChatTopicRiskTyped(trimmedText);
+      const feedbackRevision =
+        extraPromptContext && typeof extraPromptContext === "object"
+          ? (extraPromptContext.feedbackRevisionRequest as Record<string, unknown> | undefined)
+          : null;
+      const safetyReviewText = [
+        trimmedText,
+        typeof feedbackRevision?.originalQuestion === "string" ? feedbackRevision.originalQuestion : "",
+        typeof feedbackRevision?.instruction === "string" ? feedbackRevision.instruction : "",
+      ].filter(Boolean).join("\n");
+      const inputRisk = analyzeChatInputRiskTyped(safetyReviewText);
+      const topicRisk = analyzeChatTopicRiskTyped(safetyReviewText);
       const userMemoryFacts = extractUserMemoryFacts(trimmedText);
 
       setMessages(newMsgs);

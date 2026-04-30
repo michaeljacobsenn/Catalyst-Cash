@@ -63,6 +63,11 @@ import {
   loadPlaidRoiSummary,
   recordPlaidUsageDaily,
 } from "./lib/plaidRoi.js";
+import {
+  loadAiUsageDailyTotalsForUser,
+  loadAiUsageRoiSummary,
+  recordAiUsageDaily,
+} from "./lib/usageRoi.js";
 import { getSafeClientError, redactForWorkerLogs, workerLog } from "./lib/observability.js";
 import { handleHouseholdRoute } from "./routes/householdRoutes.js";
 import { handleMarketRoute } from "./routes/marketRoutes.js";
@@ -98,6 +103,10 @@ const PLAID_INSTITUTION_LIMITS = {
 };
 const PLAID_LINK_TOKEN_COOLDOWN_MS = 15_000;
 const PLAID_EXCHANGE_COOLDOWN_MS = 30_000;
+const PLAID_DAILY_EXCHANGE_CAPS = {
+  free: 3,
+  pro: 8,
+};
 const PLAID_DIRECT_FETCH_COOLDOWNS = {
   free: 7 * 24 * 60 * 60 * 1000,
   pro: 24 * 60 * 60 * 1000,
@@ -109,6 +118,10 @@ const PLAID_WEBHOOK_REFRESH_COOLDOWNS = {
 const PLAID_MANUAL_SYNC_COOLDOWNS = {
   free: 7 * 24 * 60 * 60 * 1000,
   pro: 24 * 60 * 60 * 1000,
+};
+const AI_DAILY_TOKEN_CAPS = {
+  free: 150_000,
+  pro: 1_000_000,
 };
 const PLAID_BALANCE_REFRESH_COOLDOWNS = {
   // Defensive non-zero value; free users skip maintain entirely (line ~1671) but
@@ -260,6 +273,10 @@ function getPlaidActionMetaItemId(action, scope = "global") {
   return `_plaid_meta:${action}:${scope}`;
 }
 
+function getIsoDayKey(value = new Date()) {
+  return value.toISOString().slice(0, 10);
+}
+
 async function getPlaidActionTimestamp(db, userId, action, scope = "global") {
   if (!db) return 0;
   const row = await getStoredSyncRow(db, userId, getPlaidActionMetaItemId(action, scope));
@@ -302,6 +319,54 @@ async function buildPlaidCooldownResponse({
       headers: buildHeaders(cors, { "Content-Type": "application/json" }),
     }
   );
+}
+
+function getPlaidDailyExchangeCap(env, tierId) {
+  const key = tierId === "pro" ? "PLAID_DAILY_EXCHANGE_CAP_PRO" : "PLAID_DAILY_EXCHANGE_CAP_FREE";
+  const parsed = Number(env?.[key]);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return PLAID_DAILY_EXCHANGE_CAPS[tierId === "pro" ? "pro" : "free"];
+}
+
+async function loadPlaidConnectionChurnDaily(db, userId, action, at = new Date()) {
+  if (!db || !userId || !action) return { attemptCount: 0, successCount: 0, errorCount: 0 };
+  const row = await db.prepare(
+    `SELECT COALESCE(attempt_count, 0) AS attempt_count,
+            COALESCE(success_count, 0) AS success_count,
+            COALESCE(error_count, 0) AS error_count
+       FROM plaid_connection_churn_daily
+      WHERE day_key = ? AND user_id = ? AND action = ?`
+  ).bind(getIsoDayKey(at), userId, action).first();
+  return {
+    attemptCount: Math.max(0, Number(row?.attempt_count || 0)),
+    successCount: Math.max(0, Number(row?.success_count || 0)),
+    errorCount: Math.max(0, Number(row?.error_count || 0)),
+  };
+}
+
+async function recordPlaidConnectionChurnDaily(db, { userId, action, success = false, at = new Date() } = {}) {
+  if (!db || !userId || !action) return;
+  await db.prepare(
+    `INSERT INTO plaid_connection_churn_daily (
+       day_key,
+       user_id,
+       action,
+       attempt_count,
+       success_count,
+       error_count
+     ) VALUES (?, ?, ?, 1, ?, ?)
+     ON CONFLICT(day_key, user_id, action) DO UPDATE SET
+       attempt_count = plaid_connection_churn_daily.attempt_count + 1,
+       success_count = plaid_connection_churn_daily.success_count + excluded.success_count,
+       error_count = plaid_connection_churn_daily.error_count + excluded.error_count,
+       updated_at = CURRENT_TIMESTAMP`
+  ).bind(
+    getIsoDayKey(at),
+    userId,
+    action,
+    success ? 1 : 0,
+    success ? 0 : 1
+  ).run();
 }
 
 function getUtcDayWindowStart(now = Date.now()) {
@@ -783,6 +848,16 @@ function buildBlockedChatResponse({ cors, tierHeaders, rateResult, stream, respo
       ...tierHeaders,
     }),
   });
+}
+
+function buildChatSafetyReviewText(snapshot, context = {}) {
+  const feedbackRevision = context?.feedbackRevisionRequest || {};
+  return [
+    typeof snapshot === "string" ? snapshot : "",
+    typeof feedbackRevision?.originalQuestion === "string" ? feedbackRevision.originalQuestion : "",
+    typeof feedbackRevision?.instruction === "string" ? feedbackRevision.instruction : "",
+    typeof context?.chatFeedbackGuidance === "string" ? context.chatFeedbackGuidance : "",
+  ].filter(Boolean).join("\n").slice(0, 6000);
 }
 
 function buildTextStreamResponse({ cors, tierHeaders, rateResult, message, auditLogId = null, degraded = false }) {
@@ -1345,6 +1420,47 @@ function buildUsage(promptTokens = 0, completionTokens = 0) {
   };
 }
 
+function trackAiUsage(ctx, env, payload) {
+  if (!env?.DB) return;
+  const task = recordAiUsageDaily(env.DB, payload).catch((error) => {
+    workerLog(env, "warn", "ai-usage-roi", "Failed to record AI usage aggregate.", {
+      error: redactForWorkerLogs(error),
+      feature: payload?.feature,
+      model: payload?.model,
+    });
+  });
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(task);
+  }
+}
+
+function getAiDailyTokenCap(env, tier) {
+  const key = tier === "pro" ? "AI_DAILY_TOKEN_CAP_PRO" : "AI_DAILY_TOKEN_CAP_FREE";
+  const parsed = Number(env?.[key]);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return AI_DAILY_TOKEN_CAPS[tier === "pro" ? "pro" : "free"];
+}
+
+async function checkAiUsageAbuseGuard(env, { userId, tier, projectedPromptTokens }) {
+  const limit = getAiDailyTokenCap(env, tier);
+  if (!env?.DB || !userId || !limit) {
+    return { allowed: true, limit, usedTokens: 0, projectedTokens: projectedPromptTokens || 0 };
+  }
+
+  const used = await loadAiUsageDailyTotalsForUser(env.DB, userId);
+  const numericProjectedPromptTokens = Number(projectedPromptTokens);
+  const projectedTokens = Number.isFinite(numericProjectedPromptTokens)
+    ? Math.max(0, Math.round(numericProjectedPromptTokens))
+    : 0;
+  return {
+    allowed: used.totalTokens + projectedTokens <= limit,
+    limit,
+    usedTokens: used.totalTokens,
+    requestCount: used.requestCount,
+    projectedTokens,
+  };
+}
+
 function extractSSEText(parsed) {
   if (parsed?.type === "content_block_delta" && parsed.delta?.type === "text_delta") {
     return parsed.delta.text || "";
@@ -1524,6 +1640,7 @@ export default {
       rotateIdentityDeviceKey,
       updateAuditLogRow,
       loadPlaidRoiSummary,
+      loadAiUsageRoiSummary,
       loadTelemetrySummary,
       workerLog,
     });
@@ -1647,6 +1764,7 @@ export default {
           const tierResolution = await resolveEffectiveTier(request, env, plaidActor);
           const tierId = getPlaidCostTierId(tierResolution, env);
           const replaceItemId = String(reqBody.replaceItemId || "").trim();
+          const exchangeAction = replaceItemId ? "reconnect-exchange" : "new-exchange";
           const exchangeCooldownResponse = await buildPlaidCooldownResponse({
             db: env.DB,
             userId: plaidActor.userId,
@@ -1697,6 +1815,36 @@ export default {
             );
           }
 
+          const dailyExchangeCap = getPlaidDailyExchangeCap(env, tierId);
+          const dailyExchangeUsage = await loadPlaidConnectionChurnDaily(
+            env.DB,
+            plaidActor.userId,
+            exchangeAction
+          );
+          if (dailyExchangeUsage.attemptCount >= dailyExchangeCap) {
+            workerLog(env, "warn", "plaid-connection-churn", "Daily Plaid connection exchange cap reached.", {
+              tier: tierId,
+              action: exchangeAction,
+              attempts: dailyExchangeUsage.attemptCount,
+              limit: dailyExchangeCap,
+            });
+            return new Response(
+              JSON.stringify({
+                error: "connection_churn_limit",
+                message: "Too many bank connection attempts today. Please try again tomorrow or use the existing cached balances.",
+                limit: dailyExchangeCap,
+                attempts: dailyExchangeUsage.attemptCount,
+              }),
+              {
+                status: 429,
+                headers: buildHeaders(cors, {
+                  "Content-Type": "application/json",
+                  "Retry-After": String(24 * 60 * 60),
+                }),
+              }
+            );
+          }
+
           plaidEndpoint = "/item/public_token/exchange";
           plaidBody = {
             client_id: env.PLAID_CLIENT_ID,
@@ -1704,14 +1852,29 @@ export default {
             public_token: reqBody.publicToken,
           };
 
-          const plaidRes = await fetchWithTimeout(`${plaidDomain}${plaidEndpoint}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(plaidBody),
-          }, PLAID_TIMEOUT_MS);
+          let plaidData;
+          try {
+            const plaidRes = await fetchWithTimeout(`${plaidDomain}${plaidEndpoint}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(plaidBody),
+            }, PLAID_TIMEOUT_MS);
 
-          if (!plaidRes.ok) throw new Error("Plaid exchange failed");
-          const plaidData = await plaidRes.json();
+            if (!plaidRes.ok) throw new Error("Plaid exchange failed");
+            plaidData = await plaidRes.json();
+            await recordPlaidConnectionChurnDaily(env.DB, {
+              userId: plaidActor.userId,
+              action: exchangeAction,
+              success: true,
+            });
+          } catch (exchangeErr) {
+            await recordPlaidConnectionChurnDaily(env.DB, {
+              userId: plaidActor.userId,
+              action: exchangeAction,
+              success: false,
+            });
+            throw exchangeErr;
+          }
 
           // Store Access Token + Item ID mapping in D1
           if (env.DB) {
@@ -2706,7 +2869,8 @@ export default {
 
     let effectiveContext = context || {};
     if (!systemPrompt && resolvedType === "chat" && typeof snapshot === "string") {
-      const serverInputRisk = analyzeServerChatInputRisk(snapshot);
+      const chatSafetyReviewText = buildChatSafetyReviewText(snapshot, effectiveContext);
+      const serverInputRisk = analyzeServerChatInputRisk(chatSafetyReviewText);
       if (serverInputRisk.blocked) {
         const blockedRateResult = testingBypass ? rateResult : await commitRateLimit(rateResult, env);
         return buildBlockedChatResponse({
@@ -2719,7 +2883,7 @@ export default {
         });
       }
 
-      const serverTopicRisk = analyzeServerChatTopicRisk(snapshot);
+      const serverTopicRisk = analyzeServerChatTopicRisk(chatSafetyReviewText);
       if (serverTopicRisk.blocked) {
         const blockedRateResult = testingBypass ? rateResult : await commitRateLimit(rateResult, env);
         return buildBlockedChatResponse({
@@ -2778,6 +2942,42 @@ export default {
 
     const auditLogId = generateAuditLogId();
     const auditUserId = getRevenueCatAppUserId(request) || deviceId;
+    try {
+      const usageGuard = await checkAiUsageAbuseGuard(env, {
+        userId: auditUserId,
+        tier: subscriptionTier,
+        projectedPromptTokens: budgetedRequest.estimatedTokens,
+      });
+      if (!usageGuard.allowed) {
+        workerLog(env, "warn", "ai-usage-abuse-guard", "Daily AI token safety cap reached.", {
+          tier: subscriptionTier,
+          usedTokens: usageGuard.usedTokens,
+          projectedTokens: usageGuard.projectedTokens,
+          limit: usageGuard.limit,
+          requestCount: usageGuard.requestCount,
+        });
+        return new Response(
+          JSON.stringify({
+            error: "Daily AI usage safety limit reached. Please try again tomorrow.",
+            retryAfter: 24 * 60 * 60,
+          }),
+          {
+            status: 429,
+            headers: buildHeaders(cors, {
+              "Content-Type": "application/json",
+              "Retry-After": String(24 * 60 * 60),
+              "X-AI-Usage-Limit": String(usageGuard.limit),
+              "X-AI-Usage-Used": String(usageGuard.usedTokens),
+              ...tierHeaders,
+            }),
+          }
+        );
+      }
+    } catch (error) {
+      workerLog(env, "warn", "ai-usage-abuse-guard", "Failed to read AI usage aggregate; allowing request.", {
+        error: redactForWorkerLogs(error),
+      });
+    }
 
     const providerTimeoutMs =
       resolvedType === "chat"
@@ -2838,6 +3038,15 @@ export default {
           driftDetails: [],
         });
         ctx.waitUntil(captureStreamAuditLog(env.DB, auditLogId, selectedProvider, result.clone()));
+        trackAiUsage(ctx, env, {
+          userId: auditUserId,
+          feature: resolvedType,
+          provider: selectedProvider,
+          model: resolvedModel,
+          promptTokens: budgetedRequest.estimatedTokens,
+          completionTokens: 0,
+          success: true,
+        });
 
         return new Response(result.body, {
           status: 200,
@@ -2933,6 +3142,15 @@ export default {
         resultText = replaceUnsafeChatOutput(env, selectedProvider, resolvedModel, resultText, effectiveContext);
       }
       const usage = typeof result === "string" ? buildUsage() : buildUsage(result?.usage?.promptTokens, result?.usage?.completionTokens);
+      trackAiUsage(ctx, env, {
+        userId: auditUserId,
+        feature: resolvedType,
+        provider: selectedProvider,
+        model: resolvedModel,
+        promptTokens: usage.promptTokens,
+        completionTokens: usage.completionTokens,
+        success: true,
+      });
       await insertAuditLogRow(env.DB, {
         id: auditLogId,
         provider: selectedProvider,
@@ -2993,6 +3211,15 @@ export default {
           driftWarning: false,
           driftDetails: [],
         });
+        trackAiUsage(ctx, env, {
+          userId: auditUserId,
+          feature: resolvedType,
+          provider: selectedProvider,
+          model: resolvedModel,
+          promptTokens: 0,
+          completionTokens: 0,
+          success: false,
+        });
         return new Response(JSON.stringify({ result: fallback }), {
           status: 200,
           headers: buildHeaders(cors, {
@@ -3006,6 +3233,15 @@ export default {
       const message = err?.name === "AbortError"
         ? "Upstream provider timed out"
         : getSafeClientError(err, "Catalyst AI is temporarily unavailable. Please try again.");
+      trackAiUsage(ctx, env, {
+        userId: auditUserId,
+        feature: resolvedType,
+        provider: selectedProvider,
+        model: resolvedModel,
+        promptTokens: 0,
+        completionTokens: 0,
+        success: false,
+      });
       return new Response(JSON.stringify({ error: message }), {
         status: 502,
         headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),

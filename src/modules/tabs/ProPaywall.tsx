@@ -747,7 +747,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
               textAlign: "center",
             }}
           >
-            Catalyst Cash Pro Monthly is $12.99 for 1 month. Catalyst Cash Pro Annual is $109.99 for 1 year ($9.17/month equivalent). Payment is charged to your Apple ID.
+            Catalyst Cash Pro Monthly is $12.99 for 1 month. Catalyst Cash Pro Annual is $119.99 for 1 year ($10.00/month equivalent). Payment is charged to your Apple ID.
             {plan === "lifetime"
               ? " This is a one-time, non-recurring purchase. You will never be charged again."
               : " Subscription auto-renews unless cancelled at least 24 hours before the end of the current period."}

@@ -93,13 +93,15 @@
             border-color: rgba(16, 185, 129, 0.45);
             background: linear-gradient(145deg, rgba(16, 185, 129, 0.12), var(--bg-panel));
             box-shadow: 0 12px 40px rgba(16, 185, 129, 0.14);
+            padding-top: 46px;
         }
 
         .comp-card.highlight::before {
-            content: "Best fit if you want daily and weekly decisions";
+            content: "Best fit for decisions";
             position: absolute;
-            top: -12px;
+            top: 16px;
             left: 18px;
+            max-width: calc(100% - 36px);
             background: var(--green);
             color: #0C121B;
             font-size: 10px;
@@ -111,6 +113,8 @@
             font-family: "IBM Plex Mono", monospace;
             z-index: 2;
             white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .competitor-grid {
@@ -517,24 +521,24 @@
         <main id="main-content" class="shell">
             <section class="compare-hero" aria-label="Compare hero">
                 <div class="compare-hero-copy">
-                    <div class="eyebrow">All-in-one finance app | updated April 26, 2026</div>
-                    <h1>The best money app is the one that helps you act.</h1>
+                    <div class="eyebrow">All-in-one finance app | updated April 29, 2026</div>
+                    <h1>The best all-in-one money app is the one that helps you act.</h1>
                     <p class="hero-sub">
                         Copilot is polished tracking. YNAB is strict budgeting. Monarch is broad aggregation. MaxRewards
-                        is rewards-first. Catalyst Cash is the all-in-one iPhone money system for a beautiful Today Brief,
-                        conservative Spend Check, Protection Stack, weekly cash flow, bills, budgets, Ask AI, rewards,
-                        welcome-bonus tracking, ledger, and backup.
+                        is rewards-first. Catalyst Cash is the all-in-one iPhone money system that brings the daily
+                        decision layer, weekly operating plan, budget, bills, rewards, welcome-bonus tracking, Ask AI,
+                        ledger, and backup into one workflow.
                     </p>
                 </div>
                 <aside class="compare-verdict compare-hero-side" aria-label="Catalyst Cash verdict">
                     <h2>Why Catalyst wins as an all-in-one tool</h2>
-                    <p>It does not stop at showing data. It turns your current financial picture into a daily spending guardrail and a weekly operating plan.</p>
+                    <p>It does not stop at showing data. It replaces the scattered stack with a daily spending guardrail, a weekly operating plan, and the follow-up tools to act.</p>
                     <ul>
                         <li>Today Brief before-spend checks first</li>
                         <li>Audit-first decision workflow</li>
                         <li>Protection Stack before portfolio detail</li>
                         <li>Ask AI grounded in the exact Spend Check result</li>
-                        <li>Rewards, welcome bonuses, budgets, renewals, ledger, and backup together</li>
+                        <li>Budget, bills, rewards, welcome bonuses, Ask AI, ledger, and backup together</li>
                     </ul>
                 </aside>
             </section>
@@ -547,11 +551,11 @@
                     </div>
                     <div class="compare-summary-card">
                         <span>Replaces More Tools</span>
-                        <strong>Budget, bills, subscriptions, portfolio, card rewards, welcome bonuses, Ask AI, ledger, and recovery.</strong>
+                        <strong>Budget, bills, subscriptions, portfolio, rewards, welcome bonuses, Ask AI, ledger, and recovery.</strong>
                     </div>
                     <div class="compare-summary-card">
                         <span>Trust layer</span>
-                        <strong>Local-first records, optional Plaid, and layered backup and restore without a cloud-first lock-in.</strong>
+                        <strong>Local-first records, no data selling, optional Plaid, and layered backup without a cloud-first lock-in.</strong>
                     </div>
                 </div>
             </section>
@@ -560,14 +564,14 @@
                     <div class="section-head">
                     <div class="micro-label">Fast Answer</div>
                     <h2>Start with the operating model, not the longest checklist.</h2>
-                    <p>Catalyst is the best fit if you want one system that helps you decide, not a stack of disconnected specialists.</p>
+                    <p>Catalyst is the best fit if you want one system that helps you decide and act, not a stack of disconnected specialists.</p>
                 </div>
 
                 <div class="competitor-grid">
                     <div class="comp-card highlight">
                         <div class="comp-name">Catalyst Cash</div>
                         <span class="comp-tag tag-ai">All-in-one decisions</span>
-                        <p>The strongest all-in-one choice if you want Copilot-level polish plus daily spending guidance, tracking, weekly audit, budget coaching, bills, rewards,
+                        <p>The strongest all-in-one choice if you want polished tracking plus daily spending guidance, weekly audit, budget coaching, bills, rewards,
                             welcome-bonus progress, Ask AI, ledger, and backup working together instead of living in separate apps.</p>
                     </div>
                     <div class="comp-card">
@@ -676,6 +680,7 @@
                 <div class="section-head">
                     <div class="micro-label">Catalyst Strengths</div>
                     <h2>Why Catalyst is the best all-in-one choice.</h2>
+                    <p>Catalyst is built around the whole money workflow: know what is safe today, plan the week, choose the right card, manage obligations, ask follow-up questions, and keep a recoverable record.</p>
                 </div>
 
                 <div class="adv-grid">
@@ -716,8 +721,7 @@
                     <div class="adv-card">
                         <div class="adv-icon" style="background: rgba(123, 94, 167, 0.12); color: #D4C4FB;">SAFE</div>
                         <h3>Recovery that respects your boundaries</h3>
-                        <p>Your working record stays local-first on device, with encrypted export, iCloud backup, and
-                            Recovery Vault available when you want portability.</p>
+                        <p>Your working record stays local-first on device. Catalyst does not sell your data, and encrypted export, iCloud backup, and Recovery Vault are available when you want portability.</p>
                     </div>
                 </div>
             </section>
@@ -779,8 +783,8 @@
                             </div>
                             <div class="compare-price-option featured">
                                 <span>Annual</span>
-                                <strong>$109.99</strong>
-                                <small>$9.17/mo effective, saving $46 per year vs monthly.</small>
+                                <strong>$119.99</strong>
+                                <small>$10.00/mo effective, saving $36 per year vs monthly.</small>
                             </div>
                             <div class="compare-price-option">
                                 <span>Lifetime</span>

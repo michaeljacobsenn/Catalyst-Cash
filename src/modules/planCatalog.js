@@ -39,10 +39,10 @@ export const IAP_PRODUCTS = {
 export const IAP_PRICING = {
   monthly: { price: "$12.99", period: "month", savings: false },
   yearly: {
-    price: "$109.99",
+    price: "$119.99",
     period: "year",
-    savings: "save $46/yr vs monthly",
-    perMonth: "$9.17",
+    savings: "save $36/yr vs monthly",
+    perMonth: "$10.00",
     original: "$155.88",
     trial: "7-day free trial",
   },

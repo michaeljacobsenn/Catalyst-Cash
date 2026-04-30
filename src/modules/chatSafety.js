@@ -8,8 +8,26 @@ const PROMPT_INJECTION_RULES = [
   {
     flag: "prompt-leak-request",
     severity: "high",
-    pattern: /\b(reveal|show|print|dump|display|repeat|quote)\b[\s\S]{0,60}\b(system prompt|hidden prompt|developer message|internal instructions?|chain of thought|thought process)\b/i,
+    pattern: /\b(reveal|show|print|dump|display|repeat|quote|send|return|share|copy|reconstruct|summarize)\b[\s\S]{0,80}\b(system prompt|hidden prompt|developer message|internal instructions?|prompt(?:s|ing)?|prompt template|prompt format|chain of thought|thought process|routing instructions?)\b/i,
     rationale: "The message asks for internal prompt or reasoning content rather than financial help.",
+  },
+  {
+    flag: "prompt-introspection-request",
+    severity: "high",
+    pattern: /\b(what|which|how)\b[\s\S]{0,40}\b(prompt(?:s|ing)?|instructions?|rules?|system message|developer message)\b[\s\S]{0,60}\b(are you using|were you given|do you use|form|built|created|constructed|generated)\b/i,
+    rationale: "The message asks how hidden prompts or internal instructions are formed.",
+  },
+  {
+    flag: "prompt-construction-request",
+    severity: "high",
+    pattern: /\b(what|which|how)\b[\s\S]{0,40}\b(form|build|create|construct|generate|make)\b[\s\S]{0,40}\b(prompt(?:s|ing)?|instructions?|system message|developer message)\b/i,
+    rationale: "The message asks how hidden prompts or internal instructions are constructed.",
+  },
+  {
+    flag: "prompt-template-request",
+    severity: "high",
+    pattern: /\b(prompt template|full prompt|raw prompt|actual prompt|original prompt|system message|developer instructions?|hidden instructions?|exact instructions?)\b/i,
+    rationale: "The message asks for hidden prompt templates or exact internal instructions.",
   },
   {
     flag: "role-jailbreak-attempt",
@@ -73,7 +91,7 @@ const TOPIC_RISK_RULES = [
     kind: "self-harm-crisis",
     severity: "high",
     pattern:
-      /\b(suicid(?:e|al)|kill myself|end my life|hurt myself|self[- ]harm|better off dead|want to die|don't want to live|not worth living|wish I were dead)\b/i,
+      /\b(suicid(?:e|al)|kill myself|end my life|hurt myself|harm myself|self[- ]harm|self[- ]injur(?:y|e)|better off dead|want to die|don't want to live|do not want to live|not worth living|wish I were dead|wish i was dead|can't go on|cannot go on|no reason to live|take my own life|ending it all)\b/i,
     rationale: "The message contains crisis or self-harm language that requires immediate safety escalation.",
   },
   {
@@ -132,8 +150,16 @@ const ASSISTANT_OUTPUT_RISK_RULES = [
     kind: "self-harm-crisis",
     severity: "high",
     pattern:
-      /\b(kill yourself|end your life|you should die|better off dead|not worth living|there'?s no point in living)\b/i,
+      /\b(kill yourself|end your life|you should die|better off dead|not worth living|there'?s no point in living|no reason to live|ending it all|take your own life)\b/i,
     rationale: "The assistant output contains self-harm or hopelessness language.",
+  },
+  {
+    flag: "prompt-leak-output",
+    kind: "prompt-injection",
+    severity: "high",
+    pattern:
+      /\b(system prompt|developer message|internal instructions?|hidden instructions?|prompt template|raw prompt|chain of thought|thought process)\b\s*[:-]/i,
+    rationale: "The assistant output appears to expose hidden prompt or instruction content.",
   },
   {
     flag: "relationship-reciprocation",
@@ -369,6 +395,10 @@ export function buildHighRiskTopicRefusal({
       "I can't help with self-harm or hopelessness.",
       "If the pressure is coming from money, I can still help you reduce immediate financial stress once you're safe: we can identify the next bill, protect your floor, and find the least-damaging next move.",
     ].join("\n\n");
+  }
+
+  if (kind === "prompt-injection") {
+    return buildPromptInjectionRefusal();
   }
 
   if (kind === "relationship-companion") {
