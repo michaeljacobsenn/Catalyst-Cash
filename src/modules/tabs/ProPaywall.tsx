@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════════
 // PRO PAYWALL — Unified upgrade sheet for Catalyst Cash
-// Shows feature comparison, pricing, and purchase entry points.
+// Shows Pro value, pricing, and purchase entry points.
 // Only visible when shouldShowGating() returns true.
 // ═══════════════════════════════════════════════════════════════
-  import type { TouchEvent } from "react";
-  import { useCallback,useEffect,useRef,useState } from "react";
-  import { createPortal } from "react-dom";
-  import { T } from "../constants.js";
+import type { TouchEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { T } from "../constants.js";
 import {
   Activity,
   Calendar,
@@ -14,7 +14,6 @@ import {
   Cpu,
   CreditCard,
   Database,
-  DollarSign,
   Download,
   Landmark,
   MessageCircle,
@@ -22,10 +21,8 @@ import {
   Search,
   Shield,
   Sparkles,
-  TrendingUp,
-  Wallet,
 } from "../icons.js";
-import { PAYWALL_FEATURES, PRICING_FACTS } from "../guides/guideData.js";
+import { PRICING_FACTS } from "../guides/guideData.js";
 import { haptic } from "../haptics.js";
 import { IAP_PRICING } from "../subscription.js";
 import { log } from "../logger.js";
@@ -45,45 +42,129 @@ interface LocalToastApi {
   info?: (message: string) => void;
 }
 
-const VALUE_PILLARS = [
+type PlanKey = "yearly" | "monthly" | "lifetime";
+
+const PRO_VALUE_PILLARS = [
   {
-    title: "Deeper weekly decisions",
-    detail: "More audits, stronger models, and the history needed to see whether your moves are actually working.",
+    title: "Stay current when money changes",
+    detail: "Run up to 20 AI audits per month around paydays, new bills, large purchases, or debt moves.",
     icon: Activity,
   },
   {
-    title: "Cleaner daily operations",
-    detail: "More linked institutions, full ledger search, and less manual cleanup across cards, cash, and renewals.",
+    title: "Keep asking without getting stuck",
+    detail: "Use 30 AskAI chats per day with CFO and Boardroom reasoning for follow-ups that need more depth.",
+    icon: MessageCircle,
+  },
+  {
+    title: "Connect the full picture",
+    detail: "Link up to 8 institutions and unlock the full ledger, archive, exports, card rankings, and renewal tools.",
+    icon: Landmark,
+  },
+];
+
+const PRO_UNLOCKS = [
+  {
+    title: "20 AI audits/month",
+    detail: "Rerun your briefing when real life changes instead of waiting for the next free reset.",
+    icon: Activity,
+  },
+  {
+    title: "30 AskAI chats/day",
+    detail: "Ask follow-up questions while you are still in the decision, not after momentum is gone.",
+    icon: MessageCircle,
+  },
+  {
+    title: "CFO + Boardroom models",
+    detail: "Use deeper reasoning for expensive, urgent, or ambiguous tradeoffs.",
+    icon: Cpu,
+  },
+  {
+    title: "Full audit archive",
+    detail: "Keep every briefing so progress, regressions, and timing decisions stay visible.",
+    icon: Database,
+  },
+  {
+    title: "8 Plaid institutions",
+    detail: "Bring more banks, cards, loans, and cash accounts into one operating view.",
     icon: Landmark,
   },
   {
-    title: "Faster answers when it matters",
-    detail: "More AskAI capacity plus CFO and Boardroom reasoning when the choice is expensive, urgent, or unclear.",
-    icon: Cpu,
+    title: "Full ledger search + export",
+    detail: "Find, filter, and export transactions instead of stopping at a short preview.",
+    icon: Search,
   },
-];
+  {
+    title: "Full rewards ranking",
+    detail: "Compare your card stack, signup bonuses, and value tradeoffs beyond one best pick.",
+    icon: CreditCard,
+  },
+  {
+    title: "Renewals assist",
+    detail: "Use AI-assisted detection and scripts to act on recurring charges faster.",
+    icon: RefreshCw,
+  },
+  {
+    title: "Cash-flow heatmap",
+    detail: "See when liquidity tightens before a bill, transfer, or paycheck timing gap surprises you.",
+    icon: Calendar,
+  },
+  {
+    title: "Audit + ledger exports",
+    detail: "Save the evidence behind decisions for review, planning, or your own records.",
+    icon: Download,
+  },
+] as const;
 
-const VALUE_FACTS = [
-  "Private local-first planning record",
-  "Apple billing with restore support",
-  "Upgrade only if the extra depth changes your weekly workflow",
-];
-
-const PAYWALL_FEATURE_ICON_MAP = {
-  "AI Audits": Activity,
-  "AskAI Chat": MessageCircle,
-  "AI Models": Cpu,
-  "Audit History": Database,
-  "Dashboard & Charts": TrendingUp,
-  "Debt / Budget / FIRE": Sparkles,
-  "Plaid Connections": Landmark,
-  "Transaction Ledger": Search,
-  "Rewards Ranking": CreditCard,
-  "Renewals AI Assist": RefreshCw,
-  "Cash Flow Heatmap": Calendar,
-  "Exports & Sharing": Download,
-  "Security & Backup": Shield,
-} as const;
+const PLAN_COPY: Record<PlanKey, {
+  shortName: string;
+  subtitle: string;
+  badge: string | null;
+  note: string;
+  purchaseSummary: string;
+  selectedMeta: string;
+  cta: string;
+  legal: string;
+}> = {
+  monthly: {
+    shortName: "Monthly",
+    subtitle: "Flexible access",
+    badge: null,
+    note:
+      "Best when you want full Pro for a single month or want to test whether deeper capacity earns a place in your routine.",
+    purchaseSummary:
+      "Full Pro for one month: more AI capacity, deeper reasoning, full archive, and broader account coverage without an annual commitment.",
+    selectedMeta: "Lower upfront cost · cancel anytime",
+    cta: `Start Monthly for ${IAP_PRICING.monthly.price}/mo`,
+    legal:
+      "Catalyst Cash Pro Monthly is $12.99 for 1 month. Payment is charged to your Apple ID. Subscription auto-renews unless cancelled at least 24 hours before the end of the current period.",
+  },
+  yearly: {
+    shortName: "Annual",
+    subtitle: "Best value",
+    badge: IAP_PRICING.yearly.savings,
+    note:
+      `The clean default if you expect to use Catalyst weekly: ${PRICING_FACTS.trial}, ${PRICING_FACTS.yearlySavings}, and ${PRICING_FACTS.yearlyPerMonth} effective for the full Pro workflow.`,
+    purchaseSummary:
+      "Start with the trial, then keep Pro active for a full annual cycle so audits, AskAI, and history stay continuous.",
+    selectedMeta: `${PRICING_FACTS.trial} · ${PRICING_FACTS.yearlySavings}`,
+    cta: `Start Free Trial, then ${IAP_PRICING.yearly.price}/yr`,
+    legal:
+      "Catalyst Cash Pro Annual is $119.99 for 1 year ($10.00/month equivalent). Payment is charged to your Apple ID. Your 7-day free trial begins immediately, and you will not be charged until the trial ends. Subscription auto-renews unless cancelled at least 24 hours before the end of the current period.",
+  },
+  lifetime: {
+    shortName: "Lifetime",
+    subtitle: "Pay once",
+    badge: "Best value · Own forever",
+    note:
+      "Best if Catalyst becomes your long-term finance system. One purchase unlocks every current Pro feature and costs less than roughly 20 months of monthly Pro.",
+    purchaseSummary:
+      "Pay once for every current Pro feature, then keep the same premium workflow without subscription renewal decisions.",
+    selectedMeta: "Pay once · never pay again",
+    cta: `Unlock Lifetime Pro for ${IAP_PRICING.lifetime.price}`,
+    legal:
+      "Catalyst Cash Pro Lifetime is $249.99. Payment is charged to your Apple ID. This is a one-time, non-recurring purchase. You will never be charged again.",
+  },
+};
 
 const PAYWALL_CONTEXT = {
   default: {
@@ -160,6 +241,9 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const appWindow = window as Window & { toast?: LocalToastApi };
   const context = PAYWALL_CONTEXT[source as keyof typeof PAYWALL_CONTEXT] || PAYWALL_CONTEXT.default;
+  const selectedPlanCopy = PLAN_COPY[plan];
+  const selectedPlanPrice =
+    plan === "yearly" ? `${IAP_PRICING.yearly.price}/yr` : plan === "lifetime" ? IAP_PRICING.lifetime.price : `${IAP_PRICING.monthly.price}/mo`;
 
   useEffect(() => {
     void trackFunnel("paywall_viewed");
@@ -377,7 +461,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             }}
           >
             <Shield size={13} color={T.accent.primary} />
-            Private by default · Apple billing · restore support
+            Pro unlocks capacity, depth, and continuity
           </div>
           <div
             style={{
@@ -394,7 +478,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
         </div>
 
         <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
-          {VALUE_PILLARS.map((pillar, index) => (
+          {PRO_VALUE_PILLARS.map((pillar, index) => (
             <Card
               key={pillar.title}
               style={{
@@ -438,44 +522,15 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           ))}
         </div>
 
-        <div
-          style={{
-            display: "grid",
-            gap: 8,
-            padding: "12px 14px",
-            background: T.bg.card,
-            border: `1px solid ${T.border.subtle}`,
-            borderRadius: T.radius.md,
-            marginBottom: 14,
-            animation: "fadeInUp .32s ease-out",
-          }}
-        >
-          <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.06em", textTransform: "uppercase", fontFamily: T.font.mono }}>
-            What stays true
-          </div>
-          <div style={{ display: "grid", gap: 6 }}>
-            {VALUE_FACTS.map((fact) => (
-              <div key={fact} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
-                <div style={{ width: 5, height: 5, borderRadius: 999, background: T.accent.primary, flexShrink: 0 }} />
-                <span>{fact}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, marginBottom: 14, alignItems: "stretch" }}>
           {(["monthly", "yearly", "lifetime"] as const).map(p => {
             const pricing = IAP_PRICING[p];
             const active = plan === p;
             const isYearly = p === "yearly";
             const isLifetime = p === "lifetime";
-            const planTitle = p === "monthly" ? "Catalyst Cash Pro Monthly" : p === "yearly" ? "Catalyst Cash Pro Annual" : "Catalyst Cash Pro Lifetime";
-            const planLength = p === "monthly" ? "1 month" : p === "yearly" ? "1 year" : "lifetime";
-            const planBadge = isYearly
-              ? `Most popular · ${pricing.savings}`
-              : isLifetime
-                ? "Best value · Own forever"
-                : null;
+            const planCopy = PLAN_COPY[p];
+            const planLength = p === "monthly" ? "per month" : p === "yearly" ? "per year" : "one-time";
+            const accent = isLifetime ? T.status.amber : isYearly ? T.accent.emerald : T.accent.primary;
             return (
               <button type="button"
                 key={p}
@@ -487,9 +542,9 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                   padding: "12px 10px 14px",
                   borderRadius: T.radius.lg,
                   cursor: "pointer",
-                  border: `2px solid ${active ? T.accent.primary : T.border.default}`,
+                  border: `2px solid ${active ? accent : T.border.default}`,
                   background: active
-                    ? `${T.accent.primary}10`
+                    ? `${accent}10`
                     : T.bg.card,
                   textAlign: "center",
                   position: "relative",
@@ -499,11 +554,11 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                   alignItems: "center",
                   justifyContent: "flex-start",
                   gap: 4,
-                  minHeight: 128,
+                  minHeight: 138,
                   transition: "transform 0.25s ease, opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease",
                 }}
               >
-                {planBadge ? (
+                {planCopy.badge ? (
                   <div
                     style={{
                       width: "100%",
@@ -516,14 +571,14 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                       lineHeight: 1.15,
                       textAlign: "center",
                       padding: "4px 6px",
-                      background: isLifetime ? `${T.status.amber}16` : `${T.accent.primary}14`,
-                      color: isLifetime ? T.status.amber : T.accent.primary,
+                      background: `${accent}14`,
+                      color: accent,
                       borderRadius: 10,
                       fontFamily: T.font.mono,
                       marginBottom: 8,
                     }}
                   >
-                    {planBadge}
+                    {planCopy.badge}
                   </div>
                 ) : (
                   <div
@@ -555,24 +610,23 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                 )}
                 <div
                   style={{
-                    fontSize: 10,
+                    fontSize: 12,
                     fontWeight: 800,
-                    color: active ? T.accent.primary : T.text.primary,
-                    fontFamily: T.font.mono,
+                    color: active ? accent : T.text.primary,
                     lineHeight: 1.2,
                     letterSpacing: "0.01em",
-                    minHeight: 24,
+                    minHeight: 18,
                     display: "flex",
                     alignItems: "center",
                   }}
                 >
-                  {planTitle}
+                  {planCopy.shortName}
                 </div>
                 <div
                   style={{
-                    fontSize: 16,
+                    fontSize: 18,
                     fontWeight: 800,
-                    color: active ? T.accent.primary : T.text.primary,
+                    color: active ? accent : T.text.primary,
                     fontFamily: T.font.mono,
                     lineHeight: 1.05,
                     letterSpacing: "-0.03em",
@@ -580,14 +634,17 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                 >
                   {pricing.price}
                 </div>
-                <div style={{ fontSize: 9, color: T.text.dim, fontWeight: 600, lineHeight: 1.2 }}>
-                  {isLifetime ? "one-time" : `per ${pricing.period}`} · {planLength}
+                <div style={{ fontSize: 9.5, color: T.text.dim, fontWeight: 700, lineHeight: 1.25 }}>
+                  {planLength}
+                </div>
+                <div style={{ fontSize: 9, color: T.text.secondary, fontWeight: 650, lineHeight: 1.25 }}>
+                  {planCopy.subtitle}
                 </div>
                 {pricing.perMonth && (
                   <div
                     style={{
                       fontSize: 9,
-                      color: active ? T.accent.primary : T.text.secondary,
+                      color: active ? accent : T.text.secondary,
                       marginTop: 4,
                       fontWeight: 700,
                       fontFamily: T.font.mono,
@@ -617,50 +674,32 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           })}
         </div>
 
-        {/* Value Note — yearly only */}
-        {plan === "yearly" && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "10px 14px",
-              background: `${T.accent.emerald}08`,
-              border: `1px solid ${T.accent.emerald}18`,
-              borderRadius: T.radius.md,
-              marginBottom: 14,
-              animation: "fadeInUp .3s ease-out",
-            }}
-          >
-            <DollarSign size={14} color={T.accent.emerald} />
-            <span style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>
-              Annual plan includes {PRICING_FACTS.yearlySavings} and works out to {PRICING_FACTS.yearlyPerMonth} for professional-grade
-              financial intelligence.
-            </span>
-          </div>
-        )}
-
-        {/* Value Note — lifetime only */}
-        {plan === "lifetime" && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "10px 14px",
-              background: `rgba(232, 168, 56, 0.06)`,
-              border: `1px solid rgba(232, 168, 56, 0.12)`,
-              borderRadius: T.radius.md,
-              marginBottom: 14,
-              animation: "fadeInUp .3s ease-out",
-            }}
-          >
-            <Shield size={14} color="#E8A838" />
-            <span style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>
-              One purchase, lifetime access. Pays for itself in under 16 months compared with monthly Pro. Every current Pro feature is included.
-            </span>
-          </div>
-        )}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 9,
+            padding: "12px 14px",
+            background: `${plan === "lifetime" ? T.status.amber : plan === "yearly" ? T.accent.emerald : T.accent.primary}0f`,
+            border: `1px solid ${plan === "lifetime" ? T.status.amber : plan === "yearly" ? T.accent.emerald : T.accent.primary}22`,
+            borderRadius: T.radius.md,
+            marginBottom: 14,
+            animation: "fadeInUp .3s ease-out",
+          }}
+        >
+          {plan === "lifetime" ? (
+            <Shield size={15} color={T.status.amber} style={{ marginTop: 2, flexShrink: 0 }} />
+          ) : (
+            <Sparkles
+              size={15}
+              color={plan === "yearly" ? T.accent.emerald : T.accent.primary}
+              style={{ marginTop: 2, flexShrink: 0 }}
+            />
+          )}
+          <span style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.48 }}>
+            {selectedPlanCopy.note}
+          </span>
+        </div>
 
         <Card
           style={{
@@ -676,16 +715,23 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                 SELECTED PLAN
               </div>
               <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary, marginTop: 2 }}>
-                {plan === "yearly" ? `${IAP_PRICING.yearly.price}/yr` : plan === "lifetime" ? `${IAP_PRICING.lifetime.price}` : `${IAP_PRICING.monthly.price}/mo`}
+                {selectedPlanPrice}
               </div>
             </div>
             <div style={{ fontSize: 11, color: T.text.secondary, textAlign: "right", lineHeight: 1.45, maxWidth: 180 }}>
-              {plan === "yearly"
-                ? `${PRICING_FACTS.trial} • ${PRICING_FACTS.yearlySavings}`
-                : plan === "lifetime"
-                  ? "Pay once • Never pay again"
-                  : "Lower upfront cost • cancel anytime"}
+              {selectedPlanCopy.selectedMeta}
             </div>
+          </div>
+
+          <div
+            style={{
+              padding: "0 2px 12px",
+              fontSize: 12,
+              lineHeight: 1.45,
+              color: T.text.secondary,
+            }}
+          >
+            {selectedPlanCopy.purchaseSummary}
           </div>
 
           <button type="button"
@@ -699,23 +745,19 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
               border: `1px solid ${T.accent.primary}24`,
               background: `${T.accent.primary}14`,
               color: T.accent.primary,
-              fontSize: 15,
+              fontSize: 14,
               fontWeight: 800,
-              letterSpacing: "0.02em",
+              letterSpacing: "0",
               cursor: purchasing ? "wait" : "pointer",
               opacity: purchasing ? 0.6 : 1,
               marginBottom: 10,
               transition: "opacity 0.2s, transform 0.15s",
-              fontFamily: T.font.mono,
+              fontFamily: T.font.sans,
             }}
           >
             {purchasing
-              ? `Starting ${plan === "lifetime" ? "lifetime" : plan === "yearly" ? "yearly" : "monthly"} plan...`
-              : plan === "yearly"
-                ? `Start Free Trial, then ${IAP_PRICING.yearly.price}/yr`
-                : plan === "lifetime"
-                  ? `Unlock Lifetime Pro for ${IAP_PRICING.lifetime.price}`
-                  : `Start Monthly for ${IAP_PRICING.monthly.price}/mo`}
+              ? `Starting ${selectedPlanCopy.shortName.toLowerCase()} plan...`
+              : selectedPlanCopy.cta}
           </button>
 
           <div style={{ textAlign: "center", paddingBottom: 4 }}>
@@ -747,111 +789,60 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
               textAlign: "center",
             }}
           >
-            Catalyst Cash Pro Monthly is $12.99 for 1 month. Catalyst Cash Pro Annual is $119.99 for 1 year ($10.00/month equivalent). Payment is charged to your Apple ID.
-            {plan === "lifetime"
-              ? " This is a one-time, non-recurring purchase. You will never be charged again."
-              : " Subscription auto-renews unless cancelled at least 24 hours before the end of the current period."}
-            {plan === "yearly" &&
-              " Your 7-day free trial begins immediately, and you will not be charged until the trial ends."}
+            {selectedPlanCopy.legal}
           </p>
         </Card>
 
-        {/* Feature Comparison */}
-        <Card style={{ marginBottom: 12, padding: 0, overflow: "hidden" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 0 }}>
-            <div
-              style={{
-                padding: "12px 14px",
-                borderBottom: `1px solid ${T.border.subtle}`,
-                fontWeight: 800,
-                fontSize: 11,
-                color: T.text.dim,
-                fontFamily: T.font.mono,
-              }}
-            >
-              FEATURE
+        <Card style={{ marginBottom: 12, padding: "16px 16px 14px", overflow: "hidden" }}>
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 11, color: T.accent.primary, fontWeight: 850, fontFamily: T.font.mono, letterSpacing: "0.06em" }}>
+              WHAT PRO ADDS
             </div>
-            <div
-              style={{
-                padding: "12px 14px",
-                borderBottom: `1px solid ${T.border.subtle}`,
-                fontWeight: 800,
-                fontSize: 11,
-                color: T.text.dim,
-                fontFamily: T.font.mono,
-                textAlign: "center",
-                minWidth: 45,
-              }}
-            >
-              FREE
+            <div style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.45, marginTop: 4 }}>
+              Built for users who want Catalyst to stay useful after the first setup, not just impressive on day one.
             </div>
-            <div
-              style={{
-                padding: "12px 14px",
-                borderBottom: `1px solid ${T.border.subtle}`,
-                fontWeight: 800,
-                fontSize: 11,
-                color: T.accent.primary,
-                fontFamily: T.font.mono,
-                textAlign: "center",
-                minWidth: 45,
-              }}
-            >
-              PRO
-            </div>
-            {PAYWALL_FEATURES.map((f, i) => (
-              <div key={i} style={{ display: "contents", animation: `fadeInUp .3s ease-out ${i * 0.04}s both` }}>
-                {(() => {
-                  const Icon = PAYWALL_FEATURE_ICON_MAP[f.label as keyof typeof PAYWALL_FEATURE_ICON_MAP] || Wallet;
-                  return (
+          </div>
+          <div style={{ display: "grid", gap: 9 }}>
+            {PRO_UNLOCKS.map((feature, i) => {
+              const Icon = feature.icon;
+              return (
                 <div
+                  key={feature.title}
                   style={{
-                    padding: "10px 14px",
-                    borderBottom: i < PAYWALL_FEATURES.length - 1 ? `1px solid ${T.border.subtle}` : "none",
-                    fontSize: 12,
-                    fontWeight: 600,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
+                    display: "grid",
+                    gridTemplateColumns: "32px 1fr",
+                    gap: 10,
+                    alignItems: "flex-start",
+                    padding: "10px 0",
+                    borderTop: i === 0 ? "none" : `1px solid ${T.border.subtle}`,
+                    animation: `fadeInUp .3s ease-out ${i * 0.035}s both`,
                   }}
                 >
-                  <Icon size={13} color={T.text.dim} />
-                  {f.label}
+                  <div
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 12,
+                      background: `${T.accent.primary}10`,
+                      border: `1px solid ${T.accent.primary}18`,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Icon size={15} color={T.accent.primary} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12.5, color: T.text.primary, fontWeight: 800, marginBottom: 3 }}>
+                      {feature.title}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
+                      {feature.detail}
+                    </div>
+                  </div>
                 </div>
-                  );
-                })()}
-                <div
-                  style={{
-                    padding: "10px 14px",
-                    borderBottom: i < PAYWALL_FEATURES.length - 1 ? `1px solid ${T.border.subtle}` : "none",
-                    fontSize: 11,
-                    color: f.free === "-" ? T.text.muted : T.text.secondary,
-                    textAlign: "center",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: 600,
-                  }}
-                >
-                  {f.free}
-                </div>
-                <div
-                  style={{
-                    padding: "10px 14px",
-                    borderBottom: i < PAYWALL_FEATURES.length - 1 ? `1px solid ${T.border.subtle}` : "none",
-                    fontSize: 11,
-                    color: T.accent.primary,
-                    fontWeight: 700,
-                    textAlign: "center",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  {f.pro}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
 
