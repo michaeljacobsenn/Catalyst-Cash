@@ -138,7 +138,7 @@ No account signup or login is required. Reviewers can complete onboarding with m
 
 No account signup or login is required. Reviewers can complete onboarding with manual entry or Load Demo Data; bank linking via Plaid is optional and not required for review. Primary flows are onboarding, first audit, dashboard/results, weekly briefing, offline handling, encrypted backup/export, restore, and subscription purchase or restore. Core records remain stored locally on device. Network calls are limited to optional AI, Plaid, and provider features.
 
-April 28 App Review response: Resubmission build 56 requires in-app AI Data Consent before audits or Ask AI send any request to a third-party AI service. The consent sheet explains the categories of data sent, identifies OpenAI as the current production AI provider, states that requests go through Catalyst Cash's backend proxy, and confirms private account identifiers/access details are excluded or redacted. AI merchant lookup and batch transaction categorization are also blocked until this consent exists. The Privacy Policy discloses AI data collection, use, recipient, consent, and retention. The Pro paywall displays the auto-renewable subscription title, duration, price, price per unit where applicable, and functional Privacy Policy and Terms links. The App Store description includes Terms of Use and Privacy Policy links.
+April 28 App Review response: the resubmission requires in-app AI Data Consent before audits or Ask AI send any request to a third-party AI service. The consent sheet explains the categories of data sent, identifies OpenAI as the current production AI provider, states that requests go through Catalyst Cash's backend proxy, and confirms private account identifiers/access details are excluded or redacted. AI merchant lookup and batch transaction categorization are also blocked until this consent exists. The Privacy Policy discloses AI data collection, use, recipient, consent, and retention. The Pro paywall displays the auto-renewable subscription title, duration, price, price per unit where applicable, and functional Privacy Policy and Terms links. The App Store description includes Terms of Use and Privacy Policy links.
 
 ## Recommended App Privacy disclosure posture
 
@@ -189,7 +189,7 @@ Catalyst Cash is built for people who want an active money system, not passive c
 Privacy-first by design: your core records stay local on your device. AI audits and Ask AI require in-app AI Data Consent before a request is sent. AI requests use minimized financial context and are routed through Catalyst Cash's backend proxy to OpenAI, our current production AI provider. Optional online features are used only when you choose them, such as AI, account linking, backup, restore, or export workflows.
 
 Catalyst Cash Pro Monthly: $12.99 for 1 month.
-Catalyst Cash Pro Annual: $109.99 for 1 year ($9.17/month equivalent).
+Catalyst Cash Pro Annual: $119.99 for 1 year ($10.00/month equivalent).
 Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period.
 
 Terms of Use: https://catalystcash.app/terms
