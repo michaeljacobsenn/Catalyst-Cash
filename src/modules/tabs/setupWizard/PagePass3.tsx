@@ -200,8 +200,9 @@ export function PagePass3({
     }
   };
 
-  const pinMismatch = security.pinEnabled && security.pin && confirm && security.pin !== confirm;
-  const canProceed = !security.pinEnabled || (security.pin.length >= 4 && !pinMismatch);
+  const pinValid = /^[0-9]{4,8}$/.test(security.pin || "");
+  const pinMismatch = Boolean(security.pinEnabled && confirm && security.pin !== confirm);
+  const canProceed = !security.pinEnabled || (pinValid && confirm === security.pin);
 
   return (
     <div>

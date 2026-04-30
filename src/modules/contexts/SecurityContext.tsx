@@ -77,7 +77,7 @@ function getFallbackStorageStatus(): SecretStorageStatus {
 }
 
 export function hasStoredAppPasscode(value: string | null | undefined): value is string {
-  return typeof value === "string" && /^[0-9]{4}$/.test(value);
+  return typeof value === "string" && /^[0-9]{4,8}$/.test(value);
 }
 
 export function normalizeSecurityBootstrapState({
@@ -347,7 +347,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
   useEffect(() => {
     if (!isSecurityReady) return;
     if (secretStorageStatus.mode !== "native-secure") return;
-    if (appPasscode) void setSecureItem("app-passcode", appPasscode);
+    if (hasStoredAppPasscode(appPasscode)) void setSecureItem("app-passcode", appPasscode);
     else void deleteSecureItem("app-passcode");
   }, [appPasscode, isSecurityReady, secretStorageStatus.mode]);
   useEffect(() => {

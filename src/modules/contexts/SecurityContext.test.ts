@@ -43,6 +43,8 @@ describe("SecurityContext bootstrap normalization", () => {
   });
 
   it("preserves a valid secure auth configuration", () => {
+    expect(hasStoredAppPasscode("12345678")).toBe(true);
+
     expect(
       normalizeSecurityBootstrapState({
         storageStatus: nativeSecureStatus,

@@ -88,7 +88,7 @@ export default function SecuritySection({
       )}
       <ListSection style={{ marginBottom: 18 }}>
         <ListRow
-          title="App Passcode (4 Digits)"
+          title="App Passcode (4-8 Digits)"
           description="Required failsafe before enabling App Lock"
           action={
             <>
@@ -97,7 +97,7 @@ export default function SecuritySection({
                   type="password"
                   inputMode="numeric"
                   pattern="[0-9]*"
-                  maxLength={4}
+                  maxLength={8}
                   value={appPasscode || ""}
                   onChange={handlePasscodeChange}
                   placeholder="••••"
@@ -105,7 +105,7 @@ export default function SecuritySection({
                   autoComplete="new-password"
                   disabled={secureControlsDisabled}
                   style={{
-                    width: 68,
+                    width: 96,
                     padding: "10px 8px",
                     borderRadius: T.radius.md,
                     border: `1px solid ${T.border.default}`,
@@ -120,10 +120,12 @@ export default function SecuritySection({
                   }}
                 />
               </form>
-              {appPasscode?.length === 4 && (() => {
+              {/^[0-9]{4,8}$/.test(appPasscode || "") && (() => {
                 const pin = appPasscode;
-                const allSame = /^(.)\1{3}$/.test(pin);
-                const sequential = ["0123", "1234", "2345", "3456", "4567", "5678", "6789", "9876", "8765", "7654", "6543", "5432", "4321", "3210"].includes(pin);
+                const allSame = /^([0-9])\1+$/.test(pin);
+                const ascending = "0123456789".includes(pin);
+                const descending = "9876543210".includes(pin);
+                const sequential = ascending || descending;
                 const isWeak = allSame || sequential;
                 const strengthLabel = isWeak ? "Weak" : "Good";
                 const strengthColor = isWeak ? T.status.amber : T.status.green;
@@ -146,7 +148,7 @@ export default function SecuritySection({
           title="Require Passcode"
           description="Lock app natively on launch or background"
           isLast={!requireAuth}
-          style={{ opacity: appPasscode?.length === 4 ? 1 : 0.5 }}
+          style={{ opacity: /^[0-9]{4,8}$/.test(appPasscode || "") ? 1 : 0.5 }}
           action={
             <div style={{ pointerEvents: secureControlsDisabled ? "none" : "auto", opacity: secureControlsDisabled ? 0.45 : 1 }}>
               <Toggle value={requireAuth} onChange={handleRequireAuthToggle} ariaLabel="Require Passcode" />

@@ -97,8 +97,8 @@ interface SettingsTabProps {
 export { scheduleHouseholdSyncRefresh, scheduleRestoreRefresh } from "../settings/settingsRefresh.js";
 
 async function persistAppPasscodeOrThrow(passcode: string) {
-  if (!/^[0-9]{4}$/.test(String(passcode || ""))) {
-    throw new Error("Set a 4-digit App Passcode first");
+  if (!/^[0-9]{4,8}$/.test(String(passcode || ""))) {
+    throw new Error("Set a 4-8 digit App Passcode first");
   }
 
   const saved = await setSecureItem("app-passcode", passcode);
@@ -766,7 +766,7 @@ export default function SettingsTab({
       window.toast?.error?.("Secure storage is unavailable on this device. App Passcode is disabled until it is restored.");
       return;
     }
-    const val = e.target.value.replace(/[^0-9]/g, "").slice(0, 4);
+    const val = e.target.value.replace(/[^0-9]/g, "").slice(0, 8);
     setAppPasscode(val);
     if (val.length < 4 && requireAuth) {
       setRequireAuth(false);
@@ -787,7 +787,7 @@ export default function SettingsTab({
       try {
         await persistAppPasscodeOrThrow(appPasscode);
       } catch (error) {
-        window.toast?.error?.(error instanceof Error ? error.message : "Set a 4-digit App Passcode first");
+        window.toast?.error?.(error instanceof Error ? error.message : "Set a 4-8 digit App Passcode first");
         return;
       }
     }

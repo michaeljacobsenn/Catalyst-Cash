@@ -33,6 +33,8 @@ export async function authenticateBiometric() {
 const PIN_MAX_ATTEMPTS = 5;
 const PIN_LOCKOUT_SECS = 30;
 const LOCK_SCREEN_BIOMETRIC_TIMEOUT_MS = 30000;
+const MIN_PIN_LENGTH = 4;
+const MAX_PIN_LENGTH = 8;
 
 export default function LockScreen() {
   const { appPasscode, useFaceId, setIsLocked } = useSecurity();
@@ -46,6 +48,7 @@ export default function LockScreen() {
   const [pinAttempts, setPinAttempts] = useState(0);
   const [lockoutUntil, setLockoutUntil] = useState(0);
   const [lockoutRemaining, setLockoutRemaining] = useState(0);
+  const expectedPinLength = Math.min(MAX_PIN_LENGTH, Math.max(MIN_PIN_LENGTH, String(appPasscode || "").length || MIN_PIN_LENGTH));
 
   useEffect(() => {
     if (!lockoutUntil) return;
@@ -124,10 +127,10 @@ export default function LockScreen() {
     haptic.light();
     if (num === "delete") {
       setPinEntry(p => p.slice(0, -1));
-    } else if (typeof num === "number" && pinEntry.length < 4) {
+    } else if (typeof num === "number" && pinEntry.length < expectedPinLength) {
       const nextPin = pinEntry + num;
       setPinEntry(nextPin);
-      if (nextPin.length === 4) {
+      if (nextPin.length === expectedPinLength) {
         if (nextPin === appPasscode) {
           setPinAttempts(0);
           setStatus("unlocked");
@@ -180,7 +183,7 @@ export default function LockScreen() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showPinPad, isLockedOut, pinEntry, pinAttempts, status]);
+  }, [showPinPad, isLockedOut, busy, pinEntry, pinAttempts, expectedPinLength]);
 
   return (
     <div
@@ -313,7 +316,7 @@ export default function LockScreen() {
               animation: failed ? "pinShake .4s ease" : "none",
             }}
           >
-            {[0, 1, 2, 3].map(i => {
+            {Array.from({ length: expectedPinLength }, (_, i) => i).map(i => {
               const filled = pinEntry.length > i;
               return (
                 <div
