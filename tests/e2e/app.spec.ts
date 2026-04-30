@@ -41,6 +41,26 @@ const NO_DEBT_FIRST_AUDIT_NEXT_ACTION = "Send $4,600.00 from Checking to Vault."
 const NO_DEBT_SECOND_AUDIT_NEXT_ACTION = "Send $2,400.00 from Checking to Vault.";
 const IMPORTED_AUDIT_NEXT_ACTION = "Route $300 to Chase Freedom this week and keep checking above $900.";
 
+async function agreeToAiConsentIfVisible(page: Page) {
+  const agreeButton = page.getByRole("button", { name: "I Agree" });
+  await agreeButton.waitFor({ state: "visible", timeout: 2000 }).catch(() => undefined);
+  if (await agreeButton.isVisible().catch(() => false)) {
+    await agreeButton.click();
+    await expect(agreeButton).toHaveCount(0);
+    return true;
+  }
+  return false;
+}
+
+async function submitAskAiQuestion(page: Page, question: string) {
+  const input = page.getByPlaceholder("Ask about your finances...");
+  await input.fill(question);
+  await input.press("Enter");
+  if (await agreeToAiConsentIfVisible(page)) {
+    await input.press("Enter");
+  }
+}
+
 async function expectNextActionCopy(page: Page, copy: string) {
   const nextActionRegion = getImmediateNextActionRegion(page);
   await expect(nextActionRegion).toBeVisible();
@@ -342,8 +362,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await page.getByRole("tab", { name: "Ask AI" }).click();
     await expect(page.getByPlaceholder("Ask about your finances...")).toBeVisible();
-    await page.getByPlaceholder("Ask about your finances...").fill("Am I safe until my next paycheck?");
-    await page.getByPlaceholder("Ask about your finances...").press("Enter");
+    await submitAskAiQuestion(page, "Am I safe until my next paycheck?");
 
     await expect(page.getByText("You are safe this week.")).toBeVisible();
     await expect(page.getByText("route any extra cash to your highest-interest debt first.")).toBeVisible();
@@ -374,8 +393,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await page.getByRole("tab", { name: "Ask AI" }).click();
-    await page.getByPlaceholder("Ask about your finances...").fill("Am I safe until my next paycheck?");
-    await page.getByPlaceholder("Ask about your finances...").press("Enter");
+    await submitAskAiQuestion(page, "Am I safe until my next paycheck?");
 
     await expect(page.getByText("You are safe this week.")).toBeVisible();
     await expect(page.getByText("Was this useful?").first()).toBeVisible();

@@ -107,6 +107,7 @@ import {
   exportBackup,
   getCloudBackupBlockReason,
   importBackup,
+  inspectBackupReadinessPayload,
   isSupportedBackupFile,
   mergeUniqueById,
   sanitizeBackupPortfolioData,
@@ -167,6 +168,47 @@ describe("backup utilities", () => {
       expect(isSupportedBackupFile({ name: "backup.xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })).toBe(false);
       expect(isSupportedBackupFile({ name: "photo.heic", type: "image/heic" })).toBe(false);
       expect(isSupportedBackupFile(null)).toBe(false);
+    });
+  });
+
+  describe("inspectBackupReadinessPayload", () => {
+    it("passes a readable Catalyst backup and reports reconnect-required Plaid metadata", () => {
+      expect(
+        inspectBackupReadinessPayload(
+          {
+            app: "Catalyst Cash",
+            exportedAt: "2026-04-30T12:00:00.000Z",
+            data: {
+              "financial-config": { income: 1000 },
+              "plaid-connections-sanitized": [{ id: "conn_1" }],
+            },
+          },
+          { now: Date.parse("2026-04-30T15:00:00.000Z") }
+        )
+      ).toMatchObject({
+        ready: true,
+        exportedAt: "2026-04-30T12:00:00.000Z",
+        ageMs: 3 * 60 * 60 * 1000,
+        keyCount: 2,
+        plaidReconnectCount: 1,
+      });
+    });
+
+    it("fails readiness when a backup contains unsafe import keys", () => {
+      expect(
+        inspectBackupReadinessPayload({
+          app: "Catalyst Cash",
+          exportedAt: "2026-04-30T12:00:00.000Z",
+          data: {
+            "financial-config": { income: 1000 },
+            "app-passcode": "1234",
+          },
+        })
+      ).toMatchObject({
+        ready: false,
+        reason: "unsafe-keys",
+        unsafeKeys: ["app-passcode"],
+      });
     });
   });
 

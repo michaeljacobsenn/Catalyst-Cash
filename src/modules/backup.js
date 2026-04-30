@@ -252,6 +252,59 @@ export async function buildBackupPayload({ personalRules = "", exportedAt = new 
   return backup;
 }
 
+export function inspectBackupReadinessPayload(backup, { now = Date.now() } = {}) {
+  if (!backup || typeof backup !== "object" || (backup.app !== "Catalyst Cash" && backup.app !== "FinAudit Pro")) {
+    return { ready: false, reason: "invalid-backup", message: "The iCloud file is not a Catalyst Cash backup." };
+  }
+
+  if (!backup.data || typeof backup.data !== "object" || Array.isArray(backup.data)) {
+    return { ready: false, reason: "missing-data", message: "The iCloud backup does not contain restorable data." };
+  }
+
+  const exportedAt = typeof backup.exportedAt === "string" ? backup.exportedAt : "";
+  const exportedAtTs = Date.parse(exportedAt);
+  if (!Number.isFinite(exportedAtTs)) {
+    return { ready: false, reason: "missing-timestamp", message: "The iCloud backup is readable, but its backup date is missing." };
+  }
+
+  const keys = Object.keys(backup.data);
+  const unsafeKeys = keys.filter((key) => !isSafeImportKey(key));
+  if (unsafeKeys.length > 0) {
+    return {
+      ready: false,
+      reason: "unsafe-keys",
+      message: "The iCloud backup contains data keys Catalyst will not restore automatically.",
+      unsafeKeys,
+      exportedAt,
+      exportedAtTs,
+      ageMs: Math.max(0, Number(now) - exportedAtTs),
+    };
+  }
+
+  if (keys.length === 0) {
+    return {
+      ready: false,
+      reason: "empty-backup",
+      message: "The iCloud backup is readable, but it does not contain restorable sections.",
+      exportedAt,
+      exportedAtTs,
+      ageMs: Math.max(0, Number(now) - exportedAtTs),
+    };
+  }
+
+  const sanitizedPlaid = backup.data["plaid-connections-sanitized"];
+  return {
+    ready: true,
+    reason: null,
+    message: "The latest iCloud backup can be decrypted and read.",
+    exportedAt,
+    exportedAtTs,
+    ageMs: Math.max(0, Number(now) - exportedAtTs),
+    keyCount: keys.length,
+    plaidReconnectCount: Array.isArray(sanitizedPlaid) ? sanitizedPlaid.length : 0,
+  };
+}
+
 export async function getCloudBackupBlockReason() {
   const [cards, bankAccounts, renewals, plaidConnections, qaSeedActive] = await Promise.all([
     db.get("card-portfolio"),

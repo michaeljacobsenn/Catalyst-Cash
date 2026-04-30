@@ -2,8 +2,8 @@
   import { lazy,Suspense,useCallback,useEffect,useRef,useState } from "react";
   import { normalizeAppError } from "../appErrors.js";
   import { clearCloudBackupMetadata,clearPortableBackupMetadata,readBackupMetadata } from "../backupMetadata.js";
-  import { exportBackup,importBackup,isSupportedBackupFile,performCloudBackup } from "../backup.js";
-  import { uploadToICloud } from "../cloudSync.js";
+  import { exportBackup,importBackup,inspectBackupReadinessPayload,isSupportedBackupFile,performCloudBackup } from "../backup.js";
+  import { inspectICloudBackup,uploadToICloud } from "../cloudSync.js";
   import { beginBiometricInteraction,endBiometricInteraction,withBiometricPromptTimeout } from "../biometricSession.js";
   import { APP_VERSION,T } from "../constants.js";
   import { CURRENCIES } from "../currency.js";
@@ -359,6 +359,8 @@ export default function SettingsTab({
   const [deletionInProgress, setDeletionInProgress] = useState(false);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
   const [restoreStatus, setRestoreStatus] = useState<string | null>(null);
+  const [restoreReadiness, setRestoreReadiness] = useState<Record<string, unknown> | null>(null);
+  const [isCheckingRestoreReadiness, setIsCheckingRestoreReadiness] = useState(false);
   const [activeSegment] = useState<SettingsActiveSegment>("app");
   const [activeMenu, setActiveMenu] = useState<SettingsMenu>(null);
   const [rawTierId, setRawTierId] = useState<"free" | "pro">("free");
@@ -408,6 +410,83 @@ export default function SettingsTab({
       window.toast?.error?.("Catalyst couldn't complete the iCloud backup. Your data is still on this device.");
     } finally {
       setIsForceSyncing(false);
+    }
+  };
+
+  const runICloudRestoreCheck = async () => {
+    setIsCheckingRestoreReadiness(true);
+    try {
+      if (Capacitor.getPlatform() === "web") {
+        const next = {
+          ready: false,
+          reason: "unsupported-platform",
+          message: "iCloud restore checks are available in the native iPhone app only.",
+          checkedAt: Date.now(),
+        };
+        setRestoreReadiness(next);
+        window.toast?.error?.(String(next.message));
+        return;
+      }
+      if (!appPasscode) {
+        const next = {
+          ready: false,
+          reason: "missing-passcode",
+          message: "Set an App Passcode first so Catalyst can decrypt the iCloud backup.",
+          checkedAt: Date.now(),
+        };
+        setRestoreReadiness(next);
+        window.toast?.error?.(String(next.message));
+        return;
+      }
+
+      const result = await inspectICloudBackup(appPasscode);
+      if (!result.backup) {
+        const reason = result.reason || "missing";
+        const message =
+          reason === "decrypt-failed"
+            ? "The iCloud backup was found, but this App Passcode did not decrypt it."
+            : reason === "downloading"
+              ? "iCloud found a backup, but it is still downloading to this iPhone."
+              : reason === "passphrase-required"
+                ? "The iCloud backup is encrypted and needs your App Passcode."
+                : "No readable iCloud backup was found for this iCloud account.";
+        const next = {
+          ready: false,
+          reason,
+          encrypted: result.encrypted,
+          message,
+          checkedAt: Date.now(),
+        };
+        setRestoreReadiness(next);
+        window.toast?.error?.(message);
+        return;
+      }
+
+      const readiness = inspectBackupReadinessPayload(result.backup);
+      const next = {
+        ...readiness,
+        encrypted: result.encrypted,
+        checkedAt: Date.now(),
+      };
+      setRestoreReadiness(next);
+      if (readiness.ready) {
+        window.toast?.success?.("Restore check passed.");
+      } else {
+        window.toast?.error?.(readiness.message || "Restore check failed.");
+      }
+    } catch (error) {
+      const failure = normalizeAppError(error, { context: "restore" });
+      const next = {
+        ready: false,
+        reason: failure.kind,
+        message: "Catalyst could not complete the restore check.",
+        checkedAt: Date.now(),
+      };
+      setRestoreReadiness(next);
+      log.warn("icloud", "Restore readiness check failed", { error: failure.rawMessage, kind: failure.kind });
+      window.toast?.error?.(String(next.message));
+    } finally {
+      setIsCheckingRestoreReadiness(false);
     }
   };
 
@@ -1247,6 +1326,9 @@ export default function SettingsTab({
             lastBackupTS={lastBackupTS}
             lastPortableBackupTS={lastPortableBackupTS}
             lastPortableBackupKind={lastPortableBackupKind}
+            restoreReadiness={restoreReadiness}
+            isCheckingRestoreReadiness={isCheckingRestoreReadiness}
+            runICloudRestoreCheck={runICloudRestoreCheck}
             recoveryVaultId={recoveryVaultId}
             linkedRecoveryVaultId={linkedRecoveryVaultId}
             continuityRecoveryVaultId={continuityRecoveryVaultId}

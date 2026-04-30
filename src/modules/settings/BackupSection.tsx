@@ -3,10 +3,20 @@
   import { T } from "../constants.js";
   import { clearErrorLog,getErrorLog } from "../errorReporter.js";
   import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
-  import { Cloud,Download,Loader2,Upload } from "../icons";
+  import { Cloud,Download,Loader2,ShieldCheck,Upload } from "../icons";
   import { clearLogs,getLogsAsText } from "../logger.js";
   import { Card,Label,NoticeBanner } from "../ui.js";
   import { db } from "../utils.js";
+
+function formatBackupAge(ageMs: number) {
+  if (!Number.isFinite(ageMs) || ageMs < 0) return "unknown age";
+  const minuteMs = 60 * 1000;
+  const hourMs = 60 * minuteMs;
+  const dayMs = 24 * hourMs;
+  if (ageMs < hourMs) return `${Math.max(1, Math.round(ageMs / minuteMs))} min`;
+  if (ageMs < dayMs) return `${Math.round(ageMs / hourMs)} hr`;
+  return `${Math.round(ageMs / dayMs)} day${Math.round(ageMs / dayMs) === 1 ? "" : "s"}`;
+}
 
 export default function BackupSection({ activeMenu, ...props }) {
   const {
@@ -29,6 +39,9 @@ export default function BackupSection({ activeMenu, ...props }) {
     lastBackupTS,
     lastPortableBackupTS,
     lastPortableBackupKind,
+    restoreReadiness,
+    isCheckingRestoreReadiness,
+    runICloudRestoreCheck,
     recoveryVaultId,
     linkedRecoveryVaultId,
     continuityRecoveryVaultId,
@@ -138,6 +151,17 @@ export default function BackupSection({ activeMenu, ...props }) {
   const recoveryVaultLastSyncLabel = recoveryVaultLastSyncTs
     ? new Date(recoveryVaultLastSyncTs).toLocaleString()
     : null;
+  const restoreCheckTone = restoreReadiness?.ready ? T.status.green : T.status.amber;
+  const restoreCheckStatus = restoreReadiness
+    ? restoreReadiness.ready
+      ? `Readable ${restoreReadiness.exportedAt ? `from ${new Date(Number(restoreReadiness.exportedAtTs)).toLocaleString()}` : "backup found"}${typeof restoreReadiness.ageMs === "number" ? ` (${formatBackupAge(Number(restoreReadiness.ageMs))} old)` : ""}.`
+      : String(restoreReadiness.message || "Restore check did not pass.")
+    : "Run a read-only restore check before relying on delete-and-redownload recovery.";
+  const restoreCheckDetail = restoreReadiness?.ready
+    ? `${Number(restoreReadiness.keyCount || 0)} restorable sections${Number(restoreReadiness.plaidReconnectCount || 0) > 0 ? `; ${Number(restoreReadiness.plaidReconnectCount)} Plaid connection${Number(restoreReadiness.plaidReconnectCount) === 1 ? "" : "s"} will need reconnecting` : ""}.`
+    : restoreReadiness?.checkedAt
+      ? `Checked ${new Date(Number(restoreReadiness.checkedAt)).toLocaleString()}.`
+      : "This does not import or overwrite local data.";
 
   useEffect(() => {
     let cancelled = false;
@@ -332,6 +356,53 @@ export default function BackupSection({ activeMenu, ...props }) {
                     {isForceSyncing ? <Loader2 size={12} className="spin" /> : <Cloud size={12} />}
                     {isForceSyncing ? "Syncing…" : "Sync Now"}
                   </button>
+                </div>
+                <div
+                  style={{
+                    padding: "10px 12px",
+                    borderRadius: T.radius.md,
+                    border: `1px solid ${restoreReadiness ? `${restoreCheckTone}30` : T.border.subtle}`,
+                    background: restoreReadiness ? `${restoreCheckTone}10` : T.bg.surface,
+                    display: "grid",
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: isNarrowPhone ? "stretch" : "center", flexDirection: isNarrowPhone ? "column" : "row" }}>
+                    <div>
+                      <div style={{ fontSize: 10, fontWeight: 800, color: restoreReadiness ? restoreCheckTone : T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>
+                        Restore readiness
+                      </div>
+                      <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5 }}>
+                        {restoreCheckStatus}
+                      </div>
+                    </div>
+                    <button type="button"
+                      onClick={runICloudRestoreCheck}
+                      disabled={isCheckingRestoreReadiness || !appPasscode}
+                      style={{
+                        padding: "9px 12px",
+                        borderRadius: T.radius.md,
+                        border: `1px solid ${T.border.default}`,
+                        background: T.bg.elevated,
+                        color: T.text.primary,
+                        fontSize: 11,
+                        fontWeight: 800,
+                        cursor: isCheckingRestoreReadiness || !appPasscode ? "not-allowed" : "pointer",
+                        opacity: isCheckingRestoreReadiness || !appPasscode ? 0.55 : 1,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 6,
+                        width: isNarrowPhone ? "100%" : undefined,
+                      }}
+                    >
+                      {isCheckingRestoreReadiness ? <Loader2 size={12} className="spin" /> : <ShieldCheck size={12} />}
+                      {isCheckingRestoreReadiness ? "Checking…" : "Run Check"}
+                    </button>
+                  </div>
+                  <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>
+                    {restoreCheckDetail}
+                  </div>
                 </div>
                 {!appleLinkedId && (
                   <button type="button"
