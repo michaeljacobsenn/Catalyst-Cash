@@ -102,24 +102,27 @@ export default function TabRenderer({
     <>
       {SWIPE_TAB_ORDER.map((t) => {
         const shouldMount = mountedTabs.has(t);
+        const isActive = activeTab === t;
         return (
         <div
           key={t}
           className="snap-page"
           data-tabid={t}
-          aria-hidden={activeTab !== t}
+          aria-hidden={!isActive}
           style={{
             overflowY: t === "chat" ? "hidden" : "auto",
             background: t === "chat" ? T.bg.base : undefined,
-            pointerEvents: activeTab === t ? "auto" : "none",
+            contain: "layout paint style",
+            pointerEvents: isActive ? "auto" : "none",
+            visibility: isActive ? "visible" : "hidden",
           }}
           onScroll={(event) => onPageScroll(event, t)}
         >
           <div
             style={{
               minHeight: "100%",
-              opacity: activeTab === t ? 1 : 0.985,
-              transform: activeTab === t ? "translateY(0)" : "translateY(1px)",
+              opacity: isActive ? 1 : 0,
+              transform: "translateY(0)",
               transition: prefersReducedMotion ? "none" : "opacity 120ms ease-out, transform 120ms ease-out",
               willChange: prefersReducedMotion ? undefined : "opacity, transform",
             }}
