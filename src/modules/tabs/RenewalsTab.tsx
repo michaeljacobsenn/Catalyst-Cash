@@ -1038,6 +1038,7 @@ export default memo(function RenewalsTab({
                     isExpired: Boolean(item.isExpired),
                     isCardAnnualFee: Boolean(item.isCardAF),
                   });
+                  const subscriptionActionLocked = Boolean(primaryAction && shouldShowGating() && !proEnabled);
                   const billRewardRecommendation = !item.isCardAF && !item.isCancelled && !item.isExpired && (cards || []).length > 0
                     ? buildBillRewardRecommendation({
                         bill: {
@@ -1338,14 +1339,15 @@ export default memo(function RenewalsTab({
                               {billRewardRecommendation?.bestCard && (
                                 <div
                                   style={{
-                                    display: "flex",
+                                    display: "grid",
+                                    gridTemplateColumns: "18px minmax(0, 1fr)",
                                     alignItems: "center",
-                                    gap: 7,
+                                    columnGap: 8,
+                                    rowGap: 2,
                                     width: "100%",
-                                    marginTop: 5,
-                                    minHeight: 30,
-                                    padding: "5px 8px",
-                                    borderRadius: 11,
+                                    marginTop: 7,
+                                    padding: "8px 10px",
+                                    borderRadius: 14,
                                     border: `1px solid ${
                                       billRewardRecommendation.action === "move"
                                         ? `${T.status.green}30`
@@ -1362,22 +1364,37 @@ export default memo(function RenewalsTab({
                                   }}
                                   title={billRewardRecommendation.detail}
                                 >
-                                  <CreditCard size={12} style={{ flexShrink: 0 }} />
+                                  <CreditCard size={13} style={{ gridRow: "1 / span 2" }} />
+                                  <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6, justifyContent: "space-between" }}>
+                                    <span style={{ fontSize: 8.5, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                                      Best card
+                                    </span>
+                                    {billRewardRecommendation.valueEstimate > 0 ? (
+                                      <span
+                                        style={{
+                                          fontSize: 9,
+                                          fontWeight: 900,
+                                          color: T.status.green,
+                                          whiteSpace: "nowrap",
+                                        }}
+                                      >
+                                        +${billRewardRecommendation.valueEstimate.toFixed(2)} est.
+                                      </span>
+                                    ) : null}
+                                  </div>
                                   <span
                                     style={{
                                       minWidth: 0,
                                       overflow: "hidden",
                                       textOverflow: "ellipsis",
                                       whiteSpace: "nowrap",
-                                      fontSize: 10.5,
-                                      fontWeight: 800,
+                                      fontSize: 11,
+                                      fontWeight: 850,
                                       lineHeight: 1.2,
+                                      color: billRewardRecommendation.action === "move" ? T.status.green : T.text.secondary,
                                     }}
                                   >
                                     {billRewardRecommendation.headline}
-                                    {billRewardRecommendation.valueEstimate > 0
-                                      ? ` · +$${billRewardRecommendation.valueEstimate.toFixed(2)} est.`
-                                      : ""}
                                   </span>
                                 </div>
                               )}
@@ -1391,38 +1408,66 @@ export default memo(function RenewalsTab({
                                   gap: 4,
                                   marginTop: 6,
                                   width: "100%",
-                                  maxWidth: 260,
+                                  maxWidth: "100%",
                                 }}
                               >
                                 {primaryAction.kind === "cancel-flow" && cancelUrl ? (
-                                  <a
-                                    href={cancelUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="hover-btn"
-                                    style={{
-                                      ...renewalActionButtonBase,
-                                      justifyContent: "flex-start",
-                                      width: "fit-content",
-                                      maxWidth: "100%",
-                                      minWidth: 0,
-                                      height: 32,
-                                      lineHeight: "32px",
-                                      padding: "0 10px",
-                                      color: T.status.red,
-                                      background: `${T.status.red}0D`,
-                                      border: `1px solid ${T.status.red}24`,
-                                    }}
-                                  >
-                                    <ExternalLink size={12} style={{ flexShrink: 0 }} />
-                                    {primaryAction.label}
-                                  </a>
+                                  subscriptionActionLocked ? (
+                                    <button type="button"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        haptic.selection();
+                                        setShowPaywall(true);
+                                      }}
+                                      className="hover-btn"
+                                      style={{
+                                        ...renewalActionButtonBase,
+                                        justifyContent: "flex-start",
+                                        width: "fit-content",
+                                        maxWidth: "100%",
+                                        minWidth: 0,
+                                        height: 32,
+                                        lineHeight: "32px",
+                                        padding: "0 10px",
+                                        color: T.status.red,
+                                        background: `${T.status.red}0D`,
+                                        border: `1px solid ${T.status.red}24`,
+                                      }}
+                                    >
+                                      <ExternalLink size={12} style={{ flexShrink: 0 }} />
+                                      {primaryAction.label}
+                                    </button>
+                                  ) : (
+                                    <a
+                                      href={cancelUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="hover-btn"
+                                      style={{
+                                        ...renewalActionButtonBase,
+                                        justifyContent: "flex-start",
+                                        width: "fit-content",
+                                        maxWidth: "100%",
+                                        minWidth: 0,
+                                        height: 32,
+                                        lineHeight: "32px",
+                                        padding: "0 10px",
+                                        color: T.status.red,
+                                        background: `${T.status.red}0D`,
+                                        border: `1px solid ${T.status.red}24`,
+                                      }}
+                                    >
+                                      <ExternalLink size={12} style={{ flexShrink: 0 }} />
+                                      {primaryAction.label}
+                                    </a>
+                                  )
                                 ) : negotiableMerchant || primaryAction.kind === "support-script" ? (
                                   <button type="button"
                                     onClick={(e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      if (shouldShowGating() && !proEnabled) {
+                                      if (subscriptionActionLocked) {
                                         haptic.selection();
                                         setShowPaywall(true);
                                         return;
@@ -1464,7 +1509,7 @@ export default memo(function RenewalsTab({
                                     maxWidth: 250,
                                   }}
                                 >
-                                  {primaryAction.detail}
+                                  {subscriptionActionLocked ? `${primaryAction.detail} Pro unlocks subscription management actions.` : primaryAction.detail}
                                 </div>
                               </div>
                             )}

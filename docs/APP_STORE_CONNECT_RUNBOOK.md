@@ -59,7 +59,9 @@ Confirmed in App Store Connect:
 - `com.catalystcash.pro.yearly.v2`
 - `com.catalystcash.pro.lifetime.v2`
 
-All three are currently `Ready to Submit`. Monthly and yearly are in subscription group `Catalyst Cash Pro`; lifetime is a non-consumable IAP. They are not approved yet because app version `2.0.0` has not been submitted for review.
+All three should be `Ready to Submit` before review. Monthly and yearly belong in subscription group `Catalyst Cash Pro`; lifetime is a non-consumable IAP. They are not approved until the app version and IAPs are submitted and accepted by Apple.
+
+May 1 debugger note: RevenueCat logs reported `com.catalystcash.pro.yearly.v2` as not found in App Store Connect, with monthly and lifetime marked `DEVELOPER_ACTION_NEEDED`. Treat that as a launch blocker until App Store Connect shows all three product IDs exactly as listed below and RevenueCat's default offering resolves them without product warnings.
 
 ### 4. Confirm RevenueCat production mapping
 

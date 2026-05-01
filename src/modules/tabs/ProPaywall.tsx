@@ -100,7 +100,7 @@ const PRO_UNLOCKS = [
   },
   {
     title: "Renewals assist",
-    detail: "Use AI-assisted detection and scripts to act on recurring charges faster.",
+    detail: "Unlock subscription actions: retention flows, cancel shortcuts, and support scripts.",
     icon: RefreshCw,
   },
   {
@@ -206,8 +206,8 @@ const PAYWALL_CONTEXT = {
     eyebrow: "RENEWALS PRO",
     title: "Clean up recurring spending faster",
     body:
-      "Pro adds stronger renewals tooling, exports, and AI negotiation help so recurring waste is easier to spot and easier to act on.",
-    highlight: "Best if subscriptions and repeat charges are a meaningful leak.",
+      "Pro unlocks the subscription-management layer: retention flows, verified cancel shortcuts, and AI-ready support scripts for recurring charges.",
+    highlight: "Best if subscriptions and repeat charges are a meaningful leak you want to act on quickly.",
   },
   budget: {
     eyebrow: "BUDGET PRO",

@@ -416,7 +416,7 @@ export function buildRenewalPrimaryActionPlan({
       : "Direct account page. Use this before hunting for support contact details.";
     return {
       kind: "cancel-flow",
-      label: hasNegotiation ? "Open retention flow" : "Cancel online",
+      label: hasNegotiation ? "Open retention flow" : "Open cancel flow",
       detail: retentionDetail,
       tone: "red",
       effort: "low",
@@ -427,7 +427,7 @@ export function buildRenewalPrimaryActionPlan({
   const supportPlaybook = getSupportPlaybook(itemName || negotiableMerchant?.merchant || "", monthlyAmount);
   return {
     kind: hasNegotiation ? "negotiation-script" : "support-script",
-    label: hasNegotiation ? "Get script" : "Draft message",
+    label: hasNegotiation ? "Get script" : "Draft support message",
     detail: hasNegotiation
       ? "Best available action because no verified online cancel link is known."
       : supportPlaybook.detail,

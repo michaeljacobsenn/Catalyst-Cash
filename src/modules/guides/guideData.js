@@ -105,7 +105,7 @@ export const TAB_GUIDE_CARDS = [
     title: "Cashflow",
     status: "all",
     body:
-      "Stage bills, subscriptions, and the next 30 days. Catalyst now prioritizes the best cancel, negotiation, or email action instead of asking you to choose from every possible script.",
+      "Stage bills, subscriptions, and the next 30 days. Free keeps the schedule clear; Pro unlocks the single best cancel, retention, or support-script action when you are ready to act.",
   },
   {
     title: "AskAI",
@@ -283,7 +283,7 @@ export const PRO_PLAYBOOK = [
   {
     title: "Review renewals monthly, not reactively",
     body:
-      "Let recurring charges earn their place. Small leaks become meaningful over a year.",
+      "Let recurring charges earn their place. Use the Pro subscription action when the bill is worth cancelling, negotiating, or downgrading.",
   },
   {
     title: "Watch the trend, not just the score",
@@ -301,7 +301,7 @@ export const COMMON_QUESTIONS = [
   {
     question: "What does Pro change day to day?",
     answer:
-      "It removes the main friction points: more audits, more AskAI, up to 8 Plaid institutions, full ledger search and export, stronger models, welcome-bonus tracking, and the archive needed to track progress over time.",
+      "It removes the main friction points: more audits, more AskAI, up to 8 Plaid institutions, full ledger search and export, stronger models, welcome-bonus tracking, subscription-management actions, and the archive needed to track progress over time.",
   },
   {
     question: "Do I need Plaid to get value?",

@@ -38,6 +38,7 @@ Use this after the repo gates are green and before opening launch or a public Te
   - `com.catalystcash.pro.monthly.v2`
   - `com.catalystcash.pro.yearly.v2`
   - `com.catalystcash.pro.lifetime.v2`
+- RevenueCat device logs show no `Product not found`, `DEVELOPER_ACTION_NEEDED`, or offering configuration warnings for the three Pro products
 - RevenueCat active offering maps to the same product IDs
 - RevenueCat entitlement ID matches `Catalyst Cash Pro`
 - Restore purchases works in TestFlight

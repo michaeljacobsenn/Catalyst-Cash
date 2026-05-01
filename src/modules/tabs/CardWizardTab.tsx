@@ -1358,6 +1358,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const runnerUpReturn = runnerUp && spendAmountValue > 0 ? ((spendAmountValue * runnerUp.effectiveYield) / 100).toFixed(2) : null;
   const rewardGap = winnerReturn && runnerUpReturn ? (Number(winnerReturn) - Number(runnerUpReturn)).toFixed(2) : null;
   const resolvedCategoryLabel = formatRewardCategoryLabel(resolvedCategory);
+  const winnerValueLabel = winner ? `${formatRewardNumber(winner.effectiveYield)}%` : "";
+  const winnerRateDetail = winner
+    ? `${formatRewardRate(winner.currentMultiplier, winner.currency)} on ${formatRewardCategoryLabel(winner.effectiveCategory || resolvedCategory)}`
+    : "";
   const resolvedMerchantLabel = formatMerchantSurfaceLabel(resolvedMerchant?.name, resolvedCategory);
   useEffect(() => {
     setRateReportSavedAt(null);
@@ -2103,13 +2107,21 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
               <div style={{ display: "grid", gridTemplateColumns: walletGridColumns, gap: 10 }}>
                 <div style={{ padding: "13px", borderRadius: 20, border: `1px solid ${T.border.subtle}`, background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`, gridColumn: "1 / -1", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)" }}>
                   <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr) 112px" : "minmax(0, 1fr) 144px", gap: 12, alignItems: "center" }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Best card</div>
-                      <div style={{ fontSize: isNarrowPhone ? 20 : 22, fontWeight: 950, color: T.text.primary, letterSpacing: 0, lineHeight: 1.05, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {winnerLabel || winner.name}
+                    <div style={{ minWidth: 0, display: "grid", gap: 10 }}>
+                      <div>
+                        <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 5 }}>Expected value</div>
+                        <div style={{ fontSize: isNarrowPhone ? 34 : 38, fontWeight: 950, color: T.status.green, letterSpacing: "-0.03em", lineHeight: 0.95 }}>
+                          {winnerValueLabel}
+                        </div>
+                        <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.35, marginTop: 7, fontWeight: 700 }}>
+                          {winnerRateDetail}
+                        </div>
                       </div>
-                      <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.35, marginTop: 7, fontWeight: 700 }}>
-                        {formatRewardRate(winner.currentMultiplier, winner.currency)}
+                      <div style={{ paddingTop: 10, borderTop: `1px solid ${T.border.subtle}` }}>
+                        <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 5 }}>Best card</div>
+                        <div style={{ fontSize: isNarrowPhone ? 18 : 20, fontWeight: 950, color: T.text.primary, letterSpacing: 0, lineHeight: 1.05, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {winnerLabel || winner.name}
+                        </div>
                       </div>
                     </div>
                     <RewardCardToken
