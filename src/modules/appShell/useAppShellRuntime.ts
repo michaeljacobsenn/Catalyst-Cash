@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuditRecord, Card as CardType, Renewal } from "../../types/index.js";
 import { normalizeAppError } from "../appErrors.js";
 import { isBiometricInteractionActive } from "../biometricSession.js";
-import { uploadToICloud } from "../cloudSync.js";
 import { haptic } from "../haptics.js";
 import { log } from "../logger.js";
 import { registerNotificationDeepLinks, triggerStoreArrivalNotification } from "../notifications.js";
@@ -255,9 +254,8 @@ export function useAutoICloudBackup({
       try {
         const latest = latestBackupInputRef.current;
         if (latest.autoBackupInterval === "off") return;
-        const { performCloudBackup } = await import("../backup.js");
-        await performCloudBackup({
-          upload: uploadToICloud,
+        const { performAutoICloudBackup } = await import("../autoICloudBackup.js");
+        await performAutoICloudBackup({
           passphrase: latest.appPasscode || null,
           personalRules: latest.personalRules,
           interval: latest.autoBackupInterval,

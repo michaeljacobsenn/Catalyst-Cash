@@ -227,6 +227,10 @@ export const GlobalStyles = () => {
       border:none;
       box-shadow:none;
     }
+    input[data-unstyled="true"]:focus-visible,textarea[data-unstyled="true"]:focus-visible,select[data-unstyled="true"]:focus-visible{
+      outline:none !important;
+      box-shadow:none !important;
+    }
 
     /* Keyframe animations */
     @keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
@@ -469,10 +473,13 @@ export const GlobalStyles = () => {
     input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
 
     /* ── WCAG 2.4.7: Focus Visible — high-contrast keyboard focus ring ── */
-    :focus-visible{
+    :focus-visible:not(input):not(textarea):not(select){
       outline:3px solid ${T.accent.primary};
       outline-offset:2px;
       border-radius:4px;
+    }
+    input:focus-visible,textarea:focus-visible,select:focus-visible{
+      outline:none;
     }
     /* Remove focus ring for mouse/touch (only :focus-visible above applies for keyboard) */
     :focus:not(:focus-visible){outline:none;}

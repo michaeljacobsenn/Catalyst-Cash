@@ -11,6 +11,7 @@ import {
   getWizardFieldInput,
   installMockNativeSecureStorage,
   mockAuditApi,
+  mockDelayedChatApi,
   mockAuditApiFailure,
   mockAuditApiSequence,
   mockBaseApi,
@@ -361,11 +362,49 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await page.getByRole("tab", { name: "Ask AI" }).click();
-    await expect(page.getByPlaceholder("Ask about your finances...")).toBeVisible();
+    const askInput = page.getByPlaceholder("Ask about your finances...");
+    await expect(askInput).toBeVisible();
+    await askInput.focus();
+    await expect(askInput).toHaveCSS("outline-style", "none");
+    await expect(askInput).toHaveCSS("box-shadow", "none");
     await submitAskAiQuestion(page, "Am I safe until my next paycheck?");
 
     await expect(page.getByText("You are safe this week.")).toBeVisible();
     await expect(page.getByText("route any extra cash to your highest-interest debt first.")).toBeVisible();
+  });
+
+  test("keeps the active tab stable when Ask AI finishes in the background", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedStorage(page, {});
+    await mockDelayedChatApi(page, 700);
+    await completeOnboarding(page);
+
+    await page.getByRole("tab", { name: "Ask AI" }).click();
+    await expect(page.getByPlaceholder("Ask about your finances...")).toBeVisible();
+
+    const chatResponse = page.waitForResponse(response => {
+      if (!/\/audit$/.test(response.url())) return false;
+      const postData = response.request().postData() || "";
+      return postData.includes('"responseFormat":"text"');
+    });
+    await submitAskAiQuestion(page, "Am I safe until my next paycheck?");
+    await page.getByRole("tab", { name: "Portfolio" }).click();
+
+    await expect(page.getByRole("tab", { name: "Portfolio", selected: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Portfolio Snapshot" })).toBeVisible();
+    await chatResponse;
+    await expect(page.getByRole("tab", { name: "Portfolio", selected: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Portfolio Snapshot" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ask AI" }).first()).not.toBeVisible();
+    await expect(page.getByText("You are safe this week.").first()).not.toBeVisible();
+
+    await page.getByRole("tab", { name: "Ask AI" }).click();
+    await expect(page.getByRole("tab", { name: "Ask AI", selected: true })).toBeVisible();
+    await expect(page.getByText("You are safe this week.")).toBeVisible();
+
+    await page.getByRole("tab", { name: "Portfolio" }).click();
+    await expect(page.getByRole("tab", { name: "Portfolio", selected: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Portfolio Snapshot" })).toBeVisible();
   });
 
   test("keeps the audit notes field above the sticky footer on iPhone viewport", async ({ page }) => {

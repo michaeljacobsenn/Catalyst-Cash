@@ -381,6 +381,45 @@ export async function mockAuditApi(page: Page) {
   });
 }
 
+export async function mockDelayedChatApi(page: Page, delayMs = 500) {
+  await page.route(AUDIT_ROUTE, async (route: Route) => {
+    const postData = route.request().postDataJSON() as {
+      stream?: boolean;
+      responseFormat?: "json" | "text";
+    };
+
+    if (postData?.responseFormat === "text") {
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+      const body = postData?.stream
+        ? chunkString(CHAT_RESPONSE, 24)
+          .map(chunk => `data: ${JSON.stringify({ choices: [{ delta: { content: chunk } }] })}\n\n`)
+          .join("") + "data: [DONE]\n\n"
+        : JSON.stringify({ result: CHAT_RESPONSE });
+      await route.fulfill({
+        status: 200,
+        contentType: postData?.stream ? "text/event-stream" : "application/json",
+        body,
+        headers: {
+          "access-control-allow-origin": "*",
+          "cache-control": "no-cache",
+          "content-type": postData?.stream ? "text/event-stream" : "application/json",
+        },
+      });
+      return;
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ result: JSON.stringify(AUDIT_FIXTURE) }),
+      headers: {
+        "access-control-allow-origin": "*",
+        "content-type": "application/json",
+      },
+    });
+  });
+}
+
 export async function mockAuditApiSequence(page: Page, fixtures: Array<Record<string, unknown>>) {
   let index = 0;
   await page.route(AUDIT_ROUTE, async route => {
