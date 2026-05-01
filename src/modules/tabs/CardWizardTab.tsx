@@ -699,7 +699,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const quickGridColumns = isLargeTablet ? "repeat(4, minmax(0, 1fr))" : isTablet ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))";
   const walletGridColumns = isTablet ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))";
   const earningsProfileColumns = isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(5, minmax(0, 1fr))";
-  const valuationGridColumns = isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))";
+  const valuationGridColumns = isNarrowPhone ? "repeat(2, minmax(108px, 128px))" : "repeat(3, minmax(108px, 132px))";
   const walletValuationEntries = useMemo(() => {
     const walletCurrencies = new Set<string>();
     activeCreditCards.forEach((card) => {
@@ -1099,7 +1099,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
               </button>
             )}
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: valuationGridColumns, gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: valuationGridColumns, gap: 8, justifyContent: "center" }}>
             {walletValuationEntries.map(([currency, defaultVal]) => {
               const isCustom = customValuations[currency] !== undefined;
               const currentVal = isCustom ? customValuations[currency] : defaultVal;
@@ -1115,6 +1115,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     background: isCustom ? `linear-gradient(180deg, ${T.accent.primary}14, ${T.bg.surface})` : `${T.bg.surface}B8`,
                     border: `1px solid ${isCustom ? `${T.accent.primary}32` : T.border.subtle}`,
                     boxShadow: "inset 0 1px 0 rgba(255,255,255,0.022)",
+                    textAlign: "center",
+                    justifyItems: "center",
                   }}
                 >
                   <span
@@ -1129,11 +1131,12 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       whiteSpace: "nowrap",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
+                      textAlign: "center",
                     }}
                   >
                     {formatValuationLabel(currency)}
                   </span>
-                  <span style={{ position: "relative", display: "block" }}>
+                  <span style={{ position: "relative", display: "block", width: 76 }}>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -1141,9 +1144,9 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       value={currentVal}
                       onChange={(e) => updateCPP(currency, e.target.value)}
                       style={{
-                        width: "100%",
+                        width: 76,
                         minHeight: 34,
-                        padding: "6px 20px 6px 9px",
+                        padding: "6px 18px 6px 8px",
                         borderRadius: 11,
                         border: `1px solid ${T.border.subtle}`,
                         background: T.bg.elevated,
@@ -1164,7 +1167,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       className="hover-btn"
                       onClick={() => updateCPPToDefault(currency)}
                       style={{
-                        justifySelf: "start",
+                        justifySelf: "center",
                         padding: 0,
                         background: "transparent",
                         border: "none",
@@ -1177,7 +1180,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       Reset
                     </button>
                   ) : (
-                    <span style={{ fontSize: 9.5, color: T.text.muted, fontWeight: 700 }}>
+                    <span style={{ fontSize: 9.5, color: T.text.muted, fontWeight: 700, textAlign: "center" }}>
                       Market
                     </span>
                   )}
@@ -1329,6 +1332,20 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     return presetsByCategory[resolvedCategory || ""] || [25, 75, 150, 300];
   }, [resolvedCategory]);
 
+  const winner = recommendations[0];
+  const runnerUp = recommendations[1];
+  const winnerLabel = winner ? formatTightCardLabel(getShortCardLabel(activeCreditCards, winner) || winner.name) : "";
+  const runnerUpLabel = runnerUp ? formatTightCardLabel(getShortCardLabel(activeCreditCards, runnerUp) || runnerUp.name) : "";
+  const resolvedCategoryLabel = formatRewardCategoryLabel(resolvedCategory);
+  const winnerValueLabel = winner ? `${formatRewardNumber(winner.effectiveYield)}%` : "";
+  const winnerRateDetail = winner
+    ? `${formatRewardRate(winner.currentMultiplier, winner.currency)} on ${formatRewardCategoryLabel(winner.effectiveCategory || resolvedCategory)}`
+    : "";
+  const resolvedMerchantLabel = formatMerchantSurfaceLabel(resolvedMerchant?.name, resolvedCategory);
+  useEffect(() => {
+    setRateReportSavedAt(null);
+  }, [resolvedCategory, resolvedMerchant?.name, winner?.id]);
+
   if (activeCreditCards.length === 0) {
     return (
       <div className="safe-scroll-body page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", width: "100%", flex: 1 }}>
@@ -1347,25 +1364,12 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
 
 
   const runnersToShow = showAllRunners ? recommendations.slice(1) : recommendations.slice(1, 4);
-  const winner = recommendations[0];
-  const runnerUp = recommendations[1];
-  const winnerLabel = winner ? formatTightCardLabel(getShortCardLabel(activeCreditCards, winner) || winner.name) : "";
-  const runnerUpLabel = runnerUp ? formatTightCardLabel(getShortCardLabel(activeCreditCards, runnerUp) || runnerUp.name) : "";
   const recentMerchantChips = searchHistory.slice(0, 4);
   const spendAmountValue = parseFloat(spendAmount) || 0;
   const winnerEdge = winner && runnerUp ? Math.max(0, winner.effectiveYield - runnerUp.effectiveYield) : 0;
   const winnerReturn = winner && spendAmountValue > 0 ? ((spendAmountValue * winner.effectiveYield) / 100).toFixed(2) : null;
   const runnerUpReturn = runnerUp && spendAmountValue > 0 ? ((spendAmountValue * runnerUp.effectiveYield) / 100).toFixed(2) : null;
   const rewardGap = winnerReturn && runnerUpReturn ? (Number(winnerReturn) - Number(runnerUpReturn)).toFixed(2) : null;
-  const resolvedCategoryLabel = formatRewardCategoryLabel(resolvedCategory);
-  const winnerValueLabel = winner ? `${formatRewardNumber(winner.effectiveYield)}%` : "";
-  const winnerRateDetail = winner
-    ? `${formatRewardRate(winner.currentMultiplier, winner.currency)} on ${formatRewardCategoryLabel(winner.effectiveCategory || resolvedCategory)}`
-    : "";
-  const resolvedMerchantLabel = formatMerchantSurfaceLabel(resolvedMerchant?.name, resolvedCategory);
-  useEffect(() => {
-    setRateReportSavedAt(null);
-  }, [resolvedCategory, resolvedMerchant?.name, winner?.id]);
   const hasSearchContext = Boolean(query.trim() || resolvedCategory || categorizing);
   const compactRewardsHeader = hasSearchContext;
   const activePageGap = compactRewardsHeader ? Math.max(12, pageGap - 8) : pageGap;
@@ -1665,7 +1669,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
         )}
 
         {showRecentMerchantRow && (
-          <div className="fade-in" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: -4 }}>
+          <div className="fade-in" style={{ display: "flex", alignItems: "center", justifyContent: isNarrowPhone ? "center" : "flex-start", gap: 8, flexWrap: "wrap", marginTop: -4 }}>
             <span style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
               Recent
             </span>

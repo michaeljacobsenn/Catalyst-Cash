@@ -48,7 +48,7 @@
   import { deleteSecureItem } from "./modules/secureStore.js";
   import "./modules/tabs/DashboardTab.css"; // Global animations, skeleton loaders, utility classes
   import { useToast } from "./modules/Toast.js";
-  import { GlobalStyles,useGlobalHaptics } from "./modules/ui.js";
+  import { GlobalStyles } from "./modules/ui.js";
   import { db } from "./modules/utils.js";
   import type { AuditRecord,BankAccount,Card as CardType,CatalystCashConfig,ParsedAudit,PlaidInvestmentAccount,Renewal } from "./types/index.js";
 // Payday reminder scheduling is handled in SettingsContext
@@ -131,7 +131,6 @@ function CatalystCashShell() {
     };
   }, []);
   const online = useOnlineStatus();
-  useGlobalHaptics(); // Auto-haptic on every button tap
   const [launchAnimationComplete, setLaunchAnimationComplete] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setLaunchAnimationComplete(true), MIN_LAUNCH_SCREEN_MS);
