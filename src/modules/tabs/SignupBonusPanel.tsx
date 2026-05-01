@@ -338,25 +338,48 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
           padding: isNarrowPhone ? "16px 14px" : "18px",
           borderRadius: 24,
           display: "grid",
-          gap: 12,
+          gap: 14,
           border: `1px solid ${T.status.purple}24`,
+          background: `radial-gradient(circle at 94% 10%, ${T.status.purple}16, transparent 30%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
+          boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,0.03)`,
         }}
       >
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
-              Pro rewards tracker
+            <div style={{ fontSize: 10, fontWeight: 850, color: T.status.purple, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 6 }}>
+              Pro automation
             </div>
-            <div style={{ fontSize: 14, fontWeight: 900, color: T.text.primary, lineHeight: 1.2 }}>
-              Track welcome bonuses from linked-card spend
+            <div style={{ fontSize: isNarrowPhone ? 18 : 20, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
+              Welcome bonus tracking
             </div>
             <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 5, maxWidth: 560 }}>
-              Catalyst can monitor required spend, deadline pace, bonus value, and completion alerts when Pro is active.
+              Pro monitors linked-card spend, deadline pace, estimated value, and completion alerts so bonus progress does not depend on memory.
             </div>
           </div>
           <button type="button" onClick={() => { haptic.selection(); onUpgrade?.(); }} style={pillButtonStyle}>
             Upgrade
           </button>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+          {["Spend progress", "Deadline pace", "Bonus value"].map((label) => (
+            <div
+              key={label}
+              style={{
+                minHeight: 38,
+                display: "flex",
+                alignItems: "center",
+                padding: "9px 10px",
+                borderRadius: 14,
+                border: `1px solid ${T.status.purple}18`,
+                background: `${T.status.purple}0D`,
+                color: T.text.secondary,
+                fontSize: 11,
+                fontWeight: 850,
+              }}
+            >
+              {label}
+            </div>
+          ))}
         </div>
       </Card>
     );
@@ -382,7 +405,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
             Rewards
           </div>
           <div style={{ fontSize: isNarrowPhone ? 21 : 24, fontWeight: 950, color: T.text.primary, lineHeight: 1.05, letterSpacing: 0 }}>
-            Welcome bonus tracker
+            Welcome bonuses
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 9 }}>
             <span style={{ padding: "5px 9px", borderRadius: 999, border: `1px solid ${T.status.purple}24`, background: `${T.status.purple}10`, color: T.status.purple, fontSize: 10.5, fontWeight: 900 }}>

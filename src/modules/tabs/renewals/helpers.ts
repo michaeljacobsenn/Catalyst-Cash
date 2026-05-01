@@ -135,6 +135,10 @@ export const CANCELLATION_LINKS = {
   "kindle": "https://www.amazon.com/kindle-dbs/ku/ku-central",
   "walmart+": "https://www.walmart.com/plus/account",
   "walmart plus": "https://www.walmart.com/plus/account",
+  "costco": "https://www.costco.com/AccountInformationView",
+  "costco membership": "https://www.costco.com/AccountInformationView",
+  "sam's club": "https://www.samsclub.com/account",
+  "sams club": "https://www.samsclub.com/account",
   "instacart": "https://www.instacart.com/store/account/instacart-plus",
   "instacart+": "https://www.instacart.com/store/account/instacart-plus",
   "doordash": "https://www.doordash.com/consumer/membership/",
@@ -142,6 +146,8 @@ export const CANCELLATION_LINKS = {
   "uber one": "https://account.uber.com/membership",
   "uber eats pass": "https://account.uber.com/membership",
   "uber pass": "https://account.uber.com/membership",
+  "lyft pink": "https://www.lyft.com/rider/pink",
+  "lyft": "https://www.lyft.com/rider/pink",
   "grubhub": "https://www.grubhub.com/account/manage-membership",
   "grubhub+": "https://www.grubhub.com/account/manage-membership",
   "blue apron": "https://www.blueapron.com/account/details",
@@ -233,6 +239,8 @@ export const CANCELLATION_LINKS = {
   "masterclass": "https://www.masterclass.com/account/subscription",
   "coursera": "https://www.coursera.org/account-settings",
   "skillshare": "https://www.skillshare.com/settings/payments",
+  "chegg": "https://www.chegg.com/my/account",
+  "quizlet": "https://quizlet.com/settings",
   "blinkist": "https://www.blinkist.com/en/settings/subscription",
   "barkbox": "https://www.barkbox.com/account",
   "bark box": "https://www.barkbox.com/account",
@@ -274,6 +282,9 @@ export const CANCELLATION_LINKS = {
   "care.com": "https://www.care.com/account",
   "care com": "https://www.care.com/account",
   "squarespace": "https://www.squarespace.com/account/billing",
+  "webflow": "https://webflow.com/dashboard/account/billing",
+  "wix": "https://manage.wix.com/account/billing",
+  "shopify": "https://admin.shopify.com/settings/billing",
 };
 
 export interface NegotiableMerchantSummary {
@@ -282,13 +293,15 @@ export interface NegotiableMerchantSummary {
   tactic?: string;
 }
 
-export type RenewalPrimaryActionKind = "cancel-flow" | "negotiation-script";
+export type RenewalPrimaryActionKind = "cancel-flow" | "negotiation-script" | "support-script";
 
 export interface RenewalPrimaryActionPlan {
   kind: RenewalPrimaryActionKind;
   label: string;
   detail: string;
   tone: "red" | "purple";
+  effort: "low" | "medium" | "high";
+  outcome: string;
 }
 
 const NEGOTIATION_FIRST_TYPES = new Set(["ISP", "Cable", "Cellular", "Insurance", "Security", "Credit"]);
@@ -308,7 +321,53 @@ const RETENTION_FLOW_TYPES = new Set([
   "VPN",
 ]);
 
+const SUPPORT_PLAYBOOKS: Array<{ match: RegExp; detail: string; outcome: string; effort: "low" | "medium" }> = [
+  {
+    match: /(insurance|geico|progressive|allstate|state farm|liberty mutual|travelers|farmers|nationwide)/i,
+    detail: "Ask for a re-rate using current mileage, bundling, deductible, autopay, and loyalty discounts before cancelling.",
+    outcome: "Lower the policy cost without creating a coverage gap.",
+    effort: "medium",
+  },
+  {
+    match: /(internet|spectrum|xfinity|comcast|verizon|fios|optimum|cox|at&t|att|tmobile|t-mobile|phone|wireless)/i,
+    detail: "Ask retention for the best current plan, autopay discount, and a no-contract loyalty rate before switching.",
+    outcome: "Reduce the bill while keeping service uninterrupted.",
+    effort: "medium",
+  },
+  {
+    match: /(gym|fitness|membership|club|studio|yoga|pilates|boxing)/i,
+    detail: "Ask for cancellation, freeze, or downgrade terms in writing before the next billing date.",
+    outcome: "Stop or pause the charge with written confirmation.",
+    effort: "low",
+  },
+  {
+    match: /(storage|cloud|backup|domain|hosting|software|app|subscription|pro|plus|premium)/i,
+    detail: "Ask support to cancel auto-renewal, confirm the effective date, and identify any cheaper annual or downgrade option.",
+    outcome: "Avoid renewal surprises or move to a lower plan.",
+    effort: "low",
+  },
+];
+
+function getSupportPlaybook(itemName = "", monthlyAmount = 0) {
+  const name = String(itemName || "");
+  const matched = SUPPORT_PLAYBOOKS.find((playbook) => playbook.match.test(name));
+  if (matched) return matched;
+  if (monthlyAmount >= 75) {
+    return {
+      detail: "Ask for retention pricing, a downgrade path, and written confirmation before cancelling or renewing.",
+      outcome: "Find savings before making a high-value billing decision.",
+      effort: "medium" as const,
+    };
+  }
+  return {
+    detail: "No verified online cancel flow is known. Send a concise support message asking to cancel or downgrade before the next billing date.",
+    outcome: "Ask support to cancel, downgrade, or confirm next steps in writing.",
+    effort: "low" as const,
+  };
+}
+
 export function buildRenewalPrimaryActionPlan({
+  itemName,
   amount = 0,
   cancelUrl,
   negotiableMerchant,
@@ -316,6 +375,7 @@ export function buildRenewalPrimaryActionPlan({
   isExpired,
   isCardAnnualFee,
 }: {
+  itemName?: string | null;
   amount?: number | string | null;
   cancelUrl?: string | null;
   negotiableMerchant?: NegotiableMerchantSummary | null;
@@ -329,38 +389,51 @@ export function buildRenewalPrimaryActionPlan({
   const merchantType = negotiableMerchant?.type || "";
   const hasNegotiation = Boolean(negotiableMerchant?.merchant && negotiableMerchant?.tactic);
   const hasCancelFlow = Boolean(cancelUrl);
-  if (!hasNegotiation && !hasCancelFlow) return null;
+  if (!hasNegotiation && !hasCancelFlow && monthlyAmount < 20) return null;
 
   const shouldNegotiateFirst =
     hasNegotiation &&
     (!hasCancelFlow || NEGOTIATION_FIRST_TYPES.has(merchantType) || monthlyAmount >= 75);
 
   if (shouldNegotiateFirst) {
+    const highValue = monthlyAmount >= 75 || NEGOTIATION_FIRST_TYPES.has(merchantType);
     return {
       kind: "negotiation-script",
-      label: "Get script",
-      detail: "Best next move for a bill with real savings potential.",
+      label: "Negotiate first",
+      detail: highValue
+        ? "Highest expected savings. Ask retention for a lower plan, loyalty rate, and no contract extension."
+        : "Best next move before cancelling because this merchant commonly offers retention options.",
       tone: "purple",
+      effort: "medium",
+      outcome: highValue ? "Lower monthly cost without losing service." : "Find a pause, downgrade, or retention offer.",
     };
   }
 
   if (hasCancelFlow) {
-    const retentionDetail = RETENTION_FLOW_TYPES.has(merchantType)
-      ? "Fastest path. Check for pause, downgrade, or retention offers before confirming."
+    const isRetentionFlow = RETENTION_FLOW_TYPES.has(merchantType);
+    const retentionDetail = isRetentionFlow
+      ? "Fastest path. Review pause, downgrade, or retention offers before confirming."
       : "Direct account page. Use this before hunting for support contact details.";
     return {
       kind: "cancel-flow",
       label: hasNegotiation ? "Open retention flow" : "Cancel online",
       detail: retentionDetail,
       tone: "red",
+      effort: "low",
+      outcome: isRetentionFlow ? "Stop or reduce the charge with the fewest steps." : "Cancel from the verified account page.",
     };
   }
 
+  const supportPlaybook = getSupportPlaybook(itemName || negotiableMerchant?.merchant || "", monthlyAmount);
   return {
-    kind: "negotiation-script",
-    label: "Get script",
-    detail: "Best available action because no verified online cancel link is known.",
+    kind: hasNegotiation ? "negotiation-script" : "support-script",
+    label: hasNegotiation ? "Get script" : "Draft message",
+    detail: hasNegotiation
+      ? "Best available action because no verified online cancel link is known."
+      : supportPlaybook.detail,
     tone: "purple",
+    effort: hasNegotiation ? "medium" : supportPlaybook.effort,
+    outcome: hasNegotiation ? "Use the merchant-specific tactic." : supportPlaybook.outcome,
   };
 }
 

@@ -592,10 +592,12 @@ export default memo(function ResultsView({
 
       <Card
         style={{
-          padding: isSmallPhone ? "16px" : "18px 20px",
-          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-          border: `1px solid ${T.border.default}`,
+          padding: isSmallPhone ? "16px" : "20px 22px",
+          background: `radial-gradient(circle at 92% 8%, ${scoreToneStyles.color}14, transparent 32%), linear-gradient(150deg, ${T.bg.card} 0%, ${T.bg.elevated} 58%, ${T.bg.surface} 100%)`,
+          border: `1px solid ${scoreToneStyles.color}24`,
+          boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.035)`,
           overflow: "hidden",
+          position: "relative",
         }}
       >
         <div
@@ -604,6 +606,8 @@ export default memo(function ResultsView({
             gridTemplateColumns: isNarrowResultsLayout ? "1fr" : "minmax(0, 1.15fr) minmax(250px, 0.95fr)",
             gap: 16,
             alignItems: isNarrowResultsLayout ? "stretch" : "start",
+            position: "relative",
+            zIndex: 1,
           }}
         >
           <div style={{ minWidth: 0 }}>
@@ -611,7 +615,7 @@ export default memo(function ResultsView({
               FIRST READ
             </div>
             <div style={{ display: "flex", alignItems: "flex-end", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
-              <div style={{ fontSize: "clamp(38px, 10vw, 52px)", lineHeight: 0.92, fontWeight: 900, letterSpacing: "-0.05em", color: scoreToneStyles.color }}>
+              <div style={{ fontSize: "clamp(42px, 11vw, 58px)", lineHeight: 0.9, fontWeight: 950, letterSpacing: 0, color: scoreToneStyles.color, fontVariantNumeric: "tabular-nums" }}>
                 {resultsOverview.score}
               </div>
               <div style={{ paddingBottom: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -700,10 +704,11 @@ export default memo(function ResultsView({
                 <div
                   key={metric.label}
                   style={{
-                    padding: "12px 12px 11px",
+                    padding: "13px 12px 12px",
                     borderRadius: 16,
-                    background: `${T.bg.card}82`,
-                    border: `1px solid ${T.border.subtle}`,
+                    background: `linear-gradient(180deg, ${toneStyles.background}, ${T.bg.surface}72)`,
+                    border: toneStyles.border,
+                    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.026)",
                     minWidth: 0,
                     gridColumn:
                       isNarrowResultsLayout && resultsOverview.metrics.length % 2 === 1 && index === resultsOverview.metrics.length - 1
@@ -714,7 +719,7 @@ export default memo(function ResultsView({
                   <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em", textTransform: "uppercase" }}>
                     {metric.label}
                   </div>
-                  <div style={{ marginTop: 8, fontSize: 16, fontWeight: 800, color: toneStyles.color, lineHeight: 1.2, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>
+                  <div style={{ marginTop: 8, fontSize: 17, fontWeight: 950, color: toneStyles.color, lineHeight: 1.15, letterSpacing: 0, fontVariantNumeric: "tabular-nums" }}>
                     {metric.value}
                   </div>
                 </div>
@@ -787,12 +792,13 @@ export default memo(function ResultsView({
                 alignItems: "center",
                 gap: 14,
                 padding: isSmallPhone ? "14px 16px" : "15px 18px",
-                background: T.bg.card,
+                background: `linear-gradient(135deg, ${T.bg.card}, ${T.bg.elevated})`,
                 border: `1px solid ${allDone ? T.status.green : pctColor}22`,
                 borderRadius: T.radius.xl,
                 marginBottom: 6,
                 position: "relative",
                 overflow: "hidden",
+                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.026)",
               }}
             >
               <svg width="44" height="44" viewBox="0 0 40 40" style={{ flexShrink: 0, transform: "rotate(-90deg)" }}>
@@ -891,8 +897,9 @@ export default memo(function ResultsView({
         style={{
           padding: isSmallPhone ? "14px 16px 18px" : "18px 22px 22px",
           marginTop: 6,
-          background: T.bg.card,
+          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
           border: `1px solid ${T.border.default}`,
+          boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,0.03)`,
         }}
       >
         {sections.alerts && !/^\s*(no\s*alerts|omit|none|\[\])\s*$/i.test(sections.alerts) && sections.alerts.length > 5 && (
@@ -901,8 +908,9 @@ export default memo(function ResultsView({
               padding: isSmallPhone ? "16px 16px" : "20px 24px",
               margin: isSmallPhone ? "18px -2px" : "24px -4px",
               borderRadius: T.radius.lg,
-              background: T.bg.elevated,
-              border: `1px solid ${T.status.amber}18`,
+              background: `linear-gradient(145deg, ${T.status.amber}10, ${T.bg.elevated} 46%, ${T.bg.card})`,
+              border: `1px solid ${T.status.amber}24`,
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.026)",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>

@@ -169,22 +169,27 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
         padding: isNarrowPhone ? "14px 12px" : "16px",
         borderRadius: 22,
         display: "grid",
-        gap: 10,
+        gap: 12,
         border: `1px solid ${activeOfferCount > 0 ? `${T.status.green}24` : T.border.subtle}`,
-        background: `radial-gradient(circle at 92% 12%, ${T.status.green}12, transparent 30%), radial-gradient(circle at 8% 96%, ${T.accent.primary}08, transparent 34%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
+        background: `radial-gradient(circle at 92% 12%, ${T.status.green}10, transparent 30%), linear-gradient(160deg, ${T.bg.card}, ${T.bg.elevated} 58%, ${T.bg.surface})`,
         boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.035)`,
       }}
     >
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 5 }}>
-            Activated offers
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 5 }}>
+            <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
+              Activated offers
+            </div>
+            <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.green}24`, background: `${T.status.green}10`, color: T.status.green, fontSize: 9.5, fontWeight: 900 }}>
+              Included
+            </span>
           </div>
           <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
             {activeOfferCount > 0 ? `${activeOfferCount} active ${activeOfferCount === 1 ? "offer" : "offers"}` : "Track activated offers"}
           </div>
           <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 5, maxWidth: 520 }}>
-            Add high-value issuer offers you plan to use. Best Card, Ask AI, and audits use them only when the merchant, category, spend, and cap fit.
+            Manual offer tracking is free. Add only activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit.
           </div>
           {activeOfferCount === 0 && (
             <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.35, marginTop: 4, fontStyle: "italic" }}>
@@ -219,7 +224,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
       <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
         {[
           { label: "Tracked value", value: offerValueTotal > 0 ? formatMoney(offerValueTotal) : activeOfferCount ? "Variable" : "$0", detail: offerValueTotal > 0 ? "fixed or capped" : "percent offers", tone: T.status.green },
-          { label: "Merchant offers", value: `${merchantOfferCount}`, detail: activeOfferCount ? "direct matches" : "none yet", tone: merchantOfferCount > 0 ? T.accent.primary : T.text.dim },
+          { label: "Direct matches", value: `${merchantOfferCount}`, detail: activeOfferCount ? "merchant-specific" : "none yet", tone: merchantOfferCount > 0 ? T.accent.primary : T.text.dim },
           { label: "Next expiry", value: nextExpiringOffer ? formatDate(nextExpiringOffer.expiresAt) : "None", detail: nextExpiringOffer ? nextExpiringOffer.merchantName || formatCategoryLabel(nextExpiringOffer.category) : "no active expiry", tone: nextExpiringOffer ? T.status.amber : T.text.dim },
         ].map((metric) => (
           <div key={metric.label} style={{ minWidth: 0, padding: "11px 10px", borderRadius: 16, border: `1px solid ${metric.tone}20`, background: `linear-gradient(180deg, ${metric.tone}0F, rgba(255,255,255,0.012))`, display: "grid", gap: 5 }}>

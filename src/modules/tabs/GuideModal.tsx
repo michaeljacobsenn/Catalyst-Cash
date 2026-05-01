@@ -111,34 +111,41 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
 
   useEffect(() => () => stopSheetAnimation(), [stopSheetAnimation]);
 
-  const guideUrl = proEnabled ? "/CatalystCash-Guide-Pro.html" : "/CatalystCash-Guide-Free.html";
+  const guideTheme = T._mode === "light" ? "light" : "dark";
+  const guideUrl = `${proEnabled ? "/CatalystCash-Guide-Pro.html" : "/CatalystCash-Guide-Free.html"}?theme=${guideTheme}`;
   const plan = proEnabled ? PLAN_FACTS.pro : PLAN_FACTS.free;
+  const sheetBackground = guideTheme === "light" ? "#F5F8FC" : "#06080F";
+  const loadingBackground = guideTheme === "light" ? "linear-gradient(180deg, #F8FBFF, #EEF4FA)" : "linear-gradient(180deg, #071019, #06080F)";
   const headerPalette = proEnabled
     ? {
-        surface: "linear-gradient(180deg, rgba(35,34,40,0.98) 0%, rgba(24,24,30,0.96) 58%, rgba(16,17,22,0.94) 100%)",
-        line: "rgba(248,231,161,0.22)",
-        glow: "rgba(248,231,161,0.16)",
-        textPrimary: "#FFF8E5",
-        textSecondary: "rgba(255,244,214,0.74)",
-        textTertiary: "rgba(255,244,214,0.52)",
-        badgeColor: "#F8E7A1",
-        badgeBg: "rgba(248,231,161,0.12)",
-        badgeBorder: "rgba(248,231,161,0.26)",
-        closeBg: "rgba(255,255,255,0.06)",
-        closeBorder: "rgba(248,231,161,0.18)",
+        surface: guideTheme === "light"
+          ? "linear-gradient(180deg, rgba(255,250,239,0.98) 0%, rgba(247,240,226,0.96) 58%, rgba(240,235,226,0.94) 100%)"
+          : "linear-gradient(180deg, rgba(35,34,40,0.98) 0%, rgba(24,24,30,0.96) 58%, rgba(16,17,22,0.94) 100%)",
+        line: guideTheme === "light" ? "rgba(168,122,42,0.22)" : "rgba(248,231,161,0.22)",
+        glow: guideTheme === "light" ? "rgba(220,177,91,0.15)" : "rgba(248,231,161,0.16)",
+        textPrimary: guideTheme === "light" ? "#17202C" : "#FFF8E5",
+        textSecondary: guideTheme === "light" ? "rgba(60,69,82,0.74)" : "rgba(255,244,214,0.74)",
+        textTertiary: guideTheme === "light" ? "rgba(92,103,119,0.66)" : "rgba(255,244,214,0.52)",
+        badgeColor: guideTheme === "light" ? "#9B6A16" : "#F8E7A1",
+        badgeBg: guideTheme === "light" ? "rgba(220,177,91,0.16)" : "rgba(248,231,161,0.12)",
+        badgeBorder: guideTheme === "light" ? "rgba(168,122,42,0.24)" : "rgba(248,231,161,0.26)",
+        closeBg: guideTheme === "light" ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.06)",
+        closeBorder: guideTheme === "light" ? "rgba(168,122,42,0.16)" : "rgba(248,231,161,0.18)",
       }
     : {
-        surface: `linear-gradient(180deg, rgba(15,39,44,0.98) 0%, rgba(14,28,36,0.96) 55%, rgba(10,16,24,0.94) 100%)`,
-        line: `${T.accent.emerald}26`,
+        surface: guideTheme === "light"
+          ? "linear-gradient(180deg, rgba(246,253,251,0.98) 0%, rgba(237,247,248,0.96) 55%, rgba(229,239,246,0.94) 100%)"
+          : `linear-gradient(180deg, rgba(15,39,44,0.98) 0%, rgba(14,28,36,0.96) 55%, rgba(10,16,24,0.94) 100%)`,
+        line: guideTheme === "light" ? `${T.accent.emerald}30` : `${T.accent.emerald}26`,
         glow: `${T.accent.emerald}18`,
-        textPrimary: "#F2FCFF",
-        textSecondary: "rgba(220,242,247,0.76)",
-        textTertiary: "rgba(220,242,247,0.52)",
-        badgeColor: "#86EAD4",
-        badgeBg: "rgba(134,234,212,0.12)",
-        badgeBorder: "rgba(134,234,212,0.26)",
-        closeBg: "rgba(255,255,255,0.06)",
-        closeBorder: "rgba(134,234,212,0.16)",
+        textPrimary: guideTheme === "light" ? "#17202C" : "#F2FCFF",
+        textSecondary: guideTheme === "light" ? "rgba(60,69,82,0.74)" : "rgba(220,242,247,0.76)",
+        textTertiary: guideTheme === "light" ? "rgba(92,103,119,0.66)" : "rgba(220,242,247,0.52)",
+        badgeColor: guideTheme === "light" ? "#238963" : "#86EAD4",
+        badgeBg: guideTheme === "light" ? "rgba(64,217,164,0.13)" : "rgba(134,234,212,0.12)",
+        badgeBorder: guideTheme === "light" ? "rgba(35,137,99,0.22)" : "rgba(134,234,212,0.26)",
+        closeBg: guideTheme === "light" ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.06)",
+        closeBorder: guideTheme === "light" ? "rgba(35,137,99,0.15)" : "rgba(134,234,212,0.16)",
       };
 
   useEffect(() => {
@@ -174,7 +181,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
           overflow: "hidden",
           width: "100%",
           boxSizing: "border-box",
-          background: "#06080F",
+          background: sheetBackground,
           touchAction: "none",
           willChange: "transform",
           pointerEvents: isDismissing ? "none" : "auto",
@@ -321,7 +328,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
             </button>
           </motion.div>
 
-          <div style={{ flex: 1, position: "relative", background: "#06080F" }}>
+          <div style={{ flex: 1, position: "relative", background: sheetBackground }}>
             {!iframeReady && (
               <div
                 style={{
@@ -331,7 +338,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                   placeItems: "center",
                   gap: 10,
                   padding: 24,
-                  background: "linear-gradient(180deg, #071019, #06080F)",
+                  background: loadingBackground,
                   zIndex: 1,
                   pointerEvents: "none",
                 }}
@@ -342,7 +349,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                     height: 42,
                     borderRadius: 14,
                     border: `1px solid ${T.border.default}`,
-                    background: "rgba(255,255,255,0.04)",
+                    background: guideTheme === "light" ? "rgba(255,255,255,0.76)" : "rgba(255,255,255,0.04)",
                     display: "grid",
                     placeItems: "center",
                     boxShadow: "0 12px 28px rgba(0,0,0,0.28)",
@@ -379,7 +386,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                 height: "100%",
                 border: "none",
                 display: "block",
-                backgroundColor: "#06080F",
+                backgroundColor: sheetBackground,
                 opacity: iframeReady ? 1 : 0,
                 transition: "opacity 0.22s ease",
               }}
@@ -388,7 +395,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
             />
           </div>
 
-          <div style={{ height: "env(safe-area-inset-bottom, 0px)", background: "#06080F" }} />
+          <div style={{ height: "env(safe-area-inset-bottom, 0px)", background: sheetBackground }} />
         </motion.div>
       </motion.div>
 

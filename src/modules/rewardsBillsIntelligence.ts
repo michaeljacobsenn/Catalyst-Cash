@@ -1,0 +1,336 @@
+import type { Card, CustomValuations, MerchantCategory } from "../types/index.js";
+
+import { inferMerchantIdentity } from "./merchantIdentity.js";
+import type { NearbyMerchantCandidate } from "./nearbyMerchants.js";
+import { getRewardsCatalogMetadata, rankOptimalCards } from "./rewardsCatalog.js";
+import type { RewardOffer } from "./rewardOffers.js";
+import type { SignupBonusProgress } from "./signupBonuses.js";
+
+export type RewardCatalogFreshnessStatus = "fresh" | "current" | "stale" | "offline" | "unknown";
+
+export interface RewardCatalogFreshness {
+  status: RewardCatalogFreshnessStatus;
+  version: string | null;
+  syncedAt: string | null;
+  ageDays: number | null;
+  label: string;
+  detail: string;
+}
+
+export type RankedRewardCard = Card & {
+  multiplier: number;
+  currency: string;
+  effectiveYield: number;
+  yield?: number;
+  rewardNotes?: string | null;
+  rewardOffer?: RewardOffer | null;
+  rewardOfferValue?: number;
+  rewardOfferYieldBoost?: number;
+};
+
+export interface NearbyRewardIntelligence {
+  merchantName: string;
+  rewardCategory: MerchantCategory;
+  categoryConfidence: "high" | "medium" | "low";
+  bestCard: RankedRewardCard | null;
+  runnerUp: RankedRewardCard | null;
+  reason: string;
+  edgeLabel: string | null;
+  activeOfferLabel: string | null;
+  signupBonusLabel: string | null;
+  confidenceLabel: string;
+  confidenceReasons: string[];
+  freshness: RewardCatalogFreshness;
+  recommendationScore: number;
+}
+
+export interface BillRewardCandidate {
+  id?: string | null;
+  name: string;
+  amount?: number | string | null;
+  category?: string | null;
+  chargedTo?: string | null;
+  chargedToId?: string | null;
+  nextDue?: string | null;
+}
+
+export interface BillRewardRecommendation {
+  billName: string;
+  rewardCategory: MerchantCategory;
+  bestCard: RankedRewardCard | null;
+  currentCard: RankedRewardCard | Card | null;
+  runnerUp: RankedRewardCard | null;
+  action: "move" | "keep" | "choose" | "review";
+  headline: string;
+  detail: string;
+  valueEstimate: number;
+  activeOfferLabel: string | null;
+  signupBonusLabel: string | null;
+  confidenceLabel: string;
+  confidenceReasons: string[];
+  freshness: RewardCatalogFreshness;
+}
+
+function formatCategoryLabel(category: string) {
+  return String(category || "catch-all").replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function normalizeCategory(value: unknown): MerchantCategory {
+  const key = String(value || "catch-all").trim() as MerchantCategory;
+  return key || "catch-all";
+}
+
+function normalizeConfidence(value: unknown): "high" | "medium" | "low" {
+  return value === "high" || value === "medium" || value === "low" ? value : "low";
+}
+
+function formatReward(card: RankedRewardCard | null) {
+  if (!card) return "best available return";
+  const multiplier = Number(card.multiplier || 0);
+  if (card.currency === "CASH") return `${multiplier}% cash back`;
+  return `${multiplier}x ${String(card.currency || "points").toLowerCase()}`;
+}
+
+function getYieldEdgeLabel(best: RankedRewardCard | null, runnerUp: RankedRewardCard | null) {
+  if (!best || !runnerUp) return null;
+  const edge = Number(best.effectiveYield || 0) - Number(runnerUp.effectiveYield || 0);
+  if (!Number.isFinite(edge) || edge < 0.25) return null;
+  const suffix = best.currency === "CASH" && runnerUp.currency === "CASH" ? "pts" : "yield";
+  return `+${edge.toFixed(edge >= 1 ? 1 : 2)} ${suffix} vs next card`;
+}
+
+export function getRewardCatalogFreshness(referenceDate = new Date()): RewardCatalogFreshness {
+  const metadata = getRewardsCatalogMetadata(referenceDate);
+  return {
+    status: metadata.status as RewardCatalogFreshnessStatus,
+    version: metadata.version,
+    syncedAt: metadata.syncedAt,
+    ageDays: metadata.ageDays,
+    label: metadata.label,
+    detail: metadata.detail,
+  };
+}
+
+function findActiveSignupBonus(card: RankedRewardCard | null, signupBonusProgress: SignupBonusProgress[] = []) {
+  if (!card) return null;
+  return signupBonusProgress.find((progress) => {
+    if (!progress || progress.status === "completed" || progress.status === "expired") return false;
+    const progressCardId = progress.card?.id || progress.bonus.cardId;
+    return progressCardId === card.id && progress.remainingSpend > 0;
+  }) || null;
+}
+
+export function buildNearbyRewardIntelligence({
+  candidate,
+  cards,
+  customValuations = {},
+  activeOffers = [],
+  signupBonusProgress = [],
+  usedCaps,
+  spendAmount,
+  referenceDate = new Date(),
+}: {
+  candidate: NearbyMerchantCandidate;
+  cards: Card[];
+  customValuations?: CustomValuations;
+  activeOffers?: RewardOffer[];
+  signupBonusProgress?: SignupBonusProgress[];
+  usedCaps?: Record<string, unknown>;
+  spendAmount?: number;
+  referenceDate?: Date;
+}): NearbyRewardIntelligence {
+  const merchantIdentity = inferMerchantIdentity({
+    merchantName: candidate.name,
+    category: candidate.category,
+  });
+  const rewardCategory = normalizeCategory(merchantIdentity.rewardCategory || candidate.category);
+  const ranked = (rankOptimalCards(cards, rewardCategory, customValuations, {
+    activeOffers,
+    capMode: "conservative",
+    merchantIdentity,
+    merchantName: candidate.name,
+    referenceDate,
+    spendAmount,
+    usedCaps,
+  }) || []) as RankedRewardCard[];
+  const bestCard = ranked[0] || null;
+  const runnerUp = ranked[1] || null;
+  const activeOfferLabel = bestCard?.rewardOffer
+    ? `Activated offer${bestCard.rewardOfferValue ? `: about $${Number(bestCard.rewardOfferValue).toFixed(2)} back` : ""}`
+    : null;
+  const activeSignupBonus = findActiveSignupBonus(bestCard, signupBonusProgress);
+  const signupBonusLabel = activeSignupBonus
+    ? `Welcome bonus in progress: $${Math.round(activeSignupBonus.remainingSpend).toLocaleString()} remaining`
+    : null;
+  const edgeLabel = getYieldEdgeLabel(bestCard, runnerUp);
+  const freshness = getRewardCatalogFreshness(referenceDate);
+  const isCatchAll = rewardCategory === "catch-all";
+  const categoryConfidence = normalizeConfidence(merchantIdentity.confidence || candidate.confidence);
+  const reason =
+    activeOfferLabel ||
+    signupBonusLabel ||
+    (bestCard
+      ? `${formatCategoryLabel(rewardCategory)} match at ${formatReward(bestCard)}`
+      : "Open rewards ranking");
+  const confidenceReasons = [
+    categoryConfidence === "high"
+      ? "High merchant-category confidence"
+      : categoryConfidence === "medium"
+        ? "Likely merchant-category match"
+        : "Verify category at checkout",
+    activeOfferLabel ? "Activated offer included" : null,
+    signupBonusLabel ? "Welcome bonus progress included" : null,
+    edgeLabel ? "Meaningful edge over runner-up" : null,
+    freshness.status === "stale" ? "Catalog refresh recommended" : `${freshness.label}`,
+  ].filter(Boolean) as string[];
+  const confidenceLabel =
+    freshness.status === "stale"
+      ? "Check catalog"
+      : categoryConfidence === "high" && (activeOfferLabel || edgeLabel)
+        ? "High confidence"
+        : categoryConfidence === "high" || categoryConfidence === "medium"
+          ? "Good match"
+          : "Verify category";
+  const recommendationScore =
+    Number(bestCard?.effectiveYield || 0) * 100 +
+    (categoryConfidence === "high" ? 45 : categoryConfidence === "medium" ? 24 : 0) +
+    (isCatchAll ? 0 : 120) +
+    (activeOfferLabel ? 70 : 0) +
+    (signupBonusLabel ? 45 : 0) +
+    (freshness.status === "stale" ? -40 : 0);
+
+  return {
+    merchantName: candidate.name,
+    rewardCategory,
+    categoryConfidence,
+    bestCard,
+    runnerUp,
+    reason,
+    edgeLabel,
+    activeOfferLabel,
+    signupBonusLabel,
+    confidenceLabel,
+    confidenceReasons,
+    freshness,
+    recommendationScore,
+  };
+}
+
+function findCurrentCard(cards: Card[], bill: BillRewardCandidate) {
+  const chargedToId = String(bill.chargedToId || "").trim();
+  if (chargedToId) {
+    const byId = cards.find((card) => String(card.id || "").trim() === chargedToId);
+    if (byId) return byId;
+  }
+
+  const chargedTo = String(bill.chargedTo || "").toLowerCase().trim();
+  if (!chargedTo) return null;
+  return cards.find((card) => {
+    const names = [card.name, card.nickname, card.institution].map((value) => String(value || "").toLowerCase()).filter(Boolean);
+    return names.some((name) => name.includes(chargedTo) || chargedTo.includes(name));
+  }) || null;
+}
+
+function formatBillValue(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return "$0.00";
+  return `$${value.toFixed(2)}`;
+}
+
+export function buildBillRewardRecommendation({
+  bill,
+  cards,
+  customValuations = {},
+  activeOffers = [],
+  signupBonusProgress = [],
+  usedCaps,
+  referenceDate = new Date(),
+}: {
+  bill: BillRewardCandidate;
+  cards: Card[];
+  customValuations?: CustomValuations;
+  activeOffers?: RewardOffer[];
+  signupBonusProgress?: SignupBonusProgress[];
+  usedCaps?: Record<string, unknown>;
+  referenceDate?: Date;
+}): BillRewardRecommendation {
+  const billName = String(bill?.name || "Recurring bill").trim() || "Recurring bill";
+  const spendAmount = Math.max(0, Number(String(bill?.amount ?? 0).replace(/[^0-9.-]/g, "")) || 0);
+  const merchantIdentity = inferMerchantIdentity({
+    merchantName: billName,
+    category: bill?.category,
+  });
+  const rewardCategory = normalizeCategory(merchantIdentity.rewardCategory || bill?.category);
+  const ranked = (rankOptimalCards(cards, rewardCategory, customValuations, {
+    activeOffers,
+    capMode: "conservative",
+    merchantIdentity,
+    merchantName: billName,
+    referenceDate,
+    spendAmount,
+    usedCaps,
+  }) || []) as RankedRewardCard[];
+  const bestCard = ranked[0] || null;
+  const runnerUp = ranked[1] || null;
+  const currentRaw = findCurrentCard(cards, bill);
+  const currentCard = currentRaw ? ranked.find((card) => card.id === currentRaw.id) || currentRaw : null;
+  const activeOfferLabel = bestCard?.rewardOffer
+    ? `Activated offer${bestCard.rewardOfferValue ? `: about ${formatBillValue(Number(bestCard.rewardOfferValue))} back` : ""}`
+    : null;
+  const activeSignupBonus = findActiveSignupBonus(bestCard, signupBonusProgress);
+  const signupBonusLabel = activeSignupBonus
+    ? `Welcome bonus: $${Math.round(activeSignupBonus.remainingSpend).toLocaleString()} remaining`
+    : null;
+  const freshness = getRewardCatalogFreshness(referenceDate);
+  const currentYield = "effectiveYield" in (currentCard || {}) ? Number((currentCard as RankedRewardCard).effectiveYield || 0) : 0;
+  const bestYield = Number(bestCard?.effectiveYield || 0);
+  const yieldEdge = Math.max(0, bestYield - currentYield);
+  const valueEstimate = spendAmount > 0 ? Math.round(((yieldEdge / 100) * spendAmount) * 100) / 100 : 0;
+  const sameCard = Boolean(bestCard && currentCard && bestCard.id === currentCard.id);
+  const action: BillRewardRecommendation["action"] =
+    !bestCard ? "review" : !currentCard ? "choose" : sameCard || yieldEdge < 0.25 ? "keep" : "move";
+  const headline =
+    action === "move"
+      ? `Move to ${bestCard?.name}`
+      : action === "keep"
+        ? `Keep on ${bestCard?.name || "current card"}`
+        : action === "choose"
+          ? `Use ${bestCard?.name}`
+          : "Review before paying";
+  const detail =
+    action === "move"
+      ? `${formatCategoryLabel(rewardCategory)} rewards are stronger here${valueEstimate > 0 ? `, about ${formatBillValue(valueEstimate)} more on this bill` : ""}.`
+      : action === "keep"
+        ? `${formatCategoryLabel(rewardCategory)} rewards already look competitive for this bill.`
+        : action === "choose"
+          ? `${formatCategoryLabel(rewardCategory)} match at ${formatReward(bestCard)}.`
+          : "No eligible rewards card was found for this bill.";
+  const categoryConfidence = normalizeConfidence(merchantIdentity.confidence);
+  const confidenceReasons = [
+    categoryConfidence === "high"
+      ? "High merchant-category confidence"
+      : categoryConfidence === "medium"
+        ? "Likely recurring merchant match"
+        : "Verify bill category before changing autopay",
+    activeOfferLabel,
+    signupBonusLabel,
+    valueEstimate > 0 ? `${formatBillValue(valueEstimate)} estimated incremental value` : null,
+    freshness.status === "stale" ? "Catalog refresh recommended" : freshness.label,
+  ].filter(Boolean) as string[];
+
+  return {
+    billName,
+    rewardCategory,
+    bestCard,
+    currentCard,
+    runnerUp,
+    action,
+    headline,
+    detail,
+    valueEstimate,
+    activeOfferLabel,
+    signupBonusLabel,
+    confidenceLabel: freshness.status === "stale" ? "Check catalog" : categoryConfidence === "low" ? "Verify category" : "Ready",
+    confidenceReasons,
+    freshness,
+  };
+}

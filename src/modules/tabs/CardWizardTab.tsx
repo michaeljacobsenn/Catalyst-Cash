@@ -10,6 +10,11 @@
   import { getBestRewardOfferBoost, normalizeRewardOffers } from "../rewardOffers.js";
   import type { RewardOffer } from "../rewardOffers.js";
   import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
+  import {
+    REWARD_RATE_CORRECTIONS_KEY,
+    buildRewardRateCorrectionReport,
+    normalizeRewardRateCorrectionReports,
+  } from "../rewardRateCorrections.js";
   import type { SignupBonus, SignupBonusProgress } from "../signupBonuses.js";
   import { SIGNUP_BONUS_PROGRESS_CACHE_KEY, normalizeSignupBonusProgressCache } from "../signupBonuses.js";
   import { haptic } from "../haptics.js";
@@ -521,6 +526,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const [spendAmount, setSpendAmount] = useState("");
   const [showAllRunners, setShowAllRunners] = useState(false);
   const [selectedInsight, setSelectedInsight] = useState<"missed" | null>(null);
+  const [rateReportSavedAt, setRateReportSavedAt] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === "undefined" ? 390 : window.innerWidth,
@@ -693,7 +699,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const quickGridColumns = isLargeTablet ? "repeat(4, minmax(0, 1fr))" : isTablet ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))";
   const walletGridColumns = isTablet ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))";
   const earningsProfileColumns = isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(5, minmax(0, 1fr))";
-  const valuationGridColumns = "repeat(3, minmax(0, 1fr))";
+  const valuationGridColumns = isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))";
   const walletValuationEntries = useMemo(() => {
     const walletCurrencies = new Set<string>();
     activeCreditCards.forEach((card) => {
@@ -1056,7 +1062,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             display: "grid",
             gap: 12,
             border: `1px solid ${T.accent.primary}22`,
-            background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
+            background: `radial-gradient(circle at 92% 8%, ${T.accent.primary}12, transparent 30%), linear-gradient(160deg, ${T.bg.card}, ${T.bg.elevated} 58%, ${T.bg.surface})`,
+            boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,0.03)`,
           }}
         >
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
@@ -1065,7 +1072,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                 Point values
               </div>
               <div style={{ marginTop: 4, fontSize: 12, color: T.text.secondary, lineHeight: 1.4 }}>
-                Tune only the reward currencies in your wallet.
+                Adjust only currencies you redeem differently than Catalyst defaults.
               </div>
             </div>
             {Object.keys(customValuations).length > 0 && (
@@ -1105,8 +1112,9 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     gap: 6,
                     padding: "9px 8px",
                     borderRadius: 15,
-                    background: isCustom ? `${T.accent.primary}12` : T.bg.surface,
+                    background: isCustom ? `linear-gradient(180deg, ${T.accent.primary}14, ${T.bg.surface})` : `${T.bg.surface}B8`,
                     border: `1px solid ${isCustom ? `${T.accent.primary}32` : T.border.subtle}`,
+                    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.022)",
                   }}
                 >
                   <span
@@ -1135,14 +1143,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       style={{
                         width: "100%",
                         minHeight: 34,
-                        padding: "6px 17px 6px 7px",
+                        padding: "6px 20px 6px 9px",
                         borderRadius: 11,
                         border: `1px solid ${T.border.subtle}`,
                         background: T.bg.elevated,
                         color: T.text.primary,
                         fontSize: 13,
                         fontWeight: 850,
-                        textAlign: "left",
+                        textAlign: "center",
                         outline: "none",
                       }}
                     />
@@ -1351,6 +1359,9 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const rewardGap = winnerReturn && runnerUpReturn ? (Number(winnerReturn) - Number(runnerUpReturn)).toFixed(2) : null;
   const resolvedCategoryLabel = formatRewardCategoryLabel(resolvedCategory);
   const resolvedMerchantLabel = formatMerchantSurfaceLabel(resolvedMerchant?.name, resolvedCategory);
+  useEffect(() => {
+    setRateReportSavedAt(null);
+  }, [resolvedCategory, resolvedMerchant?.name, winner?.id]);
   const hasSearchContext = Boolean(query.trim() || resolvedCategory || categorizing);
   const compactRewardsHeader = hasSearchContext;
   const activePageGap = compactRewardsHeader ? Math.max(12, pageGap - 8) : pageGap;
@@ -1361,6 +1372,38 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const topMissedCategoryLabel = rewardSnapshot.topMissedTransaction
     ? formatRewardCategoryLabel(rewardSnapshot.topMissedTransaction.category)
     : null;
+  const saveRewardRateReport = () => {
+    if (!winner || !resolvedCategory || typeof window === "undefined") return;
+    const report = buildRewardRateCorrectionReport({
+      cardName: winner.name,
+      category: resolvedCategory,
+      merchantName: resolvedMerchant?.name || null,
+      expectedRate: winner.currentMultiplier,
+      expectedCurrency: winner.currency,
+      catalogVersion: runtimeStatus.catalogVersion,
+      notes: winner.notes || winner.blendedMsg || null,
+      now: new Date(),
+    });
+    if (!report) return;
+
+    let existingRaw: unknown = [];
+    try {
+      existingRaw = JSON.parse(window.localStorage.getItem(REWARD_RATE_CORRECTIONS_KEY) || "[]");
+    } catch {
+      existingRaw = [];
+    }
+    const existing = normalizeRewardRateCorrectionReports(existingRaw);
+    const duplicate = existing.find((item) =>
+      item.cardName === report.cardName &&
+      item.category === report.category &&
+      item.merchantName === report.merchantName &&
+      item.status === "queued"
+    );
+    const nextReports = duplicate ? existing : [report, ...existing].slice(0, 50);
+    window.localStorage.setItem(REWARD_RATE_CORRECTIONS_KEY, JSON.stringify(nextReports));
+    setRateReportSavedAt(report.createdAt);
+    haptic.success();
+  };
   const showRecentMerchantRow = !resolvedCategory && !query.trim() && recentMerchantChips.length > 1;
   const maxContentWidth = isTablet ? 980 : 768;
   const activeCardsLabel = `${activeCreditCards.length} active ${activeCreditCards.length === 1 ? "card" : "cards"}`;
@@ -2307,6 +2350,47 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       </p>
                     </div>
                   )}
+                  <div
+                    className="fade-in"
+                    style={{
+                      padding: 12,
+                      borderRadius: 14,
+                      background: `${T.bg.surface}AA`,
+                      border: `1px solid ${T.border.subtle}`,
+                      display: "grid",
+                      gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto",
+                      alignItems: "center",
+                      gap: 10,
+                      animationDelay: "0.37s",
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                        Rewards accuracy
+                      </div>
+                      <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45, marginTop: 4 }}>
+                        If this card or category looks wrong, save a private correction report so the catalog can be reviewed before future updates.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={saveRewardRateReport}
+                      style={{
+                        minHeight: 36,
+                        padding: "0 12px",
+                        borderRadius: 999,
+                        border: `1px solid ${rateReportSavedAt ? `${T.status.green}34` : `${T.accent.primary}30`}`,
+                        background: rateReportSavedAt ? `${T.status.green}12` : `${T.accent.primary}10`,
+                        color: rateReportSavedAt ? T.status.green : T.accent.primary,
+                        fontSize: 11.5,
+                        fontWeight: 900,
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {rateReportSavedAt ? "Saved for review" : "Report rate"}
+                    </button>
+                  </div>
                   {winner.cap && !winner.isCappedOut && (
                     <div className="fade-in" style={{ padding: 10, borderRadius: 13, background: T.status.blueDim, border: `1px solid rgba(107, 163, 232, 0.2)`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", animationDelay: "0.4s" }}>
                       <div style={{ display: "flex", alignItems: "flex-start", gap: 9, minWidth: 0, flex: "1 1 180px" }}>

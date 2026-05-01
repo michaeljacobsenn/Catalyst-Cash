@@ -12,6 +12,8 @@ describe("renderGuideHtml", () => {
     expect(html).toContain("See what Pro unlocks");
     expect(html).toContain("Catalyst AI");
     expect(html).toContain("Set up the smallest honest version of your finances");
+    expect(html).toContain('content="light dark"');
+    expect(html).toContain('dataset.theme');
   });
 
   it("renders the pro guide with current limits and pricing", () => {

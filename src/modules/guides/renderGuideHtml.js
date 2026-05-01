@@ -18,14 +18,14 @@ const PAGE_CONFIG = {
     eyebrow: "Free Guide",
     accent: "emerald",
     lead:
-      "Use this to get the workflow right quickly, then decide whether you want the fuller Pro toolset.",
+      "A short operating guide for the weekly audit, spend check, rewards, and backup basics.",
     secondaryCta: true,
   },
   pro: {
     eyebrow: "Pro Guide",
     accent: "gold",
     lead:
-      "This is the full version: up to 8 Plaid institutions, quiet balance and ledger upkeep, deeper AI, and the archive to run the system seriously.",
+      "A short operating guide for the fuller system: more connected accounts, deeper AI, ledger tools, and rewards automation.",
     secondaryCta: false,
   },
 };
@@ -152,9 +152,16 @@ export function renderGuideHtml(pageTier = "free") {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#071019" />
   <title>Catalyst Cash ${tier === "pro" ? "Pro" : "Free"} Guide</title>
+  <script>
+    (function () {
+      var requestedTheme = new URLSearchParams(window.location.search).get("theme");
+      var prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+      document.documentElement.dataset.theme = requestedTheme === "light" || (!requestedTheme && prefersLight) ? "light" : "dark";
+    })();
+  </script>
   <style>
     :root {
       --bg: #071019;
@@ -171,12 +178,25 @@ export function renderGuideHtml(pageTier = "free") {
       --gold: #dcb15b;
       --gold-soft: rgba(220, 177, 91, 0.14);
       --red: #ff7d7d;
-      --shadow: 0 22px 60px rgba(0, 0, 0, 0.34);
-      --radius-xl: 28px;
-      --radius-lg: 20px;
+      --shadow: 0 18px 46px rgba(0, 0, 0, 0.28);
+      --radius-xl: 24px;
+      --radius-lg: 18px;
       --radius-md: 14px;
       --font-sans: "SF Pro Display", "Avenir Next", "Segoe UI", sans-serif;
       --font-mono: "SF Mono", "Menlo", monospace;
+    }
+    html[data-theme="light"] {
+      --bg: #F3F7FB;
+      --bg2: #EAF2F8;
+      --panel: rgba(255, 255, 255, 0.9);
+      --card: rgba(255, 255, 255, 0.84);
+      --border: rgba(68, 83, 104, 0.14);
+      --text: #17202C;
+      --text2: #536176;
+      --text3: #8290A4;
+      --emerald-soft: rgba(35, 137, 99, 0.1);
+      --gold-soft: rgba(168, 122, 42, 0.12);
+      --shadow: 0 18px 44px rgba(35, 62, 92, 0.12);
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
@@ -190,6 +210,11 @@ export function renderGuideHtml(pageTier = "free") {
       line-height: 1.58;
       padding-bottom: 80px;
     }
+    html[data-theme="light"] body {
+      background:
+        radial-gradient(circle at top, ${tier === "pro" ? "rgba(220, 177, 91, 0.16)" : "rgba(64, 217, 164, 0.13)"} 0%, rgba(243,247,251,0) 34%),
+        linear-gradient(180deg, #F8FBFE 0%, #EEF4FA 100%);
+    }
     body::before {
       content: "";
       position: fixed;
@@ -200,16 +225,16 @@ export function renderGuideHtml(pageTier = "free") {
         linear-gradient(180deg, rgba(255,255,255,0.02) 1px, transparent 1px);
       background-size: 28px 28px;
       mask-image: linear-gradient(180deg, rgba(0,0,0,0.45), transparent 80%);
-      opacity: 0.25;
+      opacity: 0.12;
     }
     .shell {
-      width: min(960px, calc(100vw - 24px));
+      width: min(900px, calc(100vw - 24px));
       margin: 0 auto;
       position: relative;
       z-index: 1;
     }
     .hero {
-      padding: 22px 0 18px;
+      padding: 18px 0 14px;
     }
     .hero-panel,
     .panel {
@@ -217,8 +242,8 @@ export function renderGuideHtml(pageTier = "free") {
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
       box-shadow: var(--shadow);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
     }
     .hero-panel {
       overflow: hidden;
@@ -232,7 +257,7 @@ export function renderGuideHtml(pageTier = "free") {
       pointer-events: none;
     }
     .hero-top {
-      padding: 24px 20px 18px;
+      padding: 22px 18px 16px;
       display: grid;
       gap: 14px;
     }
@@ -315,16 +340,25 @@ export function renderGuideHtml(pageTier = "free") {
       color: var(--text);
       border: 1px solid var(--border);
     }
+    html[data-theme="light"] .ghost-button,
+    html[data-theme="light"] .nav-chip,
+    html[data-theme="light"] .faq-item,
+    html[data-theme="light"] .coming-card {
+      background: rgba(255,255,255,0.68);
+    }
     .hero-stats {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 1px;
       background: rgba(255,255,255,0.05);
     }
+    html[data-theme="light"] .hero-stats {
+      background: rgba(68,83,104,0.08);
+    }
     .stat-card {
       background: var(--card);
-      padding: 14px 12px;
-      min-height: 84px;
+      padding: 13px 12px;
+      min-height: 76px;
     }
     .stat-label {
       font-family: var(--font-mono);
@@ -357,11 +391,11 @@ export function renderGuideHtml(pageTier = "free") {
     }
     .content {
       display: grid;
-      gap: 16px;
+      gap: 14px;
       margin-top: 12px;
     }
     .panel {
-      padding: 20px;
+      padding: 18px;
     }
     .section-head {
       display: flex;
@@ -389,14 +423,15 @@ export function renderGuideHtml(pageTier = "free") {
     .card-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
+      gap: 8px;
     }
     .info-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 15px;
-      min-height: 148px;
+      padding: 14px;
+      min-height: 124px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
     }
     .info-card-locked {
       background: linear-gradient(180deg, var(--card), rgba(220, 177, 91, 0.08));
@@ -484,6 +519,9 @@ export function renderGuideHtml(pageTier = "free") {
       border: 1px solid var(--border);
       background: rgba(255,255,255,0.025);
     }
+    html[data-theme="light"] .matrix {
+      background: rgba(255,255,255,0.48);
+    }
     .matrix-header,
     .matrix-row {
       display: grid;
@@ -515,6 +553,9 @@ export function renderGuideHtml(pageTier = "free") {
     .matrix-pro {
       color: var(--gold);
       font-weight: 700;
+    }
+    html[data-theme="light"] .matrix-pro {
+      color: ${tier === "pro" ? "#9B6A16" : "#5674C8"};
     }
     .price-strip {
       display: flex;

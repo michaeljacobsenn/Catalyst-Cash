@@ -15,7 +15,6 @@ import {
   Store,
   X,
 } from "../icons";
-import { inferMerchantIdentity } from "../merchantIdentity.js";
 import {
   fetchCurrentNativeNearbyMerchantCandidates,
   fetchNearbyMerchantCandidates,
@@ -24,7 +23,13 @@ import {
   type NearbyMerchantCandidate,
 } from "../nearbyMerchants.js";
 import RewardCardVisual from "../RewardCardVisual.js";
-import { getOptimalCard } from "../rewardsCatalog.js";
+import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
+import type { RewardOffer } from "../rewardOffers.js";
+import {
+  buildNearbyRewardIntelligence,
+  type NearbyRewardIntelligence,
+} from "../rewardsBillsIntelligence.js";
+import type { SignupBonusProgress } from "../signupBonuses.js";
 import { Badge, Card as SurfaceCard } from "../ui.js";
 
 type GeoSuggestStatus = "idle" | "locating" | "fetching" | "choosing" | "success" | "error";
@@ -37,7 +42,10 @@ interface RewardSuggestion {
 }
 
 type SuggestedCard = Card & RewardSuggestion;
-type NearbyChoice = NearbyMerchantCandidate & { bestCard: SuggestedCard | null };
+type NearbyChoice = NearbyMerchantCandidate & {
+  bestCard: SuggestedCard | null;
+  intelligence: NearbyRewardIntelligence | null;
+};
 type NearbyRadiusMeters = 400 | 800 | 1200;
 type NearbyPosition = { latitude: number; longitude: number; accuracyMeters: number | null };
 
@@ -206,7 +214,7 @@ function formatCategoryLabel(category: string) {
 }
 
 const CATEGORY_TONES: Record<string, string> = {
-  dining: "#F59E0B",
+  dining: "#FB7185",
   groceries: "#36D399",
   gas: "#F97316",
   travel: "#60A5FA",
@@ -216,8 +224,8 @@ const CATEGORY_TONES: Record<string, string> = {
   drugstores: "#34D399",
   online_shopping: "#A78BFA",
   wholesale_clubs: "#C084FC",
-  catch_all: "#8BA4D6",
-  "catch-all": "#8BA4D6",
+  catch_all: "#7DD3FC",
+  "catch-all": "#7DD3FC",
 };
 
 function getCategoryTone(category: string) {
@@ -243,7 +251,8 @@ function getNearbyChoiceRankScore(choice: NearbyChoice, index: number) {
   const multiplier = Number(choice.bestCard?.multiplier || 0);
   const isCatchAll = choice.category === "catch-all";
   const categorySpecificWeight = isCatchAll ? 0 : 160;
-  const rewardWeight = yieldValue * 90 + multiplier * 12;
+  const intelligenceWeight = Number(choice.intelligence?.recommendationScore || 0);
+  const rewardWeight = intelligenceWeight || yieldValue * 90 + multiplier * 12;
   const confidenceWeight = choice.confidence === "high" ? 55 : choice.confidence === "medium" ? 30 : 0;
   const distanceWeight =
     choice.distanceMeters == null ? 0 : Math.max(0, 900 - Math.min(choice.distanceMeters, 900)) / 9;
@@ -263,21 +272,22 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
   const [choices, setChoices] = useState<NearbyChoice[]>([]);
   const [radiusMeters, setRadiusMeters] = useState<NearbyRadiusMeters>(800);
   const [lastPosition, setLastPosition] = useState<NearbyPosition | null>(null);
+  const [activeOffers, setActiveOffers] = useState<RewardOffer[]>([]);
+  const [signupBonusProgress, setSignupBonusProgress] = useState<SignupBonusProgress[]>([]);
   const nearbyRequestIdRef = useRef(0);
   const nearbyTimeoutRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
 
   const activeCreditCards = cards.filter((card) => card.type === "credit" || !card.type);
   const customValuations = financialConfig?.customValuations || {};
 
-  const getBestCardForCandidate = (candidate: NearbyMerchantCandidate) => {
-    const merchantIdentity = inferMerchantIdentity({
-      merchantName: candidate.name,
-      category: candidate.category,
+  const getIntelligenceForCandidate = (candidate: NearbyMerchantCandidate) => {
+    return buildNearbyRewardIntelligence({
+      candidate,
+      cards: activeCreditCards,
+      customValuations,
+      activeOffers,
+      signupBonusProgress,
     });
-    return getOptimalCard(activeCreditCards, merchantIdentity.rewardCategory || candidate.category, customValuations, {
-      merchantIdentity,
-      capMode: "conservative",
-    }) as SuggestedCard | null;
   };
 
   const clearNearbyTimeout = () => {
@@ -300,13 +310,33 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
 
   useEffect(() => clearNearbyTimeout, []);
 
+  useEffect(() => {
+    let isCancelled = false;
+    void loadRewardDecisionContext({ cards: activeCreditCards, customValuations }).then((context) => {
+      if (isCancelled) return;
+      setActiveOffers(context.activeOffers);
+      setSignupBonusProgress(context.signupBonusProgress);
+    }).catch(() => {
+      if (isCancelled) return;
+      setActiveOffers([]);
+      setSignupBonusProgress([]);
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [cards, financialConfig?.customValuations]);
+
   const applyNearbyLookup = (lookup: Pick<CurrentNearbyLookupResult, "areaLabel" | "candidates">, requestId: number) => {
     const resolvedChoices = lookup.candidates
       .map((candidate, index) => ({
-        choice: {
-          ...candidate,
-          bestCard: getBestCardForCandidate(candidate),
-        },
+        choice: (() => {
+          const intelligence = getIntelligenceForCandidate(candidate);
+          return {
+            ...candidate,
+            bestCard: intelligence.bestCard as SuggestedCard | null,
+            intelligence,
+          };
+        })(),
         index,
       }))
       .sort(
@@ -873,6 +903,18 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
                       {formatCategoryLabel(choice.category)}
                     </Badge>
                     {index === 0 ? <Badge variant="green">Top match</Badge> : null}
+                    {choice.intelligence?.confidenceLabel ? (
+                      <Badge
+                        variant="outline"
+                        style={{
+                          color: choice.intelligence.categoryConfidence === "low" ? T.text.secondary : T.accent.emerald,
+                          borderColor: choice.intelligence.categoryConfidence === "low" ? `${T.text.dim}30` : `${T.accent.emerald}30`,
+                          background: choice.intelligence.categoryConfidence === "low" ? `${T.text.dim}10` : `${T.accent.emerald}10`,
+                        }}
+                      >
+                        {choice.intelligence.confidenceLabel}
+                      </Badge>
+                    ) : null}
                     <span style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.25 }}>
                       {formatNearbyDistance(choice.distanceMeters)}
                       {formatNearbyDescriptor(choice.descriptor) ? ` · ${formatNearbyDescriptor(choice.descriptor)}` : ""}
@@ -883,12 +925,43 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
                 <div style={{ gridColumn: "2 / 3", display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
                   <Sparkles size={13} color={T.accent.emerald} style={{ flexShrink: 0 }} />
                   <span style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.35, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {choice.bestCard ? `Use ${choice.bestCard.name}` : "Open rewards ranking"}
+                    {choice.bestCard ? `Use ${choice.bestCard.name} · ${choice.intelligence?.reason || "best wallet match"}` : "Open rewards ranking"}
                   </span>
                 </div>
                 <span style={{ gridColumn: "3 / 4", fontSize: 13, fontWeight: 900, color: T.accent.emerald, whiteSpace: "nowrap", justifySelf: "end" }}>
                   {formatRewardChipLabel(choice.bestCard)}
                 </span>
+                {choice.intelligence?.edgeLabel ? (
+                  <span
+                    style={{
+                      gridColumn: "2 / 4",
+                      fontSize: 10.5,
+                      color: T.text.dim,
+                      lineHeight: 1.25,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {choice.intelligence.edgeLabel}
+                    {choice.intelligence.freshness.status === "stale" ? " · catalog refresh recommended" : ""}
+                  </span>
+                ) : null}
+                {!choice.intelligence?.edgeLabel && choice.intelligence?.confidenceReasons?.[0] ? (
+                  <span
+                    style={{
+                      gridColumn: "2 / 4",
+                      fontSize: 10.5,
+                      color: T.text.dim,
+                      lineHeight: 1.25,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {choice.intelligence.confidenceReasons.slice(0, 2).join(" · ")}
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -965,8 +1038,23 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
               Use {bestCard.name}
             </div>
             <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 6 }}>
-              Best return nearby for {formatCategoryLabel(category)} at {formatRewardLabel(bestCard)}.
+              {selectedChoice.intelligence?.reason || `Best return nearby for ${formatCategoryLabel(category)} at ${formatRewardLabel(bestCard)}.`}
+              {selectedChoice.intelligence?.edgeLabel ? ` ${selectedChoice.intelligence.edgeLabel}.` : ""}
             </div>
+            {selectedChoice.intelligence?.confidenceReasons?.length ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                {selectedChoice.intelligence.confidenceReasons.slice(0, 3).map((reason) => (
+                  <Badge key={reason} variant="outline" style={{ color: T.text.secondary, borderColor: `${T.border.default}`, background: `${T.bg.elevated}` }}>
+                    {reason}
+                  </Badge>
+                ))}
+              </div>
+            ) : null}
+            {selectedChoice.intelligence?.freshness.status === "stale" ? (
+              <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.35, marginTop: 6 }}>
+                {selectedChoice.intelligence.freshness.detail}
+              </div>
+            ) : null}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button

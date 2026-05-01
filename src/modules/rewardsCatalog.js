@@ -1217,7 +1217,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
  * @param {object} usedCaps Optional object mapping cardId to used cap amounts.
  * @param {number} spendAmount Optional spend amount to account for caps.
  */
-export function getOptimalCard(cards, category, customValuations = {}, options = {}) {
+export function rankOptimalCards(cards, category, customValuations = {}, options = {}) {
   if (!cards || cards.length === 0 || !category) return null;
   const usedCaps = options?.usedCaps || {};
   const spendAmount = Number(options?.spendAmount) || 0;
@@ -1299,8 +1299,90 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
     if (a.utilization !== b.utilization) return a.utilization - b.utilization;
     return String(a.cardName || "").localeCompare(String(b.cardName || ""));
   });
-  
-  return scored[0];
+
+  return scored;
+}
+
+export function getOptimalCard(cards, category, customValuations = {}, options = {}) {
+  const scored = rankOptimalCards(cards, category, customValuations, options);
+  return scored?.[0] || null;
+}
+
+const REWARDS_CATALOG_METADATA = {
+  builtInVersion: "2026.05.01",
+  builtInReviewedAt: "2026-05-01T00:00:00.000Z",
+  freshnessWindowDays: 7,
+};
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function readCatalogStorage(key) {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function parseCatalogDate(value) {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
+function daysSinceCatalogDate(value, referenceDate) {
+  const parsed = parseCatalogDate(value);
+  if (!parsed) return null;
+  return Math.max(0, Math.floor((referenceDate.getTime() - parsed.getTime()) / DAY_MS));
+}
+
+export function getRewardsCatalogMetadata(referenceDate = new Date()) {
+  const otaVersion = readCatalogStorage("ota_catalog_version");
+  const otaSyncedAt = readCatalogStorage("ota_catalog_synced_at");
+  const otaReviewedAt = readCatalogStorage("ota_catalog_reviewed_at");
+  const failedAt = readCatalogStorage("ota_catalog_sync_failed_at");
+  const effectiveReviewedAt = otaReviewedAt || otaSyncedAt || REWARDS_CATALOG_METADATA.builtInReviewedAt;
+  const ageDays = daysSinceCatalogDate(effectiveReviewedAt, referenceDate);
+  const isRuntimeCatalog = Boolean(otaSyncedAt);
+  const status =
+    ageDays == null
+      ? failedAt ? "offline" : "unknown"
+      : ageDays <= 1
+        ? "fresh"
+        : ageDays <= REWARDS_CATALOG_METADATA.freshnessWindowDays
+          ? "current"
+          : "stale";
+
+  const label =
+    status === "fresh"
+      ? "Fresh catalog"
+      : status === "current"
+        ? `${ageDays}d old`
+        : status === "stale"
+          ? "Catalog stale"
+          : status === "offline"
+            ? "Offline catalog"
+            : "Built-in catalog";
+
+  return {
+    builtInVersion: REWARDS_CATALOG_METADATA.builtInVersion,
+    version: otaVersion || REWARDS_CATALOG_METADATA.builtInVersion,
+    source: isRuntimeCatalog ? "live" : "built-in",
+    syncedAt: otaSyncedAt,
+    reviewedAt: effectiveReviewedAt,
+    ageDays,
+    status,
+    isStale: status === "stale",
+    label,
+    detail:
+      status === "stale"
+        ? "Refresh rewards rules before relying on a large purchase recommendation."
+        : status === "offline"
+          ? "Using the last bundled rewards rules because the live catalog could not refresh."
+          : status === "unknown"
+            ? "Using bundled rewards rules until the live catalog refreshes."
+            : "Rewards rules are within the current review window.",
+  };
 }
 
 /**

@@ -96,6 +96,10 @@ describe("renewals helpers", () => {
     expect(getCancelUrl("Netflx")).toContain("netflix");
     expect(getCancelUrl("Spotify Premium Family")).toContain("spotify");
     expect(getCancelUrl("Uber One")).toContain("uber.com/membership");
+    expect(getCancelUrl("DoorDash DashPass")).toContain("doordash");
+    expect(getCancelUrl("YouTube Premium")).toContain("youtube");
+    expect(getCancelUrl("Costco Membership")).toContain("costco");
+    expect(getCancelUrl("Lyft Pink")).toContain("lyft");
     expect(getCancelUrl("BetterHelp weekly plan")).toContain("betterhelp");
     expect(getCancelUrl("Bitdefender renewal")).toContain("bitdefender");
     expect(getCancelUrl("Totally Unknown Service")).toBeNull();
@@ -125,6 +129,32 @@ describe("renewals helpers", () => {
         },
       })?.kind
     ).toBe("negotiation-script");
+
+    expect(
+      buildRenewalPrimaryActionPlan({
+        itemName: "Cloud storage renewal",
+        amount: 42,
+        cancelUrl: null,
+        negotiableMerchant: null,
+      })?.kind
+    ).toBe("support-script");
+
+    expect(
+      buildRenewalPrimaryActionPlan({
+        itemName: "Auto insurance",
+        amount: 120,
+        cancelUrl: null,
+        negotiableMerchant: null,
+      })?.detail
+    ).toContain("re-rate");
+
+    expect(
+      buildRenewalPrimaryActionPlan({
+        amount: 8,
+        cancelUrl: null,
+        negotiableMerchant: null,
+      })
+    ).toBeNull();
 
     expect(
       buildRenewalPrimaryActionPlan({

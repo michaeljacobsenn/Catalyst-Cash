@@ -41,6 +41,7 @@ import UiGlyph from "../UiGlyph.js";
 import { Badge as UIBadge, Card as UICard } from "../ui.js";
 import { useSubscriptions } from "../useSubscriptions.js";
 import { fmt } from "../utils.js";
+import { buildBillRewardRecommendation } from "../rewardsBillsIntelligence.js";
 import ProBanner from "./ProBanner.js";
 import {
   buildNewRenewal,
@@ -1029,6 +1030,7 @@ export default memo(function RenewalsTab({
                   const cancelUrl = item.isCancelled || item.isExpired ? null : getCancelUrl(item.name);
                   const negotiableMerchant = item.isCancelled || item.isExpired || item.isCardAF ? null : getNegotiableMerchant(item.name);
                   const primaryAction = buildRenewalPrimaryActionPlan({
+                    itemName: item.name,
                     amount: item.amount,
                     cancelUrl,
                     negotiableMerchant,
@@ -1036,6 +1038,19 @@ export default memo(function RenewalsTab({
                     isExpired: Boolean(item.isExpired),
                     isCardAnnualFee: Boolean(item.isCardAF),
                   });
+                  const billRewardRecommendation = !item.isCardAF && !item.isCancelled && !item.isExpired && (cards || []).length > 0
+                    ? buildBillRewardRecommendation({
+                        bill: {
+                          name: item.name,
+                          amount: item.amount,
+                          category: item.category || null,
+                          chargedTo: item.chargedTo || null,
+                          chargedToId: item.chargedToId || null,
+                          nextDue: item.nextDue || null,
+                        },
+                        cards: cards || [],
+                      })
+                    : null;
 
                   return (
                     <div
@@ -1320,6 +1335,52 @@ export default memo(function RenewalsTab({
                                   </span>
                                 </div>
                               )}
+                              {billRewardRecommendation?.bestCard && (
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 7,
+                                    width: "100%",
+                                    marginTop: 5,
+                                    minHeight: 30,
+                                    padding: "5px 8px",
+                                    borderRadius: 11,
+                                    border: `1px solid ${
+                                      billRewardRecommendation.action === "move"
+                                        ? `${T.status.green}30`
+                                        : T.border.subtle
+                                    }`,
+                                    background:
+                                      billRewardRecommendation.action === "move"
+                                        ? `${T.status.green}10`
+                                        : `${T.bg.surface}88`,
+                                    color:
+                                      billRewardRecommendation.action === "move"
+                                        ? T.status.green
+                                        : T.text.secondary,
+                                  }}
+                                  title={billRewardRecommendation.detail}
+                                >
+                                  <CreditCard size={12} style={{ flexShrink: 0 }} />
+                                  <span
+                                    style={{
+                                      minWidth: 0,
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                      fontSize: 10.5,
+                                      fontWeight: 800,
+                                      lineHeight: 1.2,
+                                    }}
+                                  >
+                                    {billRewardRecommendation.headline}
+                                    {billRewardRecommendation.valueEstimate > 0
+                                      ? ` · +$${billRewardRecommendation.valueEstimate.toFixed(2)} est.`
+                                      : ""}
+                                  </span>
+                                </div>
+                              )}
                             </div>
 
                             {/* Smart action — one recommended path instead of competing buttons */}
@@ -1356,7 +1417,7 @@ export default memo(function RenewalsTab({
                                     <ExternalLink size={12} style={{ flexShrink: 0 }} />
                                     {primaryAction.label}
                                   </a>
-                                ) : negotiableMerchant ? (
+                                ) : negotiableMerchant || primaryAction.kind === "support-script" ? (
                                   <button type="button"
                                     onClick={(e) => {
                                       e.preventDefault();
@@ -1368,9 +1429,9 @@ export default memo(function RenewalsTab({
                                       }
                                       haptic.selection();
                                       setNegotiateSheet({
-                                        merchant: negotiableMerchant.merchant,
-                                        type: negotiableMerchant.type,
-                                        tactic: negotiableMerchant.tactic,
+                                        merchant: negotiableMerchant?.merchant || item.name,
+                                        type: negotiableMerchant?.type || "Cancellation",
+                                        tactic: negotiableMerchant?.tactic || "Send a concise support message: ask to cancel or downgrade before the next billing date, request written confirmation, and do not accept a new contract term unless you explicitly want it.",
                                         amount: item.amount,
                                         name: item.name,
                                       });

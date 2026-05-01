@@ -19,6 +19,7 @@
     "announce:discord:dry": "node scripts/discord-announce.mjs --dry-run",
     "db:migration:status": "node scripts/check-remote-migrations.mjs",
     "check:ui-glyphs": "node scripts/check-ui-glyphs.cjs",
+    "rewards:catalog:check": "node scripts/rewards-catalog-validate.mjs",
     "prompts:profile": "node scripts/profile-prompts.cjs",
     "prompts:check": "node scripts/profile-prompts.cjs --check",
     "perf:profile": "npm run build && node scripts/check-bundle-budget.cjs",

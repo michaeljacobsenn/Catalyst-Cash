@@ -7,6 +7,7 @@ const OTA_ENDPOINTS = {
   CATALOG: "https://catalystcash.app/data/catalog.json",
   MERCHANTS: "https://catalystcash.app/data/merchants.json"
 };
+const OTA_CATALOG_FAILED_AT_KEY = "ota_catalog_sync_failed_at";
 
 // ── OTA Payload Validation ──────────────────────────────────
 // Prevents malformed/corrupt payloads from crashing the app.
@@ -18,12 +19,47 @@ function validateCatalogPayload(catalog) {
       log.warn("ota", `Invalid rules for card "${cardName}". Rejecting payload.`);
       return false;
     }
+    if (typeof rules.currency !== "string" || !rules.currency.trim()) {
+      log.warn("ota", `Missing currency for card "${cardName}". Rejecting payload.`);
+      return false;
+    }
     // Multiplier bounds check (0-20 is generous for hotel points like Hilton 14x)
     for (const [key, val] of Object.entries(rules)) {
-      if (["currency", "caps", "notes", "rotating", "mobileWallet", "highest-spend"].includes(key)) continue;
+      if (["currency", "caps", "capPeriods", "notes", "mobileWallet", "bonusRules"].includes(key)) continue;
+      if (["rotating", "highest-spend"].includes(key)) {
+        if (typeof val !== "number" || val < 0 || val > 20) {
+          log.warn("ota", `Multiplier out of bounds: ${cardName}.${key} = ${val}`);
+          return false;
+        }
+        continue;
+      }
       if (key === "catch-all" || typeof val === "number") {
         if (typeof val === "number" && (val < 0 || val > 20)) {
           log.warn("ota", `Multiplier out of bounds: ${cardName}.${key} = ${val}`);
+          return false;
+        }
+      }
+    }
+    if (rules.caps && (typeof rules.caps !== "object" || Array.isArray(rules.caps))) {
+      log.warn("ota", `Invalid caps for card "${cardName}". Rejecting payload.`);
+      return false;
+    }
+    if (rules.caps) {
+      for (const [capKey, capValue] of Object.entries(rules.caps)) {
+        if (typeof capKey !== "string" || typeof capValue !== "number" || capValue < 0 || capValue > 100000) {
+          log.warn("ota", `Invalid cap for card "${cardName}" at ${capKey}.`);
+          return false;
+        }
+      }
+    }
+    if (rules.bonusRules && !Array.isArray(rules.bonusRules)) {
+      log.warn("ota", `Invalid bonusRules for card "${cardName}". Rejecting payload.`);
+      return false;
+    }
+    if (Array.isArray(rules.bonusRules)) {
+      for (const rule of rules.bonusRules) {
+        if (!rule || typeof rule !== "object" || typeof rule.multiplier !== "number" || rule.multiplier < 0 || rule.multiplier > 20) {
+          log.warn("ota", `Invalid bonus rule for card "${cardName}". Rejecting payload.`);
           return false;
         }
       }
@@ -119,9 +155,14 @@ export async function syncOTAData() {
         hotAppliedCatalog = true;
         catalogVersion = payload.version || null;
         if (payload.version) localStorage.setItem("ota_catalog_version", payload.version);
+        if (payload.reviewedAt || payload.catalogReviewedAt || payload.updatedAt) {
+          localStorage.setItem("ota_catalog_reviewed_at", payload.reviewedAt || payload.catalogReviewedAt || payload.updatedAt);
+        }
         localStorage.setItem("ota_catalog_synced_at", new Date().toISOString());
+        localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
         log.info("ota", "Cached latest Rewards Catalog payload for next boot.");
       } else if (payload.REWARDS_CATALOG) {
+        localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
         log.warn("ota", "Remote catalog failed validation. Not caching.");
       }
       if (payload.VALUATIONS && validateValuationsPayload(payload.VALUATIONS)) {
@@ -157,8 +198,14 @@ export async function syncOTAData() {
         catalogVersion,
       });
     }
+    if (!hotAppliedCatalog) localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
 
   } catch (err) {
+    try {
+      localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
+    } catch {
+      // Storage failures should not block app launch.
+    }
     log.warn("ota", "Background sync failed or endpoints unavailable", { error: err?.message || String(err) });
   }
 }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { getCardMultiplier, getOptimalCard } from "./rewardsCatalog.js";
+import { getCardMultiplier, getOptimalCard, getRewardsCatalogMetadata, rankOptimalCards } from "./rewardsCatalog.js";
 
 const storage = new Map();
 
@@ -18,7 +18,7 @@ globalThis.localStorage = {
 
 describe("rewardsCatalog merchant-aware bonuses", () => {
   afterEach(() => {
-    localStorage.removeItem("ota_rotating_categories");
+    storage.clear();
   });
 
   it("keeps DoorDash bonuses scoped to DoorDash merchants", () => {
@@ -72,6 +72,33 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "travel", {}, { merchantName: "Hilton Garden Inn" }).multiplier).toBe(5);
     expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "travel", {}, { merchantName: "Delta Air Lines" }).multiplier).toBe(4);
     expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "travel", {}, { merchantName: "Expedia" }).multiplier).toBe(3);
+  });
+});
+
+describe("rewards catalog metadata", () => {
+  afterEach(() => {
+    storage.clear();
+  });
+
+  it("uses built-in metadata when no live catalog has synced", () => {
+    const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
+
+    expect(metadata.source).toBe("built-in");
+    expect(metadata.version).toBe("2026.05.01");
+    expect(metadata.status).toBe("fresh");
+  });
+
+  it("reports stale live catalog metadata after the review window", () => {
+    localStorage.setItem("ota_catalog_version", "2026.04.20");
+    localStorage.setItem("ota_catalog_synced_at", "2026-04-20T10:00:00.000Z");
+    localStorage.setItem("ota_catalog_reviewed_at", "2026-04-20T10:00:00.000Z");
+
+    const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
+
+    expect(metadata.source).toBe("live");
+    expect(metadata.version).toBe("2026.04.20");
+    expect(metadata.status).toBe("stale");
+    expect(metadata.isStale).toBe(true);
   });
 });
 
@@ -137,5 +164,18 @@ describe("getOptimalCard", () => {
 
     expect(best?.id).toBe("roomy");
     expect(best?.availableCredit).toBe(4900);
+  });
+
+  it("returns a ranked stack for explanation and runner-up comparisons", () => {
+    const ranked = rankOptimalCards(
+      [
+        { id: "flat", name: "Citi Double Cash Credit Card" },
+        { id: "dining", name: "Chase Freedom Flex" },
+      ],
+      "dining"
+    );
+
+    expect(ranked?.[0]?.id).toBe("dining");
+    expect(ranked?.[1]?.id).toBe("flat");
   });
 });

@@ -122,12 +122,12 @@ export default function DailyBriefCard({
   const daysToPayday = Math.max(1, Number(dailyBrief.daysToPayday || 7));
   const theme = {
     cardBackground: isLightMode
-      ? "radial-gradient(circle at 16% -8%, rgba(41,149,106,0.10), transparent 34%), radial-gradient(circle at 92% 5%, rgba(94,121,201,0.07), transparent 34%), linear-gradient(145deg, #FCFFFD 0%, #F3FBF7 45%, #EEF5FC 100%)"
-      : `radial-gradient(circle at 12% -10%, ${T.accent.emerald}14, transparent 33%), radial-gradient(circle at 90% 4%, ${T.status.blue}10, transparent 35%), linear-gradient(145deg, #08111B 0%, #0B1320 52%, #0F1727 100%)`,
+      ? "linear-gradient(145deg, #FCFFFD 0%, #F3FBF7 52%, #EEF5FC 100%)"
+      : `linear-gradient(145deg, #08111B 0%, #0B1320 58%, #0F1727 100%)`,
     cardBorder: isLightMode ? "rgba(41,149,106,0.26)" : `${safetyColor}2f`,
     cardShadow: isLightMode
-      ? "0 26px 60px rgba(35, 62, 92, 0.18), inset 0 1px 0 rgba(255,255,255,0.98)"
-      : "0 28px 70px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.06)",
+      ? "0 20px 48px rgba(35, 62, 92, 0.16), inset 0 1px 0 rgba(255,255,255,0.98)"
+      : "0 22px 56px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.055)",
     gridOverlay: isLightMode
       ? "linear-gradient(rgba(41,149,106,0.026) 1px, transparent 1px), linear-gradient(90deg, rgba(41,149,106,0.020) 1px, transparent 1px)"
       : "linear-gradient(rgba(114,215,255,0.018) 1px, transparent 1px), linear-gradient(90deg, rgba(114,215,255,0.014) 1px, transparent 1px)",
@@ -137,8 +137,8 @@ export default function DailyBriefCard({
     iconBorder: isLightMode ? "rgba(41,149,106,0.28)" : `${safetyColor}32`,
     statusPillBg: isLightMode ? "rgba(255,255,255,0.80)" : "rgba(255,255,255,0.045)",
     heroPanelBg: isLightMode
-      ? "linear-gradient(155deg, rgba(41,149,106,0.13), rgba(255,255,255,0.84) 62%)"
-      : `linear-gradient(155deg, ${safetyColor}18, rgba(114,215,255,0.045) 62%)`,
+      ? "linear-gradient(155deg, rgba(41,149,106,0.11), rgba(255,255,255,0.84) 62%)"
+      : `linear-gradient(155deg, ${safetyColor}13, rgba(114,215,255,0.035) 62%)`,
     heroPanelBorder: isLightMode ? "rgba(41,149,106,0.25)" : `${safetyColor}2a`,
     glassPanelBg: isLightMode ? "rgba(255,255,255,0.72)" : "rgba(6,12,22,0.50)",
     glassPanelStrong: isLightMode ? "rgba(255,255,255,0.84)" : "rgba(9,16,29,0.70)",
@@ -255,7 +255,7 @@ export default function DailyBriefCard({
           inset: 0,
           backgroundImage: theme.gridOverlay,
           backgroundSize: "34px 34px",
-          opacity: isLightMode ? 0.22 : 0.14,
+          opacity: isLightMode ? 0.08 : 0.05,
           maskImage: "linear-gradient(160deg, black 0%, transparent 62%)",
           pointerEvents: "none",
         }}
@@ -272,6 +272,7 @@ export default function DailyBriefCard({
           border: `1px solid ${theme.orbBorder}`,
           background: theme.orbFill,
           boxShadow: isLightMode ? "inset 0 0 42px rgba(94,121,201,0.045)" : `inset 0 0 46px ${safetyColor}08`,
+          opacity: 0.45,
           pointerEvents: "none",
         }}
       />
@@ -286,6 +287,7 @@ export default function DailyBriefCard({
           borderRadius: "50%",
           background: isLightMode ? "rgba(41,149,106,0.04)" : `${safetyColor}08`,
           filter: "blur(4px)",
+          opacity: 0.35,
           pointerEvents: "none",
         }}
       />
@@ -319,7 +321,7 @@ export default function DailyBriefCard({
                 </div>
               </div>
             </div>
-            <h2 style={{ margin: 0, fontFamily: T.font.display, color: T.text.primary, fontSize: compactLayout ? 24 : 26, lineHeight: 1.02, letterSpacing: "-0.04em", fontWeight: 950 }}>
+            <h2 style={{ margin: 0, fontFamily: T.font.display, color: T.text.primary, fontSize: compactLayout ? 24 : 26, lineHeight: 1.02, letterSpacing: 0, fontWeight: 950 }}>
               {dailyBrief.headline || "Check today's room."}
             </h2>
           </div>
@@ -387,7 +389,7 @@ export default function DailyBriefCard({
                   Safe {formatMoney(safeToSpend, privacyMode)}
                 </div>
               </div>
-              <div style={{ fontFamily: T.font.display, fontSize: compactLayout ? 36 : 42, lineHeight: 0.95, fontWeight: 950, letterSpacing: "-0.065em", color: privacyMode ? T.text.dim : safetyColor, fontVariantNumeric: "tabular-nums" }}>
+              <div style={{ fontFamily: T.font.display, fontSize: compactLayout ? 36 : 42, lineHeight: 0.95, fontWeight: 950, letterSpacing: 0, color: privacyMode ? T.text.dim : safetyColor, fontVariantNumeric: "tabular-nums" }}>
                 {formatMoney(todayRoom, privacyMode)}
               </div>
               <p style={{ margin: compactLayout ? "8px 0 10px" : "9px 0 12px", color: T.text.secondary, fontSize: 12, lineHeight: 1.38 }}>

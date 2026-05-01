@@ -13,9 +13,9 @@ export const PLAN_FACTS = {
     id: "free",
     label: "Free Plan",
     badge: "Included",
-    heroTitle: "Build a clean weekly money rhythm.",
+    heroTitle: "Run the weekly money loop.",
     heroBody:
-      "Free gives you the core Catalyst loop: load the accounts that shape the week, run a sharp weekly audit, and leave with a short list of next moves.",
+      "Free gives you the essentials: connect or enter the accounts that shape the week, run a weekly audit, ask focused questions, and choose the right card at checkout.",
     audits: PLAN_DISPLAY.free.audits,
     chats: PLAN_DISPLAY.free.chats,
     models: PLAN_DISPLAY.free.models,
@@ -26,9 +26,9 @@ export const PLAN_FACTS = {
     id: "pro",
     label: "Pro Plan",
     badge: "Unlocked",
-    heroTitle: "Run the full Catalyst operating system.",
+    heroTitle: "Run Catalyst with fewer blind spots.",
     heroBody:
-      "Pro is for people who want up to 8 Plaid institutions, quieter balance and ledger upkeep, deeper AI, nearby rewards help, and the archive needed to see whether decisions are actually working.",
+      "Pro is for people with more moving parts: up to 8 Plaid institutions, more audits and AskAI, deeper reasoning, full ledger tools, bonus tracking, and the archive needed to measure progress.",
     audits: PLAN_DISPLAY.pro.audits,
     chats: PLAN_DISPLAY.pro.chats,
     models: PLAN_DISPLAY.pro.models,
@@ -52,15 +52,12 @@ export const PAYWALL_FEATURES = [
   { label: "AskAI Chat", free: `${FREE_CHAT_LIMIT} / day`, pro: `${PRO_DAILY_CHAT_CAP} / day`, icon: "💬" },
   { label: "AI Models", free: "OpenAI Catalyst AI", pro: "CFO + Boardroom", icon: "🧠" },
   { label: "Audit History", free: "Last 12 audits", pro: "Full audit archive", icon: "📜" },
-  { label: "Dashboard & Charts", free: "Included", pro: "Included", icon: "📈" },
-  { label: "Debt / Budget / FIRE", free: "Included", pro: "Included", icon: "⚙️" },
   { label: "Plaid Connections", free: `${INSTITUTION_LIMITS.free} institution`, pro: `${INSTITUTION_LIMITS.pro} institutions`, icon: "🏦" },
   { label: "Transaction Ledger", free: "5-transaction preview", pro: "Full search + export", icon: "📒" },
-  { label: "Rewards Ranking", free: "Best card pick", pro: "Full ranking stack", icon: "💳" },
-  { label: "Renewals AI Assist", free: "Manual tracking", pro: "Detection + scripts", icon: "🔁" },
+  { label: "Rewards Ranking", free: "Best card pick", pro: "Full ranking stack + bonus tracking", icon: "💳" },
+  { label: "Bills AI Assist", free: "Manual tracking", pro: "Cancel / negotiate / email scripts", icon: "🔁" },
   { label: "Cash Flow Heatmap", free: "Timeline only", pro: "Timeline + heatmap", icon: "📅" },
   { label: "Exports & Sharing", free: "Audit export", pro: "Audit + ledger export", icon: "📤" },
-  { label: "Security & Backup", free: "Included", pro: "Included", icon: "🛡️" },
 ];
 
 export const FIRST_ACTION_STEPS = [
@@ -96,7 +93,7 @@ export const TAB_GUIDE_CARDS = [
     title: "Dashboard",
     status: "all",
     body:
-      "Read this first. It tells you whether the week is under control, what is due next, and whether your position improved.",
+      "Read this first. It shows today's room, the next bill, spend pace, cash protection, and the one context note that should guide the week.",
   },
   {
     title: "Audit",
@@ -108,7 +105,7 @@ export const TAB_GUIDE_CARDS = [
     title: "Cashflow",
     status: "all",
     body:
-      "Use this to stage bills, subscriptions, and the next 30 days so timing problems show up before they hurt. Tracked recurring items can also seed missing budget lines.",
+      "Stage bills, subscriptions, and the next 30 days. Catalyst now prioritizes the best cancel, negotiation, or email action instead of asking you to choose from every possible script.",
   },
   {
     title: "AskAI",
@@ -126,7 +123,7 @@ export const TAB_GUIDE_CARDS = [
     title: "Rewards",
     status: "all",
     body:
-      "Use it at the point of purchase to pick the right card instead of guessing. Search a merchant, use Nearby when several stores are close, and review missed rewards before you pay.",
+      "Use it at checkout. Nearby ranks the most likely merchants around you, Activated Offers are free to track manually, and Pro adds automated welcome-bonus progress.",
   },
   {
     title: "History",
@@ -144,7 +141,7 @@ export const TAB_GUIDE_CARDS = [
     title: "Settings",
     status: "all",
     body:
-      "Control security, auto-backup, encrypted restore, Plaid, AI behavior, demo reset, and the deletion tools that keep you in charge.",
+      "Control security, backup and restore, Plaid, AI behavior, demo reset, and deletion tools without hunting through advanced settings.",
   },
 ];
 
@@ -238,7 +235,7 @@ export const PRIVACY_CARDS = [
     title: "Backup and restore",
     status: "split",
     body:
-      "Auto-Backup and encrypted export are built in. Household Cloud and Recovery Vault are there when you want more continuity across devices.",
+      "Auto-Backup is the default path. Encrypted export is the manual fallback. Household Cloud and Recovery Vault are optional continuity tools.",
   },
   {
     title: "Demo mode stays isolated",
@@ -304,7 +301,7 @@ export const COMMON_QUESTIONS = [
   {
     question: "What does Pro change day to day?",
     answer:
-      "It removes the main friction points: more audits, more AskAI, up to 8 Plaid institutions, quieter balance and ledger upkeep, full ledger search and export, stronger models, and the archive needed to track progress over time.",
+      "It removes the main friction points: more audits, more AskAI, up to 8 Plaid institutions, full ledger search and export, stronger models, welcome-bonus tracking, and the archive needed to track progress over time.",
   },
   {
     question: "Do I need Plaid to get value?",
@@ -314,7 +311,7 @@ export const COMMON_QUESTIONS = [
   {
     question: "Can Rewards help when several nearby stores could match my location?",
     answer:
-      "Yes. Nearby suggestions are designed for dense areas like malls and plazas, so you can choose the exact merchant near you before Catalyst ranks the best card.",
+      "Yes. Nearby suggestions score distance, category fit, merchant confidence, activated offers, and your wallet so the list starts with the most useful choices.",
   },
   {
     question: "Do Bills and Budget work together?",
@@ -324,7 +321,7 @@ export const COMMON_QUESTIONS = [
   {
     question: "Which backup option should I use first?",
     answer:
-      "Start with Auto-Backup if you want the default hands-off option. Use encrypted export when you want a manual backup file. Household Cloud and Recovery Vault are stronger continuity tools when you want cross-device recovery.",
+      "Start with Auto-Backup. Keep an encrypted export before switching devices. Use Household Cloud or Recovery Vault only when you intentionally want extra continuity.",
   },
   {
     question: "Will demo mode overwrite my real setup?",

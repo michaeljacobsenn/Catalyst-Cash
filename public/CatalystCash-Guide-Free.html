@@ -3,9 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#071019" />
   <title>Catalyst Cash Free Guide</title>
+  <script>
+    (function () {
+      var requestedTheme = new URLSearchParams(window.location.search).get("theme");
+      var prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+      document.documentElement.dataset.theme = requestedTheme === "light" || (!requestedTheme && prefersLight) ? "light" : "dark";
+    })();
+  </script>
   <style>
     :root {
       --bg: #071019;
@@ -22,12 +29,25 @@
       --gold: #dcb15b;
       --gold-soft: rgba(220, 177, 91, 0.14);
       --red: #ff7d7d;
-      --shadow: 0 22px 60px rgba(0, 0, 0, 0.34);
-      --radius-xl: 28px;
-      --radius-lg: 20px;
+      --shadow: 0 18px 46px rgba(0, 0, 0, 0.28);
+      --radius-xl: 24px;
+      --radius-lg: 18px;
       --radius-md: 14px;
       --font-sans: "SF Pro Display", "Avenir Next", "Segoe UI", sans-serif;
       --font-mono: "SF Mono", "Menlo", monospace;
+    }
+    html[data-theme="light"] {
+      --bg: #F3F7FB;
+      --bg2: #EAF2F8;
+      --panel: rgba(255, 255, 255, 0.9);
+      --card: rgba(255, 255, 255, 0.84);
+      --border: rgba(68, 83, 104, 0.14);
+      --text: #17202C;
+      --text2: #536176;
+      --text3: #8290A4;
+      --emerald-soft: rgba(35, 137, 99, 0.1);
+      --gold-soft: rgba(168, 122, 42, 0.12);
+      --shadow: 0 18px 44px rgba(35, 62, 92, 0.12);
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
@@ -41,6 +61,11 @@
       line-height: 1.58;
       padding-bottom: 80px;
     }
+    html[data-theme="light"] body {
+      background:
+        radial-gradient(circle at top, rgba(64, 217, 164, 0.13) 0%, rgba(243,247,251,0) 34%),
+        linear-gradient(180deg, #F8FBFE 0%, #EEF4FA 100%);
+    }
     body::before {
       content: "";
       position: fixed;
@@ -51,16 +76,16 @@
         linear-gradient(180deg, rgba(255,255,255,0.02) 1px, transparent 1px);
       background-size: 28px 28px;
       mask-image: linear-gradient(180deg, rgba(0,0,0,0.45), transparent 80%);
-      opacity: 0.25;
+      opacity: 0.12;
     }
     .shell {
-      width: min(960px, calc(100vw - 24px));
+      width: min(900px, calc(100vw - 24px));
       margin: 0 auto;
       position: relative;
       z-index: 1;
     }
     .hero {
-      padding: 22px 0 18px;
+      padding: 18px 0 14px;
     }
     .hero-panel,
     .panel {
@@ -68,8 +93,8 @@
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
       box-shadow: var(--shadow);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
     }
     .hero-panel {
       overflow: hidden;
@@ -83,7 +108,7 @@
       pointer-events: none;
     }
     .hero-top {
-      padding: 24px 20px 18px;
+      padding: 22px 18px 16px;
       display: grid;
       gap: 14px;
     }
@@ -166,16 +191,25 @@
       color: var(--text);
       border: 1px solid var(--border);
     }
+    html[data-theme="light"] .ghost-button,
+    html[data-theme="light"] .nav-chip,
+    html[data-theme="light"] .faq-item,
+    html[data-theme="light"] .coming-card {
+      background: rgba(255,255,255,0.68);
+    }
     .hero-stats {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 1px;
       background: rgba(255,255,255,0.05);
     }
+    html[data-theme="light"] .hero-stats {
+      background: rgba(68,83,104,0.08);
+    }
     .stat-card {
       background: var(--card);
-      padding: 14px 12px;
-      min-height: 84px;
+      padding: 13px 12px;
+      min-height: 76px;
     }
     .stat-label {
       font-family: var(--font-mono);
@@ -208,11 +242,11 @@
     }
     .content {
       display: grid;
-      gap: 16px;
+      gap: 14px;
       margin-top: 12px;
     }
     .panel {
-      padding: 20px;
+      padding: 18px;
     }
     .section-head {
       display: flex;
@@ -240,14 +274,15 @@
     .card-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
+      gap: 8px;
     }
     .info-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 15px;
-      min-height: 148px;
+      padding: 14px;
+      min-height: 124px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
     }
     .info-card-locked {
       background: linear-gradient(180deg, var(--card), rgba(220, 177, 91, 0.08));
@@ -335,6 +370,9 @@
       border: 1px solid var(--border);
       background: rgba(255,255,255,0.025);
     }
+    html[data-theme="light"] .matrix {
+      background: rgba(255,255,255,0.48);
+    }
     .matrix-header,
     .matrix-row {
       display: grid;
@@ -366,6 +404,9 @@
     .matrix-pro {
       color: var(--gold);
       font-weight: 700;
+    }
+    html[data-theme="light"] .matrix-pro {
+      color: #5674C8;
     }
     .price-strip {
       display: flex;
@@ -485,9 +526,9 @@
             <span class="eyebrow-sub">Included · Free Plan</span>
           </div>
           <div class="hero-copy">
-            <h1>Build a clean weekly money rhythm.</h1>
-            <p>Free gives you the core Catalyst loop: load the accounts that shape the week, run a sharp weekly audit, and leave with a short list of next moves.</p>
-            <p>Use this to get the workflow right quickly, then decide whether you want the fuller Pro toolset.</p>
+            <h1>Run the weekly money loop.</h1>
+            <p>Free gives you the essentials: connect or enter the accounts that shape the week, run a weekly audit, ask focused questions, and choose the right card at checkout.</p>
+            <p>A short operating guide for the weekly audit, spend check, rewards, and backup basics.</p>
           </div>
           <div class="hero-actions">
             <a class="ghost-button" href="#start">What to set up first</a>
@@ -657,7 +698,7 @@
         <h3>Dashboard</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Read this first. It tells you whether the week is under control, what is due next, and whether your position improved.</p>
+      <p>Read this first. It shows today&#39;s room, the next bill, spend pace, cash protection, and the one context note that should guide the week.</p>
     </article>
   
     <article class="info-card">
@@ -673,7 +714,7 @@
         <h3>Cashflow</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Use this to stage bills, subscriptions, and the next 30 days so timing problems show up before they hurt. Tracked recurring items can also seed missing budget lines.</p>
+      <p>Stage bills, subscriptions, and the next 30 days. Catalyst now prioritizes the best cancel, negotiation, or email action instead of asking you to choose from every possible script.</p>
     </article>
   
     <article class="info-card">
@@ -697,7 +738,7 @@
         <h3>Rewards</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Use it at the point of purchase to pick the right card instead of guessing. Search a merchant, use Nearby when several stores are close, and review missed rewards before you pay.</p>
+      <p>Use it at checkout. Nearby ranks the most likely merchants around you, Activated Offers are free to track manually, and Pro adds automated welcome-bonus progress.</p>
     </article>
   
     <article class="info-card">
@@ -721,7 +762,7 @@
         <h3>Settings</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Control security, auto-backup, encrypted restore, Plaid, AI behavior, demo reset, and the deletion tools that keep you in charge.</p>
+      <p>Control security, backup and restore, Plaid, AI behavior, demo reset, and deletion tools without hunting through advanced settings.</p>
     </article>
   
         </div>
@@ -771,18 +812,6 @@
     </div>
   
     <div class="matrix-row">
-      <div class="matrix-label"><span>📈</span>Dashboard &amp; Charts</div>
-      <div class="matrix-free">Included</div>
-      <div class="matrix-pro">Included</div>
-    </div>
-  
-    <div class="matrix-row">
-      <div class="matrix-label"><span>⚙️</span>Debt / Budget / FIRE</div>
-      <div class="matrix-free">Included</div>
-      <div class="matrix-pro">Included</div>
-    </div>
-  
-    <div class="matrix-row">
       <div class="matrix-label"><span>🏦</span>Plaid Connections</div>
       <div class="matrix-free">1 institution</div>
       <div class="matrix-pro">8 institutions</div>
@@ -797,13 +826,13 @@
     <div class="matrix-row">
       <div class="matrix-label"><span>💳</span>Rewards Ranking</div>
       <div class="matrix-free">Best card pick</div>
-      <div class="matrix-pro">Full ranking stack</div>
+      <div class="matrix-pro">Full ranking stack + bonus tracking</div>
     </div>
   
     <div class="matrix-row">
-      <div class="matrix-label"><span>🔁</span>Renewals AI Assist</div>
+      <div class="matrix-label"><span>🔁</span>Bills AI Assist</div>
       <div class="matrix-free">Manual tracking</div>
-      <div class="matrix-pro">Detection + scripts</div>
+      <div class="matrix-pro">Cancel / negotiate / email scripts</div>
     </div>
   
     <div class="matrix-row">
@@ -816,12 +845,6 @@
       <div class="matrix-label"><span>📤</span>Exports &amp; Sharing</div>
       <div class="matrix-free">Audit export</div>
       <div class="matrix-pro">Audit + ledger export</div>
-    </div>
-  
-    <div class="matrix-row">
-      <div class="matrix-label"><span>🛡️</span>Security &amp; Backup</div>
-      <div class="matrix-free">Included</div>
-      <div class="matrix-pro">Included</div>
     </div>
   
         </div>
@@ -934,7 +957,7 @@
         <h3>Backup and restore</h3>
         <span class="status-pill status-split">Free + Pro differ</span>
       </div>
-      <p>Auto-Backup and encrypted export are built in. Household Cloud and Recovery Vault are there when you want more continuity across devices.</p>
+      <p>Auto-Backup is the default path. Encrypted export is the manual fallback. Household Cloud and Recovery Vault are optional continuity tools.</p>
     </article>
   
     <article class="info-card">
@@ -1017,7 +1040,7 @@
   
     <details class="faq-item">
       <summary>What does Pro change day to day?</summary>
-      <p>It removes the main friction points: more audits, more AskAI, up to 8 Plaid institutions, quieter balance and ledger upkeep, full ledger search and export, stronger models, and the archive needed to track progress over time.</p>
+      <p>It removes the main friction points: more audits, more AskAI, up to 8 Plaid institutions, full ledger search and export, stronger models, welcome-bonus tracking, and the archive needed to track progress over time.</p>
     </details>
   
     <details class="faq-item">
@@ -1027,7 +1050,7 @@
   
     <details class="faq-item">
       <summary>Can Rewards help when several nearby stores could match my location?</summary>
-      <p>Yes. Nearby suggestions are designed for dense areas like malls and plazas, so you can choose the exact merchant near you before Catalyst ranks the best card.</p>
+      <p>Yes. Nearby suggestions score distance, category fit, merchant confidence, activated offers, and your wallet so the list starts with the most useful choices.</p>
     </details>
   
     <details class="faq-item">
@@ -1037,7 +1060,7 @@
   
     <details class="faq-item">
       <summary>Which backup option should I use first?</summary>
-      <p>Start with Auto-Backup if you want the default hands-off option. Use encrypted export when you want a manual backup file. Household Cloud and Recovery Vault are stronger continuity tools when you want cross-device recovery.</p>
+      <p>Start with Auto-Backup. Keep an encrypted export before switching devices. Use Household Cloud or Recovery Vault only when you intentionally want extra continuity.</p>
     </details>
   
     <details class="faq-item">
