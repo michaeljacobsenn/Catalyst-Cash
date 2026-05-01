@@ -127,11 +127,15 @@ const SHOP_CATEGORY_MAP: Partial<Record<string, MerchantCategory>> = {
   furniture: "catch-all",
   sports: "catch-all",
   books: "catch-all",
+  bookstore: "catch-all",
   gift: "catch-all",
+  stationery: "catch-all",
   variety_store: "catch-all",
   discount: "catch-all",
   pet: "catch-all",
   car_repair: "catch-all",
+  laundry: "catch-all",
+  dry_cleaning: "catch-all",
   chemist: "drugstores",
   pharmacy: "drugstores",
 };
@@ -147,6 +151,10 @@ const AMENITY_CATEGORY_MAP: Partial<Record<string, MerchantCategory>> = {
   pharmacy: "drugstores",
   fuel: "gas",
   car_rental: "travel",
+  school: "catch-all",
+  college: "catch-all",
+  university: "catch-all",
+  library: "catch-all",
   cinema: "catch-all",
   theatre: "catch-all",
 };
@@ -294,6 +302,15 @@ function nativeCategoryTags(hint: string | null | undefined): Record<string, str
   }
   if (/\b(movie|theater|theatre|cinema)\b/.test(normalized)) {
     return { amenity: "cinema" };
+  }
+  if (/\b(book|bookstore|library|gift|school|education|college|university|tutor|learning)\b/.test(normalized)) {
+    return { amenity: "school" };
+  }
+  if (/\b(laundry|cleaner|dry_clean|dryclean|tailor)\b/.test(normalized)) {
+    return { shop: "laundry" };
+  }
+  if (/\b(beauty|salon|spa|barber)\b/.test(normalized)) {
+    return { shop: "beauty" };
   }
   if (/\b(fitness|gym)\b/.test(normalized)) {
     return { leisure: "fitness_centre" };
@@ -450,7 +467,19 @@ function scoreCandidate(candidate: NearbyMerchantCandidate) {
   const distanceWeight =
     candidate.distanceMeters == null ? 0 : Math.max(0, 900 - Math.min(candidate.distanceMeters, 900)) / 3;
   const brandWeight = candidate.source === "offline" ? 180 : candidate.source === "tag" ? 90 : 0;
-  return confidenceWeight + distanceWeight + brandWeight;
+  const categoryWeight: Partial<Record<MerchantCategory, number>> = {
+    dining: 360,
+    groceries: 345,
+    gas: 330,
+    drugstores: 315,
+    wholesale_clubs: 275,
+    travel: 220,
+    transit: 180,
+    online_shopping: 120,
+    streaming: 90,
+    "catch-all": 0,
+  };
+  return confidenceWeight + distanceWeight + brandWeight + (categoryWeight[candidate.category] ?? 0);
 }
 
 function mergeNearbyCandidates(candidates: NearbyMerchantCandidate[], limit: number) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildNewRenewal, buildRenewalDraft, getCancelUrl } from "./helpers";
+import { buildNewRenewal, buildRenewalDraft, buildRenewalPrimaryActionPlan, getCancelUrl } from "./helpers";
 
 describe("renewals helpers", () => {
   it("buildRenewalDraft preserves optional fields and recomputes cadence", () => {
@@ -95,6 +95,43 @@ describe("renewals helpers", () => {
     expect(getCancelUrl("Netflix")).toContain("netflix");
     expect(getCancelUrl("Netflx")).toContain("netflix");
     expect(getCancelUrl("Spotify Premium Family")).toContain("spotify");
+    expect(getCancelUrl("Uber One")).toContain("uber.com/membership");
+    expect(getCancelUrl("BetterHelp weekly plan")).toContain("betterhelp");
+    expect(getCancelUrl("Bitdefender renewal")).toContain("bitdefender");
     expect(getCancelUrl("Totally Unknown Service")).toBeNull();
+  });
+
+  it("chooses one primary renewal action instead of stacking cancel, email, and negotiation", () => {
+    expect(
+      buildRenewalPrimaryActionPlan({
+        amount: 15.49,
+        cancelUrl: getCancelUrl("Netflix"),
+        negotiableMerchant: {
+          merchant: "Netflix",
+          type: "Streaming",
+          tactic: "Use the cancellation flow to check retention offers.",
+        },
+      })?.kind
+    ).toBe("cancel-flow");
+
+    expect(
+      buildRenewalPrimaryActionPlan({
+        amount: 89,
+        cancelUrl: getCancelUrl("Spectrum"),
+        negotiableMerchant: {
+          merchant: "Spectrum",
+          type: "ISP",
+          tactic: "Call retention and ask for loyalty pricing.",
+        },
+      })?.kind
+    ).toBe("negotiation-script");
+
+    expect(
+      buildRenewalPrimaryActionPlan({
+        amount: 20,
+        cancelUrl: getCancelUrl("Spotify"),
+        isCancelled: true,
+      })
+    ).toBeNull();
   });
 });

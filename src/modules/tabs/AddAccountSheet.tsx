@@ -127,7 +127,7 @@ export default function AddAccountSheet({
     color: T.text.primary,
     fontSize: 14,
     fontWeight: 600,
-    textAlign: "right",
+    textAlign: "left",
     outline: "none",
     padding: 0,
     minWidth: 50,

@@ -205,23 +205,24 @@ function formatCategoryLabel(category: string) {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-function getCategoryTone(category: string, preferredColor?: string | null) {
-  if (preferredColor) return preferredColor;
+const CATEGORY_TONES: Record<string, string> = {
+  dining: "#F59E0B",
+  groceries: "#36D399",
+  gas: "#F97316",
+  travel: "#60A5FA",
+  transit: "#22D3EE",
+  streaming: "#A78BFA",
+  pharmacy: "#34D399",
+  drugstores: "#34D399",
+  online_shopping: "#A78BFA",
+  wholesale_clubs: "#C084FC",
+  catch_all: "#8BA4D6",
+  "catch-all": "#8BA4D6",
+};
+
+function getCategoryTone(category: string) {
   const normalized = String(category || "catch-all").toLowerCase();
-  const tones: Record<string, string> = {
-    dining: T.status.red,
-    groceries: T.accent.emerald,
-    gas: T.status.amber,
-    travel: T.status.blue,
-    transit: T.status.blue,
-    streaming: T.status.purple,
-    pharmacy: T.accent.emerald,
-    drugstores: T.accent.emerald,
-    online_shopping: T.accent.primary,
-    catch_all: T.accent.primary,
-    "catch-all": T.accent.primary,
-  };
-  return tones[normalized] || T.accent.primary;
+  return CATEGORY_TONES[normalized] || CATEGORY_TONES["catch-all"];
 }
 
 function formatNearbyDescriptor(descriptor: string | null | undefined) {
@@ -235,6 +236,19 @@ function formatNearbyDescriptor(descriptor: string | null | undefined) {
     car_rental: "Car Rental",
   };
   return labels[normalized] || descriptor;
+}
+
+function getNearbyChoiceRankScore(choice: NearbyChoice, index: number) {
+  const yieldValue = Number(choice.bestCard?.effectiveYield || 0);
+  const multiplier = Number(choice.bestCard?.multiplier || 0);
+  const isCatchAll = choice.category === "catch-all";
+  const categorySpecificWeight = isCatchAll ? 0 : 160;
+  const rewardWeight = yieldValue * 90 + multiplier * 12;
+  const confidenceWeight = choice.confidence === "high" ? 55 : choice.confidence === "medium" ? 30 : 0;
+  const distanceWeight =
+    choice.distanceMeters == null ? 0 : Math.max(0, 900 - Math.min(choice.distanceMeters, 900)) / 9;
+  const originalOrderWeight = Math.max(0, 12 - index);
+  return rewardWeight + categorySpecificWeight + confidenceWeight + distanceWeight + originalOrderWeight;
 }
 
 export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }: GeoSuggestWidgetProps) {
@@ -287,10 +301,19 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
   useEffect(() => clearNearbyTimeout, []);
 
   const applyNearbyLookup = (lookup: Pick<CurrentNearbyLookupResult, "areaLabel" | "candidates">, requestId: number) => {
-    const resolvedChoices = lookup.candidates.map((candidate) => ({
-      ...candidate,
-      bestCard: getBestCardForCandidate(candidate),
-    }));
+    const resolvedChoices = lookup.candidates
+      .map((candidate, index) => ({
+        choice: {
+          ...candidate,
+          bestCard: getBestCardForCandidate(candidate),
+        },
+        index,
+      }))
+      .sort(
+        (left, right) =>
+          getNearbyChoiceRankScore(right.choice, right.index) - getNearbyChoiceRankScore(left.choice, left.index)
+      )
+      .map((entry) => entry.choice);
 
     if (resolvedChoices.length === 0) {
       throw new Error("No nearby businesses found in this range.");
@@ -794,7 +817,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
 
         <div style={{ display: "grid", gap: 8 }}>
           {choices.map((choice, index) => {
-            const categoryTone = getCategoryTone(choice.category, choice.color);
+            const categoryTone = getCategoryTone(choice.category);
             return (
               <button
                 key={choice.id}

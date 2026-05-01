@@ -25,7 +25,6 @@ export default function BackupSection({ activeMenu, ...props }) {
     statusMsg,
     setStatusMsg,
     handleExport,
-    handleExportSheet,
     handleImport,
     householdId,
     setShowHouseholdModal,
@@ -79,23 +78,17 @@ export default function BackupSection({ activeMenu, ...props }) {
   const [showContinuityForm, setShowContinuityForm] = useState(false);
   const [continuityPassphrase, setContinuityPassphrase] = useState("");
   const [continuityConfirm, setContinuityConfirm] = useState("");
-  const { isNarrowPhone, isTablet, isLargeTablet } = useResponsiveLayout();
+  const { isNarrowPhone, isTablet } = useResponsiveLayout();
 
   const isWeb = Capacitor.getPlatform() === "web";
   const householdSupported = Boolean(secretStorageStatus?.canPersistSecrets);
   const cloudBackupSupported = !isWeb;
-  const essentialsGridTemplate = isLargeTablet
-    ? "repeat(3, minmax(0, 1fr))"
-    : isTablet
-      ? "repeat(2, minmax(0, 1fr))"
-      : "1fr";
+  const essentialsGridTemplate = isTablet ? "repeat(2, minmax(0, 1fr))" : "1fr";
   const splitActionColumns = isNarrowPhone ? "1fr" : "repeat(2, minmax(0, 1fr))";
   const portableBackupLabel =
     lastPortableBackupKind === "icloud"
       ? "iCloud backup"
-      : lastPortableBackupKind === "spreadsheet-export"
-        ? "Encrypted spreadsheet export"
-        : lastPortableBackupKind === "encrypted-export"
+    : lastPortableBackupKind === "encrypted-export"
           ? "Encrypted file export"
         : "Portable backup";
   const recoveryVaultLinkStatus =
@@ -137,17 +130,17 @@ export default function BackupSection({ activeMenu, ...props }) {
       }[String(key)] || String(key).replace(/-/g, " ")))
       .slice(0, 4);
   const portableBackupStatus = lastPortableBackupTS
-    ? `${portableBackupLabel} saved ${new Date(lastPortableBackupTS).toLocaleString()}.`
-    : "No encrypted export saved yet.";
+    ? `${portableBackupLabel}: ${new Date(lastPortableBackupTS).toLocaleString()}.`
+    : "No manual backup file saved yet.";
   const autoBackupStatus = !cloudBackupSupported
     ? "Automatic iCloud backup is available in the native iPhone app only."
     : !appPasscode
-      ? "Set an App Passcode first so Catalyst can encrypt iCloud backups."
+      ? "Set an App Passcode first to enable encrypted iCloud backup."
     : lastBackupTS
-      ? `Last iCloud backup ${new Date(lastBackupTS).toLocaleString()}.`
+      ? `Last backup: ${new Date(lastBackupTS).toLocaleString()}.`
       : autoBackupInterval !== "off"
-        ? "Enabled. Catalyst will save the first encrypted iCloud backup when data changes."
-        : "Ready. Set an App Passcode, then choose a schedule to enable encrypted iCloud backup.";
+        ? "On. Catalyst will save the first encrypted iCloud backup when data changes."
+        : "Off. Choose a schedule to enable encrypted iCloud backup.";
   const recoveryVaultLastSyncLabel = recoveryVaultLastSyncTs
     ? new Date(recoveryVaultLastSyncTs).toLocaleString()
     : null;
@@ -194,21 +187,18 @@ export default function BackupSection({ activeMenu, ...props }) {
       <Card
         style={{ borderLeft: `3px solid ${T.accent.emerald}30`, display: activeMenu === "backup" ? "block" : "none" }}
       >
-        <Label>Backup Essentials</Label>
+        <Label>Backup & restore</Label>
         <div
           style={{
-            marginBottom: 14,
+            marginBottom: 12,
             padding: "12px 14px",
             borderRadius: T.radius.md,
             border: `1px solid ${T.accent.emerald}24`,
             background: `${T.accent.emerald}0D`,
           }}
         >
-          <div style={{ fontSize: 11, fontWeight: 800, color: T.accent.emerald, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>
-            Recommended flow
-          </div>
-          <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
-            For most people, turn on Auto-Backup and keep one encrypted export before switching devices. Use Household Cloud only for shared finances, and use Recovery Vault only if you want advanced off-device recovery.
+          <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
+            Keep Auto-backup on for everyday protection. Use one encrypted file when switching phones or keeping an offline copy.
           </div>
         </div>
 
@@ -224,10 +214,10 @@ export default function BackupSection({ activeMenu, ...props }) {
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 10 }}>
               <div>
                 <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase" }}>
-                  Auto-Backup
+                  Cloud backup
                 </div>
                 <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55, marginTop: 5 }}>
-                  Best for most people. Saves encrypted backups to your private iCloud Drive so a new iPhone on the same iCloud account can restore faster.
+                  Automatic encrypted backup for this iPhone.
                 </div>
               </div>
               <div
@@ -241,7 +231,7 @@ export default function BackupSection({ activeMenu, ...props }) {
                   background: cloudBackupSupported ? `${T.accent.emerald}10` : T.bg.surface,
                 }}
               >
-                {cloudBackupSupported ? "Recommended" : "Native only"}
+                {cloudBackupSupported ? "Best default" : "Native only"}
               </div>
             </div>
 
@@ -276,35 +266,9 @@ export default function BackupSection({ activeMenu, ...props }) {
               </div>
             ) : (
               <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
-                <div style={{ display: "flex", alignItems: isNarrowPhone ? "stretch" : "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", flexDirection: isNarrowPhone ? "column" : "row" }}>
-                  <div style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.5 }}>
-                    {lastBackupTS
-                      ? `Last iCloud backup: ${new Date(lastBackupTS).toLocaleString()}`
-                      : autoBackupInterval !== "off"
-                        ? "Waiting for the first encrypted iCloud backup."
-                        : "Uses this iPhone's iCloud account. Apple Sign-In is not required."}
-                  </div>
-                  {appleLinkedId && (
-                    <button type="button"
-                      onClick={unlinkApple}
-                      style={{
-                        padding: "8px 12px",
-                        borderRadius: T.radius.md,
-                        border: `1px solid ${T.border.default}`,
-                        background: "transparent",
-                        color: T.text.secondary,
-                        fontSize: 11,
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Unlink Apple Account Restore
-                    </button>
-                  )}
-                </div>
                 <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto", gap: 10, alignItems: "center" }}>
                   <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.55 }}>
-                    Catalyst keeps an encrypted backup in your private iCloud Drive. A new iPhone on the same iCloud account can auto-detect it before setup.
+                    Encrypted before it leaves the device. A new iPhone on the same iCloud account can detect it before setup.
                   </div>
                   <select
                     value={autoBackupInterval}
@@ -354,7 +318,7 @@ export default function BackupSection({ activeMenu, ...props }) {
                     }}
                   >
                     {isForceSyncing ? <Loader2 size={12} className="spin" /> : <Cloud size={12} />}
-                    {isForceSyncing ? "Syncing…" : "Sync Now"}
+                    {isForceSyncing ? "Backing up…" : "Back Up Now"}
                   </button>
                 </div>
                 <div
@@ -418,7 +382,24 @@ export default function BackupSection({ activeMenu, ...props }) {
                       cursor: "pointer",
                     }}
                   >
-                    Optional: Link Apple Account Restore
+                    Link Apple account restore
+                  </button>
+                )}
+                {appleLinkedId && (
+                  <button type="button"
+                    onClick={unlinkApple}
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: T.radius.md,
+                      border: `1px solid ${T.border.default}`,
+                      background: "transparent",
+                      color: T.text.secondary,
+                      fontSize: 11,
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Unlink Apple account restore
                   </button>
                 )}
               </div>
@@ -436,10 +417,10 @@ export default function BackupSection({ activeMenu, ...props }) {
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 10 }}>
               <div>
                 <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase" }}>
-                  Encrypted Export
+                  Backup file
                 </div>
                 <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55, marginTop: 5 }}>
-                  Best when switching devices, keeping an offline copy, or restoring manually with a saved file.
+                  Export or restore a portable encrypted file.
                 </div>
               </div>
               <div
@@ -471,7 +452,7 @@ export default function BackupSection({ activeMenu, ...props }) {
               {portableBackupStatus}
             </div>
             <div style={{ display: "grid", gap: 8 }}>
-              <div style={{ display: "grid", gridTemplateColumns: splitActionColumns, gap: 8 }}>
+              <div style={{ display: "grid", gap: 8 }}>
                 <button type="button"
                   onClick={handleExport}
                   disabled={backupStatus === "exporting"}
@@ -493,30 +474,7 @@ export default function BackupSection({ activeMenu, ...props }) {
                   }}
                 >
                   {backupStatus === "exporting" ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
-                  ENCRYPTED
-                </button>
-                <button type="button"
-                  onClick={handleExportSheet}
-                  disabled={backupStatus === "exporting"}
-                  style={{
-                    padding: "12px 0",
-                    borderRadius: T.radius.md,
-                    border: `1px solid ${T.accent.primary}30`,
-                    background: T.accent.primaryDim,
-                    color: T.accent.primary,
-                    fontSize: 12,
-                    fontWeight: 800,
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    fontFamily: T.font.mono,
-                    opacity: backupStatus === "exporting" ? 0.7 : 1,
-                  }}
-                >
-                  {backupStatus === "exporting" ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
-                  SHEET
+                  Export encrypted file
                 </button>
               </div>
               <div style={{ position: "relative" }}>
@@ -547,24 +505,46 @@ export default function BackupSection({ activeMenu, ...props }) {
                   }}
                 >
                   {restoreStatus === "restoring" ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
-                  RESTORE BACKUP
+                  Restore from file
                 </div>
               </div>
             </div>
             <div style={{ marginTop: 10, fontSize: 11, color: T.text.secondary, lineHeight: 1.55 }}>
-              Restore brings back settings, planning data, and saved account metadata. Live Plaid access may still need reconnecting afterward.
+              Restore brings back settings, planning data, and saved account metadata. Plaid may still ask you to reconnect.
             </div>
           </div>
 
-          <div
+          <details
             style={{
-              padding: "14px 14px 12px",
-              gridColumn: isTablet && !isLargeTablet ? "1 / -1" : undefined,
+              gridColumn: "1 / -1",
               borderRadius: T.radius.lg,
               border: `1px solid ${T.border.subtle}`,
-              background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
+              background: T.bg.card,
+              overflow: "hidden",
             }}
           >
+            <summary
+              style={{
+                listStyle: "none",
+                cursor: "pointer",
+                padding: "13px 14px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                color: T.text.primary,
+                fontSize: 12,
+                fontWeight: 800,
+              }}
+            >
+              <span>Optional shared sync</span>
+              <span style={{ color: T.text.dim, fontSize: 11, fontWeight: 700 }}>Household Cloud</span>
+            </summary>
+            <div
+              style={{
+                padding: "0 14px 12px",
+              }}
+            >
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 10 }}>
               <div>
                 <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase" }}>
@@ -695,11 +675,35 @@ export default function BackupSection({ activeMenu, ...props }) {
                 )}
               </div>
             )}
-          </div>
+            </div>
+          </details>
         </div>
       </Card>
 
-      <Card style={{ display: activeMenu === "backup" ? "block" : "none" }}>
+      <Card style={{ display: activeMenu === "backup" ? "block" : "none", padding: 0, overflow: "hidden" }}>
+        <details
+          open={Boolean(recoveryVaultId || recoveryVaultLastError || recoveryVaultRevealKey || showContinuityForm) || undefined}
+          style={{ padding: "14px" }}
+        >
+          <summary
+            style={{
+              listStyle: "none",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              color: T.text.primary,
+              fontSize: 12,
+              fontWeight: 800,
+            }}
+          >
+            <span>Advanced recovery</span>
+            <span style={{ color: recoveryVaultId ? T.accent.emerald : T.text.dim, fontSize: 11, fontWeight: 700 }}>
+              {recoveryVaultId ? "Recovery Vault on" : "Recovery Vault"}
+            </span>
+          </summary>
+          <div style={{ paddingTop: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 10 }}>
           <div>
             <Label style={{ marginBottom: 0 }}>Recovery Vault</Label>
@@ -1080,12 +1084,30 @@ export default function BackupSection({ activeMenu, ...props }) {
             </div>
           ) : null}
         </div>
+          </div>
+        </details>
       </Card>
 
-      <Card style={{ display: activeMenu === "backup" ? "block" : "none" }}>
-        <Label>Support Tools</Label>
-        <p style={{ fontSize: 11, color: T.text.secondary, marginBottom: 12, lineHeight: 1.6 }}>
-          Export a diagnostic log if support asks for it. Logs contain operational details only, not your financial balances, prompts, or personal notes.
+      <Card style={{ display: activeMenu === "backup" ? "block" : "none", padding: 0, overflow: "hidden" }}>
+        <details style={{ padding: "14px" }}>
+          <summary
+            style={{
+              listStyle: "none",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              color: T.text.primary,
+              fontSize: 12,
+              fontWeight: 800,
+            }}
+          >
+            <span>Support tools</span>
+            <span style={{ color: T.text.dim, fontSize: 11, fontWeight: 700 }}>Logs</span>
+          </summary>
+        <p style={{ fontSize: 11, color: T.text.secondary, margin: "12px 0", lineHeight: 1.6 }}>
+          Export logs only if support asks. Logs exclude balances, prompts, and personal notes.
         </p>
         <div style={{ display: "flex", gap: 8, flexDirection: isNarrowPhone ? "column" : "row" }}>
           <button type="button"
@@ -1159,13 +1181,30 @@ export default function BackupSection({ activeMenu, ...props }) {
             CLEAR
           </button>
         </div>
+        </details>
       </Card>
 
       {/* ── Danger Zone ─────────────────────────────────────── */}
-      <Card style={{ borderColor: `${T.status.red}10`, display: activeMenu === "backup" ? "block" : "none" }}>
-        <Label>Danger Zone</Label>
-        <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.6, marginBottom: 14 }}>
-          Warning: Actions here are permanent and cannot be undone without a backup file.
+      <Card style={{ borderColor: `${T.status.red}10`, display: activeMenu === "backup" ? "block" : "none", padding: 0, overflow: "hidden" }}>
+        <details style={{ padding: "14px" }}>
+          <summary
+            style={{
+              listStyle: "none",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              color: T.status.red,
+              fontSize: 12,
+              fontWeight: 800,
+            }}
+          >
+            <span>Danger zone</span>
+            <span style={{ color: T.text.dim, fontSize: 11, fontWeight: 700 }}>Reset tools</span>
+          </summary>
+        <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.6, margin: "12px 0 14px" }}>
+          Permanent actions. Keep an encrypted backup before using these.
         </p>
 
         {/* Clear Audit History */}
@@ -1315,6 +1354,7 @@ export default function BackupSection({ activeMenu, ...props }) {
             </div>
           </div>
         )}
+        </details>
       </Card>
     </>
   );

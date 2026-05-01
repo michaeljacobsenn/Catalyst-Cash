@@ -27,6 +27,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CreditCard,
+  ExternalLink,
   Plus,
   X,
   Zap,
@@ -44,6 +45,7 @@ import ProBanner from "./ProBanner.js";
 import {
   buildNewRenewal,
   buildRenewalDraft,
+  buildRenewalPrimaryActionPlan,
   getCancelUrl,
   rolloverRenewalForToday,
 } from "./renewals/helpers";
@@ -208,7 +210,7 @@ export default memo(function RenewalsTab({
     color: T.text.primary,
     fontSize: 14,
     fontWeight: 600,
-    textAlign: "right",
+    textAlign: "left",
     outline: "none",
     padding: 0,
     minWidth: 50,
@@ -1024,14 +1026,16 @@ export default memo(function RenewalsTab({
                     ? `card-af-${item.linkedCardId}`
                     : `${item.name || "item"}-${item.nextDue || ""}-${item.amount || 0}-${i}`;
 
-                  // Find matching cancellation link (exact → partial → universal fallback)
                   const cancelUrl = item.isCancelled || item.isExpired ? null : getCancelUrl(item.name);
                   const negotiableMerchant = item.isCancelled || item.isExpired || item.isCardAF ? null : getNegotiableMerchant(item.name);
-                  const emailHref =
-                    cancelUrl && !cancelUrl.includes("google.com/search")
-                      ? `mailto:support@${(item.name || "company").toLowerCase().replace(/[^a-z0-9]/g, "")}.com?subject=Subscription%20Cancellation%20Request&body=Hello,%0D%0A%0D%0AI%20would%20like%20to%20cancel%20my%20${encodeURIComponent(item.name || "subscription")}%20plan%20effective%20immediately.%20Please%20confirm%20when%20this%20has%20been%20processed.%0D%0A%0D%0AThank%20you.`
-                      : null;
-                  const actionCount = [cancelUrl, emailHref, negotiableMerchant].filter(Boolean).length;
+                  const primaryAction = buildRenewalPrimaryActionPlan({
+                    amount: item.amount,
+                    cancelUrl,
+                    negotiableMerchant,
+                    isCancelled: Boolean(item.isCancelled),
+                    isExpired: Boolean(item.isExpired),
+                    isCardAnnualFee: Boolean(item.isCardAF),
+                  });
 
                   return (
                     <div
@@ -1318,19 +1322,18 @@ export default memo(function RenewalsTab({
                               )}
                             </div>
 
-                            {/* Action Buttons Row — compact inline */}
-                            {!item.isCardAF && !item.archivedAt && actionCount > 0 && (
+                            {/* Smart action — one recommended path instead of competing buttons */}
+                            {!item.isCardAF && !item.archivedAt && primaryAction && (
                               <div
                                 style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: 5,
+                                  display: "grid",
+                                  gap: 4,
                                   marginTop: 6,
                                   width: "100%",
+                                  maxWidth: 260,
                                 }}
                               >
-                                {/* Cancel Link */}
-                                {cancelUrl && (
+                                {primaryAction.kind === "cancel-flow" && cancelUrl ? (
                                   <a
                                     href={cancelUrl}
                                     target="_blank"
@@ -1338,29 +1341,22 @@ export default memo(function RenewalsTab({
                                     className="hover-btn"
                                     style={{
                                       ...renewalActionButtonBase,
+                                      justifyContent: "flex-start",
+                                      width: "fit-content",
+                                      maxWidth: "100%",
+                                      minWidth: 0,
+                                      height: 32,
+                                      lineHeight: "32px",
+                                      padding: "0 10px",
                                       color: T.status.red,
+                                      background: `${T.status.red}0D`,
+                                      border: `1px solid ${T.status.red}24`,
                                     }}
                                   >
-                                    Cancel
+                                    <ExternalLink size={12} style={{ flexShrink: 0 }} />
+                                    {primaryAction.label}
                                   </a>
-                                )}
-
-                                {/* Email Cancel */}
-                                {emailHref && (
-                                  <a
-                                    href={emailHref}
-                                    className="hover-btn"
-                                    style={{
-                                      ...renewalActionButtonBase,
-                                      color: T.text.secondary,
-                                    }}
-                                  >
-                                    Email
-                                  </a>
-                                )}
-
-                                {/* Negotiate — opens inline sheet, no tab navigation */}
-                                {negotiableMerchant && (
+                                ) : negotiableMerchant ? (
                                   <button type="button"
                                     onClick={(e) => {
                                       e.preventDefault();
@@ -1382,14 +1378,33 @@ export default memo(function RenewalsTab({
                                     className="hover-btn"
                                     style={{
                                       ...renewalActionButtonBase,
+                                      justifyContent: "flex-start",
+                                      width: "fit-content",
+                                      maxWidth: "100%",
+                                      minWidth: 0,
+                                      height: 32,
+                                      lineHeight: "32px",
+                                      padding: "0 10px",
                                       color: T.accent.primary,
                                       background: `${T.accent.primary}08`,
                                       border: `1px solid ${T.accent.primary}28`,
                                     }}
                                   >
-                                    Negotiate
+                                    <Bot size={12} style={{ flexShrink: 0 }} />
+                                    {primaryAction.label}
                                   </button>
-                                )}
+                                ) : null}
+                                <div
+                                  style={{
+                                    color: T.text.muted,
+                                    fontSize: 9.5,
+                                    fontWeight: 650,
+                                    lineHeight: 1.35,
+                                    maxWidth: 250,
+                                  }}
+                                >
+                                  {primaryAction.detail}
+                                </div>
                               </div>
                             )}
                           </div>

@@ -95,6 +95,7 @@ export default function SecuritySection({
               <form onSubmit={e => e.preventDefault()}>
                 <input
                   type="password"
+                  data-align="center"
                   inputMode="numeric"
                   pattern="[0-9]*"
                   maxLength={8}

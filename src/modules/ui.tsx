@@ -187,6 +187,8 @@ export const GlobalStyles = () => {
     html,body,#root{width:100%;min-width:0;height:100vh;height:var(--cc-app-height);max-height:var(--cc-app-height);background:${appShellBackground};background-attachment:fixed;font-family:${T.font.sans};color:${T.text.primary};-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation}
     body{position:fixed;inset:0;overscroll-behavior:none}
     button,input,textarea,select{font:inherit;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-margin-top:calc(var(--top-bar-h,48px) + env(safe-area-inset-top,0px) + 18px);scroll-margin-bottom:calc(var(--cc-keyboard-overlap,0px) + 96px)}
+    summary::-webkit-details-marker{display:none}
+    summary::marker{content:""}
     html[data-theme-switching="true"],html[data-theme-switching="true"] body{background:var(--cc-bg-base, ${T.bg.base}) !important}
     html[data-theme-switching="true"] *,html[data-theme-switching="true"] *::before,html[data-theme-switching="true"] *::after{
       transition:none !important;
@@ -207,6 +209,20 @@ export const GlobalStyles = () => {
       border-color:${T.border.focus};
       box-shadow:${inputFocusShadow};
       background:${T.bg.surface};
+    }
+    input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([data-align]),
+    textarea:not([data-align]),
+    select:not([data-align]){
+      text-align:left !important;
+      text-align-last:left;
+    }
+    input[data-align="center"],textarea[data-align="center"],select[data-align="center"]{
+      text-align:center !important;
+      text-align-last:center;
+    }
+    input[data-align="right"],textarea[data-align="right"],select[data-align="right"]{
+      text-align:right !important;
+      text-align-last:right;
     }
     input::placeholder,textarea::placeholder{color:${T.text.muted};font-weight:400}
     input[type="number"]{font-family:${T.font.mono};font-weight:600}

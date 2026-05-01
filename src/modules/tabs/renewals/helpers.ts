@@ -139,22 +139,35 @@ export const CANCELLATION_LINKS = {
   "instacart+": "https://www.instacart.com/store/account/instacart-plus",
   "doordash": "https://www.doordash.com/consumer/membership/",
   "dashpass": "https://www.doordash.com/consumer/membership/",
+  "uber one": "https://account.uber.com/membership",
+  "uber eats pass": "https://account.uber.com/membership",
+  "uber pass": "https://account.uber.com/membership",
   "grubhub": "https://www.grubhub.com/account/manage-membership",
   "grubhub+": "https://www.grubhub.com/account/manage-membership",
   "blue apron": "https://www.blueapron.com/account/details",
   "home chef": "https://www.homechef.com/account",
+  "hellofresh": "https://www.hellofresh.com/my-account",
+  "hello fresh": "https://www.hellofresh.com/my-account",
+  "factor": "https://www.factor75.com/account",
+  "factor meals": "https://www.factor75.com/account",
   "planet fitness": "https://www.planetfitness.com/my-account/subscription",
   "crunch fitness": "https://members.crunch.com/",
   "crunch": "https://members.crunch.com/",
+  "la fitness": "https://www.lafitness.com/Pages/login.aspx",
+  "esporta": "https://www.esportafitness.com/Pages/login.aspx",
   "equinox": "https://www.equinox.com/account",
   "orangetheory": "https://www.orangetheory.com/en-us/member-portal",
   "strava": "https://www.strava.com/account",
   "alltrails": "https://www.alltrails.com/account",
+  "peloton": "https://www.onepeloton.com/account",
+  "noom": "https://account.noom.com/",
+  "calm": "https://www.calm.com/account",
   "headspace": "https://www.headspace.com/subscriptions",
   "fitbit": "https://www.fitbit.com/settings/subscription",
   "tonal": "https://www.tonal.com/account",
   "beachbody": "https://www.beachbodyondemand.com/account",
   "classpass": "https://classpass.com/account/membership",
+  "whoop": "https://app.whoop.com/account",
   "ymca": "https://www.ymca.org/",
   "24 hour fitness": "https://www.24hourfitness.com/myaccount/",
   "lifetime fitness": "https://my.lifetime.life/account",
@@ -188,6 +201,10 @@ export const CANCELLATION_LINKS = {
   "proton": "https://account.proton.me/dashboard",
   "norton": "https://my.norton.com/extspa/subscriptions",
   "malwarebytes": "https://my.malwarebytes.com/account/subscriptions",
+  "mcafee": "https://www.mcafee.com/myaccount",
+  "bitdefender": "https://central.bitdefender.com/",
+  "kaspersky": "https://my.kaspersky.com/",
+  "experian": "https://www.experian.com/consumer/account",
   "xbox game pass": "https://account.microsoft.com/services",
   "xbox": "https://account.microsoft.com/services",
   "playstation plus": "https://store.playstation.com/en-us/subscriptions",
@@ -200,22 +217,35 @@ export const CANCELLATION_LINKS = {
   "wall street journal": "https://customercenter.wsj.com/manage-subscriptions",
   "nytimes": "https://myaccount.nytimes.com/seg/subscription",
   "new york times": "https://myaccount.nytimes.com/seg/subscription",
+  "washington post": "https://subscribe.washingtonpost.com/profile/#/profile/subscriptions",
+  "wapo": "https://subscribe.washingtonpost.com/profile/#/profile/subscriptions",
+  "the athletic": "https://theathletic.com/settings/subscription/",
   "medium": "https://medium.com/me/settings/membership",
   "linkedin": "https://www.linkedin.com/premium/cancel",
   "linkedin premium": "https://www.linkedin.com/premium/cancel",
-  "bumble": "https://bumble.com/en/get-started",
+  "bumble": "https://apps.apple.com/account/subscriptions",
+  "tinder": "https://apps.apple.com/account/subscriptions",
   "hinge": "https://hingeapp.zendesk.com/hc/en-us/articles/360012065853",
   "match": "https://www.match.com/account",
   "duolingo": "https://www.duolingo.com/settings/subscription",
+  "rosetta stone": "https://www.rosettastone.com/account",
+  "babbel": "https://www.babbel.com/account",
   "masterclass": "https://www.masterclass.com/account/subscription",
   "coursera": "https://www.coursera.org/account-settings",
   "skillshare": "https://www.skillshare.com/settings/payments",
   "blinkist": "https://www.blinkist.com/en/settings/subscription",
   "barkbox": "https://www.barkbox.com/account",
+  "bark box": "https://www.barkbox.com/account",
   "dollar shave club": "https://www.dollarshaveclub.com/your-account",
+  "harry's": "https://www.harrys.com/account",
+  "harrys": "https://www.harrys.com/account",
   "fabfitfun": "https://www.fabfitfun.com/account",
+  "birchbox": "https://www.birchbox.com/account",
   "stitch fix": "https://www.stitchfix.com/settings/account",
   "ipsy": "https://www.ipsy.com/glambag/settings",
+  "chewy": "https://www.chewy.com/app/account/autoship",
+  "chewy autoship": "https://www.chewy.com/app/account/autoship",
+  "wag": "https://wagwalking.com/account",
   "state farm": "https://www.statefarm.com/customer-care",
   "ring": "https://account.ring.com/account/subscription",
   "simplisafe": "https://webapp.simplisafe.com/new/#/account",
@@ -231,7 +261,108 @@ export const CANCELLATION_LINKS = {
   "gemini": "https://myaccount.google.com/payments-and-subscriptions",
   "siriusxm": "https://care.siriusxm.com/",
   "sirius xm": "https://care.siriusxm.com/",
+  "ea play": "https://www.ea.com/ea-play",
+  "ea access": "https://www.ea.com/ea-play",
+  "electronic arts": "https://www.ea.com/ea-play",
+  "turbotax": "https://accounts.intuit.com/",
+  "intuit turbotax": "https://accounts.intuit.com/",
+  "h&r block": "https://www.hrblock.com/account/",
+  "hr block": "https://www.hrblock.com/account/",
+  "hrblock": "https://www.hrblock.com/account/",
+  "betterhelp": "https://www.betterhelp.com/account",
+  "talkspace": "https://www.talkspace.com/account",
+  "care.com": "https://www.care.com/account",
+  "care com": "https://www.care.com/account",
+  "squarespace": "https://www.squarespace.com/account/billing",
 };
+
+export interface NegotiableMerchantSummary {
+  merchant?: string;
+  type?: string;
+  tactic?: string;
+}
+
+export type RenewalPrimaryActionKind = "cancel-flow" | "negotiation-script";
+
+export interface RenewalPrimaryActionPlan {
+  kind: RenewalPrimaryActionKind;
+  label: string;
+  detail: string;
+  tone: "red" | "purple";
+}
+
+const NEGOTIATION_FIRST_TYPES = new Set(["ISP", "Cable", "Cellular", "Insurance", "Security", "Credit"]);
+const RETENTION_FLOW_TYPES = new Set([
+  "Streaming",
+  "Meal Kit",
+  "Software",
+  "Gaming",
+  "Dating",
+  "Education",
+  "Fitness",
+  "Gym",
+  "News",
+  "Pet",
+  "Professional",
+  "Subscription",
+  "VPN",
+]);
+
+export function buildRenewalPrimaryActionPlan({
+  amount = 0,
+  cancelUrl,
+  negotiableMerchant,
+  isCancelled,
+  isExpired,
+  isCardAnnualFee,
+}: {
+  amount?: number | string | null;
+  cancelUrl?: string | null;
+  negotiableMerchant?: NegotiableMerchantSummary | null;
+  isCancelled?: boolean;
+  isExpired?: boolean;
+  isCardAnnualFee?: boolean;
+}): RenewalPrimaryActionPlan | null {
+  if (isCancelled || isExpired || isCardAnnualFee) return null;
+
+  const monthlyAmount = Number(amount) || 0;
+  const merchantType = negotiableMerchant?.type || "";
+  const hasNegotiation = Boolean(negotiableMerchant?.merchant && negotiableMerchant?.tactic);
+  const hasCancelFlow = Boolean(cancelUrl);
+  if (!hasNegotiation && !hasCancelFlow) return null;
+
+  const shouldNegotiateFirst =
+    hasNegotiation &&
+    (!hasCancelFlow || NEGOTIATION_FIRST_TYPES.has(merchantType) || monthlyAmount >= 75);
+
+  if (shouldNegotiateFirst) {
+    return {
+      kind: "negotiation-script",
+      label: "Get script",
+      detail: "Best next move for a bill with real savings potential.",
+      tone: "purple",
+    };
+  }
+
+  if (hasCancelFlow) {
+    const retentionDetail = RETENTION_FLOW_TYPES.has(merchantType)
+      ? "Fastest path. Check for pause, downgrade, or retention offers before confirming."
+      : "Direct account page. Use this before hunting for support contact details.";
+    return {
+      kind: "cancel-flow",
+      label: hasNegotiation ? "Open retention flow" : "Cancel online",
+      detail: retentionDetail,
+      tone: "red",
+    };
+  }
+
+  return {
+    kind: "negotiation-script",
+    label: "Get script",
+    detail: "Best available action because no verified online cancel link is known.",
+    tone: "purple",
+  };
+}
 
 function getDistance(a: string, b: string): number {
   if (a.length === 0) return b.length;

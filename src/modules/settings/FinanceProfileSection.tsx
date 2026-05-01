@@ -22,34 +22,42 @@ interface FinanceProfileSectionProps {
 
 const SECTION_MARGIN = "0 16px";
 const BASELINE_CONFIG_KEY = "financial-config-baseline";
+const FIELD_HEIGHT = 52;
+const FIELD_X_PADDING = 14;
 const fieldCardStyle = {
-  borderRadius: T.radius.lg,
-  border: `1px solid ${T.border.subtle}`,
-  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.elevated})`,
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)",
+  borderRadius: T.radius.md,
+  border: `1px solid ${T.border.default}`,
+  background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
+  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.10)",
 } as const;
 
 function SectionCard({
+  id,
   eyebrow,
   title,
   description,
   children,
   action,
+  accent = T.accent.primary,
 }: {
+  id?: string;
   eyebrow?: string;
   title: string;
   description?: string;
   children: React.ReactNode;
   action?: React.ReactNode;
+  accent?: string;
 }) {
   return (
+    <div id={id} style={{ scrollMarginTop: 96 }}>
     <Card
       variant="glass"
       style={{
         margin: SECTION_MARGIN,
         padding: "20px 18px 18px",
         border: `1px solid ${T.border.subtle}`,
-        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
+        background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
+        boxShadow: `inset 0 1px 0 rgba(255,255,255,0.035), 0 18px 44px rgba(0,0,0,0.16), 0 0 0 1px ${accent}08`,
       }}
     >
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
@@ -59,7 +67,7 @@ function SectionCard({
               style={{
                 fontSize: 10,
                 fontWeight: 800,
-                color: T.text.dim,
+                color: accent,
                 textTransform: "uppercase",
                 letterSpacing: "0.14em",
                 fontFamily: T.font.mono,
@@ -69,7 +77,7 @@ function SectionCard({
               {eyebrow}
             </div>
           ) : null}
-          <div style={{ fontSize: 18, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.03em", lineHeight: 1.12 }}>{title}</div>
+          <div style={{ fontSize: 18, fontWeight: 850, color: T.text.primary, letterSpacing: "-0.03em", lineHeight: 1.12 }}>{title}</div>
           {description ? (
             <p style={{ margin: "7px 0 0", fontSize: 12, lineHeight: 1.6, color: T.text.secondary, maxWidth: 420 }}>{description}</p>
           ) : null}
@@ -78,6 +86,99 @@ function SectionCard({
       </div>
       {children}
     </Card>
+    </div>
+  );
+}
+
+function ProfileOverviewCard({
+  summaryItems,
+  completionText,
+  readyCount,
+  totalCount,
+}: {
+  summaryItems: FinanceSummaryItem[];
+  completionText: string;
+  readyCount: number;
+  totalCount: number;
+}) {
+  const progress = totalCount > 0 ? Math.min(100, Math.round((readyCount / totalCount) * 100)) : 0;
+  return (
+    <Card
+      variant="glass"
+      style={{
+        margin: SECTION_MARGIN,
+        padding: "18px",
+        overflow: "hidden",
+        border: `1px solid ${T.border.subtle}`,
+        background: `linear-gradient(145deg, ${T.bg.elevated}, ${T.bg.card} 58%, ${T.accent.emerald}10)`,
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04), 0 18px 44px rgba(0,0,0,0.18)",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 10, fontWeight: 900, color: T.accent.emerald, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: T.font.mono, marginBottom: 7 }}>
+            Profile readiness
+          </div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: T.text.primary, letterSpacing: "-0.04em", lineHeight: 1.05 }}>
+            {completionText}
+          </div>
+          <div style={{ marginTop: 8, color: T.text.secondary, fontSize: 12, lineHeight: 1.5 }}>
+            These inputs power weekly audit timing, liquidity, and scenario math.
+          </div>
+        </div>
+        <div
+          style={{
+            padding: "8px 10px",
+            borderRadius: 999,
+            border: `1px solid ${T.accent.emerald}35`,
+            color: T.accent.emerald,
+            background: `${T.accent.emerald}12`,
+            fontSize: 11,
+            fontWeight: 900,
+            whiteSpace: "nowrap",
+          }}
+        >
+          {readyCount}/{totalCount}
+        </div>
+      </div>
+      <div style={{ height: 8, borderRadius: 999, overflow: "hidden", background: T.bg.surface, border: `1px solid ${T.border.subtle}`, marginBottom: 14 }}>
+        <div style={{ width: `${progress}%`, height: "100%", borderRadius: 999, background: `linear-gradient(90deg, ${T.accent.emerald}, ${T.accent.primary})` }} />
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+        {summaryItems.slice(0, 4).map((item) => (
+          <MetricTile key={item.label} label={item.label} value={item.value} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function ProfileNavPills({ items }: { items: Array<{ id: string; label: string; accent: string }> }) {
+  return (
+    <div style={{ margin: SECTION_MARGIN, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+      {items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          onClick={() => {
+            haptic.selection();
+            document.getElementById(item.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+          style={{
+            minHeight: 42,
+            borderRadius: T.radius.md,
+            border: `1px solid ${item.accent}24`,
+            background: `${item.accent}0D`,
+            color: item.accent,
+            fontSize: 11,
+            fontWeight: 850,
+            cursor: "pointer",
+          }}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -136,7 +237,7 @@ function SelectShell({
         ...fieldCardStyle,
         position: "relative",
         minWidth: 0,
-        paddingRight: 34,
+        minHeight: FIELD_HEIGHT,
       }}
     >
       <select
@@ -146,16 +247,18 @@ function SelectShell({
         aria-label={ariaLabel}
         style={{
           width: "100%",
-          minHeight: 46,
-          padding: "12px 14px",
+          minHeight: FIELD_HEIGHT,
+          padding: `0 ${FIELD_X_PADDING + 26}px 0 ${FIELD_X_PADDING}px`,
           background: "transparent",
           border: "none",
           boxShadow: "none",
           color: value ? accent : T.text.secondary,
           fontSize: 15,
           fontWeight: 700,
+          lineHeight: 1.2,
           outline: "none",
           appearance: "none",
+          textAlign: "left",
         }}
       >
         {options.map((option) => (
@@ -167,7 +270,7 @@ function SelectShell({
       <div
         style={{
           position: "absolute",
-          right: 12,
+          right: FIELD_X_PADDING,
           top: "50%",
           transform: "translateY(-50%)",
           pointerEvents: "none",
@@ -190,7 +293,7 @@ function TextField({
   suffix,
   inputMode = "text",
   width,
-  textAlign = "right",
+  textAlign = "left",
   fullWidth = false,
   ariaLabel,
 }: {
@@ -212,13 +315,24 @@ function TextField({
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: 6,
+        gap: 8,
         minWidth: 0,
-        padding: "0 14px",
-        minHeight: 48,
+        padding: `0 ${FIELD_X_PADDING}px`,
+        minHeight: FIELD_HEIGHT,
       }}
     >
-      {prefix ? <span style={{ color: T.text.muted, fontSize: 15 }}>{prefix}</span> : null}
+      {prefix ? (
+        <span
+          style={{
+            color: T.text.muted,
+            fontSize: 15,
+            lineHeight: 1,
+            flex: "0 0 auto",
+          }}
+        >
+          {prefix}
+        </span>
+      ) : null}
       <input
         data-unstyled="true"
         type={inputMode === "decimal" ? "text" : "text"}
@@ -232,7 +346,7 @@ function TextField({
           width: fullWidth ? "100%" : width,
           flex: fullWidth ? 1 : "0 0 auto",
           minWidth: fullWidth ? 0 : width,
-          minHeight: 40,
+          minHeight: FIELD_HEIGHT,
           padding: 0,
           background: "transparent",
           border: "none",
@@ -240,11 +354,23 @@ function TextField({
           color: T.text.primary,
           fontSize: 15,
           fontWeight: 700,
+          lineHeight: 1.2,
           outline: "none",
           textAlign,
         }}
       />
-      {suffix ? <span style={{ color: T.text.muted, fontSize: 14 }}>{suffix}</span> : null}
+      {suffix ? (
+        <span
+          style={{
+            color: T.text.muted,
+            fontSize: 14,
+            lineHeight: 1,
+            flex: "0 0 auto",
+          }}
+        >
+          {suffix}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -345,39 +471,45 @@ export function FinanceProfileSection({
 
   const incomeType = financialConfig?.incomeType || "salary";
   const housingType = financialConfig?.housingType || "";
-  const { isCompactPhone, isTablet, isLargeTablet } = useResponsiveLayout();
-  const summaryGridColumns = isLargeTablet
-    ? "repeat(4, minmax(0, 1fr))"
-    : isTablet
-      ? "repeat(3, minmax(0, 1fr))"
-      : "repeat(2, minmax(0, 1fr))";
+  const { isCompactPhone } = useResponsiveLayout();
+  const incomeReady =
+    incomeType === "hourly"
+      ? Number(financialConfig?.hourlyRateNet) > 0 && Number(financialConfig?.typicalHours) > 0
+      : incomeType === "variable"
+        ? Number(financialConfig?.averagePaycheck) > 0
+        : Number(financialConfig?.paycheckStandard) > 0;
+  const profileChecks = [
+    Boolean(financialConfig?.preferredName),
+    Boolean(financialConfig?.stateCode || financialConfig?.currencyCode),
+    Boolean(financialConfig?.payFrequency && financialConfig?.payday),
+    incomeReady,
+    Boolean(financialConfig?.housingType),
+  ];
+  const readyCount = profileChecks.filter(Boolean).length;
+  const completionText = readyCount >= 4 ? "Profile is audit-ready" : "Finish the core inputs";
+  const profileNavItems = [
+    { id: "finance-context", label: "Context", accent: T.accent.emerald },
+    { id: "finance-income", label: "Income", accent: T.status.blue },
+    { id: "finance-housing", label: "Housing", accent: T.accent.primary },
+    { id: "finance-sandbox", label: "Sandbox", accent: T.status.amber },
+  ];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "16px 0 28px" }}>
-      <SectionCard
-        eyebrow="Profile Snapshot"
-        title="Financial profile"
-        description="Keep this page lean. Only inputs that materially change timing, liquidity, tax treatment, or risk belong here."
-        action={<Badge variant="purple">Lean Inputs</Badge>}
-      >
-        <div style={{ display: "grid", gridTemplateColumns: summaryGridColumns, gap: 10, alignItems: "stretch" }}>
-          {financeSummaryItems.map((item) => (
-            <MetricTile key={item.label} label={item.label} value={item.value} />
-          ))}
-        </div>
-        <NoticeBanner
-          tone="info"
-          compact
-          style={{ marginTop: 12 }}
-          title="Keep audits sharp"
-          message="If a value does not meaningfully change the cash plan, leave it out here. The goal is a cleaner profile and more precise briefings."
-        />
-      </SectionCard>
+      <ProfileOverviewCard
+        summaryItems={financeSummaryItems}
+        completionText={completionText}
+        readyCount={readyCount}
+        totalCount={profileChecks.length}
+      />
+      <ProfileNavPills items={profileNavItems} />
 
       <SectionCard
-        eyebrow="Identity & Region"
+        id="finance-context"
+        eyebrow="Context"
         title="Personal context"
-        description="This helps Catalyst speak naturally, model taxes more accurately, and keep your profile grounded."
+        description="Name, region, and currency for cleaner personalization and tax-aware planning."
+        accent={T.accent.emerald}
       >
         <div style={{ display: "grid", gap: 12 }}>
           <FieldBlock label="Preferred name" detail="Used for personalization in AskAI and weekly briefings.">
@@ -482,9 +614,11 @@ export function FinanceProfileSection({
       </SectionCard>
 
       <SectionCard
-        eyebrow="Income Engine"
+        id="finance-income"
+        eyebrow="Income"
         title="Income profile"
-        description="Define how money lands so Catalyst can sequence bills, buffers, and weekly operating moves correctly."
+        description="How money lands, so Catalyst can sequence bills, buffers, and weekly moves correctly."
+        accent={T.status.blue}
       >
         <div style={{ display: "grid", gap: 14 }}>
           <div>
@@ -595,9 +729,11 @@ export function FinanceProfileSection({
       </SectionCard>
 
       <SectionCard
-        eyebrow="Living Costs"
-        title="Housing Situation"
-        description="Only set this if housing meaningfully affects your baseline obligations or regional planning."
+        id="finance-housing"
+        eyebrow="Housing"
+        title="Housing situation"
+        description="Use this only when housing affects your baseline obligations or liquidity plan."
+        accent={T.accent.primary}
       >
         <div style={{ display: "grid", gap: 14 }}>
           <div>
@@ -648,144 +784,168 @@ export function FinanceProfileSection({
       </SectionCard>
 
       <SectionCard
-        eyebrow="Scenario Sandbox"
+        id="finance-sandbox"
+        eyebrow="Sandbox"
         title="Pressure-test changes"
         description="Save a clean baseline, then model a relocation, salary change, or major expense without rewriting your live profile."
         action={!proEnabled ? <Badge variant="purple">Pro</Badge> : undefined}
+        accent={T.status.amber}
       >
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+        <div style={{ display: "grid", gap: 12 }}>
           <div
             style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: `${T.accent.emerald}18`,
-              border: `1px solid ${T.accent.emerald}26`,
+              ...fieldCardStyle,
+              padding: "14px",
               display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
+              alignItems: "flex-start",
+              gap: 12,
             }}
           >
-            <Layers size={18} color={T.accent.emerald} strokeWidth={2.4} />
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, lineHeight: 1.55, color: T.text.secondary, marginBottom: 14 }}>
-              Keep one trusted baseline, then test alternatives without losing the profile your audits are built on.
+            <div
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                background: `${T.accent.emerald}18`,
+                border: `1px solid ${T.accent.emerald}26`,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Layers size={18} color={T.accent.emerald} strokeWidth={2.4} />
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: isCompactPhone ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-              <button
-                type="button"
-                onClick={() => {
-                  haptic.medium();
-                  void (async () => {
-                    await db.set(BASELINE_CONFIG_KEY, financialConfig);
-                    try {
-                      localStorage.removeItem("catalyst_baseline_config");
-                    } catch {
-                      void 0;
-                    }
-                    window.toast?.success?.("Baseline snapshot saved.");
-                  })();
-                }}
-                disabled={!proEnabled}
-                className="hover-btn"
-                style={{
-                  ...fieldCardStyle,
-                  minHeight: 46,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                  color: proEnabled ? T.text.primary : T.text.dim,
-                  cursor: proEnabled ? "pointer" : "not-allowed",
-                  opacity: proEnabled ? 1 : 0.64,
-                  fontSize: 12,
-                  fontWeight: 800,
-                }}
-              >
-                <Save size={14} color={proEnabled ? T.text.secondary : T.text.dim} />
-                Save Baseline
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  haptic.light();
-                  void (async () => {
-                    const savedBaseline = await db.get(BASELINE_CONFIG_KEY);
-                    if (savedBaseline && typeof savedBaseline === "object") {
-                      setFinancialConfig(savedBaseline);
-                      window.toast?.success?.("Baseline restored.");
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12, fontWeight: 850, color: T.text.primary, lineHeight: 1.25 }}>
+                Baseline sandbox
+              </div>
+              <div style={{ fontSize: 12, lineHeight: 1.55, color: T.text.secondary, marginTop: 5 }}>
+                Keep one trusted baseline, then test alternatives without losing the profile your audits are built on.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: isCompactPhone ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+            <button
+              type="button"
+              onClick={() => {
+                haptic.medium();
+                void (async () => {
+                  await db.set(BASELINE_CONFIG_KEY, financialConfig);
+                  try {
+                    localStorage.removeItem("catalyst_baseline_config");
+                  } catch {
+                    void 0;
+                  }
+                  window.toast?.success?.("Baseline snapshot saved.");
+                })();
+              }}
+              disabled={!proEnabled}
+              className="hover-btn"
+              style={{
+                ...fieldCardStyle,
+                minHeight: FIELD_HEIGHT,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                color: proEnabled ? T.text.primary : T.text.dim,
+                cursor: proEnabled ? "pointer" : "not-allowed",
+                opacity: proEnabled ? 1 : 0.64,
+                fontSize: 12,
+                fontWeight: 800,
+              }}
+            >
+              <Save size={14} color={proEnabled ? T.text.secondary : T.text.dim} />
+              Save Baseline
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                haptic.light();
+                void (async () => {
+                  const savedBaseline = await db.get(BASELINE_CONFIG_KEY);
+                  if (savedBaseline && typeof savedBaseline === "object") {
+                    setFinancialConfig(savedBaseline);
+                    window.toast?.success?.("Baseline restored.");
+                    return;
+                  }
+
+                  try {
+                    const legacyBaseline = localStorage.getItem("catalyst_baseline_config");
+                    if (!legacyBaseline) {
+                      window.toast?.error?.("No baseline saved.");
                       return;
                     }
+                    const parsedBaseline = JSON.parse(legacyBaseline);
+                    await db.set(BASELINE_CONFIG_KEY, parsedBaseline);
+                    localStorage.removeItem("catalyst_baseline_config");
+                    setFinancialConfig(parsedBaseline);
+                    window.toast?.success?.("Baseline restored.");
+                  } catch {
+                    window.toast?.error?.("Saved baseline is corrupted.");
+                  }
+                })();
+              }}
+              disabled={!proEnabled}
+              className="hover-btn"
+              style={{
+                ...fieldCardStyle,
+                minHeight: FIELD_HEIGHT,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                color: proEnabled ? T.accent.emerald : T.text.dim,
+                cursor: proEnabled ? "pointer" : "not-allowed",
+                opacity: proEnabled ? 1 : 0.64,
+                fontSize: 12,
+                fontWeight: 800,
+                border: `1px dashed ${proEnabled ? `${T.accent.emerald}50` : T.border.subtle}`,
+                background: proEnabled ? `${T.accent.emerald}08` : T.bg.surface,
+              }}
+            >
+              <RefreshCw size={14} color={proEnabled ? T.accent.emerald : T.text.dim} />
+              Restore
+            </button>
+          </div>
 
-                    try {
-                      const legacyBaseline = localStorage.getItem("catalyst_baseline_config");
-                      if (!legacyBaseline) {
-                        window.toast?.error?.("No baseline saved.");
-                        return;
-                      }
-                      const parsedBaseline = JSON.parse(legacyBaseline);
-                      await db.set(BASELINE_CONFIG_KEY, parsedBaseline);
-                      localStorage.removeItem("catalyst_baseline_config");
-                      setFinancialConfig(parsedBaseline);
-                      window.toast?.success?.("Baseline restored.");
-                    } catch {
-                      window.toast?.error?.("Saved baseline is corrupted.");
-                    }
-                  })();
-                }}
-                disabled={!proEnabled}
-                className="hover-btn"
+          {!proEnabled ? (
+            <div
+              style={{
+                ...fieldCardStyle,
+                padding: "14px",
+                borderColor: `${T.accent.primary}35`,
+                background: `linear-gradient(145deg, ${T.accent.primary}12, ${T.bg.card})`,
+              }}
+            >
+              <div style={{ fontSize: 10, fontWeight: 900, color: T.accent.primary, textTransform: "uppercase", letterSpacing: "0.12em", fontFamily: T.font.mono }}>
+                Pro feature
+              </div>
+              <div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.55, color: T.text.secondary }}>
+                Scenario Sandbox models big changes without disturbing your live profile.
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPaywall(true)}
                 style={{
-                  ...fieldCardStyle,
-                  minHeight: 46,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                  color: proEnabled ? T.accent.emerald : T.text.dim,
-                  cursor: proEnabled ? "pointer" : "not-allowed",
-                  opacity: proEnabled ? 1 : 0.64,
+                  width: "100%",
+                  minHeight: FIELD_HEIGHT,
+                  marginTop: 12,
+                  borderRadius: T.radius.md,
+                  border: "none",
+                  background: T.accent.primary,
+                  color: "#fff",
                   fontSize: 12,
-                  fontWeight: 800,
-                  border: `1px dashed ${proEnabled ? `${T.accent.emerald}50` : T.border.subtle}`,
-                  background: proEnabled ? `${T.accent.emerald}08` : T.bg.surface,
+                  fontWeight: 850,
+                  cursor: "pointer",
                 }}
               >
-                <RefreshCw size={14} color={proEnabled ? T.accent.emerald : T.text.dim} />
-                Restore
+                Unlock Pro
               </button>
             </div>
-            {!proEnabled ? (
-              <div style={{ marginTop: 14 }}>
-                <NoticeBanner
-                  tone="info"
-                  compact
-                  title="Pro feature"
-                  message="Scenario Sandbox is for modeling big changes without disturbing your live profile."
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => setShowPaywall(true)}
-                      style={{
-                        padding: "8px 12px",
-                        borderRadius: 999,
-                        border: "none",
-                        background: T.accent.primary,
-                        color: "#fff",
-                        fontSize: 11,
-                        fontWeight: 800,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Unlock Pro
-                    </button>
-                  }
-                />
-              </div>
-            ) : null}
-          </div>
+          ) : null}
         </div>
       </SectionCard>
     </div>

@@ -12,6 +12,12 @@ import {
   isExpenseTransaction,
 } from "./derived";
 
+const currentMonthDate = (day = 12) => {
+  const now = new Date();
+  const safeDay = Math.min(Math.max(day, 1), 28);
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(safeDay).padStart(2, "0")}`;
+};
+
 describe("transaction feed derived state", () => {
   it("builds sorted category and account filter lists", () => {
     const transactions = [
@@ -97,7 +103,7 @@ describe("transaction feed derived state", () => {
       [
         {
           id: "txn-1",
-          date: "2026-04-12",
+          date: currentMonthDate(12),
           amount: 100,
           category: "shopping",
           accountName: "Quicksilver",
@@ -105,7 +111,7 @@ describe("transaction feed derived state", () => {
         },
         {
           id: "txn-2",
-          date: "2026-04-11",
+          date: currentMonthDate(11),
           amount: 75,
           category: "travel",
           accountName: "Prime Visa",
@@ -132,7 +138,7 @@ describe("transaction feed derived state", () => {
       [
         {
           id: "txn-1",
-          date: "2026-04-12",
+          date: currentMonthDate(12),
           amount: 10,
           category: "shopping",
           accountName: "Quicksilver",
@@ -156,7 +162,7 @@ describe("transaction feed derived state", () => {
       [
         {
           id: "txn-1",
-          date: "2026-04-12",
+          date: currentMonthDate(12),
           amount: 10,
           category: "shopping",
           accountName: "Checking",
@@ -177,7 +183,7 @@ describe("transaction feed derived state", () => {
       [
         {
           id: "txn-1",
-          date: "2026-04-12",
+          date: currentMonthDate(12),
           amount: 100,
           category: "shopping",
           description: "Target",

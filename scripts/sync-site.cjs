@@ -6,6 +6,8 @@ const SITE_INDEX_HTM_PATH = path.join(__dirname, "../site/index.html");
 const SITE_COMPARE_HTM_PATH = path.join(__dirname, "../site/compare.html");
 const SITE_FAQ_HTM_PATH = path.join(__dirname, "../site/faq.html");
 const SITE_ROOT = path.join(__dirname, "../site");
+const PUBLIC_DATA_ROOT = path.join(__dirname, "../public/data");
+const SITE_DATA_ROOT = path.join(SITE_ROOT, "data");
 
 function getConstant(filePath, regex, fallback) {
   try {
@@ -93,6 +95,15 @@ for (const [source, destination] of cleanUrlPages) {
   fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
   fs.copyFileSync(sourcePath, destinationPath);
   console.log(`Synced clean URL -> /${path.dirname(destination)}`);
+}
+
+for (const fileName of ["catalog.json", "merchants.json"]) {
+  const sourcePath = path.join(PUBLIC_DATA_ROOT, fileName);
+  const destinationPath = path.join(SITE_DATA_ROOT, fileName);
+  if (!fs.existsSync(sourcePath)) continue;
+  fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
+  fs.copyFileSync(sourcePath, destinationPath);
+  console.log(`Synced OTA data -> /data/${fileName}`);
 }
 
 console.log("✅ Marketing site pricing synced with code variables.");

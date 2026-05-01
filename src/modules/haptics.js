@@ -13,28 +13,75 @@ const supportsHaptics =
 const prefersReducedMotion =
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
-const safe = fn => async () => {
+const MIN_GAP_BY_KIND = {
+  light: 90,
+  selection: 85,
+  medium: 120,
+  heavy: 160,
+  success: 220,
+  warning: 260,
+  error: 260,
+};
+const MIN_GLOBAL_GAP_MS = 45;
+let lastAnyHapticAt = Number.NEGATIVE_INFINITY;
+const lastHapticByKind = new Map();
+let activeNativeCall = false;
+
+const nowMs = () => (
+  typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now()
+);
+
+const canRun = (kind) => {
+  const now = nowMs();
+  const lastKindAt = lastHapticByKind.get(kind) ?? Number.NEGATIVE_INFINITY;
+  const minKindGap = MIN_GAP_BY_KIND[kind] || 100;
+  if (activeNativeCall || now - lastAnyHapticAt < MIN_GLOBAL_GAP_MS || now - lastKindAt < minKindGap) {
+    return false;
+  }
+  lastAnyHapticAt = now;
+  lastHapticByKind.set(kind, now);
+  return true;
+};
+
+const runSelectionPulse = async () => {
+  if (typeof Haptics.selectionChanged === "function") {
+    await Haptics.selectionChanged();
+    return;
+  }
+  await Haptics.selectionStart();
+  if (typeof Haptics.selectionEnd === "function") {
+    await Haptics.selectionEnd();
+  }
+};
+
+const safe = (kind, fn) => async () => {
   if (!supportsHaptics || prefersReducedMotion) return;
+  if (!canRun(kind)) return;
+  activeNativeCall = true;
   try {
     await fn();
   } catch {
     // Unsupported haptics should degrade silently.
+  } finally {
+    activeNativeCall = false;
   }
 };
 
 export const haptic = {
   /** Light tap — tab switch, checkbox toggle */
-  light: safe(() => Haptics.impact({ style: ImpactStyle.Light })),
-  /** Selection tap — picker scrolling, active element selection (UIKit-native) */
-  selection: safe(() => Haptics.selectionStart()),
+  light: safe("light", () => Haptics.impact({ style: ImpactStyle.Light })),
+  /** Selection tap — picker scrolling, active element selection */
+  selection: safe("selection", runSelectionPulse),
   /** Medium tap — button press, card select */
-  medium: safe(() => Haptics.impact({ style: ImpactStyle.Medium })),
+  medium: safe("medium", () => Haptics.impact({ style: ImpactStyle.Medium })),
   /** Heavy tap — destructive action confirmation */
-  heavy: safe(() => Haptics.impact({ style: ImpactStyle.Heavy })),
+  heavy: safe("heavy", () => Haptics.impact({ style: ImpactStyle.Heavy })),
   /** Success — import complete, copy success */
-  success: safe(() => Haptics.notification({ type: NotificationType.Success })),
+  success: safe("success", () => Haptics.notification({ type: NotificationType.Success })),
   /** Warning — delete confirmation shown */
-  warning: safe(() => Haptics.notification({ type: NotificationType.Warning })),
+  warning: safe("warning", () => Haptics.notification({ type: NotificationType.Warning })),
   /** Error — validation failure */
-  error: safe(() => Haptics.notification({ type: NotificationType.Error })),
+  error: safe("error", () => Haptics.notification({ type: NotificationType.Error })),
 };

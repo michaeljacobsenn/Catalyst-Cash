@@ -19,7 +19,23 @@ describe("nearbyMerchants", () => {
     expect(deriveNearbyCandidate({ name: "Whole Foods Market", tags: { shop: "supermarket" } }).category).toBe("groceries");
     expect(deriveNearbyCandidate({ name: "Shell", tags: { amenity: "fuel" } }).category).toBe("gas");
     expect(deriveNearbyCandidate({ name: "Hilton Midtown", tags: { tourism: "hotel" } }).category).toBe("travel");
+    expect(deriveNearbyCandidate({ name: "Essentials Tutoring", tags: { amenity: "school" } }).category).toBe("catch-all");
+    expect(deriveNearbyCandidate({ name: "Silver Hanger II Cleaners", tags: { shop: "laundry" } }).category).toBe("catch-all");
     expect(deriveNearbyCandidate({ name: "Macy's", tags: { shop: "department_store" } }).category).toBe("catch-all");
+  });
+
+  it("keeps reward-specific nearby categories ahead of generic catch-all ties", () => {
+    const merged = mergeNearbyMerchantCandidates([
+      deriveNearbyCandidate({ name: "Silver Hanger II Cleaners", tags: { shop: "laundry" }, distanceMeters: 190 }),
+      deriveNearbyCandidate({ name: "Island Pita", tags: { amenity: "restaurant" }, distanceMeters: 220 }),
+      deriveNearbyCandidate({ name: "Beanie Cafe", tags: { amenity: "cafe" }, distanceMeters: 230 }),
+    ]);
+
+    expect(merged.map((candidate) => candidate.name)).toEqual([
+      "Island Pita",
+      "Beanie Cafe",
+      "Silver Hanger II Cleaners",
+    ]);
   });
 
   it("dedupes repeated mall candidates and keeps the strongest entry", () => {

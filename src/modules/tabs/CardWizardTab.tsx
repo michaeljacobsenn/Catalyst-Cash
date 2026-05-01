@@ -1142,7 +1142,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                         color: T.text.primary,
                         fontSize: 13,
                         fontWeight: 850,
-                        textAlign: "right",
+                        textAlign: "left",
                         outline: "none",
                       }}
                     />
