@@ -91,8 +91,8 @@ describe("daily brief model", () => {
     expect(brief.spendPace.spent7d).toBe(340);
     expect(brief.spendPace.percent).toBe(113);
     expect(brief.spendPace.level).toBe("hot");
-    expect(brief.action).toBe("Keep purchases essential until your pace cools down.");
-    expect(brief.todayMove.title).toBe("Spending pace is high");
+    expect(brief.action).toBe("Keep purchases essential until this week cools down.");
+    expect(brief.todayMove.title).toBe("This week is running hot");
   });
 
   it("classifies before-spend decisions against today room and protected cash", () => {
@@ -190,10 +190,10 @@ describe("daily brief model", () => {
     expect(normalizeDailySignal(null)).toBe("");
   });
 
-  it("labels whether daily check-ins affect Spend Check caution", () => {
-    expect(DAILY_CHECK_IN_OPTIONS.find((option) => option.id === "payday")?.impact).toContain("does not count future income");
-    expect(DAILY_CHECK_IN_OPTIONS.find((option) => option.id === "big_purchase")?.impact).toContain("more cautious");
-    expect(DAILY_CHECK_IN_OPTIONS.find((option) => option.id === "unexpected_expense")?.impact).toContain("more cautious");
+  it("labels whether daily check-ins affect purchase-check caution", () => {
+    expect(DAILY_CHECK_IN_OPTIONS.find((option) => option.id === "payday")?.impact).toContain("without counting future income early");
+    expect(DAILY_CHECK_IN_OPTIONS.find((option) => option.id === "big_purchase")?.impact).toContain("Adds caution");
+    expect(DAILY_CHECK_IN_OPTIONS.find((option) => option.id === "unexpected_expense")?.impact).toContain("Adds caution");
   });
 
   it("does not inflate spend safety for payday, bill-paid, no-change, or unknown check-ins", () => {
@@ -217,7 +217,7 @@ describe("daily brief model", () => {
         financialConfig: { payday: "Friday", weeklySpendAllowance: 300 },
         asOfDate: "2026-04-20",
       }).todayMove.title
-    ).toBe("No room assigned today");
+    ).toBe("No safe spending amount today");
 
     expect(
       buildDailyBriefModel({
@@ -233,7 +233,7 @@ describe("daily brief model", () => {
         financialConfig: { payday: "Friday", weeklySpendAllowance: 300 },
         asOfDate: "2026-04-20",
       }).todayMove.title
-    ).toBe("Protect cash first");
+    ).toBe("Cover essentials first");
 
     expect(
       buildDailyBriefModel({
@@ -244,7 +244,7 @@ describe("daily brief model", () => {
     ).toBe("Payday is close");
   });
 
-  it("explains pending charges in Spend Check terms", () => {
+  it("explains pending charges in purchase-check terms", () => {
     const brief = buildDailyBriefModel({
       safetySnapshot: { level: "safe", safeToSpend: 500, pendingCharges: 60.95 },
       financialConfig: { payday: "Friday", weeklySpendAllowance: 300 },
@@ -252,7 +252,7 @@ describe("daily brief model", () => {
     });
 
     expect(brief.todayMove.title).toBe("Pending charges still count");
-    expect(brief.todayMove.detail).toContain("Spend Check treats today's room as provisional");
+    expect(brief.todayMove.detail).toContain("today’s number stays conservative");
   });
 
   it("builds context-aware daily AI prompts", () => {

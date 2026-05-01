@@ -84,7 +84,7 @@ export default function DailyBriefCard({
   privacyMode,
   onAskAI,
 }: DailyBriefCardProps) {
-  const [amount, setAmount] = useState("50");
+  const [amount, setAmount] = useState("");
   const [dailySignal, setDailySignal] = useState("");
   const checkInRailRef = useRef<HTMLDivElement | null>(null);
   const checkInKey = `daily-brief-checkin:${dailyBrief.todayStr || "today"}`;
@@ -188,7 +188,7 @@ export default function DailyBriefCard({
   const remainingLabel = Number.isFinite(remainingAfterSpend) ? formatMoney(Math.max(0, remainingAfterSpend), privacyMode) : "Learning";
   const overRoom = Math.max(0, Number(amount || 0) - todayRoom);
   const roomUsedPercent = todayRoom > 0 ? Math.max(4, Math.min(100, Math.round((Number(amount || 0) / todayRoom) * 100))) : 100;
-  const checkInText = dailySignalLabel ? `${dailySignalLabel} applied` : "Feeds Spend Check";
+  const checkInText = dailySignalLabel ? `${dailySignalLabel} applied` : "Normal plan";
   const selectedSignalImpact =
     DAILY_CHECK_IN_OPTIONS.find((option) => option.id === dailySignal)?.impact ||
     "Pick what changed today; only unusual spending increases caution.";
@@ -199,6 +199,22 @@ export default function DailyBriefCard({
       ]
     : DAILY_CHECK_IN_OPTIONS;
   const spendPresets = buildSpendCheckPresets(todayRoom);
+  const dailyAnswer =
+    String(dailyBrief.level || "").toLowerCase() === "urgent"
+      ? "Hold optional spending today."
+      : todayRoom > 0
+        ? `You can spend about ${formatMoney(todayRoom, privacyMode)} today.`
+        : "Keep spending tight today.";
+  const protectedLabel = safeToSpend > 0 ? `${formatMoney(safeToSpend, privacyMode)} protected` : "Protected cash";
+  const spendPaceLabel =
+    pacePercent == null
+      ? "Learning from activity"
+      : dailyBrief.spendPace?.level === "hot"
+        ? "Running high"
+        : dailyBrief.spendPace?.level === "watch"
+          ? "Getting close"
+          : "On track";
+  const hasPurchaseAmount = Number(amount || 0) > 0;
 
   const saveDailySignal = (signal: string) => {
     const normalizedSignal = normalizeDailySignal(signal);
@@ -222,11 +238,11 @@ export default function DailyBriefCard({
     const signalContext = dailySignalLabel ? ` Today's context selected: ${dailySignalLabel}.` : "";
     const decisionContext =
       amount && Number(amount) > 0
-        ? ` Current Spend Check for ${formatMoney(Number(amount || 0), false)}: ${decision.title}; ${decision.message}`
+        ? ` Current purchase check for ${formatMoney(Number(amount || 0), false)}: ${decision.title}; ${decision.message}`
         : "";
     const reasonContext = Array.isArray(decision.reasons) && decision.reasons.length ? ` Reasons: ${decision.reasons.slice(0, 3).join(" ")}` : "";
     onAskAI(
-      `${prompt}\n\nDaily Brief context: today's room ${formatMoney(dailyBrief.todayRoom || 0, false)}, safe-to-spend ${formatMoney(dailyBrief.safeToSpend || 0, false)}, ${dayLabel}, next bill: ${nextBillContext}, spend pace: ${dailyBrief.spendPace?.label || "unknown"}.${signalContext}${decisionContext}${reasonContext} Give me a direct yes/caution/no answer with one practical tradeoff.`
+      `${prompt}\n\nDashboard context: today's spending amount ${formatMoney(dailyBrief.todayRoom || 0, false)}, protected cash ${formatMoney(dailyBrief.safeToSpend || 0, false)}, ${dayLabel}, next bill: ${nextBillContext}, weekly pace: ${dailyBrief.spendPace?.label || "unknown"}.${signalContext}${decisionContext}${reasonContext} Give me a direct yes/caution/no answer with one practical tradeoff.`
     );
   };
 
@@ -314,15 +330,15 @@ export default function DailyBriefCard({
               </div>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 10, fontWeight: 900, color: safetyColor, fontFamily: T.font.mono, letterSpacing: "0.12em", textTransform: "uppercase" }}>
-                  Today Brief
+                  Today’s answer
                 </div>
                 <div style={{ marginTop: 2, color: T.text.dim, fontSize: 10, fontWeight: 800, fontFamily: T.font.mono, letterSpacing: "0.04em" }}>
-                  {daysToPayday}d runway lens
+                  {daysToPayday} day plan
                 </div>
               </div>
             </div>
             <h2 style={{ margin: 0, fontFamily: T.font.display, color: T.text.primary, fontSize: compactLayout ? 24 : 26, lineHeight: 1.02, letterSpacing: 0, fontWeight: 950 }}>
-              {dailyBrief.headline || "Check today's room."}
+              {dailyAnswer}
             </h2>
           </div>
           <div
@@ -344,7 +360,7 @@ export default function DailyBriefCard({
             }}
           >
             <Activity size={13} color={safetyColor} strokeWidth={2.6} />
-            Daily
+            Today
           </div>
         </div>
 
@@ -382,11 +398,11 @@ export default function DailyBriefCard({
             <div style={{ position: "relative" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 7 }}>
                 <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 900, fontFamily: T.font.mono, letterSpacing: "0.10em", textTransform: "uppercase" }}>
-                  Today's room
+                  Spend today
                 </div>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: 4, color: safetyColor, fontSize: 10, fontWeight: 900, fontFamily: T.font.mono }}>
                   <ShieldCheck size={11} strokeWidth={2.5} />
-                  Safe {formatMoney(safeToSpend, privacyMode)}
+                  {protectedLabel}
                 </div>
               </div>
               <div style={{ fontFamily: T.font.display, fontSize: compactLayout ? 36 : 42, lineHeight: 0.95, fontWeight: 950, letterSpacing: 0, color: privacyMode ? T.text.dim : safetyColor, fontVariantNumeric: "tabular-nums" }}>
@@ -407,7 +423,7 @@ export default function DailyBriefCard({
                 />
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 6, color: T.text.dim, fontSize: 9, fontFamily: T.font.mono, fontWeight: 850 }}>
-                <span>Today</span>
+                <span>Now</span>
                 <span>{dayLabel}</span>
               </div>
             </div>
@@ -424,7 +440,7 @@ export default function DailyBriefCard({
               icon={<Target size={13} color={paceColor} strokeWidth={2.5} />}
               label="Spend pace"
               value={pacePercent == null ? "Learning" : `${pacePercent}%`}
-              detail={dailyBrief.spendPace?.label || "Connect data for live pace"}
+              detail={spendPaceLabel}
             />
           </div>
         </div>
@@ -458,17 +474,17 @@ export default function DailyBriefCard({
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 4 }}>
                 <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, fontWeight: 900, letterSpacing: "0.09em", textTransform: "uppercase" }}>
-                  Today's context
+                  Why this amount?
                 </div>
                 <div style={{ color: dailySignalLabel ? safetyColor : T.text.dim, fontSize: 10, fontFamily: T.font.mono, fontWeight: 850, whiteSpace: "nowrap" }}>
                   {checkInText}
                 </div>
               </div>
               <div style={{ color: T.text.primary, fontSize: 14, lineHeight: 1.18, fontWeight: 950, letterSpacing: "-0.02em", marginBottom: 3 }}>
-                {dailyBrief.todayMove?.title || "Room is your limit"}
+                {dailyBrief.todayMove?.title || "Today’s number is the limit"}
               </div>
               <div style={{ color: T.text.secondary, fontSize: 11, lineHeight: 1.38 }}>
-                {dailyBrief.todayMove?.detail || "Tap what changed today so Spend Check can adjust caution."}
+                {dailyBrief.todayMove?.detail || "Tap what changed today so the purchase check can adjust caution."}
               </div>
               {dailySignalLabel && (
                 <div
@@ -546,16 +562,16 @@ export default function DailyBriefCard({
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 900, fontFamily: T.font.mono, letterSpacing: "0.09em", textTransform: "uppercase" }}>
-                  Spend check
+                  Check a purchase
                 </div>
                 <div style={{ fontSize: 12, color: T.text.secondary, marginTop: 2 }}>
-                  See if it fits today, then ask AI for the tradeoff.
+                  Type an amount before you buy. Catalyst will tell you if it fits today.
                 </div>
               </div>
               <button
                 type="button"
                 onClick={spendCheckPrompt}
-                disabled={!onAskAI}
+                disabled={!onAskAI || !hasPurchaseAmount}
                 style={{
                   width: 40,
                   height: 40,
@@ -566,8 +582,8 @@ export default function DailyBriefCard({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  cursor: onAskAI ? "pointer" : "default",
-                  opacity: onAskAI ? 1 : 0.55,
+                  cursor: onAskAI && hasPurchaseAmount ? "pointer" : "default",
+                  opacity: onAskAI && hasPurchaseAmount ? 1 : 0.55,
                   boxShadow: `0 12px 26px ${decisionColor}14`,
                   flexShrink: 0,
                 }}
@@ -605,6 +621,7 @@ export default function DailyBriefCard({
                     width: "100%",
                     minWidth: 0,
                   }}
+                  placeholder="Amount"
                 />
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 7 }}>
@@ -647,8 +664,8 @@ export default function DailyBriefCard({
                   marginBottom: 5,
                 }}
               >
-                <span>{overRoom > 0 ? `${formatMoney(overRoom, privacyMode)} over room` : `${remainingLabel} safe left after`}</span>
-                <span>{formatMoney(todayRoom, privacyMode)} room</span>
+                <span>{overRoom > 0 ? `${formatMoney(overRoom, privacyMode)} over today’s amount` : `${remainingLabel} left after`}</span>
+                <span>{formatMoney(todayRoom, privacyMode)} today</span>
               </div>
               <div
                 aria-hidden="true"
@@ -833,7 +850,7 @@ function BriefMetric({
       <div style={{ color: T.text.primary, fontSize: 14, fontWeight: 950, letterSpacing: "-0.02em", lineHeight: 1.14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
         {value}
       </div>
-      <div style={{ color: T.text.secondary, fontSize: 10, lineHeight: 1.35, marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+      <div style={{ color: T.text.secondary, fontSize: 10, lineHeight: 1.35, marginTop: 4 }}>
         {detail}
       </div>
     </div>

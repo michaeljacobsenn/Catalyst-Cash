@@ -93,7 +93,7 @@ export const TAB_GUIDE_CARDS = [
     title: "Dashboard",
     status: "all",
     body:
-      "Read this first. It shows today's room, the next bill, spend pace, cash protection, and the one context note that should guide the week.",
+      "Read this first. It shows what you can spend today, the next bill, weekly pace, protected cash, and the one note that should guide the week.",
   },
   {
     title: "Audit",

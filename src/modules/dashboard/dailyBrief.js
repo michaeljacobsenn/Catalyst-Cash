@@ -3,11 +3,11 @@ import { getProjectedRenewalNextDue, normalizeRenewalIntervalUnit } from "../ren
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export const DAILY_CHECK_IN_OPTIONS = Object.freeze([
-  { id: "no_change", label: "No change", shortLabel: "Same", impact: "Keeps the normal guardrail." },
-  { id: "bill_paid", label: "Bill paid", shortLabel: "Bill paid", impact: "Records context, but does not loosen safety." },
-  { id: "payday", label: "Payday", impact: "Records context, but does not count future income." },
-  { id: "big_purchase", label: "Big buy", impact: "Makes Spend Check more cautious today." },
-  { id: "unexpected_expense", label: "Surprise", impact: "Makes Spend Check more cautious today." },
+  { id: "no_change", label: "No change", shortLabel: "No change", impact: "Uses your normal plan." },
+  { id: "bill_paid", label: "Bill paid", shortLabel: "Bill paid", impact: "Notes the change without loosening safety." },
+  { id: "payday", label: "Payday", impact: "Notes the change without counting future income early." },
+  { id: "big_purchase", label: "Big buy", impact: "Adds caution for the rest of today." },
+  { id: "unexpected_expense", label: "Surprise cost", shortLabel: "Surprise cost", impact: "Adds caution for the rest of today." },
 ]);
 
 const DAILY_CHECK_IN_IDS = new Set(DAILY_CHECK_IN_OPTIONS.map((option) => option.id));
@@ -211,56 +211,56 @@ function buildTodayMove({ level, spendPace, nextBill, pendingCharges, todayRoom,
   if (normalizedLevel === "urgent") {
     return {
       tone: "blocked",
-      title: "Protect cash first",
-      detail: "Spend Check will block optional buys until bills, card minimums, and your floor are covered.",
+      title: "Cover essentials first",
+      detail: "Optional spending should wait until bills, card minimums, and your protected floor are covered.",
     };
   }
   if (safeTodayRoom <= 0) {
     return {
       tone: "caution",
-      title: "No room assigned today",
-      detail: "Spend Check will treat optional buys as unsafe until cash, bills, or pending charges update.",
+      title: "No safe spending amount today",
+      detail: "Optional purchases should wait until cash, bills, or pending charges update.",
     };
   }
   if (normalizedPace === "hot") {
     return {
       tone: "caution",
-      title: "Spending pace is high",
-      detail: "Spend Check will be more cautious because this week is already outrunning your allowance.",
+      title: "This week is running hot",
+      detail: "Essentials are fine, but optional purchases need a clear tradeoff.",
     };
   }
   if (normalizedPace === "unknown") {
     return {
       tone: "watch",
       title: "Weekly target missing",
-      detail: "Add a weekly spending target so Spend Check can judge purchases against a real limit.",
+      detail: "Add a weekly spending target so today’s number can be more precise.",
     };
   }
   if (nextBill && nextBill.daysUntilDue != null && nextBill.daysUntilDue <= 2) {
     return {
       tone: "caution",
       title: `${nextBill.name || "Next bill"} comes first`,
-      detail: "Spend Check will protect this bill before it clears optional purchases.",
+      detail: "Keep this bill reserved before optional purchases.",
     };
   }
   if (pendingCharges > 0) {
     return {
       tone: "watch",
       title: "Pending charges still count",
-      detail: `${formatMoney(pendingCharges)} has not cleared yet. Spend Check treats today's room as provisional.`,
+      detail: `${formatMoney(pendingCharges)} has not cleared yet, so today’s number stays conservative.`,
     };
   }
   if (days <= 1) {
     return {
       tone: "clear",
       title: "Payday is close",
-      detail: "Spend Check keeps buys inside today's room so you do not borrow from tomorrow.",
+      detail: "Stay inside today’s number so you do not borrow from the next paycheck early.",
     };
   }
   return {
     tone: "clear",
-    title: "Room is your limit",
-    detail: `Spend Check uses today's ${formatMoney(safeTodayRoom)} room as the boundary for optional buys.`,
+    title: "Today’s number is the limit",
+    detail: `Keep optional purchases inside ${formatMoney(safeTodayRoom)} unless Ask AI finds a clear tradeoff.`,
   };
 }
 
@@ -275,7 +275,7 @@ function buildQuickPrompts({ todayRoom, nextBill, spendPace, pendingCharges, day
   } else if (String(spendPace?.level || "").toLowerCase() === "hot") {
     prompts.push("How do I cool down this week's spending?");
   } else {
-    prompts.push(`Build a simple plan for today's ${formatMoney(safeTodayRoom)} room.`);
+    prompts.push(`Build a simple plan for today's ${formatMoney(safeTodayRoom)} spending amount.`);
   }
 
   prompts.push(daysToPayday <= 2 ? "What can safely wait until payday?" : "What should I avoid until payday?");
@@ -311,21 +311,21 @@ export function buildDailyBriefModel({
   const level = String(safetySnapshot.level || "stable").toLowerCase();
   const action =
     level === "urgent"
-      ? "Pause optional spending until protected cash is rebuilt."
+      ? "Pause optional spending until your protected cash is rebuilt."
       : spendPace.level === "hot"
-        ? "Keep purchases essential until your pace cools down."
+        ? "Keep purchases essential until this week cools down."
         : nextBill && nextBill.daysUntilDue <= 2
           ? `Keep ${nextBill.name} covered before extra spending.`
           : pendingCharges > 0
-            ? "Wait for pending charges to settle before stretching the budget."
-            : "You can make normal purchases if they stay inside today's room.";
+            ? "Pending charges are included, so today’s number is intentionally cautious."
+            : "Normal purchases are fine when they stay inside today’s number.";
 
   const headline =
     level === "urgent"
-      ? "Protect cash today."
+      ? "Hold optional spending today."
       : todayRoom > 0
-        ? "You have room today."
-        : "Keep today tight.";
+        ? `You can spend about ${formatMoney(todayRoom)} today.`
+        : "Keep spending tight today.";
 
   return {
     todayStr,
@@ -383,7 +383,7 @@ export function evaluateBeforeSpend(amount, dailyBrief = {}) {
     return {
       level: "idle",
       title: "Enter a purchase amount",
-      message: "Catalyst checks it against cash, bills, pending charges, pace, and your protected floor.",
+      message: "Catalyst checks cash, bills, pending charges, weekly pace, and your protected floor.",
       remaining: safeToSpend,
     };
   }
@@ -396,7 +396,7 @@ export function evaluateBeforeSpend(amount, dailyBrief = {}) {
     blockReasons.push(`This would put you ${formatMoney(Math.abs(remaining))} below the protected cash layer.`);
   }
   if (todayRoom <= 0 && spend > 0) {
-    blockReasons.push("There is no safe room assigned to today.");
+    blockReasons.push("There is no safe spending amount assigned to today.");
   }
 
   if (blockReasons.length > 0) {
@@ -411,7 +411,7 @@ export function evaluateBeforeSpend(amount, dailyBrief = {}) {
 
   const cautionReasons = [];
   if (spend > todayRoom) {
-    cautionReasons.push(`It is ${formatMoney(spend - todayRoom)} over today's room.`);
+    cautionReasons.push(`It is ${formatMoney(spend - todayRoom)} over today’s spending amount.`);
   }
   if (spendPaceLevel === "hot") {
     cautionReasons.push("Spending is already ahead of your weekly pace.");
@@ -450,7 +450,7 @@ export function evaluateBeforeSpend(amount, dailyBrief = {}) {
   return {
     level: "clear",
     title: "Clear for today",
-    message: "This fits today's room, protected cash, upcoming bills, and current spending pace.",
+    message: "This fits today’s spending amount, protected cash, upcoming bills, and current weekly pace.",
     remaining,
     reasons: [],
   };
