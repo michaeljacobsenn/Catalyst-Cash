@@ -32,8 +32,8 @@ function mergeConnectionAccount(existing = {}, incoming = {}) {
     linkedCardId: incoming.linkedCardId || existing.linkedCardId || null,
     linkedBankAccountId: incoming.linkedBankAccountId || existing.linkedBankAccountId || null,
     linkedInvestmentId: incoming.linkedInvestmentId || existing.linkedInvestmentId || null,
-    balance: incoming.balance || existing.balance || null,
-    liability: incoming.liability || existing.liability || null,
+    balance: incoming.balance ?? existing.balance ?? null,
+    liability: incoming.liability ?? existing.liability ?? null,
   };
 }
 
@@ -61,6 +61,35 @@ export function dedupeConnectionAccounts(accounts = []) {
   }
 
   return ordered;
+}
+
+function accountsLikelyRepresentSamePlaidAccount(left = {}, right = {}) {
+  const leftPlaidId = String(left?.plaidAccountId || left?.id || "").trim();
+  const rightPlaidId = String(right?.plaidAccountId || right?.id || "").trim();
+  if (leftPlaidId && rightPlaidId && leftPlaidId === rightPlaidId) return true;
+
+  const leftMask = String(left?.mask || "").trim();
+  const rightMask = String(right?.mask || "").trim();
+  if (!leftMask || !rightMask || leftMask !== rightMask) return false;
+
+  const leftType = String(left?.type || "").trim().toLowerCase();
+  const rightType = String(right?.type || "").trim().toLowerCase();
+  if (leftType && rightType && leftType !== rightType) return false;
+
+  const leftSubtype = String(left?.subtype || "").trim().toLowerCase();
+  const rightSubtype = String(right?.subtype || "").trim().toLowerCase();
+  if (leftSubtype && rightSubtype && leftSubtype !== rightSubtype) return false;
+
+  return true;
+}
+
+export function connectionAccountsOverlap(leftAccounts = [], rightAccounts = []) {
+  const left = dedupeConnectionAccounts(leftAccounts || []);
+  const right = dedupeConnectionAccounts(rightAccounts || []);
+  if (left.length === 0 || right.length === 0) return false;
+  return left.some((leftAccount) =>
+    right.some((rightAccount) => accountsLikelyRepresentSamePlaidAccount(leftAccount, rightAccount))
+  );
 }
 
 function sanitizeConnectionForStorage(connection = {}) {

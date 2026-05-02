@@ -1,6 +1,39 @@
 import { describe, expect, it } from "vitest";
 
-import { resolvePlaidConnectionAccessState } from "./connectionState.js";
+import { connectionAccountsOverlap, resolvePlaidConnectionAccessState } from "./connectionState.js";
+
+describe("connectionAccountsOverlap", () => {
+  it("matches accounts with the same Plaid account id", () => {
+    expect(
+      connectionAccountsOverlap(
+        [{ plaidAccountId: "acct_123", type: "credit", subtype: "credit card", mask: "4242" }],
+        [{ plaidAccountId: "acct_123", type: "credit", subtype: "credit card", mask: "4242" }]
+      )
+    ).toBe(true);
+  });
+
+  it("matches reissued Plaid account ids by account shape", () => {
+    expect(
+      connectionAccountsOverlap(
+        [{ plaidAccountId: "old_acct", type: "depository", subtype: "checking", mask: "2190" }],
+        [{ plaidAccountId: "new_acct", type: "depository", subtype: "checking", mask: "2190" }]
+      )
+    ).toBe(true);
+  });
+
+  it("does not merge separate same-bank logins with different account fingerprints", () => {
+    expect(
+      connectionAccountsOverlap(
+        [{ plaidAccountId: "acct_one", type: "depository", subtype: "checking", mask: "1111" }],
+        [{ plaidAccountId: "acct_two", type: "depository", subtype: "checking", mask: "2222" }]
+      )
+    ).toBe(false);
+  });
+
+  it("requires at least one account on both sides", () => {
+    expect(connectionAccountsOverlap([], [{ type: "credit", subtype: "credit card", mask: "4242" }])).toBe(false);
+  });
+});
 
 describe("resolvePlaidConnectionAccessState", () => {
   it("keeps the user-selected free connection active when it remains valid", () => {

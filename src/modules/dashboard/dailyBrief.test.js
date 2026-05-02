@@ -32,7 +32,7 @@ describe("daily brief model", () => {
     expect(brief.todayRoom).toBe(175);
     expect(brief.nextBill?.name).toBe("Netflix");
     expect(brief.nextBill?.daysUntilDue).toBe(2);
-    expect(brief.action).toBe("Keep Netflix covered before extra spending.");
+    expect(brief.action).toBe("Keep Netflix covered inside this payday plan.");
   });
 
   it("ignores invalid, cancelled, archived, and past-due renewals while choosing the next actionable bill", () => {
@@ -91,7 +91,7 @@ describe("daily brief model", () => {
     expect(brief.spendPace.spent7d).toBe(340);
     expect(brief.spendPace.percent).toBe(113);
     expect(brief.spendPace.level).toBe("hot");
-    expect(brief.action).toBe("Keep purchases essential until this week cools down.");
+    expect(brief.action).toBe("Spending is running high, so keep the payday plan tight.");
     expect(brief.todayMove.title).toBe("This week is running hot");
   });
 
@@ -217,7 +217,7 @@ describe("daily brief model", () => {
         financialConfig: { payday: "Friday", weeklySpendAllowance: 300 },
         asOfDate: "2026-04-20",
       }).todayMove.title
-    ).toBe("No safe spending amount today");
+    ).toBe("No extra spending room before payday");
 
     expect(
       buildDailyBriefModel({
@@ -252,7 +252,7 @@ describe("daily brief model", () => {
     });
 
     expect(brief.todayMove.title).toBe("Pending charges still count");
-    expect(brief.todayMove.detail).toContain("today’s number stays conservative");
+    expect(brief.todayMove.detail).toContain("payday plan stays conservative");
   });
 
   it("builds context-aware daily AI prompts", () => {

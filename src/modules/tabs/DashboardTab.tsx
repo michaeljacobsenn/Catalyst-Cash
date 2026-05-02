@@ -11,8 +11,6 @@ import EmptyDashboard from "../dashboard/EmptyDashboard.js";
 import InsightsBoardCard from "../dashboard/InsightsBoardCard.js";
 import {
   buildDashboardNextAction,
-  computeScorePercentile,
-  normalizeDashboardStatus,
   splitDashboardSentences,
 } from "../dashboard/model.js";
 import SafetySnapshotCard from "../dashboard/SafetySnapshotCard.js";
@@ -191,7 +189,6 @@ export default memo(function DashboardTab({
   const progressPct = (completedSteps / steps.length) * 100;
 
   // ── ACTIVE DASHBOARD ──
-  const cleanStatus = normalizeDashboardStatus(p?.status);
   const hs: HealthScore | null = p?.healthScore ?? null;
   const score = typeof hs?.score === "number" ? hs.score : 0;
   const grade = hs?.grade || "?";
@@ -226,8 +223,6 @@ export default memo(function DashboardTab({
     .filter((sentence) => !summary || sentence.toLowerCase() !== summary.toLowerCase())
     .slice(0, 2);
 
-  // ── Synthetic Percentile (client-side, no real user data) ──
-  const percentile = computeScorePercentile(score);
   const canSyncPlaid = !current?.isTest && (cards.some((card) => card._plaidAccountId) || bankAccounts.some((account) => account._plaidAccountId));
   const showInsightsBoard = Boolean(summary || insightSentences.length > 0 || nextActionBrief);
 
@@ -425,6 +420,12 @@ export default memo(function DashboardTab({
              {...(p && onDiscussWithCFO ? { onAskAI: handleDailyBriefAskAI } : {})}
            />
 
+           <FreedomScoreCard
+             data={freedomScore}
+             proEnabled={proEnabled}
+             onUpgrade={() => setShowPaywall(true)}
+           />
+
            {/* 📋 SETUP CHECKLIST — keep data quality near the top when incomplete */}
            {completedSteps < steps.length && (
              <DashboardSection marginTop={4}>
@@ -487,8 +488,6 @@ export default memo(function DashboardTab({
              grade={grade}
              score={score}
              scoreColor={scoreColor}
-             cleanStatus={cleanStatus}
-             percentile={percentile}
              isSmallPhone={isSmallPhone}
              isCompactWidth={isCompactWidth}
              privacyMode={privacyMode}
@@ -508,12 +507,6 @@ export default memo(function DashboardTab({
                handleSyncBalances();
              }}
              onViewTransactions={handleViewTransactionsClick}
-             onUpgrade={() => setShowPaywall(true)}
-           />
-
-           <FreedomScoreCard
-             data={freedomScore}
-             proEnabled={proEnabled}
              onUpgrade={() => setShowPaywall(true)}
            />
 

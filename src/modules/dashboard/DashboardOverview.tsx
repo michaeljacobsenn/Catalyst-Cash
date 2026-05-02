@@ -32,8 +32,6 @@ interface DashboardOverviewProps {
   grade: string;
   score: number;
   scoreColor: string;
-  cleanStatus: string;
-  percentile: number;
   isSmallPhone: boolean;
   isCompactWidth: boolean;
   privacyMode: boolean;
@@ -71,8 +69,6 @@ export default function DashboardOverview({
   grade,
   score,
   scoreColor,
-  cleanStatus,
-  percentile,
   isSmallPhone,
   isCompactWidth,
   privacyMode,
@@ -218,13 +214,6 @@ export default function DashboardOverview({
             </div>
           </div>
         </div>
-
-        {score > 0 && (
-          <span style={{ fontSize: 11, color: T.text.secondary, fontWeight: 500 }}>
-            Status: <span style={{ color: scoreColor, fontWeight: 700 }}>{cleanStatus}</span>
-            {percentile > 0 && <span style={{ color: T.text.dim }}> · Top {100 - percentile}%</span>}
-          </span>
-        )}
       </Card>
 
       <div

@@ -19,6 +19,7 @@ import { trackSupportEvent } from "./funnelAnalytics.js";
 import { recordFirstBankConnectionValue } from "./valueMoments.js";
 import {
   FREE_PLAID_CONNECTION_SWITCH_COOLDOWN_MS,
+  connectionAccountsOverlap,
   dedupeConnectionAccounts,
   getConnections,
   getPreferredFreeConnectionId,
@@ -1045,7 +1046,10 @@ async function persistConnection(connection, itemId) {
   const conns = await getConnections();
   let idx = conns.findIndex(c => c.id === itemId);
   if (idx < 0 && normalized.institutionId) {
-    idx = conns.findIndex(c => c.institutionId === normalized.institutionId);
+    idx = conns.findIndex(c =>
+      c.institutionId === normalized.institutionId &&
+      connectionAccountsOverlap(c.accounts || [], normalized.accounts || [])
+    );
   }
   if (idx >= 0) {
     const oldAccounts = dedupeConnectionAccounts(conns[idx].accounts || []);
@@ -1128,7 +1132,12 @@ export async function reconnectBank(connection, onSuccess, onError) {
       const merged = conns.map(conn =>
         conn.id === nextConnection.id ||
         conn.id === connection?.id ||
-        (conn.institutionId && nextConnection.institutionId && conn.institutionId === nextConnection.institutionId)
+        (
+          conn.institutionId &&
+          nextConnection.institutionId &&
+          conn.institutionId === nextConnection.institutionId &&
+          connectionAccountsOverlap(conn.accounts || [], nextConnection.accounts || [])
+        )
           ? { ...nextConnection, _needsReconnect: false }
           : conn
       );
@@ -1484,25 +1493,38 @@ export async function fetchAllBalancesAndLiabilities(options = {}) {
     conns = conns.filter(conn => allowedConnectionIds.has(String(conn?.id || "").trim()));
   }
 
-  // Deduplicate: if multiple connections share the same institutionId, keep only the latest
-  const seen = new Map();
+  // Deduplicate only true duplicate items. Separate same-bank logins can legitimately share
+  // an institutionId, so same-institution rows must also share at least one account identity.
+  const dedupedConnections = [];
   for (const conn of conns) {
-    const key = conn.institutionId || conn.id;
-    if (!seen.has(key)) {
-      seen.set(key, conn);
-    } else {
-      // Keep the later metadata row when duplicate institutions appear.
-      const prev = seen.get(key);
-      if (conns.indexOf(conn) > conns.indexOf(prev)) {
-        seen.set(key, conn);
-      }
+    const existingIndex = dedupedConnections.findIndex(existing => {
+      if (existing?.id && conn?.id && existing.id === conn.id) return true;
+      if (!existing?.institutionId || !conn?.institutionId) return false;
+      if (existing.institutionId !== conn.institutionId) return false;
+      return connectionAccountsOverlap(existing.accounts || [], conn.accounts || []);
+    });
+    if (existingIndex < 0) {
+      dedupedConnections.push(conn);
+      continue;
     }
+
+    const previous = dedupedConnections[existingIndex];
+    dedupedConnections[existingIndex] = {
+      ...previous,
+      ...conn,
+      institutionName: conn.institutionName || previous.institutionName,
+      institutionId: conn.institutionId || previous.institutionId,
+      institutionLogo: conn.institutionLogo || previous.institutionLogo || null,
+      accounts: dedupeConnectionAccounts([...(previous.accounts || []), ...(conn.accounts || [])]),
+      _needsReconnect: Boolean(previous._needsReconnect || conn._needsReconnect),
+      _freeTierPaused: Boolean(previous._freeTierPaused || conn._freeTierPaused),
+    };
   }
-  if (seen.size < conns.length) {
-    const removed = conns.length - seen.size;
-    conns = Array.from(seen.values());
+  if (dedupedConnections.length < conns.length) {
+    const removed = conns.length - dedupedConnections.length;
+    conns = dedupedConnections;
     await saveConnections(conns);
-    void log.warn("plaid", `Deduped connections: removed ${removed} duplicate(s), ${conns.length} remaining`);
+    void log.warn("plaid", `Deduped overlapping Plaid connections: removed ${removed} duplicate(s), ${conns.length} remaining`);
   }
 
   const results = [];
