@@ -3257,6 +3257,84 @@ describe("Plaid transaction sync migration", () => {
     await expect(response.json()).resolves.toMatchObject({ link_token: "link-transactions-only-token" });
   });
 
+  it("falls back when Plaid returns INVALID_FIELD without naming the optional consent field", async () => {
+    const env = makeEnv({ DB: new FakeD1() });
+    const session = await issueSessionFor(env, { "X-Device-ID": "plaid-invalid-field-fallback-device" });
+
+    const fetchMock = vi.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/link/token/create")) {
+        const body = JSON.parse(String(init?.body || "{}"));
+        if (fetchMock.mock.calls.length === 1) {
+          expect(body.additional_consented_products).toEqual(["liabilities", "investments"]);
+          return new Response(JSON.stringify({
+            error_code: "INVALID_FIELD",
+            error_message: "invalid field",
+            request_id: "plaid-request-invalid-field",
+          }), { status: 400 });
+        }
+        expect(body.products).toEqual(["transactions"]);
+        expect(body.additional_consented_products).toBeUndefined();
+        return new Response(JSON.stringify({ link_token: "link-invalid-field-fallback-token" }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/link-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({ redirectUri: "https://catalystcash.app/plaid-oauth" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(response.json()).resolves.toMatchObject({ link_token: "link-invalid-field-fallback-token" });
+  });
+
+  it("falls back to a non-OAuth link token if Plaid rejects the registered redirect URI", async () => {
+    const env = makeEnv({ DB: new FakeD1() });
+    const session = await issueSessionFor(env, { "X-Device-ID": "plaid-redirect-fallback-device" });
+
+    const fetchMock = vi.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/link/token/create")) {
+        const body = JSON.parse(String(init?.body || "{}"));
+        if (fetchMock.mock.calls.length < 4) {
+          return new Response(JSON.stringify({
+            error_code: "INVALID_FIELD",
+            error_message: "invalid field",
+            request_id: `plaid-request-redirect-${fetchMock.mock.calls.length}`,
+          }), { status: 400 });
+        }
+        expect(body.redirect_uri).toBeUndefined();
+        expect(body.additional_consented_products).toBeUndefined();
+        expect(body.products).toEqual(["transactions"]);
+        return new Response(JSON.stringify({ link_token: "link-no-redirect-fallback-token" }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/link-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({ redirectUri: "https://catalystcash.app/plaid-oauth" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await expect(response.json()).resolves.toMatchObject({ link_token: "link-no-redirect-fallback-token" });
+  });
+
   it("returns sanitized Plaid link-token failures without leaking upstream body as HTTP 500", async () => {
     const env = makeEnv({ DB: new FakeD1() });
     const session = await issueSessionFor(env, { "X-Device-ID": "plaid-upstream-failure-device" });

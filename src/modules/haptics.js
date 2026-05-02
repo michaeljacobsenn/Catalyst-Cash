@@ -14,15 +14,15 @@ const prefersReducedMotion =
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
 const MIN_GAP_BY_KIND = {
-  light: 140,
-  selection: 150,
-  medium: 180,
-  heavy: 260,
-  success: 320,
-  warning: 360,
-  error: 360,
+  light: 260,
+  selection: 240,
+  medium: 320,
+  heavy: 520,
+  success: 700,
+  warning: 800,
+  error: 800,
 };
-const MIN_GLOBAL_GAP_MS = 95;
+const MIN_GLOBAL_GAP_MS = 180;
 let lastAnyHapticAt = Number.NEGATIVE_INFINITY;
 const lastHapticByKind = new Map();
 let activeNativeCall = false;

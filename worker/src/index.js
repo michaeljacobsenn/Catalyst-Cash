@@ -212,12 +212,14 @@ function isPlaidProductConsentRejection(err) {
   const status = Number(err?.status || 0);
   if (status < 400 || status >= 500) return false;
   const plaidError = err?.plaidError || {};
+  const code = String(plaidError.error_code || err?.plaidErrorCode || "").toUpperCase();
   const detail = [
     plaidError.error_code,
     plaidError.error_type,
     plaidError.error_message,
     err?.message,
   ].filter(Boolean).join(" ").toLowerCase();
+  if (code === "INVALID_FIELD") return true;
   return /additional_consented_products|liabilities|investments|product|not enabled|not authorized|invalid product/.test(detail);
 }
 
@@ -225,12 +227,43 @@ async function createPlaidLinkTokenWithFallback(plaidDomain, env, plaidEndpoint,
   try {
     return await fetchPlaidJson(plaidDomain, plaidEndpoint, env, plaidBody);
   } catch (err) {
-    if (!plaidBody?.additional_consented_products?.length || plaidBody.access_token || !isPlaidProductConsentRejection(err)) {
+    if (plaidBody.access_token || !isPlaidProductConsentRejection(err)) {
       throw err;
     }
-    const fallbackBody = { ...plaidBody };
-    delete fallbackBody.additional_consented_products;
-    return fetchPlaidJson(plaidDomain, plaidEndpoint, env, fallbackBody);
+    const fallbackBodies = [];
+    if (plaidBody?.additional_consented_products?.length) {
+      const consentFallback = { ...plaidBody };
+      delete consentFallback.additional_consented_products;
+      fallbackBodies.push(consentFallback);
+    }
+    if (plaidBody?.redirect_uri) {
+      const redirectFallback = { ...plaidBody };
+      delete redirectFallback.redirect_uri;
+      fallbackBodies.push(redirectFallback);
+    }
+    if (plaidBody?.additional_consented_products?.length && plaidBody?.redirect_uri) {
+      const minimalFallback = { ...plaidBody };
+      delete minimalFallback.additional_consented_products;
+      delete minimalFallback.redirect_uri;
+      fallbackBodies.push(minimalFallback);
+    }
+
+    let lastError = err;
+    const seen = new Set();
+    for (const fallbackBody of fallbackBodies) {
+      const signature = JSON.stringify({
+        additional_consented_products: fallbackBody.additional_consented_products || null,
+        redirect_uri: fallbackBody.redirect_uri || null,
+      });
+      if (seen.has(signature)) continue;
+      seen.add(signature);
+      try {
+        return await fetchPlaidJson(plaidDomain, plaidEndpoint, env, fallbackBody);
+      } catch (fallbackErr) {
+        lastError = fallbackErr;
+      }
+    }
+    throw lastError;
   }
 }
 

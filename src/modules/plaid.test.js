@@ -619,6 +619,67 @@ describe("Plaid server inventory reconciliation", () => {
   });
 });
 
+describe("Plaid disconnect portfolio cleanup", () => {
+  it("marks user-kept linked cards as manual records that later cleanup preserves", () => {
+    const connection = {
+      id: "item_keep",
+      institutionName: "Chase",
+      accounts: [{ plaidAccountId: "acct_keep", linkedCardId: "plaid_acct_keep" }],
+    };
+    const cards = [
+      {
+        id: "plaid_acct_keep",
+        name: "Freedom",
+        institution: "Chase",
+        balance: 10,
+        limit: 1000,
+        _plaidAccountId: "acct_keep",
+        _plaidConnectionId: "item_keep",
+        _plaidBalance: 25,
+      },
+    ];
+
+    const kept = disconnectConnectionPortfolioRecords(connection, cards, [], [], { removeLinkedRecords: false });
+    expect(kept.updatedCards[0]).toMatchObject({
+      id: "plaid_acct_keep",
+      balance: 25,
+      _plaidManualFallback: true,
+      _plaidDetachedReason: "user_keep_manual",
+    });
+    expect(kept.updatedCards[0]._plaidAccountId).toBeUndefined();
+    expect(kept.updatedCards[0]._plaidConnectionId).toBeUndefined();
+
+    const cleaned = removeDisconnectedPlaidPortfolioRecords(kept.updatedCards, [], [], ["item_keep"], {
+      removeDetachedManualFallbacks: true,
+    });
+    expect(cleaned.updatedCards).toHaveLength(1);
+    expect(cleaned.cardsChanged).toBe(false);
+  });
+
+  it("removes legacy detached Plaid fallback cards that were not explicitly kept as manual", () => {
+    const cleaned = removeDisconnectedPlaidPortfolioRecords(
+      [
+        {
+          id: "plaid_legacy_acct",
+          name: "Old Plaid Card",
+          _plaidManualFallback: true,
+        },
+        {
+          id: "manual_card",
+          name: "Actual Manual Card",
+        },
+      ],
+      [],
+      [],
+      ["removed_item"],
+      { removeDetachedManualFallbacks: true }
+    );
+
+    expect(cleaned.updatedCards).toEqual([expect.objectContaining({ id: "manual_card" })]);
+    expect(cleaned.removedCards).toBe(1);
+  });
+});
+
 describe("Plaid sync fallback", () => {
   it("derives a credit limit from current plus available when Plaid omits limit", () => {
     expect(

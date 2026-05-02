@@ -14,8 +14,10 @@ function normalizeIdSet(values = []) {
 
 function isDetachedPlaidFallbackRecord(record) {
   const id = String(record?.id || "").trim();
+  const detachedReason = String(record?._plaidDetachedReason || "").trim();
   return Boolean(
     record?._plaidManualFallback === true &&
+    detachedReason !== "user_keep_manual" &&
     /^plaid_/i.test(id) &&
     !String(record?._plaidConnectionId || "").trim() &&
     !String(record?._plaidAccountId || "").trim()
@@ -245,6 +247,8 @@ export function disconnectConnectionPortfolioRecords(
           _plaidAvailable: null,
           _plaidLimit: null,
           _plaidManualFallback: true,
+          _plaidDetachedReason: "user_keep_manual",
+          _plaidDetachedAt: new Date().toISOString(),
           _plaidLiability: null,
           _plaidLastSync: null,
           _plaidAccountId: undefined,
@@ -270,6 +274,8 @@ export function disconnectConnectionPortfolioRecords(
           _plaidBalance: null,
           _plaidAvailable: null,
           _plaidManualFallback: true,
+          _plaidDetachedReason: "user_keep_manual",
+          _plaidDetachedAt: new Date().toISOString(),
           _plaidLastSync: null,
           _plaidAccountId: undefined,
           _plaidConnectionId: undefined,

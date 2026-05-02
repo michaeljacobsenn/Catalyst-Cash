@@ -31,6 +31,7 @@ const CODE_PREFIX = "CC";
 const CODE_LENGTH = 6; // CC-XXXXXX (8 total chars with prefix + dash)
 const MAX_REFERRAL_BONUS_MONTHS = 12; // Cap: 12 free months (1 year)
 const REFERRAL_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
+const TRANSIENT_REFERRAL_ERROR_RE = /load failed|failed to fetch|network|timed out|timeout|offline|abort/i;
 
 let referralStatsSyncPromise = null;
 let lastReferralStatsSyncAt = 0;
@@ -38,6 +39,12 @@ let lastReferralStatsSyncError = "";
 let referralRegisterPromise = null;
 let lastReferralRegisterAttemptAt = 0;
 let lastReferralRegisterError = "";
+
+function logReferralFailure(message, errorMessage, { transientAsInfo = true } = {}) {
+  const normalized = String(errorMessage || "unknown");
+  const logger = transientAsInfo && TRANSIENT_REFERRAL_ERROR_RE.test(normalized) ? log.info : log.warn;
+  void logger("referral", message, { error: normalized });
+}
 
 async function copyText(text) {
   const normalizedText = String(text || "").trim();
@@ -174,7 +181,7 @@ async function registerReferralCode(code, { force = false } = {}) {
       const errorMessage = String(err?.message || "registration_failed");
       if (errorMessage !== lastReferralRegisterError) {
         lastReferralRegisterError = errorMessage;
-        void log.warn("referral", "Failed to register referral code", { error: errorMessage });
+        logReferralFailure("Failed to register referral code", errorMessage);
       }
       return {
         ok: false,
@@ -286,7 +293,7 @@ export async function syncReferralStats() {
     const errorMessage = String(err?.message || "unknown");
     if (errorMessage !== lastReferralStatsSyncError) {
       lastReferralStatsSyncError = errorMessage;
-      void log.warn("referral", "Failed to sync referral stats", { error: errorMessage });
+      logReferralFailure("Failed to sync referral stats", errorMessage);
     }
   }
   return null;

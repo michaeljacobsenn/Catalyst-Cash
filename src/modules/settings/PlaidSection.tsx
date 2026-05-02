@@ -796,7 +796,7 @@ export default function PlaidSection({
                           Disconnect {conn.institutionName || "this bank"}?
                         </div>
                         <div style={{ fontSize: 11, lineHeight: 1.5, color: T.text.secondary, marginBottom: 12 }}>
-                          This removes the bank connection and deletes linked cards, cash accounts, transactions, and auto-tracked investments from Portfolio.
+                          Remove linked data for the cleanest disconnect, or keep cards and cash accounts as manual records if you still want to manage them yourself. Transactions and auto-tracked investments are always removed.
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -819,24 +819,42 @@ export default function PlaidSection({
                               Cancel
                             </button>
                             <button type="button"
-                              onClick={() => handleDisconnect(conn, { keepManual: false })}
+                              onClick={() => handleDisconnect(conn, { keepManual: true })}
                               disabled={disconnectingId === conn.id}
                               style={{
                                 minHeight: 38,
                                 padding: "0 12px",
                                 borderRadius: T.radius.sm,
-                                border: `1px solid ${T.status.red}44`,
-                                background: `${T.status.red}18`,
-                                color: T.status.red,
+                                border: `1px solid ${T.border.default}`,
+                                background: T.bg.elevated,
+                                color: T.text.primary,
                                 cursor: disconnectingId === conn.id ? "not-allowed" : "pointer",
                                 fontSize: 12,
                                 fontWeight: 700,
                                 opacity: disconnectingId === conn.id ? 0.6 : 1,
                               }}
                             >
-                              {disconnectingId === conn.id ? "Removing..." : "Remove"}
+                              Keep Manual
                             </button>
                           </div>
+                          <button type="button"
+                            onClick={() => handleDisconnect(conn, { keepManual: false })}
+                            disabled={disconnectingId === conn.id}
+                            style={{
+                              minHeight: 38,
+                              padding: "0 12px",
+                              borderRadius: T.radius.sm,
+                              border: `1px solid ${T.status.red}44`,
+                              background: `${T.status.red}18`,
+                              color: T.status.red,
+                              cursor: disconnectingId === conn.id ? "not-allowed" : "pointer",
+                              fontSize: 12,
+                              fontWeight: 700,
+                              opacity: disconnectingId === conn.id ? 0.6 : 1,
+                            }}
+                          >
+                            {disconnectingId === conn.id ? "Removing..." : "Remove Linked Data"}
+                          </button>
                         </div>
                       </div>
                     )}
