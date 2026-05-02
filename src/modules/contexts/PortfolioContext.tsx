@@ -22,8 +22,9 @@ import { log } from "../logger.js";
 import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { fetchMarketPrices } from "../marketData.js";
   import { relinkRenewalPaymentMethods } from "../renewalPaymentLinking.js";
-  import { getConnections } from "../plaid/connectionState.js";
-  import { materializeManualFallbackForConnections } from "../plaid/connectionPortfolio.js";
+  import { getConnections, getDisconnectedPlaidItemIds } from "../plaid/connectionState.js";
+  import { materializeManualFallbackForConnections, removeDisconnectedPlaidPortfolioRecords } from "../plaid/connectionPortfolio.js";
+  import { pruneStoredSignupBonusReferencesForActiveCards } from "../signupBonusCleanup.js";
   import { scheduleBillReminders, schedulePlaidReconnectNotification } from "../notifications.js";
   import {
     FULL_PROFILE_QA_ACTIVE_KEY,
@@ -221,6 +222,27 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         plaidHelpers ||= await loadPlaidHelpers();
         return plaidHelpers;
       };
+      const disconnectedPlaidItemIds = Array.from(await getDisconnectedPlaidItemIds().catch(() => new Set<string>()));
+      if (disconnectedPlaidItemIds.length > 0) {
+        const disconnectedCleanup = removeDisconnectedPlaidPortfolioRecords(
+          activeCards,
+          activeBankAccounts,
+          activePlaidInvestments,
+          disconnectedPlaidItemIds,
+          { removeDetachedManualFallbacks: true }
+        );
+        if (disconnectedCleanup.cardsChanged || disconnectedCleanup.bankAccountsChanged || disconnectedCleanup.plaidInvestmentsChanged) {
+          activeCards = disconnectedCleanup.updatedCards;
+          activeBankAccounts = disconnectedCleanup.updatedBankAccounts;
+          activePlaidInvestments = disconnectedCleanup.updatedPlaidInvestments || [];
+          cardsChanged = cardsChanged || disconnectedCleanup.cardsChanged;
+          banksChanged = banksChanged || disconnectedCleanup.bankAccountsChanged;
+          if (disconnectedCleanup.plaidInvestmentsChanged) {
+            const latestFinancialConfig = ((await db.get("financial-config")) || financialConfig || {});
+            await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments: activePlaidInvestments }));
+          }
+        }
+      }
 
       const shouldRecoverQaSeed = shouldRecoverFromFullProfileQaSeed({
         qaSeedActive: Boolean(qaSeedActive),
@@ -363,6 +385,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           banksChanged = banksChanged || accessState.bankAccountsChanged;
         }
       }
+      await pruneStoredSignupBonusReferencesForActiveCards(db, activeCards).catch(() => ({ changed: false }));
       if (renewalsChanged) db.set("renewals", activeRenewals);
       setRenewals(activeRenewals);
       scheduleBillReminders(activeRenewals).catch(() => {});

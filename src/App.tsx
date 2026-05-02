@@ -45,6 +45,8 @@
   import ScrollSnapContainer from "./modules/navigation/ScrollSnapContainer.js";
   import TabRenderer from "./modules/navigation/TabRenderer.js";
   import { useOnlineStatus } from "./modules/onlineStatus.js";
+  import { getDisconnectedPlaidItemIds } from "./modules/plaid/connectionState.js";
+  import { removeDisconnectedPlaidPortfolioRecords } from "./modules/plaid/connectionPortfolio.js";
   import { deleteSecureItem } from "./modules/secureStore.js";
   import "./modules/tabs/DashboardTab.css"; // Global animations, skeleton loaders, utility classes
   import { useToast } from "./modules/Toast.js";
@@ -656,9 +658,21 @@ function CatalystCashShell() {
 
       const preDemoPortfolio = extendedFinancialConfig._preDemoPortfolioSnapshot;
       if (preDemoPortfolio) {
-        const restoredCards = Array.isArray(preDemoPortfolio.cards) ? preDemoPortfolio.cards : [];
-        const restoredBankAccounts = Array.isArray(preDemoPortfolio.bankAccounts) ? preDemoPortfolio.bankAccounts : [];
+        let restoredCards = Array.isArray(preDemoPortfolio.cards) ? preDemoPortfolio.cards : [];
+        let restoredBankAccounts = Array.isArray(preDemoPortfolio.bankAccounts) ? preDemoPortfolio.bankAccounts : [];
         const restoredRenewals = Array.isArray(preDemoPortfolio.renewals) ? preDemoPortfolio.renewals : [];
+        const disconnectedPlaidItemIds = Array.from(await getDisconnectedPlaidItemIds().catch(() => new Set<string>()));
+        if (disconnectedPlaidItemIds.length > 0) {
+          const cleanup = removeDisconnectedPlaidPortfolioRecords(
+            restoredCards,
+            restoredBankAccounts,
+            [],
+            disconnectedPlaidItemIds,
+            { removeDetachedManualFallbacks: true }
+          );
+          restoredCards = cleanup.updatedCards;
+          restoredBankAccounts = cleanup.updatedBankAccounts;
+        }
         setCards(restoredCards);
         setBankAccounts(restoredBankAccounts);
         setRenewals(restoredRenewals);

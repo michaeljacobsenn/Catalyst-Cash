@@ -21,6 +21,7 @@ import { sanitizeManualInvestmentHoldings } from "./investmentHoldings.js";
 import { FULL_PROFILE_QA_ACTIVE_KEY, shouldRecoverFromFullProfileQaSeed } from "./qaSeed.js";
 import { relinkRenewalPaymentMethods } from "./renewalPaymentLinking.js";
 import { isSafeImportKey, isSecuritySensitiveKey, sanitizePlaidForBackup } from "./securityKeys.js";
+import { pruneSignupBonusReferencesForActiveCards } from "./signupBonusCleanup.js";
 import { db } from "./utils.js";
 
 async function loadWorkbookClientModule() {
@@ -152,12 +153,17 @@ function applyDisconnectedPlaidCleanup(data = {}, disconnectedItemIds = []) {
       plaidInvestments: cleanup.updatedPlaidInvestments,
     });
   }
+  const bonusCleanup = pruneSignupBonusReferencesForActiveCards(
+    data,
+    Array.isArray(data["card-portfolio"]) ? data["card-portfolio"] : cleanup.updatedCards
+  );
 
   return {
-    changed: cleanup.cardsChanged || cleanup.bankAccountsChanged || cleanup.plaidInvestmentsChanged,
+    changed: cleanup.cardsChanged || cleanup.bankAccountsChanged || cleanup.plaidInvestmentsChanged || bonusCleanup.changed,
     removedCards: cleanup.removedCards,
     removedBankAccounts: cleanup.removedBankAccounts,
     removedPlaidInvestments: cleanup.removedPlaidInvestments,
+    removedSignupBonuses: bonusCleanup.removedBonusCount,
   };
 }
 

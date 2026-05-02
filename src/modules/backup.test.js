@@ -416,6 +416,14 @@ describe("backup utilities", () => {
         { id: "plaid_deleted_bank", name: "Deleted Checking", _plaidConnectionId: "conn_deleted" },
         { id: "manual_bank", name: "Manual Checking" },
       ]);
+      dbStore.set("cw-signup-bonuses", [
+        { id: "deleted-bonus", cardId: "plaid_deleted_card", rewardAmount: 90000, spendRequired: 3000 },
+        { id: "kept-bonus", cardId: "manual_kept_card", rewardAmount: 60000, spendRequired: 4000 },
+      ]);
+      dbStore.set("cw-signup-bonus-progress-cache", {
+        "deleted-bonus": { bonusId: "deleted-bonus", cardId: "plaid_deleted_card", trackedSpend: 200 },
+        "kept-bonus": { bonusId: "kept-bonus", cardId: "manual_kept_card", trackedSpend: 100 },
+      });
 
       const backup = await buildBackupPayload();
 
@@ -429,6 +437,10 @@ describe("backup utilities", () => {
       expect(backup.data["plaid-connections-sanitized"]).toEqual([
         expect.objectContaining({ id: "conn_live" }),
       ]);
+      expect(backup.data["cw-signup-bonuses"]).toEqual([
+        expect.objectContaining({ id: "kept-bonus" }),
+      ]);
+      expect(Object.keys(backup.data["cw-signup-bonus-progress-cache"])).toEqual(["kept-bonus"]);
     });
   });
 
@@ -521,6 +533,14 @@ describe("backup utilities", () => {
             { id: "plaid_deleted_bank", name: "Deleted Checking", _plaidConnectionId: "conn_deleted" },
             { id: "manual_bank", name: "Manual Checking" },
           ],
+          "cw-signup-bonuses": [
+            { id: "deleted-bonus", cardId: "plaid_deleted_card", rewardAmount: 90000, spendRequired: 3000 },
+            { id: "manual-bonus", cardId: "manual_card", rewardAmount: 60000, spendRequired: 4000 },
+          ],
+          "cw-signup-bonus-progress-cache": {
+            "deleted-bonus": { bonusId: "deleted-bonus", cardId: "plaid_deleted_card", trackedSpend: 200 },
+            "manual-bonus": { bonusId: "manual-bonus", cardId: "manual_card", trackedSpend: 100 },
+          },
           "plaid-connections-sanitized": [
             { id: "conn_deleted", institutionName: "Deleted Bank", accounts: [] },
             { id: "conn_live", institutionName: "Live Bank", accounts: [] },
@@ -548,6 +568,10 @@ describe("backup utilities", () => {
       expect(dbStore.get("bank-accounts")).toEqual([
         expect.objectContaining({ id: "manual_bank" }),
       ]);
+      expect(dbStore.get("cw-signup-bonuses")).toEqual([
+        expect.objectContaining({ id: "manual-bonus" }),
+      ]);
+      expect(Object.keys(dbStore.get("cw-signup-bonus-progress-cache"))).toEqual(["manual-bonus"]);
     });
 
     it("preserves the local auto backup interval during import while ignoring the backup setting", async () => {

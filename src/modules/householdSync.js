@@ -7,6 +7,7 @@ import { log } from "./logger.js";
 import { getDisconnectedPlaidItemIds } from "./plaid/connectionState.js";
 import { removeDisconnectedPlaidPortfolioRecords } from "./plaid/connectionPortfolio.js";
 import { isSecuritySensitiveKey, sanitizePlaidForBackup } from "./securityKeys.js";
+import { pruneSignupBonusReferencesForActiveCards } from "./signupBonusCleanup.js";
 import { db } from "./utils.js";
 
 const WORKER_URL = () => `${getBackendUrl()}/api/household/sync`;
@@ -75,6 +76,10 @@ function cleanupDisconnectedPlaidPayloadData(data = {}, disconnectedItemIds = []
       plaidInvestments: cleanup.updatedPlaidInvestments,
     });
   }
+  pruneSignupBonusReferencesForActiveCards(
+    data,
+    Array.isArray(data["card-portfolio"]) ? data["card-portfolio"] : cleanup.updatedCards
+  );
 }
 
 function toHex(buffer) {
