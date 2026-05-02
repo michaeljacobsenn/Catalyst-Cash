@@ -2,6 +2,7 @@ import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuditRecord, Card as CardType, Renewal } from "../../types/index.js";
+import { AUTO_BACKUP_IMPORTANT_CHANGE_EVENT } from "../autoBackupSignals.js";
 import { normalizeAppError } from "../appErrors.js";
 import { isBiometricInteractionActive } from "../biometricSession.js";
 import { haptic } from "../haptics.js";
@@ -21,6 +22,8 @@ const STARTUP_IDLE_DELAY_MS = 1400;
 const QUICK_FOREGROUND_REFRESH_SKIP_MS = 5 * 60 * 1000;
 const FOREGROUND_REFRESH_DELAY_MS = 2500;
 const AUTO_BACKUP_STARTUP_DELAY_MS = 60000;
+const IMPORTANT_AUTO_BACKUP_DEBOUNCE_MS = 10000;
+const IMPORTANT_AUTO_BACKUP_MIN_INTERVAL_MS = 2 * 60 * 1000;
 
 type IdleDeadline = { didTimeout: boolean; timeRemaining: () => number };
 type StartupIdleTarget = typeof globalThis & {
@@ -214,9 +217,50 @@ interface AutoBackupParams {
   history: AuditRecord[];
   renewals: Renewal[];
   cards: CardType[];
+  bankAccounts?: Array<Record<string, unknown>>;
   financialConfig: Record<string, unknown> | null | undefined;
   personalRules: string;
   appPasscode: string | null | undefined;
+}
+
+function buildAutoBackupFingerprint({
+  history,
+  renewals,
+  cards,
+  bankAccounts,
+  financialConfig,
+}: Pick<AutoBackupParams, "history" | "renewals" | "cards" | "bankAccounts" | "financialConfig">) {
+  const latestAudit = Array.isArray(history) && history.length > 0 ? history[0] : null;
+  const compactRenewals = (Array.isArray(renewals) ? renewals : []).map(item => [
+    item?.id,
+    item?.name,
+    item?.amount,
+    item?.nextDue,
+    item?.chargedToId,
+    item?.isCancelled,
+  ]);
+  const compactCards = (Array.isArray(cards) ? cards : []).map(card => {
+    const row = card as unknown as Record<string, unknown>;
+    return [row.id, row.name, row.institution, row.balance, row.limit, row._plaidConnectionId];
+  });
+  const compactBanks = (Array.isArray(bankAccounts) ? bankAccounts : []).map(account => [
+    account?.id,
+    account?.name,
+    account?.bank,
+    account?.balance,
+    account?._plaidConnectionId,
+  ]);
+
+  return JSON.stringify({
+    latestAudit: latestAudit ? (() => {
+      const row = latestAudit as unknown as Record<string, unknown>;
+      return [row.ts, row.date, row.score];
+    })() : null,
+    renewals: compactRenewals,
+    cards: compactCards,
+    bankAccounts: compactBanks,
+    financialConfig,
+  });
 }
 
 export function useAutoICloudBackup({
@@ -225,11 +269,15 @@ export function useAutoICloudBackup({
   history,
   renewals,
   cards,
+  bankAccounts = [],
   financialConfig,
   personalRules,
   appPasscode,
 }: AutoBackupParams) {
   const iCloudSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const importantBackupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastImportantBackupAt = useRef(0);
+  const lastFingerprintRef = useRef<string | null>(null);
   const latestBackupInputRef = useRef({
     autoBackupInterval,
     personalRules,
@@ -242,7 +290,60 @@ export function useAutoICloudBackup({
       personalRules,
       appPasscode,
     };
-  }, [autoBackupInterval, history, renewals, cards, financialConfig, personalRules, appPasscode]);
+  }, [autoBackupInterval, history, renewals, cards, bankAccounts, financialConfig, personalRules, appPasscode]);
+
+  const runImportantBackup = useCallback(async (reason: string) => {
+    const latest = latestBackupInputRef.current;
+    if (!ready || latest.autoBackupInterval === "off" || !latest.appPasscode) return;
+    const now = Date.now();
+    if (now - lastImportantBackupAt.current < IMPORTANT_AUTO_BACKUP_MIN_INTERVAL_MS) return;
+    lastImportantBackupAt.current = now;
+    try {
+      const { performAutoICloudBackup } = await import("../autoICloudBackup.js");
+      await performAutoICloudBackup({
+        passphrase: latest.appPasscode || null,
+        personalRules: latest.personalRules,
+        interval: latest.autoBackupInterval,
+        force: true,
+      });
+      log.info("icloud", "Important auto-backup completed", { reason });
+    } catch (error) {
+      const failure = normalizeAppError(error, { context: "restore" });
+      log.warn("icloud", "Important auto-backup failed", { error: failure.rawMessage, kind: failure.kind, reason });
+    }
+  }, [ready]);
+
+  const queueImportantBackup = useCallback((reason: string) => {
+    if (importantBackupTimer.current) clearTimeout(importantBackupTimer.current);
+    importantBackupTimer.current = setTimeout(() => {
+      void runImportantBackup(reason);
+    }, IMPORTANT_AUTO_BACKUP_DEBOUNCE_MS);
+  }, [runImportantBackup]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const fingerprint = buildAutoBackupFingerprint({ history, renewals, cards, bankAccounts, financialConfig });
+    if (lastFingerprintRef.current == null) {
+      lastFingerprintRef.current = fingerprint;
+      return;
+    }
+    if (lastFingerprintRef.current === fingerprint) return;
+    lastFingerprintRef.current = fingerprint;
+    queueImportantBackup("local-data-changed");
+  }, [ready, history, renewals, cards, bankAccounts, financialConfig, queueImportantBackup]);
+
+  useEffect(() => {
+    if (!ready || typeof window === "undefined") return;
+    const handler = (event: Event) => {
+      const reason = event instanceof CustomEvent ? String(event.detail?.reason || "important-change") : "important-change";
+      queueImportantBackup(reason);
+    };
+    window.addEventListener(AUTO_BACKUP_IMPORTANT_CHANGE_EVENT, handler);
+    return () => {
+      window.removeEventListener(AUTO_BACKUP_IMPORTANT_CHANGE_EVENT, handler);
+      if (importantBackupTimer.current) clearTimeout(importantBackupTimer.current);
+    };
+  }, [ready, queueImportantBackup]);
 
   useEffect(() => {
     if (!ready) return;

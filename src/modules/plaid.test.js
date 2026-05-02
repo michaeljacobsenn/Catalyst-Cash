@@ -8,6 +8,7 @@ import {
   dedupePlaidPortfolioRecords,
   ensureConnectionAccountsPresent,
   disconnectConnectionPortfolioRecords,
+  filterDisconnectedPlaidServerItems,
   filterTransactionsForConnection,
   getPreferredFreeConnectionSwitchCooldownRemaining,
   hydrateConnectionWithCachedCreditLimits,
@@ -16,6 +17,7 @@ import {
   mergeServerPlaidItemInventory,
   normalizePlaidBalanceSnapshot,
   normalizePlaidLinkExitError,
+  removeDisconnectedPlaidPortfolioRecords,
   shouldEnforcePreferredFreeConnectionSwitchCooldown,
 } from "./plaid.js";
 import { dedupeConnectionAccounts } from "./plaid/connectionState.js";
@@ -533,6 +535,18 @@ describe("Plaid free live-connection access", () => {
 });
 
 describe("Plaid server inventory reconciliation", () => {
+  it("suppresses server items the user intentionally disconnected", () => {
+    const serverItems = filterDisconnectedPlaidServerItems(
+      [
+        { itemId: "item_keep", institutionName: "Chase" },
+        { itemId: "item_removed", institutionName: "Citi" },
+      ],
+      new Set(["item_removed"])
+    );
+
+    expect(serverItems).toEqual([{ itemId: "item_keep", institutionName: "Chase" }]);
+  });
+
   it("keeps local account metadata when server inventory reports the same institution with a new item id", () => {
     const merged = mergeServerPlaidItemInventory(
       [
@@ -1087,5 +1101,79 @@ describe("Plaid manual fallback", () => {
     expect(result.updatedBankAccounts).toEqual([]);
     expect(result.removedCards).toBe(1);
     expect(result.removedBankAccounts).toBe(1);
+  });
+
+  it("purges records for disconnected Plaid item IDs instead of preserving them as manual cards", () => {
+    const result = removeDisconnectedPlaidPortfolioRecords(
+      [
+        {
+          id: "plaid_card_1",
+          institution: "American Express",
+          name: "Gold",
+          _plaidConnectionId: "item_amex",
+          _plaidAccountId: "acct_card_1",
+        },
+        {
+          id: "manual_card_1",
+          institution: "Chase",
+          name: "Freedom",
+        },
+      ],
+      [
+        {
+          id: "plaid_bank_1",
+          bank: "Capital One",
+          name: "Checking",
+          _plaidConnectionId: "item_capital_one",
+          _plaidAccountId: "acct_bank_1",
+        },
+      ],
+      [
+        {
+          id: "plaid_inv_1",
+          institution: "Fidelity",
+          name: "Brokerage",
+          _plaidConnectionId: "item_amex",
+        },
+      ],
+      ["item_amex", "item_capital_one"]
+    );
+
+    expect(result.updatedCards).toEqual([
+      expect.objectContaining({ id: "manual_card_1" }),
+    ]);
+    expect(result.updatedBankAccounts).toEqual([]);
+    expect(result.updatedPlaidInvestments).toEqual([]);
+    expect(result.removedCards).toBe(1);
+    expect(result.removedBankAccounts).toBe(1);
+    expect(result.removedPlaidInvestments).toBe(1);
+  });
+
+  it("cleans up legacy detached Plaid fallback cards after a remove-accounts disconnect", () => {
+    const result = removeDisconnectedPlaidPortfolioRecords(
+      [
+        {
+          id: "plaid_card_1",
+          institution: "American Express",
+          name: "Gold",
+          _plaidManualFallback: true,
+        },
+        {
+          id: "manual_card_1",
+          institution: "Chase",
+          name: "Freedom",
+          _plaidManualFallback: true,
+        },
+      ],
+      [],
+      [],
+      ["item_amex"],
+      { removeDetachedManualFallbacks: true }
+    );
+
+    expect(result.updatedCards).toEqual([
+      expect.objectContaining({ id: "manual_card_1" }),
+    ]);
+    expect(result.removedCards).toBe(1);
   });
 });

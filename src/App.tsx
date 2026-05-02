@@ -419,6 +419,7 @@ function CatalystCashShell() {
     history,
     renewals,
     cards,
+    bankAccounts: bankAccounts as unknown as Array<Record<string, unknown>>,
     financialConfig: financialConfig as unknown as Record<string, unknown>,
     personalRules,
     appPasscode,

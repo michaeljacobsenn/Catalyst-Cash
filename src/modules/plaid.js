@@ -5,6 +5,7 @@ import { Capacitor } from "@capacitor/core";
 import { batchCategorizeTransactions } from "./api.js";
 import { getBackendUrl } from "./backendUrl.js";
 import { fetchWithRetry } from "./fetchWithRetry.js";
+import { requestImportantAutoBackup } from "./autoBackupSignals.js";
 import { buildIdentityHeaders, clearIdentitySession } from "./identitySession.js";
 import { getIssuerCards } from "./issuerCards.js";
 import { log } from "./logger.js";
@@ -21,10 +22,13 @@ import {
   FREE_PLAID_CONNECTION_SWITCH_COOLDOWN_MS,
   connectionAccountsOverlap,
   dedupeConnectionAccounts,
+  forgetDisconnectedPlaidItemId,
   getConnections,
+  getDisconnectedPlaidItemIds,
   getPreferredFreeConnectionId,
   getPreferredFreeConnectionSwitchCooldownRemaining,
   PLAID_MANUAL_SYNC_COOLDOWNS,
+  rememberDisconnectedPlaidItemId,
   resolvePlaidConnectionAccessState,
   saveConnections,
   setPreferredFreeConnectionId,
@@ -34,6 +38,7 @@ import {
   disconnectConnectionPortfolioRecords,
   getConnectionPlaidAccountIds,
   materializeManualFallbackForConnections,
+  removeDisconnectedPlaidPortfolioRecords,
 } from "./plaid/connectionPortfolio.js";
 import { getPlaidAutoFill } from "./plaid/autoFill.js";
 import { getSubscriptionState, INSTITUTION_LIMITS, isGatingEnforced } from "./subscription.js";
@@ -50,6 +55,7 @@ export {
   getPreferredFreeConnectionSwitchCooldownRemaining,
   materializeManualFallbackForConnections,
   PLAID_MANUAL_SYNC_COOLDOWNS,
+  removeDisconnectedPlaidPortfolioRecords,
   setPreferredFreeConnectionId,
   shouldEnforcePreferredFreeConnectionSwitchCooldown,
 };
@@ -395,12 +401,13 @@ function mergeLocalConnectionInventoryRows(connections = []) {
 }
 
 export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = [], options = {}) {
+  const disconnectedItemIds = await getDisconnectedPlaidItemIds();
   const baseConnections = await getConnections();
   const derivedConnections = deriveConnectionInventoryFromPortfolio(
     cards,
     bankAccounts,
     options?.plaidInvestments || []
-  );
+  ).filter(connection => !disconnectedItemIds.has(String(connection?.id || "").trim()));
   const localConnections = mergeLocalConnectionInventoryRows([...baseConnections, ...derivedConnections]);
   const inventoryState = options?.includeServerInventory
     ? await syncServerPlaidItemInventory(localConnections)
@@ -432,12 +439,30 @@ export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = 
     await setPreferredFreeConnectionId(activeFreeConnectionId, { force: true });
   }
 
+  const disconnectedCleanupState =
+    disconnectedItemIds.size > 0
+      ? removeDisconnectedPlaidPortfolioRecords(cards, bankAccounts, options?.plaidInvestments || [], Array.from(disconnectedItemIds), {
+          removeDetachedManualFallbacks: true,
+        })
+      : {
+          updatedCards: cards,
+          updatedBankAccounts: bankAccounts,
+          updatedPlaidInvestments: options?.plaidInvestments || [],
+          cardsChanged: false,
+          bankAccountsChanged: false,
+          plaidInvestmentsChanged: false,
+        };
+
   const fallbackState =
     pausedConnectionIds.length > 0
-      ? materializeManualFallbackForConnections(cards, bankAccounts, pausedConnectionIds, {
+      ? materializeManualFallbackForConnections(disconnectedCleanupState.updatedCards, disconnectedCleanupState.updatedBankAccounts, pausedConnectionIds, {
           keepLinkMetadata: true,
         })
-      : { updatedCards: cards, updatedBankAccounts: bankAccounts, changed: false };
+      : {
+          updatedCards: disconnectedCleanupState.updatedCards,
+          updatedBankAccounts: disconnectedCleanupState.updatedBankAccounts,
+          changed: disconnectedCleanupState.cardsChanged || disconnectedCleanupState.bankAccountsChanged,
+        };
 
   return {
     connections: nextConnections,
@@ -447,8 +472,10 @@ export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = 
     activeFreeConnectionId,
     updatedCards: fallbackState.updatedCards,
     updatedBankAccounts: fallbackState.updatedBankAccounts,
-    cardsChanged: fallbackState.changed,
-    bankAccountsChanged: fallbackState.changed,
+    updatedPlaidInvestments: disconnectedCleanupState.updatedPlaidInvestments,
+    cardsChanged: fallbackState.changed || disconnectedCleanupState.cardsChanged,
+    bankAccountsChanged: fallbackState.changed || disconnectedCleanupState.bankAccountsChanged,
+    plaidInvestmentsChanged: disconnectedCleanupState.plaidInvestmentsChanged,
   };
 }
 
@@ -571,6 +598,14 @@ export function mergeServerPlaidItemInventory(localConnections = [], serverItems
   return nextConnections;
 }
 
+export function filterDisconnectedPlaidServerItems(serverItems = [], disconnectedItemIds = new Set()) {
+  const ids = disconnectedItemIds instanceof Set ? disconnectedItemIds : new Set(disconnectedItemIds || []);
+  return (Array.isArray(serverItems) ? serverItems : []).filter(item => {
+    const itemId = String(item?.itemId || "").trim();
+    return itemId && !ids.has(itemId);
+  });
+}
+
 function didConnectionInventoryChange(left, right) {
   return JSON.stringify(left || null) !== JSON.stringify(right || null);
 }
@@ -579,7 +614,9 @@ export async function syncServerPlaidItemInventory(existingConnections = null) {
   const localConnections = Array.isArray(existingConnections) ? existingConnections : await getConnections();
   try {
     const inventory = await fetchServerPlaidItems();
-    const serverItems = Array.isArray(inventory?.items) ? inventory.items.filter(item => item?.itemId) : [];
+    const disconnectedItemIds = await getDisconnectedPlaidItemIds();
+    const rawServerItems = Array.isArray(inventory?.items) ? inventory.items.filter(item => item?.itemId) : [];
+    const serverItems = filterDisconnectedPlaidServerItems(rawServerItems, disconnectedItemIds);
     const nextConnections = mergeServerPlaidItemInventory(localConnections, serverItems);
     const hiddenItems = nextConnections.filter(connection => connection?._serverOnly);
     const changed =
@@ -589,6 +626,7 @@ export async function syncServerPlaidItemInventory(existingConnections = null) {
     return {
       connections: nextConnections,
       serverItemCount: serverItems.length,
+      suppressedServerItemCount: rawServerItems.length - serverItems.length,
       hiddenItemCount: hiddenItems.length,
       hiddenItems,
       changed,
@@ -644,24 +682,28 @@ export async function purgeStoredTransactionsForConnection(connection) {
 export async function removeConnection(connectionId) {
   const conns = await getConnections();
   const conn = conns.find(c => c.id === connectionId);
+  const itemId = String(conn?.id || connectionId || "").trim();
+
+  await rememberDisconnectedPlaidItemId(itemId);
 
   // Revoke the item on the server side using the worker-stored access token.
-  if (conn?.id) {
+  if (itemId) {
     try {
       await fetchPlaidBackend(`${API_BASE}/plaid/disconnect`, {
         method: "POST",
-        body: JSON.stringify({ itemId: conn.id }),
+        body: JSON.stringify({ itemId }),
       });
     } catch {
       /* best-effort cleanup */
     }
   }
 
-  await saveConnections(conns.filter(c => c.id !== connectionId));
+  await saveConnections(conns.filter(c => c.id !== itemId && c.id !== connectionId));
   const preferredId = await getPreferredFreeConnectionId();
-  if (preferredId && preferredId === connectionId) {
+  if (preferredId && (preferredId === connectionId || preferredId === itemId)) {
     await setPreferredFreeConnectionId(null, { force: true });
   }
+  requestImportantAutoBackup("plaid-disconnected");
 }
 
 /**
@@ -1077,7 +1119,9 @@ async function persistConnection(connection, itemId) {
   } else {
     conns.push({ ...normalized, accounts: dedupeConnectionAccounts(normalized.accounts) });
   }
+  await forgetDisconnectedPlaidItemId(itemId);
   await saveConnections(conns);
+  requestImportantAutoBackup("plaid-connected");
   return normalized;
 }
 
@@ -1328,6 +1372,10 @@ async function reconcileConnectionCreditLimitCache(connection) {
  * Our backend calls Plaid's /accounts/balance/get.
  */
 export async function fetchBalances(connectionId, retryCount = 0) {
+  const disconnectedItemIds = await getDisconnectedPlaidItemIds();
+  if (disconnectedItemIds.has(String(connectionId || "").trim())) {
+    throw new Error(`Connection ${connectionId} was disconnected`);
+  }
   const conns = await getConnections();
   const conn = conns.find(c => c.id === connectionId);
   if (!conn) throw new Error(`Connection ${connectionId} not found`);
@@ -1338,6 +1386,10 @@ export async function fetchBalances(connectionId, retryCount = 0) {
       const backoffMs = Math.min(2000 * Math.pow(2, Math.floor(retryCount / 3)), 8000);
       void log.warn("plaid", `No pre-fetched sync data available for connection ${connectionId} yet. Retrying in ${backoffMs}ms (attempt ${retryCount + 1}/20)...`);
       await new Promise(resolve => setTimeout(resolve, backoffMs));
+      const latestDisconnectedItemIds = await getDisconnectedPlaidItemIds();
+      if (latestDisconnectedItemIds.has(String(connectionId || "").trim())) {
+        throw new Error(`Connection ${connectionId} was disconnected`);
+      }
       return fetchBalances(connectionId, retryCount + 1);
     }
     void log.warn("plaid", `No pre-fetched sync data available for connection ${connectionId} yet. Waiting for Webhook.`);

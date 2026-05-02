@@ -348,7 +348,19 @@ export async function performCloudBackup({
     throw new Error("Cloud backup upload handler is required");
   }
 
-  if (activeCloudBackupPromise) return activeCloudBackupPromise;
+  if (activeCloudBackupPromise) {
+    if (!force) return activeCloudBackupPromise;
+    const pendingBackup = activeCloudBackupPromise.catch(() => null);
+    return pendingBackup.then(() =>
+      performCloudBackup({
+        upload,
+        passphrase,
+        personalRules,
+        interval,
+        force: true,
+      })
+    );
+  }
 
   activeCloudBackupPromise = (async () => {
     if (!passphrase) {

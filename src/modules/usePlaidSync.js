@@ -527,6 +527,13 @@ export function usePlaidSync({
     if (accessState.bankAccountsChanged) {
       setBankAccounts(accessState.updatedBankAccounts);
     }
+    if (accessState.plaidInvestmentsChanged && typeof setFinancialConfig === "function") {
+      setFinancialConfig({
+        type: "SET_FIELD",
+        field: "plaidInvestments",
+        value: accessState.updatedPlaidInvestments || [],
+      });
+    }
 
     if (!background && gatingEnforced && rawTier.id === "free" && accessState.pausedConnectionIds.length > 0 && window.toast) {
       window.toast.info("Free keeps live sync on one linked institution. Extra bank links stay as editable manual snapshots until you upgrade.");

@@ -213,6 +213,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
       let activeCards: Card[] = cp || [];
       let activeBankAccounts: BankAccount[] = ba || [];
+      let activePlaidInvestments = Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
       let cardsChanged = false;
       let banksChanged = false;
       let plaidHelpers: Awaited<ReturnType<typeof loadPlaidHelpers>> | null = null;
@@ -296,20 +297,18 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           const { ensureConnectionAccountsPresent } = await getPlaidHelpers();
           const preReconnectCardCount = activeCards.length;
           const preReconnectBankCount = activeBankAccounts.length;
-          let plaidInvestments = Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
-
           for (const connection of reconnectConnections) {
             const hydrated = ensureConnectionAccountsPresent(
               connection,
               activeCards,
               activeBankAccounts,
               null,
-              plaidInvestments,
+              activePlaidInvestments,
               { allowLikelyDuplicates: false }
             );
             activeCards = hydrated.updatedCards;
             activeBankAccounts = hydrated.updatedBankAccounts;
-            plaidInvestments = hydrated.updatedPlaidInvestments;
+            activePlaidInvestments = hydrated.updatedPlaidInvestments;
             cardsChanged = cardsChanged || Boolean(hydrated.changed);
             banksChanged = banksChanged || Boolean(hydrated.changed);
           }
@@ -318,7 +317,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           if (activeBankAccounts.length !== preReconnectBankCount) banksChanged = true;
           if (reconnectConnections.length > 0) {
             const latestFinancialConfig = ((await db.get("financial-config")) || financialConfig || {});
-            await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments }));
+            await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments: activePlaidInvestments }));
           }
         }
       }
@@ -336,7 +335,9 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       const hasPlaidPortfolioState =
         plaidConnections.length > 0 ||
         activeCards.some((card) => card?._plaidAccountId || card?._plaidConnectionId) ||
+        activeCards.some((card) => card?._plaidManualFallback === true && /^plaid_/i.test(String(card?.id || ""))) ||
         activeBankAccounts.some((account) => account?._plaidAccountId || account?._plaidConnectionId) ||
+        activeBankAccounts.some((account) => account?._plaidManualFallback === true && /^plaid_/i.test(String(account?.id || ""))) ||
         (Array.isArray(financialConfig?.plaidInvestments) && financialConfig.plaidInvestments.length > 0);
       if (hasPlaidPortfolioState) {
         const { dedupePlaidPortfolioRecords, reconcilePlaidConnectionAccess } = await getPlaidHelpers();
@@ -348,8 +349,13 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           banksChanged = true;
         }
         const accessState = await reconcilePlaidConnectionAccess(activeCards, activeBankAccounts, {
-          plaidInvestments: Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [],
+          plaidInvestments: activePlaidInvestments,
         });
+        if (accessState.plaidInvestmentsChanged) {
+          const latestFinancialConfig = ((await db.get("financial-config")) || financialConfig || {});
+          activePlaidInvestments = accessState.updatedPlaidInvestments || [];
+          await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments: activePlaidInvestments }));
+        }
         if (accessState.cardsChanged || accessState.bankAccountsChanged) {
           activeCards = accessState.updatedCards;
           activeBankAccounts = accessState.updatedBankAccounts;

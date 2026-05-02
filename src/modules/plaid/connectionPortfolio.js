@@ -4,6 +4,24 @@ function toFiniteMoney(value) {
   return Number.isFinite(num) ? num : null;
 }
 
+function normalizeIdSet(values = []) {
+  return new Set(
+    Array.from(values || [])
+      .map((value) => String(value || "").trim())
+      .filter(Boolean)
+  );
+}
+
+function isDetachedPlaidFallbackRecord(record) {
+  const id = String(record?.id || "").trim();
+  return Boolean(
+    record?._plaidManualFallback === true &&
+    /^plaid_/i.test(id) &&
+    !String(record?._plaidConnectionId || "").trim() &&
+    !String(record?._plaidAccountId || "").trim()
+  );
+}
+
 export function materializeManualFallbackForConnections(
   cards = [],
   bankAccounts = [],
@@ -94,6 +112,83 @@ export function materializeManualFallbackForConnections(
   });
 
   return { updatedCards, updatedBankAccounts, changed };
+}
+
+export function removeDisconnectedPlaidPortfolioRecords(
+  cards = [],
+  bankAccounts = [],
+  plaidInvestments = [],
+  connectionIds = [],
+  options = {}
+) {
+  const targetConnectionIds = normalizeIdSet(connectionIds);
+  const removeDetachedManualFallbacks = options.removeDetachedManualFallbacks === true;
+
+  if (targetConnectionIds.size === 0 && !removeDetachedManualFallbacks) {
+    return {
+      updatedCards: cards,
+      updatedBankAccounts: bankAccounts,
+      updatedPlaidInvestments: plaidInvestments,
+      cardsChanged: false,
+      bankAccountsChanged: false,
+      plaidInvestmentsChanged: false,
+      removedCards: 0,
+      removedBankAccounts: 0,
+      removedPlaidInvestments: 0,
+    };
+  }
+
+  let cardsChanged = false;
+  let bankAccountsChanged = false;
+  let plaidInvestmentsChanged = false;
+  let removedCards = 0;
+  let removedBankAccounts = 0;
+  let removedPlaidInvestments = 0;
+
+  const shouldRemoveRecord = (record) => {
+    const connectionId = String(record?._plaidConnectionId || "").trim();
+    if (connectionId && targetConnectionIds.has(connectionId)) return true;
+    return removeDetachedManualFallbacks && isDetachedPlaidFallbackRecord(record);
+  };
+
+  const updatedCards = cards.filter((card) => {
+    const shouldRemove = shouldRemoveRecord(card);
+    if (shouldRemove) {
+      cardsChanged = true;
+      removedCards += 1;
+    }
+    return !shouldRemove;
+  });
+
+  const updatedBankAccounts = bankAccounts.filter((account) => {
+    const shouldRemove = shouldRemoveRecord(account);
+    if (shouldRemove) {
+      bankAccountsChanged = true;
+      removedBankAccounts += 1;
+    }
+    return !shouldRemove;
+  });
+
+  const updatedPlaidInvestments = plaidInvestments.filter((investment) => {
+    const shouldRemove = shouldRemoveRecord(investment);
+    if (shouldRemove) {
+      plaidInvestmentsChanged = true;
+      removedPlaidInvestments += 1;
+    }
+    return !shouldRemove;
+  });
+
+  return {
+    updatedCards,
+    updatedBankAccounts,
+    updatedPlaidInvestments,
+    cardsChanged,
+    bankAccountsChanged,
+    plaidInvestmentsChanged,
+    removedCards,
+    removedBankAccounts,
+    removedPlaidInvestments,
+  };
 }
 
 export function getConnectionPlaidAccountIds(connection = {}) {

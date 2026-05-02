@@ -1057,8 +1057,8 @@ export default memo(function RenewalsTab({
                     <div
                       key={itemKey}
                       style={{
-                        borderBottom: i === cat.items.length - 1 ? "none" : `1px solid ${T.border.subtle}40`,
-                        padding: "8px 14px",
+                        borderBottom: i === cat.items.length - 1 ? "none" : `1px solid ${T.border.default}66`,
+                        padding: "14px 14px 16px",
                         animation: `fadeInUp .25s ease-out ${Math.min(i * 0.03, 0.3)}s both`,
                       }}
                     >

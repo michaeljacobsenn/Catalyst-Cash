@@ -243,6 +243,13 @@ export default function PlaidSection({
     });
     if (accessState.cardsChanged) setCards(accessState.updatedCards);
     if (accessState.bankAccountsChanged) setBankAccounts(accessState.updatedBankAccounts);
+    if (accessState.plaidInvestmentsChanged) {
+      setFinancialConfig({
+        type: "SET_FIELD",
+        field: "plaidInvestments",
+        value: accessState.updatedPlaidInvestments || [],
+      });
+    }
     setPlaidConnections(accessState.connections || []);
     setActiveFreeConnectionId(accessState.activeFreeConnectionId || null);
     setHasFreeTierPausedConnections(accessState.pausedConnectionIds.length > 0);
@@ -789,7 +796,7 @@ export default function PlaidSection({
                           Disconnect {conn.institutionName || "this bank"}?
                         </div>
                         <div style={{ fontSize: 11, lineHeight: 1.5, color: T.text.secondary, marginBottom: 12 }}>
-                          Keep Manual preserves the linked cards and cash accounts as editable manual records. Remove Accounts deletes the linked portfolio records for this bank.
+                          This removes the bank connection and deletes linked cards, cash accounts, transactions, and auto-tracked investments from Portfolio.
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -812,42 +819,24 @@ export default function PlaidSection({
                               Cancel
                             </button>
                             <button type="button"
-                              onClick={() => handleDisconnect(conn, { keepManual: true })}
+                              onClick={() => handleDisconnect(conn, { keepManual: false })}
                               disabled={disconnectingId === conn.id}
                               style={{
                                 minHeight: 38,
                                 padding: "0 12px",
                                 borderRadius: T.radius.sm,
-                                border: `1px solid ${T.accent.primary}30`,
-                                background: `${T.accent.primary}12`,
-                                color: T.accent.primary,
+                                border: `1px solid ${T.status.red}44`,
+                                background: `${T.status.red}18`,
+                                color: T.status.red,
                                 cursor: disconnectingId === conn.id ? "not-allowed" : "pointer",
                                 fontSize: 12,
                                 fontWeight: 700,
                                 opacity: disconnectingId === conn.id ? 0.6 : 1,
                               }}
                             >
-                              {disconnectingId === conn.id ? "Disconnecting..." : "Keep Manual"}
+                              {disconnectingId === conn.id ? "Removing..." : "Remove"}
                             </button>
                           </div>
-                          <button type="button"
-                            onClick={() => handleDisconnect(conn, { keepManual: false })}
-                            disabled={disconnectingId === conn.id}
-                            style={{
-                              minHeight: 40,
-                              padding: "0 14px",
-                              borderRadius: T.radius.sm,
-                              border: "none",
-                              background: T.status.red,
-                              color: "white",
-                              cursor: disconnectingId === conn.id ? "not-allowed" : "pointer",
-                              fontSize: 12,
-                              fontWeight: 800,
-                              opacity: disconnectingId === conn.id ? 0.6 : 1,
-                            }}
-                          >
-                            {disconnectingId === conn.id ? "Disconnecting..." : "Remove Accounts"}
-                          </button>
                         </div>
                       </div>
                     )}

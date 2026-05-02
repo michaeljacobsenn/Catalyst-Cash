@@ -5,6 +5,8 @@ import { db } from "../utils.js";
 const PLAID_STORAGE_KEY = "plaid-connections";
 const PLAID_FREE_ACTIVE_CONNECTION_KEY = "plaid-free-active-connection-id";
 const PLAID_FREE_ACTIVE_CONNECTION_CHANGED_AT_KEY = "plaid-free-active-connection-changed-at";
+const PLAID_DISCONNECTED_ITEM_IDS_KEY = "plaid-disconnected-item-ids";
+const MAX_DISCONNECTED_ITEM_IDS = 100;
 
 export const PLAID_MANUAL_SYNC_COOLDOWNS = {
   free: 7 * 24 * 60 * 60 * 1000,
@@ -12,6 +14,47 @@ export const PLAID_MANUAL_SYNC_COOLDOWNS = {
 };
 
 export const FREE_PLAID_CONNECTION_SWITCH_COOLDOWN_MS = PLAID_MANUAL_SYNC_COOLDOWNS.free;
+
+function normalizePlaidItemId(value) {
+  return String(value || "").trim();
+}
+
+function normalizeDisconnectedItemIds(value) {
+  const seen = new Set();
+  const normalized = [];
+  for (const itemId of Array.isArray(value) ? value : []) {
+    const id = normalizePlaidItemId(itemId);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    normalized.push(id);
+  }
+  return normalized.slice(0, MAX_DISCONNECTED_ITEM_IDS);
+}
+
+export async function getDisconnectedPlaidItemIds() {
+  return new Set(normalizeDisconnectedItemIds(await db.get(PLAID_DISCONNECTED_ITEM_IDS_KEY)));
+}
+
+export async function rememberDisconnectedPlaidItemId(itemId) {
+  const id = normalizePlaidItemId(itemId);
+  if (!id) return [];
+  const existing = normalizeDisconnectedItemIds(await db.get(PLAID_DISCONNECTED_ITEM_IDS_KEY));
+  const next = [id, ...existing.filter(value => value !== id)].slice(0, MAX_DISCONNECTED_ITEM_IDS);
+  await db.set(PLAID_DISCONNECTED_ITEM_IDS_KEY, next);
+  return next;
+}
+
+export async function forgetDisconnectedPlaidItemId(itemId) {
+  const id = normalizePlaidItemId(itemId);
+  if (!id) return [];
+  const next = normalizeDisconnectedItemIds(await db.get(PLAID_DISCONNECTED_ITEM_IDS_KEY)).filter(value => value !== id);
+  if (next.length > 0) {
+    await db.set(PLAID_DISCONNECTED_ITEM_IDS_KEY, next);
+  } else {
+    await db.del(PLAID_DISCONNECTED_ITEM_IDS_KEY);
+  }
+  return next;
+}
 
 function accountIdentityKey(account = {}) {
   const plaidId = String(account?.plaidAccountId || account?.id || "").trim();
@@ -103,14 +146,20 @@ function sanitizeConnectionForStorage(connection = {}) {
 export async function getConnections() {
   const stored = (await db.get(PLAID_STORAGE_KEY)) || [];
   if (!Array.isArray(stored) || stored.length === 0) return [];
+  const disconnectedItemIds = await getDisconnectedPlaidItemIds();
 
   const sanitized = stored.map(sanitizeConnectionForStorage);
   const uniqueConns = [];
   const seenIds = new Set();
   let deduplicated = false;
+  let filteredDisconnected = false;
 
   for (let index = sanitized.length - 1; index >= 0; index -= 1) {
     const connection = sanitized[index];
+    if (connection.id && disconnectedItemIds.has(normalizePlaidItemId(connection.id))) {
+      filteredDisconnected = true;
+      continue;
+    }
     if (connection.id && seenIds.has(connection.id)) {
       deduplicated = true;
       continue;
@@ -125,8 +174,9 @@ export async function getConnections() {
     const nextCount = Array.isArray(connection?.accounts) ? connection.accounts.length : 0;
     return nextCount !== originalCount;
   });
-  if (deduplicated || hasLegacyTokens || hasDedupedAccounts) {
+  if (deduplicated || hasLegacyTokens || hasDedupedAccounts || filteredDisconnected) {
     if (deduplicated) void log.warn("plaid", "Cleaned up duplicate connections from local storage.");
+    if (filteredDisconnected) void log.info("plaid", "Suppressed disconnected Plaid items from local storage.");
     if (hasDedupedAccounts) void log.warn("plaid", "Cleaned up duplicate Plaid accounts from local connection storage.");
     if (hasLegacyTokens) void log.warn("plaid", "Removed legacy access tokens from local connection storage.");
     await db.set(PLAID_STORAGE_KEY, uniqueConns);
