@@ -49,6 +49,7 @@ export {
   disconnectConnectionPortfolioRecords,
   getConnections,
   getConnectionPlaidAccountIds,
+  getDisconnectedPlaidItemIds,
   reviewPlaidDuplicateCandidates,
   getPlaidAutoFill,
   getPreferredFreeConnectionId,
@@ -743,7 +744,6 @@ export async function createLinkToken(options = {}) {
     });
     if (!res.ok) {
       const errBody = await res.text().catch(() => "");
-      void log.error("plaid", `link-token response ${res.status}`, { body: errBody.substring(0, 500) });
       // Try to extract Plaid's specific error message
       let detail = `HTTP ${res.status}`;
       try {
@@ -752,19 +752,27 @@ export async function createLinkToken(options = {}) {
       } catch {
         /* not JSON */
       }
+      const retryable = res.status === 429 || res.status >= 500;
+      void (retryable ? log.warn : log.error)("plaid", "Link token request failed", {
+        status: res.status,
+        retryable,
+        detail,
+      });
       const message =
         res.status >= 500 && detail === `HTTP ${res.status}`
           ? "Bank linking is temporarily unavailable. Please try again in a few minutes."
           : detail || "Bank linking is temporarily unavailable. Please try again in a few minutes.";
       const error = new Error(message);
       error.status = res.status;
-      error.retryable = res.status === 429 || res.status >= 500;
+      error.retryable = retryable;
       throw error;
     }
     const data = await res.json();
     return data.link_token;
   } catch (err) {
-    void log.error("plaid", "fetch backend link-token network error", { error: err?.message || err });
+    if (!err?.status) {
+      void log.warn("plaid", "Link token network request failed", { error: err?.message || err });
+    }
     throw err;
   } finally {
     timeout.cancel();
@@ -841,7 +849,12 @@ export async function openPlaidLink(options = {}) {
       linkToken = await createLinkToken({ replaceItemId });
       void log.info("plaid", "Link token obtained:", linkToken ? "OK" : "EMPTY");
     } catch (e) {
-      void log.error("plaid", "createLinkToken failed", { error: e?.message || e });
+      if (!e?.status) {
+        void log.warn("plaid", "Could not create Plaid Link token", {
+          retryable: Boolean(e?.retryable),
+          error: e?.message || e,
+        });
+      }
       throw e;
     }
 
@@ -1384,7 +1397,7 @@ export async function fetchBalances(connectionId, retryCount = 0) {
   if (!data.hasData) {
     if (retryCount < 20) {
       const backoffMs = Math.min(2000 * Math.pow(2, Math.floor(retryCount / 3)), 8000);
-      void log.warn("plaid", `No pre-fetched sync data available for connection ${connectionId} yet. Retrying in ${backoffMs}ms (attempt ${retryCount + 1}/20)...`);
+      void log.info("plaid", `No pre-fetched sync data available for connection ${connectionId} yet. Retrying in ${backoffMs}ms (attempt ${retryCount + 1}/20)...`);
       await new Promise(resolve => setTimeout(resolve, backoffMs));
       const latestDisconnectedItemIds = await getDisconnectedPlaidItemIds();
       if (latestDisconnectedItemIds.has(String(connectionId || "").trim())) {
@@ -1392,7 +1405,7 @@ export async function fetchBalances(connectionId, retryCount = 0) {
       }
       return fetchBalances(connectionId, retryCount + 1);
     }
-    void log.warn("plaid", `No pre-fetched sync data available for connection ${connectionId} yet. Waiting for Webhook.`);
+    void log.info("plaid", `No pre-fetched sync data available for connection ${connectionId} yet. Waiting for Webhook.`);
     return { ...conn, _pendingSync: true, _syncStatus: "pending" };
   }
 
@@ -1447,6 +1460,10 @@ export async function fetchAllBalances() {
  *     minimum_payment_amount, next_payment_due_date }
  */
 export async function fetchLiabilities(connectionId, retryCount = 0) {
+  const disconnectedItemIds = await getDisconnectedPlaidItemIds();
+  if (disconnectedItemIds.has(String(connectionId || "").trim())) {
+    throw new Error(`Connection ${connectionId} was disconnected`);
+  }
   const conns = await getConnections();
   const conn = conns.find(c => c.id === connectionId);
   if (!conn) throw new Error("Connection not found");
@@ -1463,8 +1480,12 @@ export async function fetchLiabilities(connectionId, retryCount = 0) {
   if (!data.hasData) {
     if (retryCount < 20) {
       const backoffMs = Math.min(2000 * Math.pow(2, Math.floor(retryCount / 3)), 8000);
-      void log.warn("plaid", `No liability sync data for ${connectionId} yet. Retrying in ${backoffMs}ms (attempt ${retryCount + 1}/20)...`);
+      void log.info("plaid", `No liability sync data for ${connectionId} yet. Retrying in ${backoffMs}ms (attempt ${retryCount + 1}/20)...`);
       await new Promise(resolve => setTimeout(resolve, backoffMs));
+      const latestDisconnectedItemIds = await getDisconnectedPlaidItemIds();
+      if (latestDisconnectedItemIds.has(String(connectionId || "").trim())) {
+        throw new Error(`Connection ${connectionId} was disconnected`);
+      }
       return fetchLiabilities(connectionId, retryCount + 1);
     }
     return { ...conn, _pendingSync: true, _syncStatus: "pending" };

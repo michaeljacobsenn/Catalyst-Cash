@@ -7,6 +7,7 @@ const PLAID_FREE_ACTIVE_CONNECTION_KEY = "plaid-free-active-connection-id";
 const PLAID_FREE_ACTIVE_CONNECTION_CHANGED_AT_KEY = "plaid-free-active-connection-changed-at";
 const PLAID_DISCONNECTED_ITEM_IDS_KEY = "plaid-disconnected-item-ids";
 const MAX_DISCONNECTED_ITEM_IDS = 100;
+let loggedDisconnectedStorageSuppression = false;
 
 export const PLAID_MANUAL_SYNC_COOLDOWNS = {
   free: 7 * 24 * 60 * 60 * 1000,
@@ -176,7 +177,10 @@ export async function getConnections() {
   });
   if (deduplicated || hasLegacyTokens || hasDedupedAccounts || filteredDisconnected) {
     if (deduplicated) void log.warn("plaid", "Cleaned up duplicate connections from local storage.");
-    if (filteredDisconnected) void log.info("plaid", "Suppressed disconnected Plaid items from local storage.");
+    if (filteredDisconnected && !loggedDisconnectedStorageSuppression) {
+      loggedDisconnectedStorageSuppression = true;
+      void log.info("plaid", "Suppressed disconnected Plaid items from local storage.");
+    }
     if (hasDedupedAccounts) void log.warn("plaid", "Cleaned up duplicate Plaid accounts from local connection storage.");
     if (hasLegacyTokens) void log.warn("plaid", "Removed legacy access tokens from local connection storage.");
     await db.set(PLAID_STORAGE_KEY, uniqueConns);

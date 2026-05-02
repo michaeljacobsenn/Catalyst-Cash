@@ -100,6 +100,37 @@ vi.mock("./plaid.js", () => ({
       changed: true,
     };
   }),
+  getDisconnectedPlaidItemIds: vi.fn(async () => new Set(dbStore.get("plaid-disconnected-item-ids") || [])),
+  removeDisconnectedPlaidPortfolioRecords: vi.fn((cards = [], bankAccounts = [], plaidInvestments = [], connectionIds = [], options = {}) => {
+    const targetIds = new Set((connectionIds || []).map((id) => String(id || "").trim()).filter(Boolean));
+    const shouldRemove = (record) => {
+      const connectionId = String(record?._plaidConnectionId || "").trim();
+      const detachedReason = String(record?._plaidDetachedReason || "").trim();
+      return (
+        (connectionId && targetIds.has(connectionId)) ||
+        (options.removeDetachedManualFallbacks === true &&
+          record?._plaidManualFallback === true &&
+          detachedReason !== "user_keep_manual" &&
+          /^plaid_/i.test(String(record?.id || "")) &&
+          !connectionId &&
+          !String(record?._plaidAccountId || "").trim())
+      );
+    };
+    const updatedCards = cards.filter((card) => !shouldRemove(card));
+    const updatedBankAccounts = bankAccounts.filter((account) => !shouldRemove(account));
+    const updatedPlaidInvestments = plaidInvestments.filter((investment) => !shouldRemove(investment));
+    return {
+      updatedCards,
+      updatedBankAccounts,
+      updatedPlaidInvestments,
+      cardsChanged: updatedCards.length !== cards.length,
+      bankAccountsChanged: updatedBankAccounts.length !== bankAccounts.length,
+      plaidInvestmentsChanged: updatedPlaidInvestments.length !== plaidInvestments.length,
+      removedCards: cards.length - updatedCards.length,
+      removedBankAccounts: bankAccounts.length - updatedBankAccounts.length,
+      removedPlaidInvestments: plaidInvestments.length - updatedPlaidInvestments.length,
+    };
+  }),
 }));
 
 import {
@@ -364,6 +395,41 @@ describe("backup utilities", () => {
         expect.objectContaining({ id: "line_flex", bucket: "needs", needsReview: true }),
       ]);
     });
+
+    it("does not export disconnected Plaid portfolio rows or reconnect metadata", async () => {
+      dbStore.set("plaid-disconnected-item-ids", ["conn_deleted"]);
+      dbStore.set("plaid-connections", [
+        { id: "conn_deleted", institutionName: "Old Bank", accounts: [] },
+        { id: "conn_live", institutionName: "Live Bank", accounts: [] },
+      ]);
+      dbStore.set("card-portfolio", [
+        { id: "plaid_deleted_card", name: "Deleted Card", _plaidConnectionId: "conn_deleted" },
+        {
+          id: "manual_kept_card",
+          name: "Kept Card",
+          _plaidManualFallback: true,
+          _plaidDetachedReason: "user_keep_manual",
+        },
+        { id: "manual_card", name: "Manual Card" },
+      ]);
+      dbStore.set("bank-accounts", [
+        { id: "plaid_deleted_bank", name: "Deleted Checking", _plaidConnectionId: "conn_deleted" },
+        { id: "manual_bank", name: "Manual Checking" },
+      ]);
+
+      const backup = await buildBackupPayload();
+
+      expect(backup.data["card-portfolio"]).toEqual([
+        expect.objectContaining({ id: "manual_kept_card" }),
+        expect.objectContaining({ id: "manual_card" }),
+      ]);
+      expect(backup.data["bank-accounts"]).toEqual([
+        expect.objectContaining({ id: "manual_bank" }),
+      ]);
+      expect(backup.data["plaid-connections-sanitized"]).toEqual([
+        expect.objectContaining({ id: "conn_live" }),
+      ]);
+    });
   });
 
   describe("auto-backup policy", () => {
@@ -420,7 +486,7 @@ describe("backup utilities", () => {
       );
 
       expect(result).toEqual({
-        count: 3,
+        count: 2,
         exportedAt: "2026-03-15T15:00:00.000Z",
         plaidReconnectCount: 1,
       });
@@ -431,6 +497,56 @@ describe("backup utilities", () => {
       expect(dbStore.get("plaid-connections")).toEqual([
         { id: "existing", institutionName: "Existing Bank", accounts: [] },
         { id: "restored", institutionName: "Ally", accounts: [], _needsReconnect: true },
+      ]);
+      expect(dbStore.get("plaid-connections-sanitized")).toBeUndefined();
+    });
+
+    it("does not restore Plaid records or reconnect placeholders for disconnected item IDs", async () => {
+      const backup = {
+        app: "Catalyst Cash",
+        exportedAt: "2026-03-15T15:00:00.000Z",
+        data: {
+          "plaid-disconnected-item-ids": ["conn_deleted"],
+          "card-portfolio": [
+            { id: "plaid_deleted_card", name: "Deleted Card", _plaidConnectionId: "conn_deleted" },
+            {
+              id: "manual_kept_card",
+              name: "Kept Card",
+              _plaidManualFallback: true,
+              _plaidDetachedReason: "user_keep_manual",
+            },
+            { id: "manual_card", name: "Manual Card" },
+          ],
+          "bank-accounts": [
+            { id: "plaid_deleted_bank", name: "Deleted Checking", _plaidConnectionId: "conn_deleted" },
+            { id: "manual_bank", name: "Manual Checking" },
+          ],
+          "plaid-connections-sanitized": [
+            { id: "conn_deleted", institutionName: "Deleted Bank", accounts: [] },
+            { id: "conn_live", institutionName: "Live Bank", accounts: [] },
+          ],
+        },
+      };
+
+      const result = await importBackup(
+        {
+          name: "CatalystCash_Backup_2026-03-15.json",
+          type: "application/json",
+          __text: JSON.stringify(backup),
+        },
+        vi.fn()
+      );
+
+      expect(result.plaidReconnectCount).toBe(1);
+      expect(dbStore.get("plaid-connections")).toEqual([
+        expect.objectContaining({ id: "conn_live", _needsReconnect: true }),
+      ]);
+      expect(dbStore.get("card-portfolio")).toEqual([
+        expect.objectContaining({ id: "manual_kept_card" }),
+        expect.objectContaining({ id: "manual_card" }),
+      ]);
+      expect(dbStore.get("bank-accounts")).toEqual([
+        expect.objectContaining({ id: "manual_bank" }),
       ]);
     });
 

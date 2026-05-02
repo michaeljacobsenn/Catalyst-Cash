@@ -12,6 +12,7 @@ import worker, {
   resolveEffectiveTier,
   sha256Hex,
 } from "./index.js";
+import { fetchAllPlaidTransactionsSync } from "./lib/plaidSync.js";
 
 function toBase64Url(bytes) {
   return Buffer.from(bytes)
@@ -4475,6 +4476,61 @@ describe("Plaid transaction sync migration", () => {
     expect(merged.transactions.map(transaction => transaction.transaction_id)).toEqual(["txn-3", "txn-1"]);
     expect(merged.transactions[1]).toMatchObject({ amount: 44, name: "Updated" });
     expect(merged.total_transactions).toBe(2);
+  });
+
+  it("restarts transaction pagination when Plaid reports a mid-page mutation", async () => {
+    const calls = [];
+    const fetchWithTimeout = vi.fn(async (_input, init) => {
+      const body = JSON.parse(String(init?.body || "{}"));
+      calls.push(body);
+
+      if (calls.length === 1) {
+        expect(body).toMatchObject({ access_token: "access-1", cursor: "cursor-prev", count: 500 });
+        return new Response(JSON.stringify({
+          added: [{ transaction_id: "stale-page", date: "2026-03-12", amount: 1 }],
+          modified: [],
+          removed: [],
+          has_more: true,
+          next_cursor: "cursor-page-2",
+        }), { status: 200 });
+      }
+
+      if (calls.length === 2) {
+        expect(body).toMatchObject({ access_token: "access-1", cursor: "cursor-page-2", count: 500 });
+        return new Response(JSON.stringify({
+          error_code: "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION",
+          error_message: "Transactions changed during pagination.",
+          request_id: "plaid-mutation",
+        }), { status: 400 });
+      }
+
+      if (calls.length === 3) {
+        expect(body).toMatchObject({ access_token: "access-1", cursor: "cursor-prev", count: 500 });
+        return new Response(JSON.stringify({
+          added: [{ transaction_id: "fresh-page", date: "2026-03-13", amount: 2 }],
+          modified: [],
+          removed: [],
+          has_more: false,
+          next_cursor: "cursor-next",
+        }), { status: 200 });
+      }
+
+      throw new Error("Unexpected transactions sync call");
+    });
+
+    const result = await fetchAllPlaidTransactionsSync(
+      "https://production.plaid.com",
+      { PLAID_CLIENT_ID: "client", PLAID_SECRET: "secret" },
+      "access-1",
+      "cursor-prev",
+      fetchWithTimeout
+    );
+
+    expect(calls).toHaveLength(3);
+    expect(result.nextCursor).toBe("cursor-next");
+    expect(result.syncPayload.added).toEqual([
+      expect.objectContaining({ transaction_id: "fresh-page" }),
+    ]);
   });
 
   it("keeps deep sync liabilities-only so daily ledger freshness stays on the cheaper path", async () => {

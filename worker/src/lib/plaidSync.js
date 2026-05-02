@@ -1,4 +1,7 @@
 const PLAID_TIMEOUT_MS = 15_000;
+const PLAID_TRANSACTIONS_SYNC_PAGE_SIZE = 500;
+const PLAID_TRANSACTIONS_SYNC_MUTATION_ERROR = "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION";
+const PLAID_TRANSACTIONS_SYNC_MAX_RESTARTS = 2;
 
 function parseStoredJson(value, fallback = {}) {
   if (!value) return fallback;
@@ -152,39 +155,54 @@ export async function fetchAllPlaidTransactionsSync(
   initialCursor = null,
   fetchWithTimeout = createTimeoutFetch(PLAID_TIMEOUT_MS)
 ) {
-  let cursor = initialCursor || null;
-  let nextCursor = initialCursor || null;
-  let hasMore = true;
-  const aggregate = {
-    added: [],
-    modified: [],
-    removed: [],
-  };
+  for (let restartCount = 0; restartCount <= PLAID_TRANSACTIONS_SYNC_MAX_RESTARTS; restartCount += 1) {
+    let cursor = initialCursor || null;
+    let nextCursor = initialCursor || null;
+    let hasMore = true;
+    const aggregate = {
+      added: [],
+      modified: [],
+      removed: [],
+    };
 
-  while (hasMore) {
-    const response = await fetchPlaidJson(
-      plaidDomain,
-      "/transactions/sync",
-      env,
-      {
-        access_token: accessToken,
-        ...(cursor ? { cursor } : {}),
-      },
-      fetchWithTimeout
-    );
+    try {
+      while (hasMore) {
+        const response = await fetchPlaidJson(
+          plaidDomain,
+          "/transactions/sync",
+          env,
+          {
+            access_token: accessToken,
+            count: PLAID_TRANSACTIONS_SYNC_PAGE_SIZE,
+            ...(cursor ? { cursor } : {}),
+          },
+          fetchWithTimeout
+        );
 
-    aggregate.added.push(...(response.added || []));
-    aggregate.modified.push(...(response.modified || []));
-    aggregate.removed.push(...(response.removed || []));
-    nextCursor = response.next_cursor || nextCursor;
-    hasMore = Boolean(response.has_more);
-    cursor = nextCursor;
+        aggregate.added.push(...(response.added || []));
+        aggregate.modified.push(...(response.modified || []));
+        aggregate.removed.push(...(response.removed || []));
+        nextCursor = response.next_cursor || nextCursor;
+        hasMore = Boolean(response.has_more);
+        cursor = nextCursor;
+      }
+
+      return {
+        syncPayload: aggregate,
+        nextCursor: nextCursor || initialCursor || null,
+      };
+    } catch (error) {
+      if (
+        error?.plaidErrorCode === PLAID_TRANSACTIONS_SYNC_MUTATION_ERROR &&
+        restartCount < PLAID_TRANSACTIONS_SYNC_MAX_RESTARTS
+      ) {
+        continue;
+      }
+      throw error;
+    }
   }
 
-  return {
-    syncPayload: aggregate,
-    nextCursor: nextCursor || initialCursor || null,
-  };
+  throw new Error("Plaid transactions sync failed after pagination restart attempts.");
 }
 
 export async function syncTransactionsForItem({

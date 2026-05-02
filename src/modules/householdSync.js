@@ -2,7 +2,10 @@ import { normalizeAppError } from "./appErrors.js";
 import { getBackendUrl } from "./backendUrl.js";
 import { decrypt, encrypt } from "./crypto.js";
 import { buildIdentityHeaders } from "./identitySession.js";
+import { sanitizeManualInvestmentHoldings } from "./investmentHoldings.js";
 import { log } from "./logger.js";
+import { getDisconnectedPlaidItemIds } from "./plaid/connectionState.js";
+import { removeDisconnectedPlaidPortfolioRecords } from "./plaid/connectionPortfolio.js";
 import { isSecuritySensitiveKey, sanitizePlaidForBackup } from "./securityKeys.js";
 import { db } from "./utils.js";
 
@@ -16,9 +19,63 @@ const HOUSEHOLD_SYNC_EXCLUDED_KEYS = new Set([
   "household-passcode",
   "household-id-protected",
   "household-passcode-protected",
+  "plaid-connections-sanitized",
   HOUSEHOLD_SYNC_VERSION_KEY,
   HOUSEHOLD_LAST_SYNC_TS_KEY,
 ]);
+
+function normalizeDisconnectedIds(values = []) {
+  return Array.from(
+    new Set(
+      Array.from(values || [])
+        .map(value => String(value || "").trim())
+        .filter(Boolean)
+    )
+  );
+}
+
+async function getDisconnectedPlaidItemIdList() {
+  try {
+    return normalizeDisconnectedIds(await getDisconnectedPlaidItemIds());
+  } catch {
+    return [];
+  }
+}
+
+function filterSanitizedPlaidConnections(connections = [], disconnectedItemIds = []) {
+  const disconnected = new Set(normalizeDisconnectedIds(disconnectedItemIds));
+  return (Array.isArray(connections) ? connections : []).filter(connection => {
+    const connectionId = String(connection?.id || "").trim();
+    return !connectionId || !disconnected.has(connectionId);
+  });
+}
+
+function getPayloadPlaidInvestments(data = {}) {
+  const financialConfig = data["financial-config"];
+  return Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
+}
+
+function cleanupDisconnectedPlaidPayloadData(data = {}, disconnectedItemIds = []) {
+  const ids = normalizeDisconnectedIds(disconnectedItemIds);
+  if (!data || typeof data !== "object" || ids.length === 0) return;
+
+  const cleanup = removeDisconnectedPlaidPortfolioRecords(
+    Array.isArray(data["card-portfolio"]) ? data["card-portfolio"] : [],
+    Array.isArray(data["bank-accounts"]) ? data["bank-accounts"] : [],
+    getPayloadPlaidInvestments(data),
+    ids,
+    { removeDetachedManualFallbacks: true }
+  );
+
+  if (cleanup.cardsChanged && "card-portfolio" in data) data["card-portfolio"] = cleanup.updatedCards;
+  if (cleanup.bankAccountsChanged && "bank-accounts" in data) data["bank-accounts"] = cleanup.updatedBankAccounts;
+  if (cleanup.plaidInvestmentsChanged && data["financial-config"] && typeof data["financial-config"] === "object") {
+    data["financial-config"] = sanitizeManualInvestmentHoldings({
+      ...data["financial-config"],
+      plaidInvestments: cleanup.updatedPlaidInvestments,
+    });
+  }
+}
 
 function toHex(buffer) {
   return Array.from(new Uint8Array(buffer))
@@ -112,9 +169,13 @@ async function collectSyncPayload() {
     if (val !== null) payload.data[key] = val;
   }
 
+  const disconnectedItemIds = await getDisconnectedPlaidItemIdList();
+  cleanupDisconnectedPlaidPayloadData(payload.data, disconnectedItemIds);
+
   const plaidConns = await db.get("plaid-connections");
   if (Array.isArray(plaidConns) && plaidConns.length > 0) {
-    payload.data["plaid-connections-sanitized"] = sanitizePlaidForBackup(plaidConns);
+    const sanitizedPlaid = filterSanitizedPlaidConnections(sanitizePlaidForBackup(plaidConns), disconnectedItemIds);
+    if (sanitizedPlaid.length > 0) payload.data["plaid-connections-sanitized"] = sanitizedPlaid;
   }
 
   return payload;
@@ -288,7 +349,7 @@ export async function mergeHouseholdState(remotePayload, remoteVersion = 0) {
     return { merged: false, conflict: false, overwrittenKeys: [] };
   }
 
-  const remoteData = remotePayload.data;
+  const remoteData = { ...remotePayload.data };
   const remoteTs = remotePayload.timestamp || 0;
 
   const [localTsStr, localVersionStr] = await Promise.all([
@@ -305,8 +366,24 @@ export async function mergeHouseholdState(remotePayload, remoteVersion = 0) {
     return { merged: false, conflict: false, overwrittenKeys: [] };
   }
 
+  const disconnectedItemIds = normalizeDisconnectedIds([
+    ...(await getDisconnectedPlaidItemIdList()),
+    ...(Array.isArray(remoteData["plaid-disconnected-item-ids"]) ? remoteData["plaid-disconnected-item-ids"] : []),
+  ]);
+  cleanupDisconnectedPlaidPayloadData(remoteData, disconnectedItemIds);
+  if (Array.isArray(remoteData["plaid-connections-sanitized"])) {
+    remoteData["plaid-connections-sanitized"] = filterSanitizedPlaidConnections(
+      remoteData["plaid-connections-sanitized"],
+      disconnectedItemIds
+    );
+    if (remoteData["plaid-connections-sanitized"].length === 0) {
+      delete remoteData["plaid-connections-sanitized"];
+    }
+  }
+
   const overwrittenKeys = [];
   for (const [key, remoteVal] of Object.entries(remoteData)) {
+    if (HOUSEHOLD_SYNC_EXCLUDED_KEYS.has(key)) continue;
     const localVal = await db.get(key);
     if (JSON.stringify(localVal) !== JSON.stringify(remoteVal)) {
       overwrittenKeys.push(key);
@@ -316,8 +393,29 @@ export async function mergeHouseholdState(remotePayload, remoteVersion = 0) {
   const conflict = overwrittenKeys.length > 0 && remoteTs > localTs && remoteVersion > localVersion;
 
   for (const [key, remoteVal] of Object.entries(remoteData)) {
+    if (HOUSEHOLD_SYNC_EXCLUDED_KEYS.has(key)) continue;
     await db.set(key, remoteVal);
   }
+
+  if (disconnectedItemIds.length > 0) {
+    const financialConfig = ((await db.get("financial-config")) || {});
+    const cleanup = removeDisconnectedPlaidPortfolioRecords(
+      (await db.get("card-portfolio")) || [],
+      (await db.get("bank-accounts")) || [],
+      Array.isArray(financialConfig.plaidInvestments) ? financialConfig.plaidInvestments : [],
+      disconnectedItemIds,
+      { removeDetachedManualFallbacks: true }
+    );
+    if (cleanup.cardsChanged) await db.set("card-portfolio", cleanup.updatedCards);
+    if (cleanup.bankAccountsChanged) await db.set("bank-accounts", cleanup.updatedBankAccounts);
+    if (cleanup.plaidInvestmentsChanged) {
+      await db.set(
+        "financial-config",
+        sanitizeManualInvestmentHoldings({ ...financialConfig, plaidInvestments: cleanup.updatedPlaidInvestments })
+      );
+    }
+  }
+  await db.del("plaid-connections-sanitized");
 
   await Promise.all([
     db.set(HOUSEHOLD_LAST_SYNC_TS_KEY, remoteTs),

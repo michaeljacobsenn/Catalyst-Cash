@@ -11,7 +11,12 @@ import {
 } from "./backupMetadata.js";
 import { normalizeBudgetLines } from "./budgetBuckets.js";
 import { decrypt, encrypt, isEncrypted } from "./crypto.js";
-import { ensureConnectionAccountsPresent, materializeManualFallbackForConnections } from "./plaid.js";
+import {
+  ensureConnectionAccountsPresent,
+  getDisconnectedPlaidItemIds,
+  materializeManualFallbackForConnections,
+  removeDisconnectedPlaidPortfolioRecords,
+} from "./plaid.js";
 import { sanitizeManualInvestmentHoldings } from "./investmentHoldings.js";
 import { FULL_PROFILE_QA_ACTIVE_KEY, shouldRecoverFromFullProfileQaSeed } from "./qaSeed.js";
 import { relinkRenewalPaymentMethods } from "./renewalPaymentLinking.js";
@@ -33,6 +38,7 @@ const SUPPORTED_BACKUP_MIME_TYPES = new Set([
   "text/plain",
   "",
 ]);
+const DERIVED_BACKUP_KEYS = new Set(["plaid-connections-sanitized"]);
 
 export function isSupportedBackupFile(file) {
   if (!file) return false;
@@ -112,6 +118,49 @@ export function sanitizeBackupPortfolioData({
   };
 }
 
+async function getDisconnectedPlaidItemIdList() {
+  try {
+    return Array.from(await getDisconnectedPlaidItemIds());
+  } catch {
+    return [];
+  }
+}
+
+function getBackupPlaidInvestments(data = {}) {
+  const financialConfig = data["financial-config"];
+  return Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
+}
+
+function applyDisconnectedPlaidCleanup(data = {}, disconnectedItemIds = []) {
+  if (!data || typeof data !== "object" || disconnectedItemIds.length === 0) {
+    return { changed: false };
+  }
+
+  const cleanup = removeDisconnectedPlaidPortfolioRecords(
+    Array.isArray(data["card-portfolio"]) ? data["card-portfolio"] : [],
+    Array.isArray(data["bank-accounts"]) ? data["bank-accounts"] : [],
+    getBackupPlaidInvestments(data),
+    disconnectedItemIds,
+    { removeDetachedManualFallbacks: true }
+  );
+
+  if (cleanup.cardsChanged && "card-portfolio" in data) data["card-portfolio"] = cleanup.updatedCards;
+  if (cleanup.bankAccountsChanged && "bank-accounts" in data) data["bank-accounts"] = cleanup.updatedBankAccounts;
+  if (cleanup.plaidInvestmentsChanged && data["financial-config"] && typeof data["financial-config"] === "object") {
+    data["financial-config"] = sanitizeManualInvestmentHoldings({
+      ...data["financial-config"],
+      plaidInvestments: cleanup.updatedPlaidInvestments,
+    });
+  }
+
+  return {
+    changed: cleanup.cardsChanged || cleanup.bankAccountsChanged || cleanup.plaidInvestmentsChanged,
+    removedCards: cleanup.removedCards,
+    removedBankAccounts: cleanup.removedBankAccounts,
+    removedPlaidInvestments: cleanup.removedPlaidInvestments,
+  };
+}
+
 export async function restoreSanitizedPlaidConnections(sanitizedPlaid = []) {
   if (!Array.isArray(sanitizedPlaid) || sanitizedPlaid.length === 0) {
     return {
@@ -123,20 +172,28 @@ export async function restoreSanitizedPlaidConnections(sanitizedPlaid = []) {
     };
   }
 
-  const existingConnections = (await db.get("plaid-connections")) || [];
+  const disconnectedItemIds = await getDisconnectedPlaidItemIds();
+  const existingConnections = ((await db.get("plaid-connections")) || []).filter((connection) => {
+    const connectionId = String(connection?.id || "").trim();
+    return !connectionId || !disconnectedItemIds.has(connectionId);
+  });
   const existingIds = new Set(existingConnections.map((connection) => String(connection?.id || "").trim()).filter(Boolean));
   const mergedConnections = [...existingConnections];
   let reconnectCount = 0;
 
   for (const connection of sanitizedPlaid) {
+    const connectionId = String(connection?.id || "").trim();
     if (
       typeof connection === "object" &&
       connection !== null &&
       "id" in connection &&
       typeof connection.id === "string" &&
-      !existingIds.has(connection.id)
+      connectionId &&
+      !disconnectedItemIds.has(connectionId) &&
+      !existingIds.has(connectionId)
     ) {
       mergedConnections.push({ ...connection, _needsReconnect: true });
+      existingIds.add(connectionId);
       reconnectCount++;
     }
   }
@@ -224,6 +281,7 @@ export async function buildBackupPayload({ personalRules = "", exportedAt = new 
 
   const keys = await db.keys();
   for (const key of keys) {
+    if (DERIVED_BACKUP_KEYS.has(key)) continue;
     if (isSecuritySensitiveKey(key)) continue;
     const val = await db.get(key);
     if (val !== null) {
@@ -244,9 +302,16 @@ export async function buildBackupPayload({ personalRules = "", exportedAt = new 
   if ("bank-accounts" in backup.data) backup.data["bank-accounts"] = sanitizedPortfolio.bankAccounts;
   if ("renewals" in backup.data) backup.data["renewals"] = sanitizedPortfolio.renewals;
 
+  applyDisconnectedPlaidCleanup(backup.data, await getDisconnectedPlaidItemIdList());
+
   const plaidConns = await db.get("plaid-connections");
   if (Array.isArray(plaidConns) && plaidConns.length > 0) {
-    backup.data["plaid-connections-sanitized"] = sanitizePlaidForBackup(plaidConns);
+    const disconnectedItemIds = await getDisconnectedPlaidItemIds();
+    const sanitizedPlaid = sanitizePlaidForBackup(plaidConns).filter((connection) => {
+      const connectionId = String(connection?.id || "").trim();
+      return !connectionId || !disconnectedItemIds.has(connectionId);
+    });
+    if (sanitizedPlaid.length > 0) backup.data["plaid-connections-sanitized"] = sanitizedPlaid;
   }
 
   return backup;
@@ -430,10 +495,12 @@ export async function restoreBackupPayload(backup) {
   if ("card-portfolio" in backup.data) backup.data["card-portfolio"] = sanitizedPortfolio.cards;
   if ("bank-accounts" in backup.data) backup.data["bank-accounts"] = sanitizedPortfolio.bankAccounts;
   if ("renewals" in backup.data) backup.data["renewals"] = sanitizedPortfolio.renewals;
+  applyDisconnectedPlaidCleanup(backup.data, Array.isArray(backup.data["plaid-disconnected-item-ids"]) ? backup.data["plaid-disconnected-item-ids"] : []);
 
   let count = 0;
   for (const [key, val] of Object.entries(backup.data)) {
     if (!isSafeImportKey(key)) continue;
+    if (DERIVED_BACKUP_KEYS.has(key)) continue;
     if (key === "auto-backup-interval" || key === LAST_CLOUD_BACKUP_TS_KEY) continue;
     const normalizedValue =
       key === "budget-lines-v2"
@@ -458,6 +525,26 @@ export async function restoreBackupPayload(backup) {
     const restoredPlaid = await restoreSanitizedPlaidConnections(sanitizedPlaid);
     plaidReconnectCount = restoredPlaid.reconnectCount;
     count++;
+  }
+
+  const disconnectedIds = await getDisconnectedPlaidItemIdList();
+  if (disconnectedIds.length > 0) {
+    const financialConfig = ((await db.get("financial-config")) || {});
+    const cleanup = removeDisconnectedPlaidPortfolioRecords(
+      (await db.get("card-portfolio")) || [],
+      (await db.get("bank-accounts")) || [],
+      Array.isArray(financialConfig.plaidInvestments) ? financialConfig.plaidInvestments : [],
+      disconnectedIds,
+      { removeDetachedManualFallbacks: true }
+    );
+    if (cleanup.cardsChanged) await db.set("card-portfolio", cleanup.updatedCards);
+    if (cleanup.bankAccountsChanged) await db.set("bank-accounts", cleanup.updatedBankAccounts);
+    if (cleanup.plaidInvestmentsChanged) {
+      await db.set(
+        "financial-config",
+        sanitizeManualInvestmentHoldings({ ...financialConfig, plaidInvestments: cleanup.updatedPlaidInvestments })
+      );
+    }
   }
 
   return { count, exportedAt: backup.exportedAt, plaidReconnectCount };

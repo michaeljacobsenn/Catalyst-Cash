@@ -143,25 +143,36 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
         </div>
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, position: "relative", zIndex: 1 }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+          gap: 6,
+          position: "relative",
+          zIndex: 1,
+        }}
+      >
         {visibleBenefits.map((benefit) => (
           <div
             key={benefit.text}
             style={{
-              display: "inline-flex",
+              display: "flex",
               alignItems: "center",
+              justifyContent: "center",
               gap: 6,
-              padding: "6px 10px",
+              minWidth: 0,
+              padding: "6px 6px",
               borderRadius: 999,
               background: `${T.bg.elevated}D9`,
               border: `1px solid ${T.border.subtle}`,
-              fontSize: 11,
-              fontWeight: 700,
+              fontSize: 10.5,
+              fontWeight: 800,
               color: T.text.secondary,
+              whiteSpace: "nowrap",
             }}
           >
-            <UiGlyph glyph={benefit.emoji} size={12} color={T.accent.primary} />
-            {benefit.text}
+            <UiGlyph glyph={benefit.emoji} size={11} color={T.accent.primary} />
+            <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{benefit.text}</span>
           </div>
         ))}
       </div>

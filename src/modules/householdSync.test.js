@@ -148,4 +148,54 @@ describe("mergeHouseholdState", () => {
     });
     expect(dbStore.has("household-last-conflict")).toBe(false);
   });
+
+  it("does not restore tombstoned Plaid portfolio records from household sync", async () => {
+    dbStore.set("household-last-sync-ts", 100);
+    dbStore.set("household-sync-version", 1);
+    dbStore.set("plaid-disconnected-item-ids", ["conn_deleted"]);
+    dbStore.set("card-portfolio", []);
+    dbStore.set("bank-accounts", []);
+    dbStore.set("plaid-connections-sanitized", [{ id: "conn_deleted", institutionName: "Old Bank" }]);
+
+    const result = await mergeHouseholdState(
+      {
+        data: {
+          "plaid-disconnected-item-ids": ["conn_deleted"],
+          "plaid-connections-sanitized": [{ id: "conn_deleted", institutionName: "Old Bank" }],
+          "card-portfolio": [
+            { id: "plaid_card", name: "Old Plaid Card", _plaidConnectionId: "conn_deleted" },
+            { id: "manual_card", name: "Manual Card" },
+            {
+              id: "plaid_kept",
+              name: "Kept Manual Card",
+              _plaidManualFallback: true,
+              _plaidDetachedReason: "user_keep_manual",
+            },
+          ],
+          "bank-accounts": [
+            { id: "plaid_bank", name: "Old Plaid Checking", _plaidConnectionId: "conn_deleted" },
+            { id: "manual_bank", name: "Manual Checking" },
+          ],
+        },
+        timestamp: 200,
+      },
+      2
+    );
+
+    expect(result).toMatchObject({
+      merged: true,
+      conflict: true,
+    });
+    expect(dbStore.get("card-portfolio")).toEqual([
+      { id: "manual_card", name: "Manual Card" },
+      {
+        id: "plaid_kept",
+        name: "Kept Manual Card",
+        _plaidManualFallback: true,
+        _plaidDetachedReason: "user_keep_manual",
+      },
+    ]);
+    expect(dbStore.get("bank-accounts")).toEqual([{ id: "manual_bank", name: "Manual Checking" }]);
+    expect(dbStore.has("plaid-connections-sanitized")).toBe(false);
+  });
 });
