@@ -174,6 +174,11 @@ class FakeD1 {
       return item ? [{ access_token: item.access_token }] : [];
     }
 
+    if (sql.includes("SELECT user_id, item_id, access_token FROM plaid_items WHERE item_id = ? AND user_id = ?")) {
+      const item = this.plaidItems.find(entry => entry.item_id === params[0] && entry.user_id === params[1]);
+      return item ? [{ user_id: item.user_id, item_id: item.item_id, access_token: item.access_token }] : [];
+    }
+
     if (sql.includes("SELECT user_id, access_token FROM plaid_items WHERE item_id = ? AND user_id = ?")) {
       const item = this.plaidItems.find(entry => entry.item_id === params[0] && entry.user_id === params[1]);
       return item ? [{ user_id: item.user_id, access_token: item.access_token }] : [];
@@ -187,6 +192,11 @@ class FakeD1 {
     if (sql.includes("SELECT access_token FROM plaid_items WHERE access_token = ? AND user_id = ?")) {
       const item = this.plaidItems.find(entry => entry.access_token === params[0] && entry.user_id === params[1]);
       return item ? [{ access_token: item.access_token }] : [];
+    }
+
+    if (sql.includes("SELECT user_id, item_id, access_token FROM plaid_items WHERE access_token = ? AND user_id = ?")) {
+      const item = this.plaidItems.find(entry => entry.access_token === params[0] && entry.user_id === params[1]);
+      return item ? [{ user_id: item.user_id, item_id: item.item_id, access_token: item.access_token }] : [];
     }
 
     if (sql.includes("SELECT item_id FROM plaid_items WHERE access_token = ?")) {
@@ -3078,6 +3088,57 @@ describe("Plaid transaction sync migration", () => {
     expect(env.DB.plaidItems[0].item_id).toBe("item-owned-by-b");
   });
 
+  it("keeps Plaid item rows when upstream revoke fails so disconnect can be retried", async () => {
+    const env = makeEnv({ DB: new FakeD1() });
+    const session = await issueSessionFor(env, { "X-Device-ID": "disconnect-retry-device" });
+    env.DB.plaidItems = [
+      {
+        item_id: "item-retry",
+        user_id: session.payload.actorId,
+        access_token: "access-retry",
+        transactions_cursor: null,
+      },
+    ];
+    env.DB.syncData = [
+      {
+        user_id: session.payload.actorId,
+        item_id: "item-retry",
+        balances_json: JSON.stringify({ accounts: [{ account_id: "acct-retry" }] }),
+        liabilities_json: "{}",
+        transactions_json: "{}",
+        last_synced_at: "2026-04-19 02:00:00",
+      },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (input) => {
+      const url = String(input);
+      if (url.includes("/item/remove")) {
+        return new Response(
+          JSON.stringify({ error_code: "INSTITUTION_ERROR", error_message: "temporary Plaid failure" }),
+          { status: 500 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    }));
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({ itemId: "item-retry" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(502);
+    expect(env.DB.plaidItems).toEqual([
+      expect.objectContaining({ item_id: "item-retry", access_token: "access-retry" }),
+    ]);
+    expect(env.DB.syncData).toEqual([
+      expect.objectContaining({ item_id: "item-retry" }),
+    ]);
+  });
+
   it("stores exchanged Plaid items under the derived actor instead of a caller-supplied userId", async () => {
     const env = makeEnv({ DB: new FakeD1() });
     const session = await issueSessionFor(env, { "X-Device-ID": "device-a" });
@@ -3188,7 +3249,7 @@ describe("Plaid transaction sync migration", () => {
     await expect(response.json()).resolves.toMatchObject({ link_token: "link-oauth-token" });
   });
 
-  it("uses consent-only secondary Plaid products for personal finance linking", async () => {
+  it("requests only transactions plus liabilities consent for personal finance linking", async () => {
     const env = makeEnv({ DB: new FakeD1() });
     const session = await issueSessionFor(env, { "X-Device-ID": "plaid-products-device" });
 
@@ -3198,7 +3259,13 @@ describe("Plaid transaction sync migration", () => {
         const body = JSON.parse(String(init?.body || "{}"));
         expect(body.products).toEqual(["transactions"]);
         expect(body.optional_products).toBeUndefined();
-        expect(body.additional_consented_products).toEqual(["liabilities", "investments"]);
+        expect(body.additional_consented_products).toEqual(["liabilities"]);
+        const requestedProducts = [
+          ...(body.products || []),
+          ...(body.optional_products || []),
+          ...(body.additional_consented_products || []),
+        ];
+        expect(requestedProducts).not.toEqual(expect.arrayContaining(["identity", "auth", "income", "assets", "investments"]));
         return new Response(JSON.stringify({ link_token: "link-products-token" }), { status: 200 });
       }
       throw new Error(`Unexpected fetch ${url}`);
@@ -3228,7 +3295,7 @@ describe("Plaid transaction sync migration", () => {
       if (url.endsWith("/link/token/create")) {
         const body = JSON.parse(String(init?.body || "{}"));
         if (fetchMock.mock.calls.length === 1) {
-          expect(body.additional_consented_products).toEqual(["liabilities", "investments"]);
+          expect(body.additional_consented_products).toEqual(["liabilities"]);
           return new Response(JSON.stringify({
             error_code: "INVALID_FIELD",
             error_message: "additional_consented_products contains a product that is not enabled",
@@ -3267,7 +3334,7 @@ describe("Plaid transaction sync migration", () => {
       if (url.endsWith("/link/token/create")) {
         const body = JSON.parse(String(init?.body || "{}"));
         if (fetchMock.mock.calls.length === 1) {
-          expect(body.additional_consented_products).toEqual(["liabilities", "investments"]);
+          expect(body.additional_consented_products).toEqual(["liabilities"]);
           return new Response(JSON.stringify({
             error_code: "INVALID_FIELD",
             error_message: "invalid field",
@@ -4201,7 +4268,7 @@ describe("Plaid transaction sync migration", () => {
     );
   });
 
-  it("uses the newest user sync timestamp so all manual syncs reopen together", async () => {
+  it("uses the selected item sync timestamp for targeted manual sync cooldowns", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-04-19T14:00:00.000Z"));
 
@@ -4231,7 +4298,7 @@ describe("Plaid transaction sync migration", () => {
         balances_json: "{}",
         liabilities_json: "{}",
         transactions_json: "{}",
-        last_synced_at: "2026-04-18 12:00:00",
+        last_synced_at: "2026-04-12 12:00:00",
       },
       {
         user_id: session.payload.actorId,
@@ -4243,7 +4310,25 @@ describe("Plaid transaction sync migration", () => {
       },
     ];
 
-    const fetchMock = vi.fn();
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.includes("/accounts/get")) {
+        return new Response(JSON.stringify({ accounts: [] }), { status: 200 });
+      }
+      if (url.includes("/transactions/sync")) {
+        return new Response(
+          JSON.stringify({
+            added: [],
+            modified: [],
+            removed: [],
+            has_more: false,
+            next_cursor: "cursor-old",
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await worker.fetch(
@@ -4256,12 +4341,13 @@ describe("Plaid transaction sync migration", () => {
       makeCtx()
     );
 
-    expect(response.status).toBe(429);
+    expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
-      error: "cooldown",
-      retryAfterMs: new Date("2026-04-20T00:00:00.000Z").getTime() - Date.now(),
+      success: true,
+      syncedItemIds: ["item-old"],
+      limitedToItemId: "item-old",
     });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalled();
   });
 
   it("bypasses manual sync cooldowns when gating mode is soft", async () => {

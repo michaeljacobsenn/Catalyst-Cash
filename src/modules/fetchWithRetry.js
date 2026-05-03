@@ -16,11 +16,12 @@ const BASE_DELAY_MS = 1000;
 /**
  * @param {string|URL} url
  * @param {RequestInit} [opts]
- * @param {{ maxRetries?: number }} [retryOpts]
+ * @param {{ maxRetries?: number, throwOnExhaustedHttp?: boolean }} [retryOpts]
  * @returns {Promise<Response>}
  */
 export async function fetchWithRetry(url, opts = {}, retryOpts = {}) {
   const maxRetries = retryOpts.maxRetries ?? MAX_RETRIES;
+  const throwOnExhaustedHttp = retryOpts.throwOnExhaustedHttp !== false;
   let lastError;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -73,6 +74,9 @@ export async function fetchWithRetry(url, opts = {}, retryOpts = {}) {
     }
   }
 
+  if (!throwOnExhaustedHttp && lastError?.response) {
+    return lastError.response;
+  }
   throw lastError;
 }
 

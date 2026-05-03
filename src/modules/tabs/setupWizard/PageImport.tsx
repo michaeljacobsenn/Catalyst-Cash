@@ -209,7 +209,6 @@ export default function PageImport({
             accessToken: null,
             _needsReconnect: true,
           }));
-          await db.set("plaid-connections", staleConnections);
           await restoreSanitizedPlaidConnections(staleConnections);
           setTimeout(() => {
             toast?.warn?.("Your bank accounts need to be re-linked in Settings → Plaid.", { duration: 5000 });

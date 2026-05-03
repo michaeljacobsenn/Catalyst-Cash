@@ -15,7 +15,6 @@ import {
   AlertTriangle,
   CheckCircle,
   Link2,
-  Loader2,
   Plus,
   ReceiptText,
   RefreshCw,
@@ -135,6 +134,13 @@ interface PlaidConnectionLike {
   _needsReconnect?: boolean;
 }
 
+function isPlaidLinkedItem(item?: { _plaidAccountId?: unknown; _plaidConnectionId?: unknown } | null): boolean {
+  return Boolean(
+    String(item?._plaidAccountId || "").trim() ||
+    String(item?._plaidConnectionId || "").trim()
+  );
+}
+
 function getSyncIssueAccent(message = "") {
   if (/reconnect/i.test(message)) return T.status.red;
   if (/processing/i.test(message)) return T.status.blue;
@@ -165,17 +171,42 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
   const { cardCatalog } = portfolioContext;
   const { financialConfig = {} as CatalystCashConfig, setFinancialConfig } = useSettings();
   const [plaidReconnectStatus, setPlaidReconnectStatus] = useState<Map<string, boolean>>(new Map());
-  const linkedPlaidItems = useMemo(() => [...cards, ...bankAccounts], [cards, bankAccounts]);
+  const plaidInvestments = useMemo(
+    () => (Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : []),
+    [financialConfig?.plaidInvestments]
+  );
+  const plaidLinkedItems = useMemo(
+    () => [
+      ...cards.filter(isPlaidLinkedItem),
+      ...bankAccounts.filter(isPlaidLinkedItem),
+      ...plaidInvestments.filter(isPlaidLinkedItem),
+    ],
+    [bankAccounts, cards, plaidInvestments]
+  );
+  const hasPlaidLinkedItems = plaidLinkedItems.length > 0;
+  const hasManualPortfolioItems = Boolean(
+    cards.length > 0 ||
+    bankAccounts.length > 0 ||
+    renewals.length > 0 ||
+    (Array.isArray(financialConfig?.savingsGoals) && financialConfig.savingsGoals.length > 0) ||
+    (Array.isArray(financialConfig?.nonCardDebts) && financialConfig.nonCardDebts.length > 0) ||
+    (Array.isArray(financialConfig?.otherAssets) && financialConfig.otherAssets.length > 0) ||
+    Object.values(financialConfig?.holdings || {}).some((bucket) => Array.isArray(bucket) && bucket.length > 0) ||
+    Number(financialConfig?.investmentBrokerage || 0) > 0 ||
+    Number(financialConfig?.investmentRoth || 0) > 0 ||
+    Number(financialConfig?.k401Balance || 0) > 0 ||
+    Number(financialConfig?.hsaBalance || 0) > 0
+  );
 
   // Bring in unified master metrics globally calculated
   const { portfolioMetrics, movePlan } = useDashboardData();
-  const lastPlaidSyncAt = useMemo(() => getLatestPlaidSyncDate(linkedPlaidItems), [linkedPlaidItems]);
+  const lastPlaidSyncAt = useMemo(() => getLatestPlaidSyncDate(plaidLinkedItems), [plaidLinkedItems]);
   const lastPlaidSyncLabel = useMemo(() => formatPlaidSyncDateTimeLabel(lastPlaidSyncAt), [lastPlaidSyncAt]);
   const lastPlaidSyncDateShort = useMemo(
     () => formatPlaidSyncDateShort(lastPlaidSyncAt),
     [lastPlaidSyncAt]
   );
-  const stalePlaidInstitutions = useMemo(() => getStalePlaidInstitutions(linkedPlaidItems), [linkedPlaidItems]);
+  const stalePlaidInstitutions = useMemo(() => getStalePlaidInstitutions(plaidLinkedItems), [plaidLinkedItems]);
   const stalePlaidBreakdown = useMemo(
     () => splitPlaidInstitutionsByReconnect(stalePlaidInstitutions, plaidReconnectStatus),
     [stalePlaidInstitutions, plaidReconnectStatus]
@@ -209,11 +240,14 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
     if (lastPlaidSyncDateShort) {
       return `Last refresh ${lastPlaidSyncDateShort}.`;
     }
-    if (linkedPlaidItems.length > 0) {
-      return "Manual balances are live. Connect Plaid if you want automatic refreshes.";
+    if (hasPlaidLinkedItems) {
+      return "Linked balances are current. Add manual accounts anytime for items Plaid cannot track.";
     }
-    return "Add accounts or connect Plaid to build your live portfolio snapshot.";
-  }, [lastPlaidSyncDateShort, linkedPlaidItems.length, stalePlaidBreakdown.connectedButCached.length]);
+    if (hasManualPortfolioItems) {
+      return "Manual balances are saved on this iPhone. Tap + to add more, or choose Link bank with Plaid from the add sheet.";
+    }
+    return "Tap + to add accounts manually or link a bank for automatic balances and ledger sync.";
+  }, [hasManualPortfolioItems, hasPlaidLinkedItems, lastPlaidSyncDateShort, stalePlaidBreakdown.connectedButCached.length]);
   const portfolioFreshnessTone = stalePlaidBreakdown.connectedButCached.length > 0 ? T.status.amber : T.text.secondary;
 
   useEffect(() => {
@@ -235,7 +269,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
     return () => {
       cancelled = true;
     };
-  }, [linkedPlaidItems]);
+  }, [plaidLinkedItems]);
 
   const demoOverrideContext = useMemo(() => {
     if (!isTest) return portfolioContext;
@@ -332,7 +366,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
 
           // Fetch live balances and apply them
           try {
-            const refreshed = await fetchBalancesAndLiabilities(connection.id);
+            const refreshed = await fetchBalancesAndLiabilities(connection.id, { maxRetries: 0 });
             if (refreshed) {
               const { updatedCards, updatedBankAccounts, updatedPlaidInvestments } = applyBalanceSync(
                 refreshed,
@@ -624,6 +658,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
             <button type="button"
               onClick={() => openSheet()}
               className="hover-btn card-press"
+              aria-label="Add account"
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -635,33 +670,10 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
                 color: T.accent.primary,
                 border: `1px solid ${T.border.subtle}`,
               }}
-              title="Add Account"
+              title="Add account"
             >
               <Plus size={16} strokeWidth={2.5} color={T.accent.primary} />
             </button>
-            {ENABLE_PLAID && (
-              <button type="button"
-                onClick={() => { haptic.medium(); void handlePlaidConnect(); }}
-                disabled={plaidLoading}
-                className="hover-btn card-press"
-                style={{
-                  display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: isTablet ? 38 : 36,
-                height: isTablet ? 38 : 36,
-                borderRadius: 999,
-                background: T.bg.elevated,
-                border: `1px solid ${T.border.subtle}`,
-                color: T.text.primary,
-                cursor: plaidLoading ? "wait" : undefined,
-                opacity: plaidLoading ? 0.6 : 1,
-                }}
-                title="Plaid Sync"
-              >
-                {plaidLoading ? <Loader2 size={16} className="spin" color={T.text.primary} /> : <Link2 size={16} strokeWidth={2.5} color={T.text.primary} />}
-              </button>
-            )}
           </div>
           <div style={{ gridColumn: "1 / -1", fontSize: 11.5, color: portfolioFreshnessTone, lineHeight: 1.45, maxWidth: 520 }}>
             {portfolioFreshnessLabel}
@@ -710,7 +722,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
               {!proEnabled && <div style={{ position: "absolute", top: -4, right: -4, fontSize: 7, fontWeight: 800, background: T.accent.primary, color: "#fff", padding: "1px 4px", borderRadius: 4, fontFamily: T.font.mono }}>PRO</div>}
             </button>
           )}
-          {ENABLE_PLAID && (cards.some(c => c._plaidAccountId) || bankAccounts.some(b => b._plaidAccountId)) && (
+          {ENABLE_PLAID && hasPlaidLinkedItems && (
             <button type="button"
               onClick={handleRefreshPlaid}
               disabled={plaidRefreshing}
@@ -912,7 +924,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
         })()
       )}
 
-      {lastPlaidSyncLabel && syncState.phase === "idle" && (
+      {hasPlaidLinkedItems && lastPlaidSyncLabel && syncState.phase === "idle" && (
         <div
           style={{
             marginTop: 4,

@@ -121,4 +121,18 @@ describe("fetchWithRetry", () => {
 
     expect(globalThis.fetch).toHaveBeenCalledTimes(2); // 1 initial + 1 retry
   });
+
+  it("can return the final retryable HTTP response after exhausting retries", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response("cooldown", { status: 429 }));
+
+    const res = await fetchWithRetry(
+      "https://example.com/api",
+      {},
+      { maxRetries: 1, throwOnExhaustedHttp: false }
+    );
+
+    expect(res.status).toBe(429);
+    await expect(res.text()).resolves.toBe("cooldown");
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
 });

@@ -615,6 +615,7 @@ export function usePlaidSync({
       let progressCompleted = 0;
       const results = await fetchAllBalancesAndLiabilities({
         connectionIds: syncConnectionIds,
+        maxRetries: background ? 0 : undefined,
         onProgress: ({ completed = 0, total = syncConnectionIds.length, institutionName = "" }) => {
           progressCompleted = completed;
           _setSyncState({

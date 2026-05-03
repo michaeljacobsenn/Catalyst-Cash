@@ -438,7 +438,7 @@ export default function AddAccountSheet({
                         letterSpacing: 0,
                       }}
                     >
-                      {plaidLoading ? "Connecting..." : "Connect with Plaid"}
+                      {plaidLoading ? "Opening Plaid..." : "Link bank with Plaid"}
                     </div>
                     <div
                       style={{

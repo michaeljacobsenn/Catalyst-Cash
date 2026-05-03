@@ -14,12 +14,11 @@ const prefersReducedMotion =
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
 const MIN_GAP_BY_KIND = {
-  light: 260,
-  selection: 240,
-  medium: 320,
-  heavy: 520,
-  success: 700,
-  warning: 800,
+  tabPrimaryAction: 260,
+  authSuccess: 700,
+  authFailure: 800,
+  destructiveConfirmation: 900,
+  majorSave: 700,
   error: 800,
 };
 const MIN_GLOBAL_GAP_MS = 180;
@@ -45,17 +44,6 @@ const canRun = (kind) => {
   return true;
 };
 
-const runSelectionPulse = async () => {
-  if (typeof Haptics.selectionChanged === "function") {
-    await Haptics.selectionChanged();
-    return;
-  }
-  await Haptics.selectionStart();
-  if (typeof Haptics.selectionEnd === "function") {
-    await Haptics.selectionEnd();
-  }
-};
-
 const safe = (kind, fn) => async () => {
   if (!supportsHaptics || prefersReducedMotion) return;
   if (!canRun(kind)) return;
@@ -69,19 +57,26 @@ const safe = (kind, fn) => async () => {
   }
 };
 
+const noop = async () => undefined;
+
 export const haptic = {
-  /** Light tap — tab switch, checkbox toggle */
-  light: safe("light", () => Haptics.impact({ style: ImpactStyle.Light })),
-  /** Selection tap — picker scrolling, active element selection */
-  selection: safe("selection", runSelectionPulse),
-  /** Medium tap — button press, card select */
-  medium: safe("medium", () => Haptics.impact({ style: ImpactStyle.Medium })),
-  /** Heavy tap — destructive action confirmation */
-  heavy: safe("heavy", () => Haptics.impact({ style: ImpactStyle.Heavy })),
-  /** Success — import complete, copy success */
-  success: safe("success", () => Haptics.notification({ type: NotificationType.Success })),
-  /** Warning — delete confirmation shown */
-  warning: safe("warning", () => Haptics.notification({ type: NotificationType.Warning })),
-  /** Error — validation failure */
+  /** Legacy lightweight UI pulses are intentionally quiet. Use semantic methods below. */
+  light: noop,
+  selection: noop,
+  medium: noop,
+  /** Legacy destructive alias retained for existing confirmation paths. */
+  heavy: safe("destructiveConfirmation", () => Haptics.impact({ style: ImpactStyle.Heavy })),
+  /** Legacy semantic aliases retained for existing save/error paths. */
+  success: safe("majorSave", () => Haptics.notification({ type: NotificationType.Success })),
+  warning: safe("destructiveConfirmation", () => Haptics.notification({ type: NotificationType.Warning })),
   error: safe("error", () => Haptics.notification({ type: NotificationType.Error })),
+  /** Authentication result feedback. */
+  authSuccess: safe("authSuccess", () => Haptics.notification({ type: NotificationType.Success })),
+  authFailure: safe("authFailure", () => Haptics.notification({ type: NotificationType.Error })),
+  /** Destructive confirmation accepted or destructive sheet revealed. */
+  destructiveConfirmation: safe("destructiveConfirmation", () => Haptics.notification({ type: NotificationType.Warning })),
+  /** Major save/import/restore completed. */
+  majorSave: safe("majorSave", () => Haptics.notification({ type: NotificationType.Success })),
+  /** Primary tab action or bottom-tab switch. */
+  tabPrimaryAction: safe("tabPrimaryAction", () => Haptics.impact({ style: ImpactStyle.Light })),
 };

@@ -8,7 +8,7 @@
   import { haptic } from "../haptics.js";
   import { Check,CheckCircle2,ChevronDown,CreditCard,Edit3 } from "../icons";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
-  import { getConnections } from "../plaid.js";
+  import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
   import { Badge } from "../ui.js";
@@ -206,12 +206,24 @@ export default function CreditCardsSection({
         setEditingCard(null);
     };
 
-    const removeCard = (cardId: string) => {
+    const removeCard = async (cardId: string) => {
         const card = cards.find(c => c.id === cardId);
         if (card?._plaidAccountId) {
             if (!window.confirm(
-                `"${card.nickname || card.name}" is linked to Plaid. Deleting it will remove it from balance tracking.\n\nTo fully disconnect, go to Settings → Plaid.\n\nDelete anyway?`
+                `"${card.nickname || card.name}" is linked to Plaid. Deleting it will stop tracking this card locally and remove its transactions from the local ledger.\n\nTo fully disconnect the bank, go to Settings → Plaid.\n\nDelete anyway?`
             )) return;
+            await detachStoredPlaidAccount({
+                connectionId: card._plaidConnectionId,
+                plaidAccountId: card._plaidAccountId,
+                institutionName: card.institution,
+                type: "credit",
+                subtype: "credit card",
+                mask: card.mask || card.last4 || undefined,
+                name: card.name,
+                officialName: card.name,
+            }).catch(() => false);
+        } else if (!window.confirm(`Delete "${card?.nickname || card?.name || "this card"}"?`)) {
+            return;
         }
         setCards(cards.filter(c => c.id !== cardId));
     };
@@ -541,7 +553,7 @@ export default function CreditCardsSection({
                                                 <button type="button" onClick={() => setEditingCard(null)} style={{ flex: 0.5, padding: 10, borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: "transparent", color: T.text.dim, fontSize: 11, cursor: "pointer", fontWeight: 600 }}>Cancel</button>
                                             </div>
                                             <div style={{ textAlign: "center", paddingTop: 2 }}>
-                                                <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (window.confirm(`Delete "${card.nickname || card.name}"?`)) removeCard(card.id); }} style={{ background: "none", border: "none", color: T.status.red, fontSize: 10, cursor: "pointer", fontWeight: 600, opacity: 0.6, padding: "2px 8px" }}>Delete card</button>
+                                                <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeCard(card.id); }} style={{ background: "none", border: "none", color: T.status.red, fontSize: 10, cursor: "pointer", fontWeight: 600, opacity: 0.6, padding: "2px 8px" }}>Delete card</button>
                                             </div>
                                         </div>
                                     ) : (

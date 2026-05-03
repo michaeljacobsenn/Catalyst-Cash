@@ -446,6 +446,30 @@ describe("Plaid matching", () => {
     expect(connection.accounts[0].linkedCardId).toBeNull();
   });
 
+  it("does not re-materialize Plaid accounts the user deleted locally", () => {
+    const connection = {
+      id: "item_1",
+      institutionName: "American Express",
+      _ignoredPlaidAccountIds: ["acct_deleted"],
+      accounts: [
+        {
+          plaidAccountId: "acct_deleted",
+          name: "Gold Card",
+          officialName: "Gold Card",
+          type: "credit",
+          subtype: "credit card",
+          mask: "4242",
+          balance: { current: 99, available: 901, limit: 1000 },
+        },
+      ],
+    };
+
+    const { newCards, matched, unmatched } = autoMatchAccounts(connection, [], [], null);
+    expect(newCards).toHaveLength(0);
+    expect(matched).toHaveLength(0);
+    expect(unmatched).toEqual([connection.accounts[0]]);
+  });
+
   it("materializes linked investment accounts even before a balance is available", () => {
     const connection = {
       id: "item_vanguard",
@@ -849,6 +873,37 @@ describe("Plaid sync fallback", () => {
     expect(updatedCards[0].limit).toBe(1000);
     expect(updatedCards[0]._plaidManualFallback).toBe(false);
     expect(connection.accounts[0].linkedCardId).toBe("card_1");
+  });
+
+  it("skips balance updates for Plaid accounts deleted from local tracking", () => {
+    const connection = {
+      id: "item_1",
+      lastSync: "2026-03-01T00:00:00.000Z",
+      _ignoredPlaidAccountIds: ["acct_deleted"],
+      accounts: [
+        {
+          plaidAccountId: "acct_deleted",
+          type: "credit",
+          subtype: "credit card",
+          linkedCardId: "card_1",
+          balance: { current: 321.45, available: null, limit: 1000 },
+        },
+      ],
+    };
+
+    const cards = [
+      {
+        id: "card_1",
+        institution: "Amex",
+        name: "Gold",
+        _plaidAccountId: "acct_deleted",
+        _plaidBalance: 10,
+      },
+    ];
+
+    const { updatedCards } = applyBalanceSync(connection, cards, []);
+    expect(updatedCards[0]._plaidBalance).toBe(10);
+    expect(connection.accounts).toEqual([]);
   });
 
   it("preserves recovered limits when syncing a reconnect that only has current and available", () => {

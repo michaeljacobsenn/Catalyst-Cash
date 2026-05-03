@@ -4,7 +4,7 @@
   import { ISSUER_COLORS,T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { Check,ChevronDown,DollarSign,Edit3,Landmark } from "../icons";
-  import { getConnections } from "../plaid.js";
+  import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
   import { Badge } from "../ui.js";
@@ -69,7 +69,24 @@ export default function BankAccountsSection({
         };
     }, [bankAccounts]);
 
-    const removeBankAccount = (id: string) => {
+    const removeBankAccount = async (id: string) => {
+        const account = bankAccounts.find(a => a.id === id);
+        if (account?._plaidAccountId) {
+            if (!window.confirm(
+                `"${account.name}" is linked to Plaid. Deleting it will stop tracking this account locally and remove its transactions from the local ledger.\n\nTo fully disconnect the bank, go to Settings → Plaid.\n\nDelete anyway?`
+            )) return;
+            await detachStoredPlaidAccount({
+                connectionId: account._plaidConnectionId,
+                plaidAccountId: account._plaidAccountId,
+                institutionName: account.bank,
+                type: "depository",
+                subtype: account.accountType,
+                name: account.name,
+                officialName: account.name,
+            }).catch(() => false);
+        } else if (!window.confirm(`Delete "${account?.name || "this account"}"?`)) {
+            return;
+        }
         setBankAccounts(bankAccounts.filter(a => a.id !== id));
     };
 
@@ -245,7 +262,7 @@ export default function BankAccountsSection({
                         </div>
                         <div style={{ display: "flex", gap: 8 }}>
                             <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); saveEditBank(acct.id); }} style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: "none", background: `${sectionColor}18`, color: sectionColor, fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}><Check size={14} /> Save</button>
-                            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (window.confirm(`Delete "${acct.name}"?`)) removeBankAccount(acct.id); }} style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: "none", background: T.status.redDim, color: T.status.red, fontSize: 11, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>Delete</button>
+                            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeBankAccount(acct.id); }} style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: "none", background: T.status.redDim, color: T.status.red, fontSize: 11, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>Delete</button>
                             <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditingBank(null); }} style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: "transparent", color: T.text.dim, fontSize: 11, cursor: "pointer", fontWeight: 600 }}>Cancel</button>
                         </div>
                     </div>

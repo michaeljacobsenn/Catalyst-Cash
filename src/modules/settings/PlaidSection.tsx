@@ -38,6 +38,7 @@ interface PlaidConnection {
   _needsReconnect?: boolean;
   _freeTierPaused?: boolean;
   _pendingSync?: boolean;
+  _syncPendingSince?: string;
   _error?: string;
   _serverOnly?: boolean;
   _serverItemError?: string | null;
@@ -123,20 +124,12 @@ function deriveConnectionsFromPortfolio(
 }
 
 function normalizeConnectionDisplayKey(connection: PlaidConnection) {
+  const connectionId = String(connection?.id || "").trim();
+  if (connectionId) return `connection:${connectionId}`;
   const institutionId = String(connection?.institutionId || "").trim().toLowerCase();
   if (institutionId) return `id:${institutionId}`;
   const name = String(connection?.institutionName || "").trim().toLowerCase().replace(/\s+/g, " ");
   return name ? `name:${name}` : `connection:${connection?.id || ""}`;
-}
-
-function normalizeConnectionNameKey(connection: PlaidConnection) {
-  const name = String(connection?.institutionName || "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s*-\s*(cards?|online|banking|credit|na|bank)$/i, "")
-    .replace(/\s+(credit union|bank|na|financial|card services?|savings bank|online)$/i, "")
-    .replace(/\s+/g, " ");
-  return name ? `name:${name}` : "";
 }
 
 function mergeConnectionAccounts(
@@ -157,19 +150,30 @@ function mergeConnectionAccounts(
 
 function mergeConnectionRows(connections: PlaidConnection[]) {
   const grouped = new Map<string, PlaidConnection>();
-  const groupedKeysByName = new Map<string, string>();
+  const previousIdOwner = new Map<string, string>();
+  connections.forEach(connection => {
+    const ownerId = String(connection?.id || "").trim();
+    const previousIds = Array.isArray((connection as PlaidConnection & { _previousPlaidConnectionIds?: string[] })?._previousPlaidConnectionIds)
+      ? (connection as PlaidConnection & { _previousPlaidConnectionIds?: string[] })._previousPlaidConnectionIds || []
+      : [];
+    if (!ownerId || previousIds.length === 0) return;
+    previousIds.forEach(previousId => {
+      const normalizedPreviousId = String(previousId || "").trim();
+      if (normalizedPreviousId) previousIdOwner.set(normalizedPreviousId, ownerId);
+    });
+  });
+
   connections.forEach(connection => {
     if (!connection?.id) return;
     const key = normalizeConnectionDisplayKey(connection);
-    const nameKey = normalizeConnectionNameKey(connection);
-    const targetKey = grouped.has(key) ? key : (nameKey ? groupedKeysByName.get(nameKey) : undefined) || key;
+    const aliasOwnerId = previousIdOwner.get(String(connection.id || "").trim());
+    const targetKey = aliasOwnerId ? `connection:${aliasOwnerId}` : key;
     const existing = grouped.get(targetKey);
     if (!existing) {
       grouped.set(targetKey, {
         ...connection,
         _repairConnection: connection._needsReconnect ? connection : connection._repairConnection,
       });
-      if (nameKey) groupedKeysByName.set(nameKey, targetKey);
       return;
     }
 
@@ -196,7 +200,6 @@ function mergeConnectionRows(connections: PlaidConnection[]) {
       _serverItemError: existing._serverItemError || connection._serverItemError || null,
       _repairConnection: repairConnection,
     });
-    if (nameKey) groupedKeysByName.set(nameKey, targetKey);
   });
   return Array.from(grouped.values());
 }
@@ -236,10 +239,17 @@ export default function PlaidSection({
     message.includes("hidden bank connection") ||
     message.includes("Plaid item inventory");
 
-  const reloadConnections = async () => {
-    const accessState = await reconcilePlaidConnectionAccess(cards, bankAccounts, {
+  const reloadConnections = async (portfolioState?: {
+    cards?: PortfolioCard[];
+    bankAccounts?: BankAccount[];
+    plaidInvestments?: PlaidInvestmentAccount[];
+  }) => {
+    const sourceCards = portfolioState?.cards || cards;
+    const sourceBankAccounts = portfolioState?.bankAccounts || bankAccounts;
+    const sourcePlaidInvestments = portfolioState?.plaidInvestments || financialConfig?.plaidInvestments || [];
+    const accessState = await reconcilePlaidConnectionAccess(sourceCards, sourceBankAccounts, {
       includeServerInventory: true,
-      plaidInvestments: financialConfig?.plaidInvestments || [],
+      plaidInvestments: sourcePlaidInvestments,
     });
     if (accessState.cardsChanged) setCards(accessState.updatedCards);
     if (accessState.bankAccountsChanged) setBankAccounts(accessState.updatedBankAccounts);
@@ -311,8 +321,15 @@ export default function PlaidSection({
         });
       }
 
+      const nextPlaidInvestments = disconnectedState.plaidInvestmentsChanged
+        ? disconnectedState.updatedPlaidInvestments
+        : plaidInvests;
       await purgeStoredTransactionsForConnection(conn).catch(() => 0);
-      await reloadConnections();
+      await reloadConnections({
+        cards: disconnectedState.updatedCards,
+        bankAccounts: disconnectedState.updatedBankAccounts,
+        plaidInvestments: nextPlaidInvestments,
+      });
       setConnectionStatus(
         keepManual
           ? {
@@ -326,6 +343,10 @@ export default function PlaidSection({
           ? "Disconnected. Linked accounts kept for manual handling."
           : "Disconnected and removed from Portfolio."
       );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to disconnect this bank.";
+      setConnectionStatus({ tone: "error", message });
+      window.toast?.error?.(message);
     } finally {
       setDisconnectingId(null);
     }
@@ -403,6 +424,7 @@ export default function PlaidSection({
       );
       let allCards = dedupedConnectionState.cards as PortfolioCard[];
       let allBanks = dedupedConnectionState.bankAccounts as BankAccount[];
+      let initialSyncPending = false;
       await saveConnectionLinks(connection);
 
       setCards(allCards);
@@ -412,8 +434,9 @@ export default function PlaidSection({
       }
 
       try {
-        const refreshed = await fetchBalancesAndLiabilities(connection.id);
+        const refreshed = await fetchBalancesAndLiabilities(connection.id, { maxRetries: 0 }) as PlaidConnection | null;
         if (refreshed) {
+          initialSyncPending = Boolean(refreshed._pendingSync);
           const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests) as BalanceSyncResult;
           const dedupedSyncState = dedupePlaidPortfolioRecords(
             syncData.updatedCards,
@@ -439,8 +462,17 @@ export default function PlaidSection({
       }
 
       await reloadConnections();
-      setConnectionStatus(null);
-      window.toast?.success?.(successToast);
+      if (initialSyncPending) {
+        const institutionName = connection.institutionName || "Bank";
+        setConnectionStatus({
+          tone: "info",
+          message: `${institutionName} is linked. Balances are syncing in the background.`,
+        });
+        window.toast?.success?.(`${institutionName} linked. Balances are syncing in the background.`);
+      } else {
+        setConnectionStatus(null);
+        window.toast?.success?.(successToast);
+      }
 
       const importedCount =
         duplicateReview.newCards.length +
@@ -697,8 +729,10 @@ export default function PlaidSection({
                               ? conn._serverItemError
                                 ? `Needs repair: ${conn._serverItemError}`
                                 : "Needs repair"
-                              : conn._serverOnly && conn._pendingSync
-                                ? "Connected. Syncing account details"
+                              : conn._pendingSync
+                                ? (conn.accounts?.length || 0) > 0
+                                  ? "Connected. Syncing balances"
+                                  : "Connected. Syncing account details"
                                 : `${conn.accounts?.length || 0} linked account${(conn.accounts?.length || 0) === 1 ? "" : "s"}`
                       }
                       action={

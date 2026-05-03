@@ -125,7 +125,7 @@ export function PagePass3({
             }
 
             try {
-              const refreshed = await fetchBalancesAndLiabilities(connection.id);
+              const refreshed = await fetchBalancesAndLiabilities(connection.id, { maxRetries: 0 });
               if (refreshed) {
                 const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests) as {
                   updatedCards: unknown[];

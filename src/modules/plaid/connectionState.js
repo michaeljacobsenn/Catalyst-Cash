@@ -6,7 +6,9 @@ const PLAID_STORAGE_KEY = "plaid-connections";
 const PLAID_FREE_ACTIVE_CONNECTION_KEY = "plaid-free-active-connection-id";
 const PLAID_FREE_ACTIVE_CONNECTION_CHANGED_AT_KEY = "plaid-free-active-connection-changed-at";
 const PLAID_DISCONNECTED_ITEM_IDS_KEY = "plaid-disconnected-item-ids";
+const PLAID_IGNORED_ACCOUNTS_KEY = "plaid-ignored-accounts";
 const MAX_DISCONNECTED_ITEM_IDS = 100;
+const MAX_IGNORED_PLAID_ACCOUNTS = 500;
 let loggedDisconnectedStorageSuppression = false;
 
 export const PLAID_MANUAL_SYNC_COOLDOWNS = {
@@ -18,6 +20,27 @@ export const FREE_PLAID_CONNECTION_SWITCH_COOLDOWN_MS = PLAID_MANUAL_SYNC_COOLDO
 
 function normalizePlaidItemId(value) {
   return String(value || "").trim();
+}
+
+function normalizePlaidAccountId(value) {
+  return String(value || "").trim();
+}
+
+function normalizeComparableText(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeAccountMask(value) {
+  return String(value || "").replace(/\D/g, "").slice(-4);
+}
+
+function normalizeConnectionAccountType(value) {
+  return normalizeComparableText(value);
 }
 
 function normalizeDisconnectedItemIds(value) {
@@ -55,6 +78,180 @@ export async function forgetDisconnectedPlaidItemId(itemId) {
     await db.del(PLAID_DISCONNECTED_ITEM_IDS_KEY);
   }
   return next;
+}
+
+async function forgetDisconnectedPlaidItemIds(itemIds = []) {
+  const staleIds = new Set(Array.from(itemIds || []).map(normalizePlaidItemId).filter(Boolean));
+  if (staleIds.size === 0) return [];
+  const next = normalizeDisconnectedItemIds(await db.get(PLAID_DISCONNECTED_ITEM_IDS_KEY))
+    .filter(value => !staleIds.has(value));
+  if (next.length > 0) {
+    await db.set(PLAID_DISCONNECTED_ITEM_IDS_KEY, next);
+  } else {
+    await db.del(PLAID_DISCONNECTED_ITEM_IDS_KEY);
+  }
+  return next;
+}
+
+function getConnectionIgnoredPlaidAccountIds(connection = {}) {
+  return new Set(
+    Array.from(connection?._ignoredPlaidAccountIds || [])
+      .map(normalizePlaidAccountId)
+      .filter(Boolean)
+  );
+}
+
+function normalizeIgnoredPlaidAccountRecord(value = {}) {
+  if (typeof value === "string") {
+    const plaidAccountId = normalizePlaidAccountId(value);
+    return plaidAccountId ? { plaidAccountId } : null;
+  }
+  if (!value || typeof value !== "object") return null;
+
+  const plaidAccountId = normalizePlaidAccountId(value.plaidAccountId || value.accountId || value.id);
+  const connectionId = normalizePlaidItemId(value.connectionId || value.itemId || value._plaidConnectionId);
+  const type = normalizeConnectionAccountType(value.type || value.accountType);
+  const subtype = normalizeConnectionAccountType(value.subtype);
+  const mask = normalizeAccountMask(value.mask || value.last4);
+  const institutionId = normalizeComparableText(value.institutionId);
+  const institutionName = normalizeComparableText(value.institutionName || value.institution || value.bank);
+  const name = normalizeComparableText(value.name);
+  const officialName = normalizeComparableText(value.officialName);
+
+  if (!plaidAccountId && !mask && !name && !officialName) return null;
+
+  return {
+    ...(plaidAccountId ? { plaidAccountId } : {}),
+    ...(connectionId ? { connectionId } : {}),
+    ...(institutionId ? { institutionId } : {}),
+    ...(institutionName ? { institutionName } : {}),
+    ...(type ? { type } : {}),
+    ...(subtype ? { subtype } : {}),
+    ...(mask ? { mask } : {}),
+    ...(name ? { name } : {}),
+    ...(officialName ? { officialName } : {}),
+    deletedAt: typeof value.deletedAt === "string" ? value.deletedAt : new Date().toISOString(),
+  };
+}
+
+function ignoredPlaidAccountKey(record = {}) {
+  if (record.plaidAccountId) return `plaid:${record.plaidAccountId}`;
+  return [
+    "shape",
+    record.institutionId || record.institutionName || "",
+    record.type || "",
+    record.subtype || "",
+    record.mask || "",
+    record.officialName || record.name || "",
+  ].join(":");
+}
+
+function buildIgnoredPlaidAccountRecord(account = {}, connection = {}) {
+  return normalizeIgnoredPlaidAccountRecord({
+    plaidAccountId: account?.plaidAccountId || account?.accountId || account?.id,
+    connectionId: connection?.id || account?._plaidConnectionId,
+    institutionId: connection?.institutionId || account?.institutionId,
+    institutionName: connection?.institutionName || account?.institution || account?.bank,
+    type: account?.type,
+    subtype: account?.subtype,
+    mask: account?.mask || account?.last4,
+    name: account?.name,
+    officialName: account?.officialName,
+    deletedAt: account?.deletedAt,
+  });
+}
+
+export function doesPlaidAccountMatchIgnoredRecord(account = {}, connection = {}, ignoredRecord = {}) {
+  const record = normalizeIgnoredPlaidAccountRecord(ignoredRecord);
+  if (!record) return false;
+
+  const accountId = normalizePlaidAccountId(account?.plaidAccountId || account?.accountId || account?.id);
+  if (accountId && record.plaidAccountId && accountId === record.plaidAccountId) return true;
+
+  const accountInstitutionId = normalizeComparableText(connection?.institutionId || account?.institutionId);
+  const accountInstitutionName = normalizeComparableText(connection?.institutionName || account?.institution || account?.bank);
+  const institutionMatches =
+    (record.institutionId && accountInstitutionId && record.institutionId === accountInstitutionId) ||
+    (record.institutionName && accountInstitutionName && record.institutionName === accountInstitutionName) ||
+    (!record.institutionId && !record.institutionName);
+  if (!institutionMatches) return false;
+
+  const accountMask = normalizeAccountMask(account?.mask || account?.last4);
+  const accountType = normalizeConnectionAccountType(account?.type || account?.accountType);
+  const accountSubtype = normalizeConnectionAccountType(account?.subtype);
+  if (record.mask && accountMask && record.mask === accountMask) {
+    if (record.type && accountType && record.type !== accountType) return false;
+    if (record.subtype && accountSubtype && record.subtype !== accountSubtype) return false;
+    return true;
+  }
+
+  const accountName = normalizeComparableText(account?.name);
+  const accountOfficialName = normalizeComparableText(account?.officialName);
+  const recordName = record.officialName || record.name;
+  if (!recordName || (!accountName && !accountOfficialName)) return false;
+  if (record.type && accountType && record.type !== accountType) return false;
+  if (record.subtype && accountSubtype && record.subtype !== accountSubtype) return false;
+  return recordName === accountName || recordName === accountOfficialName;
+}
+
+export function filterIgnoredPlaidConnectionAccounts(connection = {}, ignoredAccounts = []) {
+  const connectionIgnoredIds = getConnectionIgnoredPlaidAccountIds(connection);
+  const normalizedIgnoredAccounts = (Array.isArray(ignoredAccounts) ? ignoredAccounts : [])
+    .map(normalizeIgnoredPlaidAccountRecord)
+    .filter(Boolean);
+
+  return dedupeConnectionAccounts(connection.accounts || []).filter((account) => {
+    const accountId = normalizePlaidAccountId(account?.plaidAccountId || account?.accountId || account?.id);
+    if (accountId && connectionIgnoredIds.has(accountId)) return false;
+    return !normalizedIgnoredAccounts.some(record => doesPlaidAccountMatchIgnoredRecord(account, connection, record));
+  });
+}
+
+export async function getIgnoredPlaidAccounts() {
+  const stored = await db.get(PLAID_IGNORED_ACCOUNTS_KEY);
+  return (Array.isArray(stored) ? stored : [])
+    .map(normalizeIgnoredPlaidAccountRecord)
+    .filter(Boolean)
+    .slice(0, MAX_IGNORED_PLAID_ACCOUNTS);
+}
+
+export async function rememberIgnoredPlaidAccount(account = {}, connection = {}) {
+  const nextRecord = buildIgnoredPlaidAccountRecord(account, connection);
+  if (!nextRecord) return [];
+
+  const existing = await getIgnoredPlaidAccounts();
+  const byKey = new Map();
+  for (const record of [nextRecord, ...existing]) {
+    const key = ignoredPlaidAccountKey(record);
+    if (!key || byKey.has(key)) continue;
+    byKey.set(key, record);
+  }
+  const next = Array.from(byKey.values()).slice(0, MAX_IGNORED_PLAID_ACCOUNTS);
+  await db.set(PLAID_IGNORED_ACCOUNTS_KEY, next);
+  return next;
+}
+
+export async function forgetIgnoredPlaidAccountsForConnection(connection = {}) {
+  const accounts = dedupeConnectionAccounts(connection?.accounts || []);
+  if (accounts.length === 0) return { next: await getIgnoredPlaidAccounts(), removed: [] };
+
+  const existing = await getIgnoredPlaidAccounts();
+  const removed = [];
+  const next = existing.filter((record) => {
+    const shouldRestore = accounts.some(account =>
+      doesPlaidAccountMatchIgnoredRecord(account, connection, record)
+    );
+    if (shouldRestore) removed.push(record);
+    return !shouldRestore;
+  });
+
+  if (removed.length === 0) return { next: existing, removed: [] };
+  if (next.length > 0) {
+    await db.set(PLAID_IGNORED_ACCOUNTS_KEY, next);
+  } else {
+    await db.del(PLAID_IGNORED_ACCOUNTS_KEY);
+  }
+  return { next, removed };
 }
 
 function accountIdentityKey(account = {}) {
@@ -136,11 +333,13 @@ export function connectionAccountsOverlap(leftAccounts = [], rightAccounts = [])
   );
 }
 
-function sanitizeConnectionForStorage(connection = {}) {
-  const { accessToken: _accessToken, ...rest } = connection;
+function sanitizeConnectionForStorage(connection = {}, ignoredAccounts = []) {
+  const { accessToken: _accessToken, _ignoredPlaidAccountIds: _ignoredPlaidAccountIds, ...rest } = connection;
+  const accountIds = getConnectionIgnoredPlaidAccountIds(connection);
   return {
     ...rest,
-    accounts: dedupeConnectionAccounts(connection.accounts || []),
+    accounts: filterIgnoredPlaidConnectionAccounts(connection, ignoredAccounts),
+    ...(accountIds.size > 0 ? { _ignoredPlaidAccountIds: Array.from(accountIds) } : {}),
   };
 }
 
@@ -148,18 +347,25 @@ export async function getConnections() {
   const stored = (await db.get(PLAID_STORAGE_KEY)) || [];
   if (!Array.isArray(stored) || stored.length === 0) return [];
   const disconnectedItemIds = await getDisconnectedPlaidItemIds();
+  const ignoredAccounts = await getIgnoredPlaidAccounts();
 
-  const sanitized = stored.map(sanitizeConnectionForStorage);
+  const sanitized = stored.map(connection => sanitizeConnectionForStorage(connection, ignoredAccounts));
   const uniqueConns = [];
   const seenIds = new Set();
+  const staleDisconnectedItemIds = new Set();
   let deduplicated = false;
   let filteredDisconnected = false;
 
   for (let index = sanitized.length - 1; index >= 0; index -= 1) {
     const connection = sanitized[index];
-    if (connection.id && disconnectedItemIds.has(normalizePlaidItemId(connection.id))) {
-      filteredDisconnected = true;
-      continue;
+    const connectionId = normalizePlaidItemId(connection?.id);
+    if (connectionId && disconnectedItemIds.has(connectionId)) {
+      if ((connection.accounts || []).length > 0) {
+        staleDisconnectedItemIds.add(connectionId);
+      } else {
+        filteredDisconnected = true;
+        continue;
+      }
     }
     if (connection.id && seenIds.has(connection.id)) {
       deduplicated = true;
@@ -185,12 +391,23 @@ export async function getConnections() {
     if (hasLegacyTokens) void log.warn("plaid", "Removed legacy access tokens from local connection storage.");
     await db.set(PLAID_STORAGE_KEY, uniqueConns);
   }
+  if (staleDisconnectedItemIds.size > 0) {
+    await forgetDisconnectedPlaidItemIds(staleDisconnectedItemIds);
+    void log.warn("plaid", "Cleared stale Plaid disconnect markers for locally active connections.");
+  }
 
   return uniqueConns;
 }
 
 export async function saveConnections(connections) {
-  await db.set(PLAID_STORAGE_KEY, (connections || []).map(sanitizeConnectionForStorage));
+  const ignoredAccounts = await getIgnoredPlaidAccounts();
+  const sanitized = (connections || []).map(connection => sanitizeConnectionForStorage(connection, ignoredAccounts));
+  await forgetDisconnectedPlaidItemIds(
+    sanitized
+      .filter(connection => (connection?.accounts || []).length > 0)
+      .map(connection => connection?.id)
+  );
+  await db.set(PLAID_STORAGE_KEY, sanitized);
 }
 
 function sortConnectionsForPriority(connections = []) {

@@ -50,20 +50,32 @@ describe("haptics platform gating", () => {
     expect(Haptics.notification).not.toHaveBeenCalled();
   });
 
-  it("uses a one-shot selection pulse instead of leaving a selection session open", async () => {
+  it("keeps legacy lightweight UI haptics quiet", async () => {
     const { mod, Haptics } = await loadHapticsModule({ native: true, pluginAvailable: true });
 
+    await mod.haptic.light();
+    await mod.haptic.medium();
     await mod.haptic.selection();
 
-    expect(Haptics.selectionChanged).toHaveBeenCalledTimes(1);
+    expect(Haptics.impact).not.toHaveBeenCalled();
+    expect(Haptics.selectionChanged).not.toHaveBeenCalled();
     expect(Haptics.selectionStart).not.toHaveBeenCalled();
   });
 
-  it("throttles duplicate native impacts so gestures cannot stack haptic calls", async () => {
+  it("allows explicit tab primary haptics", async () => {
     const { mod, Haptics } = await loadHapticsModule({ native: true, pluginAvailable: true });
 
-    await mod.haptic.light();
-    await mod.haptic.light();
+    await mod.haptic.tabPrimaryAction();
+
+    expect(Haptics.impact).toHaveBeenCalledTimes(1);
+    expect(Haptics.impact).toHaveBeenCalledWith({ style: "LIGHT" });
+  });
+
+  it("throttles duplicate semantic native impacts so gestures cannot stack haptic calls", async () => {
+    const { mod, Haptics } = await loadHapticsModule({ native: true, pluginAvailable: true });
+
+    await mod.haptic.tabPrimaryAction();
+    await mod.haptic.tabPrimaryAction();
 
     expect(Haptics.impact).toHaveBeenCalledTimes(1);
   });

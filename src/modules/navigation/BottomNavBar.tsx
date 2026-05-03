@@ -189,7 +189,6 @@ export default function BottomNavBar({
           const handlePressStart = (event: ReactMouseEvent<HTMLButtonElement> | ReactTouchEvent<HTMLButtonElement>) => {
             if ("button" in event && event.type === "mousedown" && event.button !== 0) return;
             longPressTimer.current = setTimeout(() => {
-              haptic.warning();
               setShowQuickMenu(true);
               longPressTimer.current = null;
             }, 350);
@@ -201,7 +200,7 @@ export default function BottomNavBar({
             clearTimeout(longPressTimer.current);
             longPressTimer.current = null;
             if (tab !== n.id) {
-              haptic.light();
+              haptic.tabPrimaryAction();
               navTo(n.id);
             }
           };
@@ -232,7 +231,7 @@ export default function BottomNavBar({
                           setTransactionFeedTab(null);
                         }
                       } else {
-                        haptic.light();
+                        haptic.tabPrimaryAction();
                         navTo(n.id);
                       }
                     }

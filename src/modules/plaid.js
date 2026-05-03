@@ -22,12 +22,16 @@ import {
   FREE_PLAID_CONNECTION_SWITCH_COOLDOWN_MS,
   connectionAccountsOverlap,
   dedupeConnectionAccounts,
+  filterIgnoredPlaidConnectionAccounts,
+  forgetIgnoredPlaidAccountsForConnection,
   forgetDisconnectedPlaidItemId,
   getConnections,
   getDisconnectedPlaidItemIds,
+  getIgnoredPlaidAccounts,
   getPreferredFreeConnectionId,
   getPreferredFreeConnectionSwitchCooldownRemaining,
   PLAID_MANUAL_SYNC_COOLDOWNS,
+  rememberIgnoredPlaidAccount,
   rememberDisconnectedPlaidItemId,
   resolvePlaidConnectionAccessState,
   saveConnections,
@@ -50,6 +54,7 @@ export {
   getConnections,
   getConnectionPlaidAccountIds,
   getDisconnectedPlaidItemIds,
+  getIgnoredPlaidAccounts,
   reviewPlaidDuplicateCandidates,
   getPlaidAutoFill,
   getPreferredFreeConnectionId,
@@ -67,6 +72,7 @@ const LINK_TOKEN_TIMEOUT_MS = 20_000;
 const EXCHANGE_TIMEOUT_MS = 20_000;
 const SYNC_FORCE_TIMEOUT_MS = 120_000;
 const SYNC_STATUS_TIMEOUT_MS = 30_000;
+const DEFAULT_SYNC_STATUS_RETRIES = 20;
 const PLAID_LINK_UI_TIMEOUT_MS = 600_000; // 10 minutes
 const PLAID_OAUTH_HANDOFF_TIMEOUT_MS = 90_000;
 const PLAID_OAUTH_RETURN_GRACE_MS = 12_000;
@@ -261,6 +267,37 @@ function formatPlaidRetryAfter(ms) {
   return `${totalMinutes}m`;
 }
 
+function normalizeSyncFetchArgs(retryCountOrOptions = 0, maybeOptions = {}) {
+  if (retryCountOrOptions && typeof retryCountOrOptions === "object") {
+    return { retryCount: 0, options: retryCountOrOptions };
+  }
+  return {
+    retryCount: Number.isFinite(retryCountOrOptions) ? retryCountOrOptions : 0,
+    options: maybeOptions && typeof maybeOptions === "object" ? maybeOptions : {},
+  };
+}
+
+function getSyncStatusMaxRetries(options = {}) {
+  const maxRetries = Number(options.maxRetries);
+  return Number.isFinite(maxRetries) && maxRetries >= 0
+    ? Math.floor(maxRetries)
+    : DEFAULT_SYNC_STATUS_RETRIES;
+}
+
+function markConnectionPendingSync(conn) {
+  if (!conn) return;
+  conn._pendingSync = true;
+  conn._syncStatus = "pending";
+  conn._syncPendingSince = conn._syncPendingSince || new Date().toISOString();
+}
+
+function clearConnectionPendingSync(conn) {
+  if (!conn) return;
+  delete conn._pendingSync;
+  delete conn._syncStatus;
+  delete conn._syncPendingSince;
+}
+
 async function buildPlaidBackendHeaders(extra = {}) {
   return buildIdentityHeaders({
     "Content-Type": "application/json",
@@ -282,7 +319,7 @@ async function fetchPlaidBackend(url, init = {}, options = {}) {
       ...init,
       headers,
       signal: init.signal || timeout.signal,
-    });
+    }, { throwOnExhaustedHttp: false });
 
     if (response.status === 401) {
       await clearIdentitySession().catch(() => false);
@@ -295,7 +332,7 @@ async function fetchPlaidBackend(url, init = {}, options = {}) {
         ...init,
         headers: retryHeaders,
         signal: init.signal || timeout.signal,
-      });
+      }, { throwOnExhaustedHttp: false });
     }
 
     return response;
@@ -653,17 +690,64 @@ function toFiniteMoney(value) {
   return Number.isFinite(num) ? num : null;
 }
 
+function normalizePlaidAccountId(value) {
+  return String(value || "").trim();
+}
+
+function getIgnoredPlaidAccountIds(connection = {}) {
+  return new Set(
+    Array.from(connection?._ignoredPlaidAccountIds || [])
+      .map(normalizePlaidAccountId)
+      .filter(Boolean)
+  );
+}
+
+function withIgnoredPlaidAccountId(connection = {}, plaidAccountId) {
+  const accountId = normalizePlaidAccountId(plaidAccountId);
+  if (!accountId) return connection;
+  const ignored = getIgnoredPlaidAccountIds(connection);
+  ignored.add(accountId);
+  return {
+    ...connection,
+    _ignoredPlaidAccountIds: Array.from(ignored),
+    accounts: (connection.accounts || []).filter(
+      account => normalizePlaidAccountId(account?.plaidAccountId || account?.id) !== accountId
+    ),
+  };
+}
+
+function filterIgnoredConnectionAccounts(connection = {}, ignoredAccounts = []) {
+  const ignored = getIgnoredPlaidAccountIds(connection);
+  const locallyFiltered = ignored.size === 0
+    ? dedupeConnectionAccounts(connection.accounts || [])
+    : dedupeConnectionAccounts(connection.accounts || []).filter(
+    account => !ignored.has(normalizePlaidAccountId(account?.plaidAccountId || account?.id))
+  );
+  return filterIgnoredPlaidConnectionAccounts({ ...connection, accounts: locallyFiltered }, ignoredAccounts);
+}
+
 export async function purgeStoredTransactionsForConnection(connection) {
   const plaidAccountIds = getConnectionPlaidAccountIds(connection);
   if (plaidAccountIds.size === 0) return 0;
+  return purgeStoredTransactionsForPlaidAccountIds(plaidAccountIds);
+}
 
+export async function purgeStoredTransactionsForPlaidAccountIds(plaidAccountIds = []) {
+  const accountIds = plaidAccountIds instanceof Set
+    ? plaidAccountIds
+    : new Set(
+        Array.from(plaidAccountIds || [])
+          .map(value => String(value || "").trim())
+          .filter(Boolean)
+      );
+  if (accountIds.size === 0) return 0;
   const stored = await db.get(TRANSACTIONS_STORAGE_KEY);
   const transactions = Array.isArray(stored?.data) ? stored.data : [];
   if (!transactions.length) return 0;
 
   const filtered = transactions.filter((transaction) => {
     const accountId = String(transaction?.accountId || "").trim();
-    return !accountId || !plaidAccountIds.has(accountId);
+    return !accountId || !accountIds.has(accountId);
   });
 
   const removed = transactions.length - filtered.length;
@@ -677,6 +761,76 @@ export async function purgeStoredTransactionsForConnection(connection) {
   return removed;
 }
 
+export async function detachStoredPlaidAccount({
+  connectionId,
+  plaidAccountId,
+  account: accountMetadata,
+  institutionName,
+  institutionId,
+  type,
+  subtype,
+  mask,
+  last4,
+  name,
+  officialName,
+} = {}) {
+  let normalizedConnectionId = String(connectionId || "").trim();
+  const normalizedPlaidAccountId = normalizePlaidAccountId(plaidAccountId);
+  if (!normalizedPlaidAccountId) return false;
+
+  const conns = await getConnections();
+  let idx = normalizedConnectionId
+    ? conns.findIndex((connection) => String(connection?.id || "").trim() === normalizedConnectionId)
+    : -1;
+  if (idx < 0) {
+    idx = conns.findIndex((connection) =>
+      (connection?.accounts || []).some(
+        candidate => normalizePlaidAccountId(candidate?.plaidAccountId || candidate?.id) === normalizedPlaidAccountId
+      )
+    );
+    if (idx >= 0) normalizedConnectionId = String(conns[idx]?.id || "").trim();
+  }
+
+  const accountRecord = {
+    ...(accountMetadata || {}),
+    plaidAccountId: normalizedPlaidAccountId,
+    ...(normalizedConnectionId ? { connectionId: normalizedConnectionId } : {}),
+    ...(institutionName ? { institutionName } : {}),
+    ...(institutionId ? { institutionId } : {}),
+    ...(type ? { type } : {}),
+    ...(subtype ? { subtype } : {}),
+    ...(mask ? { mask } : {}),
+    ...(last4 ? { last4 } : {}),
+    ...(name ? { name } : {}),
+    ...(officialName ? { officialName } : {}),
+  };
+  if (idx < 0) {
+    await rememberIgnoredPlaidAccount(accountRecord);
+    await purgeStoredTransactionsForPlaidAccountIds([normalizedPlaidAccountId]).catch(() => 0);
+    requestImportantAutoBackup("plaid-account-detached");
+    return true;
+  }
+
+  const account = (conns[idx].accounts || []).find(
+    candidate => normalizePlaidAccountId(candidate?.plaidAccountId || candidate?.id) === normalizedPlaidAccountId
+  );
+  await rememberIgnoredPlaidAccount(
+    {
+      ...(account || {}),
+      ...accountRecord,
+      plaidAccountId: normalizedPlaidAccountId,
+      connectionId: normalizedConnectionId,
+    },
+    conns[idx]
+  );
+  const nextConnection = withIgnoredPlaidAccountId(conns[idx], normalizedPlaidAccountId);
+  conns[idx] = nextConnection;
+  await saveConnections(conns);
+  await purgeStoredTransactionsForPlaidAccountIds([normalizedPlaidAccountId]).catch(() => 0);
+  requestImportantAutoBackup("plaid-account-detached");
+  return true;
+}
+
 /**
  * Remove a connection by id.
  */
@@ -685,18 +839,17 @@ export async function removeConnection(connectionId) {
   const conn = conns.find(c => c.id === connectionId);
   const itemId = String(conn?.id || connectionId || "").trim();
 
-  await rememberDisconnectedPlaidItemId(itemId);
-
   // Revoke the item on the server side using the worker-stored access token.
   if (itemId) {
-    try {
-      await fetchPlaidBackend(`${API_BASE}/plaid/disconnect`, {
-        method: "POST",
-        body: JSON.stringify({ itemId }),
-      });
-    } catch {
-      /* best-effort cleanup */
+    const res = await fetchPlaidBackend(`${API_BASE}/plaid/disconnect`, {
+      method: "POST",
+      body: JSON.stringify({ itemId }),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(detail || `Plaid disconnect failed: HTTP ${res.status}`);
     }
+    await rememberDisconnectedPlaidItemId(itemId);
   }
 
   await saveConnections(conns.filter(c => c.id !== itemId && c.id !== connectionId));
@@ -1087,29 +1240,61 @@ export async function exchangeToken(publicToken, options = {}) {
  * Full Link flow: open Link → exchange token → store connection.
  * Returns the new connection object.
  */
-async function persistConnection(connection, itemId) {
+async function persistConnection(connection, itemId, options = {}) {
+  const conns = await getConnections();
+  let idx = conns.findIndex(c => c.id === itemId);
+  if (idx < 0 && connection.institutionId) {
+    idx = conns.findIndex(c =>
+      c.institutionId === connection.institutionId &&
+      connectionAccountsOverlap(c.accounts || [], connection.accounts || [])
+    );
+  }
+  const existingConnection = idx >= 0 ? conns[idx] : null;
+  const restoredIgnoredAccountIds = new Set();
+  let ignoredPlaidAccounts = await getIgnoredPlaidAccounts();
+  if (options.restoreSelectedIgnoredAccounts) {
+    const restoreResult = await forgetIgnoredPlaidAccountsForConnection({
+      ...connection,
+      id: itemId,
+    });
+    for (const record of restoreResult.removed || []) {
+      const accountId = normalizePlaidAccountId(record?.plaidAccountId);
+      if (accountId) restoredIgnoredAccountIds.add(accountId);
+    }
+    ignoredPlaidAccounts = restoreResult.next || await getIgnoredPlaidAccounts();
+  }
+  const selectedPlaidAccountIds = new Set(
+    (connection.accounts || [])
+      .map(account => normalizePlaidAccountId(account?.plaidAccountId || account?.id))
+      .filter(Boolean)
+  );
+  const ignoredPlaidAccountIds = Array.from(getIgnoredPlaidAccountIds(existingConnection || {}))
+    .filter(accountId => !restoredIgnoredAccountIds.has(accountId) && !selectedPlaidAccountIds.has(accountId));
   const normalized = {
     id: itemId,
     institutionName: connection.institutionName,
     institutionId: connection.institutionId,
     institutionLogo: connection.institutionLogo || null,
-    accounts: dedupeConnectionAccounts(connection.accounts || []),
+    accounts: filterIgnoredConnectionAccounts({
+      ...connection,
+      _ignoredPlaidAccountIds: ignoredPlaidAccountIds,
+    }, ignoredPlaidAccounts),
     lastSync: null,
     _needsReconnect: false,
+    _pendingSync: true,
+    _syncStatus: "pending",
+    _syncPendingSince: new Date().toISOString(),
+    ...(ignoredPlaidAccountIds.length > 0 ? { _ignoredPlaidAccountIds: ignoredPlaidAccountIds } : {}),
   };
 
-  const conns = await getConnections();
-  let idx = conns.findIndex(c => c.id === itemId);
-  if (idx < 0 && normalized.institutionId) {
-    idx = conns.findIndex(c =>
-      c.institutionId === normalized.institutionId &&
-      connectionAccountsOverlap(c.accounts || [], normalized.accounts || [])
-    );
-  }
   if (idx >= 0) {
     const oldAccounts = dedupeConnectionAccounts(conns[idx].accounts || []);
     if (!normalized.accounts.length && oldAccounts.length) {
-      normalized.accounts = oldAccounts;
+      normalized.accounts = filterIgnoredConnectionAccounts({
+        ...conns[idx],
+        accounts: oldAccounts,
+        _ignoredPlaidAccountIds: ignoredPlaidAccountIds,
+      }, ignoredPlaidAccounts);
     }
     normalized.institutionName = normalized.institutionName || conns[idx].institutionName;
     normalized.institutionId = normalized.institutionId || conns[idx].institutionId;
@@ -1160,9 +1345,10 @@ async function runLinkFlow({ onSuccess, onError, skipLimit = false, replaceItemI
         linkedBankAccountId: null,
         balance: null,
       })),
-    }, itemId);
+    }, itemId, { restoreSelectedIgnoredAccounts: !replaceItemId });
 
     if (onSuccess) await onSuccess(connection);
+    scheduleInitialPlaidConnectionSync(itemId);
     return connection;
   } catch (err) {
     if (onError) onError(err);
@@ -1278,6 +1464,39 @@ export async function forceBackendSync(options = {}) {
   };
 }
 
+async function runInitialPlaidConnectionSync(connectionId) {
+  const id = String(connectionId || "").trim();
+  if (!id) return;
+  try {
+    const result = await forceBackendSync({ connectionId: id });
+    if (!result?.success) {
+      void log.info("plaid", "Initial Plaid sync queued but did not complete immediately", {
+        connectionId: id,
+        message: result?.message || "pending",
+        throttled: Boolean(result?.throttled),
+      });
+      return;
+    }
+    await fetchBalancesAndLiabilities(id, { maxRetries: 0 }).catch(error => {
+      void log.info("plaid", "Initial Plaid sync completed before cached status was readable", {
+        connectionId: id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  } catch (error) {
+    void log.warn("plaid", "Initial Plaid background sync failed", {
+      connectionId: id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+function scheduleInitialPlaidConnectionSync(connectionId) {
+  const id = String(connectionId || "").trim();
+  if (!id) return;
+  void runInitialPlaidConnectionSync(id);
+}
+
 export async function maintainBackendSync() {
   const res = await fetchPlaidBackend(`${API_BASE}/api/sync/maintain`, {
     method: "POST",
@@ -1384,7 +1603,9 @@ async function reconcileConnectionCreditLimitCache(connection) {
  * Fetch fresh balances for a connection from Plaid.
  * Our backend calls Plaid's /accounts/balance/get.
  */
-export async function fetchBalances(connectionId, retryCount = 0) {
+export async function fetchBalances(connectionId, retryCountOrOptions = 0, maybeOptions = {}) {
+  const { retryCount, options } = normalizeSyncFetchArgs(retryCountOrOptions, maybeOptions);
+  const maxRetries = getSyncStatusMaxRetries(options);
   const disconnectedItemIds = await getDisconnectedPlaidItemIds();
   if (disconnectedItemIds.has(String(connectionId || "").trim())) {
     throw new Error(`Connection ${connectionId} was disconnected`);
@@ -1392,21 +1613,24 @@ export async function fetchBalances(connectionId, retryCount = 0) {
   const conns = await getConnections();
   const conn = conns.find(c => c.id === connectionId);
   if (!conn) throw new Error(`Connection ${connectionId} not found`);
+  conn.accounts = filterIgnoredConnectionAccounts(conn);
 
   const data = await fetchCachedSyncStatus();
   if (!data.hasData) {
-    if (retryCount < 20) {
+    if (retryCount < maxRetries) {
       const backoffMs = Math.min(2000 * Math.pow(2, Math.floor(retryCount / 3)), 8000);
-      void log.info("plaid", `No pre-fetched sync data available for connection ${connectionId} yet. Retrying in ${backoffMs}ms (attempt ${retryCount + 1}/20)...`);
+      void log.info("plaid", `No pre-fetched sync data available for connection ${connectionId} yet. Retrying in ${backoffMs}ms (attempt ${retryCount + 1}/${maxRetries})...`);
       await new Promise(resolve => setTimeout(resolve, backoffMs));
       const latestDisconnectedItemIds = await getDisconnectedPlaidItemIds();
       if (latestDisconnectedItemIds.has(String(connectionId || "").trim())) {
         throw new Error(`Connection ${connectionId} was disconnected`);
       }
-      return fetchBalances(connectionId, retryCount + 1);
+      return fetchBalances(connectionId, retryCount + 1, options);
     }
     void log.info("plaid", `No pre-fetched sync data available for connection ${connectionId} yet. Waiting for Webhook.`);
-    return { ...conn, _pendingSync: true, _syncStatus: "pending" };
+    markConnectionPendingSync(conn);
+    await saveConnections(conns);
+    return { ...conn };
   }
 
   const { accounts } = data.balances || { accounts: [] };
@@ -1426,6 +1650,7 @@ export async function fetchBalances(connectionId, retryCount = 0) {
   await reconcileConnectionCreditLimitCache(conn);
   const balanceFreshness = data.sync_freshness?.[connectionId]?.balances || null;
   conn.lastSync = balanceFreshness || conn.lastSync || data.last_synced_at || new Date().toISOString();
+  clearConnectionPendingSync(conn);
   await saveConnections(conns);
 
   return conn;
@@ -1459,7 +1684,9 @@ export async function fetchAllBalances() {
  *     last_payment_date, last_statement_balance, last_statement_issue_date,
  *     minimum_payment_amount, next_payment_due_date }
  */
-export async function fetchLiabilities(connectionId, retryCount = 0) {
+export async function fetchLiabilities(connectionId, retryCountOrOptions = 0, maybeOptions = {}) {
+  const { retryCount, options } = normalizeSyncFetchArgs(retryCountOrOptions, maybeOptions);
+  const maxRetries = getSyncStatusMaxRetries(options);
   const disconnectedItemIds = await getDisconnectedPlaidItemIds();
   if (disconnectedItemIds.has(String(connectionId || "").trim())) {
     throw new Error(`Connection ${connectionId} was disconnected`);
@@ -1467,6 +1694,7 @@ export async function fetchLiabilities(connectionId, retryCount = 0) {
   const conns = await getConnections();
   const conn = conns.find(c => c.id === connectionId);
   if (!conn) throw new Error("Connection not found");
+  conn.accounts = filterIgnoredConnectionAccounts(conn);
 
   const res = await fetchPlaidBackend(`${API_BASE}/api/sync/status`, {
     method: "POST",
@@ -1478,17 +1706,19 @@ export async function fetchLiabilities(connectionId, retryCount = 0) {
   if (!res.ok) throw new Error(`Liabilities fetch failed: ${res.status}`);
   const data = await res.json();
   if (!data.hasData) {
-    if (retryCount < 20) {
+    if (retryCount < maxRetries) {
       const backoffMs = Math.min(2000 * Math.pow(2, Math.floor(retryCount / 3)), 8000);
-      void log.info("plaid", `No liability sync data for ${connectionId} yet. Retrying in ${backoffMs}ms (attempt ${retryCount + 1}/20)...`);
+      void log.info("plaid", `No liability sync data for ${connectionId} yet. Retrying in ${backoffMs}ms (attempt ${retryCount + 1}/${maxRetries})...`);
       await new Promise(resolve => setTimeout(resolve, backoffMs));
       const latestDisconnectedItemIds = await getDisconnectedPlaidItemIds();
       if (latestDisconnectedItemIds.has(String(connectionId || "").trim())) {
         throw new Error(`Connection ${connectionId} was disconnected`);
       }
-      return fetchLiabilities(connectionId, retryCount + 1);
+      return fetchLiabilities(connectionId, retryCount + 1, options);
     }
-    return { ...conn, _pendingSync: true, _syncStatus: "pending" };
+    markConnectionPendingSync(conn);
+    await saveConnections(conns);
+    return { ...conn };
   }
 
   // Plaid returns { liabilities: { credit: [...] }, accounts: [...] } inside data.liabilities
@@ -1528,6 +1758,7 @@ export async function fetchLiabilities(connectionId, retryCount = 0) {
 
   const liabilityFreshness = data.sync_freshness?.[connectionId]?.liabilities || null;
   conn.lastLiabilitySync = liabilityFreshness || conn.lastLiabilitySync || data.last_synced_at || new Date().toISOString();
+  clearConnectionPendingSync(conn);
   await saveConnections(conns);
   return conn;
 }
@@ -1536,21 +1767,26 @@ export async function fetchLiabilities(connectionId, retryCount = 0) {
  * Fetch balances AND liabilities for a connection in parallel.
  * This is the preferred method — one call gets everything.
  */
-export async function fetchBalancesAndLiabilities(connectionId) {
+export async function fetchBalancesAndLiabilities(connectionId, options = {}) {
   // Run sequentially to avoid concurrent read→modify→save race condition.
   // Both functions read connections, modify, and saveConnections();
   // running them in parallel causes the last writer to overwrite the other's changes.
-  const balanceResult = await fetchBalances(connectionId);
+  const balanceResult = await fetchBalances(connectionId, options);
   let pendingSync = Boolean(balanceResult?._pendingSync);
   try {
-    const liabilityResult = await fetchLiabilities(connectionId);
+    const liabilityResult = await fetchLiabilities(connectionId, options);
     pendingSync = pendingSync || Boolean(liabilityResult?._pendingSync);
   } catch (e) {
     void log.warn("plaid", `liabilities skipped for ${connectionId}: ${e.message}`);
   }
   const conns = await getConnections();
   const fresh = conns.find(c => c.id === connectionId);
-  return pendingSync ? { ...fresh, _pendingSync: true, _syncStatus: "pending" } : fresh;
+  if (pendingSync && fresh) {
+    markConnectionPendingSync(fresh);
+    await saveConnections(conns);
+    return { ...fresh };
+  }
+  return fresh;
 }
 
 /**
@@ -1611,7 +1847,7 @@ export async function fetchAllBalancesAndLiabilities(options = {}) {
       institutionName: conn.institutionName || "Bank",
     });
     try {
-      const result = await fetchBalancesAndLiabilities(conn.id);
+      const result = await fetchBalancesAndLiabilities(conn.id, options);
       results.push(result);
       onProgress?.({
         phase: "syncing",
@@ -2320,8 +2556,14 @@ export function autoMatchAccounts(
   const duplicateCandidates = [];
 
   const normalizedInst = normalizeInstitution(connection.institutionName);
+  const ignoredPlaidAccountIds = getIgnoredPlaidAccountIds(connection);
 
   for (const acct of connection.accounts) {
+    const plaidAccountId = normalizePlaidAccountId(acct?.plaidAccountId || acct?.id);
+    if (plaidAccountId && ignoredPlaidAccountIds.has(plaidAccountId)) {
+      unmatched.push(acct);
+      continue;
+    }
     let linkedId = null;
     let linkedType = null; // "card" | "bank"
 
@@ -2617,7 +2859,7 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
   const updatedBankAccounts = [...bankAccounts];
   const updatedPlaidInvestments = [...plaidInvestments];
   const balanceSummary = [];
-  const connectionAccounts = dedupeConnectionAccounts(connection.accounts || []);
+  const connectionAccounts = filterIgnoredConnectionAccounts(connection || {});
   if (connection && Array.isArray(connection.accounts)) {
     connection.accounts = connectionAccounts;
   }

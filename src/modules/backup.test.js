@@ -574,6 +574,65 @@ describe("backup utilities", () => {
       expect(Object.keys(dbStore.get("cw-signup-bonus-progress-cache"))).toEqual(["manual-bonus"]);
     });
 
+    it("does not restore ignored Plaid accounts from sanitized iCloud metadata", async () => {
+      dbStore.set("plaid-ignored-accounts", [
+        {
+          plaidAccountId: "old_quicksilver",
+          institutionId: "ins_128026",
+          institutionName: "capital one",
+          type: "credit",
+          subtype: "credit card",
+          mask: "2742",
+          name: "quicksilver",
+          deletedAt: "2026-05-02T20:00:00.000Z",
+        },
+      ]);
+
+      const backup = {
+        app: "Catalyst Cash",
+        exportedAt: "2026-03-15T15:00:00.000Z",
+        data: {
+          "plaid-ignored-accounts": dbStore.get("plaid-ignored-accounts"),
+          "plaid-connections-sanitized": [
+            {
+              id: "restored_capital_one",
+              institutionName: "Capital One",
+              institutionId: "ins_128026",
+              accounts: [
+                {
+                  plaidAccountId: "new_quicksilver",
+                  name: "Quicksilver",
+                  type: "credit",
+                  subtype: "credit card",
+                  mask: "2742",
+                },
+                {
+                  plaidAccountId: "savor",
+                  name: "Savor",
+                  type: "credit",
+                  subtype: "credit card",
+                  mask: "9999",
+                },
+              ],
+            },
+          ],
+        },
+      };
+
+      const result = await importBackup(
+        {
+          name: "CatalystCash_Backup_2026-03-15.json",
+          type: "application/json",
+          __text: JSON.stringify(backup),
+        },
+        vi.fn()
+      );
+
+      expect(result.plaidReconnectCount).toBe(1);
+      expect(dbStore.get("plaid-connections")[0].accounts.map((account) => account.plaidAccountId)).toEqual(["savor"]);
+      expect(dbStore.get("card-portfolio").map((card) => card._plaidAccountId)).toEqual(["savor"]);
+    });
+
     it("preserves the local auto backup interval during import while ignoring the backup setting", async () => {
       dbStore.set("auto-backup-interval", "monthly");
       dbStore.set(LAST_CLOUD_BACKUP_TS_KEY, 123456789);

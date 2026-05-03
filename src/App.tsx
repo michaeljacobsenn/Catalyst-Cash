@@ -623,7 +623,7 @@ function CatalystCashShell() {
     await db.set("renewals", demoRenewals);
 
     toast.success(`Demo loaded: ${payload.demoScenarioMeta?.name || "Scenario"}`);
-    haptic.success();
+    haptic.majorSave();
   };
 
   const restorePreDemoState = useCallback(
@@ -728,7 +728,7 @@ function CatalystCashShell() {
   const [isResetting, setIsResetting] = useState(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const factoryReset = async () => {
-    haptic.warning();
+    haptic.destructiveConfirmation();
     toast.success("App securely erased. Resetting...");
     setIsResetting(true); // Unmounts SettingsTab immediately
 

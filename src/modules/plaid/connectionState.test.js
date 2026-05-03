@@ -1,6 +1,34 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { connectionAccountsOverlap, resolvePlaidConnectionAccessState } from "./connectionState.js";
+const { dbStore } = vi.hoisted(() => ({
+  dbStore: new Map(),
+}));
+
+vi.mock("../utils.js", () => ({
+  db: {
+    get: vi.fn(async (key) => (dbStore.has(key) ? dbStore.get(key) : null)),
+    set: vi.fn(async (key, value) => {
+      dbStore.set(key, value);
+    }),
+    del: vi.fn(async (key) => {
+      dbStore.delete(key);
+    }),
+  },
+}));
+
+import {
+  connectionAccountsOverlap,
+  forgetIgnoredPlaidAccountsForConnection,
+  getConnections,
+  getIgnoredPlaidAccounts,
+  rememberIgnoredPlaidAccount,
+  resolvePlaidConnectionAccessState,
+  saveConnections,
+} from "./connectionState.js";
+
+beforeEach(() => {
+  dbStore.clear();
+});
 
 describe("connectionAccountsOverlap", () => {
   it("matches accounts with the same Plaid account id", () => {
@@ -32,6 +60,108 @@ describe("connectionAccountsOverlap", () => {
 
   it("requires at least one account on both sides", () => {
     expect(connectionAccountsOverlap([], [{ type: "credit", subtype: "credit card", mask: "4242" }])).toBe(false);
+  });
+});
+
+describe("ignored Plaid accounts", () => {
+  it("filters deleted accounts from stored connections by Plaid account id", async () => {
+    await rememberIgnoredPlaidAccount(
+      { plaidAccountId: "acct_deleted", type: "credit", subtype: "credit card", mask: "4242" },
+      { id: "item_1", institutionName: "Capital One", institutionId: "ins_capone" }
+    );
+    await saveConnections([
+      {
+        id: "item_1",
+        institutionName: "Capital One",
+        institutionId: "ins_capone",
+        accounts: [
+          { plaidAccountId: "acct_deleted", type: "credit", subtype: "credit card", mask: "4242" },
+          { plaidAccountId: "acct_live", type: "credit", subtype: "credit card", mask: "1111" },
+        ],
+      },
+    ]);
+
+    const connections = await getConnections();
+    expect(connections[0].accounts).toEqual([
+      expect.objectContaining({ plaidAccountId: "acct_live" }),
+    ]);
+  });
+
+  it("filters reissued account ids by institution and account fingerprint after restore or reconnect", async () => {
+    await rememberIgnoredPlaidAccount(
+      { plaidAccountId: "old_acct", type: "credit", subtype: "credit card", mask: "2742", name: "Quicksilver" },
+      { id: "old_item", institutionName: "Capital One", institutionId: "ins_128026" }
+    );
+    await saveConnections([
+      {
+        id: "new_item",
+        institutionName: "Capital One",
+        institutionId: "ins_128026",
+        accounts: [
+          { plaidAccountId: "new_acct", name: "Quicksilver", type: "credit", subtype: "credit card", mask: "2742" },
+          { plaidAccountId: "savor_acct", name: "Savor", type: "credit", subtype: "credit card", mask: "9999" },
+        ],
+      },
+    ]);
+
+    const connections = await getConnections();
+    expect(connections[0].accounts.map(account => account.plaidAccountId)).toEqual(["savor_acct"]);
+  });
+
+  it("forgets ignored accounts that are explicitly selected during a fresh relink", async () => {
+    await rememberIgnoredPlaidAccount(
+      { plaidAccountId: "old_acct", type: "credit", subtype: "credit card", mask: "2742", name: "Quicksilver" },
+      { id: "old_item", institutionName: "Capital One", institutionId: "ins_128026" }
+    );
+
+    const result = await forgetIgnoredPlaidAccountsForConnection({
+      id: "new_item",
+      institutionName: "Capital One",
+      institutionId: "ins_128026",
+      accounts: [
+        { plaidAccountId: "new_acct", name: "Quicksilver", type: "credit", subtype: "credit card", mask: "2742" },
+      ],
+    });
+
+    expect(result.removed).toEqual([expect.objectContaining({ plaidAccountId: "old_acct" })]);
+    expect(await getIgnoredPlaidAccounts()).toEqual([]);
+  });
+});
+
+describe("disconnected Plaid items", () => {
+  it("does not suppress a stored connection with accounts when a stale disconnected marker exists", async () => {
+    dbStore.set("plaid-connections", [
+      {
+        id: "item_live",
+        institutionName: "Capital One",
+        accounts: [{ plaidAccountId: "acct_live", type: "credit", subtype: "credit card", mask: "2742" }],
+      },
+    ]);
+    dbStore.set("plaid-disconnected-item-ids", ["item_live", "item_old"]);
+
+    const connections = await getConnections();
+
+    expect(connections).toEqual([
+      expect.objectContaining({
+        id: "item_live",
+        accounts: [expect.objectContaining({ plaidAccountId: "acct_live" })],
+      }),
+    ]);
+    expect(dbStore.get("plaid-disconnected-item-ids")).toEqual(["item_old"]);
+  });
+
+  it("clears stale disconnected markers when saving active connections", async () => {
+    dbStore.set("plaid-disconnected-item-ids", ["item_live", "item_old"]);
+
+    await saveConnections([
+      {
+        id: "item_live",
+        institutionName: "Capital One",
+        accounts: [{ plaidAccountId: "acct_live", type: "credit", subtype: "credit card", mask: "2742" }],
+      },
+    ]);
+
+    expect(dbStore.get("plaid-disconnected-item-ids")).toEqual(["item_old"]);
   });
 });
 

@@ -57,18 +57,27 @@ const BootFallback = () => (
           height: 66,
           borderRadius: 22,
           border: "1px solid rgba(109,142,217,.32)",
-          background: "linear-gradient(145deg, rgba(109,142,217,.24), rgba(72,238,165,.18))",
+          background: "#121a27",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          fontSize: 30,
-          fontWeight: 900,
-          lineHeight: 1,
           animation: "bootPulse 1.7s ease-in-out infinite",
           willChange: "transform, opacity",
+          overflow: "hidden",
+          boxShadow: "0 16px 38px rgba(109,142,217,.16)",
         }}
       >
-        C
+        <img
+          src="/icon-512.png"
+          alt=""
+          aria-hidden="true"
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            display: "block",
+          }}
+        />
       </div>
       <div style={{ textAlign: "center" }}>
         <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.1 }}>Catalyst Cash</div>

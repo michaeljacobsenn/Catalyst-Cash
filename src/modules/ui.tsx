@@ -1,7 +1,6 @@
   import type { CSSProperties,KeyboardEvent as ReactKeyboardEvent,MouseEvent as ReactMouseEvent,ReactNode } from "react";
   import React,{ useEffect } from "react";
   import { T } from "./constants.js";
-  import { haptic } from "./haptics.js";
 
 type FontWeight = "regular" | "bold" | number;
 type CardVariant = "default" | "elevated" | "glass" | "accent";
@@ -83,24 +82,10 @@ interface ListRowProps {
   isLast?: boolean;
 }
 
-// Delegated touch haptics for buttons.
+// Haptics are reserved for explicit semantic flows. Avoid delegated button
+// feedback so routine navigation and form taps stay quiet.
 export function useGlobalHaptics() {
-  useEffect(() => {
-    let lastTouchHapticAt = 0;
-    const handler = (e: TouchEvent) => {
-      const target = e.target;
-      if (!(target instanceof Element)) return;
-      const btn = target.closest<HTMLElement>("button, [role='button']");
-      if (!btn || ("disabled" in btn && btn.disabled)) return;
-      if (btn.getAttribute("role") === "tab" || btn.closest("[role='tablist']")) return;
-      const now = Date.now();
-      if (now - lastTouchHapticAt < 180) return;
-      lastTouchHapticAt = now;
-      haptic.light();
-    };
-    document.addEventListener("touchstart", handler, { passive: true });
-    return () => document.removeEventListener("touchstart", handler);
-  }, []);
+  useEffect(() => undefined, []);
 }
 
 // Font-size-based letter-spacing helper.
@@ -573,8 +558,6 @@ export const Card = ({ children, style, animate, delay = 0, onClick, variant = "
     <div
       onClick={e => {
         if (onClick) {
-          haptic.selection();
-          // Note: using selection() for lightweight UI interactions (tabs, cards) instead of impact, which is heavier
           onClick(e);
         }
       }}
@@ -583,7 +566,6 @@ export const Card = ({ children, style, animate, delay = 0, onClick, variant = "
           ? e => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              haptic.selection();
               onClick(e);
             }
           }

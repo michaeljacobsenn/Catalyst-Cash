@@ -374,7 +374,7 @@ export default function SecuritySection({
                     disabled={deletionInProgress}
                     onClick={async () => {
                       setDeletionInProgress(true);
-                        haptic.heavy();
+                      haptic.destructiveConfirmation();
                       try {
                         await runSecurityDataDeletion(onConfirmDataDeletion, async () => {
                           const conns = await getConnections().catch(() => []) as Array<{ id?: string }>;

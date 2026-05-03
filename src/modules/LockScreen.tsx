@@ -4,7 +4,7 @@ import { beginBiometricInteraction, canAttemptDeviceAuthentication, endBiometric
 import { T } from "./constants.js";
 import { useSecurity } from "./contexts/SecurityContext.js";
 import { haptic } from "./haptics.js";
-import { AlertCircle, CheckCircle2, Lock, ShieldCheck, Sparkles } from "./icons";
+import { AlertCircle, CheckCircle2, Lock, ShieldCheck } from "./icons";
 import { log } from "./logger.js";
 import { FaceId } from "./utils.js";
 
@@ -65,7 +65,7 @@ export default function LockScreen() {
   const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState("locked"); // locked | authenticating | bypassing | unlocked | error
   const [errorMsg, setErrorMsg] = useState("");
-  const [showPinPad, setShowPinPad] = useState(!useFaceId);
+  const [showPinPad, setShowPinPad] = useState(true);
   const [pinEntry, setPinEntry] = useState("");
   const [pinAttempts, setPinAttempts] = useState(0);
   const [lockoutUntil, setLockoutUntil] = useState(0);
@@ -93,7 +93,7 @@ export default function LockScreen() {
     setStatus("error");
     setErrorMsg(msg);
     setFailed(true);
-    haptic.error();
+    haptic.authFailure();
     if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
     errorTimerRef.current = setTimeout(() => {
       setStatus("locked");
@@ -132,7 +132,7 @@ export default function LockScreen() {
         }
       );
       setStatus("unlocked");
-      haptic.success();
+      haptic.authSuccess();
       setTimeout(onUnlock, 300);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -146,7 +146,6 @@ export default function LockScreen() {
 
   const handleNumPress = (num: number | "delete") => {
     if (isLockedOut || status === "authenticating" || status === "unlocked") return;
-    haptic.light();
     if (num === "delete") {
       setPinEntry(p => p.slice(0, -1));
     } else if (typeof num === "number" && pinEntry.length < expectedPinLength) {
@@ -156,7 +155,7 @@ export default function LockScreen() {
         if (nextPin === appPasscode) {
           setPinAttempts(0);
           setStatus("unlocked");
-          haptic.success();
+          haptic.authSuccess();
           setTimeout(onUnlock, 400);
         } else {
           const nextAttempts = pinAttempts + 1;
@@ -250,27 +249,19 @@ export default function LockScreen() {
   const statusTitle =
     isLockedOut
       ? `Locked for ${lockoutRemaining}s`
-      : status === "authenticating"
-        ? "Face ID is checking"
-        : status === "unlocked"
+      : status === "unlocked"
           ? "Workspace unlocked"
           : failed
             ? errorMsg || "Try again"
-            : showPinPad
-              ? "Enter your passcode"
-              : "Private workspace locked";
+            : "Enter your passcode";
   const statusSubtitle =
     isLockedOut
       ? "Too many attempts. Your local workspace is paused briefly."
-      : status === "authenticating"
-        ? "Keep Catalyst Cash open while iOS verifies your identity."
-        : status === "unlocked"
+      : status === "unlocked"
           ? "Opening your private finance workspace."
           : failed
             ? "Use Face ID again or enter your passcode."
-            : showPinPad
-              ? "Your data stays on this iPhone behind your app lock."
-              : "Protected by your device and Catalyst Cash app lock.";
+            : "Your data stays on this iPhone behind your app lock.";
   const digitButtonStyle: CSSProperties = {
     width: 70,
     height: 58,
@@ -323,10 +314,8 @@ export default function LockScreen() {
       }}
     >
       <style>{`
-@keyframes ccLockFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-@keyframes ccLockSweep { 0% { transform: translateX(-44%) rotate(8deg); opacity: 0; } 35% { opacity: .22; } 100% { transform: translateX(44%) rotate(8deg); opacity: 0; } }
-@keyframes ccLockPulse { 0%, 100% { transform: scale(1); opacity: .5; } 50% { transform: scale(1.08); opacity: .9; } }
-@keyframes ccPinDotPop { 0% { transform: scale(.55); } 65% { transform: scale(1.22); } 100% { transform: scale(1); } }
+	@keyframes ccLockSweep { 0% { transform: translateX(-44%) rotate(8deg); opacity: 0; } 35% { opacity: .22; } 100% { transform: translateX(44%) rotate(8deg); opacity: 0; } }
+	@keyframes ccPinDotPop { 0% { transform: scale(.55); } 65% { transform: scale(1.22); } 100% { transform: scale(1); } }
 @keyframes ccPinShake { 0%, 100% { transform: translateX(0); } 22%, 66% { transform: translateX(-7px); } 44%, 88% { transform: translateX(7px); } }
       `}</style>
 
@@ -446,56 +435,8 @@ export default function LockScreen() {
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: showPinPad ? 16 : 18 }}>
-          {!showPinPad && (
-            <button
-              type="button"
-              onClick={useFaceId ? tryDeviceAuth : undefined}
-              disabled={!useFaceId || busy}
-              aria-label="Unlock with Face ID"
-              style={{
-                position: "relative",
-                width: 116,
-                height: 116,
-                borderRadius: 40,
-                border: `1px solid ${statusTone}30`,
-                background:
-                  `linear-gradient(180deg, ${prefersLight ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.14)"}, ${prefersLight ? "rgba(238,243,249,0.76)" : "rgba(255,255,255,0.045)"}), ` +
-                  `radial-gradient(circle at 50% 25%, ${statusTone}26, transparent 68%)`,
-                color: statusTone,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: useFaceId && !busy ? "pointer" : "default",
-                boxShadow: prefersLight
-                  ? `0 22px 48px rgba(65,78,102,0.13), 0 0 42px ${statusTone}18, inset 0 1px 0 rgba(255,255,255,0.95)`
-                  : `0 22px 48px rgba(0,0,0,0.26), 0 0 42px ${statusTone}18, inset 0 1px 0 rgba(255,255,255,0.14)`,
-                animation: "ccLockFloat 5.4s ease-in-out infinite",
-                WebkitTapHighlightColor: "transparent",
-              }}
-            >
-              <div
-                aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  inset: 12,
-                  borderRadius: 30,
-                  border: `1px solid ${statusTone}34`,
-                  boxShadow: `inset 0 0 34px ${statusTone}10`,
-                  animation: status === "authenticating" ? "ccLockPulse 1.5s ease-in-out infinite" : "none",
-                }}
-              />
-              {status === "unlocked" ? (
-                <ShieldCheck size={42} strokeWidth={1.55} />
-              ) : failed || isLockedOut ? (
-                <AlertCircle size={42} strokeWidth={1.55} />
-              ) : (
-                <FaceIdGlyph size={48} color={statusTone} />
-              )}
-            </button>
-          )}
-
-          <h1 style={{ margin: showPinPad ? "0 0 6px" : "18px 0 6px", fontSize: 24, fontWeight: 900, color: palette.text, letterSpacing: "-0.025em", lineHeight: 1.08 }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 16 }}>
+          <h1 style={{ margin: "0 0 6px", fontSize: 24, fontWeight: 900, color: palette.text, letterSpacing: "-0.025em", lineHeight: 1.08 }}>
             {statusTitle}
           </h1>
           <p style={{ margin: 0, maxWidth: 292, fontSize: 13, lineHeight: 1.45, color: palette.secondary }}>
@@ -528,13 +469,12 @@ export default function LockScreen() {
               }}
             >
               <FaceIdGlyph size={17} color={statusTone} />
-              Retry Face ID
+              {status === "authenticating" ? "Checking Face ID" : "Retry Face ID"}
             </button>
           )}
         </div>
 
-        {showPinPad ? (
-          <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
             <div
               style={{
                 display: "flex",
@@ -603,36 +543,7 @@ export default function LockScreen() {
                 DEL
               </button>
             </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={tryDeviceAuth}
-            disabled={busy}
-            style={{
-              width: "100%",
-              minHeight: 54,
-              borderRadius: 20,
-              border: `1px solid ${statusTone}28`,
-              background: `linear-gradient(135deg, ${statusTone}28, ${T.accent.primary}18)`,
-              color: palette.text,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 10,
-              fontSize: 15,
-              fontWeight: 850,
-              cursor: busy ? "default" : "pointer",
-              opacity: busy ? 0.72 : 1,
-              boxShadow: `0 18px 34px ${statusTone}18`,
-              WebkitTapHighlightColor: "transparent",
-            }}
-          >
-            <FaceIdGlyph size={20} color={statusTone} />
-            {status === "authenticating" ? "Authenticating" : "Unlock with Face ID"}
-            <Sparkles size={15} strokeWidth={1.7} />
-          </button>
-        )}
+        </div>
       </section>
     </div>
   );

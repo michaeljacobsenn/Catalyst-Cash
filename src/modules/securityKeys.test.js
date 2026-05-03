@@ -94,4 +94,17 @@ describe("sanitizePlaidForBackup", () => {
     expect(sanitized[0].accounts[0].linkedCardId).toBe("card-abc");
     expect(sanitized[0].accounts[0].plaidAccountId).toBe("acct-2");
   });
+
+  it("preserves ignored account ids so deleted accounts stay suppressed after restore", () => {
+    const sanitized = sanitizePlaidForBackup([
+      {
+        id: "item-3",
+        institutionName: "Capital One",
+        _ignoredPlaidAccountIds: ["acct-deleted"],
+        accounts: [],
+      },
+    ]);
+
+    expect(sanitized[0]._ignoredPlaidAccountIds).toEqual(["acct-deleted"]);
+  });
 });

@@ -394,7 +394,10 @@ async function buildPlaidCooldownResponse({
     }),
     {
       status: 429,
-      headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+      headers: buildHeaders(cors, {
+        "Content-Type": "application/json",
+        "Retry-After": String(Math.max(1, Math.ceil(retryAfterMs / 1000))),
+      }),
     }
   );
 }
@@ -1830,7 +1833,7 @@ export default {
             plaidBody.access_token = replacementItem.access_token;
           } else {
             plaidBody.products = ["transactions"];
-            plaidBody.additional_consented_products = ["liabilities", "investments"];
+            plaidBody.additional_consented_products = ["liabilities"];
           }
           const plaidData = await createPlaidLinkTokenWithFallback(plaidDomain, env, plaidEndpoint, plaidBody);
           await markPlaidAction(env.DB, plaidActor.userId, "link-token", replaceItemId || "global");
@@ -2131,30 +2134,30 @@ export default {
           });
         } else if (url.pathname === "/plaid/disconnect") {
           let accessToken = reqBody.accessToken || "";
-          const itemId = reqBody.itemId || "";
+          const itemId = String(reqBody.itemId || "").trim();
+          let ownedItemId = "";
+          let ownedUserId = plaidActor.userId;
 
           if (accessToken && env.DB) {
             const ownedToken = await getDbFirstResult(
               env.DB,
-              "SELECT access_token FROM plaid_items WHERE access_token = ? AND user_id = ?",
+              "SELECT user_id, item_id, access_token FROM plaid_items WHERE access_token = ? AND user_id = ?",
               [accessToken, plaidActor.userId]
             );
             accessToken = ownedToken?.access_token || "";
+            ownedItemId = ownedToken?.item_id || "";
+            ownedUserId = ownedToken?.user_id || plaidActor.userId;
           }
 
           if (!accessToken && itemId && env.DB) {
             const itemRow = await getDbFirstResult(
               env.DB,
-              "SELECT user_id, access_token FROM plaid_items WHERE item_id = ? AND user_id = ?",
+              "SELECT user_id, item_id, access_token FROM plaid_items WHERE item_id = ? AND user_id = ?",
               [itemId, plaidActor.userId]
             );
             accessToken = itemRow?.access_token || "";
-            if (itemRow?.user_id) {
-              await env.DB.prepare("DELETE FROM sync_data WHERE user_id = ? AND item_id = ?").bind(itemRow.user_id, itemId).run();
-            }
-            if (itemRow?.user_id) {
-              await env.DB.prepare("DELETE FROM plaid_items WHERE item_id = ? AND user_id = ?").bind(itemId, plaidActor.userId).run();
-            }
+            ownedItemId = itemRow?.item_id || itemId;
+            ownedUserId = itemRow?.user_id || plaidActor.userId;
           }
 
           if (!accessToken) {
@@ -2170,7 +2173,22 @@ export default {
             secret: env.PLAID_SECRET,
             access_token: accessToken,
           };
-          await fetchPlaidJson(plaidDomain, plaidEndpoint, env, plaidBody);
+          try {
+            await fetchPlaidJson(plaidDomain, plaidEndpoint, env, plaidBody);
+          } catch (removeErr) {
+            const errorCode = String(removeErr?.plaidErrorCode || removeErr?.plaidError?.error_code || "").toUpperCase();
+            if (errorCode !== "INVALID_ACCESS_TOKEN") {
+              throw removeErr;
+            }
+            workerLog(env, "warn", "plaid-proxy", "Plaid item was already invalid during disconnect; cleaning local rows.", {
+              itemId: ownedItemId || itemId || null,
+              error: removeErr,
+            });
+          }
+          if (env.DB && ownedItemId) {
+            await env.DB.prepare("DELETE FROM sync_data WHERE user_id = ? AND item_id = ?").bind(ownedUserId, ownedItemId).run();
+            await env.DB.prepare("DELETE FROM plaid_items WHERE item_id = ? AND user_id = ?").bind(ownedItemId, plaidActor.userId).run();
+          }
           return new Response(JSON.stringify({ success: true }), {
             status: 200,
             headers: buildHeaders(cors, { "Content-Type": "application/json" }),
@@ -2470,7 +2488,12 @@ export default {
             targetItems = [selectedItem];
             limitedToItemId = selectedItem.item_id || "default";
           }
-          lastSyncTime = getLatestTimestampMillis(syncResults || []);
+          const cooldownItemIds = new Set(
+            targetItems
+              .map(item => String(item?.item_id || "").trim())
+              .filter(Boolean)
+          );
+          lastSyncTime = getLatestTimestampMillis(syncResults || [], cooldownItemIds.size > 0 ? cooldownItemIds : null);
 
           const now = Date.now();
           const retryAfterMs = getAlignedCooldownRetryAfterMs(lastSyncTime, cooldownMs, now);

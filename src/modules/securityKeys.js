@@ -73,6 +73,9 @@ export function sanitizePlaidForBackup(connections = []) {
       balance: null,
     })),
     lastSync: null,
+    ...(Array.isArray(conn._ignoredPlaidAccountIds) && conn._ignoredPlaidAccountIds.filter(Boolean).length > 0
+      ? { _ignoredPlaidAccountIds: conn._ignoredPlaidAccountIds.filter(Boolean) }
+      : {}),
     _needsReconnect: true, // Flag: user must re-link via Plaid
     // accessToken is intentionally omitted — tokens remain worker-side only
   }));

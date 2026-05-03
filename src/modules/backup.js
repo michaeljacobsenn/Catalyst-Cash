@@ -17,6 +17,11 @@ import {
   materializeManualFallbackForConnections,
   removeDisconnectedPlaidPortfolioRecords,
 } from "./plaid.js";
+import {
+  filterIgnoredPlaidConnectionAccounts,
+  getIgnoredPlaidAccounts,
+  saveConnections,
+} from "./plaid/connectionState.js";
 import { sanitizeManualInvestmentHoldings } from "./investmentHoldings.js";
 import { FULL_PROFILE_QA_ACTIVE_KEY, shouldRecoverFromFullProfileQaSeed } from "./qaSeed.js";
 import { relinkRenewalPaymentMethods } from "./renewalPaymentLinking.js";
@@ -179,10 +184,16 @@ export async function restoreSanitizedPlaidConnections(sanitizedPlaid = []) {
   }
 
   const disconnectedItemIds = await getDisconnectedPlaidItemIds();
-  const existingConnections = ((await db.get("plaid-connections")) || []).filter((connection) => {
-    const connectionId = String(connection?.id || "").trim();
-    return !connectionId || !disconnectedItemIds.has(connectionId);
-  });
+  const ignoredPlaidAccounts = await getIgnoredPlaidAccounts();
+  const existingConnections = ((await db.get("plaid-connections")) || [])
+    .filter((connection) => {
+      const connectionId = String(connection?.id || "").trim();
+      return !connectionId || !disconnectedItemIds.has(connectionId);
+    })
+    .map(connection => ({
+      ...connection,
+      accounts: filterIgnoredPlaidConnectionAccounts(connection, ignoredPlaidAccounts),
+    }));
   const existingIds = new Set(existingConnections.map((connection) => String(connection?.id || "").trim()).filter(Boolean));
   const mergedConnections = [...existingConnections];
   let reconnectCount = 0;
@@ -198,13 +209,17 @@ export async function restoreSanitizedPlaidConnections(sanitizedPlaid = []) {
       !disconnectedItemIds.has(connectionId) &&
       !existingIds.has(connectionId)
     ) {
-      mergedConnections.push({ ...connection, _needsReconnect: true });
+      mergedConnections.push({
+        ...connection,
+        accounts: filterIgnoredPlaidConnectionAccounts(connection, ignoredPlaidAccounts),
+        _needsReconnect: true,
+      });
       existingIds.add(connectionId);
       reconnectCount++;
     }
   }
 
-  await db.set("plaid-connections", mergedConnections);
+  await saveConnections(mergedConnections);
 
   const reconnectConnections = mergedConnections.filter(
     (connection) => connection?._needsReconnect && Array.isArray(connection.accounts) && connection.accounts.length > 0
