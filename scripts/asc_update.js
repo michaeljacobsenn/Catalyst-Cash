@@ -101,7 +101,6 @@ FREE TO START
 Start free with daily Today Brief, weekly audits, budget tracking, and 5 AI chats per day. Upgrade to Pro when you want deeper audits, multi-institution sync, full history, export, premium AI models, and detailed score breakdowns.
 
 Catalyst Cash Pro Monthly: $12.99 for 1 month.
-Catalyst Cash Pro Annual: $119.99 for 1 year ($10.00/month equivalent).
 Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period.
 
 Terms of Use: https://catalystcash.app/terms
@@ -134,7 +133,7 @@ Privacy Policy: https://catalystcash.app/privacy`;
     const reviewId = review.data.id;
     const existingNotes = review.data.attributes.notes || "";
 
-    const responseNote = `April 28 App Review response: the resubmission requires in-app AI Data Consent before audits or Ask AI send any request to a third-party AI service. The consent sheet explains what data is sent, identifies OpenAI as the current production AI provider, states that requests go through Catalyst's backend proxy, and confirms private account identifiers/access details are excluded or redacted. AI merchant lookup and batch transaction categorization are also blocked until this consent exists. The Privacy Policy also discloses AI data collection, use, recipient, consent, and retention. The Pro paywall displays the auto-renewable subscription title, duration, price, price per unit where applicable, and functional Privacy Policy and Terms links. App Store description includes Terms of Use and Privacy Policy links.`;
+    const responseNote = `April 28 App Review response: the resubmission requires in-app AI Data Consent before audits or Ask AI send any request to a third-party AI service. The consent sheet explains what data is sent, identifies OpenAI as the current production AI provider, states that requests go through Catalyst's backend proxy, and confirms private account identifiers/access details are excluded or redacted. AI merchant lookup and batch transaction categorization are also blocked until this consent exists. The Privacy Policy also discloses AI data collection, use, recipient, consent, and retention. The Pro paywall displays the monthly auto-renewable subscription title, duration, price, and functional Privacy Policy and Terms links. App Store description includes Terms of Use and Privacy Policy links.`;
     const legacyResponseNotePattern = /April 28 App Review response:[\s\S]*?App Store description includes Terms of Use and Privacy Policy links\./;
 
     const finalNotes = legacyResponseNotePattern.test(existingNotes)

@@ -63,6 +63,8 @@ Before review, either keep the app/RevenueCat offering monthly-only, or finish y
 
 May 6 note: the app paywall was narrowed to show only RevenueCat packages that are returned by the active offering, with monthly as the fallback launch plan. This preserves future annual/lifetime support without exposing missing products during review.
 
+May 6 App Store Connect prep note: the monthly subscription review screenshot has been uploaded and processed in App Store Connect. The monthly subscription and the en-US subscription/group localizations can still display `DEVELOPER_ACTION_NEEDED` / `REJECTED` until they are resolved in the App Store Connect UI and submitted with the app version. The API saved the group display name as `Pro`, saved a clearer monthly review note, and added clean en-GB replacement localizations, but Apple rejected API deletion or editing of the rejected en-US localizations. Before clicking Add for Review, confirm that only `com.catalystcash.pro.monthly.v2` is selected for review and leave `com.catalystcash.pro.lifetime.v2` out unless its metadata and review screenshot are finished.
+
 ### 4. Confirm RevenueCat production mapping
 
 In RevenueCat, verify:
