@@ -100,7 +100,7 @@ function extractSSEText(parsed) {
 }
 
 async function buildBackendHeaders(deviceId) {
-  const tier = (await isPro()) ? "pro" : "free";
+  const tier = !isGatingEnforced() || (await isPro()) ? "pro" : "free";
   const headers = {
     "Content-Type": "application/json",
     "X-Device-ID": deviceId || "unknown",

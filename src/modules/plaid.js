@@ -299,8 +299,17 @@ function clearConnectionPendingSync(conn) {
 }
 
 async function buildPlaidBackendHeaders(extra = {}) {
+  const subscriptionState = await getSubscriptionState().catch(() => null);
+  const tier = !isGatingEnforced() || subscriptionState?.tier === "pro" ? "pro" : "free";
+  const subscriptionHeaders = {
+    "X-Subscription-Tier": tier,
+  };
+  if (!isGatingEnforced()) {
+    subscriptionHeaders["X-Catalyst-Testing"] = "1";
+  }
   return buildIdentityHeaders({
     "Content-Type": "application/json",
+    ...subscriptionHeaders,
     ...extra,
   });
 }

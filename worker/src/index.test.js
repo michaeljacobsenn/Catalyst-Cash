@@ -3597,6 +3597,56 @@ describe("Plaid transaction sync migration", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("lets migration testing bypass use the Pro Plaid institution limit", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "testing-bypass-pro-device" });
+    env.DB.plaidItems = [
+      {
+        item_id: "item-existing",
+        user_id: session.payload.actorId,
+        access_token: "access-existing",
+        transactions_cursor: null,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/item/public_token/exchange")) {
+        return new Response(
+          JSON.stringify({
+            item_id: "item-second",
+            access_token: "access-second",
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Catalyst-Testing": "1",
+          "X-Subscription-Tier": "pro",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "public-token" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ item_id: "item-second" });
+    expect(fetchMock).toHaveBeenCalled();
+  });
+
   it("does not count a reconnect exchange against the institution limit", async () => {
     const env = makeEnv({
       GATING_MODE: "live",
