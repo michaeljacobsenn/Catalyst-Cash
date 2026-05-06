@@ -9,6 +9,7 @@ const iosAppDir = path.join(root, "ios", "App", "App");
 const iosPublicDir = path.join(iosAppDir, "public");
 const capacitorConfigSrc = path.join(root, "capacitor.config.json");
 const capacitorConfigDest = path.join(iosAppDir, "capacitor.config.json");
+const capacitorCordovaConfigDest = path.join(iosAppDir, "config.xml");
 
 if (!fs.existsSync(distDir)) {
   console.error("❌ dist/ does not exist. Run the web build first.");
@@ -87,5 +88,17 @@ if (fs.existsSync(capacitorConfigSrc)) {
   fs.copyFileSync(capacitorConfigSrc, capacitorConfigDest);
 }
 
+fs.writeFileSync(
+  capacitorCordovaConfigDest,
+  [
+    "<?xml version='1.0' encoding='utf-8'?>",
+    '<widget version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0">',
+    '  <access origin="*" />',
+    "</widget>",
+    "",
+  ].join("\n"),
+);
+
 console.log("✅ Copied dist/ to ios/App/App/public");
 console.log("✅ Updated ios/App/App/capacitor.config.json");
+console.log("✅ Updated ios/App/App/config.xml");
