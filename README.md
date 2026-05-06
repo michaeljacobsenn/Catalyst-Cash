@@ -2,15 +2,25 @@
 
 Catalyst Cash is an iPhone-first, local-first personal finance app for daily money decisions. It combines manual entry, optional Plaid sync, budgets, bills, renewals, card rewards, weekly audits, Ask AI, and encrypted backup into one private workflow.
 
-The product is built for people who want to know what they can safely do with money today, not just review charts after the fact.
+The product is built for people who want to know what their money can handle today, not just review charts after the fact.
+
+- Website: [catalystcash.app](https://catalystcash.app)
+- App Store/TestFlight status: pre-launch and review-oriented workflows are managed outside this repository
+- License: source-available proprietary software, not open source
+
+## Why It Exists
+
+Most finance apps are good at showing what already happened. Catalyst Cash is designed around the next decision: whether there is room to spend, which bill is creating pressure, which card should be used, what debt move matters, and what changed since the last check-in.
+
+The app keeps manual-entry users first-class. Plaid is optional convenience, not the foundation of the product.
 
 ## Product Principles
 
 - Local-first by default: the working financial record lives on device.
-- Manual entry is first-class: Plaid is optional convenience, not a requirement.
-- Finance math is deterministic where correctness matters.
-- Network calls are intentionally narrow and scrubbed before AI-assisted workflows.
-- Customer trust beats novelty: clear language, conservative guidance, and recoverable data.
+- Manual entry stays complete: linked accounts should make upkeep easier, not make the app dependent on aggregation.
+- Deterministic math handles critical finance calculations before AI-assisted explanation.
+- AI requests use scrubbed context and narrow backend-mediated network paths.
+- Customer trust beats novelty: conservative guidance, clear language, and recoverable data come first.
 
 ## Core Surfaces
 
@@ -21,6 +31,12 @@ The product is built for people who want to know what they can safely do with mo
 - Rewards and best-card suggestions based on portfolio context.
 - Ask AI for finance-focused follow-up with privacy boundaries.
 - Encrypted backup, Recovery Vault, and restore support.
+
+## Trust Boundaries
+
+Catalyst Cash is not financial, tax, legal, or investment advice. AI-assisted output is educational and can be wrong. The app is designed so critical calculations remain deterministic where practical, and user-identifying financial context is minimized before AI-assisted workflows.
+
+Do not weaken these boundaries when changing finance, AI, Plaid, backup, or subscription code.
 
 ## Stack
 
@@ -65,10 +81,16 @@ Build the web app:
 npm run build
 ```
 
-Sync native assets:
+Sync native iOS assets:
 
 ```bash
 npm run sync:native
+```
+
+Open the iOS project:
+
+```bash
+npm run ios
 ```
 
 Sync the static website:
@@ -92,6 +114,12 @@ Run unit tests:
 npm run test:unit
 ```
 
+Run the broader local verification suite:
+
+```bash
+npm run verify
+```
+
 Website visual checks:
 
 ```bash
@@ -100,6 +128,12 @@ npm run visual:site
 
 ## Privacy And Secrets
 
-Do not commit local secrets, signing assets, generated archives, build products, test output, or private handoff notes. The repository ignore rules cover common local artifacts including environment files, iOS signing files, build archives, Playwright output, coverage, and local backup bundles.
+Do not commit local secrets, signing assets, generated archives, build products, test output, private handoff notes, local backups, or decrypted exports. The repository ignore rules cover common local artifacts including environment files, iOS signing files, build archives, Playwright output, coverage, and backup bundles.
 
 The shipped app uses backend-mediated AI and Plaid flows. Keep customer financial data minimization, prompt scrubbing, and manual-entry fallback behavior intact when changing those paths.
+
+## License
+
+This repository is source-available for transparency and review. It is proprietary software and is not licensed for copying, modification, redistribution, commercial use, hosted deployment, or derivative products without written permission.
+
+See [LICENSE](LICENSE) for the full terms.
