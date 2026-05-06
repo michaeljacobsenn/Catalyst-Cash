@@ -468,8 +468,8 @@ export const GlobalStyles = () => {
       *,*::before,*::after{animation-duration:0.001ms!important;animation-iteration-count:1!important;transition-duration:0.001ms!important;scroll-behavior:auto!important}
     }
 
-    /* ── Double-tap-zoom prevention (pinch-to-zoom PRESERVED per WCAG 1.4.4) ── */
-    html{touch-action:pan-x pan-y pinch-zoom;-ms-touch-action:pan-x pan-y pinch-zoom}
+    /* ── Native shell viewport: prevent double-tap zoom from trapping the app chrome ── */
+    html{touch-action:manipulation;-ms-touch-action:manipulation}
     *{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
     input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
 

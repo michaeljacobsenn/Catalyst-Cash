@@ -1659,6 +1659,7 @@ export async function fetchBalances(connectionId, retryCountOrOptions = 0, maybe
   await reconcileConnectionCreditLimitCache(conn);
   const balanceFreshness = data.sync_freshness?.[connectionId]?.balances || null;
   conn.lastSync = balanceFreshness || conn.lastSync || data.last_synced_at || new Date().toISOString();
+  conn._needsReconnect = false;
   clearConnectionPendingSync(conn);
   await saveConnections(conns);
 
@@ -1767,6 +1768,7 @@ export async function fetchLiabilities(connectionId, retryCountOrOptions = 0, ma
 
   const liabilityFreshness = data.sync_freshness?.[connectionId]?.liabilities || null;
   conn.lastLiabilitySync = liabilityFreshness || conn.lastLiabilitySync || data.last_synced_at || new Date().toISOString();
+  conn._needsReconnect = false;
   clearConnectionPendingSync(conn);
   await saveConnections(conns);
   return conn;

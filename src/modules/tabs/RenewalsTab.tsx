@@ -476,12 +476,19 @@ export default memo(function RenewalsTab({
     [bankAccounts, cards, setRenewals]
   );
   const removeItem = useCallback(
-    (renewalIndex: number | null | undefined, itemName: string | undefined) => {
-      if (renewalIndex == null || renewalIndex < 0) return;
-      if (!window.confirm(`Delete "${itemName}"? This cannot be undone.`)) return;
-      const renewalToDelete = (renewals || [])[renewalIndex];
-      if (renewalToDelete) void recordDeletedRenewal(renewalToDelete);
-      setRenewals(prev => (prev || []).filter((_, idx) => idx !== renewalIndex));
+    async (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
+      if (!item) return;
+      if (!window.confirm(`Delete "${item.name}"? This cannot be undone.`)) return;
+      const renewalToDelete =
+        renewalIndex != null && renewalIndex >= 0 ? (renewals || [])[renewalIndex] : null;
+      const deletionTarget = renewalToDelete || item;
+      await recordDeletedRenewal(deletionTarget).catch(() => {});
+      const deletedId = String(deletionTarget?.id || "").trim();
+      setRenewals(prev =>
+        (prev || []).filter((renewal, idx) =>
+          deletedId ? String(renewal?.id || "").trim() !== deletedId : idx !== renewalIndex
+        )
+      );
     },
     [renewals, setRenewals]
   );
@@ -1746,7 +1753,7 @@ export default memo(function RenewalsTab({
                                   <UiGlyph glyph="✎" size={12} color={T.text.secondary} />
                                 </button>
                                 <button type="button"
-                                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); removeItem(renewalIndex, item.name); }}
+                                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeItem(item, renewalIndex); }}
                                   className="hover-btn"
                                   style={{
                                     width: 26, height: 26, borderRadius: T.radius.sm, border: "none",

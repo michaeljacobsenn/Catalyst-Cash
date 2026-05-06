@@ -26,7 +26,7 @@ import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { fetchMarketPrices } from "../marketData.js";
   import { relinkRenewalPaymentMethods } from "../renewalPaymentLinking.js";
   import { getConnections, getDisconnectedPlaidItemIds } from "../plaid/connectionState.js";
-  import { materializeManualFallbackForConnections, removeDisconnectedPlaidPortfolioRecords } from "../plaid/connectionPortfolio.js";
+  import { removeDisconnectedPlaidPortfolioRecords } from "../plaid/connectionPortfolio.js";
   import { pruneStoredSignupBonusReferencesForActiveCards } from "../signupBonusCleanup.js";
   import { filterDeletedRenewals,getDeletedRenewalKeys } from "../renewalTombstones.js";
   import { scheduleBillReminders, schedulePlaidReconnectNotification } from "../notifications.js";
@@ -315,6 +315,16 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
       let activeCards: Card[] = cp || [];
       let activeBankAccounts: BankAccount[] = ba || [];
+      renewalsRef.current = activeRenewals;
+      cardsRef.current = activeCards;
+      bankAccountsRef.current = activeBankAccounts;
+      setRenewals(activeRenewals);
+      setCards(activeCards);
+      setBankAccounts(activeBankAccounts);
+      if (catalogResult.catalog) setCardCatalog(catalogResult.catalog);
+      if (catalogResult.updatedAt) setCardCatalogUpdatedAt(catalogResult.updatedAt);
+      setIsPortfolioReady(true);
+
       let activePlaidInvestments = Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
       let cardsChanged = false;
       let banksChanged = false;
@@ -442,17 +452,6 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
             const latestFinancialConfig = ((await db.get("financial-config")) || financialConfig || {});
             await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments: activePlaidInvestments }));
           }
-        }
-      }
-      if (reconnectIds.length > 0) {
-        const fallbackState = materializeManualFallbackForConnections(activeCards, activeBankAccounts, reconnectIds, {
-          keepLinkMetadata: true,
-        });
-        if (fallbackState.changed) {
-          activeCards = fallbackState.updatedCards;
-          activeBankAccounts = fallbackState.updatedBankAccounts;
-          cardsChanged = true;
-          banksChanged = true;
         }
       }
       const hasPlaidPortfolioState =
