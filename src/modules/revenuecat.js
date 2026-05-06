@@ -340,6 +340,35 @@ function getPreferredPackageForPlan(offering, plan = "monthly") {
   return plan === "yearly" ? (offering.annual || null) : (offering.monthly || null);
 }
 
+export async function getAvailableProPlans() {
+  if (!isNative) return ["monthly"];
+  if (!getRevenueCatApiKey()) return ["monthly"];
+
+  if (!revenueCatConfigured) {
+    await initRevenueCat();
+  }
+
+  if (!revenueCatConfigured) return ["monthly"];
+
+  try {
+    const offerings = await withRevenueCatTimeout(
+      () => Purchases.getOfferings(),
+      "RevenueCat getOfferings"
+    );
+    const current = offerings?.current || null;
+    const plans = [];
+    if (current?.monthly) plans.push("monthly");
+    if (current?.annual) plans.push("yearly");
+    if (current?.lifetime) plans.push("lifetime");
+    return plans.length ? plans : ["monthly"];
+  } catch (error) {
+    log.warn("revenuecat", "Could not resolve available Pro plans", {
+      error: error instanceof Error ? error.message : "unknown",
+    });
+    return ["monthly"];
+  }
+}
+
 export async function purchaseProPlan(plan = "monthly") {
   if (!isNative) return null;
   if (!getRevenueCatApiKey()) {
@@ -364,6 +393,19 @@ export async function purchaseProPlan(plan = "monthly") {
     const selectedPackage = getPreferredPackageForPlan(offerings?.current || null, plan);
 
     if (!selectedPackage) {
+      const monthlyPackage = getPreferredPackageForPlan(offerings?.current || null, "monthly");
+      if (plan !== "monthly" && monthlyPackage) {
+        log.warn("revenuecat", `No ${plan} package found in current offering, using monthly package`);
+        const purchaseResult = await withRevenueCatTimeout(
+          () => Purchases.purchasePackage({ aPackage: monthlyPackage }),
+          "RevenueCat purchase monthly package"
+        );
+        const purchased = await applyCustomerInfo(purchaseResult?.customerInfo);
+        if (purchased) return true;
+        await new Promise(r => setTimeout(r, 400));
+        return await syncProStatus();
+      }
+
       log.warn("revenuecat", `No ${plan} package found in current offering, falling back to native paywall`);
       return presentPaywall();
     }

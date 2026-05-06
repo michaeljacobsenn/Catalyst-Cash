@@ -115,9 +115,7 @@ function renderCallout(pageTier) {
       </div>
       <div class="price-strip">
         <span>${escapeHtml(PRICING_FACTS.monthly)}</span>
-        <span>${escapeHtml(PRICING_FACTS.yearly)}</span>
-        <span>${escapeHtml(PRICING_FACTS.lifetime)}</span>
-        <span>${escapeHtml(PRICING_FACTS.yearlyPerMonth)}</span>
+        <span>More options planned after approval</span>
       </div>
     </section>
   `;
@@ -748,8 +746,7 @@ export function renderGuideHtml(pageTier = "free") {
           </div>
           <div class="price-strip">
             <span>${escapeHtml(PRICING_FACTS.monthly)}</span>
-            <span>${escapeHtml(PRICING_FACTS.yearly)}</span>
-            <span>${escapeHtml(PRICING_FACTS.yearlySavings)}</span>
+            <span>More options planned after approval</span>
           </div>
         </div>
         <div class="matrix">

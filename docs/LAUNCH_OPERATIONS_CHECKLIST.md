@@ -27,19 +27,18 @@ Use this after the repo gates are green and before opening launch or a public Te
 ## App Store Connect and RevenueCat
 
 - App Store Connect version `2.0.0` rejected build `55` on April 28, 2026.
-- Current App Store submission is build `56`, waiting for review.
-- If another binary is needed after build `56`, the next App Store upload build should be `57`.
-- Build `57` archive exists locally, but upload/export is blocked until Apple's individual-to-organization membership migration restores Team ID `4ETPMUFF46` distribution signing access.
-- Public TestFlight build state should be rechecked after build `57` is processed.
+- Current App Store Connect version is `2.0.0` in `PREPARE_FOR_SUBMISSION`.
+- Build `57` is uploaded, valid, and selected for the App Store version.
+- If another binary is needed after build `57`, the next App Store upload build should be `58`.
+- Public TestFlight build state should be rechecked after any new build is processed.
 - Corrected App Store screenshots are uploaded for the 6.5-inch iPhone slot
 - App Store privacy declarations match the live privacy policy before review submission
 - Content Rights is `DOES_NOT_USE_THIRD_PARTY_CONTENT`; Digital Services Act setup is completed before review submission when required
 - In-App Purchases are ready to submit with the app version, then approved by Apple:
-  - `com.catalystcash.pro.monthly.v2`
-  - `com.catalystcash.pro.yearly.v2`
-  - `com.catalystcash.pro.lifetime.v2`
-- RevenueCat device logs show no `Product not found`, `DEVELOPER_ACTION_NEEDED`, or offering configuration warnings for the three Pro products
-- RevenueCat active offering maps to the same product IDs
+  - launch plan: `com.catalystcash.pro.monthly.v2`
+  - do not expose `com.catalystcash.pro.yearly.v2` or `com.catalystcash.pro.lifetime.v2` in the paywall until those products are ready in App Store Connect
+- RevenueCat device logs show no `Product not found`, `DEVELOPER_ACTION_NEEDED`, or offering configuration warnings for every product shown in the paywall
+- RevenueCat active offering maps to the same product IDs shown in the app
 - RevenueCat entitlement ID matches `Catalyst Cash Pro`
 - Restore purchases works in TestFlight
 - Referral offer code setup:

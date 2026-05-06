@@ -22,7 +22,6 @@ import {
   Shield,
   Sparkles,
 } from "../icons.js";
-import { PRICING_FACTS } from "../guides/guideData.js";
 import { haptic } from "../haptics.js";
 import { IAP_PRICING } from "../subscription.js";
 import { log } from "../logger.js";
@@ -43,6 +42,8 @@ interface LocalToastApi {
 }
 
 type PlanKey = "yearly" | "monthly" | "lifetime";
+const FALLBACK_PLAN_KEYS: PlanKey[] = ["monthly"];
+const REVIEW_ENABLED_PLAN_KEYS: PlanKey[] = ["monthly"];
 
 const PRO_VALUE_PILLARS = [
   {
@@ -143,13 +144,13 @@ const PLAN_COPY: Record<PlanKey, {
     subtitle: "Best value",
     badge: IAP_PRICING.yearly.savings,
     note:
-      `The clean default if you expect to use Catalyst weekly: ${PRICING_FACTS.trial}, ${PRICING_FACTS.yearlySavings}, and ${PRICING_FACTS.yearlyPerMonth} effective for the full Pro workflow.`,
+      "Best when an annual plan is available and you expect Catalyst to become part of your weekly routine.",
     purchaseSummary:
-      "Start with the trial, then keep Pro active for a full annual cycle so audits, AskAI, and history stay continuous.",
-    selectedMeta: `${PRICING_FACTS.trial} · ${PRICING_FACTS.yearlySavings}`,
+      "Keep Pro active for a full annual cycle so audits, AskAI, and history stay continuous.",
+    selectedMeta: "Annual access",
     cta: `Start Free Trial, then ${IAP_PRICING.yearly.price}/yr`,
     legal:
-      "Catalyst Cash Pro Annual is $119.99 for 1 year ($10.00/month equivalent). Payment is charged to your Apple ID. Your 7-day free trial begins immediately, and you will not be charged until the trial ends. Subscription auto-renews unless cancelled at least 24 hours before the end of the current period.",
+      "Payment is charged to your Apple ID. Subscription terms, trial eligibility, price, and renewal details are shown by Apple before purchase.",
   },
   lifetime: {
     shortName: "Lifetime",
@@ -162,7 +163,7 @@ const PLAN_COPY: Record<PlanKey, {
     selectedMeta: "Pay once · never pay again",
     cta: `Unlock Lifetime Pro for ${IAP_PRICING.lifetime.price}`,
     legal:
-      "Catalyst Cash Pro Lifetime is $249.99. Payment is charged to your Apple ID. This is a one-time, non-recurring purchase. You will never be charged again.",
+      "Payment is charged to your Apple ID. One-time purchase terms and price are shown by Apple before purchase.",
   },
 };
 
@@ -233,7 +234,8 @@ const PAYWALL_CONTEXT = {
 } as const;
 
 export default function ProPaywall({ onClose, source = "default" }: ProPaywallProps) {
-  const [plan, setPlan] = useState<"yearly" | "monthly" | "lifetime">("yearly");
+  const [plan, setPlan] = useState<PlanKey>("monthly");
+  const [availablePlans, setAvailablePlans] = useState<PlanKey[]>(FALLBACK_PLAN_KEYS);
   const [purchasing, setPurchasing] = useState(false);
   const [dragY, setDragY] = useState(0);
   const [closing, setClosing] = useState(false);
@@ -244,10 +246,36 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const selectedPlanCopy = PLAN_COPY[plan];
   const selectedPlanPrice =
     plan === "yearly" ? `${IAP_PRICING.yearly.price}/yr` : plan === "lifetime" ? IAP_PRICING.lifetime.price : `${IAP_PRICING.monthly.price}/mo`;
+  const gridTemplateColumns = availablePlans.length === 1 ? "1fr" : `repeat(${availablePlans.length}, minmax(0, 1fr))`;
 
   useEffect(() => {
     void trackFunnel("paywall_viewed");
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadRevenueCat()
+      .then(async mod => {
+        const plans = await mod.getAvailableProPlans?.();
+        if (cancelled || !Array.isArray(plans)) return;
+        const normalized = plans.filter(
+          (p): p is PlanKey => (p === "monthly" || p === "yearly" || p === "lifetime") && REVIEW_ENABLED_PLAN_KEYS.includes(p),
+        );
+        setAvailablePlans(normalized.length ? normalized : FALLBACK_PLAN_KEYS);
+      })
+      .catch(() => {
+        if (!cancelled) setAvailablePlans(FALLBACK_PLAN_KEYS);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!availablePlans.includes(plan)) {
+      setPlan(availablePlans[0] || "monthly");
+    }
+  }, [availablePlans, plan]);
 
   const handleClose = useCallback(() => {
     setClosing(true);
@@ -522,8 +550,8 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           ))}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, marginBottom: 14, alignItems: "stretch" }}>
-          {(["monthly", "yearly", "lifetime"] as const).map(p => {
+        <div style={{ display: "grid", gridTemplateColumns, gap: 8, marginBottom: 14, alignItems: "stretch" }}>
+          {availablePlans.map(p => {
             const pricing = IAP_PRICING[p];
             const active = plan === p;
             const isYearly = p === "yearly";

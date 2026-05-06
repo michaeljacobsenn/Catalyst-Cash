@@ -53,23 +53,24 @@ Use this after the repo gates are green and the backend/site changes are already
 
 ### 3. Confirm IAP state in App Store Connect
 
-Confirmed in App Store Connect:
+Current launch posture for v2.0.0 build 57:
 
-- `com.catalystcash.pro.monthly.v2`
-- `com.catalystcash.pro.yearly.v2`
-- `com.catalystcash.pro.lifetime.v2`
+- `com.catalystcash.pro.monthly.v2` is the only launch subscription that should be shown in the app and public review-facing copy.
+- `com.catalystcash.pro.yearly.v2` is not currently available in App Store Connect.
+- `com.catalystcash.pro.lifetime.v2` exists as a non-consumable IAP but is still `DEVELOPER_ACTION_NEEDED`.
 
-All three should be `Ready to Submit` before review. Monthly and yearly belong in subscription group `Catalyst Cash Pro`; lifetime is a non-consumable IAP. They are not approved until the app version and IAPs are submitted and accepted by Apple.
+Before review, either keep the app/RevenueCat offering monthly-only, or finish yearly and lifetime so every product shown in the app is available and ready to submit. Do not let the paywall advertise a product that App Store Connect cannot sell.
 
-May 1 debugger note: RevenueCat logs reported `com.catalystcash.pro.yearly.v2` as not found in App Store Connect, with monthly and lifetime marked `DEVELOPER_ACTION_NEEDED`. Treat that as a launch blocker until App Store Connect shows all three product IDs exactly as listed below and RevenueCat's default offering resolves them without product warnings.
+May 6 note: the app paywall was narrowed to show only RevenueCat packages that are returned by the active offering, with monthly as the fallback launch plan. This preserves future annual/lifetime support without exposing missing products during review.
 
 ### 4. Confirm RevenueCat production mapping
 
 In RevenueCat, verify:
 
 - entitlement ID is exactly `Catalyst Cash Pro`
-- the active/default offering contains monthly, yearly, and lifetime products
-- each RevenueCat product maps to the matching App Store product ID above
+- the active/default offering contains only products that are ready in App Store Connect
+- for the launch submission, monthly should resolve to `com.catalystcash.pro.monthly.v2`
+- if yearly/lifetime are reintroduced later, each RevenueCat product must map to the exact App Store product ID and be ready for sale/review
 
 ### 4a. Referral free-month offer codes
 
@@ -202,7 +203,6 @@ Catalyst Cash is built for people who want an active money system, not passive c
 Privacy-first by design: your core records stay local on your device. AI audits and Ask AI require in-app AI Data Consent before a request is sent. AI requests use minimized financial context and are routed through Catalyst Cash's backend proxy to OpenAI, our current production AI provider. Optional online features are used only when you choose them, such as AI, account linking, backup, restore, or export workflows.
 
 Catalyst Cash Pro Monthly: $12.99 for 1 month.
-Catalyst Cash Pro Annual: $119.99 for 1 year ($10.00/month equivalent).
 Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period.
 
 Terms of Use: https://catalystcash.app/terms

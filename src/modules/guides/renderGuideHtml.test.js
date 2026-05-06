@@ -16,13 +16,16 @@ describe("renderGuideHtml", () => {
     expect(html).toContain('dataset.theme');
   });
 
-  it("renders the pro guide with current limits and pricing", () => {
+  it("renders the pro guide with launch pricing posture", () => {
     const html = renderGuideHtml("pro");
 
     expect(html).toContain("20 audits / month");
     expect(html).toContain("30 AskAI / day");
     expect(html).toContain("Up to 8 Plaid institutions");
-    expect(html).toContain("$119.99/yr");
+    expect(html).toContain("$12.99/mo");
+    expect(html).toContain("More options planned after approval");
+    expect(html).not.toContain("$119.99/yr");
+    expect(html).not.toContain("$249.99 once");
     expect(html).toContain("Catalyst AI CFO + Boardroom");
     expect(html).toContain("Run Pro like an operator");
   });
