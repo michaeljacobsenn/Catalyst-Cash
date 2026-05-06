@@ -1,6 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { exchangeToken } from "./plaid.js";
 import { fetchWithRetry } from "./fetchWithRetry.js";
+
+const subscriptionMockState = vi.hoisted(() => ({
+  gatingEnforced: false,
+  tier: "free",
+}));
 
 vi.mock("./backendUrl.js", () => ({
   getBackendUrl: () => "https://api.catalystcash.test",
@@ -18,7 +23,19 @@ vi.mock("./identitySession.js", () => ({
   clearIdentitySession: vi.fn(async () => false),
 }));
 
+vi.mock("./subscription.js", () => ({
+  getSubscriptionState: vi.fn(async () => ({ tier: subscriptionMockState.tier })),
+  INSTITUTION_LIMITS: { free: 1, pro: 8 },
+  isGatingEnforced: vi.fn(() => subscriptionMockState.gatingEnforced),
+}));
+
 describe("Plaid backend headers", () => {
+  beforeEach(() => {
+    fetchWithRetry.mockClear();
+    subscriptionMockState.gatingEnforced = false;
+    subscriptionMockState.tier = "free";
+  });
+
   it("sends the migration testing bypass as Pro when gating is disabled", async () => {
     await exchangeToken("public-token");
 
@@ -34,5 +51,41 @@ describe("Plaid backend headers", () => {
       }),
       expect.any(Object)
     );
+  });
+
+  it("sends Free without testing bypass when live gating is enforced", async () => {
+    subscriptionMockState.gatingEnforced = true;
+    subscriptionMockState.tier = "free";
+
+    await exchangeToken("public-token");
+
+    expect(fetchWithRetry).toHaveBeenCalledWith(
+      "https://api.catalystcash.test/plaid/exchange",
+      expect.objectContaining({
+        headers: expect.not.objectContaining({
+          "X-Catalyst-Testing": "1",
+        }),
+      }),
+      expect.any(Object)
+    );
+    expect(fetchWithRetry.mock.calls[0][1].headers["X-Subscription-Tier"]).toBe("free");
+  });
+
+  it("sends Pro without testing bypass when live gating has a Pro entitlement", async () => {
+    subscriptionMockState.gatingEnforced = true;
+    subscriptionMockState.tier = "pro";
+
+    await exchangeToken("public-token");
+
+    expect(fetchWithRetry).toHaveBeenCalledWith(
+      "https://api.catalystcash.test/plaid/exchange",
+      expect.objectContaining({
+        headers: expect.not.objectContaining({
+          "X-Catalyst-Testing": "1",
+        }),
+      }),
+      expect.any(Object)
+    );
+    expect(fetchWithRetry.mock.calls[0][1].headers["X-Subscription-Tier"]).toBe("pro");
   });
 });

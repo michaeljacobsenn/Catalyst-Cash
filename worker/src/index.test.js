@@ -3647,6 +3647,175 @@ describe("Plaid transaction sync migration", () => {
     expect(fetchMock).toHaveBeenCalled();
   });
 
+  it("does not let a live caller spoof Pro Plaid limits with only a tier header", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "spoofed-pro-device" });
+    env.DB.plaidItems = [
+      {
+        item_id: "item-existing",
+        user_id: session.payload.actorId,
+        access_token: "access-existing",
+        transactions_cursor: null,
+      },
+    ];
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Subscription-Tier": "pro",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "public-token" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "institution_limit",
+      message: "Your Free plan allows up to 1 Plaid institution.",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("allows verified Pro members to add up to eight Plaid institutions", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      REVENUECAT_SECRET_KEY: "rc-secret",
+      DB: new FakeD1(),
+    });
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.includes("api.revenuecat.com")) {
+        return new Response(
+          JSON.stringify({
+            subscriber: {
+              entitlements: {
+                "Catalyst Cash Pro": { expires_date: "2030-01-01T00:00:00Z" },
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/item/public_token/exchange")) {
+        return new Response(
+          JSON.stringify({
+            item_id: "item-eighth",
+            access_token: "access-eighth",
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const session = await issueSessionFor(env, {
+      "X-Device-ID": "verified-pro-device",
+      "X-RC-App-User-ID": "rc-pro-user",
+    });
+    env.DB.plaidItems = Array.from({ length: 7 }, (_, index) => ({
+      item_id: `item-existing-${index}`,
+      user_id: session.payload.actorId,
+      access_token: `access-existing-${index}`,
+      transactions_cursor: null,
+    }));
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-RC-App-User-ID": "rc-pro-user",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "public-token" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ item_id: "item-eighth" });
+    expect(env.DB.plaidItems).toHaveLength(8);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/item/public_token/exchange"),
+      expect.any(Object)
+    );
+  });
+
+  it("blocks verified Pro members from adding a ninth Plaid institution", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      REVENUECAT_SECRET_KEY: "rc-secret",
+      DB: new FakeD1(),
+    });
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.includes("api.revenuecat.com")) {
+        return new Response(
+          JSON.stringify({
+            subscriber: {
+              entitlements: {
+                "Catalyst Cash Pro": { expires_date: "2030-01-01T00:00:00Z" },
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const session = await issueSessionFor(env, {
+      "X-Device-ID": "verified-pro-full-device",
+      "X-RC-App-User-ID": "rc-pro-full-user",
+    });
+    env.DB.plaidItems = Array.from({ length: 8 }, (_, index) => ({
+      item_id: `item-existing-${index}`,
+      user_id: session.payload.actorId,
+      access_token: `access-existing-${index}`,
+      transactions_cursor: null,
+    }));
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-RC-App-User-ID": "rc-pro-full-user",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "public-token" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "institution_limit",
+      message: "Your Pro plan allows up to 8 Plaid institutions.",
+    });
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("/item/public_token/exchange"),
+      expect.any(Object)
+    );
+  });
+
   it("does not count a reconnect exchange against the institution limit", async () => {
     const env = makeEnv({
       GATING_MODE: "live",
