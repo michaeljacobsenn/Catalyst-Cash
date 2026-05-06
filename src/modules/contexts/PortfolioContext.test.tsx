@@ -1,0 +1,216 @@
+/* @vitest-environment jsdom */
+import React, { act, useEffect } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const { dbStore, getDisconnectedPlaidItemIds } = vi.hoisted(() => ({
+  dbStore: new Map<string, unknown>(),
+  getDisconnectedPlaidItemIds: vi.fn(),
+}));
+
+vi.mock("@capacitor/app", () => ({
+  App: {
+    addListener: vi.fn(async () => ({ remove: vi.fn(async () => {}) })),
+  },
+}));
+
+vi.mock("@capacitor/core", () => ({
+  Capacitor: {
+    isNativePlatform: vi.fn(() => false),
+  },
+}));
+
+vi.mock("../utils.js", () => ({
+  db: {
+    get: vi.fn(async (key: string) => (dbStore.has(key) ? dbStore.get(key) : null)),
+    set: vi.fn(async (key: string, value: unknown) => {
+      dbStore.set(key, value);
+    }),
+    del: vi.fn(async (key: string) => {
+      dbStore.delete(key);
+    }),
+  },
+  advanceExpiredDate: vi.fn((date: string) => date),
+}));
+
+vi.mock("../cards.js", () => ({
+  ensureCardIds: vi.fn((cards) => ({ cards, changed: false })),
+  getCardLabel: vi.fn(card => card?.nickname || card?.name || "Card"),
+}));
+
+vi.mock("../issuerCards.js", () => ({
+  loadCardCatalog: vi.fn(async () => ({ catalog: { issuers: [] }, updatedAt: 1770000000000 })),
+}));
+
+vi.mock("../logger.js", () => ({
+  log: {
+    error: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+  },
+}));
+
+vi.mock("../investmentHoldings.js", () => ({
+  sanitizeManualInvestmentHoldings: vi.fn(config => config),
+}));
+
+vi.mock("../marketData.js", () => ({
+  fetchMarketPrices: vi.fn(async () => ({})),
+}));
+
+vi.mock("../renewalPaymentLinking.js", () => ({
+  relinkRenewalPaymentMethods: vi.fn((renewals) => ({ renewals, changed: false })),
+}));
+
+vi.mock("../plaid/connectionState.js", () => ({
+  getConnections: vi.fn(async () => dbStore.get("plaid-connections") || []),
+  getDisconnectedPlaidItemIds,
+}));
+
+vi.mock("../plaid/connectionPortfolio.js", () => ({
+  removeDisconnectedPlaidPortfolioRecords: vi.fn((cards, bankAccounts, plaidInvestments) => ({
+    updatedCards: cards,
+    updatedBankAccounts: bankAccounts,
+    updatedPlaidInvestments: plaidInvestments,
+    cardsChanged: false,
+    bankAccountsChanged: false,
+    plaidInvestmentsChanged: false,
+  })),
+}));
+
+vi.mock("../signupBonusCleanup.js", () => ({
+  pruneStoredSignupBonusReferencesForActiveCards: vi.fn(async () => ({ changed: false })),
+}));
+
+vi.mock("../notifications.js", () => ({
+  scheduleBillReminders: vi.fn(async () => {}),
+  schedulePlaidReconnectNotification: vi.fn(async () => {}),
+}));
+
+vi.mock("../qaSeed.js", () => ({
+  FULL_PROFILE_QA_ACTIVE_KEY: "full-profile-qa-seed-active",
+  shouldRecoverFromFullProfileQaSeed: vi.fn(() => false),
+  stripFullProfileQaRecords: vi.fn(),
+}));
+
+vi.mock("../renewalSchedule", () => ({
+  rolloverRenewalForToday: vi.fn(renewal => ({ renewal, changed: false })),
+}));
+
+vi.mock("./SettingsContext.js", () => ({
+  useSettings: vi.fn(() => ({
+    financialConfig: {},
+    isSettingsReady: true,
+  })),
+}));
+
+import { PortfolioProvider, usePortfolio } from "./PortfolioContext.js";
+
+const mountedRoots: Array<{ root: Root; container: HTMLDivElement }> = [];
+
+function renderInDom(element: React.ReactElement) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  mountedRoots.push({ root, container });
+  act(() => {
+    root.render(element);
+  });
+}
+
+async function waitForAssertion(assertion: () => void) {
+  const deadline = Date.now() + 1500;
+  let lastError: unknown = null;
+  while (Date.now() < deadline) {
+    try {
+      assertion();
+      return;
+    } catch (error) {
+      lastError = error;
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      });
+    }
+  }
+  throw lastError;
+}
+
+function Probe({ onSnapshot }: { onSnapshot: (snapshot: { ready: boolean; cards: number; banks: number; renewals: number }) => void }) {
+  const portfolio = usePortfolio();
+
+  useEffect(() => {
+    onSnapshot({
+      ready: portfolio.isPortfolioReady,
+      cards: portfolio.cards.length,
+      banks: portfolio.bankAccounts.length,
+      renewals: portfolio.renewals.length,
+    });
+  }, [onSnapshot, portfolio.bankAccounts.length, portfolio.cards.length, portfolio.isPortfolioReady, portfolio.renewals.length]);
+
+  return null;
+}
+
+describe("PortfolioProvider launch hydration", () => {
+  beforeEach(() => {
+    dbStore.clear();
+    getDisconnectedPlaidItemIds.mockReset();
+  });
+
+  afterEach(() => {
+    while (mountedRoots.length > 0) {
+      const mounted = mountedRoots.pop();
+      if (!mounted) continue;
+      act(() => {
+        mounted.root.unmount();
+      });
+      mounted.container.remove();
+    }
+  });
+
+  it("publishes cached portfolio rows before Plaid maintenance completes", async () => {
+    getDisconnectedPlaidItemIds.mockReturnValue(new Promise(() => {}));
+    dbStore.set("card-portfolio", [
+      {
+        id: "card_amex_delta",
+        name: "Delta SkyMiles Gold Business",
+        institution: "American Express",
+        _plaidAccountId: "acct_delta",
+        _plaidConnectionId: "item_amex",
+      },
+    ]);
+    dbStore.set("bank-accounts", [
+      {
+        id: "bank_ally_savings",
+        name: "Savings Account",
+        bank: "Ally",
+        accountType: "savings",
+        _plaidAccountId: "acct_ally",
+        _plaidConnectionId: "item_ally",
+      },
+    ]);
+    dbStore.set("renewals", [
+      {
+        id: "icloud",
+        name: "iCloud+",
+        amount: 2.99,
+        interval: 1,
+        intervalUnit: "months",
+        nextDue: "2026-05-22",
+      },
+    ]);
+
+    const snapshots: Array<{ ready: boolean; cards: number; banks: number; renewals: number }> = [];
+    renderInDom(
+      <PortfolioProvider>
+        <Probe onSnapshot={snapshot => snapshots.push(snapshot)} />
+      </PortfolioProvider>
+    );
+
+    await waitForAssertion(() => {
+      expect(snapshots).toContainEqual({ ready: true, cards: 1, banks: 1, renewals: 1 });
+    });
+    expect(getDisconnectedPlaidItemIds).toHaveBeenCalledTimes(1);
+  });
+});
