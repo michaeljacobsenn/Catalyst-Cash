@@ -293,7 +293,7 @@ export interface NegotiableMerchantSummary {
   tactic?: string;
 }
 
-export type RenewalPrimaryActionKind = "cancel-flow" | "negotiation-script" | "support-script";
+export type RenewalPrimaryActionKind = "cancel-flow";
 
 export interface RenewalPrimaryActionPlan {
   kind: RenewalPrimaryActionKind;
@@ -304,7 +304,6 @@ export interface RenewalPrimaryActionPlan {
   outcome: string;
 }
 
-const NEGOTIATION_FIRST_TYPES = new Set(["ISP", "Cable", "Cellular", "Insurance", "Security", "Credit"]);
 const RETENTION_FLOW_TYPES = new Set([
   "Streaming",
   "Meal Kit",
@@ -321,54 +320,7 @@ const RETENTION_FLOW_TYPES = new Set([
   "VPN",
 ]);
 
-const SUPPORT_PLAYBOOKS: Array<{ match: RegExp; detail: string; outcome: string; effort: "low" | "medium" }> = [
-  {
-    match: /(insurance|geico|progressive|allstate|state farm|liberty mutual|travelers|farmers|nationwide)/i,
-    detail: "Ask for a re-rate using current mileage, bundling, deductible, autopay, and loyalty discounts before cancelling.",
-    outcome: "Lower the policy cost without creating a coverage gap.",
-    effort: "medium",
-  },
-  {
-    match: /(internet|spectrum|xfinity|comcast|verizon|fios|optimum|cox|at&t|att|tmobile|t-mobile|phone|wireless)/i,
-    detail: "Ask retention for the best current plan, autopay discount, and a no-contract loyalty rate before switching.",
-    outcome: "Reduce the bill while keeping service uninterrupted.",
-    effort: "medium",
-  },
-  {
-    match: /(gym|fitness|membership|club|studio|yoga|pilates|boxing)/i,
-    detail: "Ask for cancellation, freeze, or downgrade terms in writing before the next billing date.",
-    outcome: "Stop or pause the charge with written confirmation.",
-    effort: "low",
-  },
-  {
-    match: /(storage|cloud|backup|domain|hosting|software|app|subscription|pro|plus|premium)/i,
-    detail: "Ask support to cancel auto-renewal, confirm the effective date, and identify any cheaper annual or downgrade option.",
-    outcome: "Avoid renewal surprises or move to a lower plan.",
-    effort: "low",
-  },
-];
-
-function getSupportPlaybook(itemName = "", monthlyAmount = 0) {
-  const name = String(itemName || "");
-  const matched = SUPPORT_PLAYBOOKS.find((playbook) => playbook.match.test(name));
-  if (matched) return matched;
-  if (monthlyAmount >= 75) {
-    return {
-      detail: "Ask for retention pricing, a downgrade path, and written confirmation before cancelling or renewing.",
-      outcome: "Find savings before making a high-value billing decision.",
-      effort: "medium" as const,
-    };
-  }
-  return {
-    detail: "No verified online cancel flow is known. Send a concise support message asking to cancel or downgrade before the next billing date.",
-    outcome: "Ask support to cancel, downgrade, or confirm next steps in writing.",
-    effort: "low" as const,
-  };
-}
-
 export function buildRenewalPrimaryActionPlan({
-  itemName,
-  amount = 0,
   cancelUrl,
   negotiableMerchant,
   isCancelled,
@@ -385,55 +337,22 @@ export function buildRenewalPrimaryActionPlan({
 }): RenewalPrimaryActionPlan | null {
   if (isCancelled || isExpired || isCardAnnualFee) return null;
 
-  const monthlyAmount = Number(amount) || 0;
   const merchantType = negotiableMerchant?.type || "";
   const hasNegotiation = Boolean(negotiableMerchant?.merchant && negotiableMerchant?.tactic);
   const hasCancelFlow = Boolean(cancelUrl);
-  if (!hasNegotiation && !hasCancelFlow && monthlyAmount < 20) return null;
+  if (!hasCancelFlow) return null;
 
-  const shouldNegotiateFirst =
-    hasNegotiation &&
-    (!hasCancelFlow || NEGOTIATION_FIRST_TYPES.has(merchantType) || monthlyAmount >= 75);
-
-  if (shouldNegotiateFirst) {
-    const highValue = monthlyAmount >= 75 || NEGOTIATION_FIRST_TYPES.has(merchantType);
-    return {
-      kind: "negotiation-script",
-      label: "Negotiate first",
-      detail: highValue
-        ? "Highest expected savings. Ask retention for a lower plan, loyalty rate, and no contract extension."
-        : "Best next move before cancelling because this merchant commonly offers retention options.",
-      tone: "purple",
-      effort: "medium",
-      outcome: highValue ? "Lower monthly cost without losing service." : "Find a pause, downgrade, or retention offer.",
-    };
-  }
-
-  if (hasCancelFlow) {
-    const isRetentionFlow = RETENTION_FLOW_TYPES.has(merchantType);
-    const retentionDetail = isRetentionFlow
-      ? "Fastest path. Review pause, downgrade, or retention offers before confirming."
-      : "Direct account page. Use this before hunting for support contact details.";
-    return {
-      kind: "cancel-flow",
-      label: hasNegotiation ? "Open retention flow" : "Open cancel flow",
-      detail: retentionDetail,
-      tone: "red",
-      effort: "low",
-      outcome: isRetentionFlow ? "Stop or reduce the charge with the fewest steps." : "Cancel from the verified account page.",
-    };
-  }
-
-  const supportPlaybook = getSupportPlaybook(itemName || negotiableMerchant?.merchant || "", monthlyAmount);
+  const isRetentionFlow = hasNegotiation || RETENTION_FLOW_TYPES.has(merchantType);
+  const retentionDetail = isRetentionFlow
+    ? "Fastest path. Review pause, downgrade, or cancellation options before confirming."
+    : "Direct account page. Use this before hunting for support contact details.";
   return {
-    kind: hasNegotiation ? "negotiation-script" : "support-script",
-    label: hasNegotiation ? "Get script" : "Draft support message",
-    detail: hasNegotiation
-      ? "Best available action because no verified online cancel link is known."
-      : supportPlaybook.detail,
-    tone: "purple",
-    effort: hasNegotiation ? "medium" : supportPlaybook.effort,
-    outcome: hasNegotiation ? "Use the merchant-specific tactic." : supportPlaybook.outcome,
+    kind: "cancel-flow",
+    label: isRetentionFlow ? "Review Plan Options" : "Manage Subscription",
+    detail: retentionDetail,
+    tone: "red",
+    effort: "low",
+    outcome: isRetentionFlow ? "Stop or reduce the charge with the fewest steps." : "Cancel from the verified account page.",
   };
 }
 

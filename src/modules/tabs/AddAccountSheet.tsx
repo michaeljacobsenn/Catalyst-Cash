@@ -2,7 +2,7 @@
 // ADD ACCOUNT SHEET — Unified bottom sheet for adding accounts
 // Extracted from CardPortfolioTab.jsx for maintainability.
 // ═══════════════════════════════════════════════════════════════
-  import { useState,type CSSProperties } from "react";
+  import { useRef,useState,type CSSProperties } from "react";
   import { createPortal } from "react-dom";
   import SearchableSelect from "../SearchableSelect.js";
   import { getBankNames,getBankProducts } from "../bankCatalog.js";
@@ -18,8 +18,7 @@ import DatePickerField from "../DatePickerField.js";
     Link2,
     Target,
     TrendingUp,
-    Wallet,
-    X
+    Wallet
   } from "../icons";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
   import { getTickerOptions } from "../tickerCatalog.js";
@@ -48,6 +47,8 @@ const INSTITUTIONS = [
 ];
 
 const ENABLE_PLAID = true;
+const SHEET_DISMISS_THRESHOLD_PX = 92;
+const SHEET_DISMISS_ANIMATION_MS = 180;
 
 /**
  * @param {Object} props
@@ -115,6 +116,9 @@ export default function AddAccountSheet({
   const [addDebtStep, setAddDebtStep] = useState(0);
   // ── Asset form state ──
   const [assetForm, setAssetForm] = useState({ name: "", value: "", liquid: false });
+  const [sheetDragY, setSheetDragY] = useState(0);
+  const [sheetDismissing, setSheetDismissing] = useState(false);
+  const sheetDragStartYRef = useRef<number | null>(null);
 
   if (!show) return null;
 
@@ -144,6 +148,47 @@ export default function AddAccountSheet({
     cursor: enabled ? "pointer" : "not-allowed",
     transition: "transform .2s, opacity .2s, background-color .2s, border-color .2s, color .2s, box-shadow .2s",
   });
+
+  const dismissSheet = () => {
+    if (sheetDismissing) return;
+    setSheetDismissing(true);
+    setSheetDragY(0);
+    window.setTimeout(onClose, SHEET_DISMISS_ANIMATION_MS);
+  };
+
+  const stopSheetGesture = (event) => {
+    event.stopPropagation();
+  };
+
+  const handleSheetTouchStart = (event) => {
+    event.stopPropagation();
+    const touch = event.touches?.[0];
+    sheetDragStartYRef.current = event.currentTarget.scrollTop <= 0 && touch ? touch.clientY : null;
+    setSheetDragY(0);
+  };
+
+  const handleSheetTouchMove = (event) => {
+    event.stopPropagation();
+    const startY = sheetDragStartYRef.current;
+    const touch = event.touches?.[0];
+    if (startY === null || !touch) return;
+
+    const deltaY = touch.clientY - startY;
+    if (deltaY <= 0) {
+      setSheetDragY(0);
+      return;
+    }
+
+    setSheetDragY(Math.min(deltaY, 180));
+  };
+
+  const handleSheetTouchEnd = (event) => {
+    event.stopPropagation();
+    const shouldDismiss = sheetDragY >= SHEET_DISMISS_THRESHOLD_PX;
+    sheetDragStartYRef.current = null;
+    setSheetDragY(0);
+    if (shouldDismiss) dismissSheet();
+  };
 
   // Shared segmented control component
   const SegmentedControl = ({ steps, currentStep, onStepChange, color = T.accent.primary }) => (
@@ -280,7 +325,10 @@ export default function AddAccountSheet({
     <>
       {/* Backdrop */}
       <div
-        onClick={onClose}
+        onClick={dismissSheet}
+        onTouchStart={stopSheetGesture}
+        onTouchMove={stopSheetGesture}
+        onTouchEnd={stopSheetGesture}
         style={{
           position: "fixed",
           inset: 0,
@@ -288,11 +336,18 @@ export default function AddAccountSheet({
           backdropFilter: "blur(10px)",
           WebkitBackdropFilter: "blur(10px)",
           zIndex: 500,
-          animation: "sheetFadeIn .2s ease both",
+          animation: sheetDismissing ? "none" : "sheetFadeIn .2s ease both",
+          opacity: sheetDismissing ? 0 : 1,
+          transition: "opacity .18s ease",
         }}
       />
       {/* Sheet */}
       <div
+        data-swipe-nav-blocker="true"
+        onTouchStart={handleSheetTouchStart}
+        onTouchMove={handleSheetTouchMove}
+        onTouchEnd={handleSheetTouchEnd}
+        onTouchCancel={handleSheetTouchEnd}
         style={{
           position: "fixed",
           bottom: 0,
@@ -302,9 +357,15 @@ export default function AddAccountSheet({
           borderRadius: "24px 24px 0 0",
           borderTop: `1px solid ${T.border.subtle}`,
           zIndex: 501,
-          animation: "sheetSlideUp .32s cubic-bezier(0.34,1.56,0.64,1) both",
+          animation: sheetDragY > 0 || sheetDismissing ? "none" : "sheetSlideUp .32s cubic-bezier(0.34,1.56,0.64,1) both",
+          transform: sheetDismissing ? "translateY(104%)" : sheetDragY > 0 ? `translateY(${sheetDragY}px)` : undefined,
+          transition: sheetDragY > 0 ? "none" : "transform .18s ease, opacity .18s ease",
+          opacity: sheetDismissing ? 0.98 : 1,
           maxHeight: "88vh",
           overflowY: "auto",
+          overscrollBehavior: "contain",
+          WebkitOverflowScrolling: "touch",
+          touchAction: "pan-y",
           paddingBottom: "max(20px, env(safe-area-inset-bottom))",
           boxShadow: "0 -22px 56px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.05)",
         }}
@@ -342,23 +403,6 @@ export default function AddAccountSheet({
             {step === "asset" && "Add Other Asset"}
             {step === "debt" && "Add Debt / Loan"}
           </span>
-          <button type="button"
-            onClick={onClose}
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 10,
-              border: "none",
-              background: T.bg.card,
-              color: T.text.secondary,
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <X size={16} />
-          </button>
         </div>
 
         <div style={{ padding: "0 16px 16px" }}>

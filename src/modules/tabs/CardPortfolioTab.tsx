@@ -460,7 +460,10 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
   const pullStartYRef = useRef<number | null>(null);
   const [pullProgress, setPullProgress] = useState(0); // 0–1
   const [pullTriggered, setPullTriggered] = useState(false);
-  const PULL_THRESHOLD = 64;
+  const PULL_ACTIVATION_DISTANCE = 34;
+  const PULL_THRESHOLD = 128;
+  const PULL_GESTURE_BLOCKERS =
+    '[data-swipe-nav-blocker="true"], [data-no-pull-refresh="true"], button, input, textarea, select, a, [role="button"]';
   const hapticFiredRef = useRef(false);
 
   const isAtScrollTop = useCallback((el: HTMLDivElement) => {
@@ -468,21 +471,32 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
     return el.scrollTop <= 0 && window.scrollY <= 0;
   }, []);
 
+  const shouldBlockPullToRefresh = useCallback((target: EventTarget | null) => {
+    if (showAddSheet) return true;
+    return target instanceof Element && Boolean(target.closest(PULL_GESTURE_BLOCKERS));
+  }, [PULL_GESTURE_BLOCKERS, showAddSheet]);
+
   const onTouchStart = useCallback((e: React.TouchEvent) => {
+    if (shouldBlockPullToRefresh(e.target)) {
+      pullStartYRef.current = null;
+      setPullProgress(0);
+      return;
+    }
+
     const el = e.currentTarget as HTMLDivElement;
     if (isAtScrollTop(el)) {
       pullStartYRef.current = e.touches[0]?.clientY ?? null;
       hapticFiredRef.current = false;
     }
-  }, [isAtScrollTop]);
+  }, [isAtScrollTop, shouldBlockPullToRefresh]);
 
   const onTouchMove = useCallback((e: React.TouchEvent) => {
     if (pullStartYRef.current === null) return;
     const touch = e.touches[0];
     if (!touch) return;
     const delta = touch.clientY - pullStartYRef.current;
-    if (delta <= 0) { setPullProgress(0); return; }
-    const progress = Math.min(delta / PULL_THRESHOLD, 1);
+    if (delta <= PULL_ACTIVATION_DISTANCE) { setPullProgress(0); return; }
+    const progress = Math.min((delta - PULL_ACTIVATION_DISTANCE) / (PULL_THRESHOLD - PULL_ACTIVATION_DISTANCE), 1);
     setPullProgress(progress);
     // Fire haptic exactly once when crossing the threshold
     if (progress >= 1 && !hapticFiredRef.current) {

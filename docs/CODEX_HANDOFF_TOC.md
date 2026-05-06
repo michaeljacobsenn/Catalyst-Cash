@@ -1,501 +1,387 @@
 # Catalyst Cash Codex Handoff TOC
 
-Last updated: 2026-04-29
+Last updated: 2026-05-06
 Repo root: `/Users/michaeljacobsen/Desktop/CatalystCash`
 
-Use this file as a compact starting map. Do not rely on it as the only source of truth. Before editing, run `git status --short`, then use the smallest targeted `rg` command for the area you are changing.
+Use this as the compact starting map, not the sole source of truth. First run `git status --short`, then use only the targeted `rg` command for the area you touch.
 
-## Copy/Paste Prompt For A New AI Session
+## New Session Prompt
 
 ```text
-You are working in `/Users/michaeljacobsen/Desktop/CatalystCash` on Catalyst Cash, an iPhone-first local-first finance app plus static marketing site.
+You are working in `/Users/michaeljacobsen/Desktop/CatalystCash` on Catalyst Cash, an iPhone-first local-first finance app plus static website.
 
-Read `docs/CODEX_HANDOFF_TOC.md` first and use it as the starting map to save tokens. Do not bulk-search the repo. Before edits, run `git status --short`, then only run the targeted `rg` command listed for the relevant area. Follow imports/usages before changing logic.
+Operating role: act as a skeptical principal engineer with iOS 26.4 app/UI craft, finance/CFO judgment, AI systems rigor, and test-first coding logic. Optimize for privacy, correctness, user trust, and top-tier mobile UX; challenge weak assumptions without overbuilding.
 
-Important constraints:
-- Do not revert unrelated dirty worktree changes.
-- Do not commit unless explicitly asked.
-- Keep app privacy-first and website-first: `https://catalystcash.app` should open the website unless the user taps the Smart App Banner / explicit app open flow.
-- Homepage must not mention Copilot directly. Competitor mentions are allowed only on compare/FAQ pages where contextually useful.
-- If changing dashboard, Ask AI, renewals, pricing, screenshots, share card, app entitlements, or website hero assets, update related site/App Store assets and rerun the relevant verification commands.
+Read `docs/CODEX_HANDOFF_TOC.md` first. Do not bulk-search. Run `git status --short`, preserve unrelated dirty work, then use the relevant targeted search from the TOC. Make narrow edits, verify with the smallest useful commands, and summarize changed files plus verification.
 
-Current deployment state:
-- Latest website deploy verified on Cloudflare Pages.
-- Production clean URLs verified: `/`, `/faq`, `/privacy`, `/terms`, `/guide`, `/compare`, `/security`, `/ref/CC-ABC123` all return 200.
-- AASA is path-scoped to `/plaid-oauth` only; the website remains website-first for normal and referral routes.
-- App Store Connect build 2.0.0 (55) was rejected on April 28, 2026.
-- Current App Store submission is 2.0.0 (56), waiting for review.
-- If another binary is needed after build 56, the next build number should be 2.0.0 (57).
-
-Latest completed Codex work:
-- Commit `79ca37e` (`Fix Plaid relink dedupe and rewards tracking`) fixed Plaid account dedupe, manual-fallback relink merging, signup bonus progress, the rewards tracker UI, and keyboard viewport sizing.
-- Backup bundle: `/Users/michaeljacobsen/Library/CloudStorage/GoogleDrive-michaeljacobsenn@gmail.com/My Drive/CatalystCash Backups/CatalystCash_20260429_225559_79ca37e.bundle`.
-- Verification completed: focused Plaid/signup bonus tests, full `npm test`, `npm run typecheck`, `npm run build`, `npm run sync`, and iOS simulator build for scheme `App`.
-- Discover connection errors were confirmed Plaid-side: Plaid Dashboard showed `INSTITUTION_NOT_RESPONDING` for Discover (`ins_33`) and known issue `KI756737: Elevated errors for Discover`.
-
-When done, summarize changed files, commands run, deploy status, and any App Store/manual blockers.
+Current critical context:
+- Pro gating is intentionally disabled for App Store Connect migration testing: `src/modules/subscription/gating.js` has `BUILD_GATING_OVERRIDE = "off"`. Revert to `null` only when asked.
+- App Store Connect migration is blocking product/certificate normalcy; do not assume RevenueCat/App Store purchase failures are app logic failures without checking migration status.
+- Website remains website-first. AASA should stay scoped to `/plaid-oauth`; normal/referral routes should open the website unless an explicit app-open flow is used.
+- Keep manual-entry users first-class: Plaid is optional convenience, not the core path.
+- Current worktree is dirty with staged and unstaged app/site/doc/generated changes. Do not revert or commit unless explicitly asked.
 ```
 
-## Current Dirty Worktree Warning
+## Current Git State
 
-The repo has a large dirty worktree with mixed app, site, generated asset, and launch-document changes. Treat existing modifications as intentional unless proven otherwise.
+Latest commits:
+- `5da94c8` Harden Plaid linking and portfolio UX
+- `57a046a` Fix Plaid orphan restore paths
+- `badbe8f` Harden Plaid cleanup and backups
+- `bd0d572` Fix Plaid linking fallback and disconnect cleanup
 
-As of the 2026-04-29 handoff, `git status --porcelain` showed staged changes not made by the Plaid/rewards commit:
-- `site/compare.html`
-- `site/compare/index.html`
-- `site/faq.html`
-- `site/faq/index.html`
-- `site/index.html`
-- `site/privacy.html`
-- `site/privacy/index.html`
-- `site/security.html`
-- `site/security/index.html`
-- `src/App.tsx`
-- `src/modules/utils.test.js`
-- `src/modules/utils/auditModel.js`
+Current dirty status as of this update:
 
-Do not unstage, revert, or commit these unless the user explicitly asks and the scope is confirmed.
-
-High-level dirty areas currently include:
-- Launch/App Store documentation: `docs/APP_STORE_CONNECT_RUNBOOK.md`.
-- Website copy/static pages: `site/guide.html`, `site/privacy.html`, `site/security.html`, `site/terms.html`.
-- App shell, budget, Ask AI, renewals, rewards, cards, portfolio, transaction feed, and secure-store modules under `src/modules`.
-- New public data catalogs: `public/data/catalog.json`, `public/data/merchants.json`.
-- Worker telemetry route/test changes.
-
-Run:
-
-```bash
-git status --short
+```text
+M  public/CatalystCash-Guide-Free.html
+M  public/CatalystCash-Guide-Pro.html
+M  src/modules/guides/guideData.js
+ M src/modules/ota.js
+ M src/modules/rewardsBillsIntelligence.test.ts
+ M src/modules/rewardsBillsIntelligence.ts
+ M src/modules/rewardsCatalog.js
+ M src/modules/subscription.test.js
+ M src/modules/subscription/gating.js
+M  src/modules/tabs/AddAccountSheet.tsx
+M  src/modules/tabs/CardPortfolioTab.tsx
+MM src/modules/tabs/RenewalsTab.tsx
+M  src/modules/tabs/renewals/editorSections.tsx
+M  src/modules/tabs/renewals/helpers.test.ts
+M  src/modules/tabs/renewals/helpers.ts
+ M src/modules/tabs/renewals/model.ts
+?? src/modules/ota.test.js
 ```
 
-## Latest Website / Routing State
+Interpretation:
+- Some files are already staged from prior work (`M `), some are unstaged (` M`), and `RenewalsTab.tsx` has both staged and unstaged changes.
+- Do not unstage, revert, or commit these unless the user explicitly asks and scope is confirmed.
+- Recent verified local commands: `npm run test:unit -- src/modules/subscription.test.js`, `npm run typecheck`, `git diff --check`.
+
+## Current Active Work Summary
+
+Recent uncommitted work includes:
+- Plaid connection resilience and UX around slow initial sync, partial relink, account deletion, reconnect/repair, manual fallbacks, and 429-friendly messaging.
+- Portfolio manual-first UX: plus button opens manual/Plaid add sheet; top-right Plaid/link affordance was removed/changed to avoid unclear behavior.
+- Add-account drawer UX: swipe/tap-outside close, no close X, less sensitive dashboard refresh interaction.
+- Face ID/loading cleanup: use the passcode keypad lock screen universally; remove large biometric-only screen and extra logo-less boot screen.
+- Cash Flow/Renewals UX: remove draft support messages; title-cased friendly actions (`Manage Subscription`, `Review Plan Options`); tighter centered action buttons.
+- Cash Flow payment source selector: quick inline account/card assignment for expenses; must use real portfolio accounts only, no hardcoded account options.
+- Cash Flow best-card suggestion: must be responsive to payment-source changes, hide when already using the best card, show full unambiguous card names, and coexist cleanly with subscription actions.
+- Rewards best-card engine: include active welcome bonus value, active offers, custom valuations, caps, and catalog freshness; preserve full card identity where Freedom Unlimited/Flex-style names could be confused.
+- OTA rewards catalog guard: reject older live catalogs than bundled metadata and keep newer cached/bundled data.
+- Temporary Pro testing override: gating mode is build-forced `off`.
+
+## App Store / RevenueCat / Pro Gating
 
 Primary files:
-- `site/index.html`
-- `site/faq.html`
-- `site/compare.html`
-- `site/guide.html`
-- `site/privacy.html`
-- `site/security.html`
-- `site/terms.html`
-- `site/ref.html`
-- `site/style.css`
-- `site/_redirects`
-- `site/_headers`
-- `scripts/sync-site.cjs`
-
-Generated clean URL directories:
-- `site/faq/index.html`
-- `site/privacy/index.html`
-- `site/terms/index.html`
-- `site/guide/index.html`
-- `site/security/index.html`
-- `site/compare/index.html`
-- `site/ref/index.html`
-
-Current website behavior:
-- Homepage headline: `Private money clarity before you spend.`
-- Homepage leans privacy-first, local-first, serious free tier, Today Brief, Spend Check, weekly audit.
-- Direct Copilot mentions are intentionally absent from homepage.
-- Direct Copilot mentions remain only on FAQ/Compare where comparison context is useful.
-- Supporting pages use a smaller homepage-style iPhone model with `hero-phone page-mini-phone`.
-- Clean URLs are generated by `npm run sync:site` and deployed with `npm run deploy:site`.
-- Referral links like `/ref/CC-ABC123` route to the web referral page, not the app.
-
-Targeted search before website edits:
-
-```bash
-rg "home-hero|Private money clarity|page-mini-phone|page-phone-showcase|app-dashboard-raw|share-card|canonical|og:title|og:description|apple-itunes-app|Copilot|copilot" site scripts -n
-```
-
-Website verification:
-
-```bash
-npm run visual:site
-npm run deploy:site
-for route in / /faq /privacy /terms /guide /compare /security /ref/CC-ABC123 /.well-known/apple-app-site-association; do
-  printf '%s ' "$route"
-  /usr/bin/curl -L -sS -o /tmp/catalyst-route -w '%{http_code} %{content_type} %{url_effective}\n' "https://catalystcash.app$route"
-done
-```
-
-## Website-First App Link / Universal Link State
-
-Primary files:
-- `site/aasa.json`
-- `site/apple-app-site-association`
-- `site/.well-known/apple-app-site-association`
-- `site/_redirects`
-- `ios/App/App/App.entitlements`
-- `ios/App/App/App.release.entitlements`
-- `capacitor.config.json`
-- `ios/App/App/capacitor.config.json`
-- `src/modules/appShell/useAppShellRuntime.ts`
-- `src/modules/referral.js`
-
-Current intent:
-- `https://catalystcash.app` should stay in browser and show the website.
-- Smart App Banner can suggest opening the app.
-- Custom scheme/deep-link/referral handling should still work for explicit app flows.
-- AASA should claim only `/plaid-oauth` for Plaid's production OAuth return path.
-- `applinks:catalystcash.app` should stay path-scoped through AASA; do not broaden it to normal website or referral routes.
-
-Targeted search:
-
-```bash
-rg "apple-app-site-association|aasa|applinks:catalystcash.app|allowNavigation|appUrlOpen|referral|catalystcash.app/ref|apple-itunes-app" site src ios capacitor.config.json -n
-```
-
-## Dashboard / Today Brief / Spend Check
-
-Primary files:
-- `src/modules/tabs/DashboardTab.tsx`
-- `src/modules/dashboard/DailyBriefCard.tsx`
-- `src/modules/dashboard/dailyBrief.js`
-- `src/modules/dashboard/useDashboardData.js`
-- `src/modules/dashboard/safetyModel.js`
-- `src/modules/dashboard/dailyBrief.test.js`
-- `src/modules/dashboard/safetyModel.test.js`
-
-Linked files:
-- `src/modules/dashboard/model.js`
-- `src/modules/dashboard/DashboardOverview.js`
-- `src/modules/dashboard/SafetySnapshotCard.js`
-- `src/modules/dashboard/AlertStrip.js`
-- `src/modules/buildSnapshotMessage.js`
-- `src/modules/contexts/AuditContext.js`
-- `src/modules/contexts/PortfolioContext.tsx`
-- `src/modules/contexts/SettingsContext.js`
-- `src/modules/contexts/SecurityContext.js`
-- `src/modules/contexts/NavigationContext.js`
-- `src/modules/utils.js`
-- `src/modules/fire.js`
-- `src/modules/auditMovePlan.js`
-- `src/modules/investmentHoldings.js`
-- `src/modules/usePlaidSync.js`
-
-Current behavior goals:
-- Dashboard is ordered around top-tier daily customer experience: Today Brief, Spend Check, context, AI guardrails, then deeper areas.
-- Spend Check must stay conservative.
-- Payday, bill-paid, and no-change signals must not inflate safety.
-- Spend Check should account for safe-to-spend, protected need, upcoming bills, pending charges, weekly allowance/spend pace, runway, and daily signal.
-
-Targeted search:
-
-```bash
-rg "DailyBriefCard|buildDailyBriefModel|evaluateBeforeSpend|DAILY_CHECK_IN|normalizeDailySignal|todayRoom|dailySignal|safeToSpend|Spend Check|Today Brief|today's context|today's move" src/modules -n
-```
-
-Verification:
-
-```bash
-npm run test:unit -- src/modules/dashboard/dailyBrief.test.js src/modules/dashboard/safetyModel.test.js
-npm run typecheck
-npm run build
-```
-
-## Renewals / Upcoming Expenses / Subscription Detection
-
-Primary files:
-- `src/modules/renewalSchedule.ts`
-- `src/modules/renewalSchedule.test.ts`
-- `src/modules/useSubscriptions.js`
-- `src/modules/useSubscriptions.test.js`
-- `src/modules/tabs/RenewalsTab.tsx`
-- `src/modules/tabs/CashFlowCalendar.tsx`
-- `src/modules/tabs/renewals/model.ts`
-- `src/modules/tabs/renewals/model.test.ts`
-- `src/modules/tabs/renewals/helpers.ts`
-- `src/modules/engine.js`
-- `src/modules/engine.test.js`
-- `src/modules/utils.js`
-
-Current behavior goals:
-- One-time expenses should expire after their date passes.
-- Recurring renewals should roll forward after date passes.
-- Example: weekly renewal due `04/24` should become `05/01` on `04/25`.
-- Duplicate subscriptions must be handled carefully:
-  - Same vendor/name and same card/date can indicate duplicate active subs.
-  - Same vendor/name but different historical card months can be a card change, not a duplicate subscription.
-  - Multiple active subscriptions to the same vendor can exist and must remain representable when dates/amounts overlap or differ.
-- Detector must avoid suggesting obvious one-off expenses as subscriptions.
-
-Targeted search:
-
-```bash
-rg "renewalSchedule|advance|nextRenewal|upcoming|subscription|recurring|duplicate|candidate|one-time|one time|last seen|Last seen|due" src/modules -n
-```
-
-Verification:
-
-```bash
-npm run test:unit -- src/modules/renewalSchedule.test.ts src/modules/useSubscriptions.test.js src/modules/tabs/renewals/model.test.ts src/modules/engine.test.js
-npm run typecheck
-```
-
-## Ask AI / Models / Quotas / Fallbacks
-
-Primary files:
-- `src/modules/tabs/AIChatTab.tsx`
-- `src/modules/tabs/aiChat/model.ts`
-- `src/modules/tabs/aiChat/transport.ts`
-- `src/modules/tabs/aiChat/transport.test.ts`
-- `src/modules/tabs/aiChat/helpers.tsx`
-- `src/modules/tabs/aiChat/useAIChatPersistence.ts`
-- `src/modules/tabs/aiChat/model.test.ts`
-- `src/modules/subscription.js`
-- `src/modules/subscription.test.js`
-- `src/modules/planCatalog.js`
-- `src/modules/providers.js`
-- `src/modules/providers.test.js`
-- `src/modules/api.js`
-- `src/modules/chatSafety.js`
-- `src/modules/chatSafety.test.js`
-- `src/modules/decisionRules.js`
-- `src/modules/decisionRules.test.js`
-- `src/modules/scrubber.js`
-- `src/modules/networkErrors.js`
-- `src/modules/memory.js`
-
-Current limits:
-- Free: `5` Ask AI/day using `gpt-5-nano`.
-- Pro global: `30` Ask AI/day.
-- Pro model caps: `gpt-5-mini: 15`, `gpt-5-nano: 15`, `gpt-5.1: 5`.
-- If one Pro model is exhausted and another has quota, UI should offer model switching.
-
-Targeted search:
-
-```bash
-rg "FREE_CHAT_LIMIT|PRO_DAILY_CHAT_CAP|PRO_MODEL_CAPS|gpt-5|checkChatQuota|recordChatUsage|getChatFallbackModel|alternateModel|Ask AI capacity|modelCap|model cap|fallback" src/modules -n
-```
-
-Verification:
-
-```bash
-npm run test:unit -- src/modules/tabs/aiChat/transport.test.ts src/modules/subscription.test.js src/modules/providers.test.js src/modules/chatSafety.test.js src/modules/decisionRules.test.js
-npm run typecheck
-```
-
-## Subscription / RevenueCat / Identity / Pro Access
-
-Primary files:
-- `src/modules/planCatalog.js`
+- `src/modules/subscription/gating.js`
 - `src/modules/subscription.js`
 - `src/modules/subscription.test.js`
 - `src/modules/revenuecat.js`
-- `src/modules/revenuecat.test.js`
 - `src/modules/identitySession.js`
-- `src/modules/identitySession.test.js`
 - `src/modules/appShell/useAppShellRuntime.ts`
+- `docs/APP_STORE_CONNECT_RUNBOOK.md`
 
-Linked files:
-- `src/modules/tabs/ProPaywall.tsx`
-- `src/modules/tabs/ProBanner.tsx`
-- `src/modules/tabs/SetupWizard.tsx`
-- `src/modules/tabs/setupWizard/PageImport.tsx`
-- `src/modules/settings/BackupSection.tsx`
-
-Current intent:
-- RevenueCat should bind Pro access to a durable Catalyst actor ID where possible.
-- Portability should be durable beyond anonymous device identity.
-- iCloud is convenience, not the only portability path.
+Current state:
+- `BUILD_GATING_OVERRIDE = "off"` is intentional while App Store Connect migration is pending.
+- In off mode, `isPro()` returns true, `getCurrentTier()` returns Pro, UI gates hide, quotas/cooldowns are bypassed, and backend calls include testing headers.
+- Stored paid entitlement state is not changed; `hasPaidProAccess()` still reports actual stored subscription state.
+- RevenueCat/App Store product issues may be migration/config related, not necessarily code defects.
+- App Store state from local runbook: build `2.0.0 (55)` was rejected on 2026-04-28; build `2.0.0 (56)` is the current resubmission in review; build `2.0.0 (57)` is archived locally but export/upload is blocked until Apple restores Team ID `4ETPMUFF46` distribution signing after the individual-to-organization migration.
+- Confirm live App Store Connect state before acting. Do not submit, select a build, deploy IAPs, or change signing without explicit user approval.
 
 Targeted search:
 
 ```bash
-rg "RevenueCat|Purchases|actorId|identitySession|entitlement|proEnabled|hasPaidProAccess|IAP_PRODUCTS|restorePurchases|syncRevenueCatIdentityWithActor|durable" src/modules -n
+rg "BUILD_GATING_OVERRIDE|getGatingMode|isGatingEnforced|shouldShowGating|isPro|hasPaidProAccess|RevenueCat|Purchases|IAP_PRODUCTS|entitlement|subscription-state" src/modules docs -n
 ```
 
-Verification:
+Verify:
 
 ```bash
 npm run test:unit -- src/modules/subscription.test.js src/modules/revenuecat.test.js src/modules/identitySession.test.js
 npm run typecheck
 ```
 
-## Backup / Restore / iCloud / Recovery
+## Plans / Pricing Source Of Truth
 
 Primary files:
-- `src/modules/backup.js`
-- `src/modules/backup.test.js`
-- `src/modules/cloudSync.js`
-- `src/modules/firstRunRestore.test.js`
-- `src/modules/tabs/setupWizard/PageImport.tsx`
-- `src/modules/settings/BackupSection.tsx`
-- `src/modules/backupMetadata.js`
-- `src/modules/spreadsheet.js`
+- `src/modules/planCatalog.js`
+- `src/modules/subscription/tiers.js`
+- `src/modules/subscription.test.js`
+- `site/index.html`
+- `site/faq.html`
+- `site/compare.html`
+- `public/CatalystCash-Guide-Free.html`
+- `public/CatalystCash-Guide-Pro.html`
+- `src/modules/guides/guideData.js`
 
-Linked files:
-- `src/modules/appShell/useAppShellRuntime.ts`
-- `src/modules/appErrors.js`
-- `src/modules/tabs/SetupWizard.tsx`
-- `src/modules/tabs/setupWizard/PagePass3.tsx`
-- `src/modules/tabs/setupWizard/PageWelcome.tsx`
-- `src/modules/tabs/setupWizard/PageProfile.tsx`
-
-Current intent:
-- iCloud is iPhone-native convenience.
-- Portable/future platform path is encrypted export, Recovery Vault, durable identity session, and RevenueCat entitlement verification.
-- Manual backups must exclude secrets.
+Current source values:
+- Free: `2` audits/week, `5` Ask AI/day, `1` Plaid institution, last `12` audits, model `gpt-5-nano`.
+- Pro: `20` audits/month, `30` Ask AI/day, up to `8` Plaid institutions, full history/export/rewards/deeper models.
+- Pro models/caps: `gpt-5-mini: 15`, `gpt-5-nano: 15`, `gpt-5.1: 5`, still bounded by the 30/day global cap.
+- IAP products: `com.catalystcash.pro.monthly.v2`, `com.catalystcash.pro.yearly.v2`, `com.catalystcash.pro.lifetime.v2`.
+- Prices: `$12.99/month`, `$119.99/year`, `$249.99 lifetime`.
 
 Targeted search:
 
 ```bash
-rg "backup|restore|iCloud|Recovery Vault|auto-backup|passcode|restoreBackupPayload|inspectICloudBackup|performCloudBackup|uploadToICloud|export|secret|sensitive" src/modules -n
+rg "12.99|119.99|249.99|109.99|199.99|2 audits|5 Ask|20 audits|30 Ask|8 Plaid|1 Plaid|gpt-5-mini|gpt-5.1|IAP_PRODUCTS|IAP_PRICING" src site public docs -n
 ```
 
-Verification:
+Verify:
 
 ```bash
-npm run test:unit -- src/modules/backup.test.js src/modules/firstRunRestore.test.js
-npm run typecheck
+npm run test:unit -- src/modules/subscription.test.js
+npm run sync:site
 ```
 
-## Plaid Connections / Portfolio Sync / Rewards Tracking
+## Plaid / Portfolio / Manual Accounts
 
 Primary files:
 - `src/modules/plaid.js`
 - `src/modules/plaid/connectionState.js`
-- `src/modules/plaid.test.js`
-- `src/modules/signupBonuses.ts`
-- `src/modules/signupBonuses.test.ts`
-- `src/modules/tabs/SignupBonusPanel.tsx`
-- `src/modules/ui.tsx`
+- `src/modules/usePlaidSync.js`
+- `src/modules/settings/PlaidSection.tsx`
+- `src/modules/contexts/PortfolioContext.tsx`
+- `src/modules/tabs/CardPortfolioTab.tsx`
+- `src/modules/tabs/AddAccountSheet.tsx`
+- `src/modules/portfolio/plaidStatus.ts`
 
-Current behavior goals:
-- Bank Connections should count unique linked accounts only; duplicate Plaid account arrays must be collapsed before display/storage.
-- If an account unlinks or self-unlinks, keep the manual fallback record visible so the user does not lose the card/account.
-- If the same card/account is relinked later, merge Plaid metadata into the existing manual fallback record and clear `_plaidManualFallback` instead of creating a duplicate.
-- Signup bonus tracking should use the live Plaid-linked card when a stale manual fallback duplicate exists.
-- Empty Plaid transaction refreshes must not overwrite a previous non-empty transaction cache while linked connections still exist.
-- Discover failures are currently a Plaid-side institution outage (`INSTITUTION_NOT_RESPONDING`, known issue `KI756737`), so app behavior should explain/recover gracefully rather than treating it as local corruption.
-- Keyboard opening should not shrink/compress app chrome; `src/modules/ui.tsx` keeps a stable app height and exposes `--cc-keyboard-overlap`.
+Current principles:
+- Manual entry must remain fully usable without Plaid.
+- Slow Plaid initialization must not wipe existing portfolio data or make reconnect/delete races destructive.
+- Deleted cards/accounts should stay excluded through repair flows, but explicit reconnect selection should allow the user to restore them and delete again if desired.
+- Bank Connections should show actual linked accounts only; avoid stale empty/duplicate connection state.
+- Plaid data requests should be minimized to required functionality only: balances, accounts, transactions/ledger, liabilities/APR/APY where used. Do not request identity/contact data unless a feature truly needs it.
+- 429 and pending-sync copy should be customer-friendly and actionable.
 
 Targeted search:
 
 ```bash
-rg "dedupeConnectionAccounts|_plaidManualFallback|repairCardPlaidLink|repairBankPlaidLink|fetchAllTransactions|findSignupBonusCard|SignupBonusPanel|visualViewport|cc-keyboard-overlap" src/modules -n
+rg "pendingSync|_pendingSync|deletedPlaid|plaid-deleted|manualFallback|_plaidManualFallback|repair.*Plaid|saveConnectionLinks|applyBalanceSync|fetchBalancesAndLiabilities|fetchAllTransactions|linkToken|identity|contact|products|Link bank|Add to Portfolio|pull-to-refresh|pullDistance" src/modules -n
 ```
 
-Verification:
+Verify:
 
 ```bash
-npm test -- src/modules/plaid.test.js src/modules/signupBonuses.test.ts
-npm test
+npm run test:unit -- src/modules/plaid.test.js src/modules/usePlaidSync.test.js src/modules/plaid/connectionState.test.js
 npm run typecheck
-npm run build
-npm run sync
 ```
 
-## Pricing / Plans Consistency
+## Cash Flow / Renewals / Best Card
 
-Source of truth:
-- `src/modules/planCatalog.js`
+Primary files:
+- `src/modules/tabs/RenewalsTab.tsx`
+- `src/modules/tabs/renewals/model.ts`
+- `src/modules/tabs/renewals/helpers.ts`
+- `src/modules/tabs/renewals/editorSections.tsx`
+- `src/modules/renewalSchedule.ts`
+- `src/modules/useSubscriptions.js`
+- `src/modules/rewardsBillsIntelligence.ts`
+- `src/modules/rewardsCatalog.js`
+- `src/modules/signupBonuses.ts`
+- `src/modules/moveSemantics.js`
 
-Also update/check:
-- `site/index.html`
-- `site/compare.html`
-- `site/faq.html`
-- `scripts/sync-site.cjs`
-- `src/modules/tabs/ProPaywall.tsx`
-- `src/modules/tabs/ProBanner.tsx`
-- `src/modules/tabs/inputForm/FeedbackSections.tsx`
-
-Current prices/limits:
-- Monthly: `$12.99`
-- Annual: `$109.99`
-- Lifetime: `$199.99`
-- Free: `2` audits/week, `5` Ask AI/day, `1` Plaid institution or manual.
-- Pro: `20` audits/month, `30` Ask AI/day, up to `8` Plaid institutions.
+Current principles:
+- Default expense display should be next-due order unless a stronger grouped context is explicitly desired.
+- Payment-source changes must persist to the canonical renewal/expense data and be reflected by audits, Ask AI, move semantics, and best-card suggestions.
+- Payment-source dropdown options must come only from existing portfolio accounts/cards plus generic manual buckets when appropriate; no hardcoded Ally/360-style accounts.
+- Best-card suggestions must update in real time when selected card/source changes.
+- Hide best-card suggestion when the current selected card is already optimal.
+- If both subscription action and best-card action exist, use a clean stacked treatment; do not cram two mismatched pills inline.
+- Full card names must remain distinguishable; avoid truncating critical suffixes like Freedom Unlimited vs Freedom Flex.
+- Remove generic draft-support-message paths; use only known cancel/retention/manage flows with title-cased customer-friendly labels.
 
 Targeted search:
 
 ```bash
-rg "12.99|109.99|199.99|30 Ask|5 Ask|20 audits|2 audits|8 Plaid|1 Plaid|Boardroom|Nano|CFO|lifetime|monthly|annual|yearly|Plaid institution" src site scripts -n
+rg "sourceAccount|paymentSource|selectedCard|Best Card|bestCard|billReward|rewardDecision|Review Plan Options|Manage Subscription|Draft support|open.*flow|renewalSchedule|sort|nextDue|due" src/modules -n
 ```
 
-Verification:
+Verify:
+
+```bash
+npm run test:unit -- src/modules/rewardsBillsIntelligence.test.ts src/modules/tabs/renewals/model.test.ts src/modules/tabs/renewals/helpers.test.ts src/modules/renewalSchedule.test.ts src/modules/useSubscriptions.test.js
+npm run typecheck
+```
+
+## Rewards Catalog / OTA / Best-Card Engine
+
+Primary files:
+- `src/modules/rewardsCatalog.js`
+- `src/modules/rewardsBillsIntelligence.ts`
+- `src/modules/rewardsBillsIntelligence.test.ts`
+- `src/modules/ota.js`
+- `src/modules/ota.test.js`
+- `public/data/catalog.json`
+- `public/data/merchants.json`
+
+Current principles:
+- Built-in catalog metadata currently appears newer than public live catalog; OTA must not downgrade local intelligence.
+- Best-card math should consider base rewards, category rules, caps, issuer offers, custom valuations, and active welcome-bonus marginal value.
+- If using live web data or current card reward facts, verify from primary sources before changing catalog facts.
+
+Targeted search:
+
+```bash
+rg "catalogVersion|metadata|freshness|OTA|older|downgrade|welcome bonus|signup|offer|valuation|rewardDecision|bestCard|Freedom|Savor" src/modules public/data -n
+```
+
+Verify:
+
+```bash
+npm run test:unit -- src/modules/rewardsBillsIntelligence.test.ts src/modules/ota.test.js
+npm run typecheck
+```
+
+## Lock Screen / Boot / iOS UX
+
+Primary files:
+- `src/modules/LockScreen.tsx`
+- `src/modules/biometricSession.ts`
+- `src/modules/appShell/useAppShellRuntime.ts`
+- `src/modules/ui.tsx`
+- `src/modules/tabs/setupWizard/PagePass3.tsx`
+- `src/modules/settings/SecuritySection.tsx`
+
+Current principles:
+- Use the compact passcode keypad lock screen universally, with Face ID retry inside it.
+- Remove/avoid the giant biometric-only authentication screen.
+- Initial boot should show only the branded/logo loading state, not a second logo-less loading screen.
+- Foreground refresh should skip during biometric or quick bank-app handoffs.
+
+Targeted search:
+
+```bash
+rg "LockScreen|Face ID|Touch ID|authenticating|Retry Face ID|Private workspace|splash|loading|logo|biometric|foreground refresh|bank-app handoff" src/modules -n
+```
+
+Verify:
+
+```bash
+npm run test:unit -- src/modules/biometricSession.test.ts src/modules/appShell/useAppShellRuntime.test.ts
+npm run typecheck
+```
+
+## Website / Routing / App Links
+
+Primary files:
+- `site/index.html`
+- `site/faq.html`
+- `site/compare.html`
+- `site/privacy.html`
+- `site/security.html`
+- `site/terms.html`
+- `site/ref.html`
+- `site/_redirects`
+- `site/_headers`
+- `site/apple-app-site-association`
+- `site/.well-known/apple-app-site-association`
+- `ios/App/App/App.entitlements`
+- `ios/App/App/App.release.entitlements`
+- `capacitor.config.json`
+
+Current principles:
+- `https://catalystcash.app` should open the website.
+- AASA should stay scoped to `/plaid-oauth` only.
+- Referral routes should remain website-first unless the user taps an explicit app-open flow.
+- Homepage must not mention Copilot directly; compare/FAQ can mention competitors only where useful.
+- Site and public guide generated files may be staged; do not overwrite blindly.
+
+Targeted search:
+
+```bash
+rg "apple-app-site-association|aasa|applinks:catalystcash.app|allowNavigation|appUrlOpen|referral|catalystcash.app/ref|apple-itunes-app|Copilot|Private money clarity|sync-site" site src ios capacitor.config.json scripts -n
+```
+
+Verify:
 
 ```bash
 npm run sync:site
 npm run visual:site
-npm run test:unit -- src/modules/subscription.test.js
 ```
 
-## Demo Data / Screenshots / App Store Assets
+Production route check if deploying:
 
-Likely files:
-- `src/modules/demo*`
-- `src/modules/seed*`
+```bash
+for route in / /faq /privacy /terms /guide /compare /security /ref/CC-ABC123 /.well-known/apple-app-site-association; do
+  printf '%s ' "$route"
+  /usr/bin/curl -L -sS -o /tmp/catalyst-route -w '%{http_code} %{content_type} %{url_effective}\n' "https://catalystcash.app$route"
+done
+```
+
+## Dashboard / Ask AI / Audits
+
+Primary files:
 - `src/modules/tabs/DashboardTab.tsx`
-- `src/modules/dashboard/useDashboardData.js`
-- `src/modules/tabs/CardPortfolioTab.tsx`
-- `src/modules/tabs/Expenses*`
-- `src/modules/tabs/Budget*`
-- `site/img/app-dashboard-raw.png`
-- `site/img/share-card-20260425-v4.png`
-- `scripts/generate-share-card.py`
-- `scripts/generate-app-store-assets.py`
-- `output/app-store-connect/upload-ios-6.5/`
-- `codex-artifacts/`
+- `src/modules/dashboard/*`
+- `src/modules/tabs/AIChatTab.tsx`
+- `src/modules/tabs/aiChat/*`
+- `src/modules/tabs/InputForm.tsx`
+- `src/modules/tabs/inputForm/*`
+- `src/modules/api.js`
+- `src/modules/chatSafety.js`
+- `src/modules/decisionRules.js`
+- `src/modules/moveSemantics.js`
 
-Current important assets:
-- Website hero/dashboard raw screenshot: `site/img/app-dashboard-raw.png`
-- Share card: `site/img/share-card-20260425-v4.png`
-- App Store dashboard screenshot path used earlier: `output/app-store-connect/upload-ios-6.5/01-safe-to-spend.png`
-
-Rule:
-- Any UI/demo data change affecting visible App Store/site screenshots requires regenerating screenshots and replacing site/App Store assets.
+Current principles:
+- Spend Check and daily brief must remain conservative.
+- Ask AI/audit context must respect current expense payment-source assignments.
+- Pro testing override may make premium models/features appear available; do not confuse this with paid entitlement state.
+- Backend calls should remain scrubbed and privacy-first.
 
 Targeted search:
 
 ```bash
-rg "demo|seed|Spotify|Netflix|active items|Load demo data|sample|QA seed|app-dashboard-raw|share-card|safe-to-spend|generate-app-store" src site scripts output -n
+rg "DailyBrief|Spend Check|safeToSpend|AIChat|checkChatQuota|recordChatUsage|InputForm|audit|moveAssignments|sourceAccountId|paymentSource|scrub|privacy|backend headers" src/modules -n
 ```
 
-## App Store / Launch Docs / Build State
+Verify:
 
-Primary docs:
-- `docs/IOS_LAUNCH_CHECKLIST.md`
-- `docs/LAUNCH_OPERATIONS_CHECKLIST.md`
-- `docs/APP_STORE_CONNECT_RUNBOOK.md`
+```bash
+npm run test:unit -- src/modules/dashboard/dailyBrief.test.js src/modules/dashboard/safetyModel.test.js src/modules/tabs/aiChat/transport.test.ts src/modules/chatSafety.test.js src/modules/decisionRules.test.js
+npm run typecheck
+```
 
-Current known state:
-- Latest website deploy has been verified on Cloudflare Pages.
-- Production clean URLs verified: `/`, `/faq`, `/privacy`, `/terms`, `/guide`, `/compare`, `/security`, `/ref/CC-ABC123` all return 200.
-- AASA is path-scoped to `/plaid-oauth` only; the website remains website-first for normal and referral routes.
-- App Store Connect build `2.0.0 (55)` was rejected on April 28, 2026.
-- Current App Store submission: `2.0.0 (56)`, waiting for review.
-- Next App Store upload build number, if another binary is needed: `2.0.0 (57)`.
-- Build `57` archive exists locally at `/Users/michaeljacobsen/Library/Developer/Xcode/Archives/2026-04-30/App 4-30-26, 1.38 PM.xcarchive`, but export/upload is blocked while Apple processes the individual-to-organization Developer Program migration for Team ID `4ETPMUFF46`.
-- Distribution CSR prepared for post-migration certificate creation: `/Users/michaeljacobsen/Desktop/CatalystCash Apple Signing/Michael_Jacobsen_Apple_Distribution_20260430.certSigningRequest`.
-- Check App Store Connect for current processing, selected-build, TestFlight, and submission status before assuming release readiness.
-- Older launch docs may still mention build `54`; build `56` is currently submitted, and build `57` is the next binary number only if another upload is needed.
-- Do not click final App Store submission/add-for-review without explicit confirmation.
+## Backup / Restore / Privacy
 
-Manual App Store items that may remain:
-- Confirm which build should be selected/submitted in App Store Connect.
-- Confirm App Privacy answers.
-- Confirm DSA declarations.
-- Submit IAP products with app version `2.0.0` and confirm Apple approval.
-- Confirm physical-device smoke test on a real iPhone.
+Primary files:
+- `src/modules/backup.js`
+- `src/modules/cloudSync.js`
+- `src/modules/firstRunRestore.test.js`
+- `src/modules/settings/BackupSection.tsx`
+- `src/modules/identitySession.js`
+- `src/modules/secureStore.js`
+
+Current principles:
+- iCloud is convenience; encrypted export, Recovery Vault, durable identity, and RevenueCat entitlement checks are the portability path.
+- Manual backups must exclude secrets.
+- Keep app privacy-first and local-first in product copy and behavior.
 
 Targeted search:
 
 ```bash
-rg "App Store|App Privacy|Content Rights|DSA|IAP|TestFlight|build 52|build 54|build 55|build 56|build 57|2.0.0|latest processed|READY_TO_SUBMIT|RevenueCat" docs ios src site -n
+rg "backup|restore|iCloud|Recovery Vault|auto-backup|passcode|secure|secret|identitySession|durable|encrypted export|delete data" src/modules docs site -n
 ```
 
-## Full Verification Commands
-
-Use after broad app logic changes:
+Verify:
 
 ```bash
-npm run verify
+npm run test:unit -- src/modules/backup.test.js src/modules/firstRunRestore.test.js src/modules/identitySession.test.js
+npm run typecheck
 ```
 
-Use after focused app logic changes:
+## General Verification
+
+Focused change:
+
+```bash
+npm run typecheck
+git diff --check
+```
+
+Broader app logic:
 
 ```bash
 npm run lint
@@ -504,31 +390,29 @@ npm run test:unit
 npm run build
 ```
 
-Use after native config or iOS-relevant web changes:
+Native/iOS relevant:
 
 ```bash
 npm run sync:native
 ```
 
-Use after website-only changes:
+Website relevant:
 
 ```bash
 npm run sync:site
 npm run visual:site
-npm run deploy:site
 ```
 
-Known non-blocking build warning:
+Known non-blocking warning:
 - Vite may warn that `src/modules/cloudSync.js` and `src/modules/backup.js` are both statically and dynamically imported.
 
-## Recommended Work Style For Future AI
+## Handoff Discipline
 
 1. Read this file.
 2. Run `git status --short`.
-3. Pick one area from the TOC.
-4. Run only that area’s targeted `rg` command.
-5. Follow imports/usages for files you touch.
-6. Make minimal, intentional edits.
-7. Run the smallest relevant verification command.
-8. If website changes, run `npm run visual:site` and deploy only after it passes.
-9. Summarize exact files changed and verification results.
+3. Identify one scope.
+4. Run only that scope’s targeted `rg`.
+5. Follow imports/usages before editing.
+6. Preserve unrelated staged/unstaged changes.
+7. Use minimal edits and verify narrowly.
+8. Do not commit/deploy/submit App Store changes unless explicitly asked.

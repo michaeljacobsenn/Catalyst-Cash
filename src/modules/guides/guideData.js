@@ -105,7 +105,7 @@ export const TAB_GUIDE_CARDS = [
     title: "Cashflow",
     status: "all",
     body:
-      "Stage bills, subscriptions, and the next 30 days. Free keeps the schedule clear; Pro unlocks the single best cancel, retention, or support-script action when you are ready to act.",
+      "Stage bills, subscriptions, and the next 30 days. Free keeps the schedule clear; Pro unlocks verified subscription management links when you are ready to act.",
   },
   {
     title: "AskAI",

@@ -10,7 +10,6 @@ import {
   getRenewalPaymentOptionValue,
   parseRenewalPaymentOptionValue,
   resolveRenewalPaymentState,
-  RENEWAL_PAYMENT_TYPES,
 } from "../../renewalPaymentSources.js";
 import SearchableSelectBase from "../../SearchableSelect.js";
 import { FormGroup, FormRow } from "../../ui.js";
@@ -134,29 +133,35 @@ export function PaymentMethodSelect({
 
   const bankGroups: Record<string, BankAccount[]> = {};
   bankAccounts.forEach((account) => {
+    const accountId = String(account?.id || "").trim();
+    if (!accountId) return;
+
     const group = `Banks · ${account.bank || "Linked"}`;
     (bankGroups[group] = bankGroups[group] || []).push(account);
   });
 
   const options: SearchableOption[] = [
-    { value: `type:${RENEWAL_PAYMENT_TYPES.checking}`, label: "Checking Account", group: "General" },
-    { value: `type:${RENEWAL_PAYMENT_TYPES.savings}`, label: "Savings Account", group: "General" },
-    { value: `type:${RENEWAL_PAYMENT_TYPES.cash}`, label: "Cash", group: "General" },
     ...Object.entries(bankGroups).flatMap(([group, accounts]) =>
       accounts.map((account) => ({
-        value: `bank:${account.id || ""}`,
+        value: `bank:${String(account.id || "").trim()}`,
         label: getBankAccountLabel(bankAccounts, account),
         group,
       }))
     ),
     ...cardGroups.flatMap((group) =>
-      group.cards.map((card) => ({
-        value: `card:${card.id || ""}`,
-        label: resolveRenewalPaymentState({ chargedToType: "card", chargedToId: card.id }, cards, []).chargedTo,
-        group: `Cards · ${group.label}`,
-      }))
+      group.cards
+        .map((card) => {
+          const cardId = String(card?.id || "").trim();
+          if (!cardId) return null;
+          return {
+            value: `card:${cardId}`,
+            label: resolveRenewalPaymentState({ chargedToType: "card", chargedToId: cardId }, cards, []).chargedTo,
+            group: `Cards · ${group.label}`,
+          };
+        })
+        .filter(Boolean) as SearchableOption[]
     ),
-  ];
+  ].filter((option) => option.value && option.label);
 
   const selectedValue = getRenewalPaymentOptionValue(value);
   const displayValue = options.find((option) => option.value === selectedValue)?.label || "";

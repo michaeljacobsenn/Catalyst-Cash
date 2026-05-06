@@ -1308,12 +1308,16 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
   return scored?.[0] || null;
 }
 
-const REWARDS_CATALOG_METADATA = {
+export const REWARDS_CATALOG_METADATA = {
   builtInVersion: "2026.05.01",
   builtInReviewedAt: "2026-05-01T00:00:00.000Z",
   freshnessWindowDays: 7,
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function getBuiltInRewardsCatalogMetadata() {
+  return { ...REWARDS_CATALOG_METADATA };
+}
 
 function readCatalogStorage(key) {
   if (typeof localStorage === "undefined") return null;

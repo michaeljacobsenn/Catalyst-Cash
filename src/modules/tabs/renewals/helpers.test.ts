@@ -115,20 +115,8 @@ describe("renewals helpers", () => {
           type: "Streaming",
           tactic: "Use the cancellation flow to check retention offers.",
         },
-      })?.kind
-    ).toBe("cancel-flow");
-
-    expect(
-      buildRenewalPrimaryActionPlan({
-        amount: 89,
-        cancelUrl: getCancelUrl("Spectrum"),
-        negotiableMerchant: {
-          merchant: "Spectrum",
-          type: "ISP",
-          tactic: "Call retention and ask for loyalty pricing.",
-        },
-      })?.kind
-    ).toBe("negotiation-script");
+      })
+    ).toMatchObject({ kind: "cancel-flow", label: "Review Plan Options" });
 
     expect(
       buildRenewalPrimaryActionPlan({
@@ -136,8 +124,17 @@ describe("renewals helpers", () => {
         amount: 42,
         cancelUrl: null,
         negotiableMerchant: null,
-      })?.kind
-    ).toBe("support-script");
+      })
+    ).toBeNull();
+
+    expect(
+      buildRenewalPrimaryActionPlan({
+        itemName: "Brickell Shampoo",
+        amount: 20,
+        cancelUrl: null,
+        negotiableMerchant: null,
+      })
+    ).toBeNull();
 
     expect(
       buildRenewalPrimaryActionPlan({
@@ -145,8 +142,16 @@ describe("renewals helpers", () => {
         amount: 120,
         cancelUrl: null,
         negotiableMerchant: null,
-      })?.detail
-    ).toContain("re-rate");
+      })
+    ).toBeNull();
+
+    expect(
+      buildRenewalPrimaryActionPlan({
+        amount: 20,
+        cancelUrl: getCancelUrl("Spotify"),
+        negotiableMerchant: null,
+      })
+    ).toMatchObject({ kind: "cancel-flow", label: "Manage Subscription" });
 
     expect(
       buildRenewalPrimaryActionPlan({

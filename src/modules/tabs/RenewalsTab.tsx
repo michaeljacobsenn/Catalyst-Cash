@@ -13,10 +13,12 @@ import { createPortal } from "react-dom";
 import type { CatalystCashConfig, Renewal } from "../../types/index.js";
 
 import { EmptyState as UIEmptyState, Mono as UIMono } from "../components.js";
+import { buildCardSelectionGroups } from "../cards.js";
 import { formatInterval, T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
+import { useSettings } from "../contexts/SettingsContext.js";
 import { haptic } from "../haptics.js";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
 import {
@@ -34,6 +36,9 @@ import {
 } from "../icons";
 import { getNegotiableMerchant } from "../negotiation.js";
 import {
+  getBankAccountLabel,
+  getRenewalPaymentOptionValue,
+  parseRenewalPaymentOptionValue,
   resolveRenewalPaymentState,
 } from "../renewalPaymentSources.js";
 import { shouldShowGating } from "../subscription.js";
@@ -42,6 +47,10 @@ import { Badge as UIBadge, Card as UICard } from "../ui.js";
 import { useSubscriptions } from "../useSubscriptions.js";
 import { fmt } from "../utils.js";
 import { buildBillRewardRecommendation } from "../rewardsBillsIntelligence.js";
+import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
+import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
+import type { RewardOffer } from "../rewardOffers.js";
+import type { SignupBonusProgress } from "../signupBonuses.js";
 import ProBanner from "./ProBanner.js";
 import {
   buildNewRenewal,
@@ -114,6 +123,16 @@ interface SubscriptionSuggestion {
   confidence: number;
 }
 
+interface PaymentOption {
+  value: string;
+  label: string;
+}
+
+interface PaymentOptionGroup {
+  label: string;
+  options: PaymentOption[];
+}
+
 function ScrollLock() {
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -167,6 +186,10 @@ function formatRenewalDueDate(dateValue?: string) {
   return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+function getBestCardActionVerb(action?: string) {
+  return action === "move" ? "Move To" : "Use";
+}
+
 export default memo(function RenewalsTab({
   proEnabled = false,
   embedded = false,
@@ -177,9 +200,15 @@ export default memo(function RenewalsTab({
   const { current } = useAudit();
   const portfolioContext = usePortfolio();
   const { navTo } = useNavigation();
+  const { financialConfig } = useSettings();
   const { isNarrowPhone } = useResponsiveLayout();
 
   const [negotiateSheet, setNegotiateSheet] = useState<NegotiationSheetState | null>(null);
+  const [rewardContextTick, setRewardContextTick] = useState(0);
+  const [rewardDecisionContext, setRewardDecisionContext] = useState<{
+    activeOffers: RewardOffer[];
+    signupBonusProgress: SignupBonusProgress[];
+  }>({ activeOffers: [], signupBonusProgress: [] });
 
   const isDemo = !!current?.isTest;
 
@@ -194,6 +223,10 @@ export default memo(function RenewalsTab({
   const setRenewals = isDemo ? setDemoRenewals : portfolioContext.setRenewals;
   const cards = isDemo ? current.demoPortfolio?.cards || [] : portfolioContext.cards;
   const bankAccounts = isDemo ? current.demoPortfolio?.bankAccounts || [] : portfolioContext.bankAccounts;
+  const customValuations = useMemo(
+    () => financialConfig?.customValuations || {},
+    [financialConfig?.customValuations]
+  );
   const { cardAnnualFees } = portfolioContext;
   const [editing, setEditing] = useState<number | null>(null); // index within user renewals
   const [editVal, setEditVal] = useState<EditRenewalState>(() => createEmptyRenewalFormState());
@@ -201,7 +234,7 @@ export default memo(function RenewalsTab({
   const [showPaywall, setShowPaywall] = useState<boolean>(false);
   const [showInactive, setShowInactive] = useState<boolean>(false);
   const [addForm, setAddForm] = useState<AddRenewalState>(() => createEmptyRenewalFormState());
-  const [sortBy, setSortBy] = useState<SortMode>("type");
+  const [sortBy, setSortBy] = useState<SortMode>("date");
   const [editStep, setEditStep] = useState<number>(0);
 
   const formInputStyle: CSSProperties = {
@@ -221,12 +254,13 @@ export default memo(function RenewalsTab({
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
+    gap: 6,
     flex: "1 1 0",
     minWidth: 0,
-    height: 28,
-    minHeight: 28,
-    maxHeight: 28,
-    padding: "0 8px",
+    height: 32,
+    minHeight: 32,
+    maxHeight: 32,
+    padding: "0 11px",
     borderRadius: 8,
     fontSize: 10,
     fontWeight: 700,
@@ -240,13 +274,44 @@ export default memo(function RenewalsTab({
     boxShadow: "none",
     boxSizing: "border-box",
     fontFamily: T.font.sans,
-    lineHeight: "28px",
+    lineHeight: 1,
     appearance: "none",
     WebkitAppearance: "none",
     margin: 0,
     cursor: "pointer",
     verticalAlign: "middle",
   };
+
+  // Recompute expense reward suggestions when the live catalog hot-applies.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleRewardsRuntimeUpdate = () => setRewardContextTick((value) => value + 1);
+    window.addEventListener(REWARDS_RUNTIME_UPDATED_EVENT, handleRewardsRuntimeUpdate);
+    return () => window.removeEventListener(REWARDS_RUNTIME_UPDATED_EVENT, handleRewardsRuntimeUpdate);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadRewardDecisionContext({
+      cards: cards || [],
+      customValuations,
+    })
+      .then((context) => {
+        if (cancelled) return;
+        setRewardDecisionContext({
+          activeOffers: context.activeOffers,
+          signupBonusProgress: context.signupBonusProgress,
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setRewardDecisionContext({ activeOffers: [], signupBonusProgress: [] });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cards, customValuations, rewardContextTick]);
 
   // Keep the upcoming list current even when the app stays open across due dates.
   useEffect(() => {
@@ -318,6 +383,43 @@ export default memo(function RenewalsTab({
   const annualRunRate = monthlyTotal * 12;
   const averageActiveItemMonthly = activeItemCount > 0 ? monthlyTotal / activeItemCount : 0;
 
+  const paymentOptionGroups = useMemo<PaymentOptionGroup[]>(() => {
+    const bankGroupsByName = (bankAccounts || []).reduce<Record<string, PaymentOption[]>>((groups, account) => {
+      const accountId = String(account?.id || "").trim();
+      if (!accountId) return groups;
+
+      const groupName = account?.bank ? `Banks · ${account.bank}` : "Banks";
+      (groups[groupName] = groups[groupName] || []).push({
+        value: `bank:${accountId}`,
+        label: getBankAccountLabel(bankAccounts || [], account),
+      });
+      return groups;
+    }, {});
+
+    const cardGroups = buildCardSelectionGroups(cards || []) as Array<{ label: string; cards: Array<{ id?: string }> }>;
+
+    return [
+      ...Object.entries(bankGroupsByName).map(([label, options]) => ({ label, options })),
+      ...cardGroups.map((group) => ({
+        label: `Cards · ${group.label}`,
+        options: group.cards
+          .map((card) => {
+            const cardId = String(card?.id || "").trim();
+            if (!cardId) return null;
+            return {
+              value: `card:${cardId}`,
+              label: resolveRenewalPaymentState({ chargedToType: "card", chargedToId: cardId }, cards || [], []).chargedTo,
+            };
+          })
+          .filter(Boolean) as PaymentOption[],
+      })),
+    ].filter((group) => group.options.some((option) => option.value && option.label));
+  }, [bankAccounts, cards]);
+  const paymentOptions = useMemo(
+    () => paymentOptionGroups.flatMap((group) => group.options),
+    [paymentOptionGroups]
+  );
+
   const startEdit = useCallback(
     (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
       if (renewalIndex == null || renewalIndex < 0) return;
@@ -351,6 +453,26 @@ export default memo(function RenewalsTab({
       setEditing(null);
     },
     [bankAccounts, cards, editVal, setRenewals]
+  );
+  const updatePaymentMethod = useCallback(
+    (renewalIndex: number | null | undefined, nextValue: string) => {
+      if (renewalIndex == null || renewalIndex < 0) return;
+      const paymentState = parseRenewalPaymentOptionValue(nextValue, cards || [], bankAccounts || []);
+      setRenewals((prev) =>
+        (prev || []).map((renewal, idx) =>
+          idx === renewalIndex
+            ? {
+                ...renewal,
+                chargedTo: paymentState.chargedTo,
+                chargedToId: paymentState.chargedToId,
+                chargedToType: paymentState.chargedToType,
+              }
+            : renewal
+        )
+      );
+      haptic.selection();
+    },
+    [bankAccounts, cards, setRenewals]
   );
   const removeItem = useCallback(
     (renewalIndex: number | null | undefined, itemName: string | undefined) => {
@@ -607,7 +729,7 @@ export default memo(function RenewalsTab({
                   }}
                 >
                   <option value="type">Sort: Type</option>
-                  <option value="date">Sort: Date</option>
+                  <option value="date">Next Due</option>
                   <option value="amount">Sort: Amt</option>
                   <option value="name">Sort: A-Z</option>
                 </select>
@@ -1039,6 +1161,13 @@ export default memo(function RenewalsTab({
                     isCardAnnualFee: Boolean(item.isCardAF),
                   });
                   const subscriptionActionLocked = Boolean(primaryAction && shouldShowGating() && !proEnabled);
+                  const itemPaymentState = resolveRenewalPaymentState(item, cards || [], bankAccounts || []);
+                  const itemPaymentValue = getRenewalPaymentOptionValue(itemPaymentState);
+                  const itemPaymentOption = paymentOptions.find((option) => option.value === itemPaymentValue) || null;
+                  const itemPaymentDisplayLabel = itemPaymentOption?.label || "";
+                  const selectedPaymentValue = itemPaymentOption ? itemPaymentValue : "";
+                  const canQuickChangePayment =
+                    isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && paymentOptions.length > 0;
                   const billRewardRecommendation = !item.isCardAF && !item.isCancelled && !item.isExpired && (cards || []).length > 0
                     ? buildBillRewardRecommendation({
                         bill: {
@@ -1050,8 +1179,15 @@ export default memo(function RenewalsTab({
                           nextDue: item.nextDue || null,
                         },
                         cards: cards || [],
+                        customValuations,
+                        activeOffers: rewardDecisionContext.activeOffers,
+                        signupBonusProgress: rewardDecisionContext.signupBonusProgress,
                       })
                     : null;
+                  const showSubscriptionAction = Boolean(primaryAction?.kind === "cancel-flow" && cancelUrl);
+                  const showBestCardAction = Boolean(
+                    billRewardRecommendation?.bestCard && billRewardRecommendation.action !== "keep"
+                  );
 
                   return (
                     <div
@@ -1284,16 +1420,117 @@ export default memo(function RenewalsTab({
                                     </Mono>
                                   ),
                                 },
-                                item.chargedTo
+                                canQuickChangePayment || itemPaymentDisplayLabel
                                   ? {
                                       key: "card",
                                       node: (
-                                        <div style={{ display: "flex", alignItems: "center", gap: 4, maxWidth: "100%" }}>
-                                          <CreditCard size={11} color={T.accent.primary} style={{ flexShrink: 0 }} />
-                                          <span style={{ fontSize: 11, color: T.text.secondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                            {item.chargedTo.replace(/^(American Express|Barclays|Capital One|Chase|Citi|Discover) /, "")}
-                                          </span>
-                                        </div>
+                                        canQuickChangePayment ? (
+                                          <div
+                                            style={{
+                                              position: "relative",
+                                              display: "inline-flex",
+                                              alignItems: "center",
+                                              width: "min(148px, 42vw)",
+                                              maxWidth: "100%",
+                                              height: 21,
+                                              minHeight: 21,
+                                              verticalAlign: "middle",
+                                            }}
+                                          >
+                                            <div
+                                              aria-hidden="true"
+                                              style={{
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                justifyContent: "flex-start",
+                                                gap: 4,
+                                                width: "100%",
+                                                height: 21,
+                                                minHeight: 21,
+                                                borderRadius: 999,
+                                                border: `1px solid ${T.border.subtle}`,
+                                                background: "linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.012))",
+                                                color: T.text.secondary,
+                                                padding: "0 19px 0 7px",
+                                                boxSizing: "border-box",
+                                                overflow: "hidden",
+                                                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
+                                              }}
+                                            >
+                                              <CreditCard size={9.5} color={T.accent.primary} style={{ flexShrink: 0, display: "block" }} />
+                                              <span
+                                                style={{
+                                                  minWidth: 0,
+                                                  overflow: "hidden",
+                                                  textOverflow: "ellipsis",
+                                                  whiteSpace: "nowrap",
+                                                  fontSize: 8.75,
+                                                  fontWeight: 800,
+                                                  lineHeight: 1,
+                                                  letterSpacing: 0,
+                                                }}
+                                              >
+                                                {(itemPaymentDisplayLabel || "Set Account").replace(/^(American Express|Barclays|Capital One|Chase|Citi|Discover) /, "")}
+                                              </span>
+                                            </div>
+                                            <select
+                                              aria-label={`Payment method for ${item.name}`}
+                                              value={selectedPaymentValue}
+                                              onClick={(event) => event.stopPropagation()}
+                                              onChange={(event) => {
+                                                event.stopPropagation();
+                                                updatePaymentMethod(renewalIndex, event.target.value);
+                                              }}
+                                              style={{
+                                                position: "absolute",
+                                                inset: 0,
+                                                width: "100%",
+                                                height: 21,
+                                                minHeight: 21,
+                                                border: "none",
+                                                background: "transparent",
+                                                color: "transparent",
+                                                fontSize: 16,
+                                                padding: 0,
+                                                opacity: 0,
+                                                outline: "none",
+                                                appearance: "none",
+                                                WebkitAppearance: "none",
+                                                cursor: "pointer",
+                                              }}
+                                            >
+                                              {!selectedPaymentValue && <option value="">Set Account</option>}
+                                              {paymentOptionGroups.map((group) => (
+                                                <optgroup key={group.label} label={group.label}>
+                                                  {group.options.map((option) => (
+                                                    <option key={option.value} value={option.value}>
+                                                      {option.label}
+                                                    </option>
+                                                  ))}
+                                                </optgroup>
+                                              ))}
+                                            </select>
+                                            <ChevronDown
+                                              size={9}
+                                              color={T.text.dim}
+                                              style={{
+                                                position: "absolute",
+                                                right: 6,
+                                                top: "50%",
+                                                transform: "translateY(-50%)",
+                                                pointerEvents: "none",
+                                                display: "block",
+                                              }}
+                                            />
+                                          </div>
+                                        ) : (
+                                          <div style={{ display: "flex", alignItems: "center", gap: 4, maxWidth: "100%" }}>
+                                            <CreditCard size={11} color={T.accent.primary} style={{ flexShrink: 0 }} />
+                                            <span style={{ fontSize: 11, color: T.text.secondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                              {itemPaymentDisplayLabel.replace(/^(American Express|Barclays|Capital One|Chase|Citi|Discover) /, "")}
+                                            </span>
+                                          </div>
+                                        )
                                       ),
                                     }
                                   : null,
@@ -1336,82 +1573,98 @@ export default memo(function RenewalsTab({
                                   </span>
                                 </div>
                               )}
-                              {billRewardRecommendation?.bestCard && (
-                                <div
-                                  style={{
-                                    display: "grid",
-                                    gridTemplateColumns: "18px minmax(0, 1fr)",
-                                    alignItems: "center",
-                                    columnGap: 8,
-                                    rowGap: 2,
-                                    width: "100%",
-                                    marginTop: 7,
-                                    padding: "8px 10px",
-                                    borderRadius: 14,
-                                    border: `1px solid ${
-                                      billRewardRecommendation.action === "move"
-                                        ? `${T.status.green}30`
-                                        : T.border.subtle
-                                    }`,
-                                    background:
-                                      billRewardRecommendation.action === "move"
-                                        ? `${T.status.green}10`
-                                        : `${T.bg.surface}88`,
-                                    color:
-                                      billRewardRecommendation.action === "move"
-                                        ? T.status.green
-                                        : T.text.secondary,
-                                  }}
-                                  title={billRewardRecommendation.detail}
-                                >
-                                  <CreditCard size={13} style={{ gridRow: "1 / span 2" }} />
-                                  <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6, justifyContent: "space-between" }}>
-                                    <span style={{ fontSize: 8.5, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
-                                      Best card
-                                    </span>
-                                    {billRewardRecommendation.valueEstimate > 0 ? (
-                                      <span
-                                        style={{
-                                          fontSize: 9,
-                                          fontWeight: 900,
-                                          color: T.status.green,
-                                          whiteSpace: "nowrap",
-                                        }}
-                                      >
-                                        +${billRewardRecommendation.valueEstimate.toFixed(2)} est.
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <span
-                                    style={{
-                                      minWidth: 0,
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      whiteSpace: "nowrap",
-                                      fontSize: 11,
-                                      fontWeight: 850,
-                                      lineHeight: 1.2,
-                                      color: billRewardRecommendation.action === "move" ? T.status.green : T.text.secondary,
-                                    }}
-                                  >
-                                    {billRewardRecommendation.headline}
-                                  </span>
-                                </div>
-                              )}
                             </div>
 
-                            {/* Smart action — one recommended path instead of competing buttons */}
-                            {!item.isCardAF && !item.archivedAt && primaryAction && (
+                            {/* Smart actions — compact, stacked row recommendations */}
+                            {!item.isCardAF && !item.archivedAt && (showBestCardAction || showSubscriptionAction) && (
                               <div
                                 style={{
-                                  display: "grid",
-                                  gap: 4,
-                                  marginTop: 6,
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  alignItems: "stretch",
+                                  gap: 6,
+                                  marginTop: 8,
                                   width: "100%",
-                                  maxWidth: "100%",
+                                  maxWidth: 270,
                                 }}
                               >
-                                {primaryAction.kind === "cancel-flow" && cancelUrl ? (
+                                {showBestCardAction && billRewardRecommendation?.bestCard && (
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "flex-start",
+                                      gap: 8,
+                                      width: "100%",
+                                      minWidth: 0,
+                                      boxSizing: "border-box",
+                                      padding: "8px 10px",
+                                      borderRadius: 10,
+                                      color: billRewardRecommendation.action === "move" ? T.status.green : T.text.secondary,
+                                      background:
+                                        billRewardRecommendation.action === "move"
+                                          ? `${T.status.green}0D`
+                                          : `${T.bg.surface}88`,
+                                      border: `1px solid ${
+                                        billRewardRecommendation.action === "move"
+                                          ? `${T.status.green}24`
+                                          : T.border.subtle
+                                      }`,
+                                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
+                                      cursor: "default",
+                                    }}
+                                    title={billRewardRecommendation.detail}
+                                    aria-label={`Best Card: ${getBestCardActionVerb(billRewardRecommendation.action)} ${billRewardRecommendation.bestCard.name}`}
+                                  >
+                                    <CreditCard size={13} style={{ flexShrink: 0, display: "block", marginTop: 1 }} />
+                                    <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1, gap: 3 }}>
+                                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                                        <span
+                                          style={{
+                                            fontSize: 9,
+                                            fontWeight: 850,
+                                            letterSpacing: "0.08em",
+                                            textTransform: "uppercase",
+                                            color: billRewardRecommendation.action === "move" ? T.status.green : T.text.dim,
+                                            lineHeight: 1,
+                                            whiteSpace: "nowrap",
+                                          }}
+                                        >
+                                          Best Card
+                                        </span>
+                                        {billRewardRecommendation.valueEstimate > 0 ? (
+                                          <span
+                                            style={{
+                                              marginLeft: "auto",
+                                              flexShrink: 0,
+                                              color: T.status.green,
+                                              fontSize: 10.5,
+                                              fontWeight: 850,
+                                              lineHeight: 1,
+                                              whiteSpace: "nowrap",
+                                            }}
+                                          >
+                                            +${billRewardRecommendation.valueEstimate.toFixed(2)}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                      <span
+                                        style={{
+                                          display: "block",
+                                          color: billRewardRecommendation.action === "move" ? T.status.green : T.text.secondary,
+                                          fontSize: 11.5,
+                                          fontWeight: 800,
+                                          lineHeight: 1.25,
+                                          letterSpacing: "-0.01em",
+                                          whiteSpace: "normal",
+                                          overflowWrap: "anywhere",
+                                        }}
+                                      >
+                                        {getBestCardActionVerb(billRewardRecommendation.action)} {billRewardRecommendation.bestCard.name}
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+                                {showSubscriptionAction && primaryAction?.kind === "cancel-flow" && cancelUrl ? (
                                   subscriptionActionLocked ? (
                                     <button type="button"
                                       onClick={(e) => {
@@ -1423,20 +1676,17 @@ export default memo(function RenewalsTab({
                                       className="hover-btn"
                                       style={{
                                         ...renewalActionButtonBase,
-                                        justifyContent: "flex-start",
-                                        width: "fit-content",
-                                        maxWidth: "100%",
+                                        justifyContent: "center",
+                                        width: "100%",
+                                        maxWidth: 270,
                                         minWidth: 0,
-                                        height: 32,
-                                        lineHeight: "32px",
-                                        padding: "0 10px",
                                         color: T.status.red,
                                         background: `${T.status.red}0D`,
                                         border: `1px solid ${T.status.red}24`,
                                       }}
                                     >
-                                      <ExternalLink size={12} style={{ flexShrink: 0 }} />
-                                      {primaryAction.label}
+                                      <ExternalLink size={12} style={{ flexShrink: 0, display: "block" }} />
+                                      <span style={{ display: "block", lineHeight: 1 }}>{primaryAction.label}</span>
                                     </button>
                                   ) : (
                                     <a
@@ -1446,71 +1696,20 @@ export default memo(function RenewalsTab({
                                       className="hover-btn"
                                       style={{
                                         ...renewalActionButtonBase,
-                                        justifyContent: "flex-start",
-                                        width: "fit-content",
-                                        maxWidth: "100%",
+                                        justifyContent: "center",
+                                        width: "100%",
+                                        maxWidth: 270,
                                         minWidth: 0,
-                                        height: 32,
-                                        lineHeight: "32px",
-                                        padding: "0 10px",
                                         color: T.status.red,
                                         background: `${T.status.red}0D`,
                                         border: `1px solid ${T.status.red}24`,
                                       }}
                                     >
-                                      <ExternalLink size={12} style={{ flexShrink: 0 }} />
-                                      {primaryAction.label}
+                                      <ExternalLink size={12} style={{ flexShrink: 0, display: "block" }} />
+                                      <span style={{ display: "block", lineHeight: 1 }}>{primaryAction.label}</span>
                                     </a>
                                   )
-                                ) : negotiableMerchant || primaryAction.kind === "support-script" ? (
-                                  <button type="button"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      if (subscriptionActionLocked) {
-                                        haptic.selection();
-                                        setShowPaywall(true);
-                                        return;
-                                      }
-                                      haptic.selection();
-                                      setNegotiateSheet({
-                                        merchant: negotiableMerchant?.merchant || item.name,
-                                        type: negotiableMerchant?.type || "Cancellation",
-                                        tactic: negotiableMerchant?.tactic || "Send a concise support message: ask to cancel or downgrade before the next billing date, request written confirmation, and do not accept a new contract term unless you explicitly want it.",
-                                        amount: item.amount,
-                                        name: item.name,
-                                      });
-                                    }}
-                                    className="hover-btn"
-                                    style={{
-                                      ...renewalActionButtonBase,
-                                      justifyContent: "flex-start",
-                                      width: "fit-content",
-                                      maxWidth: "100%",
-                                      minWidth: 0,
-                                      height: 32,
-                                      lineHeight: "32px",
-                                      padding: "0 10px",
-                                      color: T.accent.primary,
-                                      background: `${T.accent.primary}08`,
-                                      border: `1px solid ${T.accent.primary}28`,
-                                    }}
-                                  >
-                                    <Bot size={12} style={{ flexShrink: 0 }} />
-                                    {primaryAction.label}
-                                  </button>
                                 ) : null}
-                                <div
-                                  style={{
-                                    color: T.text.muted,
-                                    fontSize: 9.5,
-                                    fontWeight: 650,
-                                    lineHeight: 1.35,
-                                    maxWidth: 250,
-                                  }}
-                                >
-                                  {subscriptionActionLocked ? `${primaryAction.detail} Pro unlocks subscription management actions.` : primaryAction.detail}
-                                </div>
                               </div>
                             )}
                           </div>

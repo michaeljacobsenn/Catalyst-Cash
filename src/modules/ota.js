@@ -1,13 +1,56 @@
   import { injectOTAMerchants } from "./merchantDatabase.js";
   import { log } from "./logger.js";
   import { emitRewardsRuntimeUpdated } from "./rewardsRuntime.js";
-  import { injectOTACatalog } from "./rewardsCatalog.js";
+  import { getBuiltInRewardsCatalogMetadata, injectOTACatalog } from "./rewardsCatalog.js";
 
 const OTA_ENDPOINTS = {
   CATALOG: "https://catalystcash.app/data/catalog.json",
   MERCHANTS: "https://catalystcash.app/data/merchants.json"
 };
 const OTA_CATALOG_FAILED_AT_KEY = "ota_catalog_sync_failed_at";
+
+function parseCatalogTimestamp(value) {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  const normalized = /^\d{4}[.-]\d{2}[.-]\d{2}$/.test(text) ? text.replace(/\./g, "-") : text;
+  const parsed = new Date(normalized);
+  return Number.isFinite(parsed.getTime()) ? parsed.getTime() : null;
+}
+
+function getCatalogPayloadReviewedAt(payload) {
+  return payload?.reviewedAt || payload?.catalogReviewedAt || payload?.updatedAt || payload?.generatedAt || payload?.version || null;
+}
+
+function isRemoteCatalogOlderThanBuiltIn(payload) {
+  const builtIn = getBuiltInRewardsCatalogMetadata();
+  const remoteTimestamp = parseCatalogTimestamp(getCatalogPayloadReviewedAt(payload));
+  const builtInTimestamp = parseCatalogTimestamp(builtIn.builtInReviewedAt || builtIn.builtInVersion);
+  return Boolean(remoteTimestamp && builtInTimestamp && remoteTimestamp < builtInTimestamp);
+}
+
+function clearCachedCatalogOverrideIfOlderThanBuiltIn() {
+  try {
+    const builtIn = getBuiltInRewardsCatalogMetadata();
+    const builtInTimestamp = parseCatalogTimestamp(builtIn.builtInReviewedAt || builtIn.builtInVersion);
+    const cachedTimestamp = parseCatalogTimestamp(
+      localStorage.getItem("ota_catalog_reviewed_at") ||
+      localStorage.getItem("ota_catalog_synced_at") ||
+      localStorage.getItem("ota_catalog_version")
+    );
+    if (cachedTimestamp && builtInTimestamp && cachedTimestamp >= builtInTimestamp) {
+      localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
+      return;
+    }
+    localStorage.removeItem("ota_catalog");
+    localStorage.removeItem("ota_valuations");
+    localStorage.removeItem("ota_catalog_version");
+    localStorage.removeItem("ota_catalog_reviewed_at");
+    localStorage.removeItem("ota_catalog_synced_at");
+    localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
+  } catch {
+    // Storage failures should not block app launch.
+  }
+}
 
 // ── OTA Payload Validation ──────────────────────────────────
 // Prevents malformed/corrupt payloads from crashing the app.
@@ -139,6 +182,7 @@ export async function syncOTAData() {
     let hotAppliedCatalog = false;
     let hotAppliedMerchants = false;
     let catalogVersion = null;
+    let skippedOlderCatalog = false;
     const results = await Promise.allSettled([
       fetch(OTA_ENDPOINTS.CATALOG).then(res => res.ok ? res.json() : null).catch(() => null),
       fetch(OTA_ENDPOINTS.MERCHANTS).then(res => res.ok ? res.json() : null).catch(() => null)
@@ -149,14 +193,20 @@ export async function syncOTAData() {
 
     if (catalogResult.status === 'fulfilled' && catalogResult.value) {
       const payload = catalogResult.value;
-      if (payload.REWARDS_CATALOG && validateCatalogPayload(payload.REWARDS_CATALOG)) {
+      const remoteCatalogOlderThanBuiltIn = payload.REWARDS_CATALOG && isRemoteCatalogOlderThanBuiltIn(payload);
+      if (remoteCatalogOlderThanBuiltIn) {
+        skippedOlderCatalog = true;
+        clearCachedCatalogOverrideIfOlderThanBuiltIn();
+        log.info("ota", "Remote rewards catalog is older than the bundled catalog. Keeping bundled rules.");
+      } else if (payload.REWARDS_CATALOG && validateCatalogPayload(payload.REWARDS_CATALOG)) {
         localStorage.setItem("ota_catalog", JSON.stringify(payload.REWARDS_CATALOG));
         injectOTACatalog(payload.REWARDS_CATALOG, payload.VALUATIONS || null);
         hotAppliedCatalog = true;
         catalogVersion = payload.version || null;
         if (payload.version) localStorage.setItem("ota_catalog_version", payload.version);
-        if (payload.reviewedAt || payload.catalogReviewedAt || payload.updatedAt) {
-          localStorage.setItem("ota_catalog_reviewed_at", payload.reviewedAt || payload.catalogReviewedAt || payload.updatedAt);
+        const catalogReviewedAt = getCatalogPayloadReviewedAt(payload);
+        if (catalogReviewedAt) {
+          localStorage.setItem("ota_catalog_reviewed_at", catalogReviewedAt);
         }
         localStorage.setItem("ota_catalog_synced_at", new Date().toISOString());
         localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
@@ -165,14 +215,14 @@ export async function syncOTAData() {
         localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
         log.warn("ota", "Remote catalog failed validation. Not caching.");
       }
-      if (payload.VALUATIONS && validateValuationsPayload(payload.VALUATIONS)) {
+      if (!remoteCatalogOlderThanBuiltIn && payload.VALUATIONS && validateValuationsPayload(payload.VALUATIONS)) {
         localStorage.setItem("ota_valuations", JSON.stringify(payload.VALUATIONS));
         if (!hotAppliedCatalog) {
           injectOTACatalog(null, payload.VALUATIONS);
           hotAppliedCatalog = true;
         }
         log.info("ota", "Cached latest Valuations payload for next boot.");
-      } else if (payload.VALUATIONS) {
+      } else if (!remoteCatalogOlderThanBuiltIn && payload.VALUATIONS) {
         log.warn("ota", "Remote valuations failed validation. Not caching.");
       }
     }
@@ -198,7 +248,7 @@ export async function syncOTAData() {
         catalogVersion,
       });
     }
-    if (!hotAppliedCatalog) localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
+    if (!hotAppliedCatalog && !skippedOlderCatalog) localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
 
   } catch (err) {
     try {

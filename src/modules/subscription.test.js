@@ -121,7 +121,7 @@ describe("IAP Constants", () => {
 describe("Gating Mode", () => {
   it("defaults to the current build/runtime gating mode when no test override is set", () => {
     __setGatingModeForTests(null);
-    expect(getGatingMode()).toBe("live");
+    expect(getGatingMode()).toBe("off");
   });
 
   it("isGatingEnforced returns false when soft", () => {

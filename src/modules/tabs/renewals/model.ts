@@ -48,7 +48,7 @@ export const RENEWAL_CATEGORY_OPTIONS = [
 
 export const RENEWAL_SORT_LABELS: Record<SortMode, string> = {
   type: "Sort: Type",
-  date: "Sort: Date",
+  date: "Next Due",
   amount: "Sort: Amt",
   name: "Sort: A-Z",
 };

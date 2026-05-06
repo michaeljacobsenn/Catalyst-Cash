@@ -18,6 +18,7 @@ export interface RewardCatalogFreshness {
 }
 
 export type RankedRewardCard = Card & {
+  cardName?: string;
   multiplier: number;
   currency: string;
   effectiveYield: number;
@@ -26,6 +27,7 @@ export type RankedRewardCard = Card & {
   rewardOffer?: RewardOffer | null;
   rewardOfferValue?: number;
   rewardOfferYieldBoost?: number;
+  signupBonusYieldBoost?: number;
 };
 
 export interface NearbyRewardIntelligence {
@@ -120,6 +122,55 @@ function findActiveSignupBonus(card: RankedRewardCard | null, signupBonusProgres
   }) || null;
 }
 
+function getSignupBonusYieldBoost(card: RankedRewardCard, signupBonusProgress: SignupBonusProgress[] = [], spendAmount = 0) {
+  const progress = findActiveSignupBonus(card, signupBonusProgress);
+  const spend = Math.max(0, Number(spendAmount) || 0);
+  if (!progress || spend <= 0) return 0;
+  const remainingSpend = Math.max(0, Number(progress.remainingSpend) || 0);
+  const bonusYield = Math.max(0, Number(progress.bonusYield) || 0);
+  if (remainingSpend <= 0 || bonusYield <= 0) return 0;
+  const eligibleSpend = Math.min(spend, remainingSpend);
+  return Math.round(((eligibleSpend / spend) * bonusYield) * 100) / 100;
+}
+
+function sortRankedRewardCards(cards: RankedRewardCard[], spendAmount = 0) {
+  const spend = Math.max(0, Number(spendAmount) || 0);
+  return [...cards].sort((left, right) => {
+    const leftCredit = Number(left?.limit ?? left?.creditLimit);
+    const rightCredit = Number(right?.limit ?? right?.creditLimit);
+    const leftBalance = Number(left?.balance) || 0;
+    const rightBalance = Number(right?.balance) || 0;
+    const leftAvailable = leftCredit > 0 ? Math.max(0, leftCredit - leftBalance) : null;
+    const rightAvailable = rightCredit > 0 ? Math.max(0, rightCredit - rightBalance) : null;
+    const leftCanCover = leftAvailable == null || spend <= 0 || leftAvailable >= spend;
+    const rightCanCover = rightAvailable == null || spend <= 0 || rightAvailable >= spend;
+    if (leftCanCover !== rightCanCover) return leftCanCover ? -1 : 1;
+    if (right.effectiveYield !== left.effectiveYield) return right.effectiveYield - left.effectiveYield;
+    const leftUtilization = leftCredit > 0 ? leftBalance / leftCredit : 0;
+    const rightUtilization = rightCredit > 0 ? rightBalance / rightCredit : 0;
+    if (leftUtilization !== rightUtilization) return leftUtilization - rightUtilization;
+    return String(left.cardName || left.name || "").localeCompare(String(right.cardName || right.name || ""));
+  });
+}
+
+function includeSignupBonusYield(cards: RankedRewardCard[], signupBonusProgress: SignupBonusProgress[] = [], spendAmount = 0) {
+  if (!Array.isArray(cards) || cards.length === 0 || !Array.isArray(signupBonusProgress) || signupBonusProgress.length === 0) {
+    return cards;
+  }
+  const enriched = cards.map((card) => {
+    const boost = getSignupBonusYieldBoost(card, signupBonusProgress, spendAmount);
+    if (boost <= 0) return card;
+    const effectiveYield = Math.round((Number(card.effectiveYield || 0) + boost) * 100) / 100;
+    return {
+      ...card,
+      effectiveYield,
+      yield: effectiveYield,
+      signupBonusYieldBoost: boost,
+    };
+  });
+  return sortRankedRewardCards(enriched, spendAmount);
+}
+
 export function buildNearbyRewardIntelligence({
   candidate,
   cards,
@@ -144,7 +195,7 @@ export function buildNearbyRewardIntelligence({
     category: candidate.category,
   });
   const rewardCategory = normalizeCategory(merchantIdentity.rewardCategory || candidate.category);
-  const ranked = (rankOptimalCards(cards, rewardCategory, customValuations, {
+  const ranked = includeSignupBonusYield((rankOptimalCards(cards, rewardCategory, customValuations, {
     activeOffers,
     capMode: "conservative",
     merchantIdentity,
@@ -152,7 +203,7 @@ export function buildNearbyRewardIntelligence({
     referenceDate,
     spendAmount,
     usedCaps,
-  }) || []) as RankedRewardCard[];
+  }) || []) as RankedRewardCard[], signupBonusProgress, spendAmount);
   const bestCard = ranked[0] || null;
   const runnerUp = ranked[1] || null;
   const activeOfferLabel = bestCard?.rewardOffer
@@ -260,7 +311,7 @@ export function buildBillRewardRecommendation({
     category: bill?.category,
   });
   const rewardCategory = normalizeCategory(merchantIdentity.rewardCategory || bill?.category);
-  const ranked = (rankOptimalCards(cards, rewardCategory, customValuations, {
+  const ranked = includeSignupBonusYield((rankOptimalCards(cards, rewardCategory, customValuations, {
     activeOffers,
     capMode: "conservative",
     merchantIdentity,
@@ -268,7 +319,7 @@ export function buildBillRewardRecommendation({
     referenceDate,
     spendAmount,
     usedCaps,
-  }) || []) as RankedRewardCard[];
+  }) || []) as RankedRewardCard[], signupBonusProgress, spendAmount);
   const bestCard = ranked[0] || null;
   const runnerUp = ranked[1] || null;
   const currentRaw = findCurrentCard(cards, bill);
