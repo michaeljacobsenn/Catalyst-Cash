@@ -28,6 +28,7 @@ import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { getConnections, getDisconnectedPlaidItemIds } from "../plaid/connectionState.js";
   import { materializeManualFallbackForConnections, removeDisconnectedPlaidPortfolioRecords } from "../plaid/connectionPortfolio.js";
   import { pruneStoredSignupBonusReferencesForActiveCards } from "../signupBonusCleanup.js";
+  import { filterDeletedRenewals,getDeletedRenewalKeys } from "../renewalTombstones.js";
   import { scheduleBillReminders, schedulePlaidReconnectNotification } from "../notifications.js";
   import {
     FULL_PROFILE_QA_ACTIVE_KEY,
@@ -285,6 +286,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
       if (loadedBadges) setBadges(loadedBadges);
 
+      const deletedRenewalKeys = await getDeletedRenewalKeys();
       const seedVersion = renewalsSeedVersion || null;
       let activeRenewals: Renewal[] | null = rn ?? null;
 
@@ -298,6 +300,10 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       }
 
       let renewalsChanged = false;
+      const renewalCountBeforeTombstones = activeRenewals.length;
+      activeRenewals = filterDeletedRenewals(activeRenewals, deletedRenewalKeys);
+      if (activeRenewals.length !== renewalCountBeforeTombstones) renewalsChanged = true;
+
       activeRenewals = activeRenewals.map((renewal: Renewal) => {
         const result = rolloverRenewalForToday(renewal, new Date().toISOString().slice(0, 10));
         if (result.changed) {

@@ -2,6 +2,7 @@
   import { log } from "./logger.js";
   import { getShortCardLabel } from "./cards.js";
   import { getBankAccountLabel,RENEWAL_PAYMENT_TYPES } from "./renewalPaymentSources.js";
+  import { filterDeletedRenewals,getDeletedRenewalKeys,isRenewalDeleted } from "./renewalTombstones.js";
   import { getHydratedStoredTransactions } from "./storedTransactions.js";
   import { db } from "./utils.js";
 
@@ -357,6 +358,7 @@ export function buildDetectedSubscriptionCandidates({
     cards = [],
     bankAccounts = [],
     dismissedIds = new Set(),
+    deletedRenewalKeys = new Set(),
 } = {}) {
     // Group transactions by normalized merchant name; split parallel subscription lanes later.
     const merchantGroups = new Map();
@@ -498,9 +500,10 @@ export function buildDetectedSubscriptionCandidates({
         candidates.push(...laneCandidates);
     }
 
-    const existingBuckets = buildExistingRenewalBuckets(existingRenewals);
+    const existingBuckets = buildExistingRenewalBuckets(filterDeletedRenewals(existingRenewals, deletedRenewalKeys));
     const untrackedCandidates = [];
     for (const candidate of candidates) {
+        if (isRenewalDeleted(candidate, deletedRenewalKeys)) continue;
         const remainingTracked = existingBuckets.get(candidate._trackingKey) || 0;
         if (remainingTracked > 0) {
             existingBuckets.set(candidate._trackingKey, remainingTracked - 1);
@@ -541,9 +544,10 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
 
         async function scan() {
             try {
-                const [stored, dismissedIds] = await Promise.all([
+                const [stored, dismissedIds, deletedRenewalKeys] = await Promise.all([
                     getHydratedStoredTransactions(),
-                    db.get("dismissed-suggestions").then(res => new Set(res || []))
+                    db.get("dismissed-suggestions").then(res => new Set(res || [])),
+                    getDeletedRenewalKeys(),
                 ]);
 
                 if (!stored || !stored.data) {
@@ -557,6 +561,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
                     cards,
                     bankAccounts,
                     dismissedIds,
+                    deletedRenewalKeys,
                 });
 
                 setDetected(results);

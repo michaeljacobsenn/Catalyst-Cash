@@ -171,6 +171,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
   const setBankAccounts = isTest ? () => { } : portfolioContext.setBankAccounts;
   const renewals = isTest ? current.demoPortfolio?.renewals || [] : portfolioContext.renewals;
   const setRenewals = isTest ? () => { } : portfolioContext.setRenewals;
+  const isPortfolioReady = isTest ? true : portfolioContext.isPortfolioReady;
 
   const { cardCatalog } = portfolioContext;
   const { financialConfig = {} as CatalystCashConfig, setFinancialConfig } = useSettings();
@@ -440,6 +441,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
     successMessage: "Synced balances successfully",
     autoFetchTransactions: true,
     autoMaintain: true,
+    portfolioReady: isPortfolioReady,
   });
   // Master collapsible sections (all collapsed by default for a clean, compact view)
   const [collapsedSections, setCollapsedSections] = useState<PortfolioCollapsedSections>({

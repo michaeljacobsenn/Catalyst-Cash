@@ -306,4 +306,21 @@ describe("subscription auto-detection", () => {
     expect(candidates).toHaveLength(1);
     expect(candidates[0]?.category).toBe("medical");
   });
+
+  it("does not resuggest a deleted detected renewal", () => {
+    const deletedRenewalKeys = new Set([
+      "merchant:openai chatgpt subscription|amount:2000",
+    ]);
+
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("jan", "2026-01-05"),
+        chatGptTxn("feb", "2026-02-05"),
+      ],
+      cards,
+      deletedRenewalKeys,
+    });
+
+    expect(candidates).toHaveLength(0);
+  });
 });

@@ -443,6 +443,7 @@ export async function refreshTransactionsAfterSync({
  * @param {string}   [opts.successMessage] custom toast on success
  * @param {boolean}  [opts.autoFetchTransactions] also pull transactions (Accounts tab)
  * @param {boolean}  [opts.autoMaintain] silent background Plaid upkeep on mount/foreground
+ * @param {boolean}  [opts.portfolioReady] wait for local portfolio rehydration before syncing
  */
 export function usePlaidSync({
   cards,
@@ -455,6 +456,7 @@ export function usePlaidSync({
   successMessage = "Balances synced successfully",
   autoFetchTransactions = false,
   autoMaintain = false,
+  portfolioReady = true,
 }) {
   const [syncing, setSyncing] = useState(_isSyncing);
   const [syncState, setSyncState] = useState(_syncState);
@@ -493,6 +495,10 @@ export function usePlaidSync({
   const sync = useCallback(async (options = {}) => {
     const background = options.background === true;
     if (_isSyncing) return;
+    if (!portfolioReady) {
+      if (!background && window.toast) window.toast.info("Portfolio is still loading. Try again in a moment.");
+      return;
+    }
 
     // Offline guard to avoid cryptic network errors.
     if (!readOnlineStatus()) {
@@ -906,10 +912,11 @@ export function usePlaidSync({
     setFinancialConfig,
     successMessage,
     autoFetchTransactions,
+    portfolioReady,
   ]);
 
   useEffect(() => {
-    if (!autoMaintain) return;
+    if (!autoMaintain || !portfolioReady) return;
 
     let cancelled = false;
     let resumeHandle = null;

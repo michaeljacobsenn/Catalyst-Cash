@@ -89,7 +89,7 @@ export default memo(function DashboardTab({
   void _themeTick;
   const { current } = useAudit();
   const { financialConfig, setFinancialConfig, autoBackupInterval, personalRules } = useSettings();
-  const { cards, setCards, bankAccounts, setBankAccounts, renewals, cardCatalog } = usePortfolio();
+  const { cards, setCards, bankAccounts, setBankAccounts, renewals, cardCatalog, isPortfolioReady } = usePortfolio();
   const { navTo, setSetupReturnTab } = useNavigation();
   const { appPasscode, privacyMode } = useSecurity();
   const [showPaywall, setShowPaywall] = useState(false);
@@ -107,6 +107,7 @@ export default memo(function DashboardTab({
     cardCatalog,
     successMessage: "Balances synced. Run a new audit to reflect updated numbers.",
     autoMaintain: true,
+    portfolioReady: isPortfolioReady,
   });
 
   const onGoSettings = () => {

@@ -46,6 +46,7 @@ import UiGlyph from "../UiGlyph.js";
 import { Badge as UIBadge, Card as UICard } from "../ui.js";
 import { useSubscriptions } from "../useSubscriptions.js";
 import { fmt } from "../utils.js";
+import { clearDeletedRenewal,recordDeletedRenewal } from "../renewalTombstones.js";
 import { buildBillRewardRecommendation } from "../rewardsBillsIntelligence.js";
 import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
@@ -478,9 +479,11 @@ export default memo(function RenewalsTab({
     (renewalIndex: number | null | undefined, itemName: string | undefined) => {
       if (renewalIndex == null || renewalIndex < 0) return;
       if (!window.confirm(`Delete "${itemName}"? This cannot be undone.`)) return;
+      const renewalToDelete = (renewals || [])[renewalIndex];
+      if (renewalToDelete) void recordDeletedRenewal(renewalToDelete);
       setRenewals(prev => (prev || []).filter((_, idx) => idx !== renewalIndex));
     },
-    [setRenewals]
+    [renewals, setRenewals]
   );
 
 
@@ -489,6 +492,7 @@ export default memo(function RenewalsTab({
     const paymentState = resolveRenewalPaymentState(addForm, cards || [], bankAccounts || []);
     const label = paymentState.chargedTo;
     const newItem = buildNewRenewal({ ...addForm, ...paymentState }, label);
+    void clearDeletedRenewal(newItem);
     setRenewals((prev) => [...(prev || []), newItem]);
     setAddForm(createEmptyRenewalFormState());
     setShowAdd(false);
@@ -985,7 +989,7 @@ export default memo(function RenewalsTab({
                     <div style={{ display: "flex", gap: 4 }}>
                       <button type="button"
                         onClick={() => {
-                          setRenewals(prev => [...(prev || []), buildNewRenewal({
+                          const newItem = buildNewRenewal({
                             name: sub.name,
                             amount: String(sub.amount),
                             interval: sub.interval || 1,
@@ -996,7 +1000,9 @@ export default memo(function RenewalsTab({
                             chargedToId: sub.chargedToId || "",
                             chargedToType: sub.chargedToType || "",
                             nextDue: sub.nextDue || "",
-                          }, sub.chargedTo || "")]);
+                          }, sub.chargedTo || "");
+                          void clearDeletedRenewal(newItem);
+                          setRenewals(prev => [...(prev || []), newItem]);
                           dismissSuggestion(sub.id);
                           haptic.success();
                         }}
