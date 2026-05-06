@@ -43,6 +43,16 @@ const INSTITUTIONS = [
   "US Bank",
   "USAA",
   "Wells Fargo",
+  "Citizens Bank",
+  "Elan Financial",
+  "Fifth Third Bank",
+  "PNC Bank",
+  "Truist",
+  "Alliant Credit Union",
+  "BECU",
+  "First Tech FCU",
+  "SchoolsFirst FCU",
+  "State Employees' CU",
   "Other",
 ];
 
@@ -66,6 +76,7 @@ const SHEET_DISMISS_ANIMATION_MS = 180;
  * @param {boolean} props.plaidLoading - Whether Plaid is connecting
  * @param {string|null} props.plaidResult - Plaid result ('success', 'error', null)
  * @param {string|null} props.plaidError - Plaid error message
+ * @param {{ importedCount: number, ambiguousDuplicateCount: number }|null} props.plaidImportNotice - Import review summary
  * @param {Object} props.cardCatalog - Card catalog for issuer card lookup
  */
 export default function AddAccountSheet({
@@ -83,6 +94,7 @@ export default function AddAccountSheet({
   plaidLoading,
   plaidResult,
   plaidError,
+  plaidImportNotice,
   cardCatalog,
 }) {
   // ── Card form state ──
@@ -512,20 +524,34 @@ export default function AddAccountSheet({
               {/* Plaid feedback */}
               {plaidResult === "success" && (
                 <div
+                  role="status"
+                  aria-live="polite"
                   style={{
-                    padding: "12px 16px",
+                    padding: "14px 16px",
                     borderRadius: T.radius.md,
                     background: `${T.status.green}15`,
                     border: `1px solid ${T.status.green}30`,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
+                    display: "grid",
+                    gridTemplateColumns: "auto minmax(0, 1fr)",
+                    gap: "8px 10px",
                   }}
                 >
                   <CheckCircle2 size={16} color={T.status.green} />
-                  <span style={{ fontSize: 13, color: T.status.green, fontWeight: 600 }}>
-                    Connected! Accounts imported.
-                  </span>
+                  <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
+                    <span style={{ fontSize: 13, color: T.status.green, fontWeight: 800 }}>
+                      {plaidImportNotice?.importedCount
+                        ? `${plaidImportNotice.importedCount} account${plaidImportNotice.importedCount === 1 ? "" : "s"} imported`
+                        : "Institution connected"}
+                    </span>
+                    <span style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
+                      Review imported names, APRs, fees, and due dates before your next audit. Plaid can use generic labels, so Catalyst kept the sheet open for edits or another add.
+                    </span>
+                    {plaidImportNotice?.ambiguousDuplicateCount ? (
+                      <span style={{ fontSize: 11, color: T.status.amber, fontWeight: 700, lineHeight: 1.4 }}>
+                        {plaidImportNotice.ambiguousDuplicateCount} possible duplicate{plaidImportNotice.ambiguousDuplicateCount === 1 ? "" : "s"} kept separate for review.
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               )}
               {plaidResult === "error" && (
@@ -642,6 +668,8 @@ export default function AddAccountSheet({
                             onChange={v => setAddForm(p => ({ ...p, institution: v, cardChoice: "", customName: "" }))}
                             placeholder="Select Issuer…"
                             options={INSTITUTIONS.map(i => ({ value: i, label: i }))}
+                            allowCustom
+                            customOptionLabel={(v) => `Use issuer "${v}"`}
                           />
                         </div>
                       </FormRow>
@@ -653,6 +681,8 @@ export default function AddAccountSheet({
                               onChange={v => setAddForm(p => ({ ...p, cardChoice: v }))}
                               placeholder="Select Card…"
                               options={cardList}
+                              allowCustom
+                              customOptionLabel={(v) => `Use card "${v}"`}
                             />
                           </div>
                         </FormRow>
@@ -774,6 +804,8 @@ export default function AddAccountSheet({
                             onChange={v => setAddBankForm(p => ({ ...p, bank: v, productName: "", customName: "" }))}
                             placeholder="Select Bank…"
                             options={getBankNames().map(n => ({ value: n, label: n }))}
+                            allowCustom
+                            customOptionLabel={(v) => `Use bank "${v}"`}
                           />
                         </div>
                       </FormRow>

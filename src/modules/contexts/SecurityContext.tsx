@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { App as CapApp } from "@capacitor/app";
 import type { Dispatch,ReactNode,SetStateAction } from "react";
 import { createContext,useContext,useEffect,useRef,useState } from "react";
 import { isBiometricInteractionActive } from "../biometricSession.js";
@@ -51,6 +52,7 @@ interface NormalizedSecurityBootstrapState {
 const SecurityContext = createContext<SecurityContextValue | null>(null);
 const SECURITY_BOOT_TIMEOUT_MS = 1500;
 const SECURITY_STORAGE_BOOT_TIMEOUT_MS = 4200;
+const FOREGROUND_RELOCK_GRACE_MS = 1500;
 
 function getFallbackStorageStatus(): SecretStorageStatus {
   if (Capacitor.isNativePlatform()) {
@@ -123,16 +125,20 @@ export function shouldRelockOnForeground({
   lastBackgroundedAt,
   biometricInteractionActive,
   now = Date.now(),
+  relockGraceMs = FOREGROUND_RELOCK_GRACE_MS,
 }: {
   requireAuth: boolean;
   lockTimeout: number;
   lastBackgroundedAt: number | null;
   biometricInteractionActive: boolean;
   now?: number;
+  relockGraceMs?: number;
 }): boolean {
   if (biometricInteractionActive || !requireAuth || !lastBackgroundedAt) return false;
   const timeout = Number.isFinite(Number(lockTimeout)) ? Number(lockTimeout) : 0;
-  const elapsed = (now - lastBackgroundedAt) / 1000;
+  const elapsedMs = now - lastBackgroundedAt;
+  if (elapsedMs < Math.max(0, relockGraceMs)) return false;
+  const elapsed = elapsedMs / 1000;
   return timeout >= 0 && elapsed >= timeout;
 }
 
@@ -203,10 +209,12 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
 
   const rehydrateSecurity = async () => {
     try {
+      if (Capacitor.isNativePlatform()) {
+        setIsLocked(true);
+      }
       setRequireAuth(false);
       setAppPasscode("");
       setUseFaceId(false);
-      setIsLocked(false);
       setPrivacyModeState(false);
       syncPrivacyMode(false);
       setLockTimeout(0);
@@ -328,6 +336,53 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [requireAuth, lockTimeout]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    let pauseHandle: { remove: () => Promise<void> } | null = null;
+    let resumeHandle: { remove: () => Promise<void> } | null = null;
+    let cancelled = false;
+
+    const register = async () => {
+      pauseHandle = await CapApp.addListener("pause", () => {
+        if (isBiometricInteractionActive()) {
+          lastBackgrounded.current = null;
+          return;
+        }
+        lastBackgrounded.current = Date.now();
+      });
+
+      resumeHandle = await CapApp.addListener("resume", () => {
+        const biometricActive = isBiometricInteractionActive();
+        if (
+          shouldRelockOnForeground({
+            requireAuth,
+            lockTimeout,
+            lastBackgroundedAt: lastBackgrounded.current,
+            biometricInteractionActive: biometricActive,
+            relockGraceMs: 0,
+          })
+        ) {
+          setIsLocked(true);
+        }
+        if (!biometricActive) lastBackgrounded.current = null;
+      });
+
+      if (cancelled) {
+        await pauseHandle?.remove().catch(() => {});
+        await resumeHandle?.remove().catch(() => {});
+      }
+    };
+
+    register().catch(() => {});
+
+    return () => {
+      cancelled = true;
+      pauseHandle?.remove().catch(() => {});
+      resumeHandle?.remove().catch(() => {});
     };
   }, [requireAuth, lockTimeout]);
 

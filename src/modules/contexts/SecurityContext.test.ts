@@ -94,6 +94,33 @@ describe("SecurityContext bootstrap normalization", () => {
     ).toBe(false);
   });
 
+  it("does not relock for transient native overlays", () => {
+    const now = Date.now();
+    expect(
+      shouldRelockOnForeground({
+        requireAuth: true,
+        lockTimeout: 0,
+        lastBackgroundedAt: now - 900,
+        biometricInteractionActive: false,
+        now,
+      }),
+    ).toBe(false);
+  });
+
+  it("can bypass overlay grace for native resume immediate lock", () => {
+    const now = Date.now();
+    expect(
+      shouldRelockOnForeground({
+        requireAuth: true,
+        lockTimeout: 0,
+        lastBackgroundedAt: now - 100,
+        biometricInteractionActive: false,
+        relockGraceMs: 0,
+        now,
+      }),
+    ).toBe(true);
+  });
+
   it("relocks once the timeout has elapsed on a normal foreground return", () => {
     const now = Date.now();
     expect(

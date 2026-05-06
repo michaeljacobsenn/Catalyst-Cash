@@ -115,7 +115,7 @@ describe("getOptimalCard", () => {
     );
 
     expect(best?.name).toBe("Citi Double Cash Credit Card");
-    expect(best?.effectiveYield).toBe(2.6);
+    expect(best?.effectiveYield).toBe(3);
   });
 
   it("reads nested cap-usage maps by card and category", () => {
@@ -136,7 +136,7 @@ describe("getOptimalCard", () => {
     );
 
     expect(best?.name).toBe("Citi Double Cash Credit Card");
-    expect(best?.effectiveYield).toBe(2.6);
+    expect(best?.effectiveYield).toBe(3);
   });
 
   it("preserves card caveat notes on the selected recommendation", () => {
@@ -177,5 +177,12 @@ describe("getOptimalCard", () => {
 
     expect(ranked?.[0]?.id).toBe("dining");
     expect(ranked?.[1]?.id).toBe("flat");
+  });
+
+  it("labels unknown imported cards as review-required instead of implying catalog precision", () => {
+    const result = getCardMultiplier("Hudson Valley Credit Union credit card ···9876", "dining");
+
+    expect(result.multiplier).toBe(1);
+    expect(result.notes).toContain("Rewards unknown");
   });
 });

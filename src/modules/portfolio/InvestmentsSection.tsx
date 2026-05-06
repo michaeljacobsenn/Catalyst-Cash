@@ -321,7 +321,12 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                         const sortedManualItems = items
                             .map((holding, originalIndex) => ({ holding, originalIndex }))
                             .sort((left, right) => (left.holding.symbol || "").localeCompare(right.holding.symbol || ""));
-                        const plaidItems = (financialConfig?.plaidInvestments || []).filter((pi: PlaidInvestmentAccount) => pi.bucket === key);
+                        const plaidItems = (financialConfig?.plaidInvestments || [])
+                            .filter((pi: PlaidInvestmentAccount) => pi.bucket === key)
+                            .sort((left: PlaidInvestmentAccount, right: PlaidInvestmentAccount) => {
+                                const instCmp = (left.institution || "").localeCompare(right.institution || "");
+                                return instCmp !== 0 ? instCmp : (left.name || "").localeCompare(right.name || "");
+                            });
                         const manualExcludedCount = sortedManualItems.filter(({ holding }) =>
                           isManualHoldingExcluded(excludedInvestmentSourceIdsList, key, holding)
                         ).length;

@@ -134,6 +134,79 @@ describe("Plaid matching", () => {
     expect(unmatched).toHaveLength(0);
   });
 
+  it("imports unknown Plaid card issuers with review-safe names instead of dropping support", () => {
+    const connection = {
+      id: "item_local_cu",
+      institutionName: "Hudson Valley Credit Union",
+      accounts: [
+        {
+          plaidAccountId: "acct_local_card",
+          name: "Credit Card",
+          officialName: "Credit Card",
+          type: "credit",
+          subtype: "credit card",
+          mask: "9876",
+          linkedCardId: null,
+          linkedBankAccountId: null,
+          balance: { current: 25, available: 975, limit: 1000 },
+        },
+      ],
+    };
+
+    const { newCards, matched, unmatched } = autoMatchAccounts(connection, [], [], null);
+
+    expect(newCards).toHaveLength(1);
+    expect(newCards[0]).toMatchObject({
+      id: "plaid_acct_local_card",
+      institution: "Hudson Valley Credit Union",
+      name: "Hudson Valley Credit Union credit card ···9876",
+      _plaidReviewRequired: true,
+      _plaidReviewReason: "issuer-catalog-miss,generic-plaid-name",
+    });
+    expect(newCards[0].notes).toContain("Review card name and rewards");
+    expect(connection.accounts[0].linkedCardId).toBe("plaid_acct_local_card");
+    expect(matched).toHaveLength(1);
+    expect(unmatched).toHaveLength(0);
+  });
+
+  it("classifies Plaid cash account subtypes into visible checking and savings sections", () => {
+    const connection = {
+      id: "item_cash",
+      institutionName: "Fidelity",
+      accounts: [
+        {
+          plaidAccountId: "acct_cash_management",
+          name: "Cash Management",
+          officialName: "Cash Management",
+          type: "depository",
+          subtype: "cash management",
+          mask: "1111",
+          linkedCardId: null,
+          linkedBankAccountId: null,
+          balance: { current: 1200, available: 1200 },
+        },
+        {
+          plaidAccountId: "acct_money_market",
+          name: "Money Market",
+          officialName: "Money Market",
+          type: "depository",
+          subtype: "money market",
+          mask: "2222",
+          linkedCardId: null,
+          linkedBankAccountId: null,
+          balance: { current: 5000, available: 5000 },
+        },
+      ],
+    };
+
+    const { newBankAccounts } = autoMatchAccounts(connection, [], [], null);
+
+    expect(newBankAccounts.map((account) => [account.name, account.accountType])).toEqual([
+      ["Cash Management", "checking"],
+      ["Money Market", "savings"],
+    ]);
+  });
+
   it("matches by institution + last4 from existing card metadata", () => {
     const connection = {
       id: "item_1",

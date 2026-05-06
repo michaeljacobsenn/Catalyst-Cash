@@ -605,6 +605,8 @@ export interface Card {
   _plaidBalance?: number | null;
   _plaidAvailable?: number | null;
   _plaidManualFallback?: boolean;
+  _plaidReviewRequired?: boolean;
+  _plaidReviewReason?: string;
 }
 
 export interface BankAccount {

@@ -527,6 +527,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const [showAllRunners, setShowAllRunners] = useState(false);
   const [selectedInsight, setSelectedInsight] = useState<"missed" | null>(null);
   const [rateReportSavedAt, setRateReportSavedAt] = useState<string | null>(null);
+  const [valuationDrafts, setValuationDrafts] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === "undefined" ? 390 : window.innerWidth,
@@ -1043,15 +1044,37 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     }
   };
 
+  const commitCPPDraft = (currency: string, fallbackValue: number) => {
+    const draft = valuationDrafts[currency];
+    if (draft === undefined) return;
+    const val = parseFloat(draft);
+    if (!isNaN(val) && val >= 0.1 && val <= 5.0) {
+      updateCPP(currency, draft);
+    }
+    setValuationDrafts((prev) => {
+      const next = { ...prev };
+      delete next[currency];
+      return next;
+    });
+    if (isNaN(val) || val < 0.1 || val > 5.0) {
+      window.toast?.info?.(`Point value reset to ${fallbackValue}¢. Enter a value from 0.1¢ to 5.0¢.`);
+    }
+  };
+
   const updateCPPToDefault = (currency: string) => {
     setFinancialConfig(prev => {
       const copy = { ...prev.customValuations };
       delete copy[currency];
       return { ...prev, customValuations: copy };
     });
+    setValuationDrafts((prev) => {
+      const next = { ...prev };
+      delete next[currency];
+      return next;
+    });
   };
 
-  const PointValuesPanel = () => (
+  const renderPointValuesPanel = () => (
     <div className="fade-in" style={{ marginTop: compactRewardsHeader ? -2 : -4 }}>
       <div className="collapse-section" data-collapsed={!showValuations}>
         <Card
@@ -1103,6 +1126,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             {walletValuationEntries.map(([currency, defaultVal]) => {
               const isCustom = customValuations[currency] !== undefined;
               const currentVal = isCustom ? customValuations[currency] : defaultVal;
+              const inputValue = valuationDrafts[currency] ?? String(currentVal);
               return (
                 <label
                   key={currency}
@@ -1140,9 +1164,22 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     <input
                       type="text"
                       inputMode="decimal"
-                      pattern="[0-9]*[.]?[0-9]*"
-                      value={currentVal}
-                      onChange={(e) => updateCPP(currency, e.target.value)}
+                      enterKeyHint="done"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-label={`Point value for ${currency.replace(/_/g, " ")}`}
+                      value={inputValue}
+                      onChange={(e) => {
+                        const next = e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
+                        setValuationDrafts((prev) => ({ ...prev, [currency]: next }));
+                      }}
+                      onBlur={() => commitCPPDraft(currency, Number(currentVal))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.currentTarget.blur();
+                        }
+                      }}
                       style={{
                         width: 76,
                         minHeight: 34,
@@ -1298,7 +1335,11 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
         issuerCategory: issuerCategory || null,
         effectiveCategory,
       };
-      return rewardInfo.notes ? { ...recommendation, notes: rewardInfo.notes } : recommendation;
+      const reviewNote = card._plaidReviewRequired
+        ? "Imported card needs review. Confirm the exact product name so Best Card rankings use the right rewards."
+        : null;
+      const recommendationNotes = [rewardInfo.notes, reviewNote].filter(Boolean).join(" ");
+      return recommendationNotes ? { ...recommendation, notes: recommendationNotes } : recommendation;
     });
 
     scored.sort((a, b) => {
@@ -1519,7 +1560,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
           )}
         </div>
 
-        {!rewardsTrackerOnly && showValuations && !categorizing && <PointValuesPanel />}
+        {!rewardsTrackerOnly && showValuations && !categorizing && renderPointValuesPanel()}
 
         {/* Search Bar */}
         <form onSubmit={handleSearch} className="scale-in" style={{ position: "relative", zIndex: 20 }}>

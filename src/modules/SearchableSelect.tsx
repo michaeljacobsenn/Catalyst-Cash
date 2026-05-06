@@ -20,6 +20,8 @@ interface SearchableSelectProps {
   maxHeight?: number;
   displayValue?: string;
   disabled?: boolean;
+  allowCustom?: boolean;
+  customOptionLabel?: (value: string) => string;
 }
 
 const MENU_MARGIN = 12;
@@ -44,6 +46,8 @@ export default function SearchableSelect({
   maxHeight = 280,
   displayValue,
   disabled = false,
+  allowCustom = false,
+  customOptionLabel,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -121,6 +125,12 @@ export default function SearchableSelect({
         (o.group || "").toLowerCase().includes(q)
     );
   }, [options, query]);
+  const customValue = query.trim();
+  const hasExactCustomMatch = useMemo(
+    () => options.some((o) => (o.value || "").toLowerCase() === customValue.toLowerCase() || (o.label || "").toLowerCase() === customValue.toLowerCase()),
+    [customValue, options]
+  );
+  const showCustomOption = allowCustom && customValue.length > 0 && !hasExactCustomMatch;
 
   const hasGroups = options.some((o) => o.group);
   const grouped = useMemo(() => {
@@ -134,7 +144,7 @@ export default function SearchableSelect({
     return groups;
   }, [filtered, hasGroups]);
 
-  const selectedLabel = options.find((o) => o.value === value)?.label || "";
+  const selectedLabel = options.find((o) => o.value === value)?.label || (value ? String(value) : "");
 
   const close = useCallback(() => {
     setOpen(false);
@@ -259,7 +269,38 @@ export default function SearchableSelect({
         padding: 8,
       }}
     >
-      {filtered.length === 0 && (
+      {showCustomOption && (
+        <button
+          type="button"
+          role="option"
+          aria-selected={false}
+          onClick={() => choose(customValue)}
+          style={{
+            width: "100%",
+            minHeight: 46,
+            padding: "11px 14px",
+            border: "none",
+            borderRadius: 12,
+            background: `${T.accent.primary}10`,
+            color: T.accent.primary,
+            fontSize: 13,
+            textAlign: "left",
+            cursor: "pointer",
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) auto",
+            alignItems: "center",
+            gap: 10,
+            fontFamily: "inherit",
+            fontWeight: 800,
+          }}
+        >
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {customOptionLabel ? customOptionLabel(customValue) : `Use "${customValue}"`}
+          </span>
+        </button>
+      )}
+
+      {filtered.length === 0 && !showCustomOption && (
         <div style={{ padding: "18px 14px", fontSize: 12, color: T.text.muted, textAlign: "center" }}>
           No matches
         </div>

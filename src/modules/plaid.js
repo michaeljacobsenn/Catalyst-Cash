@@ -2238,6 +2238,61 @@ function normalizedAccountName(account) {
   return normText(account?.officialName || account?.name);
 }
 
+function normalizePlaidDepositoryAccountType(account) {
+  const subtype = normText(account?.subtype);
+  const name = normText(account?.officialName || account?.name);
+  if (
+    subtype.includes("saving") ||
+    subtype.includes("money market") ||
+    subtype === "cd" ||
+    subtype.includes("certificate") ||
+    subtype === "hsa" ||
+    name.includes("saving") ||
+    name.includes("vault") ||
+    name.includes("money market") ||
+    name.includes("certificate")
+  ) {
+    return "savings";
+  }
+  return "checking";
+}
+
+function displayAccountTypeLabel(accountType) {
+  return accountType === "savings" ? "Savings" : "Checking";
+}
+
+function buildPlaidCashAccountName(account, accountType) {
+  const rawName = String(account?.officialName || account?.name || "").trim();
+  if (rawName) return rawName;
+  const last4 = normDigits(account?.mask).slice(-4);
+  return `${displayAccountTypeLabel(accountType)} account${last4 ? ` ···${last4}` : ""}`;
+}
+
+function isGenericPlaidCardName(name) {
+  const lower = normText(name).replace(/[^a-z0-9]+/g, " ").trim();
+  if (!lower) return true;
+  return [
+    "card",
+    "credit",
+    "credit card",
+    "visa",
+    "visa card",
+    "mastercard",
+    "master card",
+    "mastercard credit card",
+    "platinum",
+    "platinum card",
+    "rewards",
+    "rewards card",
+  ].includes(lower);
+}
+
+function buildPlaidCardFallbackName(institution, account) {
+  const last4 = normDigits(account?.mask).slice(-4);
+  const issuer = String(institution || "Imported").trim();
+  return `${issuer} credit card${last4 ? ` ···${last4}` : ""}`;
+}
+
 function findUnique(items) {
   return Array.isArray(items) && items.length === 1 ? items[0] : null;
 }
@@ -2262,7 +2317,7 @@ function findBankMatchForPlaidAccount(bankAccounts = [], acct, normalizedInst, c
   if (matchByPlaidId) return matchByPlaidId;
 
   const acctLast4 = normDigits(acct.mask).slice(-4) || null;
-  const acctType = acct.subtype === "savings" ? "savings" : "checking";
+  const acctType = normalizePlaidDepositoryAccountType(acct);
   const acctName = normalizedAccountName(acct);
   const candidates = bankAccounts.filter(account => {
     if (!sameInstitution(account?.bank, normalizedInst)) return false;
@@ -2439,10 +2494,12 @@ export function dedupePlaidPortfolioRecords(cards = [], bankAccounts = []) {
         "_plaidConnectionId",
         "_plaidBalance",
         "_plaidAvailable",
-        "_plaidLimit",
-        "_plaidManualFallback",
-        "mask",
-        "last4",
+      "_plaidLimit",
+      "_plaidManualFallback",
+      "_plaidReviewRequired",
+      "_plaidReviewReason",
+      "mask",
+      "last4",
       ]);
       removedCardIds.add(duplicate.id);
     }
@@ -2578,7 +2635,8 @@ export function autoMatchAccounts(
 
     if (acct.type === "credit") {
       const acctLast4 = normDigits(acct.mask).slice(-4) || null;
-      const acctName = normText(acct.officialName || acct.name);
+      const rawPlaidCardName = String(acct.officialName || acct.name || "").trim();
+      const acctName = normText(rawPlaidCardName);
       const plaidBalance = normalizePlaidBalanceSnapshot(acct.balance, null, { deriveLimit: true });
 
       // Try to match to existing card
@@ -2607,7 +2665,15 @@ export function autoMatchAccounts(
         // Prepare a new card record for user to review
         const catCards =
           cardCatalog && normalizedInst ? getIssuerCards(normalizedInst, cardCatalog).map(c => c.name) : [];
-        const bestName = fuzzyMatchCardName(acct.officialName || acct.name, catCards);
+        const catalogMiss = catCards.length === 0;
+        const genericPlaidName = isGenericPlaidCardName(rawPlaidCardName);
+        const reviewReasons = [
+          catalogMiss ? "issuer-catalog-miss" : null,
+          genericPlaidName ? "generic-plaid-name" : null,
+        ].filter(Boolean);
+        const bestName = genericPlaidName
+          ? buildPlaidCardFallbackName(normalizedInst, acct)
+          : fuzzyMatchCardName(rawPlaidCardName, catCards);
 
         const newCard = {
           id: `plaid_${acct.plaidAccountId}`,
@@ -2620,7 +2686,7 @@ export function autoMatchAccounts(
           annualFee: null,
           annualFeeDue: "",
           annualFeeWaived: false,
-          notes: `Auto-imported from Plaid (···${acct.mask || "?"})`,
+          notes: `Auto-imported from Plaid (···${acct.mask || "?"})${reviewReasons.length > 0 ? ". Review card name and rewards before relying on Best Card rankings." : ""}`,
           apr: null,
           hasPromoApr: false,
           promoAprAmount: null,
@@ -2633,6 +2699,12 @@ export function autoMatchAccounts(
           _plaidBalance: plaidBalance.current,
           _plaidAvailable: plaidBalance.available,
           _plaidLimit: plaidBalance.limit,
+          ...(reviewReasons.length > 0
+            ? {
+                _plaidReviewRequired: true,
+                _plaidReviewReason: reviewReasons.join(","),
+              }
+            : {}),
         };
         newCards.push(newCard);
         linkedId = newCard.id;
@@ -2650,13 +2722,14 @@ export function autoMatchAccounts(
         }
       }
     } else if (acct.type === "depository") {
+      const accountType = normalizePlaidDepositoryAccountType(acct);
       // Try to match to existing bank account
       const bankMatch = findBankMatchForPlaidAccount(bankAccounts, acct, normalizedInst, connection.id);
       const duplicateMatches = !bankMatch
         ? findLikelyBankDuplicates(bankAccounts.filter((account) => !account?._plaidAccountId), {
             bank: normalizedInst,
-            accountType: acct.subtype === "savings" ? "savings" : "checking",
-            name: acct.officialName || acct.name,
+            accountType,
+            name: buildPlaidCashAccountName(acct, accountType),
           })
         : [];
 
@@ -2672,8 +2745,8 @@ export function autoMatchAccounts(
         const newBank = {
           id: `plaid_${acct.plaidAccountId}`,
           bank: normalizedInst || "Other",
-          accountType: acct.subtype === "savings" ? "savings" : "checking",
-          name: acct.officialName || acct.name,
+          accountType,
+          name: buildPlaidCashAccountName(acct, accountType),
           apy: null,
           notes: `Auto-imported from Plaid (···${acct.mask || "?"})`,
           _plaidAccountId: acct.plaidAccountId,
@@ -2954,6 +3027,7 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
     if (!acct.linkedBankAccountId && !fallbackBank && acct.type === "depository") {
       const inst = normalizeInstitution(connection.institutionName);
       const acctLast4 = normDigits(acct.mask).slice(-4) || null;
+      const acctType = normalizePlaidDepositoryAccountType(acct);
       if (inst) {
         fallbackBank = updatedBankAccounts.find(
           b =>
@@ -2961,8 +3035,8 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
             // Match by mask/last4 in notes (e.g. "Auto-imported from Plaid (···8744)")
             ((acctLast4 && String(b.notes || "").includes(`···${acctLast4}`)) ||
               // Match by subtype (checking/savings) + institution when only 1 of that type at that bank
-              (acct.subtype === b.accountType &&
-                updatedBankAccounts.filter(bb => sameInstitution(bb.bank, inst) && bb.accountType === acct.subtype)
+              (acctType === b.accountType &&
+                updatedBankAccounts.filter(bb => sameInstitution(bb.bank, inst) && bb.accountType === acctType)
                   .length === 1))
         );
         if (fallbackBank) {

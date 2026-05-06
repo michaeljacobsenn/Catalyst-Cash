@@ -175,6 +175,43 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(page.getByRole("tab", { name: "Home", selected: true })).toHaveCount(0);
   });
 
+  test("keeps point valuation input focused while typing decimals", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedStorage(page, {
+      ...CORE_JOURNEY_SEED,
+      "card-portfolio": [
+        {
+          id: "csr",
+          institution: "Chase",
+          name: "Chase Sapphire Reserve",
+          type: "credit",
+          balance: 0,
+          limit: 10000,
+        },
+      ],
+    });
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
+
+    await page.getByRole("tab", { name: "Portfolio" }).click();
+    await page.getByRole("button", { name: "Best Card" }).click();
+    await page.getByRole("button", { name: "Point values" }).click();
+
+    const chaseInput = page.getByLabel("Point value for CHASE UR");
+    await expect(chaseInput).toBeVisible();
+    await chaseInput.click();
+    await chaseInput.fill("");
+    await chaseInput.type("1.7");
+
+    await expect(chaseInput).toHaveValue("1.7");
+    await expect(chaseInput).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect.poll(() => readAppStorage(page, "financial-config"), { timeout: 5000 }).toMatchObject({
+      customValuations: { CHASE_UR: 1.7 },
+    });
+  });
+
   test("runs an audit and renders results", async ({ page }) => {
     await seedStorage(page, {});
     await mockAuditApi(page);
@@ -599,6 +636,29 @@ test.describe("Catalyst Cash end-to-end", () => {
     const storedConnections = (await readAppStorage(page, "plaid-connections")) || [];
     expect(storedConnections).toHaveLength(1);
     expect(storedConnections[0]).not.toHaveProperty("accessToken");
+  });
+
+  test("keeps the add portfolio sheet open after Plaid import", async ({ page }) => {
+    await installMockNativeSecureStorage(page);
+    await seedStorage(page, {});
+    await mockPlaidFlow(page);
+    let dialogCount = 0;
+    page.on("dialog", async dialog => {
+      dialogCount += 1;
+      await dialog.dismiss();
+    });
+    await completeOnboarding(page);
+
+    await page.getByRole("tab", { name: "Portfolio" }).click();
+    await page.getByRole("button", { name: "Add account" }).click();
+    await expect(page.getByText("Add to Portfolio")).toBeVisible();
+    await page.getByRole("button", { name: /Link bank with Plaid/i }).click();
+
+    await expect(page.getByText("1 account imported", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Review imported names, APRs, fees, and due dates/i)).toBeVisible();
+    await expect(page.getByText("Add to Portfolio")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Credit Card" })).toBeVisible();
+    expect(dialogCount).toBe(0);
   });
 
   test("leaves the portfolio unchanged when Plaid Link exits without linking", async ({ page }) => {

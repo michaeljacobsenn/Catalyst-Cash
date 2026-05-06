@@ -10,31 +10,35 @@
 import { inferMerchantIdentity } from "./merchantIdentity.js";
 import { getBestRewardOfferBoost } from "./rewardOffers.js";
 
+const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
+
 // Point Valuations (Cents Per Point/Mile)
 // Used to normalize 3x points vs 3% cash back.
+// May 2026 practical-average defaults: these intentionally avoid high-end
+// aspirational redemptions and remain user-overridable in Best Card.
 export let VALUATIONS = {
-  CHASE_UR: 1.5,         // Sapphire Reserve / transfer partners
-  AMEX_MR: 1.5,          // Standard transfer partner valuation
-  CAPITAL_ONE: 1.4,
-  CITI_TYP: 1.3,
-  BILT: 1.5,
+  CHASE_UR: 1.5,
+  AMEX_MR: 1.5,
+  CAPITAL_ONE: 1.45,
+  CITI_TYP: 1.5,
+  BILT: 1.55,
   CASH: 1.0,
   // Airline & Hotel Currencies
-  DELTA_SKYMILES: 1.2,
+  DELTA_SKYMILES: 1.1,
   UNITED_MILES: 1.3,
   AA_AADVANTAGE: 1.4,
-  SOUTHWEST_RR: 1.4,
-  HILTON_HONORS: 0.5,
-  MARRIOTT_BONVOY: 0.7,
-  HYATT_POINTS: 1.7,
-  IHG_POINTS: 0.5,
+  SOUTHWEST_RR: 1.3,
+  HILTON_HONORS: 0.41,
+  MARRIOTT_BONVOY: 0.77,
+  HYATT_POINTS: 1.65,
+  IHG_POINTS: 0.61,
   JETBLUE_POINTS: 1.3,
-  ALASKA_MILES: 1.8,
-  AEROPLAN: 1.5,
-  AVIOS: 1.5,
-  WYNDHAM: 1.1,
+  ALASKA_MILES: 1.5,
+  AEROPLAN: 1.4,
+  AVIOS: 1.3,
+  WYNDHAM: 0.67,
   // Other Bank Currencies
-  WELLS_FARGO: 1.0,
+  WELLS_FARGO: 1.4,
   DISCOVER: 1.0,
   BOFA_POINTS: 1.0,
 };
@@ -1205,7 +1209,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
   }
 
   // Global floor is 1%
-  return { multiplier: 1, effectiveYield: 1.0, isFlexible: false, potentialMax: null, base: 1, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: null, rotating: null, mobileWallet: null };
+  return { multiplier: 1, effectiveYield: 1.0, isFlexible: false, potentialMax: null, base: 1, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: UNKNOWN_CARD_REWARDS_NOTE, rotating: null, mobileWallet: null };
 }
 
 /**

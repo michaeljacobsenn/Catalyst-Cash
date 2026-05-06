@@ -120,6 +120,10 @@ import type { PortfolioCollapsedSections } from "../portfolio/types.js";
 
 type AddSheetStep = "goal" | "asset" | "debt" | null;
 type PlaidConnectResult = "success" | "error" | null;
+interface PlaidImportNotice {
+  importedCount: number;
+  ambiguousDuplicateCount: number;
+}
 
 interface CardPortfolioTabProps {
   onViewTransactions?: (() => void) | null;
@@ -287,17 +291,20 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
   const [plaidLoading, setPlaidLoading] = useState(false);
   const [plaidResult, setPlaidResult] = useState<PlaidConnectResult>(null);
   const [plaidError, setPlaidError] = useState<string | null>(null);
+  const [plaidImportNotice, setPlaidImportNotice] = useState<PlaidImportNotice | null>(null);
   const openSheet = (step: AddSheetStep = null) => {
     setShowAddSheet(true);
     setAddSheetStep(step);
     setPlaidResult(null);
     setPlaidError(null);
+    setPlaidImportNotice(null);
   };
   const closeSheet = () => {
     setShowAddSheet(false);
     setAddSheetStep(null);
     setPlaidResult(null);
     setPlaidError(null);
+    setPlaidImportNotice(null);
   };
 
   // Purge broken connections (missing access token due to previous bug) on first mount
@@ -316,6 +323,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
     setPlaidLoading(true);
     setPlaidResult(null);
     setPlaidError(null);
+    setPlaidImportNotice(null);
     try {
       await connectBank(
         async connection => {
@@ -393,31 +401,18 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
           // Count what was imported for the review alert
           const importedCount = duplicateReview.newCards.length + duplicateReview.newBankAccounts.length + newPlaidInvestments.length;
           const ambiguousDuplicateCount = duplicateReview.ambiguousCount;
-
-          setTimeout(() => {
-            closeSheet();
-            // Native iOS alert prompting user to review imported accounts
-            if (importedCount > 0) {
-              setTimeout(() => {
-                window.alert(
-                  `${importedCount} account${importedCount !== 1 ? "s" : ""} imported!\n\n` +
-                  'Plaid may assign generic names like "Credit Card" instead of the actual product name.\n\n' +
-                  "Please tap the Edit button on each imported account to verify and update:\n" +
-                  "• Card name (e.g. Sapphire Preferred)\n" +
-                  "• APR\n" +
-                  "• Annual fee & due date\n" +
-                  "• Statement close & payment due days"
-                );
-              }, 400);
-            }
-            if (ambiguousDuplicateCount > 0) {
-              setTimeout(() => {
-                window.alert(
-                  `${ambiguousDuplicateCount} imported account${ambiguousDuplicateCount !== 1 ? "s may" : " may"} overlap existing records, but the match was ambiguous.\n\nCatalyst kept them separate so nothing was merged automatically. Review them in Portfolio and keep or remove the duplicates you want.`
-                );
-              }, importedCount > 0 ? 850 : 400);
-            }
-          }, 2200);
+          setPlaidImportNotice({ importedCount, ambiguousDuplicateCount });
+          const importMessage =
+            importedCount > 0
+              ? `${importedCount} account${importedCount === 1 ? "" : "s"} imported. Review names, APRs, fees, and due dates before your next audit.`
+              : "Institution connected. No new accounts were imported.";
+          window.toast?.success?.(importMessage, { duration: 5600 });
+          if (ambiguousDuplicateCount > 0) {
+            window.toast?.info?.(
+              `${ambiguousDuplicateCount} possible duplicate${ambiguousDuplicateCount === 1 ? "" : "s"} kept separate for review.`,
+              { duration: 6200 }
+            );
+          }
         },
         err => {
           if (err?.message !== "cancelled") {
@@ -1392,6 +1387,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
             plaidLoading={plaidLoading}
             plaidResult={plaidResult}
             plaidError={plaidError}
+            plaidImportNotice={plaidImportNotice}
             cardCatalog={cardCatalog}
           />
         </Suspense>

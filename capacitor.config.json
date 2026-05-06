@@ -9,7 +9,7 @@
     "allowsLinkPreview": false,
     "allowsBackForwardNavigationGestures": false,
     "scheme": "catalystcash",
-    "limitsNavigationsToAppBoundDomains": true
+    "limitsNavigationsToAppBoundDomains": false
   },
   "plugins": {
     "SplashScreen": {
