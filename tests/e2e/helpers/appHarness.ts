@@ -700,7 +700,7 @@ export async function openSettingsMenu(page: Page, menuName: RegExp | string) {
   await expect(menuButton).toBeVisible();
   await menuButton.click();
   if (menuName instanceof RegExp && menuName.test("Backup & Sync")) {
-    await expect(page.getByText("Backup Essentials").first()).toBeVisible();
+    await expect(page.getByText("Backup & restore").first()).toBeVisible();
   }
 }
 

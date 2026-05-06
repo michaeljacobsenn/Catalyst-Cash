@@ -24,7 +24,7 @@
     "prompts:check": "node scripts/profile-prompts.cjs --check",
     "perf:profile": "npm run build && node scripts/check-bundle-budget.cjs",
     "perf:check": "npm run build && node scripts/check-bundle-budget.cjs --check",
-    "typecheck": "npm run check:ui-glyphs && node ./node_modules/typescript/lib/tsc.js --noEmit --pretty false",
+    "typecheck": "npm run check:ui-glyphs && node scripts/check-launch-config.mjs && node ./node_modules/typescript/lib/tsc.js --noEmit --pretty false",
     "test": "npm run test:unit",
     "test:unit": "CI=1 node ./node_modules/vitest/vitest.mjs run --reporter=dot",
     "tsc": "npm run typecheck",

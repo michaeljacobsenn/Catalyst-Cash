@@ -72,6 +72,14 @@ scripts/assets_gen/
 # ── Duplicate iOS Configs ──
 ios/.gitignore 2
 ios/App/App/config [2-9].xml
+
+# ── Local duplicate/conflict copies ──
+src/**/* [2-9].*
+worker/**/* [2-9].*
+scripts/**/* [2-9].*
+tests/**/* [2-9].*
+site/**/* [2-9].*
+public/**/* [2-9].*
 refactor_card_portfolio.py
 .agent/
 codex-artifacts/

@@ -502,7 +502,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await page.getByRole("tab", { name: "Home" }).click();
     await openSettingsMenu(page, /Backup & Sync/i);
-    await expect(page.getByText("Backup Essentials").first()).toBeVisible();
+    await expect(page.getByText("Backup & restore").first()).toBeVisible();
 
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "ENCRYPTED" }).click({ force: true });
@@ -721,8 +721,9 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await openSettingsMenu(page, /Backup & Sync/i);
-    await expect(page.getByText("Backup Essentials").first()).toBeVisible();
-    await page.getByRole("button", { name: "Set up" }).click();
+    await expect(page.getByText("Backup & restore").first()).toBeVisible();
+    await page.getByText("Optional shared sync").click();
+    await page.getByRole("button", { name: "Set up", exact: true }).click();
     const householdModal = page.getByText("Household Sync (E2EE)").locator("xpath=ancestor::div[2]");
     await householdModal.waitFor();
     await householdModal.locator('input[type="text"]').fill("FamilyOne");
