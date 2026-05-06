@@ -134,6 +134,6 @@ The shipped app uses backend-mediated AI and Plaid flows. Keep customer financia
 
 ## License
 
-This repository is source-available for transparency and review. It is proprietary software and is not licensed for copying, modification, redistribution, commercial use, hosted deployment, or derivative products without written permission.
+This repository is source-available for transparency and review. It is proprietary software, not open source. Public GitHub visibility may allow viewing and forking through GitHub's platform features, but it does not grant permission to use, modify, redistribute, deploy, commercialize, or create derivative products from Catalyst Cash without written permission from Catalyst Cash LLC.
 
 See [LICENSE](LICENSE) for the full terms.

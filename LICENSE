@@ -1,32 +1,37 @@
 Catalyst Cash Source-Available Proprietary License
 
-Copyright (c) 2026 Michael Jacobsen / Catalyst Cash. All rights reserved.
+Copyright (c) 2026 Catalyst Cash LLC. All rights reserved.
 
 This repository and the software, source code, assets, documentation, product
 copy, designs, workflows, and other materials contained in it (collectively,
-the "Software") are proprietary to Michael Jacobsen / Catalyst Cash.
+the "Software") are proprietary to Catalyst Cash LLC.
 
 This repository is made publicly visible for transparency, review, portfolio,
-and trust-building purposes only. Public visibility does not make the Software
-open source and does not grant an open-source license.
+and trust-building purposes. Public visibility does not make the Software open
+source and does not grant an open-source license.
 
-Subject only to rights that GitHub must provide to operate its service, you may
-view the Software on GitHub for evaluation and review. No other rights are
-granted unless you receive prior written permission from Michael Jacobsen /
-Catalyst Cash.
+GitHub's Terms of Service may allow GitHub users to view and fork public
+repositories through GitHub's platform functionality. Those platform rights do
+not grant any additional license to use, run, modify, redistribute, deploy, or
+commercialize the Software outside the permissions expressly provided by GitHub
+for operating its service.
 
-Without prior written permission, you may not:
+Except for rights expressly provided by GitHub's platform terms for viewing and
+forking public repositories on GitHub, you may not do any of the following
+without prior written permission:
 
-- copy, reproduce, or redistribute the Software;
+- copy, reproduce, or redistribute the Software outside GitHub's platform;
 - modify, adapt, translate, or create derivative works from the Software;
 - publish, mirror, sublicense, sell, rent, lease, or otherwise transfer the Software;
 - use the Software or any substantial portion of it in a competing product or service;
 - deploy, host, operate, or commercialize the Software;
 - remove or alter copyright, trademark, attribution, or proprietary notices.
 
-The names "Catalyst Cash" and "Catalyst", associated logos, icons, screenshots,
-visual assets, product copy, and branding elements are trademarks or brand
-assets of Catalyst Cash and may not be used without express written permission.
+The name "Catalyst Cash", associated logos, icons, screenshots, visual assets,
+product copy, and branding elements are trademarks or brand assets of Catalyst
+Cash LLC and may not be used without express written permission. This license
+does not claim exclusive rights in the standalone word "Catalyst" outside the
+Catalyst Cash brand context.
 
 Third-party dependencies, frameworks, libraries, and tools referenced by or
 included with the Software remain subject to their own licenses. Nothing in
