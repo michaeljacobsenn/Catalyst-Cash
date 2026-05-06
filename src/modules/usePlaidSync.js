@@ -5,7 +5,7 @@
  */
   import { App as CapApp } from "@capacitor/app";
   import { Capacitor } from "@capacitor/core";
-  import { useCallback,useEffect,useState } from "react";
+  import { useCallback,useEffect,useRef,useState } from "react";
   import { normalizeAppError } from "./appErrors.js";
   import { haptic } from "./haptics.js";
   import { log } from "./logger.js";
@@ -458,6 +458,21 @@ export function usePlaidSync({
 }) {
   const [syncing, setSyncing] = useState(_isSyncing);
   const [syncState, setSyncState] = useState(_syncState);
+  const cardsRef = useRef(cards);
+  const bankAccountsRef = useRef(bankAccounts);
+  const financialConfigRef = useRef(financialConfig);
+
+  useEffect(() => {
+    cardsRef.current = cards;
+  }, [cards]);
+
+  useEffect(() => {
+    bankAccountsRef.current = bankAccounts;
+  }, [bankAccounts]);
+
+  useEffect(() => {
+    financialConfigRef.current = financialConfig;
+  }, [financialConfig]);
 
   // Subscribe to module-level sync state changes
   useEffect(() => {
@@ -509,8 +524,11 @@ export function usePlaidSync({
     const tier = await getCurrentTier();
     const rawTier = await getRawTier();
     const gatingEnforced = isGatingEnforced();
-    const accessState = await reconcilePlaidConnectionAccess(cards, bankAccounts, {
-      plaidInvestments: financialConfig?.plaidInvestments || [],
+    const localCards = cardsRef.current || cards;
+    const localBankAccounts = bankAccountsRef.current || bankAccounts;
+    const localFinancialConfig = financialConfigRef.current || financialConfig;
+    const accessState = await reconcilePlaidConnectionAccess(localCards, localBankAccounts, {
+      plaidInvestments: localFinancialConfig?.plaidInvestments || [],
     });
     const syncConnectionIds = accessState.syncableConnectionIds.filter(connectionId => {
       const connection = accessState.connections.find(conn => conn?.id === connectionId);
@@ -556,8 +574,10 @@ export function usePlaidSync({
 
     const cooldown = PLAID_MANUAL_SYNC_COOLDOWNS[tier.id] || PLAID_MANUAL_SYNC_COOLDOWNS.free;
     const cooldownEnforced = shouldEnforcePlaidSyncCooldown({ gatingEnforced });
-    const lastSyncAt = getMostRecentPlaidSyncTime(cards, bankAccounts, syncConnectionIds);
-    const preSyncTimestamps = getPerConnectionPlaidSyncTimes(cards, bankAccounts, syncConnectionIds);
+    const latestCardsBeforeSync = cardsRef.current || cards;
+    const latestBanksBeforeSync = bankAccountsRef.current || bankAccounts;
+    const lastSyncAt = getMostRecentPlaidSyncTime(latestCardsBeforeSync, latestBanksBeforeSync, syncConnectionIds);
+    const preSyncTimestamps = getPerConnectionPlaidSyncTimes(latestCardsBeforeSync, latestBanksBeforeSync, syncConnectionIds);
     if (!background && cooldownEnforced && lastSyncAt) {
       const remainingMs = getPlaidManualSyncRetryAfterMs(lastSyncAt, cooldown, Date.now());
       if (remainingMs > 0) {
@@ -633,9 +653,9 @@ export function usePlaidSync({
           });
         },
       });
-      let allCards = [...cards];
-      let allBanks = [...bankAccounts];
-      let allInvests = [...(financialConfig?.plaidInvestments || [])];
+      let allCards = [...(cardsRef.current || cards || [])];
+      let allBanks = [...(bankAccountsRef.current || bankAccounts || [])];
+      let allInvests = [...((financialConfigRef.current || financialConfig)?.plaidInvestments || [])];
       let investmentsChanged = false;
       let restoredCount = 0;
       let successCount = 0;
@@ -710,7 +730,7 @@ export function usePlaidSync({
         });
       }
 
-      const hadCachedSnapshot = hasCachedPlaidSnapshot(cards, bankAccounts, syncConnectionIds);
+      const hadCachedSnapshot = hasCachedPlaidSnapshot(cardsRef.current || cards, bankAccountsRef.current || bankAccounts, syncConnectionIds);
       const issueResults = results.filter(result => result?._error || result?._pendingSync);
       const issues = issueResults.map(result => ({
         institutionName: result?.institutionName || "Linked institution",

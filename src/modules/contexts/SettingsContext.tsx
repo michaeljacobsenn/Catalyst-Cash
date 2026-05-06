@@ -1,3 +1,4 @@
+import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import {
   createContext,
@@ -288,19 +289,74 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   const [themeMode, setThemeModeRaw] = useState<ThemeMode>("system");
   const [themeTick, forceRender] = useState<number>(0);
   const pendingThemeOverrideRef = useRef<ThemeMode | null>(null);
+  const isSettingsReadyRef = useRef(false);
+  const financialConfigRef = useRef<CatalystCashConfig>(DEFAULT_FINANCIAL_CONFIG);
   const [financialConfig, dispatchFinConfig] = useReducer(financialConfigReducer, DEFAULT_FINANCIAL_CONFIG);
+  const [isSettingsReady, setIsSettingsReady] = useState<boolean>(false);
 
-  const setFinancialConfig = useCallback<SetFinancialConfig>((valueOrFn) => {
-    if (typeof valueOrFn === "function") {
-      dispatchFinConfig({ type: "FUNCTIONAL_UPDATE", updater: valueOrFn });
-    } else if (valueOrFn && typeof valueOrFn === "object" && "type" in valueOrFn) {
-      dispatchFinConfig(valueOrFn as FinancialConfigAction);
-    } else {
-      dispatchFinConfig({ type: "MERGE", payload: valueOrFn ?? {} });
-    }
+  useEffect(() => {
+    isSettingsReadyRef.current = isSettingsReady;
+  }, [isSettingsReady]);
+
+  useEffect(() => {
+    financialConfigRef.current = financialConfig;
+  }, [financialConfig]);
+
+  const persistFinancialConfig = useCallback((nextConfig: CatalystCashConfig) => {
+    if (!isSettingsReadyRef.current) return;
+    void db.set("financial-config", nextConfig).catch((error: unknown) => {
+      void log.warn("settings", "Failed to persist financial config immediately", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
   }, []);
 
-  const [isSettingsReady, setIsSettingsReady] = useState<boolean>(false);
+  const flushFinancialConfig = useCallback(async () => {
+    if (!isSettingsReadyRef.current) return;
+    await db.set("financial-config", financialConfigRef.current).catch((error: unknown) => {
+      void log.warn("settings", "Financial config persistence flush failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    const flush = () => {
+      void flushFinancialConfig();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    let pauseHandle: { remove: () => Promise<void> } | null = null;
+    if (Capacitor.isNativePlatform()) {
+      void CapApp.addListener("pause", flush).then((handle) => {
+        pauseHandle = handle;
+      }).catch(() => {});
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      pauseHandle?.remove().catch(() => {});
+    };
+  }, [flushFinancialConfig]);
+
+  const setFinancialConfig = useCallback<SetFinancialConfig>((valueOrFn) => {
+    let action: FinancialConfigAction;
+    if (typeof valueOrFn === "function") {
+      action = { type: "FUNCTIONAL_UPDATE", updater: valueOrFn };
+    } else if (valueOrFn && typeof valueOrFn === "object" && "type" in valueOrFn) {
+      action = valueOrFn as FinancialConfigAction;
+    } else {
+      action = { type: "MERGE", payload: valueOrFn ?? {} };
+    }
+    const nextConfig = financialConfigReducer(financialConfigRef.current, action);
+    financialConfigRef.current = nextConfig;
+    dispatchFinConfig(action);
+    setActiveCurrencyCode(nextConfig.currencyCode || "USD");
+    persistFinancialConfig(nextConfig);
+  }, [persistFinancialConfig]);
 
   const rehydrateSettings = useCallback(async (): Promise<void> => {
     try {
@@ -313,6 +369,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       setNotifPermission("prompt");
       setAiConsent(false);
       setShowAiConsent(false);
+      financialConfigRef.current = DEFAULT_FINANCIAL_CONFIG;
       dispatchFinConfig({ type: "REPLACE", payload: DEFAULT_FINANCIAL_CONFIG });
       setActiveCurrencyCode(DEFAULT_FINANCIAL_CONFIG.currencyCode || "USD");
 
@@ -433,6 +490,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
           merged.paydayReminderEnabled = false;
         }
 
+        financialConfigRef.current = merged;
         dispatchFinConfig({ type: "REPLACE", payload: merged });
         setActiveCurrencyCode(merged.currencyCode || "USD");
       }
@@ -553,10 +611,10 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
         const granted = await requestNotificationPermission();
         setNotifPermission(granted ? "granted" : "denied");
         if (granted) {
-          dispatchFinConfig({ type: "SET_FIELD", field: "paydayReminderEnabled", value: true });
+          setFinancialConfig({ type: "SET_FIELD", field: "paydayReminderEnabled", value: true });
         }
       } else {
-        dispatchFinConfig({ type: "SET_FIELD", field: "paydayReminderEnabled", value: false });
+        setFinancialConfig({ type: "SET_FIELD", field: "paydayReminderEnabled", value: false });
       }
     },
     themeMode,

@@ -1,6 +1,9 @@
+  import { App as CapApp } from "@capacitor/app";
+  import { Capacitor } from "@capacitor/core";
   import {
     createContext,
     useContext,
+    useCallback,
     useEffect,
     useMemo,
     useRef,
@@ -160,7 +163,99 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   const [isPortfolioReady, setIsPortfolioReady] = useState<boolean>(false);
   const rehydratePromiseRef = useRef<Promise<void> | null>(null);
   const isRehydratingPortfolioRef = useRef(false);
+  const isPortfolioReadyRef = useRef(false);
+  const cardsRef = useRef<Card[]>([]);
+  const bankAccountsRef = useRef<BankAccount[]>([]);
+  const renewalsRef = useRef<Renewal[]>([]);
   const loadPlaidHelpers = async () => import("../plaid.js");
+
+  useEffect(() => {
+    isPortfolioReadyRef.current = isPortfolioReady;
+  }, [isPortfolioReady]);
+
+  useEffect(() => {
+    cardsRef.current = cards;
+  }, [cards]);
+
+  useEffect(() => {
+    bankAccountsRef.current = bankAccounts;
+  }, [bankAccounts]);
+
+  useEffect(() => {
+    renewalsRef.current = renewals;
+  }, [renewals]);
+
+  const persistPortfolioSlice = useCallback((key: "card-portfolio" | "bank-accounts" | "renewals", value: unknown) => {
+    if (!isPortfolioReadyRef.current || isRehydratingPortfolioRef.current) return;
+    void db.set(key, value).catch((error) => {
+      void log.warn("portfolio", "Immediate portfolio persistence failed", {
+        key,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }, []);
+
+  const setCardsAndPersist = useCallback<Dispatch<SetStateAction<Card[]>>>((nextValue) => {
+    setCards((previous) => {
+      const next = typeof nextValue === "function" ? (nextValue as (value: Card[]) => Card[])(previous) : nextValue;
+      cardsRef.current = next;
+      persistPortfolioSlice("card-portfolio", next);
+      return next;
+    });
+  }, [persistPortfolioSlice]);
+
+  const setBankAccountsAndPersist = useCallback<Dispatch<SetStateAction<BankAccount[]>>>((nextValue) => {
+    setBankAccounts((previous) => {
+      const next = typeof nextValue === "function" ? (nextValue as (value: BankAccount[]) => BankAccount[])(previous) : nextValue;
+      bankAccountsRef.current = next;
+      persistPortfolioSlice("bank-accounts", next);
+      return next;
+    });
+  }, [persistPortfolioSlice]);
+
+  const setRenewalsAndPersist = useCallback<Dispatch<SetStateAction<Renewal[]>>>((nextValue) => {
+    setRenewals((previous) => {
+      const next = typeof nextValue === "function" ? (nextValue as (value: Renewal[]) => Renewal[])(previous) : nextValue;
+      renewalsRef.current = next;
+      persistPortfolioSlice("renewals", next);
+      return next;
+    });
+  }, [persistPortfolioSlice]);
+
+  const flushPortfolioState = useCallback(async () => {
+    if (!isPortfolioReadyRef.current || isRehydratingPortfolioRef.current) return;
+    await Promise.all([
+      db.set("card-portfolio", cardsRef.current),
+      db.set("bank-accounts", bankAccountsRef.current),
+      db.set("renewals", renewalsRef.current),
+    ]).catch((error) => {
+      void log.warn("portfolio", "Portfolio persistence flush failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    const flush = () => {
+      void flushPortfolioState();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    let pauseHandle: { remove: () => Promise<void> } | null = null;
+    if (Capacitor.isNativePlatform()) {
+      void CapApp.addListener("pause", flush).then((handle) => {
+        pauseHandle = handle;
+      }).catch(() => {});
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      pauseHandle?.remove().catch(() => {});
+    };
+  }, [flushPortfolioState]);
 
   const rehydratePortfolio = async (): Promise<void> => {
     if (rehydratePromiseRef.current) return rehydratePromiseRef.current;
@@ -387,14 +482,17 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       }
       await pruneStoredSignupBonusReferencesForActiveCards(db, activeCards).catch(() => ({ changed: false }));
       if (renewalsChanged) db.set("renewals", activeRenewals);
+      renewalsRef.current = activeRenewals;
       setRenewals(activeRenewals);
       scheduleBillReminders(activeRenewals).catch(() => {});
       if (cardsChanged) db.set("card-portfolio", activeCards);
+      cardsRef.current = activeCards;
       setCards(activeCards);
 
       if (banksChanged) {
         db.set("bank-accounts", activeBankAccounts);
       }
+      bankAccountsRef.current = activeBankAccounts;
       setBankAccounts(activeBankAccounts);
 
       if (catalogResult.catalog) setCardCatalog(catalogResult.catalog);
@@ -495,11 +593,11 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
   const value: PortfolioContextValue = {
     cards,
-    setCards,
+    setCards: setCardsAndPersist,
     bankAccounts,
-    setBankAccounts,
+    setBankAccounts: setBankAccountsAndPersist,
     renewals,
-    setRenewals,
+    setRenewals: setRenewalsAndPersist,
     cardCatalog,
     setCardCatalog,
     cardCatalogUpdatedAt,
