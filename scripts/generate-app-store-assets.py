@@ -79,7 +79,7 @@ SCENES = [
     ),
     Scene(
         "05-card-rewards",
-        "rewards-result-top.png",
+        "rewards-tracker-top.png",
         "PAY SMARTER",
         "Choose the right card before you pay",
         "Compare rewards and balances before your next purchase decision.",

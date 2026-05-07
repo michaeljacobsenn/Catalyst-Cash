@@ -286,4 +286,20 @@ describe("buildSnapshotMessage", () => {
     expect(msg).toContain("Roth IRA: $1000.00 (live)");
     expect(msg).not.toContain("Roth IRA: $1250.00");
   });
+
+  it("uses manual holding current values before price-derived estimates", () => {
+    const params = baseParams();
+    params.activeConfig.trackBrokerage = true;
+    params.activeConfig.enableHoldings = true;
+    params.activeConfig.overrideBrokerageValue = false;
+    params.activeConfig.holdings = {
+      brokerage: [
+        { id: "holding_private_fund", symbol: "PRIVATE", shares: "1", manualValue: 2500 },
+        { id: "holding_vti", symbol: "VTI", shares: "2", lastKnownPrice: 300 },
+      ],
+    };
+    params.holdingValues.brokerage = 0;
+    const msg = buildSnapshotMessage(params);
+    expect(msg).toContain("Brokerage: $3100.00 (live)");
+  });
 });

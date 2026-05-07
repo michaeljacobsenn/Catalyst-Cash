@@ -129,6 +129,48 @@ function buildAnnualObligationMap(renewals = [], cSym = "$") {
   return `  Total modeled obligations over next 12 months: ~${cSym}${totalAnnualized.toFixed(2)}\n${detail}`;
 }
 
+function buildRewardsDecisionData(rewardDecisionContext = null, cSym = "$") {
+  if (!rewardDecisionContext || typeof rewardDecisionContext !== "object") return null;
+  const offers = Array.isArray(rewardDecisionContext.offers) ? rewardDecisionContext.offers : [];
+  const welcomeBonuses = Array.isArray(rewardDecisionContext.welcomeBonuses) ? rewardDecisionContext.welcomeBonuses : [];
+  if (offers.length === 0 && welcomeBonuses.length === 0) return null;
+
+  const lines = [];
+  if (offers.length > 0) {
+    lines.push(`  Activated offers: ${rewardDecisionContext.activeOfferCount ?? offers.length}`);
+    offers.slice(0, 8).forEach((offer) => {
+      const details = [
+        offer?.cardName ? `card ${offer.cardName}` : null,
+        offer?.merchantName || offer?.merchant || null,
+        offer?.target ? `target ${offer.target}` : null,
+        offer?.benefit || null,
+        Number(offer?.minSpend) > 0 ? `min ${cSym}${Number(offer.minSpend).toFixed(2)}` : null,
+        Number(offer?.maxReward) > 0 ? `cap ${cSym}${Number(offer.maxReward).toFixed(2)}` : null,
+        offer?.expiresAt ? `expires ${offer.expiresAt}` : null,
+      ].filter(Boolean).join(", ");
+      lines.push(`  - ${details || "tracked offer"}`);
+    });
+  }
+  if (welcomeBonuses.length > 0) {
+    lines.push(`  Active welcome bonus trackers: ${rewardDecisionContext.activeWelcomeBonusCount ?? welcomeBonuses.length}`);
+    welcomeBonuses.slice(0, 6).forEach((bonus) => {
+      const details = [
+        bonus?.cardName || "Card",
+        bonus?.reward ? `reward ${bonus.reward}` : null,
+        bonus?.rewardValue != null ? `value ${cSym}${Number(bonus.rewardValue).toFixed(2)}` : null,
+        (bonus?.spendRemaining ?? bonus?.remainingSpend) != null
+          ? `remaining spend ${cSym}${Number(bonus.spendRemaining ?? bonus.remainingSpend).toFixed(2)}`
+          : null,
+        bonus?.daysLeft != null ? `${bonus.daysLeft} days left` : null,
+        bonus?.status ? `status ${bonus.status}` : null,
+      ].filter(Boolean).join(", ");
+      lines.push(`  - ${details}`);
+    });
+  }
+  lines.push("  Rule: include offers and welcome bonuses only when eligible and practical; never recommend unnecessary spending to chase rewards.");
+  return lines.join("\n");
+}
+
 export const getSystemPromptCore = (config, cards = [], renewals = [], personalRules = "", computedStrategy = null, context = {}) => {
   const weeklySpendAllowance = Number.isFinite(config?.weeklySpendAllowance) ? config.weeklySpendAllowance : 0;
   const emergencyFloor = Number.isFinite(config?.emergencyFloor) ? config.emergencyFloor : 0;
@@ -218,6 +260,7 @@ export const getSystemPromptCore = (config, cards = [], renewals = [], personalR
   const bankAccountData = buildBankAccountData(context?.bankAccounts, cSym);
   const nearTermFundingMap = buildNearTermFundingMap(renewals, cSym);
   const annualObligationMap = buildAnnualObligationMap(renewals, cSym);
+  const rewardsDecisionData = buildRewardsDecisionData(context?.rewardDecisionContext, cSym);
   const contractorLiveDataSection = buildContractorSection(config, cSym, "liveData");
   const contractorRulesSection = buildContractorSection(config, cSym, "rules");
   const insuranceSection = buildInsuranceSection(config, insuranceData);
@@ -335,6 +378,7 @@ HARD RULES:
     `ACTIVE RENEWALS & BILLS:\n${renewalData}`,
     nearTermFundingMap ? `14-DAY FUNDING MAP (CRITICAL):\n${nearTermFundingMap}` : "",
     annualObligationMap ? `12-MONTH OBLIGATION HORIZON:\n${annualObligationMap}` : "",
+    rewardsDecisionData ? `REWARDS, BONUSES & ACTIVATED OFFERS:\n${rewardsDecisionData}` : "",
     budgetData ? `MONTHLY BUDGET CATEGORIES:\n${budgetData}` : "",
     cyclebudgetData
       ? `PAYCHECK-CYCLE BUDGET (HARD — use this for per-paycheck coaching):\n${cyclebudgetData}\n  NOTE: Audit category totals in parsed.categories are MONTHLY. Divide by paychecksPerMonth (${bc?.paychecksPerMonth ?? "2.17"}) to get per-cycle actual. For each budget line, state: over/under/on-track + exact variance in dollars.`

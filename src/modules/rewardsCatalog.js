@@ -4,13 +4,28 @@
  * An ultra-precise taxonomy of base multipliers, point valuations, and spending caps
  * for popular credit cards. Used by the Card Wizard AI to calculate the highest mathematical yield.
  *
- * Categories: dining, groceries, gas, travel, transit, online_shopping, wholesale_clubs, streaming, drugstores, catch-all
+ * Categories: dining, groceries, gas, travel, transit, online_shopping, wholesale_clubs, streaming, drugstores, utilities, shipping, catch-all
  */
 
 import { inferMerchantIdentity } from "./merchantIdentity.js";
 import { getBestRewardOfferBoost } from "./rewardOffers.js";
 
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
+const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
+
+const CARD_CATALOG_ALIASES = {
+  "amazon prime rewards visa signature": "Prime Visa",
+  "amazon prime visa": "Prime Visa",
+  "chase amazon prime visa": "Prime Visa",
+  "chase prime visa": "Prime Visa",
+  "prime rewards visa signature": "Prime Visa",
+  "amazon rewards visa signature": "Amazon Visa",
+  "chase amazon visa": "Amazon Visa",
+  "amazon business prime american express": "Amazon Business Prime Card",
+  "amazon business prime amex": "Amazon Business Prime Card",
+  "amazon business american express": "Amazon Business Card",
+  "amazon business amex": "Amazon Business Card",
+};
 
 // Point Valuations (Cents Per Point/Mile)
 // Used to normalize 3x points vs 3% cash back.
@@ -155,11 +170,12 @@ export let REWARDS_CATALOG = {
   },
   "Chase Sapphire Preferred": {
     currency: "CHASE_UR",
-    dining: 3, travel: 2, online_shopping: 3, streaming: 3, "catch-all": 1,
+    dining: 3, travel: 2, streaming: 3, "catch-all": 1,
     bonusRules: [
       { categories: ["travel"], portalOnly: true, portalPrograms: ["chase_travel"], multiplier: 5 },
+      { categories: ["groceries"], merchantBrands: ["instacart"], multiplier: 3 },
     ],
-    notes: "5x on travel booked through Chase Travel. 2x on other travel."
+    notes: "5x on travel booked through Chase Travel. 3x dining, select streaming, and eligible online grocery purchases. 2x other travel."
   },
   "Chase Freedom Unlimited": {
     currency: "CHASE_UR",
@@ -190,13 +206,21 @@ export let REWARDS_CATALOG = {
   },
   "Prime Visa": {
     currency: "CASH",
-    online_shopping: 5, dining: 2, gas: 2, drugstores: 2, transit: 2, "catch-all": 1,
-    notes: "5% at Amazon.com and Whole Foods with Prime membership. 2% dining/gas/drugstores/transit."
+    dining: 2, gas: 2, transit: 2, "catch-all": 1,
+    bonusRules: [
+      { merchantBrands: ["amazon", "wholefoods"], multiplier: 5 },
+      { categories: ["travel"], portalOnly: true, portalPrograms: ["chase_travel"], multiplier: 5 },
+    ],
+    notes: "5% at Amazon.com, Amazon Fresh, Whole Foods Market, and Chase Travel with eligible Prime. 2% gas, restaurants, and local transit/commuting."
   },
   "Amazon Visa": {
     currency: "CASH",
-    online_shopping: 3, dining: 2, gas: 2, drugstores: 2, "catch-all": 1,
-    notes: "3% at Amazon.com and Whole Foods (without Prime). 2% dining/gas/drugstores."
+    dining: 2, gas: 2, transit: 2, "catch-all": 1,
+    bonusRules: [
+      { merchantBrands: ["amazon", "wholefoods"], multiplier: 3 },
+      { categories: ["travel"], portalOnly: true, portalPrograms: ["chase_travel"], multiplier: 3 },
+    ],
+    notes: "3% at Amazon.com, Amazon Fresh, Whole Foods Market, and Chase Travel. 2% gas, restaurants, and local transit/commuting."
   },
   "DoorDash Rewards Mastercard": {
     currency: "CASH",
@@ -533,11 +557,20 @@ export let REWARDS_CATALOG = {
     notes: "2% on first $50k/yr in purchases, then 1%."
   },
   "Amazon Business Prime Card": {
-    currency: "CASH", online_shopping: 5, dining: 2, gas: 2, "catch-all": 1,
-    notes: "5% at Amazon Business and Whole Foods with Prime. 2% dining/gas."
+    currency: "CASH", dining: 2, gas: 2, utilities: 2, "catch-all": 1,
+    caps: { amazon_business: { amount: 120000, period: "year" } },
+    bonusRules: [
+      { merchantBrands: ["amazon", "aws", "wholefoods"], multiplier: 5, capKey: "amazon_business" },
+    ],
+    notes: "5% at Amazon.com, Amazon Business, AWS, and Whole Foods Market with eligible Prime, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services."
   },
   "Amazon Business Card": {
-    currency: "CASH", online_shopping: 3, "catch-all": 1
+    currency: "CASH", dining: 2, gas: 2, utilities: 2, "catch-all": 1,
+    caps: { amazon_business: { amount: 120000, period: "year" } },
+    bonusRules: [
+      { merchantBrands: ["amazon", "aws", "wholefoods"], multiplier: 3, capKey: "amazon_business" },
+    ],
+    notes: "3% at Amazon.com, Amazon Business, AWS, and Whole Foods Market, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services."
   },
   "Delta SkyMiles Reserve Business American Express Card": {
     currency: "DELTA_SKYMILES", "catch-all": 1,
@@ -696,6 +729,9 @@ export let REWARDS_CATALOG = {
   "L.L.Bean Mastercard": { currency: "CASH", "catch-all": 1 },
   "My Best Buy Credit Cards": {
     currency: "CASH", "catch-all": 1,
+    bonusRules: [
+      { merchantBrands: ["bestbuy"], multiplier: 5 },
+    ],
     notes: "5% back on Best Buy purchases with card. 1% all else."
   },
   "Macy's Credit Cards": { currency: "CASH", "catch-all": 1 },
@@ -704,7 +740,10 @@ export let REWARDS_CATALOG = {
   "TSC Store Card": { currency: "CASH", "catch-all": 1 },
   "TSC Visa Card": { currency: "CASH", "catch-all": 1 },
   "Wayfair's Credit Cards": {
-    currency: "CASH", online_shopping: 5, "catch-all": 1,
+    currency: "CASH", "catch-all": 1,
+    bonusRules: [
+      { merchantBrands: ["wayfair"], multiplier: 5 },
+    ],
     notes: "5% back on Wayfair purchases. 1% all else."
   },
 
@@ -962,8 +1001,11 @@ export let REWARDS_CATALOG = {
     notes: "Earns Rakuten Cash Back on purchases. Standard 1% base."
   },
   "Amazon Store Card": {
-    currency: "CASH", online_shopping: 5, "catch-all": 1,
-    notes: "5% on Amazon.com with Prime. 0% financing options."
+    currency: "CASH", "catch-all": 1,
+    bonusRules: [
+      { merchantBrands: ["amazon"], multiplier: 5 },
+    ],
+    notes: "5% on eligible Amazon.com purchases with Prime. 0% financing options may replace rewards."
   },
   "Lowe's Advantage Card": {
     currency: "CASH", "catch-all": 1,
@@ -1085,6 +1127,45 @@ export let REWARDS_CATALOG = {
   "Divvy Corporate Card": { currency: "CASH", "catch-all": 1, notes: "Corporate expense card. Rewards depend on payment schedule." },
 };
 
+function normalizeCatalogCardName(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\b(credit card|card)\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function resolveCatalogCardKey(name) {
+  if (REWARDS_CATALOG[name]) return name;
+
+  const normalizedName = normalizeCatalogCardName(name);
+  if (!normalizedName) return null;
+
+  const alias = CARD_CATALOG_ALIASES[normalizedName];
+  if (alias && REWARDS_CATALOG[alias]) return alias;
+
+  const catalogKeys = Object.keys(REWARDS_CATALOG);
+  const exactNormalized = catalogKeys.find((key) => normalizeCatalogCardName(key) === normalizedName);
+  if (exactNormalized) return exactNormalized;
+
+  const partialMatches = catalogKeys
+    .map((key) => ({ key, normalizedKey: normalizeCatalogCardName(key) }))
+    .filter(({ normalizedKey }) => {
+      if (!normalizedKey || normalizedName.length < 8) return false;
+      return normalizedKey.includes(normalizedName) || normalizedName.includes(normalizedKey);
+    })
+    .sort((a, b) => {
+      const aDelta = Math.abs(a.normalizedKey.length - normalizedName.length);
+      const bDelta = Math.abs(b.normalizedKey.length - normalizedName.length);
+      if (aDelta !== bDelta) return aDelta - bDelta;
+      return a.normalizedKey.length - b.normalizedKey.length;
+    });
+
+  return partialMatches[0]?.key || null;
+}
+
 /**
  * Returns the expected multiplier and TRUE monetary yield for a card and category.
  * @param {string} cardName The name of the card.
@@ -1186,21 +1267,13 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     };
   };
 
-  // Attempt exact match
-  if (REWARDS_CATALOG[name]) {
-    return resolveMultiplier(REWARDS_CATALOG[name], category, name);
-  }
-
-  // Try partial match
-  const lowerName = name.toLowerCase();
-  const catalogKeys = Object.keys(REWARDS_CATALOG);
-  const match = catalogKeys.find(k => k.toLowerCase().includes(lowerName) || lowerName.includes(k.toLowerCase()));
-
+  const match = resolveCatalogCardKey(name);
   if (match) {
     return resolveMultiplier(REWARDS_CATALOG[match], category, match);
   }
 
   // Flat-rate fallback heuristics — flat cards earn their rate on ALL categories
+  const lowerName = name.toLowerCase();
   if (lowerName.includes("double") || lowerName.includes("active cash") || lowerName.includes("fidelity") || lowerName.includes("apple")) {
     return { multiplier: 2, effectiveYield: 2.0, isFlexible: false, potentialMax: null, base: 2, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: null, rotating: null, mobileWallet: null };
   }
@@ -1247,7 +1320,7 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
       const { used, hasTrackedCap } = readTrackedCapAmount(usedCaps, card.id, capKeys);
       const availableCap = Math.max(0, rewardInfo.cap - used);
 
-      if (capMode === "conservative" && !hasTrackedCap) {
+      if (capMode === "conservative" && !hasTrackedCap && rewardInfo.cap < HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE) {
         finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
       } else if (spendAmount > 0 && spendAmount > availableCap) {
         const spendAtHighRate = availableCap;
@@ -1313,8 +1386,8 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
 }
 
 export const REWARDS_CATALOG_METADATA = {
-  builtInVersion: "2026.05.01",
-  builtInReviewedAt: "2026-05-01T00:00:00.000Z",
+  builtInVersion: "2026.05.07",
+  builtInReviewedAt: "2026-05-07T00:00:00.000Z",
   freshnessWindowDays: 7,
 };
 const DAY_MS = 24 * 60 * 60 * 1000;

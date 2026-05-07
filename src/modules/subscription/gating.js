@@ -2,9 +2,7 @@ import { APP_VERSION } from "../constants.js";
 import { log } from "../logger.js";
 
 const GATING_MODE_DEFAULT = "live";
-// Temporary App Store Connect migration override:
-// keep paid feature gates disabled while purchase products are being migrated.
-const BUILD_GATING_OVERRIDE = "off";
+const BUILD_GATING_OVERRIDE = null;
 const GATING_MODES = new Set(["off", "soft", "live"]);
 
 let effectiveGatingMode = BUILD_GATING_OVERRIDE || GATING_MODE_DEFAULT;

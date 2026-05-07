@@ -93,12 +93,13 @@ export default function BankAccountsSection({
     const startEditBank = (acct: BankAccount) => {
         const needsReconnect = !!(acct._plaidConnectionId && reconnectConnectionIds.has(acct._plaidConnectionId));
         const usesManualFallback = !!acct._plaidManualFallback || needsReconnect;
+        const hasLivePlaidBalance = !!acct._plaidAccountId && !usesManualFallback && acct._plaidBalance != null;
         setEditingBank(acct.id);
         setEditBankForm({
             bank: acct.bank,
             accountType: acct.accountType,
             name: acct.name,
-            balance: String(usesManualFallback ? (acct.balance ?? "") : (acct._plaidBalance ?? acct.balance ?? "")),
+            balance: String(hasLivePlaidBalance ? (acct._plaidBalance ?? "") : (acct.balance ?? "")),
             apy: String(acct.apy || ""),
             notes: acct.notes || "",
         });
@@ -192,6 +193,7 @@ export default function BankAccountsSection({
         const colors = ic(acct.bank);
         const needsReconnect = !!(acct._plaidConnectionId && reconnectConnectionIds.has(acct._plaidConnectionId));
         const usesManualFallback = !!acct._plaidManualFallback || needsReconnect;
+        const hasLivePlaidBalance = !!acct._plaidAccountId && !usesManualFallback && acct._plaidBalance != null;
         const liveBalance = !usesManualFallback && acct._plaidBalance != null ? acct._plaidBalance : Number(acct.balance || 0);
         const plaidSyncDate = formatPlaidSyncDateShort((acct as BankAccount & { _plaidLastSync?: string | number | null })._plaidLastSync);
         const plannedState = plannedBankBalances[acct.id];
@@ -240,7 +242,7 @@ export default function BankAccountsSection({
                             aria-label="Account name"
                             style={{ width: "100%", fontSize: 13, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, outline: "none", boxSizing: "border-box" }}
                         />
-                        {usesManualFallback ? (
+                        {!hasLivePlaidBalance ? (
                             <div style={{ position: "relative" }}>
                                 <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontSize: 12, fontWeight: 600 }}>$</span>
                                 <input type="number" inputMode="decimal" step="0.01" value={editBankForm.balance} onChange={e => setEditBankForm(p => ({ ...p, balance: e.target.value }))} placeholder="Current balance" aria-label="Current account balance" style={{ width: "100%", padding: "8px 10px 8px 22px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, fontSize: 13, outline: "none", boxSizing: "border-box" }} />

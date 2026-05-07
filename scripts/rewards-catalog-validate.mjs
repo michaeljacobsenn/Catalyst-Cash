@@ -16,6 +16,8 @@ const CATEGORY_KEYS = new Set([
   "wholesale_clubs",
   "streaming",
   "drugstores",
+  "utilities",
+  "shipping",
   "catch-all",
   "rotating",
 ]);

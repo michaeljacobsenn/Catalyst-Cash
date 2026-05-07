@@ -14,6 +14,7 @@ import {
   hydrateConnectionWithCachedCreditLimits,
   mapTransactionsFromSyncStatus,
   materializeManualFallbackForConnections,
+  mergeStoredTransactionHistory,
   mergeServerPlaidItemInventory,
   normalizePlaidBalanceSnapshot,
   normalizePlaidLinkExitError,
@@ -32,6 +33,43 @@ describe("Plaid OAuth redirects", () => {
     expect(capturePlaidOAuthRedirect("https://catalystcash.app/plaid-oauth?oauth_state_id=abc123")).toBe(true);
     expect(capturePlaidOAuthRedirect("catalystcash://plaid-oauth?oauth_state_id=abc123")).toBe(true);
     expect(capturePlaidOAuthRedirect("catalystcash://settings")).toBe(false);
+  });
+});
+
+describe("Plaid transaction history storage", () => {
+  it("merges fresh sync results into retained local transaction history", () => {
+    const previous = [
+      { id: "old", date: "2026-04-01", amount: 12, description: "Coffee" },
+      { id: "updated", date: "2026-05-01", amount: 20, description: "Old name", category: "shopping" },
+    ];
+    const next = [
+      { id: "updated", date: "2026-05-01", amount: 20, description: "New name", category: "food and drink" },
+      { id: "new", date: "2026-05-06", amount: 30, description: "Market" },
+    ];
+
+    expect(mergeStoredTransactionHistory(previous, next, { retentionDays: 60 })).toEqual([
+      { id: "new", date: "2026-05-06", amount: 30, description: "Market" },
+      { id: "updated", date: "2026-05-01", amount: 20, description: "New name", category: "food and drink" },
+      { id: "old", date: "2026-04-01", amount: 12, description: "Coffee" },
+    ]);
+  });
+
+  it("drops transactions outside the retention window", () => {
+    const stale = new Date();
+    stale.setDate(stale.getDate() - 450);
+    const recent = new Date();
+    recent.setDate(recent.getDate() - 3);
+
+    expect(
+      mergeStoredTransactionHistory(
+        [
+          { id: "stale", date: stale.toISOString().slice(0, 10), amount: 1 },
+          { id: "recent", date: recent.toISOString().slice(0, 10), amount: 2 },
+        ],
+        [],
+        { retentionDays: 395 }
+      )
+    ).toEqual([{ id: "recent", date: recent.toISOString().slice(0, 10), amount: 2 }]);
   });
 });
 

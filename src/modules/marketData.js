@@ -325,14 +325,17 @@ export function calcPortfolioValue(holdings = [], prices = {}) {
   for (const holding of holdings) {
     const symbol = String(holding?.symbol || "").trim();
     const quantity = Number(holding?.shares ?? holding?.units ?? 0) || 0;
+    const manualValue = Number(holding?.manualValue ?? holding?.value);
+    const hasManualValue = Number.isFinite(manualValue) && manualValue >= 0;
     const price = Number(prices?.[symbol]?.price);
-    const value = Number.isFinite(price) && quantity > 0 ? +(price * quantity).toFixed(2) : null;
+    const value = hasManualValue ? +manualValue.toFixed(2) : Number.isFinite(price) && quantity > 0 ? +(price * quantity).toFixed(2) : null;
 
     breakdown.push({
       symbol,
       shares: quantity,
       price: Number.isFinite(price) ? price : null,
       value,
+      manualValue: hasManualValue ? +manualValue.toFixed(2) : null,
       name: prices?.[symbol]?.name ?? symbol,
       change: prices?.[symbol]?.change ?? null,
       changePct: prices?.[symbol]?.changePct ?? null,

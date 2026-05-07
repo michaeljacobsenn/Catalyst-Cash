@@ -28,7 +28,7 @@ export const PLAN_FACTS = {
     badge: "Unlocked",
     heroTitle: "Run Catalyst with fewer blind spots.",
     heroBody:
-      "Pro is for people with more moving parts: up to 8 Plaid institutions, more audits and AskAI, deeper reasoning, full ledger tools, bonus tracking, and the archive needed to measure progress.",
+      "Pro is for people with more moving parts: up to 8 Plaid institutions, more audits and Ask AI, deeper reasoning, full ledger tools, bonus tracking, and the archive needed to measure progress.",
     audits: PLAN_DISPLAY.pro.audits,
     chats: PLAN_DISPLAY.pro.chats,
     models: PLAN_DISPLAY.pro.models,
@@ -49,8 +49,8 @@ export const PRICING_FACTS = {
 
 export const PAYWALL_FEATURES = [
   { label: "AI Audits", free: `${FREE_AUDIT_LIMIT} / week`, pro: `${PRO_MONTHLY_AUDIT_CAP} / month`, icon: "📊" },
-  { label: "AskAI Chat", free: `${FREE_CHAT_LIMIT} / day`, pro: `${PRO_DAILY_CHAT_CAP} / day`, icon: "💬" },
-  { label: "AI Models", free: "OpenAI Catalyst AI", pro: "CFO + Boardroom", icon: "🧠" },
+  { label: "Ask AI Chat", free: `${FREE_CHAT_LIMIT} / day`, pro: `${PRO_DAILY_CHAT_CAP} / day`, icon: "💬" },
+  { label: "AI Modes", free: "Catalyst AI", pro: "Advanced planning modes", icon: "🧠" },
   { label: "Audit History", free: "Last 12 audits", pro: "Full audit archive", icon: "📜" },
   { label: "Plaid Connections", free: `${INSTITUTION_LIMITS.free} institution`, pro: `${INSTITUTION_LIMITS.pro} institutions`, icon: "🏦" },
   { label: "Transaction Ledger", free: "5-transaction preview", pro: "Full search + export", icon: "📒" },
@@ -108,7 +108,7 @@ export const TAB_GUIDE_CARDS = [
       "Stage bills, subscriptions, and the next 30 days. Free keeps the schedule clear; Pro unlocks verified subscription management links when you are ready to act.",
   },
   {
-    title: "AskAI",
+    title: "Ask AI",
     status: "all",
     body:
       "Use it after the audit for tradeoffs: what to pay first, whether you can afford something, or how a choice changes runway. Feedback can shape future answers on-device, and saved chats expire after 24 hours.",
@@ -159,7 +159,7 @@ export const WORKFLOW_STEPS = [
   {
     title: "Open the tool that resolves the bottleneck",
     body:
-      "Use AskAI for tradeoffs, Cashflow for timing, Rewards for card choice, Renewals for recurring waste, and Ledger for cleanup.",
+      "Use Ask AI for tradeoffs, Cashflow for timing, Rewards for card choice, Renewals for recurring waste, and Ledger for cleanup.",
   },
   {
     title: "Record the truth after you act",
@@ -223,7 +223,7 @@ export const PRIVACY_CARDS = [
     title: "Chat does not live forever",
     status: "all",
     body:
-      "Saved AskAI chats are encrypted at rest and expire after 24 hours. Privacy Mode can avoid saving them at all.",
+      "Saved Ask AI chats are encrypted at rest and expire after 24 hours. Privacy Mode can avoid saving them at all.",
   },
   {
     title: "Plaid tokens stay off-device",
@@ -301,7 +301,7 @@ export const COMMON_QUESTIONS = [
   {
     question: "What does Pro change day to day?",
     answer:
-      "It removes the main friction points: more audits, more AskAI, up to 8 Plaid institutions, full ledger search and export, stronger models, welcome-bonus tracking, subscription-management actions, and the archive needed to track progress over time.",
+      "It removes the main friction points: more audits, more Ask AI, up to 8 Plaid institutions, full ledger search and export, stronger models, welcome-bonus tracking, subscription-management actions, and the archive needed to track progress over time.",
   },
   {
     question: "Do I need Plaid to get value?",

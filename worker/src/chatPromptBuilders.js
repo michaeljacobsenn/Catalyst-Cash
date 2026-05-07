@@ -623,15 +623,15 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
 const CHAT_INTENT_CONFIG = {
   spending: {
     agentLabel: "[Spending Agent]",
-    focus: ["profile", "snapshot", "income", "cash", "credit", "debt", "cards", "renewals", "trends"],
+    focus: ["profile", "snapshot", "income", "cash", "credit", "debt", "cards", "rewards", "renewals", "budget", "ledger", "trends"],
   },
   invest: {
     agentLabel: "[Invest Agent]",
-    focus: ["profile", "snapshot", "income", "cash", "credit", "debt", "trends", "auditHistory"],
+    focus: ["profile", "snapshot", "income", "cash", "credit", "debt", "portfolio", "budget", "trends", "auditHistory"],
   },
   planning: {
     agentLabel: "[Planning Agent]",
-    focus: ["profile", "snapshot", "income", "cash", "credit", "debt", "cards", "renewals", "trends", "auditHistory"],
+    focus: ["profile", "snapshot", "income", "cash", "credit", "debt", "cards", "rewards", "renewals", "portfolio", "budget", "ledger", "trends", "auditHistory"],
   },
 };
 
@@ -769,6 +769,10 @@ function buildFinancialBriefContext(financialBrief = null, chatIntent = null) {
   const bankAccounts = Array.isArray(financialBrief.bankAccounts) ? financialBrief.bankAccounts : [];
   const nearTerm = financialBrief.nearTerm || {};
   const renewals = financialBrief.renewals || {};
+  const portfolio = financialBrief.portfolio || {};
+  const budget = financialBrief.budget || {};
+  const ledger = financialBrief.ledger || {};
+  const rewards = financialBrief.rewards || {};
   const trends = Array.isArray(financialBrief.trends) ? financialBrief.trends : [];
   const auditHistory = Array.isArray(financialBrief.auditHistory) ? financialBrief.auditHistory : [];
 
@@ -837,12 +841,65 @@ function buildFinancialBriefContext(financialBrief = null, chatIntent = null) {
     parts.push(`Lead Card Context: ${cards[0].name}`);
   }
 
+  if (shouldIncludeBriefSection(chatIntent, "rewards") && rewards) {
+    const rewardLine = [
+      rewards.activeOfferCount != null ? `Activated offers: ${rewards.activeOfferCount}` : null,
+      rewards.activeWelcomeBonusCount != null ? `Active welcome bonuses: ${rewards.activeWelcomeBonusCount}` : null,
+    ].filter(Boolean);
+    if (rewardLine.length > 0) parts.push(rewardLine.join(" | "));
+  }
+
   if (shouldIncludeBriefSection(chatIntent, "renewals") && Array.isArray(renewals.items) && renewals.items[0]?.name) {
     parts.push(`Lead Recurring Charge: ${renewals.items[0].name}`);
   }
 
+  if (shouldIncludeBriefSection(chatIntent, "budget") && Array.isArray(budget.categories) && budget.categories.length > 0) {
+    const budgetLine = [
+      budget.monthlyTarget != null ? `Monthly Budget Target: ${fmt(budget.monthlyTarget)}` : null,
+      `Budget Categories: ${budget.categoryCount || budget.categories.length}`,
+    ].filter(Boolean);
+    parts.push(budgetLine.join(" | "));
+    budget.categories.slice(0, 4).forEach((category) => {
+      const detail = [
+        category?.monthlyTarget != null ? `target ${fmt(category.monthlyTarget)}` : null,
+        category?.actual != null ? `actual ${fmt(category.actual)}` : null,
+        category?.remaining != null ? `remaining ${fmt(category.remaining)}` : null,
+      ].filter(Boolean).join(" | ");
+      parts.push(`Budget: ${category?.name || "Category"}${detail ? `: ${detail}` : ""}`);
+    });
+  }
+
+  if (shouldIncludeBriefSection(chatIntent, "portfolio")) {
+    const buckets = Array.isArray(portfolio.buckets) ? portfolio.buckets : [];
+    const holdings = Array.isArray(portfolio.holdings) ? portfolio.holdings : [];
+    const portfolioLine = [
+      portfolio.totalTrackedInvestments != null ? `Tracked Investments: ${fmt(portfolio.totalTrackedInvestments)}` : null,
+      portfolio.plaidInvestmentCount != null ? `linked sources ${portfolio.plaidInvestmentCount}` : null,
+      portfolio.manualHoldingCount != null ? `manual holdings ${portfolio.manualHoldingCount}` : null,
+    ].filter(Boolean);
+    if (portfolioLine.length > 0) parts.push(portfolioLine.join(" | "));
+    buckets.slice(0, 4).forEach((bucket) => {
+      parts.push(
+        `Investment Bucket: ${bucket?.bucket || "investment"}${bucket?.balance != null ? ` ${fmt(bucket.balance)}` : ""}${bucket?.sourceCount != null ? ` | sources ${bucket.sourceCount}` : ""}`
+      );
+    });
+    if (holdings[0]?.symbol) {
+      parts.push(`Manual Holdings Snapshot: ${holdings.slice(0, 5).map((holding) => `${holding.symbol}${holding.shares != null ? ` x${holding.shares}` : ""}`).join(", ")}`);
+    }
+  }
+
   if (shouldIncludeBriefSection(chatIntent, "cash") && Array.isArray(bankAccounts) && bankAccounts[0]?.name) {
     parts.push(`Primary Bank Account: ${bankAccounts[0].name}${bankAccounts[0].balance != null ? ` (${fmt(bankAccounts[0].balance)})` : ""}`);
+  }
+
+  if (shouldIncludeBriefSection(chatIntent, "ledger") && ledger?.retainedCount > 0) {
+    parts.push(
+      `Ledger Snapshot: ${ledger.retainedCount} retained transactions${ledger.dateRange?.from && ledger.dateRange?.to ? ` from ${ledger.dateRange.from} to ${ledger.dateRange.to}` : ""} | spent ${fmt(ledger.totalSpent || 0)} | received ${fmt(ledger.totalReceived || 0)}`
+    );
+    const categoryTotals = Array.isArray(ledger.categoryTotals) ? ledger.categoryTotals : [];
+    categoryTotals.slice(0, 4).forEach((category) => {
+      parts.push(`Ledger Category: ${category?.category || "Category"} | spent ${fmt(category?.spent || 0)} | received ${fmt(category?.received || 0)} | ${category?.count || 0} txns`);
+    });
   }
 
   if (shouldIncludeBriefSection(chatIntent, "trends") && trends[0]) {
@@ -996,11 +1053,17 @@ function buildBudgetGuardrailsTool(financialBrief) {
   const income = financialBrief?.income || {};
   const renewals = financialBrief?.renewals || {};
   const cash = financialBrief?.cash || {};
+  const budget = financialBrief?.budget || {};
+  const budgetCategories = Array.isArray(budget.categories) ? budget.categories : [];
   const monthlyIncome = Number(income.estimatedMonthly);
   const recurring = Number(renewals.monthlyEstimate);
+  const monthlyBudgetTarget = Number(budget.monthlyTarget);
   const available = Number(cash.available);
   const recurringSlack = Number.isFinite(monthlyIncome) && Number.isFinite(recurring)
     ? monthlyIncome - recurring
+    : null;
+  const fullBudgetSlack = Number.isFinite(monthlyIncome) && Number.isFinite(monthlyBudgetTarget)
+    ? monthlyIncome - monthlyBudgetTarget
     : null;
   const recurringCoverageMonths =
     Number.isFinite(available) && Number.isFinite(recurring) && recurring > 0
@@ -1009,12 +1072,24 @@ function buildBudgetGuardrailsTool(financialBrief) {
 
   return buildToolSection("budget_guardrails", [
     Number.isFinite(monthlyIncome) ? `Estimated monthly take-home: ${fmt(monthlyIncome)}` : null,
+    Number.isFinite(monthlyBudgetTarget) && monthlyBudgetTarget > 0 ? `Tracked monthly budget target: ${fmt(monthlyBudgetTarget)}` : null,
     Number.isFinite(recurring) ? `Tracked recurring load: ${fmt(recurring)}` : null,
     recurringSlack != null ? `Monthly slack after tracked recurring only: ${fmt(recurringSlack)}` : null,
+    fullBudgetSlack != null ? `Monthly slack after tracked budget targets: ${fmt(fullBudgetSlack)}` : null,
     recurringCoverageMonths != null
       ? `Available cash covers ${fmtMonths(recurringCoverageMonths)} of tracked recurring`
       : null,
-    "Tracked recurring only is not a full budget; do not invent untracked essentials.",
+    budgetCategories.length > 0
+      ? `Budget categories included: ${fmtCount(budget.categoryCount || budgetCategories.length, "category")}`
+      : "No category budget targets were supplied; do not invent untracked essentials.",
+    ...budgetCategories.slice(0, 4).map((category) => {
+      const detail = [
+        category?.monthlyTarget != null ? `target ${fmt(category.monthlyTarget)}` : null,
+        category?.actual != null ? `actual ${fmt(category.actual)}` : null,
+        category?.remaining != null ? `remaining ${fmt(category.remaining)}` : null,
+      ].filter(Boolean).join(" | ");
+      return `${category?.name || "Budget category"}${detail ? `: ${detail}` : ""}`;
+    }),
   ]);
 }
 
@@ -1023,6 +1098,8 @@ function buildInvestmentPostureTool(financialBrief) {
   const snapshot = financialBrief?.snapshot || {};
   const debt = financialBrief?.debt || {};
   const cash = financialBrief?.cash || {};
+  const portfolio = financialBrief?.portfolio || {};
+  const buckets = Array.isArray(portfolio.buckets) ? portfolio.buckets : [];
   const available = Number(cash.available);
   const totalDebt = Number(debt.totalDebt);
   const yearsToRetirement =
@@ -1038,18 +1115,32 @@ function buildInvestmentPostureTool(financialBrief) {
       : null,
     Number.isFinite(available) ? `Deployable cash after floor: ${fmt(available)}` : null,
     Number.isFinite(yearsToRetirement) ? `Years until age 59½: ${Math.round(yearsToRetirement * 10) / 10}` : null,
+    portfolio.totalTrackedInvestments != null ? `Tracked investment balances: ${fmt(portfolio.totalTrackedInvestments)}` : null,
+    ...buckets.slice(0, 4).map((bucket) => {
+      const detail = [
+        bucket?.balance != null ? fmt(bucket.balance) : null,
+        bucket?.sourceCount != null ? `${bucket.sourceCount} sources` : null,
+        Array.isArray(bucket?.sourceTypes) && bucket.sourceTypes.length ? bucket.sourceTypes.join(", ") : null,
+      ].filter(Boolean).join(" | ");
+      return `${bucket?.bucket || "investment"}${detail ? `: ${detail}` : ""}`;
+    }),
   ]);
 }
 
 function buildCardPortfolioTool(financialBrief) {
   const cards = Array.isArray(financialBrief?.cards) ? financialBrief.cards : [];
+  const rewards = financialBrief?.rewards || {};
   const annualFeeExposure = cards.reduce((sum, card) => sum + (Number(card?.annualFee) || 0), 0);
   const plaidLinkedCards = cards.filter((card) => card?.plaidLinked).length;
+  const offers = Array.isArray(rewards.offers) ? rewards.offers : [];
+  const welcomeBonuses = Array.isArray(rewards.welcomeBonuses) ? rewards.welcomeBonuses : [];
 
   return buildToolSection("card_portfolio", [
     `Tracked cards: ${fmtCount(cards.length, "card")}`,
     plaidLinkedCards > 0 ? `Plaid-linked cards: ${fmtCount(plaidLinkedCards, "card")}` : null,
     annualFeeExposure > 0 ? `Known annual fees: ${fmt(annualFeeExposure)}` : "Known annual fees: none",
+    offers.length > 0 ? `Activated offers in wallet: ${fmtCount(rewards.activeOfferCount || offers.length, "offer")}` : null,
+    welcomeBonuses.length > 0 ? `Active welcome bonus trackers: ${fmtCount(rewards.activeWelcomeBonusCount || welcomeBonuses.length, "bonus")}` : null,
     ...cards.slice(0, 4).map((card) => {
       const detail = [
         card?.balance != null ? `bal ${fmt(card.balance)}` : null,
@@ -1058,6 +1149,34 @@ function buildCardPortfolioTool(financialBrief) {
         card?.annualFee != null && Number(card.annualFee) > 0 ? `fee ${fmt(card.annualFee)}` : null,
       ].filter(Boolean).join(" | ");
       return `${card?.name || "Card"}${detail ? `: ${detail}` : ""}`;
+    }),
+    ...offers.slice(0, 3).map((offer) => {
+      const detail = [
+        offer?.benefit || null,
+        offer?.target ? `target ${offer.target}` : null,
+        offer?.expiresAt ? `expires ${offer.expiresAt}` : null,
+      ].filter(Boolean).join(" | ");
+      return `Activated offer${detail ? `: ${detail}` : ""}`;
+    }),
+  ]);
+}
+
+function buildLedgerActivityTool(financialBrief) {
+  const ledger = financialBrief?.ledger || {};
+  const categories = Array.isArray(ledger.categoryTotals) ? ledger.categoryTotals : [];
+  const recent = Array.isArray(ledger.recent) ? ledger.recent : [];
+
+  return buildToolSection("ledger_activity", [
+    ledger.retainedCount != null ? `Retained ledger transactions: ${ledger.retainedCount}` : null,
+    ledger.dateRange?.from || ledger.dateRange?.to
+      ? `Ledger date range: ${ledger.dateRange?.from || "unknown"} to ${ledger.dateRange?.to || "unknown"}`
+      : null,
+    ledger.totalSpent != null ? `Total spend in retained ledger: ${fmt(ledger.totalSpent)}` : null,
+    ledger.totalReceived != null ? `Total received in retained ledger: ${fmt(ledger.totalReceived)}` : null,
+    ...categories.slice(0, 5).map((category) => `${category?.category || "Category"}: spent ${fmt(category?.spent || 0)}, received ${fmt(category?.received || 0)}, ${category?.count || 0} transactions`),
+    ...recent.slice(0, 3).map((transaction) => {
+      const direction = transaction?.isCredit ? "credit" : "debit";
+      return `${transaction?.date || "recent"} ${direction}: ${transaction?.description || "Transaction"} ${fmt(transaction?.amount || 0)} (${transaction?.category || "uncategorized"})`;
     }),
   ]);
 }
@@ -1210,6 +1329,7 @@ function getStructuredToolOrder(chatIntent, latestUserMessage = "", actionPacket
     return [
       "finance_action_packet",
       "card_portfolio",
+      "ledger_activity",
       "cash_position",
       "near_term_funding",
       "debt_snapshot",
@@ -1219,11 +1339,11 @@ function getStructuredToolOrder(chatIntent, latestUserMessage = "", actionPacket
   }
   if (primaryLane === "debt_paydown") {
     return wantsCards
-      ? ["finance_action_packet", "debt_snapshot", "cash_position", "near_term_funding", "card_portfolio", "budget_guardrails", "projection_guardrails"]
-      : ["finance_action_packet", "debt_snapshot", "cash_position", "near_term_funding", "budget_guardrails", "projection_guardrails", "recurring_load"];
+      ? ["finance_action_packet", "debt_snapshot", "cash_position", "near_term_funding", "card_portfolio", "ledger_activity", "budget_guardrails", "projection_guardrails"]
+      : ["finance_action_packet", "debt_snapshot", "cash_position", "near_term_funding", "ledger_activity", "budget_guardrails", "projection_guardrails", "recurring_load"];
   }
   if (primaryLane === "recurring_review") {
-    return ["finance_action_packet", "near_term_funding", "recurring_load", "budget_guardrails", "cash_position", "projection_guardrails"];
+    return ["finance_action_packet", "near_term_funding", "recurring_load", "ledger_activity", "budget_guardrails", "cash_position", "projection_guardrails"];
   }
   if (primaryLane === "investment_contribution") {
     return wantsCards
@@ -1241,8 +1361,8 @@ function getStructuredToolOrder(chatIntent, latestUserMessage = "", actionPacket
   }
   if (chatIntent?.id === "spending") {
     return wantsCards
-      ? ["finance_action_packet", "cash_position", "near_term_funding", "debt_snapshot", "card_portfolio", "budget_guardrails", "recurring_load"]
-      : ["finance_action_packet", "cash_position", "near_term_funding", "debt_snapshot", "budget_guardrails", "recurring_load", "projection_guardrails"];
+      ? ["finance_action_packet", "cash_position", "near_term_funding", "debt_snapshot", "card_portfolio", "ledger_activity", "budget_guardrails", "recurring_load"]
+      : ["finance_action_packet", "cash_position", "near_term_funding", "debt_snapshot", "ledger_activity", "budget_guardrails", "recurring_load", "projection_guardrails"];
   }
   return wantsCards
     ? ["finance_action_packet", "cash_position", "near_term_funding", "debt_snapshot", "card_portfolio", "budget_guardrails", "investment_posture"]
@@ -1261,6 +1381,7 @@ function buildStructuredToolContext(financialBrief = null, chatIntent = null, la
     budget_guardrails: buildBudgetGuardrailsTool,
     investment_posture: buildInvestmentPostureTool,
     card_portfolio: buildCardPortfolioTool,
+    ledger_activity: buildLedgerActivityTool,
     projection_guardrails: buildProjectionGuardrailsTool,
   };
 

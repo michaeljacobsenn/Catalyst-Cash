@@ -1,7 +1,7 @@
 {
-  "version": "2026-04-26",
+  "version": "2026-05-07",
   "generatedAt": "2026-04-26T00:00:00.000Z",
-  "reviewedAt": "2026-05-01T00:00:00.000Z",
+  "reviewedAt": "2026-05-07T00:00:00.000Z",
   "REWARDS_CATALOG": {
     "Chase Sapphire Reserve": {
       "currency": "CHASE_UR",
@@ -43,7 +43,6 @@
       "currency": "CHASE_UR",
       "dining": 3,
       "travel": 2,
-      "online_shopping": 3,
       "streaming": 3,
       "catch-all": 1,
       "bonusRules": [
@@ -56,9 +55,18 @@
             "chase_travel"
           ],
           "multiplier": 5
+        },
+        {
+          "categories": [
+            "groceries"
+          ],
+          "merchantBrands": [
+            "instacart"
+          ],
+          "multiplier": 3
         }
       ],
-      "notes": "5x on travel booked through Chase Travel. 2x on other travel."
+      "notes": "5x on travel booked through Chase Travel. 3x dining, select streaming, and eligible online grocery purchases. 2x other travel."
     },
     "Chase Freedom Unlimited": {
       "currency": "CHASE_UR",
@@ -116,22 +124,57 @@
     },
     "Prime Visa": {
       "currency": "CASH",
-      "online_shopping": 5,
       "dining": 2,
       "gas": 2,
-      "drugstores": 2,
       "transit": 2,
       "catch-all": 1,
-      "notes": "5% at Amazon.com and Whole Foods with Prime membership. 2% dining/gas/drugstores/transit."
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amazon",
+            "wholefoods"
+          ],
+          "multiplier": 5
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "chase_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "5% at Amazon.com, Amazon Fresh, Whole Foods Market, and Chase Travel with eligible Prime. 2% gas, restaurants, and local transit/commuting."
     },
     "Amazon Visa": {
       "currency": "CASH",
-      "online_shopping": 3,
       "dining": 2,
       "gas": 2,
-      "drugstores": 2,
+      "transit": 2,
       "catch-all": 1,
-      "notes": "3% at Amazon.com and Whole Foods (without Prime). 2% dining/gas/drugstores."
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amazon",
+            "wholefoods"
+          ],
+          "multiplier": 3
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "chase_travel"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "notes": "3% at Amazon.com, Amazon Fresh, Whole Foods Market, and Chase Travel. 2% gas, restaurants, and local transit/commuting."
     },
     "DoorDash Rewards Mastercard": {
       "currency": "CASH",
@@ -1024,16 +1067,53 @@
     },
     "Amazon Business Prime Card": {
       "currency": "CASH",
-      "online_shopping": 5,
       "dining": 2,
       "gas": 2,
+      "utilities": 2,
       "catch-all": 1,
-      "notes": "5% at Amazon Business and Whole Foods with Prime. 2% dining/gas."
+      "caps": {
+        "amazon_business": {
+          "amount": 120000,
+          "period": "year"
+        }
+      },
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amazon",
+            "aws",
+            "wholefoods"
+          ],
+          "multiplier": 5,
+          "capKey": "amazon_business"
+        }
+      ],
+      "notes": "5% at Amazon.com, Amazon Business, AWS, and Whole Foods Market with eligible Prime, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services."
     },
     "Amazon Business Card": {
       "currency": "CASH",
-      "online_shopping": 3,
-      "catch-all": 1
+      "dining": 2,
+      "gas": 2,
+      "utilities": 2,
+      "catch-all": 1,
+      "caps": {
+        "amazon_business": {
+          "amount": 120000,
+          "period": "year"
+        }
+      },
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amazon",
+            "aws",
+            "wholefoods"
+          ],
+          "multiplier": 3,
+          "capKey": "amazon_business"
+        }
+      ],
+      "notes": "3% at Amazon.com, Amazon Business, AWS, and Whole Foods Market, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services."
     },
     "Delta SkyMiles Reserve Business American Express Card": {
       "currency": "DELTA_SKYMILES",
@@ -1397,7 +1477,15 @@
     "My Best Buy Credit Cards": {
       "currency": "CASH",
       "catch-all": 1,
-      "notes": "5% back on Best Buy purchases with card. 1% all else."
+      "notes": "5% back on Best Buy purchases with card. 1% all else.",
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "bestbuy"
+          ],
+          "multiplier": 5
+        }
+      ]
     },
     "Macy's Credit Cards": {
       "currency": "CASH",
@@ -1421,8 +1509,15 @@
     },
     "Wayfair's Credit Cards": {
       "currency": "CASH",
-      "online_shopping": 5,
       "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "wayfair"
+          ],
+          "multiplier": 5
+        }
+      ],
       "notes": "5% back on Wayfair purchases. 1% all else."
     },
     "Discover it Cash Back": {
@@ -1850,9 +1945,16 @@
     },
     "Amazon Store Card": {
       "currency": "CASH",
-      "online_shopping": 5,
       "catch-all": 1,
-      "notes": "5% on Amazon.com with Prime. 0% financing options."
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amazon"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "5% on eligible Amazon.com purchases with Prime. 0% financing options may replace rewards."
     },
     "Lowe's Advantage Card": {
       "currency": "CASH",

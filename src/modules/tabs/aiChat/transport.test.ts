@@ -79,12 +79,25 @@ describe("ai chat transport", () => {
         paycheckStandard: 2200,
         emergencyFloor: 1500,
         currencyCode: "USD",
+        budgetCategories: [
+          { name: "Groceries", group: "Everyday", monthlyTarget: 600 },
+          { name: "Subscriptions", group: "Bills", monthlyTarget: 120 },
+        ],
+        plaidInvestments: [{ bucket: "Brokerage", _plaidBalance: 4800 }],
+        holdings: {
+          retirement: [{ symbol: "VTI", shares: 12.5 }],
+        },
         incomeSources: [{ name: "Acme Corp", amount: 2200, frequency: "bi-weekly", type: "salary", nextDate: "2026-03-29" }],
         nonCardDebts: [{ name: "Student Loan", balance: 12000, apr: 5.5, minPayment: 180 }],
       },
       cards: [{ id: "card_1", name: "Chase Sapphire Preferred", institution: "Chase", balance: 600, limit: 12000, apr: 24.99, last4: "1234", _plaidAccountId: "acct_1" }],
       bankAccounts: [{ id: "bank_real_1", name: "Everyday Checking", bank: "Chase", accountType: "checking", balance: 3250, _plaidAccountId: "bank_acct_1" }],
       renewals: [{ name: "Netflix", amount: 15.49, interval: 1, intervalUnit: "months", nextDue: "2026-04-02" }],
+      transactions: [
+        { date: "2026-03-25", amount: 42.12, description: "Whole Foods", category: "Groceries", accountName: "Everyday Checking" },
+        { date: "2026-03-24", amount: 2200, description: "Acme Payroll", category: "Income", isCredit: true, accountName: "Everyday Checking" },
+      ],
+      transactionsFetchedAt: "2026-03-26T10:00:00.000Z",
       history: [{ date: "2026-03-20", ts: "audit-1", isTest: false, parsed: { netWorth: 41000, healthScore: { score: 82, grade: "B" } } }],
       trendContext: [{ date: "2026-03-20", score: 82, status: "GREEN", checking: 2900, vault: 7900, totalDebt: 12600 }],
     } as never);
@@ -107,6 +120,16 @@ describe("ai chat transport", () => {
     expect(JSON.stringify(brief)).not.toContain("bank_real_1");
     expect(JSON.stringify(brief)).not.toContain("bank_acct_1");
     expect(brief.bankAccounts[0]).toMatchObject({ id: "bank-1", name: "checking account 1", bank: "Bank 1" });
+    expect(brief.budget.monthlyTarget).toBe(720);
+    expect(brief.portfolio.totalTrackedInvestments).toBe(4800);
+    expect(brief.portfolio.holdings[0]).toMatchObject({ bucket: "retirement", symbol: "VTI", shares: 12.5 });
+    expect(brief.ledger).toMatchObject({
+      fetchedAt: "2026-03-26T10:00:00.000Z",
+      retainedCount: 2,
+      totalSpent: 42.12,
+      totalReceived: 2200,
+    });
+    expect(brief.ledger.recent[0]).toMatchObject({ description: "Whole Foods", category: "Groceries" });
     expect(brief.renewals.monthlyEstimate).toBeCloseTo(15.49);
     expect(brief.auditHistory).toHaveLength(1);
   });

@@ -106,7 +106,7 @@ function renderCallout(pageTier) {
       <div class="section-head">
         <div>
           <span class="section-kicker">Why People Upgrade</span>
-          <h2>Pro turns the audit into a full operating system</h2>
+          <h2>Pro turns the audit into a full weekly money routine</h2>
         </div>
         <button class="cta-button" type="button" data-upgrade="true">See Pro options</button>
       </div>
@@ -684,7 +684,7 @@ export function renderGuideHtml(pageTier = "free") {
         </div>
         <div class="hero-stats">
           ${renderStat("Audit access", plan.audits)}
-          ${renderStat("AskAI", plan.chats)}
+          ${renderStat("Ask AI", plan.chats)}
           ${renderStat("AI models", plan.models)}
           ${renderStat("Plaid", plan.plaid)}
           ${renderStat("History", plan.history)}

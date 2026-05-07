@@ -64,7 +64,7 @@ async function main() {
       type: "appInfoLocalizations",
       id: infoLocId,
       attributes: {
-        subtitle: "Know What's Safe to Spend",
+        subtitle: "Weekly cash flow clarity",
         privacyPolicyUrl: "https://catalystcash.app/privacy",
       },
     },
@@ -74,41 +74,37 @@ async function main() {
   // ── Step 3: Update keywords, description, promotional text, what's new ──
   console.log("\n[2/4] Updating version localization (keywords, description, promo text, what's new)...");
 
-  const description = `Catalyst Cash is a private weekly money system for the question that matters before you spend: what is actually safe right now?
+  const description = `Catalyst Cash is a weekly command center for personal cash flow, bills, subscriptions, credit cards, and money decisions.
 
-Run a focused money audit and leave with a clear weekly plan for cash flow, bills, subscriptions, debt, cards, and savings. Built for real-life decisions, not passive charts.
+Instead of staring at a generic budget dashboard, run a focused money audit and leave with a clear answer: what is safe to spend, what bills are coming, which card makes sense, and what move matters most this week.
 
-WHAT YOU CAN DO
+Use Catalyst Cash to:
 
-• See your safe-to-spend number before bills and renewals hit
-• Track your Financial Freedom Score across five key pillars
-• Catch subscriptions, annual fees, and timing gaps early
-• Review checking, savings, debt, credit cards, rewards, and cash flow together
-• Choose the right card before you pay with nearby merchant search
-• Build a weekly action plan for debt payoff, savings, and spending control
-• Set and track budgets seeded from your real bills and spending patterns
-• Ask finance-focused AI follow-up questions grounded in your current snapshot
-• Track manually or connect bank accounts for more automation
-• Keep a local-first financial record on your device
-• Back up, export, and restore your data with encryption
+- See your safe-to-spend number before bills and renewals hit
+- Catch upcoming subscriptions, annual fees, and timing gaps early
+- Review checking, savings, debt, cards, rewards, and cash flow in one place
+- Choose the right card before you pay
+- Build a weekly action plan for debt payoff, savings, and spending control
+- Ask finance-focused AI follow-up questions grounded in your current snapshot
+- Track manually or connect accounts when you want more automation
+- Keep a local-first financial record on your device
+- Back up, export, and restore your data with confidence
 
-BUILT FOR PRIVACY
+Catalyst Cash is built for people who want an active money system, not passive charts. Open the app, run the audit, understand the week, and move forward with a sharper plan.
 
-Your core financial records stay on your device. AI audits and Ask AI require in-app AI Data Consent before a request is sent. AI requests use minimized financial context and are routed through Catalyst's backend proxy to OpenAI, our current production AI provider. Network features like AI chat, bank linking, backup, and export are used only when you choose them. No ads, no data selling, no tracking.
-
-FREE TO START
-
-Start free with daily Today Brief, weekly audits, budget tracking, and 5 AI chats per day. Upgrade to Pro when you want deeper audits, multi-institution sync, full history, export, premium AI models, and detailed score breakdowns.
+Privacy-first by design: your core records stay local on your device. AI audits and Ask AI require in-app AI Data Consent before a request is sent. AI requests use minimized financial context and are routed through Catalyst Cash LLC's backend proxy to OpenAI, our current production AI provider. Optional online features are used only when you choose them, such as AI, account linking, backup, restore, or export workflows. Catalyst Cash LLC does not sell your data or use third-party advertising tracking.
 
 Catalyst Cash Pro Monthly: $12.99 for 1 month.
-Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period.
+Catalyst Cash Pro Annual: $119.99 for 1 year.
+Catalyst Cash Pro Lifetime: one-time purchase of $249.99.
+Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period. Lifetime does not auto-renew.
 
 Terms of Use: https://catalystcash.app/terms
 Privacy Policy: https://catalystcash.app/privacy`;
 
-  const keywords = "budget,bills,debt payoff,spending tracker,cash flow,savings,subscriptions,rewards,ai,paycheck";
+  const keywords = "budget,bills,cash flow,expense tracker,spending,debt,paycheck,savings,subscriptions,credit cards";
 
-  const promotionalText = "Your weekly money check-in: see what's safe to spend, catch bills early, choose the right card, and ask AI follow-up questions in one private, local-first app.";
+  const promotionalText = "Know what is safe to spend, which bills are coming, and what move to make next with a private weekly money audit and finance-focused Ask AI.";
 
   await api(`/appStoreVersionLocalizations/${locId}`, "PATCH", {
     data: {
@@ -133,7 +129,7 @@ Privacy Policy: https://catalystcash.app/privacy`;
     const reviewId = review.data.id;
     const existingNotes = review.data.attributes.notes || "";
 
-    const responseNote = `April 28 App Review response: the resubmission requires in-app AI Data Consent before audits or Ask AI send any request to a third-party AI service. The consent sheet explains what data is sent, identifies OpenAI as the current production AI provider, states that requests go through Catalyst's backend proxy, and confirms private account identifiers/access details are excluded or redacted. AI merchant lookup and batch transaction categorization are also blocked until this consent exists. The Privacy Policy also discloses AI data collection, use, recipient, consent, and retention. The Pro paywall displays the monthly auto-renewable subscription title, duration, price, and functional Privacy Policy and Terms links. App Store description includes Terms of Use and Privacy Policy links.`;
+    const responseNote = `April 28 App Review response: the resubmission requires in-app AI Data Consent before audits or Ask AI send any request to a third-party AI service. The consent sheet explains what data is sent, identifies OpenAI as the current production AI provider, states that requests go through Catalyst Cash LLC's backend proxy, and confirms private account identifiers/access details are excluded or redacted. AI merchant lookup and batch transaction categorization are also blocked until this consent exists. The Privacy Policy discloses AI data collection, use, recipient, consent, and retention. The Pro paywall displays product title, duration, price, renewal status where applicable, Privacy Policy, and Terms links. App Store description includes Terms of Use and Privacy Policy links.`;
     const legacyResponseNotePattern = /April 28 App Review response:[\s\S]*?App Store description includes Terms of Use and Privacy Policy links\./;
 
     const finalNotes = legacyResponseNotePattern.test(existingNotes)

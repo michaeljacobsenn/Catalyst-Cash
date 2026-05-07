@@ -76,8 +76,8 @@ expectEqual("pro boardroom model", PRO_BOARDROOM_MODEL_ID, WORKER_PRO_BOARDROOM_
 expectEqual("pro model caps", PRO_MODEL_CAPS, WORKER_PRO_MODEL_CAPS);
 expectEqual("Plaid institution limits", parseObjectLiteral(workerIndex, "PLAID_INSTITUTION_LIMITS"), INSTITUTION_LIMITS);
 
-if (!/const\s+BUILD_GATING_OVERRIDE\s*=\s*"off";/.test(gatingSource)) {
-  fail("temporary App Store Connect migration gating override must remain \"off\" for Pro feature testing.");
+if (!/const\s+BUILD_GATING_OVERRIDE\s*=\s*null;/.test(gatingSource)) {
+  fail("production launch gating override must be null so live entitlement gates are enforced.");
 }
 
 if (!/const\s+freeChats\s*=\s*getConstant\([^,]+,\s*\/FREE_CHAT_LIMIT[\s\S]*?,\s*"5"\);/.test(syncSiteSource)) {

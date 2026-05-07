@@ -32,7 +32,7 @@ export const TIER_MODEL_IDS = {
 
 export const IAP_PRODUCTS = {
   monthly: "com.catalystcash.pro.monthly.v2",
-  yearly: "com.catalystcash.pro.yearly.v2",
+  yearly: "com.catalystcash.pro.annual.v2",
   lifetime: "com.catalystcash.pro.lifetime.v2",
 };
 
@@ -49,7 +49,7 @@ export const IAP_PRICING = {
   lifetime: {
     price: "$249.99",
     period: "lifetime",
-    savings: "Never pay again",
+    savings: "No renewal",
     perMonth: null,
     original: null,
     trial: null,
@@ -59,15 +59,15 @@ export const IAP_PRICING = {
 export const PLAN_DISPLAY = {
   free: {
     audits: `${FREE_AUDIT_LIMIT} audits / week`,
-    chats: `${FREE_CHAT_LIMIT} AskAI / day`,
+    chats: `${FREE_CHAT_LIMIT} Ask AI / day`,
     models: "OpenAI-powered Catalyst AI",
     plaid: `${INSTITUTION_LIMITS.free} Plaid institution`,
     history: `Last ${FREE_HISTORY_LIMIT} audits`,
   },
   pro: {
     audits: `${PRO_MONTHLY_AUDIT_CAP} audits / month`,
-    chats: `${PRO_DAILY_CHAT_CAP} AskAI / day`,
-    models: "Catalyst AI CFO + Boardroom",
+    chats: `${PRO_DAILY_CHAT_CAP} Ask AI / day`,
+    models: "Catalyst AI with advanced planning modes",
     plaid: `Up to ${INSTITUTION_LIMITS.pro} Plaid institutions`,
     history: "Full audit archive",
   },

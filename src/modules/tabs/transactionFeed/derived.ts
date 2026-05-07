@@ -1,4 +1,4 @@
-import type { Card as PortfolioCard, CustomValuations } from "../../../types/index.js";
+import type { BankAccount, Card as PortfolioCard, CustomValuations } from "../../../types/index.js";
 import type { RewardOffer } from "../../rewardOffers.js";
 
 import {
@@ -19,6 +19,84 @@ import type {
   TransactionStats,
 } from "./types";
 
+function normalizeId(value: unknown) {
+  return String(value || "").trim();
+}
+
+function getCardDisplayName(card: PortfolioCard) {
+  return String(card.nickname || card.name || "").trim();
+}
+
+function getBankDisplayName(account: BankAccount) {
+  return String(account.name || account.accountType || "Bank Account").trim();
+}
+
+function isBankAccount(record: BankAccount | PortfolioCard): record is BankAccount {
+  return "accountType" in record;
+}
+
+export function hydrateTransactionAccounts(
+  transactions: TransactionRecord[] = [],
+  cards: PortfolioCard[] = [],
+  bankAccounts: BankAccount[] = []
+): TransactionRecord[] {
+  const cardsById = new Map<string, PortfolioCard>();
+  const cardsByPlaidId = new Map<string, PortfolioCard>();
+  const banksById = new Map<string, BankAccount>();
+  const banksByPlaidId = new Map<string, BankAccount>();
+
+  for (const card of cards) {
+    const id = normalizeId(card.id);
+    const plaidId = normalizeId(card._plaidAccountId);
+    if (id) cardsById.set(id, card);
+    if (plaidId) cardsByPlaidId.set(plaidId, card);
+  }
+
+  for (const account of bankAccounts) {
+    const id = normalizeId(account.id);
+    const plaidId = normalizeId(account._plaidAccountId);
+    if (id) banksById.set(id, account);
+    if (plaidId) banksByPlaidId.set(plaidId, account);
+  }
+
+  return transactions.map((transaction) => {
+    const accountId = normalizeId(transaction.accountId);
+    const linkedCard = cardsById.get(normalizeId(transaction.linkedCardId)) || null;
+    const sourceCard = accountId ? cardsByPlaidId.get(accountId) || null : null;
+    const linkedBank =
+      normalizeId(transaction.linkedBankAccountId) && normalizeId(transaction.linkedBankAccountId) !== "manual-bank"
+        ? banksById.get(normalizeId(transaction.linkedBankAccountId)) || null
+        : null;
+    const sourceBank = accountId ? banksByPlaidId.get(accountId) || null : null;
+    const displaySource: BankAccount | PortfolioCard | null = sourceBank || sourceCard || linkedBank || linkedCard || null;
+    if (!displaySource) return transaction;
+
+    const nextTransaction: TransactionRecord = { ...transaction };
+    const originalAccountName = transaction.originalAccountName || transaction.accountName;
+    if (originalAccountName) nextTransaction.originalAccountName = originalAccountName;
+
+    if (isBankAccount(displaySource)) {
+      const accountName = getBankDisplayName(displaySource);
+      if (accountName) nextTransaction.accountName = accountName;
+      const institution = displaySource.bank || transaction.institution;
+      if (institution) nextTransaction.institution = institution;
+      if (!nextTransaction.linkedCardId && !normalizeId(nextTransaction.linkedBankAccountId)) {
+        nextTransaction.linkedBankAccountId = displaySource.id;
+      }
+    } else if (displaySource) {
+      const accountName = getCardDisplayName(displaySource) || transaction.accountName;
+      if (accountName) nextTransaction.accountName = accountName;
+      const institution = displaySource.institution || transaction.institution;
+      if (institution) nextTransaction.institution = institution;
+      if (!normalizeId(nextTransaction.linkedCardId)) {
+        nextTransaction.linkedCardId = displaySource.id;
+      }
+    }
+
+    return nextTransaction;
+  });
+}
+
 export function buildTransactionCategories(transactions: TransactionRecord[] = []): string[] {
   const set = new Set<string>(
     transactions.map((transaction) => getNormalizedCategoryKey(transaction.category, transaction.description))
@@ -35,16 +113,29 @@ export function buildTransactionAccounts(transactions: TransactionRecord[] = [])
   return [...set].sort();
 }
 
+function normalizeDateKey(value: string | null | undefined) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return parsed.toISOString().slice(0, 10);
+}
+
 export function filterTransactions(
   transactions: TransactionRecord[] = [],
   {
     searchQuery = "",
     activeCategory = null,
     activeAccount = null,
+    dateFrom = null,
+    dateTo = null,
   }: {
     searchQuery?: string;
     activeCategory?: string | null;
     activeAccount?: string | null;
+    dateFrom?: string | null;
+    dateTo?: string | null;
   } = {}
 ): TransactionRecord[] {
   let list = transactions;
@@ -72,6 +163,18 @@ export function filterTransactions(
     list = list.filter(
       (transaction) => `${transaction.institution || ""} - ${transaction.accountName || ""}` === activeAccount
     );
+  }
+
+  const normalizedFrom = normalizeDateKey(dateFrom);
+  const normalizedTo = normalizeDateKey(dateTo);
+  if (normalizedFrom || normalizedTo) {
+    list = list.filter((transaction) => {
+      const transactionDate = normalizeDateKey(transaction.date);
+      if (!transactionDate) return false;
+      if (normalizedFrom && transactionDate < normalizedFrom) return false;
+      if (normalizedTo && transactionDate > normalizedTo) return false;
+      return true;
+    });
   }
 
   return list;

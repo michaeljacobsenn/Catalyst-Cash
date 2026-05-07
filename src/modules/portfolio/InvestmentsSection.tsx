@@ -12,7 +12,7 @@
     markManualHoldingDeleted,
     setInvestmentSourceExcluded,
   } from "../investmentHoldings.js";
-  import { ChevronDown,RefreshCw,Trash2,TrendingUp } from "../icons";
+  import { Check,ChevronDown,Edit3,RefreshCw,Trash2,TrendingUp } from "../icons";
   import { Badge } from "../ui.js";
   import { fmt } from "../utils.js";
   import type { PortfolioCollapsedSections } from "./types.js";
@@ -80,6 +80,8 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
 
     const [investPrices, setInvestPrices] = useState<MarketPriceMap>(marketPrices || {});
     const [collapsedInvest, setCollapsedInvest] = useState<Record<string, boolean>>({});
+    const [editingHoldingKey, setEditingHoldingKey] = useState<string | null>(null);
+    const [editHoldingForm, setEditHoldingForm] = useState({ symbol: "", shares: "", manualValue: "" });
     const [refreshingPrices, setRefreshingPrices] = useState(false);
     const [, setLastRefresh] = useState<number | null>(null);
     const [manualRefreshStatus, setManualRefreshStatus] = useState<{
@@ -107,6 +109,13 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
             .then(setManualRefreshStatus)
             .catch(() => {});
     }, []);
+
+    const getManualHoldingValue = useCallback((holding: InvestmentHolding) => {
+        const manualValue = Number(holding?.manualValue ?? (holding as { value?: unknown })?.value);
+        if (Number.isFinite(manualValue) && manualValue >= 0) return manualValue;
+        const price = investPrices[holding?.symbol]?.price || 0;
+        return price * (Number(holding?.shares) || 0);
+    }, [investPrices]);
 
     // Fetch fresh prices on mount or when symbols change
     useEffect(() => {
@@ -162,8 +171,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
             const items = holdings[section.key] || [];
             const manualValue = items.reduce((bucketSum, holding) => {
                 if (isManualHoldingExcluded(excludedInvestmentSourceIdsList, section.key, holding)) return bucketSum;
-                const price = investPrices[holding?.symbol]?.price || 0;
-                return bucketSum + (price * (Number(holding?.shares) || 0));
+                return bucketSum + getManualHoldingValue(holding);
             }, 0);
             const plaidValue = (financialConfig?.plaidInvestments || [])
                 .filter((pi: PlaidInvestmentAccount) => pi.bucket === section.key)
@@ -174,7 +182,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                 }, 0);
             return sum + manualValue + plaidValue;
         }, 0);
-    }, [enabledInvestments, excludedInvestmentSourceIds, holdings, investPrices, financialConfig?.plaidInvestments]);
+    }, [enabledInvestments, excludedInvestmentSourceIds, holdings, getManualHoldingValue, financialConfig?.plaidInvestments]);
 
     const includedInvestmentSourceCount = useMemo(() => {
         return enabledInvestments.reduce((sum, section) => {
@@ -334,7 +342,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
 
                         const manualValue = items.reduce((s, h) => {
                             if (isManualHoldingExcluded(excludedInvestmentSourceIdsList, key, h)) return s;
-                            return s + (investPrices[h.symbol]?.price || 0) * (Number(h.shares) || 0);
+                            return s + getManualHoldingValue(h);
                         }, 0);
                         const plaidValue = plaidItems.reduce((s, pi) => {
                             if (excludedInvestmentSourceIds.has(getPlaidInvestmentSourceId(pi))) return s;
@@ -548,8 +556,12 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                 )}
                                                 {sortedManualItems.map(({ holding: h, originalIndex }, i) => {
                                                         const price = investPrices[h.symbol];
+                                                        const holdingValue = getManualHoldingValue(h);
+                                                        const hasManualValue = Number.isFinite(Number(h?.manualValue ?? (h as { value?: unknown })?.value));
                                                         const sourceId = getManualHoldingSourceId(key, h);
                                                         const holdingExcluded = isManualHoldingExcluded(excludedInvestmentSourceIdsList, key, h);
+                                                        const editKey = `${key}:${h.id || originalIndex}`;
+                                                        const isEditing = editingHoldingKey === editKey;
                                                         return (
                                                             <div
                                                                 key={h.id || `${h.symbol}-${originalIndex}`}
@@ -558,6 +570,86 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                     opacity: holdingExcluded ? 0.58 : 1,
                                                                 }}
                                                             >
+                                                                {isEditing ? (
+                                                                    <div
+                                                                        style={{
+                                                                            display: "grid",
+                                                                            gridTemplateColumns: "minmax(0, 1fr)",
+                                                                            gap: 8,
+                                                                            padding: "8px 4px",
+                                                                        }}
+                                                                    >
+                                                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                                                                            <input
+                                                                                value={editHoldingForm.symbol}
+                                                                                onChange={(e) => setEditHoldingForm(p => ({ ...p, symbol: e.target.value.toUpperCase() }))}
+                                                                                placeholder="Ticker"
+                                                                                aria-label="Investment ticker"
+                                                                                style={{ minWidth: 0, fontSize: 12, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, outline: "none" }}
+                                                                            />
+                                                                            <input
+                                                                                type="number"
+                                                                                inputMode="decimal"
+                                                                                value={editHoldingForm.shares}
+                                                                                onChange={(e) => setEditHoldingForm(p => ({ ...p, shares: e.target.value }))}
+                                                                                placeholder={key === "crypto" ? "Units" : "Shares"}
+                                                                                aria-label={key === "crypto" ? "Investment units" : "Investment shares"}
+                                                                                style={{ minWidth: 0, fontSize: 12, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, outline: "none" }}
+                                                                            />
+                                                                        </div>
+                                                                        <input
+                                                                            type="number"
+                                                                            inputMode="decimal"
+                                                                            step="0.01"
+                                                                            value={editHoldingForm.manualValue}
+                                                                            onChange={(e) => setEditHoldingForm(p => ({ ...p, manualValue: e.target.value }))}
+                                                                            placeholder="Current value"
+                                                                            aria-label="Investment current value"
+                                                                            style={{ width: "100%", fontSize: 12, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, outline: "none", boxSizing: "border-box" }}
+                                                                        />
+                                                                        <div style={{ display: "flex", gap: 8 }}>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={(e) => {
+                                                                                    e.preventDefault();
+                                                                                    e.stopPropagation();
+                                                                                    const nextSymbol = editHoldingForm.symbol.trim().toUpperCase();
+                                                                                    if (!nextSymbol) return;
+                                                                                    setFinancialConfig((prev: CatalystCashConfig) => {
+                                                                                        const cur = prev?.holdings || {};
+                                                                                        const updated = (cur[key] || []).map((holding, idx) => {
+                                                                                            const isMatch = h?.id ? holding?.id === h.id : idx === originalIndex;
+                                                                                            if (!isMatch) return holding;
+                                                                                            const manualValue = editHoldingForm.manualValue === "" ? null : parseFloat(editHoldingForm.manualValue) || 0;
+                                                                                            return {
+                                                                                                ...holding,
+                                                                                                symbol: nextSymbol.replace("-USD", "") + (key === "crypto" ? "-USD" : ""),
+                                                                                                shares: editHoldingForm.shares === "" ? 0 : parseFloat(editHoldingForm.shares) || 0,
+                                                                                                manualValue,
+                                                                                            };
+                                                                                        });
+                                                                                        return { ...prev, holdings: { ...cur, [key]: updated } };
+                                                                                    });
+                                                                                    setEditingHoldingKey(null);
+                                                                                }}
+                                                                                style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: "none", background: `${color}18`, color, fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+                                                                            >
+                                                                                <Check size={13} /> Save
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={(e) => {
+                                                                                    e.preventDefault();
+                                                                                    e.stopPropagation();
+                                                                                    setEditingHoldingKey(null);
+                                                                                }}
+                                                                                style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: "transparent", color: T.text.dim, fontSize: 11, cursor: "pointer", fontWeight: 700 }}
+                                                                            >
+                                                                                Cancel
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                ) : (
                                                                 <div
                                                                     style={{
                                                                         display: "grid",
@@ -577,12 +669,12 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                     </div>
                                                                     <div style={{ display: "grid", justifyItems: "end", gap: 4 }}>
                                                                         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                                                                            {price ? (
+                                                                            {holdingValue > 0 ? (
                                                                                 <>
                                                                                     <Mono size={11} weight={700} color={color}>
-                                                                                        {fmt(price.price * (Number(h.shares) || 0))}
+                                                                                        {fmt(holdingValue)}
                                                                                     </Mono>
-                                                                            {typeof price.changePct === "number" && (
+                                                                            {!hasManualValue && typeof price?.changePct === "number" && (
                                                                                         <span
                                                                                             style={{
                                                                                                 fontSize: 8,
@@ -603,6 +695,11 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                                 </Mono>
                                                                             )}
                                                                         </div>
+                                                                        {hasManualValue && (
+                                                                            <span style={{ fontSize: 8, color: T.text.dim, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                                                                                Manual value
+                                                                            </span>
+                                                                        )}
                                                                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                                                                             <button
                                                                                 type="button"
@@ -617,43 +714,69 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                             >
                                                                                 {holdingExcluded ? "Excluded" : "Counted"}
                                                                             </button>
-                                                                            {setFinancialConfig && (
-                                                                                <button type="button"
-                                                                                    onClick={(e) => {
-                                                                                        e.preventDefault();
-                                                                                        e.stopPropagation();
-                                                                                        if (window.confirm(`Delete ${h.symbol}?`)) {
-                                                                                            setFinancialConfig((prev: CatalystCashConfig) => {
-                                                                                                const cur = prev?.holdings || {};
-                                                                                                const updated = (cur[key] || []).filter((holding, idx) =>
-                                                                                                    h?.id ? holding?.id !== h.id : idx !== originalIndex
-                                                                                                );
-                                                                                                return markManualHoldingDeleted({
-                                                                                                    ...prev,
-                                                                                                    holdings: { ...cur, [key]: updated },
-                                                                                                }, key, h) as CatalystCashConfig;
-                                                                                            });
-                                                                                        }
-                                                                                    }}
-                                                                                    style={{
-                                                                                        width: 24,
-                                                                                        height: 24,
-                                                                                        borderRadius: T.radius.md,
-                                                                                        border: "none",
-                                                                                        background: "transparent",
-                                                                                        color: T.text.dim,
-                                                                                        cursor: "pointer",
-                                                                                        display: "flex",
-                                                                                        alignItems: "center",
-                                                                                        justifyContent: "center",
-                                                                                    }}
-                                                                                >
-                                                                                    <Trash2 size={11} />
-                                                                                </button>
-                                                                            )}
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={(e) => {
+                                                                                    e.preventDefault();
+                                                                                    e.stopPropagation();
+                                                                                    setEditingHoldingKey(editKey);
+                                                                                    setEditHoldingForm({
+                                                                                        symbol: h.symbol?.replace("-USD", "") || "",
+                                                                                        shares: String(h.shares ?? ""),
+                                                                                        manualValue: h.manualValue == null && (h as { value?: unknown })?.value == null ? "" : String(h.manualValue ?? (h as { value?: unknown })?.value),
+                                                                                    });
+                                                                                }}
+                                                                                style={{
+                                                                                    width: 24,
+                                                                                    height: 24,
+                                                                                    borderRadius: T.radius.md,
+                                                                                    border: "none",
+                                                                                    background: "transparent",
+                                                                                    color: T.text.dim,
+                                                                                    cursor: "pointer",
+                                                                                    display: "flex",
+                                                                                    alignItems: "center",
+                                                                                    justifyContent: "center",
+                                                                                }}
+                                                                            >
+                                                                                <Edit3 size={11} />
+                                                                            </button>
+                                                                            <button type="button"
+                                                                                onClick={(e) => {
+                                                                                    e.preventDefault();
+                                                                                    e.stopPropagation();
+                                                                                    if (window.confirm(`Delete ${h.symbol}?`)) {
+                                                                                        setFinancialConfig((prev: CatalystCashConfig) => {
+                                                                                            const cur = prev?.holdings || {};
+                                                                                            const updated = (cur[key] || []).filter((holding, idx) =>
+                                                                                                h?.id ? holding?.id !== h.id : idx !== originalIndex
+                                                                                            );
+                                                                                            return markManualHoldingDeleted({
+                                                                                                ...prev,
+                                                                                                holdings: { ...cur, [key]: updated },
+                                                                                            }, key, h) as CatalystCashConfig;
+                                                                                        });
+                                                                                    }
+                                                                                }}
+                                                                                style={{
+                                                                                    width: 24,
+                                                                                    height: 24,
+                                                                                    borderRadius: T.radius.md,
+                                                                                    border: "none",
+                                                                                    background: "transparent",
+                                                                                    color: T.text.dim,
+                                                                                    cursor: "pointer",
+                                                                                    display: "flex",
+                                                                                    alignItems: "center",
+                                                                                    justifyContent: "center",
+                                                                                }}
+                                                                            >
+                                                                                <Trash2 size={11} />
+                                                                            </button>
                                                                         </div>
                                                                     </div>
                                                                 </div>
+                                                                )}
                                                             </div>
                                                         );
                                                     })}

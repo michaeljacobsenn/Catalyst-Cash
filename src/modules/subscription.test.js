@@ -102,7 +102,7 @@ describe("Tier Definitions", () => {
 describe("IAP Constants", () => {
   it("has product IDs for all plans", () => {
     expect(IAP_PRODUCTS.monthly).toBe("com.catalystcash.pro.monthly.v2");
-    expect(IAP_PRODUCTS.yearly).toBe("com.catalystcash.pro.yearly.v2");
+    expect(IAP_PRODUCTS.yearly).toBe("com.catalystcash.pro.annual.v2");
     expect(IAP_PRODUCTS.lifetime).toBe("com.catalystcash.pro.lifetime.v2");
   });
 
@@ -121,7 +121,7 @@ describe("IAP Constants", () => {
 describe("Gating Mode", () => {
   it("defaults to the current build/runtime gating mode when no test override is set", () => {
     __setGatingModeForTests(null);
-    expect(getGatingMode()).toBe("off");
+    expect(getGatingMode()).toBe("live");
   });
 
   it("isGatingEnforced returns false when soft", () => {

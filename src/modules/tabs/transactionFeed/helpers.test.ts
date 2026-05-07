@@ -67,6 +67,18 @@ describe("transaction feed helpers", () => {
     expect(getNormalizedCategoryKey("general merchandise", "Legalzoom")).toBe("shopping");
     expect(getCategoryLabel("general merchandise", "Legalzoom")).toBe("Shopping");
 
+    expect(getNormalizedCategoryKey("ATM Withdrawal", "Cash withdrawal")).toBe("transfer");
+    expect(getCategoryLabel("ATM Withdrawal", "Cash withdrawal")).toBe("Transfer");
+
+    expect(getNormalizedCategoryKey("medical", "Urgent care")).toBe("health and wellness");
+    expect(getCategoryLabel("gym", "Active & Fit Direct")).toBe("Health & Wellness");
+
+    expect(getNormalizedCategoryKey("home improvement", "Hardware store")).toBe("home and bills");
+    expect(getCategoryLabel("home improvement", "Hardware store")).toBe("Home & Bills");
+
+    expect(getNormalizedCategoryKey("bank fees", "Monthly service fee")).toBe("fees and interest");
+    expect(getCategoryLabel("interest", "Savings interest")).toBe("Fees & Interest");
+
     expect(getNormalizedCategoryKey("loan payments", "Acura")).toBe("payments");
     expect(getCategoryLabel("loan disbursements", "Payment Thank You-Mobile")).toBe("Payments");
     expect(getCategoryLabel("transfer in", "Zelle payment from Michael")).toBe("Transfer");
@@ -189,6 +201,7 @@ describe("transaction feed helpers", () => {
         amount: 100,
         category: "online_shopping",
         accountId: "acct_prime",
+        merchantName: "Amazon.com",
       },
       [
         { id: "prime", name: "Prime Visa", _plaidAccountId: "acct_prime" },
@@ -201,6 +214,52 @@ describe("transaction feed helpers", () => {
     expect(comparison?.usedDisplayName).toBe("Prime Visa");
     expect(comparison?.actualYield).toBe(5);
     expect(comparison?.usedCardMatchConfidence).toBe("high");
+  });
+
+  it("does not show a missed Amazon opportunity when Prime Visa already earns the same rate", () => {
+    const comparison = buildRewardComparison(
+      {
+        amount: 19.6,
+        category: "shopping",
+        description: "Amazon",
+        merchantName: "Amazon",
+        linkedCardId: "prime",
+      },
+      [
+        { id: "prime", name: "Prime Visa", institution: "Chase" },
+        { id: "business-prime", name: "Amazon Business Prime Card", institution: "American Express" },
+      ] as never[],
+      undefined
+    );
+
+    expect(comparison?.usedCardMatched).toBe(true);
+    expect(comparison?.actualYield).toBe(5);
+    expect(comparison?.optimalYield).toBe(5);
+    expect(comparison?.incrementalRewardValue).toBe(0);
+    expect(comparison?.usedOptimal).toBe(true);
+  });
+
+  it("keeps the non-Prime Amazon Visa below the Prime Amazon cards on Amazon purchases", () => {
+    const comparison = buildRewardComparison(
+      {
+        amount: 19.6,
+        category: "shopping",
+        description: "Amazon",
+        merchantName: "Amazon",
+        linkedCardId: "amazon-visa",
+      },
+      [
+        { id: "amazon-visa", name: "Amazon Visa", institution: "Chase" },
+        { id: "business-prime", name: "Amazon Business Prime Card", institution: "American Express" },
+      ] as never[],
+      undefined
+    );
+
+    expect(comparison?.usedCardMatched).toBe(true);
+    expect(comparison?.actualYield).toBe(3);
+    expect(comparison?.optimalYield).toBe(5);
+    expect(comparison?.incrementalRewardValue).toBeCloseTo(0.39);
+    expect(comparison?.usedOptimal).toBe(false);
   });
 
   it("uses zero baseline rewards when the transaction is linked to a bank account instead of a card", () => {

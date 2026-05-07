@@ -1346,11 +1346,12 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
               }
               setCollapsedSections(p => ({ ...p, bankAccounts: false }));
             }}
-            onAddInvestment={(key, symbol, shares) => {
+            onAddInvestment={(key, symbol, shares, manualValue = null) => {
               const holding = {
                 id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `holding_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
                 symbol,
                 shares,
+                manualValue,
               };
               setFinancialConfig((prev: CatalystCashConfig) => {
                 const cur = prev?.holdings || {};

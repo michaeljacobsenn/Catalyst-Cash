@@ -43,7 +43,7 @@ interface LocalToastApi {
 
 type PlanKey = "yearly" | "monthly" | "lifetime";
 const FALLBACK_PLAN_KEYS: PlanKey[] = ["monthly"];
-const REVIEW_ENABLED_PLAN_KEYS: PlanKey[] = ["monthly"];
+const REVIEW_ENABLED_PLAN_KEYS: PlanKey[] = ["monthly", "yearly", "lifetime"];
 
 const PRO_VALUE_PILLARS = [
   {
@@ -53,7 +53,7 @@ const PRO_VALUE_PILLARS = [
   },
   {
     title: "Keep asking without getting stuck",
-    detail: "Use 30 AskAI chats per day with CFO and Boardroom reasoning for follow-ups that need more depth.",
+    detail: "Use 30 Ask AI chats per day with advanced planning modes for follow-ups that need more depth.",
     icon: MessageCircle,
   },
   {
@@ -70,12 +70,12 @@ const PRO_UNLOCKS = [
     icon: Activity,
   },
   {
-    title: "30 AskAI chats/day",
+    title: "30 Ask AI chats/day",
     detail: "Ask follow-up questions while you are still in the decision, not after momentum is gone.",
     icon: MessageCircle,
   },
   {
-    title: "CFO + Boardroom models",
+    title: "Advanced AI modes",
     detail: "Use deeper reasoning for expensive, urgent, or ambiguous tradeoffs.",
     icon: Cpu,
   },
@@ -146,41 +146,41 @@ const PLAN_COPY: Record<PlanKey, {
     note:
       "Best when an annual plan is available and you expect Catalyst to become part of your weekly routine.",
     purchaseSummary:
-      "Keep Pro active for a full annual cycle so audits, AskAI, and history stay continuous.",
+      "Keep Pro active for a full annual cycle so audits, Ask AI, and history stay continuous.",
     selectedMeta: "Annual access",
     cta: `Start Free Trial, then ${IAP_PRICING.yearly.price}/yr`,
     legal:
-      "Payment is charged to your Apple ID. Subscription terms, trial eligibility, price, and renewal details are shown by Apple before purchase.",
+      "Catalyst Cash Pro Annual is $119.99 for 1 year. Payment is charged to your Apple ID. Subscription auto-renews unless cancelled at least 24 hours before the end of the current period.",
   },
   lifetime: {
     shortName: "Lifetime",
     subtitle: "Pay once",
-    badge: "Best value · Own forever",
+    badge: "Best value · No renewal",
     note:
       "Best if Catalyst becomes your long-term finance system. One purchase unlocks every current Pro feature and costs less than roughly 20 months of monthly Pro.",
     purchaseSummary:
       "Pay once for every current Pro feature, then keep the same premium workflow without subscription renewal decisions.",
-    selectedMeta: "Pay once · never pay again",
+    selectedMeta: "Pay once · no subscription renewal",
     cta: `Unlock Lifetime Pro for ${IAP_PRICING.lifetime.price}`,
     legal:
-      "Payment is charged to your Apple ID. One-time purchase terms and price are shown by Apple before purchase.",
+      "Catalyst Cash Pro Lifetime is a one-time $249.99 purchase. Payment is charged to your Apple ID and does not auto-renew.",
   },
 };
 
 const PAYWALL_CONTEXT = {
   default: {
     eyebrow: "CATALYST CASH PRO",
-    title: "Run the full Catalyst operating system",
+    title: "Run the full weekly money routine",
     body:
-      "Pro is the clean upgrade for heavier users: more audits, more AskAI, more linked institutions, and the archive needed to make better money decisions over time.",
+      "Pro is the upgrade for heavier use: more audits, more Ask AI, more linked institutions, and the archive needed to make clearer money decisions over time.",
     highlight: "Best for people who rely on Catalyst every week, not just occasionally.",
   },
   askai: {
-    eyebrow: "ASKAI PRO",
+    eyebrow: "ASK AI PRO",
     title: "Get deeper AI when the question is expensive",
     body:
-      "Pro raises your AskAI capacity and unlocks CFO-level reasoning for harder tradeoffs across cash, debt, renewals, and timing.",
-    highlight: "Best if AskAI is becoming part of your real money workflow.",
+      "Pro raises your Ask AI capacity and unlocks advanced reasoning for harder tradeoffs across cash, debt, renewals, and timing.",
+    highlight: "Best if Ask AI is becoming part of your real money workflow.",
   },
   audit: {
     eyebrow: "WEEKLY BRIEFING PRO",

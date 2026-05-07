@@ -73,6 +73,24 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "travel", {}, { merchantName: "Delta Air Lines" }).multiplier).toBe(4);
     expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "travel", {}, { merchantName: "Expedia" }).multiplier).toBe(3);
   });
+
+  it("keeps store-specific cards scoped to their actual merchants", () => {
+    expect(getCardMultiplier("Prime Visa", "online_shopping").multiplier).toBe(1);
+    expect(getCardMultiplier("Amazon Business Prime Card", "online_shopping").multiplier).toBe(1);
+    expect(getCardMultiplier("Amazon Store Card", "online_shopping").multiplier).toBe(1);
+    expect(getCardMultiplier("My Best Buy Credit Cards", "online_shopping").multiplier).toBe(1);
+
+    expect(getCardMultiplier("Prime Visa", "shopping", {}, { merchantName: "Amazon" }).multiplier).toBe(5);
+    expect(getCardMultiplier("Amazon Business Prime Card", "shopping", {}, { merchantName: "Amazon Web Services" }).multiplier).toBe(5);
+    expect(getCardMultiplier("Amazon Business Card", "shopping", {}, { merchantName: "AWS" }).multiplier).toBe(3);
+    expect(getCardMultiplier("Amazon Store Card", "shopping", {}, { merchantName: "Amazon Marketplace" }).multiplier).toBe(5);
+    expect(getCardMultiplier("My Best Buy Credit Cards", "shopping", {}, { merchantName: "Best Buy" }).multiplier).toBe(5);
+  });
+
+  it("distinguishes Prime Visa aliases from the non-Prime Amazon Visa", () => {
+    expect(getCardMultiplier("Chase Amazon Prime Visa", "shopping", {}, { merchantName: "Amazon" }).multiplier).toBe(5);
+    expect(getCardMultiplier("Chase Amazon Visa", "shopping", {}, { merchantName: "Amazon" }).multiplier).toBe(3);
+  });
 });
 
 describe("rewards catalog metadata", () => {
@@ -84,7 +102,7 @@ describe("rewards catalog metadata", () => {
     const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
 
     expect(metadata.source).toBe("built-in");
-    expect(metadata.version).toBe("2026.05.01");
+    expect(metadata.version).toBe("2026.05.07");
     expect(metadata.status).toBe("fresh");
   });
 

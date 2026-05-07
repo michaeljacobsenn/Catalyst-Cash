@@ -51,10 +51,13 @@ const BRAND_ALIASES = {
     "alila",
     "thompson",
   ],
-  amazon: ["amazon", "amazon marketplace", "amzn"],
-  wholefoods: ["whole foods", "wholefds"],
+  amazon: ["amazon", "amazon.com", "amazon marketplace", "amazon fresh", "amazon business", "amzn"],
+  aws: ["aws", "amazon web services"],
+  wholefoods: ["whole foods", "whole foods market", "wholefds"],
   walmart: ["walmart", "wal-mart"],
   target: ["target"],
+  bestbuy: ["best buy", "bestbuy"],
+  wayfair: ["wayfair"],
   costco: ["costco", "costco gas"],
   samsclub: ["sam s club", "sam's club"],
   paypal: ["paypal"],
@@ -89,6 +92,8 @@ const REWARD_CATEGORY_KEYWORDS = {
   wholesale_clubs: ["wholesale", "club"],
   streaming: ["streaming", "subscription", "video", "music"],
   drugstores: ["pharmacy", "drugstore", "drug store"],
+  utilities: ["utility", "utilities", "internet", "cable", "phone", "wireless", "telecom"],
+  shipping: ["shipping", "ship", "postage", "courier", "freight"],
 };
 
 const TRAVEL_PORTAL_PATTERNS = [
@@ -241,7 +246,7 @@ export function inferMerchantIdentity(input = {}) {
   if (!rewardCategory && ["netflix", "spotify", "hulu", "disneyplus"].includes(brand || "")) rewardCategory = "streaming";
   if (!rewardCategory && ["cvs", "walgreens"].includes(brand || "")) rewardCategory = "drugstores";
   if (!rewardCategory && ["costco", "samsclub"].includes(brand || "")) rewardCategory = "wholesale_clubs";
-  if (!rewardCategory && ["amazon"].includes(brand || "")) rewardCategory = "online_shopping";
+  if (!rewardCategory && ["amazon", "aws"].includes(brand || "")) rewardCategory = "online_shopping";
   if (!rewardCategory && keywordCategory) rewardCategory = keywordCategory;
   if (!rewardCategory && fallbackCategory) rewardCategory = fallbackCategory;
 

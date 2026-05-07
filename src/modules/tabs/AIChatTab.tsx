@@ -32,6 +32,7 @@ import { isLikelyNetworkError, isLikelyProviderAvailabilityError, toUserFacingRe
 import { useOnlineStatus } from "../onlineStatus.js";
 import { buildRewardDecisionPromptContext, loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { buildScrubber } from "../scrubber.js";
+import { getHydratedStoredTransactions } from "../storedTransactions.js";
 import {
   checkChatQuota,
   hasPaidProAccess,
@@ -537,6 +538,25 @@ export default memo(function AIChatTab({
 
       const memBlock = getMemoryBlock();
       const scrubber = buildScrubber(cards, renewals, financialConfig, current?.form || {});
+      const [rewardDecisionContext, storedTransactions] = await Promise.all([
+        loadRewardDecisionContext({
+          cards,
+          customValuations: financialConfig?.customValuations || {},
+        })
+          .then(buildRewardDecisionPromptContext)
+          .catch((loadError) => {
+            log.warn("chat", "Failed to load rewards decision context", {
+              error: loadError instanceof Error ? loadError.message : String(loadError),
+            });
+            return null;
+          }),
+        getHydratedStoredTransactions().catch((loadError) => {
+          log.warn("chat", "Failed to load ledger context", {
+            error: loadError instanceof Error ? loadError.message : String(loadError),
+          });
+          return null;
+        }),
+      ]);
       const financialBrief = buildCompactFinancialBrief({
         current,
         financialConfig,
@@ -545,18 +565,9 @@ export default memo(function AIChatTab({
         renewals,
         history,
         trendContext,
+        transactions: Array.isArray(storedTransactions?.data) ? storedTransactions.data : [],
+        transactionsFetchedAt: storedTransactions?.fetchedAt || null,
       });
-      const rewardDecisionContext = await loadRewardDecisionContext({
-        cards,
-        customValuations: financialConfig?.customValuations || {},
-      })
-        .then(buildRewardDecisionPromptContext)
-        .catch((loadError) => {
-          log.warn("chat", "Failed to load rewards decision context", {
-            error: loadError instanceof Error ? loadError.message : String(loadError),
-          });
-          return null;
-        });
       const promptContext = {
         variant: extraPromptContext?.variant || "default",
         financialBrief,

@@ -1,4 +1,4 @@
-import type { ChangeEvent, CSSProperties } from "react";
+import type { ChangeEvent, CSSProperties, TouchEvent as ReactTouchEvent } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "./constants.js";
@@ -36,6 +36,11 @@ function prefersSheetMode() {
   return window.matchMedia?.(MOBILE_QUERY).matches || window.innerWidth <= 640;
 }
 
+function prefersReducedMotion() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || false;
+}
+
 export default function SearchableSelect({
   options = [],
   value,
@@ -54,8 +59,183 @@ export default function SearchableSelect({
   const [sheetMode, setSheetMode] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const sheetDragStartY = useRef<number | null>(null);
+  const sheetDragStartTime = useRef(0);
+  const sheetDragOffset = useRef(0);
+  const sheetPendingOffset = useRef(0);
+  const sheetAnimationFrame = useRef<number | null>(null);
+  const sheetCloseTimer = useRef<number | null>(null);
+  const sheetClosing = useRef(false);
   const [dropPos, setDropPos] = useState({ top: 0, left: 0, width: 320, flip: false });
   const dropdownId = useId();
+
+  const clearSheetAnimationFrame = useCallback(() => {
+    if (sheetAnimationFrame.current != null) {
+      window.cancelAnimationFrame(sheetAnimationFrame.current);
+      sheetAnimationFrame.current = null;
+    }
+  }, []);
+
+  const resetSheetGesture = useCallback((resetElement = true) => {
+    clearSheetAnimationFrame();
+    if (sheetCloseTimer.current != null) {
+      window.clearTimeout(sheetCloseTimer.current);
+      sheetCloseTimer.current = null;
+    }
+    sheetDragStartY.current = null;
+    sheetDragStartTime.current = 0;
+    sheetDragOffset.current = 0;
+    sheetPendingOffset.current = 0;
+    sheetClosing.current = false;
+    if (resetElement && sheetRef.current) {
+      sheetRef.current.style.transition = "";
+      sheetRef.current.style.transform = "";
+      sheetRef.current.style.opacity = "";
+      sheetRef.current.style.willChange = "";
+      sheetRef.current.style.animation = "";
+      delete sheetRef.current.dataset.dragging;
+    }
+  }, [clearSheetAnimationFrame]);
+
+  const commitClose = useCallback(() => {
+    setOpen(false);
+    setQuery("");
+  }, []);
+
+  const close = useCallback(() => {
+    if (!sheetMode || !open) {
+      commitClose();
+      resetSheetGesture();
+      return;
+    }
+
+    if (sheetClosing.current) return;
+    const sheet = sheetRef.current;
+    sheetClosing.current = true;
+    clearSheetAnimationFrame();
+    sheetDragStartY.current = null;
+    sheetDragStartTime.current = 0;
+    sheetDragOffset.current = 0;
+    sheetPendingOffset.current = 0;
+
+    let settled = false;
+    let cleanupTransitionEnd = () => {};
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      cleanupTransitionEnd();
+      if (sheetCloseTimer.current != null) {
+        window.clearTimeout(sheetCloseTimer.current);
+        sheetCloseTimer.current = null;
+      }
+      commitClose();
+      sheetClosing.current = false;
+      resetSheetGesture(false);
+    };
+
+    if (!sheet) {
+      finish();
+      return;
+    }
+
+    const closeDistance = Math.ceil(sheet.getBoundingClientRect().height + 48);
+    if (prefersReducedMotion()) {
+      finish();
+      return;
+    }
+
+    const handleTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === sheet && event.propertyName === "transform") finish();
+    };
+    sheet.addEventListener("transitionend", handleTransitionEnd);
+    cleanupTransitionEnd = () => sheet.removeEventListener("transitionend", handleTransitionEnd);
+
+    sheet.dataset.dragging = "false";
+    sheet.style.animation = "none";
+    sheet.style.willChange = "transform, opacity";
+    sheet.style.transition = "none";
+    sheet.style.opacity = "1";
+    sheet.getBoundingClientRect();
+    sheetAnimationFrame.current = window.requestAnimationFrame(() => {
+      sheetAnimationFrame.current = null;
+      if (!sheetClosing.current || sheetRef.current !== sheet) return;
+      sheet.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 170ms ease-out";
+      sheet.style.transform = `translate3d(0, ${closeDistance}px, 0)`;
+      sheet.style.opacity = "0.94";
+    });
+    sheetCloseTimer.current = window.setTimeout(finish, 280);
+  }, [clearSheetAnimationFrame, commitClose, open, resetSheetGesture, sheetMode]);
+
+  const moveSheetTo = useCallback((offset: number) => {
+    sheetDragOffset.current = offset;
+    sheetPendingOffset.current = offset;
+    if (sheetAnimationFrame.current != null) return;
+    sheetAnimationFrame.current = window.requestAnimationFrame(() => {
+      sheetAnimationFrame.current = null;
+      const sheet = sheetRef.current;
+      if (!sheet || sheetClosing.current) return;
+      const y = Math.max(0, sheetPendingOffset.current);
+      sheet.dataset.dragging = y > 0 ? "true" : "false";
+      sheet.style.transition = y > 0 ? "none" : "";
+      sheet.style.willChange = y > 0 ? "transform" : "";
+      sheet.style.transform = y > 0 ? `translate3d(0, ${y.toFixed(1)}px, 0)` : "";
+    });
+  }, []);
+
+  const settleSheetOpen = useCallback(() => {
+    const sheet = sheetRef.current;
+    clearSheetAnimationFrame();
+    sheetDragOffset.current = 0;
+    sheetPendingOffset.current = 0;
+    if (!sheet) return;
+    sheet.dataset.dragging = "false";
+    sheet.style.willChange = "transform";
+    sheet.style.transition = "transform 190ms cubic-bezier(0.22, 1, 0.36, 1)";
+    sheet.style.transform = "translate3d(0, 0, 0)";
+    window.setTimeout(() => {
+      if (sheetRef.current === sheet && !sheetClosing.current) {
+        sheet.style.transition = "";
+        sheet.style.transform = "";
+        sheet.style.willChange = "";
+      }
+    }, 195);
+  }, [clearSheetAnimationFrame]);
+
+  const handleSheetTouchStart = useCallback((event: ReactTouchEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button,input,textarea,select")) return;
+    event.stopPropagation();
+    sheetDragStartY.current = event.touches[0]?.clientY ?? null;
+    sheetDragStartTime.current = event.timeStamp || performance.now();
+    sheetDragOffset.current = 0;
+    sheetPendingOffset.current = 0;
+    moveSheetTo(0);
+    if (sheetRef.current) {
+      sheetRef.current.style.animation = "none";
+      sheetRef.current.style.transition = "none";
+    }
+  }, [moveSheetTo]);
+
+  const handleSheetTouchMove = useCallback((event: ReactTouchEvent<HTMLElement>) => {
+    event.stopPropagation();
+    if (sheetDragStartY.current == null || sheetClosing.current) return;
+    const currentY = event.touches[0]?.clientY ?? sheetDragStartY.current;
+    const rawOffset = Math.max(0, currentY - sheetDragStartY.current);
+    if (rawOffset > 4 && event.cancelable) event.preventDefault();
+    const nextOffset = rawOffset > 150 ? 150 + (rawOffset - 150) * 0.28 : rawOffset;
+    moveSheetTo(Math.min(nextOffset, 240));
+  }, [moveSheetTo]);
+
+  const handleSheetTouchEnd = useCallback((event: ReactTouchEvent<HTMLElement>) => {
+    event.stopPropagation();
+    const elapsed = Math.max(1, (event.timeStamp || performance.now()) - sheetDragStartTime.current);
+    const velocity = sheetDragOffset.current / elapsed;
+    if (sheetDragOffset.current > 92 || (sheetDragOffset.current > 46 && velocity > 0.45)) close();
+    else settleSheetOpen();
+    sheetDragStartY.current = null;
+    sheetDragStartTime.current = 0;
+  }, [close, settleSheetOpen]);
 
   const calcPosition = useCallback(() => {
     if (!ref.current) return;
@@ -111,6 +291,20 @@ export default function SearchableSelect({
     };
   }, [open, calcPosition]);
 
+  useEffect(() => () => resetSheetGesture(), [resetSheetGesture]);
+
+  useEffect(() => {
+    if (!open || !sheetMode) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousHtmlOverflow;
+    };
+  }, [open, sheetMode]);
+
   useEffect(() => {
     if (open && inputRef.current && !sheetMode) inputRef.current.focus({ preventScroll: true });
   }, [open, sheetMode]);
@@ -145,11 +339,6 @@ export default function SearchableSelect({
   }, [filtered, hasGroups]);
 
   const selectedLabel = options.find((o) => o.value === value)?.label || (value ? String(value) : "");
-
-  const close = useCallback(() => {
-    setOpen(false);
-    setQuery("");
-  }, []);
 
   const choose = useCallback((optionValue: string) => {
     onChange(optionValue);
@@ -334,6 +523,12 @@ export default function SearchableSelect({
         sheetMode ? (
           <div
             data-ss-portal
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) close();
+            }}
+            onTouchStart={(event) => {
+              if (event.target === event.currentTarget) close();
+            }}
             style={{
               position: "fixed",
               inset: 0,
@@ -348,6 +543,8 @@ export default function SearchableSelect({
             }}
           >
             <div
+              ref={sheetRef}
+              data-searchable-sheet
               style={{
                 width: "min(100%, 520px)",
                 maxHeight: "76dvh",
@@ -357,17 +554,37 @@ export default function SearchableSelect({
                 boxShadow: "0 28px 70px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.06)",
                 overflow: "hidden",
                 animation: "slideUp .18s ease-out both",
+                transform: "translate3d(0, 0, 0)",
+                backfaceVisibility: "hidden",
+                contain: "layout paint",
+                willChange: "transform",
               }}
             >
               <div
+                onTouchStart={handleSheetTouchStart}
+                onTouchMove={handleSheetTouchMove}
+                onTouchEnd={handleSheetTouchEnd}
                 style={{
                   display: "grid",
                   gridTemplateColumns: "minmax(0, 1fr) auto",
                   alignItems: "center",
                   gap: 12,
-                  padding: "14px 16px 0",
+                  padding: "8px 16px 0",
+                  touchAction: "none",
+                  userSelect: "none",
                 }}
               >
+                <div
+                  aria-hidden="true"
+                  style={{
+                    gridColumn: "1 / -1",
+                    width: 48,
+                    height: 5,
+                    margin: "0 auto 7px",
+                    borderRadius: 999,
+                    background: "rgba(148, 163, 184, 0.28)",
+                  }}
+                />
                 <div>
                   <div style={{ fontSize: 10, fontFamily: T.font.mono, letterSpacing: "0.1em", textTransform: "uppercase", color: T.text.dim, fontWeight: 900 }}>
                     Choose option
@@ -438,14 +655,20 @@ export default function SearchableSelect({
         disabled={disabled}
         onClick={() => {
           if (disabled) return;
+          if (open) {
+            close();
+            return;
+          }
+          resetSheetGesture();
           setSheetMode(prefersSheetMode());
-          setOpen((next) => !next);
+          setOpen(true);
           setQuery("");
         }}
         onKeyDown={(e) => {
           if (disabled) return;
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
+            resetSheetGesture();
             setSheetMode(prefersSheetMode());
             setOpen(true);
           }

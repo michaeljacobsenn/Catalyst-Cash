@@ -50,7 +50,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const theme = useMemo<ThemeTokens>(() => {
     syncThemeTokens(effectiveMode);
     return cloneThemeTokens(effectiveMode);
-  }, [effectiveMode]);
+  }, [effectiveMode, themeTick]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia?.("(prefers-color-scheme: light)");

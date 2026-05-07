@@ -164,6 +164,7 @@ describe("marketData", () => {
           shares: 2.5,
           price: 300,
           value: 750,
+          manualValue: null,
           name: "VTI",
           change: null,
           changePct: null,
@@ -173,7 +174,46 @@ describe("marketData", () => {
           shares: 0.1,
           price: 80000,
           value: 8000,
+          manualValue: null,
           name: "Bitcoin",
+          change: null,
+          changePct: null,
+        },
+      ],
+    });
+  });
+
+  it("uses manual current values when a holding cannot be priced from shares", () => {
+    expect(
+      calcPortfolioValue(
+        [
+          { symbol: "PRIVATE", shares: "1", manualValue: "2500" },
+          { symbol: "VTI", shares: "2", manualValue: 725 },
+        ],
+        {
+          VTI: { price: 300, name: "VTI" },
+        }
+      )
+    ).toEqual({
+      total: 3225,
+      breakdown: [
+        {
+          symbol: "PRIVATE",
+          shares: 1,
+          price: null,
+          value: 2500,
+          manualValue: 2500,
+          name: "PRIVATE",
+          change: null,
+          changePct: null,
+        },
+        {
+          symbol: "VTI",
+          shares: 2,
+          price: 300,
+          value: 725,
+          manualValue: 725,
+          name: "VTI",
           change: null,
           changePct: null,
         },

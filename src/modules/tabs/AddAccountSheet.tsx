@@ -103,6 +103,7 @@ export default function AddAccountSheet({
     cardChoice: "",
     customName: "",
     nickname: "",
+    balance: "",
     limit: "",
     annualFee: "",
   });
@@ -113,6 +114,7 @@ export default function AddAccountSheet({
     accountType: "checking",
     productName: "",
     customName: "",
+    balance: "",
     apy: "",
     notes: "",
   });
@@ -121,6 +123,7 @@ export default function AddAccountSheet({
   const [investKey, setInvestKey] = useState("brokerage");
   const [investSym, setInvestSym] = useState("");
   const [investShares, setInvestShares] = useState("");
+  const [investValue, setInvestValue] = useState("");
   // ── Goal form state ──
   const [goalForm, setGoalForm] = useState({ name: "", targetAmount: "", currentAmount: "", targetDate: "" });
   // ── Debt form state ──
@@ -653,7 +656,7 @@ export default function AddAccountSheet({
                   <SegmentedControl
                     steps={[
                       { label: "Card", filled: !!(addForm.institution || addForm.cardChoice) },
-                      { label: "Details", filled: !!(addForm.limit || addForm.annualFee || addForm.nickname) },
+                      { label: "Details", filled: !!(addForm.balance || addForm.limit || addForm.annualFee || addForm.nickname) },
                     ]}
                     currentStep={addCardStep}
                     onStepChange={setAddCardStep}
@@ -701,7 +704,18 @@ export default function AddAccountSheet({
                   )}
 
                   {addCardStep === 1 && (
-                    <FormGroup label="Limit & Fees">
+                    <FormGroup label="Balance, Limit & Fees">
+                      <FormRow label="Current Balance $">
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          value={addForm.balance}
+                          onChange={e => setAddForm(p => ({ ...p, balance: e.target.value }))}
+                          placeholder="0.00"
+                          style={formInputStyle}
+                        />
+                      </FormRow>
                       <FormRow label="Credit Limit $">
                         <input
                           type="number"
@@ -750,6 +764,7 @@ export default function AddAccountSheet({
                         institution: addForm.institution,
                         name: (addForm.cardChoice === "__other__" ? addForm.customName : addForm.cardChoice).trim(),
                         nickname: addForm.nickname || "",
+                        balance: addForm.balance === "" ? null : parseFloat(addForm.balance) || 0,
                         limit: addForm.limit === "" ? null : parseFloat(addForm.limit) || null,
                         annualFee: addForm.annualFee === "" ? null : parseFloat(addForm.annualFee) || null,
                       });
@@ -758,6 +773,7 @@ export default function AddAccountSheet({
                         cardChoice: "",
                         customName: "",
                         nickname: "",
+                        balance: "",
                         limit: "",
                         annualFee: "",
                       });
@@ -788,7 +804,7 @@ export default function AddAccountSheet({
                   <SegmentedControl
                     steps={[
                       { label: "Account", filled: !!(addBankForm.bank || addBankForm.productName) },
-                      { label: "Details", filled: !!addBankForm.apy },
+                      { label: "Details", filled: !!(addBankForm.balance || addBankForm.apy) },
                     ]}
                     currentStep={addBankStep}
                     onStepChange={setAddBankStep}
@@ -865,7 +881,18 @@ export default function AddAccountSheet({
                   )}
 
                   {addBankStep === 1 && (
-                    <FormGroup label="Interest & Rates">
+                    <FormGroup label="Balance & Rates">
+                      <FormRow label="Current Balance $">
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          value={addBankForm.balance}
+                          onChange={e => setAddBankForm(p => ({ ...p, balance: e.target.value }))}
+                          placeholder="0.00"
+                          style={formInputStyle}
+                        />
+                      </FormRow>
                       <FormRow label="APY %" isLast>
                         <input
                           type="number"
@@ -900,6 +927,7 @@ export default function AddAccountSheet({
                           ? addBankForm.customName
                           : addBankForm.productName
                         ).trim(),
+                        balance: addBankForm.balance === "" ? null : parseFloat(addBankForm.balance) || 0,
                         apy: addBankForm.apy === "" ? null : parseFloat(addBankForm.apy) || null,
                         notes: addBankForm.notes,
                       });
@@ -908,6 +936,7 @@ export default function AddAccountSheet({
                         accountType: "checking",
                         productName: "",
                         customName: "",
+                        balance: "",
                         apy: "",
                         notes: "",
                       });
@@ -977,7 +1006,7 @@ export default function AddAccountSheet({
                     </div>
                   )}
                 </FormRow>
-                <FormRow label={investKey === "crypto" ? "Amount/Coins" : "Shares"} isLast>
+                <FormRow label={investKey === "crypto" ? "Amount/Coins" : "Shares"}>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -987,24 +1016,42 @@ export default function AddAccountSheet({
                     style={formInputStyle}
                   />
                 </FormRow>
+                <FormRow label="Current Value $" isLast>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    value={investValue}
+                    onChange={e => setInvestValue(e.target.value)}
+                    placeholder="Optional"
+                    style={formInputStyle}
+                  />
+                </FormRow>
               </FormGroup>
 
               <button type="button"
                 className="hover-btn"
                 onClick={() => {
-                  const canAdd = !!(investSym?.trim() && Number(investShares) > 0);
+                  const hasTypedValue = investValue !== "" && Number(investValue) >= 0;
+                  const canAdd = !!(investSym?.trim() && (Number(investShares) > 0 || hasTypedValue));
                   if (!canAdd) return;
                   haptic.success();
                   const finalSym = investSym.toUpperCase().replace("-USD", "") + (investKey === "crypto" ? "-USD" : "");
-                  onAddInvestment(investKey, finalSym, parseFloat(investShares));
+                  onAddInvestment(
+                    investKey,
+                    finalSym,
+                    parseFloat(investShares) || 0,
+                    investValue === "" ? null : parseFloat(investValue) || 0
+                  );
                   setInvestKey("brokerage");
                   setInvestSym("");
                   setInvestShares("");
+                  setInvestValue("");
                   onClose();
                 }}
-                disabled={!(investSym?.trim() && Number(investShares) > 0)}
+                disabled={!(investSym?.trim() && (Number(investShares) > 0 || (investValue !== "" && Number(investValue) >= 0)))}
                 style={submitBtnStyle(
-                  !!(investSym?.trim() && Number(investShares) > 0),
+                  !!(investSym?.trim() && (Number(investShares) > 0 || (investValue !== "" && Number(investValue) >= 0))),
                   `linear-gradient(135deg, ${T.accent.emerald}, #0ca678)`
                 )}
               >

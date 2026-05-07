@@ -9,6 +9,7 @@ import {
   buildTransactionStats,
   filterTransactions,
   groupTransactionsByDate,
+  hydrateTransactionAccounts,
   isExpenseTransaction,
 } from "./derived";
 
@@ -42,6 +43,63 @@ describe("transaction feed derived state", () => {
     expect(filterTransactions(transactions as never[], { activeCategory: "groceries" })).toHaveLength(1);
     expect(filterTransactions(transactions as never[], { activeAccount: "Chase - Freedom" })).toHaveLength(2);
     expect(filterTransactions(transactions as never[], { searchQuery: "food & drink" })).toHaveLength(1);
+  });
+
+  it("filters transactions by explicit date range", () => {
+    const transactions = [
+      { date: "2026-01-15", amount: 12, category: "Dining", description: "Cafe" },
+      { date: "2026-03-10", amount: 20, category: "Groceries", description: "Market" },
+      { date: "2026-05-06T14:30:00Z", amount: 50, category: "Travel", description: "Ride" },
+    ];
+
+    expect(filterTransactions(transactions as never[], { dateFrom: "2026-03-01" })).toHaveLength(2);
+    expect(filterTransactions(transactions as never[], { dateTo: "2026-03-31" })).toHaveLength(2);
+    expect(filterTransactions(transactions as never[], { dateFrom: "2026-03-01", dateTo: "2026-03-31" })).toEqual([
+      transactions[1],
+    ]);
+  });
+
+  it("hydrates ledger account labels and bank links from current portfolio records", () => {
+    const transactions = [
+      {
+        id: "txn-bank",
+        date: "2026-05-06",
+        amount: 7.12,
+        category: "Shopping",
+        description: "7-Eleven",
+        institution: "Capital One",
+        accountName: "depository Account 8744",
+        accountId: "plaid_bank",
+      },
+      {
+        id: "txn-card",
+        date: "2026-05-06",
+        amount: 34.13,
+        category: "Dining",
+        description: "Dunkin",
+        institution: "Citi",
+        accountName: "Credit Card 1000",
+        accountId: "plaid_card",
+      },
+    ];
+    const cards = [
+      { id: "card_1", institution: "Citi", name: "Citi Strata Premier Card", _plaidAccountId: "plaid_card" },
+    ];
+    const bankAccounts = [
+      { id: "bank_1", bank: "Capital One", accountType: "checking", name: "360 Checking", _plaidAccountId: "plaid_bank" },
+    ];
+
+    const hydrated = hydrateTransactionAccounts(transactions as never[], cards as never[], bankAccounts as never[]);
+
+    expect(hydrated[0]).toEqual(expect.objectContaining({
+      accountName: "360 Checking",
+      originalAccountName: "depository Account 8744",
+      linkedBankAccountId: "bank_1",
+    }));
+    expect(hydrated[1]).toEqual(expect.objectContaining({
+      accountName: "Citi Strata Premier Card",
+      linkedCardId: "card_1",
+    }));
   });
 
   it("groups visible transactions by date and respects the free preview cap", () => {

@@ -1,6 +1,7 @@
   import type { CSSProperties,KeyboardEvent as ReactKeyboardEvent,MouseEvent as ReactMouseEvent,ReactNode } from "react";
   import React,{ useEffect } from "react";
   import { T } from "./constants.js";
+  import { useTheme } from "./contexts/ThemeContext.js";
 
 type FontWeight = "regular" | "bold" | number;
 type CardVariant = "default" | "elevated" | "glass" | "accent";
@@ -105,16 +106,17 @@ export const getTracking = (fontSize: number, weight: FontWeight = "regular") =>
 };
 
 export const GlobalStyles = () => {
-  const isLightMode = T._mode === "light";
+  const theme = useTheme();
+  const isLightMode = theme._mode === "light";
   const appShellBackground = isLightMode
-    ? `radial-gradient(circle at top left, rgba(94,121,201,0.12), transparent 34%), radial-gradient(circle at top right, rgba(41,149,106,0.10), transparent 30%), linear-gradient(180deg, #FBFCFE 0%, ${T.bg.base} 42%, #EEF3F9 100%)`
-    : `radial-gradient(circle at top left, rgba(109,142,217,0.16), transparent 32%), radial-gradient(circle at top right, rgba(79,188,140,0.12), transparent 28%), linear-gradient(180deg, #050911 0%, ${T.bg.base} 44%, #0B1320 100%)`;
+    ? `radial-gradient(circle at top left, rgba(94,121,201,0.12), transparent 34%), radial-gradient(circle at top right, rgba(41,149,106,0.10), transparent 30%), linear-gradient(180deg, #FBFCFE 0%, ${theme.bg.base} 42%, #EEF3F9 100%)`
+    : `radial-gradient(circle at top left, rgba(109,142,217,0.16), transparent 32%), radial-gradient(circle at top right, rgba(79,188,140,0.12), transparent 28%), linear-gradient(180deg, #050911 0%, ${theme.bg.base} 44%, #0B1320 100%)`;
   const inputShadow = isLightMode
     ? "inset 0 1px 0 rgba(255,255,255,0.92), 0 8px 22px rgba(148,163,184,0.12)"
     : "inset 0 1px 0 rgba(255,255,255,0.03), 0 4px 12px rgba(0,0,0,0.08)";
   const inputFocusShadow = isLightMode
-    ? `0 0 0 2px ${T.accent.primaryDim}, 0 10px 22px rgba(94,121,201,0.08)`
-    : `0 0 0 2px ${T.accent.primaryDim}, 0 8px 16px rgba(0,0,0,0.08)`;
+    ? `0 0 0 2px ${theme.accent.primaryDim}, 0 10px 22px rgba(94,121,201,0.08)`
+    : `0 0 0 2px ${theme.accent.primaryDim}, 0 8px 16px rgba(0,0,0,0.08)`;
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof document === "undefined") return undefined;

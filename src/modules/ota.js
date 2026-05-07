@@ -89,7 +89,8 @@ function validateCatalogPayload(catalog) {
     }
     if (rules.caps) {
       for (const [capKey, capValue] of Object.entries(rules.caps)) {
-        if (typeof capKey !== "string" || typeof capValue !== "number" || capValue < 0 || capValue > 100000) {
+        const amount = typeof capValue === "object" && capValue !== null ? Number(capValue.amount) : Number(capValue);
+        if (typeof capKey !== "string" || !Number.isFinite(amount) || amount < 0 || amount > 250000) {
           log.warn("ota", `Invalid cap for card "${cardName}" at ${capKey}.`);
           return false;
         }
@@ -104,6 +105,12 @@ function validateCatalogPayload(catalog) {
         if (!rule || typeof rule !== "object" || typeof rule.multiplier !== "number" || rule.multiplier < 0 || rule.multiplier > 20) {
           log.warn("ota", `Invalid bonus rule for card "${cardName}". Rejecting payload.`);
           return false;
+        }
+        for (const key of ["categories", "merchantBrands", "merchantTypes", "rewardCategories", "mccs", "portalPrograms"]) {
+          if (rule[key] != null && !Array.isArray(rule[key])) {
+            log.warn("ota", `Invalid ${key} bonus rule for card "${cardName}". Rejecting payload.`);
+            return false;
+          }
         }
       }
     }

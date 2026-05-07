@@ -7,7 +7,7 @@ describe("renderGuideHtml", () => {
     const html = renderGuideHtml("free");
 
     expect(html).toContain("2 audits / week");
-    expect(html).toContain("5 AskAI / day");
+    expect(html).toContain("5 Ask AI / day");
     expect(html).toContain("1 Plaid institution");
     expect(html).toContain("See what Pro unlocks");
     expect(html).toContain("Catalyst AI");
@@ -20,13 +20,13 @@ describe("renderGuideHtml", () => {
     const html = renderGuideHtml("pro");
 
     expect(html).toContain("20 audits / month");
-    expect(html).toContain("30 AskAI / day");
+    expect(html).toContain("30 Ask AI / day");
     expect(html).toContain("Up to 8 Plaid institutions");
     expect(html).toContain("$12.99/mo");
     expect(html).toContain("More options planned after approval");
     expect(html).not.toContain("$119.99/yr");
     expect(html).not.toContain("$249.99 once");
-    expect(html).toContain("Catalyst AI CFO + Boardroom");
+    expect(html).toContain("Catalyst AI with advanced planning modes");
     expect(html).toContain("Run Pro like an operator");
   });
 });

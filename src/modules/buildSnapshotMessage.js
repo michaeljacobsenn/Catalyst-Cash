@@ -67,10 +67,18 @@ export function buildSnapshotMessage({
       }
       const includedHoldings = bucketHoldings.filter((holding) => !isManualHoldingExcluded(excludedInvestmentSourceIds, bucket, holding));
       if (includedHoldings.length === 0) return 0;
-      const allHoldingsHavePrice = includedHoldings.every((holding) => Number.isFinite(Number(holding?.lastKnownPrice)) && Number(holding?.lastKnownPrice) > 0);
-      if (allHoldingsHavePrice) {
+      const allHoldingsHaveValue = includedHoldings.every((holding) => {
+        const manualValue = Number(holding?.manualValue ?? holding?.value);
+        return (Number.isFinite(manualValue) && manualValue >= 0)
+          || (Number.isFinite(Number(holding?.lastKnownPrice)) && Number(holding?.lastKnownPrice) > 0);
+      });
+      if (allHoldingsHaveValue) {
         return includedHoldings.reduce(
-          (sum, holding) => sum + (Number(holding?.lastKnownPrice) || 0) * (Number(holding?.shares || 0) || 0),
+          (sum, holding) => {
+            const manualValue = Number(holding?.manualValue ?? holding?.value);
+            if (Number.isFinite(manualValue) && manualValue >= 0) return sum + manualValue;
+            return sum + (Number(holding?.lastKnownPrice) || 0) * (Number(holding?.shares || 0) || 0);
+          },
           0
         );
       }

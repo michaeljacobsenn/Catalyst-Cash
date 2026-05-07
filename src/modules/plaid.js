@@ -1891,6 +1891,48 @@ const TRANSACTIONS_STORAGE_KEY = "plaid-transactions";
 const PLAID_AI_CATEGORIZATION_COOLDOWN_KEY = "plaid-ai-categorization-cooldown-until";
 const PLAID_AI_CATEGORIZATION_FAILURE_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const PLAID_AI_CATEGORIZATION_MAX_BATCH = 40;
+const TRANSACTION_HISTORY_RETENTION_DAYS = 395;
+
+function normalizeTransactionDateKey(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return parsed.toISOString().slice(0, 10);
+}
+
+function getRetentionCutoffDateKey(days = TRANSACTION_HISTORY_RETENTION_DAYS) {
+  const date = new Date();
+  date.setDate(date.getDate() - Math.max(1, Number(days) || TRANSACTION_HISTORY_RETENTION_DAYS));
+  return date.toISOString().slice(0, 10);
+}
+
+export function mergeStoredTransactionHistory(previousData = [], nextData = [], options = {}) {
+  const retentionDays = Number.isFinite(options.retentionDays)
+    ? Math.max(1, Number(options.retentionDays))
+    : TRANSACTION_HISTORY_RETENTION_DAYS;
+  const cutoffDate = getRetentionCutoffDateKey(retentionDays);
+  const map = new Map();
+
+  for (const transaction of Array.isArray(previousData) ? previousData : []) {
+    if (!transaction?.id) continue;
+    map.set(String(transaction.id), transaction);
+  }
+
+  for (const transaction of Array.isArray(nextData) ? nextData : []) {
+    if (!transaction?.id) continue;
+    const id = String(transaction.id);
+    map.set(id, { ...(map.get(id) || {}), ...transaction });
+  }
+
+  return [...map.values()]
+    .filter(transaction => {
+      const dateKey = normalizeTransactionDateKey(transaction?.date);
+      return !dateKey || dateKey >= cutoffDate;
+    })
+    .sort((left, right) => normalizeTransactionDateKey(right?.date).localeCompare(normalizeTransactionDateKey(left?.date)));
+}
 
 /**
  * Format a Date as YYYY-MM-DD for Plaid API.
@@ -2085,6 +2127,7 @@ export async function fetchAllTransactions(days = 30, options = {}) {
   const stored = { data: all, fetchedAt: new Date().toISOString() };
   const previousStored = await db.get(TRANSACTIONS_STORAGE_KEY);
   const previousData = Array.isArray(previousStored?.data) ? previousStored.data : [];
+  const mergedData = mergeStoredTransactionHistory(previousData, stored.data);
   const shouldPreserveNonEmptyCache =
     stored.data.length === 0 &&
     previousData.length > 0 &&
@@ -2097,7 +2140,13 @@ export async function fetchAllTransactions(days = 30, options = {}) {
         fetchedAt: previousStored?.fetchedAt || stored.fetchedAt,
         lastEmptyFetchAt: stored.fetchedAt,
       }
-    : stored;
+    : {
+        ...previousStored,
+        data: mergedData,
+        fetchedAt: stored.fetchedAt,
+        lastFetchedCount: stored.data.length,
+        historyRetainedDays: TRANSACTION_HISTORY_RETENTION_DAYS,
+      };
   if (shouldPreserveNonEmptyCache) {
     void log.warn("plaid", "Preserved non-empty Plaid transaction cache after an empty sync result.");
   }

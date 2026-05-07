@@ -889,7 +889,9 @@ function buildSystemPrompt(type, context = {}, resolvedProvider = "gemini", late
       context.decisionRecommendations || [],
       context.chatInputRisk || null,
       context.budgetContext || null,
-      context.financialBrief || null,
+      context.financialBrief && context.rewardDecisionContext
+        ? { ...context.financialBrief, rewards: context.rewardDecisionContext }
+        : context.financialBrief || null,
       latestUserMessage,
       variant,
       context.nativeActionPacket || null

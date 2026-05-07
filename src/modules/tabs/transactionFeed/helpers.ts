@@ -47,7 +47,7 @@ interface CsvTransaction {
   pending?: boolean;
 }
 
-type MatchConfidence = "high" | "medium" | "low" | "none";
+type MatchConfidence = "high" | "medium" | "low" | "none" | "bank";
 const MIN_REWARD_MISS_INCREMENTAL_VALUE = 0.1;
 const MIN_REWARD_MISS_INCREMENTAL_VALUE_UNCERTAIN = 0.25;
 
@@ -65,51 +65,65 @@ export const CATEGORY_MAP = {
   groceries: { icon: "ShoppingCart", color: "#F59E0B", bg: "rgba(245,158,11,0.10)" },
   shopping: { icon: "ShoppingCart", color: "#8B5CF6", bg: "rgba(139,92,246,0.10)" },
   travel: { icon: "Plane", color: "#3B82F6", bg: "rgba(59,130,246,0.10)" },
-  transportation: { icon: "Car", color: "#6366F1", bg: "rgba(99,102,241,0.10)" },
-  automotive: { icon: "Car", color: "#6366F1", bg: "rgba(99,102,241,0.10)" },
+  "gas and transportation": { icon: "Car", color: "#6366F1", bg: "rgba(99,102,241,0.10)" },
   transfer: { icon: "ArrowUpRight", color: "#6B7280", bg: "rgba(107,114,128,0.10)" },
   payments: { icon: "CreditCard", color: "#A855F7", bg: "rgba(168,85,247,0.10)" },
   "home and bills": { icon: "Home", color: "#0EA5E9", bg: "rgba(14,165,233,0.10)" },
-  "home improvement": { icon: "Wrench", color: "#0EA5E9", bg: "rgba(14,165,233,0.10)" },
   services: { icon: "Briefcase", color: "#14B8A6", bg: "rgba(20,184,166,0.10)" },
   subscriptions: { icon: "Wifi", color: "#A855F7", bg: "rgba(168,85,247,0.10)" },
-  healthcare: { icon: "Stethoscope", color: "#EF4444", bg: "rgba(239,68,68,0.10)" },
-  medical: { icon: "Stethoscope", color: "#EF4444", bg: "rgba(239,68,68,0.10)" },
+  "health and wellness": { icon: "Stethoscope", color: "#EF4444", bg: "rgba(239,68,68,0.10)" },
   "personal care": { icon: "Heart", color: "#EC4899", bg: "rgba(236,72,153,0.10)" },
-  fitness: { icon: "Dumbbell", color: "#10B981", bg: "rgba(16,185,129,0.10)" },
-  recreation: { icon: "Gamepad2", color: "#EC4899", bg: "rgba(236,72,153,0.10)" },
   entertainment: { icon: "Gamepad2", color: "#EC4899", bg: "rgba(236,72,153,0.10)" },
   education: { icon: "GraduationCap", color: "#2563EB", bg: "rgba(37,99,235,0.10)" },
-  community: { icon: "Heart", color: "#F43F5E", bg: "rgba(244,63,94,0.10)" },
   "gifts and donations": { icon: "Gift", color: "#F43F5E", bg: "rgba(244,63,94,0.10)" },
-  "government and nonprofit": { icon: "Landmark", color: "#3B82F6", bg: "rgba(59,130,246,0.10)" },
   income: { icon: "Banknote", color: "#2ECC71", bg: "rgba(46,204,113,0.10)" },
-  "bank fees": { icon: "Building2", color: "#EF4444", bg: "rgba(239,68,68,0.10)" },
-  interest: { icon: "PiggyBank", color: "#2ECC71", bg: "rgba(46,204,113,0.10)" },
+  "fees and interest": { icon: "Building2", color: "#EF4444", bg: "rgba(239,68,68,0.10)" },
   childcare: { icon: "Baby", color: "#F59E0B", bg: "rgba(245,158,11,0.10)" },
 };
 
 const CATEGORY_ALIASES: Record<string, string> = {
+  "atm withdrawal": "transfer",
+  automotive: "gas and transportation",
+  "bank fees": "fees and interest",
+  community: "services",
   dining: "food and drink",
+  doctor: "health and wellness",
   restaurants: "food and drink",
   "food and drink": "food and drink",
+  fitness: "health and wellness",
+  gas: "gas and transportation",
+  "gas and transportation": "gas and transportation",
+  "general services": "services",
+  "government and non profit": "services",
+  "government and nonprofit": "services",
+  gym: "health and wellness",
+  health: "health and wellness",
+  healthcare: "health and wellness",
+  interest: "fees and interest",
+  medical: "health and wellness",
+  "online shopping": "shopping",
+  parking: "gas and transportation",
   shops: "shopping",
   "general merchandise": "shopping",
   payment: "payments",
   payments: "payments",
+  "personal care": "personal care",
+  recreation: "entertainment",
   "loan payments": "payments",
   "loan disbursements": "payments",
+  service: "services",
+  services: "services",
   "transfer in": "transfer",
   "transfer out": "transfer",
   transfer: "transfer",
-  service: "services",
-  "general services": "services",
+  transportation: "gas and transportation",
+  transit: "gas and transportation",
   subscription: "subscriptions",
   subscriptions: "subscriptions",
   utilities: "home and bills",
   "rent and utilities": "home and bills",
+  "home improvement": "home and bills",
   "gifts and donations": "gifts and donations",
-  "government and non profit": "government and nonprofit",
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -117,27 +131,19 @@ const CATEGORY_LABELS: Record<string, string> = {
   groceries: "Groceries",
   shopping: "Shopping",
   travel: "Travel",
-  transportation: "Transportation",
-  automotive: "Automotive",
+  "gas and transportation": "Gas & Transportation",
   transfer: "Transfer",
   payments: "Payments",
   "home and bills": "Home & Bills",
-  "home improvement": "Home Improvement",
   services: "Services",
   subscriptions: "Subscriptions",
-  healthcare: "Healthcare",
-  medical: "Medical",
+  "health and wellness": "Health & Wellness",
   "personal care": "Personal Care",
-  fitness: "Fitness",
-  recreation: "Entertainment",
   entertainment: "Entertainment",
   education: "Education",
-  community: "Community",
   "gifts and donations": "Gifts & Donations",
-  "government and nonprofit": "Government & Nonprofit",
   income: "Income",
-  "bank fees": "Bank Fees",
-  interest: "Interest",
+  "fees and interest": "Fees & Interest",
   childcare: "Childcare",
   other: "Other",
 };
@@ -200,13 +206,16 @@ export function normalizeTransactionResult(result: { data?: unknown[]; transacti
 export function getNormalizedCategoryKey(category: string | null | undefined, description: string | null | undefined = "") {
   const raw = String(category || "")
     .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
   const normalizedDescription = String(description || "").toLowerCase().trim();
   if (PAYMENT_DESCRIPTION_PATTERNS.some((pattern) => pattern.test(normalizedDescription))) {
     return "payments";
   }
   if (!raw) return "other";
-  return CATEGORY_ALIASES[raw] || raw;
+  const canonical = CATEGORY_ALIASES[raw] || raw;
+  return canonical in CATEGORY_MAP ? canonical : "other";
 }
 
 export function getCategoryLabel(category: string | null | undefined, description: string | null | undefined = "") {
@@ -327,7 +336,8 @@ export function buildRewardComparison(
 
   const usedCardMatch = findUsedCard(txn, cards);
   const usedCard = usedCardMatch.card;
-  let actualYield = txn.linkedBankAccountId && !txn.linkedCardId ? 0.0 : 1.0;
+  const isKnownBankAccount = Boolean(txn.linkedBankAccountId && !txn.linkedCardId);
+  let actualYield = isKnownBankAccount ? 0.0 : 1.0;
 
   if (usedCard) {
     const usedCardData = getOptimalCard([usedCard], merchantIdentity.rewardCategory || txn.category || "catch-all", customValuations, {
@@ -363,8 +373,8 @@ export function buildRewardComparison(
     incrementalRewardValue,
     usedOptimal: optimalYield <= actualYield,
     usedCardMatched: Boolean(usedCard),
-    usedCardMatchConfidence: usedCardMatch.confidence,
-    usedCardMatchSource: usedCardMatch.source,
+    usedCardMatchConfidence: isKnownBankAccount ? "bank" : usedCardMatch.confidence,
+    usedCardMatchSource: isKnownBankAccount ? "linked_bank_account_id" : usedCardMatch.source,
     merchantIdentity,
   };
 }

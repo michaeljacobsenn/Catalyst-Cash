@@ -1,6 +1,7 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 
 import { EmptyState } from "../components.js";
+import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import { T } from "../constants.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
@@ -15,6 +16,8 @@ import {
   Briefcase,
   Building2,
   Car,
+  Calendar,
+  Check,
   ChevronDown,
   CreditCard,
   Download,
@@ -35,11 +38,13 @@ import {
   RefreshCw,
   Search,
   ShoppingCart,
+  Sparkles,
   Stethoscope,
   TrendingDown,
   TrendingUp,
   Utensils,
   Wifi,
+  Wallet,
   Wrench,
   X,
   Zap,
@@ -65,10 +70,12 @@ import {
   buildTransactionStats,
   filterTransactions,
   groupTransactionsByDate,
+  hydrateTransactionAccounts,
 } from "./transactionFeed/derived";
 import {
   buildCSV,
   formatDateHeader,
+  formatRewardRate,
   getCategoryLabel,
   getCategoryMeta,
 } from "./transactionFeed/helpers";
@@ -84,6 +91,70 @@ import { useTransactionFeedGestures } from "./transactionFeed/useTransactionFeed
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const ACTIVE_OFFERS_KEY = "cw-active-offers";
+const TIMEFRAME_OPTIONS = [
+  { key: "all", label: "All Available", months: null },
+  { key: "12m", label: "Last 12 Months", months: 12 },
+  { key: "6m", label: "Last 6 Months", months: 6 },
+  { key: "3m", label: "Last 3 Months", months: 3 },
+  { key: "1m", label: "Last Month", months: 1 },
+  { key: "custom", label: "Custom Range", months: null },
+] as const;
+
+type TimeframeKey = (typeof TIMEFRAME_OPTIONS)[number]["key"];
+type FilterPickerKind = "category" | "account";
+type PickerGroup<T> = { label: string; items: T[] };
+
+function normalizeTransactionDateKey(value: string | null | undefined) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return parsed.toISOString().slice(0, 10);
+}
+
+function subtractMonthsDateKey(months: number) {
+  const date = new Date();
+  date.setMonth(date.getMonth() - months);
+  return date.toISOString().slice(0, 10);
+}
+
+function formatHistoryDateLabel(value: string) {
+  if (!value) return "";
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return value;
+  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function splitInstitutionLabel(label: string) {
+  const raw = String(label || "").trim();
+  const parts = raw
+    .split(/\s+[·-]\s+/)
+    .map(part => part.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    return {
+      institution: parts[0] || "Other",
+      name: parts.slice(1).join(" · ") || parts[0] || "Account",
+    };
+  }
+  return { institution: "Other", name: raw || "Account" };
+}
+
+function sortPickerGroups<T>(groups: PickerGroup<T>[]) {
+  return [...groups].sort((left, right) =>
+    left.label.localeCompare(right.label, undefined, { sensitivity: "base" })
+  );
+}
+
+function prefersReducedMotion() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || false;
+}
 
 interface ToastApi {
   success?: (message: string) => void;
@@ -126,7 +197,7 @@ const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
 };
 export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid }: TransactionFeedProps) {
   const [showPaywall, setShowPaywall] = useState(false);
-  const { cards } = usePortfolio();
+  const { cards, bankAccounts } = usePortfolio();
   const { financialConfig } = useSettings();
   const appWindow = window as Window & { toast?: ToastApi };
   const categoryIconMap = CATEGORY_ICON_MAP;
@@ -139,15 +210,29 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [activeAccount, setActiveAccount] = useState<string | null>(null);
+  const [timeframe, setTimeframe] = useState<TimeframeKey>("all");
+  const [customDateFrom, setCustomDateFrom] = useState("");
+  const [customDateTo, setCustomDateTo] = useState("");
   const [showFilters, setShowFilters] = useState(false);
+  const [filterPicker, setFilterPicker] = useState<FilterPickerKind | null>(null);
+  const [filterPickerSearch, setFilterPickerSearch] = useState("");
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [visibleCount, setVisibleCount] = useState(50);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [reviewingTransactionId, setReviewingTransactionId] = useState<string | null>(null);
+  const [paymentCardSearch, setPaymentCardSearch] = useState("");
   const [transactionLinkOverrides, setTransactionLinkOverrides] = useState<TransactionLinkOverrideMap>({});
   const [activeOffers, setActiveOffers] = useState<RewardOffer[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const drawerElementRef = useRef<HTMLElement | null>(null);
+  const drawerDragStartY = useRef<number | null>(null);
+  const drawerDragStartTime = useRef(0);
+  const drawerDragOffsetRef = useRef(0);
+  const drawerPendingOffsetRef = useRef(0);
+  const drawerAnimationFrame = useRef<number | null>(null);
+  const drawerCloseTimer = useRef<number | null>(null);
+  const drawerClosingRef = useRef(false);
   const activeCreditCards = useMemo(() => cards.filter(card => card.type === "credit" || !card.type), [cards]);
 
   // ── Load stored transactions on mount ──
@@ -185,7 +270,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     try {
       const result = normalizeStoredTransactions(
         (await fetchAllTransactions(
-          proEnabled ? 30 : 14,
+          proEnabled ? 395 : 14,
           proEnabled ? undefined : { maxTransactions: 5, categorizeWithAi: false }
         )) as LegacyTransactionResult
       );
@@ -243,16 +328,86 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           : "Connect a bank account via Plaid in Settings to see your transaction history here."
       );
 
-  const categories = useMemo(() => buildTransactionCategories(transactions), [transactions]);
-  const accounts = useMemo(() => buildTransactionAccounts(transactions), [transactions]);
+  const hydratedTransactions = useMemo(
+    () => hydrateTransactionAccounts(transactions, cards, bankAccounts),
+    [bankAccounts, cards, transactions]
+  );
+  const categories = useMemo(() => buildTransactionCategories(hydratedTransactions), [hydratedTransactions]);
+  const accounts = useMemo(() => buildTransactionAccounts(hydratedTransactions), [hydratedTransactions]);
+  const availableDateRange = useMemo(() => {
+    let min = "";
+    let max = "";
+    for (const transaction of hydratedTransactions) {
+      const dateKey = normalizeTransactionDateKey(transaction.date);
+      if (!dateKey) continue;
+      if (!min || dateKey < min) min = dateKey;
+      if (!max || dateKey > max) max = dateKey;
+    }
+    return { min, max };
+  }, [hydratedTransactions]);
+  const availableTimeframeOptions = useMemo(
+    () =>
+      TIMEFRAME_OPTIONS.filter(option => {
+        if (option.key === "all" || option.key === "custom") return true;
+        if (!availableDateRange.min || !option.months) return false;
+        return availableDateRange.min <= subtractMonthsDateKey(option.months);
+      }),
+    [availableDateRange.min]
+  );
+  const availableHistoryLabel = useMemo(() => {
+    if (!availableDateRange.min || !availableDateRange.max) return "No retained transaction history yet";
+    if (availableDateRange.min === availableDateRange.max) {
+      return `Available history: ${formatHistoryDateLabel(availableDateRange.max)}`;
+    }
+    return `Available history: ${formatHistoryDateLabel(availableDateRange.min)} - ${formatHistoryDateLabel(availableDateRange.max)}`;
+  }, [availableDateRange.max, availableDateRange.min]);
+  const activeDateRange = useMemo(() => {
+    if (timeframe === "custom") {
+      return {
+        dateFrom: customDateFrom || null,
+        dateTo: customDateTo || null,
+      };
+    }
+    const selected = TIMEFRAME_OPTIONS.find(option => option.key === timeframe);
+    if (!selected?.months) return { dateFrom: null, dateTo: null };
+    const to = new Date();
+    const from = new Date(to);
+    from.setMonth(from.getMonth() - selected.months);
+    return {
+      dateFrom: from.toISOString().slice(0, 10),
+      dateTo: to.toISOString().slice(0, 10),
+    };
+  }, [customDateFrom, customDateTo, timeframe]);
+  useEffect(() => {
+    if (!availableTimeframeOptions.some(option => option.key === timeframe)) {
+      setTimeframe("all");
+    }
+  }, [availableTimeframeOptions, timeframe]);
+  useEffect(() => {
+    if (timeframe !== "custom" || !availableDateRange.min || !availableDateRange.max) return;
+    setCustomDateFrom(value => {
+      if (!value) return value;
+      if (value < availableDateRange.min) return availableDateRange.min;
+      if (value > availableDateRange.max) return availableDateRange.max;
+      return value;
+    });
+    setCustomDateTo(value => {
+      if (!value) return value;
+      if (value < availableDateRange.min) return availableDateRange.min;
+      if (value > availableDateRange.max) return availableDateRange.max;
+      return value;
+    });
+  }, [availableDateRange.max, availableDateRange.min, timeframe]);
   const filtered = useMemo(
     () =>
-      filterTransactions(transactions, {
+      filterTransactions(hydratedTransactions, {
         searchQuery,
         activeCategory,
         activeAccount,
+        dateFrom: activeDateRange.dateFrom,
+        dateTo: activeDateRange.dateTo,
       }),
-    [transactions, searchQuery, activeCategory, activeAccount]
+    [hydratedTransactions, searchQuery, activeCategory, activeAccount, activeDateRange.dateFrom, activeDateRange.dateTo]
   );
   const rewardAnalysis = useMemo(
     () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, activeOffers),
@@ -269,6 +424,29 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     [categoryIconMap, displayTransactions]
   );
   const missedOpportunities = rewardAnalysis.summary;
+  const reviewingTransaction = useMemo(
+    () => displayTransactions.find(transaction => transaction.id === reviewingTransactionId) || null,
+    [displayTransactions, reviewingTransactionId]
+  );
+  const cardGroups = useMemo(() => {
+    const query = paymentCardSearch.trim().toLowerCase();
+    const sourceCards = query
+      ? activeCreditCards.filter(card =>
+          [
+            card.nickname,
+            card.name,
+            card.institution,
+            card.last4,
+            card.mask,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase()
+            .includes(query)
+        )
+      : activeCreditCards;
+    return buildCardSelectionGroups(sourceCards, getShortCardLabel) as Array<{ label: string; cards: typeof activeCreditCards }>;
+  }, [activeCreditCards, paymentCardSearch]);
 
   const handleOverrideTransactionLink = useCallback(async (txn: TransactionRecord, override: { linkedCardId?: string | null; linkedBankAccountId?: string | null }) => {
     if (!txn.id) return;
@@ -276,6 +454,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     setTransactionLinkOverrides(nextOverrides as TransactionLinkOverrideMap);
     setTransactions(prev => applyStoredTransactionOverrides(prev, nextOverrides as TransactionLinkOverrideMap));
     setReviewingTransactionId(null);
+    setPaymentCardSearch("");
     appWindow.toast?.success?.("Transaction payment method updated");
   }, [appWindow]);
 
@@ -324,10 +503,258 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     setSearchQuery("");
     setActiveCategory(null);
     setActiveAccount(null);
+    setTimeframe("all");
+    setCustomDateFrom("");
+    setCustomDateTo("");
     setShowFilters(false);
+    setFilterPicker(null);
+    setFilterPickerSearch("");
   }, []);
 
-  const hasFilters = searchQuery || activeCategory || activeAccount;
+  const hasDateFilter = timeframe === "custom" ? Boolean(customDateFrom || customDateTo) : timeframe !== "all";
+  const hasFilters = searchQuery || activeCategory || activeAccount || hasDateFilter;
+  const formatAccountLabel = useCallback((account: string) => {
+    const [institution = "", ...nameParts] = account.split(" - ");
+    const name = nameParts.join(" - ");
+    return [institution, name]
+      .map(part => part.trim())
+      .filter(Boolean)
+      .join(" · ")
+      .replace(/\bdepository\b/gi, "Depository")
+      .replace(/\bchecking\b/gi, "Checking")
+      .replace(/\bsavings\b/gi, "Savings")
+      .replace(/\baccount\b/gi, "Account");
+  }, []);
+  const selectedTimeframeLabel =
+    timeframe === "custom"
+      ? "Custom Range"
+      : availableTimeframeOptions.find(option => option.key === timeframe)?.label || "All Available";
+  const selectedCategoryLabel = activeCategory ? getCategoryLabel(activeCategory) : "All Categories";
+  const selectedAccountLabel = activeAccount ? formatAccountLabel(activeAccount) : "All Accounts";
+  const clearDrawerAnimationFrame = useCallback(() => {
+    if (drawerAnimationFrame.current != null) {
+      window.cancelAnimationFrame(drawerAnimationFrame.current);
+      drawerAnimationFrame.current = null;
+    }
+  }, []);
+  const resetDrawerGesture = useCallback((resetElement = true) => {
+    clearDrawerAnimationFrame();
+    if (drawerCloseTimer.current != null) {
+      window.clearTimeout(drawerCloseTimer.current);
+      drawerCloseTimer.current = null;
+    }
+    drawerDragStartY.current = null;
+    drawerDragStartTime.current = 0;
+    drawerDragOffsetRef.current = 0;
+    drawerPendingOffsetRef.current = 0;
+    drawerClosingRef.current = false;
+    if (resetElement && drawerElementRef.current) {
+      drawerElementRef.current.style.transition = "";
+      drawerElementRef.current.style.transform = "";
+      drawerElementRef.current.style.opacity = "";
+      drawerElementRef.current.style.willChange = "";
+      drawerElementRef.current.style.animation = "";
+      delete drawerElementRef.current.dataset.dragging;
+    }
+  }, [clearDrawerAnimationFrame]);
+  const drawerOpen = Boolean(filterPicker || (reviewingTransaction && reviewingTransaction.rewardComparison));
+  useEffect(() => () => resetDrawerGesture(), [resetDrawerGesture]);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousHtmlOverflow;
+    };
+  }, [drawerOpen]);
+  const moveDrawerTo = useCallback((offset: number) => {
+    drawerDragOffsetRef.current = offset;
+    drawerPendingOffsetRef.current = offset;
+    if (drawerAnimationFrame.current != null) return;
+    drawerAnimationFrame.current = window.requestAnimationFrame(() => {
+      drawerAnimationFrame.current = null;
+      const drawer = drawerElementRef.current;
+      if (!drawer || drawerClosingRef.current) return;
+      const y = Math.max(0, drawerPendingOffsetRef.current);
+      drawer.dataset.dragging = y > 0 ? "true" : "false";
+      drawer.style.transition = y > 0 ? "none" : "";
+      drawer.style.willChange = y > 0 ? "transform" : "";
+      drawer.style.transform = y > 0 ? `translate3d(0, ${y.toFixed(1)}px, 0)` : "";
+    });
+  }, []);
+  const animateDrawerClosed = useCallback((commit: () => void) => {
+    if (drawerClosingRef.current) return;
+    const drawer = drawerElementRef.current;
+    drawerClosingRef.current = true;
+    clearDrawerAnimationFrame();
+    drawerDragStartY.current = null;
+    drawerDragStartTime.current = 0;
+    drawerDragOffsetRef.current = 0;
+    drawerPendingOffsetRef.current = 0;
+
+    let settled = false;
+    let cleanupTransitionEnd = () => {};
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      cleanupTransitionEnd();
+      if (drawerCloseTimer.current != null) {
+        window.clearTimeout(drawerCloseTimer.current);
+        drawerCloseTimer.current = null;
+      }
+      commit();
+      drawerClosingRef.current = false;
+    };
+
+    if (!drawer) {
+      finish();
+      return;
+    }
+
+    const closeDistance = Math.ceil(drawer.getBoundingClientRect().height + 48);
+    if (prefersReducedMotion()) {
+      finish();
+      return;
+    }
+
+    const handleTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === drawer && event.propertyName === "transform") finish();
+    };
+    drawer.addEventListener("transitionend", handleTransitionEnd);
+    cleanupTransitionEnd = () => drawer.removeEventListener("transitionend", handleTransitionEnd);
+
+    drawer.dataset.dragging = "false";
+    drawer.style.animation = "none";
+    drawer.style.willChange = "transform, opacity";
+    drawer.style.transition = "none";
+    drawer.style.opacity = "1";
+    drawer.getBoundingClientRect();
+    drawerAnimationFrame.current = window.requestAnimationFrame(() => {
+      drawerAnimationFrame.current = null;
+      if (!drawerClosingRef.current || drawerElementRef.current !== drawer) return;
+      drawer.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 170ms ease-out";
+      drawer.style.transform = `translate3d(0, ${closeDistance}px, 0)`;
+      drawer.style.opacity = "0.94";
+    });
+    drawerCloseTimer.current = window.setTimeout(finish, 280);
+  }, [clearDrawerAnimationFrame]);
+  const openFilterPicker = useCallback((kind: FilterPickerKind) => {
+    haptic.light();
+    resetDrawerGesture();
+    setFilterPicker(kind);
+    setFilterPickerSearch("");
+  }, [resetDrawerGesture]);
+  const closeFilterPicker = useCallback(() => {
+    animateDrawerClosed(() => {
+      setFilterPicker(null);
+      setFilterPickerSearch("");
+      resetDrawerGesture(false);
+    });
+  }, [animateDrawerClosed, resetDrawerGesture]);
+  const closePaymentDrawer = useCallback(() => {
+    animateDrawerClosed(() => {
+      setReviewingTransactionId(null);
+      setPaymentCardSearch("");
+      resetDrawerGesture(false);
+    });
+  }, [animateDrawerClosed, resetDrawerGesture]);
+  const stopDrawerTouchPropagation = useCallback((event: TouchEvent) => {
+    event.stopPropagation();
+  }, []);
+  const handleDrawerTouchStart = useCallback((event: TouchEvent) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button,input,textarea,select")) return;
+    event.stopPropagation();
+    drawerDragStartY.current = event.touches[0]?.clientY ?? null;
+    drawerDragStartTime.current = event.timeStamp || performance.now();
+    drawerDragOffsetRef.current = 0;
+    drawerPendingOffsetRef.current = 0;
+    moveDrawerTo(0);
+    if (drawerElementRef.current) {
+      drawerElementRef.current.style.animation = "none";
+      drawerElementRef.current.style.transition = "none";
+    }
+  }, [moveDrawerTo]);
+  const handleDrawerTouchMove = useCallback((event: TouchEvent) => {
+    event.stopPropagation();
+    if (drawerDragStartY.current == null || drawerClosingRef.current) return;
+    const currentY = event.touches[0]?.clientY ?? drawerDragStartY.current;
+    const rawOffset = Math.max(0, currentY - drawerDragStartY.current);
+    if (rawOffset > 4 && event.cancelable) event.preventDefault();
+    const nextOffset = rawOffset > 150 ? 150 + (rawOffset - 150) * 0.28 : rawOffset;
+    moveDrawerTo(Math.min(nextOffset, 240));
+  }, [moveDrawerTo]);
+  const settleDrawerOpen = useCallback(() => {
+    const drawer = drawerElementRef.current;
+    clearDrawerAnimationFrame();
+    drawerDragOffsetRef.current = 0;
+    drawerPendingOffsetRef.current = 0;
+    if (!drawer) return;
+    drawer.dataset.dragging = "false";
+    drawer.style.willChange = "transform";
+    drawer.style.transition = "transform 190ms cubic-bezier(0.22, 1, 0.36, 1)";
+    drawer.style.transform = "translate3d(0, 0, 0)";
+    window.setTimeout(() => {
+      if (drawerElementRef.current === drawer && !drawerClosingRef.current) {
+        drawer.style.transition = "";
+        drawer.style.transform = "";
+        drawer.style.willChange = "";
+      }
+    }, 195);
+  }, [clearDrawerAnimationFrame]);
+  const handleDrawerTouchEnd = useCallback((close: () => void, eventTime = performance.now()) => {
+    const elapsed = Math.max(1, eventTime - drawerDragStartTime.current);
+    const velocity = drawerDragOffsetRef.current / elapsed;
+    if (drawerDragOffsetRef.current > 92 || (drawerDragOffsetRef.current > 46 && velocity > 0.45)) close();
+    else settleDrawerOpen();
+    drawerDragStartY.current = null;
+    drawerDragStartTime.current = 0;
+  }, [settleDrawerOpen]);
+  const handleDrawerDragEnd = useCallback((event: TouchEvent, close: () => void) => {
+    event.stopPropagation();
+    handleDrawerTouchEnd(close, event.timeStamp || performance.now());
+  }, [handleDrawerTouchEnd]);
+  const clampCustomDate = useCallback((value: string) => {
+    if (!value) return "";
+    if (availableDateRange.min && value < availableDateRange.min) return availableDateRange.min;
+    if (availableDateRange.max && value > availableDateRange.max) return availableDateRange.max;
+    return value;
+  }, [availableDateRange.max, availableDateRange.min]);
+  const categoryPickerOptions = useMemo(() => {
+    const query = filterPickerSearch.trim().toLowerCase();
+    return categories.filter(category => {
+      if (!query) return true;
+      return getCategoryLabel(category).toLowerCase().includes(query) || category.toLowerCase().includes(query);
+    });
+  }, [categories, filterPickerSearch]);
+  const accountPickerOptions = useMemo(() => {
+    const query = filterPickerSearch.trim().toLowerCase();
+    return accounts.filter(account => {
+      if (!query) return true;
+      return formatAccountLabel(account).toLowerCase().includes(query) || account.toLowerCase().includes(query);
+    });
+  }, [accounts, filterPickerSearch, formatAccountLabel]);
+  const accountPickerGroups = useMemo(() => {
+    const groups = new Map<string, Array<{ raw: string; label: string; name: string }>>();
+    for (const account of accountPickerOptions) {
+      const label = formatAccountLabel(account);
+      const split = splitInstitutionLabel(label);
+      const items = groups.get(split.institution) || [];
+      items.push({ raw: account, label, name: split.name });
+      groups.set(split.institution, items);
+    }
+    return sortPickerGroups(
+      Array.from(groups.entries()).map(([label, items]) => ({
+        label,
+        items: items.sort((left, right) =>
+          left.name.localeCompare(right.name, undefined, { sensitivity: "base" })
+        ),
+      }))
+    );
+  }, [accountPickerOptions, formatAccountLabel]);
 
   // ═══════════════════════════════════════════════════════════
   // RENDER
@@ -780,74 +1207,108 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         {!loading && transactions.length > 0 && proEnabled && (
           <div
             style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "8px 16px",
+              padding: "12px 16px",
               borderBottom: `1px solid ${T.border.subtle}`,
-              background: T.bg.base,
+              background: `linear-gradient(180deg, ${T.bg.base}, ${T.bg.surface}66)`,
             }}
           >
             <div
+              className="txn-filter-shell"
               style={{
-                flex: 1,
                 display: "flex",
-                alignItems: "center",
-                gap: 8,
-                background: T.bg.card,
-                borderRadius: T.radius.md,
-                padding: "8px 12px",
-                border: `1px solid ${T.border.subtle}`,
+                flexDirection: "column",
+                gap: 10,
+                borderRadius: 18,
+                border: `1px solid ${showFilters || hasFilters ? T.accent.primary + "2F" : T.border.subtle}`,
+                background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
+                boxShadow: showFilters || hasFilters ? `0 18px 42px ${T.accent.primary}10` : "0 12px 30px rgba(0,0,0,0.16)",
+                padding: 10,
               }}
             >
-              <Search size={15} color={T.text.dim} style={{ flexShrink: 0 }} />
-              <input
-                ref={searchRef}
-                className="txn-search-input"
-                type="text"
-                placeholder="Search transactions…"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                style={{ color: T.text.primary }}
-              />
-              {searchQuery && (
-                <button type="button"
-                  onClick={() => setSearchQuery("")}
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 44px", gap: 8, alignItems: "center" }}>
+                <div
                   style={{
-                    background: "none",
-                    border: "none",
-                    cursor: "pointer",
-                    padding: 2,
                     display: "flex",
-                    color: T.text.dim,
+                    alignItems: "center",
+                    gap: 10,
+                    background: `${T.bg.base}AA`,
+                    borderRadius: 14,
+                    padding: "11px 12px",
+                    border: `1px solid ${T.border.subtle}`,
+                    minWidth: 0,
                   }}
                 >
-                  <X size={14} />
+                  <Search size={17} color={T.text.dim} style={{ flexShrink: 0 }} />
+                  <input
+                    ref={searchRef}
+                    className="txn-search-input"
+                    type="text"
+                    placeholder="Search merchant, category, or account"
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    style={{ color: T.text.primary }}
+                  />
+                  {searchQuery && (
+                    <button type="button"
+                      onClick={() => setSearchQuery("")}
+                      aria-label="Clear transaction search"
+                      style={{
+                        background: `${T.border.subtle}`,
+                        border: "none",
+                        borderRadius: 999,
+                        cursor: "pointer",
+                        padding: 4,
+                        display: "flex",
+                        color: T.text.dim,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+                <button type="button"
+                  onClick={() => {
+                    haptic.light();
+                    setShowFilters(!showFilters);
+                  }}
+                  aria-label={showFilters ? "Hide transaction filters" : "Show transaction filters"}
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 14,
+                    border: `1px solid ${showFilters || hasFilters ? T.accent.primary + "55" : T.border.subtle}`,
+                    background: showFilters || hasFilters ? `linear-gradient(135deg, ${T.accent.primaryDim}, ${T.accent.primary}18)` : T.bg.elevated,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                    color: showFilters || hasFilters ? T.accent.primary : T.text.dim,
+                    boxShadow: showFilters || hasFilters ? `0 0 22px ${T.accent.primary}18` : "none",
+                    transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
+                  }}
+                >
+                  <Filter size={18} strokeWidth={2.2} />
                 </button>
+              </div>
+              {hasFilters && (
+                <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 10, color: T.text.dim, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                    Active Filters
+                  </span>
+                  {activeCategory && <span className="txn-active-chip">{getCategoryLabel(activeCategory)}</span>}
+                  {activeAccount && <span className="txn-active-chip">{formatAccountLabel(activeAccount)}</span>}
+                  {hasDateFilter && (
+                    <span className="txn-active-chip">
+                      {timeframe === "custom" ? "Custom Range" : selectedTimeframeLabel}
+                    </span>
+                  )}
+                  <button type="button" onClick={clearFilters} className="txn-clear-filters">
+                    Clear
+                  </button>
+                </div>
               )}
             </div>
-            <button type="button"
-              onClick={() => {
-                haptic.light();
-                setShowFilters(!showFilters);
-              }}
-              aria-label={showFilters ? "Hide transaction filters" : "Show transaction filters"}
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: T.radius.md,
-                border: `1px solid ${showFilters || hasFilters ? T.accent.primary + "45" : T.border.subtle}`,
-                background: showFilters || hasFilters ? T.accent.primaryDim : T.bg.elevated,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                color: showFilters || hasFilters ? T.accent.primary : T.text.dim,
-                transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
-              }}
-            >
-              <Filter size={16} strokeWidth={2} />
-            </button>
           </div>
         )}
 
@@ -855,98 +1316,122 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         {proEnabled && showFilters && (
           <div
             style={{
-              padding: "8px 0 4px",
+              padding: "0 16px 14px",
               borderBottom: `1px solid ${T.border.subtle}`,
-              background: T.bg.base,
+              background: `linear-gradient(180deg, ${T.bg.surface}66, ${T.bg.base})`,
               animation: "txnSlideDown 0.2s ease-out",
             }}
           >
-            {/* Category Row */}
-            <div style={{ padding: "0 16px 4px", display: "flex", alignItems: "center", gap: 6 }}>
-              <span
-                style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  color: T.text.dim,
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
-                  flexShrink: 0,
-                }}
-              >
-                CAT
-              </span>
-              <div className="txn-filter-strip">
+            <div className="txn-filter-panel">
+              <div className="txn-filter-panel-heading">
+                <div>
+                  <span className="txn-filter-kicker">Ledger Filters</span>
+                  <div className="txn-filter-title">Refine Transaction History</div>
+                </div>
                 {hasFilters && (
-                  <button type="button"
-                    onClick={clearFilters}
-                    className="txn-filter-pill"
-                style={{
-                    background: `${T.status.red}12`,
-                      color: T.status.red,
-                      border: `1px solid ${T.status.red}22`,
-                    }}
-                  >
+                  <button type="button" onClick={clearFilters} className="txn-clear-filters">
                     Clear All
                   </button>
                 )}
-                {categories.map(cat => {
-                  const active = activeCategory === cat;
-                  const meta = getCategoryMeta(cat, categoryIconMap);
-                  return (
-                    <button type="button"
-                      key={cat}
-                      onClick={() => {
-                        haptic.light();
-                        setActiveCategory(active ? null : cat);
-                      }}
-                      className="txn-filter-pill"
-                  style={{
-                        background: active ? meta.bg : T.bg.card,
-                        color: active ? meta.color : T.text.dim,
-                        border: `1px solid ${active ? meta.color + "35" : T.border.subtle}`,
-                      }}
-                    >
-                      {getCategoryLabel(cat)}
-                    </button>
-                  );
-                })}
               </div>
-            </div>
-            {/* Account Row */}
-            <div style={{ padding: "0 16px 4px", display: "flex", alignItems: "center", gap: 6 }}>
-              <span
-                style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  color: T.text.dim,
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
-                  flexShrink: 0,
-                }}
-              >
-                ACCT
-              </span>
-              <div className="txn-filter-strip">
-                {accounts.map(acct => {
-                  const active = activeAccount === acct;
-                  return (
-                    <button type="button"
-                      key={acct}
-                      onClick={() => {
-                        haptic.light();
-                        setActiveAccount(active ? null : acct);
-                      }}
-                      className="txn-filter-pill"
-                      style={{
-                        background: active ? T.accent.primaryDim : T.bg.card,
-                        color: active ? T.accent.primary : T.text.dim,
-                        border: `1px solid ${active ? T.accent.primary + "35" : T.border.subtle}`,
-                      }}
-                    >
-                      {acct}
+
+              <div className="txn-filter-section">
+                <div className="txn-filter-label-row">
+                  <Calendar size={13} />
+                  <span>Timeframe</span>
+                </div>
+                <div className="txn-filter-history-note">{availableHistoryLabel}</div>
+                <div className="txn-filter-chip-grid">
+                  {availableTimeframeOptions.map(option => {
+                    const active = timeframe === option.key;
+                    return (
+                      <button
+                        type="button"
+                        key={option.key}
+                        onClick={() => {
+                          haptic.light();
+                          setTimeframe(option.key);
+                        }}
+                        className="txn-filter-pill"
+                        data-active={String(active)}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {timeframe === "custom" && (
+                  <div className="txn-date-range-grid">
+                    <label className="txn-date-field">
+                      <span>Start Date</span>
+                      <input
+                        type="date"
+                        value={customDateFrom}
+                        min={availableDateRange.min || undefined}
+                        max={availableDateRange.max || undefined}
+                        onChange={e => setCustomDateFrom(clampCustomDate(e.target.value))}
+                      />
+                    </label>
+                    <label className="txn-date-field">
+                      <span>End Date</span>
+                      <input
+                        type="date"
+                        value={customDateTo}
+                        min={availableDateRange.min || undefined}
+                        max={availableDateRange.max || undefined}
+                        onChange={e => setCustomDateTo(clampCustomDate(e.target.value))}
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <div className="txn-filter-section">
+                <div className="txn-filter-label-row">
+                  <Filter size={13} />
+                  <span>Categories</span>
+                  {activeCategory && (
+                    <button type="button" className="txn-filter-inline-clear" onClick={() => setActiveCategory(null)}>
+                      Clear
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="txn-filter-select-button"
+                  data-active={String(Boolean(activeCategory))}
+                  onClick={() => openFilterPicker("category")}
+                >
+                  <span>
+                    <strong>{selectedCategoryLabel}</strong>
+                    <small>{categories.length} categor{categories.length === 1 ? "y" : "ies"} available</small>
+                  </span>
+                  <ChevronDown size={16} />
+                </button>
+              </div>
+
+              <div className="txn-filter-section">
+                <div className="txn-filter-label-row">
+                  <CreditCard size={13} />
+                  <span>Accounts</span>
+                  {activeAccount && (
+                    <button type="button" className="txn-filter-inline-clear" onClick={() => setActiveAccount(null)}>
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="txn-filter-select-button"
+                  data-active={String(Boolean(activeAccount))}
+                  onClick={() => openFilterPicker("account")}
+                >
+                  <span>
+                    <strong>{selectedAccountLabel}</strong>
+                    <small>{accounts.length} account{accounts.length === 1 ? "" : "s"} available</small>
+                  </span>
+                  <ChevronDown size={16} />
+                </button>
               </div>
             </div>
           </div>
@@ -1112,10 +1597,11 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                       txn={txn}
                       animationDelay={`${(gi * 5 + ti) * 0.02}s`}
                       categoryIconMap={categoryIconMap}
-                      activeCreditCards={activeCreditCards}
                       isReviewing={reviewingTransactionId === txn.id}
-                      onToggleReview={() => setReviewingTransactionId(reviewingTransactionId === txn.id ? null : txn.id || null)}
-                      onOverrideLink={handleOverrideTransactionLink}
+                      onToggleReview={() => {
+                        setPaymentCardSearch("");
+                        setReviewingTransactionId(reviewingTransactionId === txn.id ? null : txn.id || null);
+                      }}
                     />
                   );
                 })}
@@ -1241,6 +1727,303 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           </>
         )}
       </div>
+      {filterPicker && (
+        <div
+          className="txn-payment-drawer-backdrop"
+          onMouseDown={event => event.stopPropagation()}
+          onTouchStart={event => event.stopPropagation()}
+          onTouchMove={event => event.stopPropagation()}
+          onTouchEnd={event => event.stopPropagation()}
+        >
+          <section
+            ref={drawerElementRef}
+            className="txn-payment-drawer txn-filter-picker-drawer"
+            aria-label={filterPicker === "category" ? "Select transaction category" : "Select transaction account"}
+            onMouseDown={event => event.stopPropagation()}
+            onTouchStart={stopDrawerTouchPropagation}
+            onTouchMove={stopDrawerTouchPropagation}
+            onTouchEnd={stopDrawerTouchPropagation}
+          >
+            <div
+              className="txn-payment-drawer-swipe-surface"
+              aria-label="Swipe down from the drawer header to close"
+              onTouchStart={handleDrawerTouchStart}
+              onTouchMove={handleDrawerTouchMove}
+              onTouchEnd={event => handleDrawerDragEnd(event, closeFilterPicker)}
+            >
+              <div className="txn-payment-drawer-drag-zone">
+                <div className="txn-payment-drawer-grabber" />
+              </div>
+              <div className="txn-payment-drawer-header">
+                <div>
+                  <span className="txn-filter-kicker">
+                    {filterPicker === "category" ? "Transaction Category" : "Transaction Account"}
+                  </span>
+                  <h3>{filterPicker === "category" ? "Choose Category" : "Choose Account"}</h3>
+                  <p>
+                    {filterPicker === "category"
+                      ? "Filter ledger activity by a clean transaction category."
+                      : "Filter ledger activity by the exact linked or manual account label."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="txn-payment-drawer-close"
+                  aria-label="Close filter selector"
+                  onClick={closeFilterPicker}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="txn-payment-search">
+              <Search size={17} />
+              <input
+                type="text"
+                value={filterPickerSearch}
+                onChange={event => setFilterPickerSearch(event.target.value)}
+                placeholder={filterPicker === "category" ? "Search categories" : "Search accounts"}
+                autoComplete="off"
+              />
+              {filterPickerSearch && (
+                <button type="button" aria-label="Clear filter search" onClick={() => setFilterPickerSearch("")}>
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            <div className="txn-filter-picker-list">
+              <button
+                type="button"
+                className="txn-filter-picker-choice"
+                data-active={String(filterPicker === "category" ? !activeCategory : !activeAccount)}
+                onClick={() => {
+                  if (filterPicker === "category") setActiveCategory(null);
+                  else setActiveAccount(null);
+                  closeFilterPicker();
+                }}
+              >
+                {filterPicker === "category" ? <Filter size={18} /> : <CreditCard size={18} />}
+                <span>
+                  <strong>{filterPicker === "category" ? "All Categories" : "All Accounts"}</strong>
+                  <small>Show every retained transaction</small>
+                </span>
+                {(filterPicker === "category" ? !activeCategory : !activeAccount) && <Check size={17} />}
+              </button>
+
+              {filterPicker === "category" ? (
+                categoryPickerOptions.length ? (
+                  categoryPickerOptions.map(category => {
+                    const active = activeCategory === category;
+                    const meta = getCategoryMeta(category, categoryIconMap);
+                    return (
+                      <button
+                        type="button"
+                        key={category}
+                        className="txn-filter-picker-choice"
+                        data-active={String(active)}
+                        onClick={() => {
+                          setActiveCategory(category);
+                          closeFilterPicker();
+                        }}
+                      >
+                        {meta.icon ? <meta.icon size={18} color={meta.color} /> : <Filter size={18} />}
+                        <span>
+                          <strong>{getCategoryLabel(category)}</strong>
+                          <small>Category filter</small>
+                        </span>
+                        {active && <Check size={17} />}
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="txn-payment-empty">No categories match that search.</div>
+                )
+              ) : accountPickerGroups.length ? (
+                accountPickerGroups.map(group => (
+                  <div className="txn-filter-picker-group" key={group.label}>
+                    <div className="txn-filter-picker-group-label">{group.label}</div>
+                    {group.items.map(account => {
+                      const active = activeAccount === account.raw;
+                      return (
+                        <button
+                          type="button"
+                          key={account.raw}
+                          className="txn-filter-picker-choice"
+                          data-active={String(active)}
+                          onClick={() => {
+                            setActiveAccount(account.raw);
+                            closeFilterPicker();
+                          }}
+                        >
+                          <CreditCard size={18} />
+                          <span>
+                            <strong>{account.name}</strong>
+                            <small>Account filter</small>
+                          </span>
+                          {active && <Check size={17} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))
+              ) : (
+                <div className="txn-payment-empty">No accounts match that search.</div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+      {reviewingTransaction && reviewingTransaction.rewardComparison && (
+        <div
+          className="txn-payment-drawer-backdrop"
+          onMouseDown={event => event.stopPropagation()}
+          onTouchStart={event => event.stopPropagation()}
+          onTouchMove={event => event.stopPropagation()}
+          onTouchEnd={event => event.stopPropagation()}
+        >
+          <section
+            ref={drawerElementRef}
+            className="txn-payment-drawer"
+            aria-label="Select payment card"
+            onMouseDown={(event) => event.stopPropagation()}
+            onTouchStart={stopDrawerTouchPropagation}
+            onTouchMove={stopDrawerTouchPropagation}
+            onTouchEnd={stopDrawerTouchPropagation}
+          >
+            <div
+              className="txn-payment-drawer-swipe-surface"
+              aria-label="Swipe down from the drawer header to close"
+              onTouchStart={handleDrawerTouchStart}
+              onTouchMove={handleDrawerTouchMove}
+              onTouchEnd={event => handleDrawerDragEnd(event, closePaymentDrawer)}
+            >
+              <div className="txn-payment-drawer-drag-zone">
+                <div className="txn-payment-drawer-grabber" />
+              </div>
+              <div className="txn-payment-drawer-header">
+                <div>
+                  <span className="txn-filter-kicker">Payment Method</span>
+                  <h3>Select Payment Card</h3>
+                  <p>
+                    Set what paid for {reviewingTransaction.description || reviewingTransaction.name || "this transaction"} so rewards and
+                    account labels stay accurate.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="txn-payment-drawer-close"
+                  aria-label="Close payment card selector"
+                  onClick={closePaymentDrawer}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="txn-payment-drawer-summary">
+              <span>{reviewingTransaction.accountName || reviewingTransaction.institution || "Current source"}</span>
+              <strong>
+                Best available: {reviewingTransaction.optimalCard?.name || "No card match"} ·{" "}
+                {formatRewardRate(reviewingTransaction.rewardComparison.optimalYield)}
+              </strong>
+            </div>
+
+            <div className="txn-payment-search">
+              <Search size={17} />
+              <input
+                type="text"
+                value={paymentCardSearch}
+                onChange={(event) => setPaymentCardSearch(event.target.value)}
+                placeholder="Search cards"
+                autoComplete="off"
+              />
+              {paymentCardSearch && (
+                <button type="button" aria-label="Clear card search" onClick={() => setPaymentCardSearch("")}>
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            <div className="txn-payment-primary-actions">
+              <button
+                type="button"
+                className="txn-payment-option"
+                data-active={String(Boolean(reviewingTransaction.linkedBankAccountId && !reviewingTransaction.linkedCardId))}
+                onClick={() =>
+                  void handleOverrideTransactionLink(reviewingTransaction, {
+                    linkedCardId: null,
+                    linkedBankAccountId: reviewingTransaction.linkedBankAccountId || "manual-bank",
+                  })
+                }
+              >
+                <Wallet size={18} />
+                <span>
+                  <strong>Use Bank Account</strong>
+                  <small>{reviewingTransaction.accountName || "Debit or cash transaction"}</small>
+                </span>
+                {reviewingTransaction.linkedBankAccountId && !reviewingTransaction.linkedCardId && <Check size={17} />}
+              </button>
+              <button
+                type="button"
+                className="txn-payment-option"
+                data-active={String(!reviewingTransaction.linkedCardId && !reviewingTransaction.linkedBankAccountId)}
+                onClick={() =>
+                  void handleOverrideTransactionLink(reviewingTransaction, {
+                    linkedCardId: null,
+                    linkedBankAccountId: null,
+                  })
+                }
+              >
+                <Sparkles size={18} />
+                <span>
+                  <strong>Auto Match</strong>
+                  <small>Let Catalyst use the linked account</small>
+                </span>
+                {!reviewingTransaction.linkedCardId && !reviewingTransaction.linkedBankAccountId && <Check size={17} />}
+              </button>
+            </div>
+
+            <div className="txn-payment-card-list">
+              {cardGroups.length ? (
+                cardGroups.map((group) => (
+                  <div className="txn-payment-card-group" key={group.label}>
+                    <div className="txn-payment-card-group-label">{group.label}</div>
+                    {group.cards.map((cardOption) => {
+                      const cardId = String(cardOption.id);
+                      const isActive = reviewingTransaction.linkedCardId === cardId;
+                      return (
+                        <button
+                          type="button"
+                          className="txn-payment-card-choice"
+                          data-active={String(isActive)}
+                          key={cardId}
+                          onClick={() =>
+                            void handleOverrideTransactionLink(reviewingTransaction, {
+                              linkedCardId: cardId,
+                              linkedBankAccountId: null,
+                            })
+                          }
+                        >
+                          <CreditCard size={18} />
+                          <span>
+                            <strong>{getShortCardLabel(activeCreditCards, cardOption) || cardOption.nickname || cardOption.name}</strong>
+                            <small>{cardOption.last4 || cardOption.mask ? `•••• ${cardOption.last4 || cardOption.mask}` : "Tracked card"}</small>
+                          </span>
+                          {isActive && <Check size={17} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))
+              ) : (
+                <div className="txn-payment-empty">No cards match that search.</div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

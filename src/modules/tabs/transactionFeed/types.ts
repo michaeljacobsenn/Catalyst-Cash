@@ -9,7 +9,7 @@ export interface TransactionRewardComparison {
   optimalRewardValue: number;
   incrementalRewardValue: number;
   usedCardMatched: boolean;
-  usedCardMatchConfidence?: "high" | "medium" | "low" | "none";
+  usedCardMatchConfidence?: "high" | "medium" | "low" | "none" | "bank";
   usedCardMatchSource?: string;
 }
 
@@ -24,6 +24,7 @@ export interface TransactionRecord {
   pending?: boolean;
   institution?: string;
   accountName?: string;
+  originalAccountName?: string;
   accountId?: string | null;
   linkedCardId?: string | null;
   linkedBankAccountId?: string | null;

@@ -12,6 +12,7 @@ import type {
   Renewal,
   TrendContextEntry,
 } from "../../../types/index.js";
+import type { TransactionRecord } from "../transactionFeed/types";
 
 type TransportHistory = ChatHistoryMessage[] | GeminiHistoryMessage[];
 
@@ -87,6 +88,33 @@ export interface CompactFinancialBrief {
     last4: string | null;
     plaidLinked: boolean;
   }>;
+  portfolio: {
+    totalTrackedInvestments: number;
+    manualHoldingCount: number;
+    plaidInvestmentCount: number;
+    buckets: Array<{
+      bucket: string;
+      balance: number | null;
+      sourceCount: number;
+      sourceTypes: string[];
+    }>;
+    holdings: Array<{
+      bucket: string;
+      symbol: string;
+      shares: number | null;
+    }>;
+  };
+  budget: {
+    monthlyTarget: number;
+    categoryCount: number;
+    categories: Array<{
+      name: string;
+      group: string;
+      monthlyTarget: number;
+      actual: number | null;
+      remaining: number | null;
+    }>;
+  };
   renewals: {
     monthlyEstimate: number;
     items: Array<{
@@ -98,6 +126,28 @@ export interface CompactFinancialBrief {
       nextDue: string | null;
       chargedTo: string | null;
       category: string | null;
+    }>;
+  };
+  ledger: {
+    fetchedAt: string | null;
+    retainedCount: number;
+    dateRange: { from: string | null; to: string | null };
+    totalSpent: number;
+    totalReceived: number;
+    categoryTotals: Array<{
+      category: string;
+      spent: number;
+      received: number;
+      count: number;
+    }>;
+    recent: Array<{
+      date: string;
+      description: string;
+      category: string;
+      amount: number;
+      isCredit: boolean;
+      account: string;
+      pending: boolean;
     }>;
   };
   bankAccounts: Array<{
@@ -239,7 +289,7 @@ function summarizeCards(cards: Card[] | null | undefined) {
       if (rightBalance !== leftBalance) return rightBalance - leftBalance;
       return (Number(right?.limit) || 0) - (Number(left?.limit) || 0);
     })
-    .slice(0, 5)
+    .slice(0, 12)
     .map((card, index) => {
       const balance = roundMoney(card?.balance);
       const limit = roundMoney(card?.limit ?? card?.creditLimit);
@@ -298,7 +348,7 @@ function summarizeRenewals(renewals: Renewal[] | null | undefined, todayStr = ne
 
   return {
     monthlyEstimate: roundMoney(items.reduce((sum, item) => sum + item.monthlyAmount, 0)),
-    items: items.slice(0, 5),
+    items: items.slice(0, 12),
   };
 }
 
@@ -307,7 +357,7 @@ function summarizeBankAccounts(bankAccounts: BankAccount[] | null | undefined) {
   return [...bankAccounts]
     .filter(Boolean)
     .sort((left, right) => (Number(right?._plaidBalance ?? right?.balance) || 0) - (Number(left?._plaidBalance ?? left?.balance) || 0))
-    .slice(0, 4)
+    .slice(0, 10)
     .map((account, index) => {
       const accountType = String(account?.accountType || "").trim();
       return {
@@ -359,8 +409,161 @@ function summarizeNearTermFunding(renewals: Renewal[] | null | undefined, todayS
     byFundingSource: [...sourceMap.entries()]
       .map(([label, payload]) => ({ label, ...payload }))
       .sort((left, right) => right.total - left.total)
-      .slice(0, 4),
-    items: items.slice(0, 5),
+      .slice(0, 8),
+    items: items.slice(0, 10),
+  };
+}
+
+function summarizeBudget(financialConfig: CatalystCashConfig | null | undefined, current: AuditRecord | null | undefined) {
+  const categories = Array.isArray(financialConfig?.budgetCategories) ? financialConfig.budgetCategories : [];
+  const actuals =
+    current?.form && typeof current.form === "object" && "budgetActuals" in current.form
+      ? ((current.form as { budgetActuals?: Record<string, unknown> }).budgetActuals || {})
+      : {};
+  const summarized = categories
+    .filter(Boolean)
+    .slice(0, 12)
+    .map((category) => {
+      const monthlyTarget = roundMoney(category?.monthlyTarget ?? category?.allocated);
+      const actual = toNumber(actuals?.[category?.name]);
+      return {
+        name: safeContextLabel(category?.name, "Budget category"),
+        group: safeContextLabel(category?.group, ""),
+        monthlyTarget,
+        actual,
+        remaining: actual != null ? roundMoney(monthlyTarget - actual) : null,
+      };
+    });
+
+  return {
+    monthlyTarget: roundMoney(categories.reduce((sum, category) => sum + (Number(category?.monthlyTarget ?? category?.allocated) || 0), 0)),
+    categoryCount: categories.length,
+    categories: summarized,
+  };
+}
+
+function summarizePortfolio(financialConfig: CatalystCashConfig | null | undefined) {
+  const plaidInvestments = Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
+  const holdings = financialConfig?.holdings && typeof financialConfig.holdings === "object" ? financialConfig.holdings : {};
+  const bucketMap = new Map<string, { balance: number; sourceCount: number; sourceTypes: Set<string> }>();
+  const manualHoldings: Array<{ bucket: string; symbol: string; shares: number | null }> = [];
+
+  for (const account of plaidInvestments) {
+    const bucket = safeContextLabel(account?.bucket, "investment");
+    const current = bucketMap.get(bucket) || { balance: 0, sourceCount: 0, sourceTypes: new Set<string>() };
+    current.balance += Number(account?._plaidBalance) || 0;
+    current.sourceCount += 1;
+    current.sourceTypes.add("linked");
+    bucketMap.set(bucket, current);
+  }
+
+  for (const [bucketKey, bucketHoldings] of Object.entries(holdings as Record<string, unknown[]>)) {
+    if (!Array.isArray(bucketHoldings)) continue;
+    const bucket = safeContextLabel(bucketKey, "investment");
+    for (const holding of bucketHoldings.slice(0, 8)) {
+      const record = holding as Record<string, unknown>;
+      const symbol = safeContextLabel(record?.symbol || record?.ticker, "");
+      if (!symbol) continue;
+      manualHoldings.push({
+        bucket,
+        symbol,
+        shares: toNumber(record?.shares ?? record?.quantity),
+      });
+    }
+    if (bucketHoldings.length > 0) {
+      const current = bucketMap.get(bucket) || { balance: 0, sourceCount: 0, sourceTypes: new Set<string>() };
+      current.sourceCount += bucketHoldings.length;
+      current.sourceTypes.add("manual holdings");
+      bucketMap.set(bucket, current);
+    }
+  }
+
+  const buckets = [...bucketMap.entries()]
+    .map(([bucket, payload]) => ({
+      bucket,
+      balance: payload.balance > 0 ? roundMoney(payload.balance) : null,
+      sourceCount: payload.sourceCount,
+      sourceTypes: [...payload.sourceTypes],
+    }))
+    .sort((left, right) => (Number(right.balance) || 0) - (Number(left.balance) || 0))
+    .slice(0, 8);
+
+  return {
+    totalTrackedInvestments: roundMoney(plaidInvestments.reduce((sum, account) => sum + (Number(account?._plaidBalance) || 0), 0)),
+    manualHoldingCount: manualHoldings.length,
+    plaidInvestmentCount: plaidInvestments.length,
+    buckets,
+    holdings: manualHoldings.slice(0, 10),
+  };
+}
+
+function normalizeTransactionDate(value: unknown): string | null {
+  const normalized = String(value || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : null;
+}
+
+function summarizeLedger(
+  transactions: TransactionRecord[] | null | undefined,
+  fetchedAt?: string | null
+): CompactFinancialBrief["ledger"] {
+  const normalized = (Array.isArray(transactions) ? transactions : [])
+    .filter(Boolean)
+    .map((transaction) => ({
+      ...transaction,
+      date: normalizeTransactionDate(transaction?.date) || "",
+      amount: Math.abs(Number(transaction?.amount) || 0),
+      description: safeContextLabel(transaction?.description || transaction?.name, "Transaction"),
+      category: safeContextLabel(transaction?.category || transaction?.subcategory, "Uncategorized"),
+      account: transaction?.linkedCardId ? "linked card" : transaction?.linkedBankAccountId ? "linked bank account" : "account",
+      isCredit: Boolean(transaction?.isCredit),
+      pending: Boolean(transaction?.pending),
+    }))
+    .filter((transaction) => transaction.date)
+    .sort((left, right) => right.date.localeCompare(left.date));
+
+  const categoryMap = new Map<string, { spent: number; received: number; count: number }>();
+  let totalSpent = 0;
+  let totalReceived = 0;
+  for (const transaction of normalized) {
+    const current = categoryMap.get(transaction.category) || { spent: 0, received: 0, count: 0 };
+    current.count += 1;
+    if (transaction.isCredit) {
+      current.received += transaction.amount;
+      totalReceived += transaction.amount;
+    } else {
+      current.spent += transaction.amount;
+      totalSpent += transaction.amount;
+    }
+    categoryMap.set(transaction.category, current);
+  }
+
+  return {
+    fetchedAt: fetchedAt || null,
+    retainedCount: normalized.length,
+    dateRange: {
+      from: normalized.length ? normalized[normalized.length - 1]?.date || null : null,
+      to: normalized[0]?.date || null,
+    },
+    totalSpent: roundMoney(totalSpent),
+    totalReceived: roundMoney(totalReceived),
+    categoryTotals: [...categoryMap.entries()]
+      .map(([category, payload]) => ({
+        category,
+        spent: roundMoney(payload.spent),
+        received: roundMoney(payload.received),
+        count: payload.count,
+      }))
+      .sort((left, right) => right.spent + right.received - (left.spent + left.received))
+      .slice(0, 8),
+    recent: normalized.slice(0, 12).map((transaction) => ({
+      date: transaction.date,
+      description: transaction.description,
+      category: transaction.category,
+      amount: roundMoney(transaction.amount),
+      isCredit: transaction.isCredit,
+      account: transaction.account,
+      pending: transaction.pending,
+    })),
   };
 }
 
@@ -405,6 +608,8 @@ export function buildCompactFinancialBrief({
   renewals,
   history,
   trendContext,
+  transactions,
+  transactionsFetchedAt,
 }: {
   current: AuditRecord | null | undefined;
   financialConfig: CatalystCashConfig | null | undefined;
@@ -413,6 +618,8 @@ export function buildCompactFinancialBrief({
   renewals: Renewal[] | null | undefined;
   history: AuditRecord[] | null | undefined;
   trendContext: TrendContextEntry[] | null | undefined;
+  transactions?: TransactionRecord[] | null | undefined;
+  transactionsFetchedAt?: string | null | undefined;
 }): CompactFinancialBrief {
   const parsed = current?.parsed || null;
   const metrics = extractDashboardMetrics(parsed);
@@ -489,8 +696,11 @@ export function buildCompactFinancialBrief({
       nonCardDebts: summarizedNonCardDebts,
     },
     cards: summarizedCards,
+    portfolio: summarizePortfolio(financialConfig),
+    budget: summarizeBudget(financialConfig, current),
     bankAccounts: summarizedBankAccounts,
     renewals: summarizedRenewals,
+    ledger: summarizeLedger(transactions, transactionsFetchedAt),
     nearTerm: nearTermFunding,
     trends: summarizeTrends(trendContext),
     auditHistory: compactChatAuditHistory(history),

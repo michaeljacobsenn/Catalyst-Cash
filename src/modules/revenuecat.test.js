@@ -9,7 +9,7 @@ async function loadRevenueCatModule() {
     getOfferings: vi.fn(async () => ({
       current: {
         monthly: { identifier: "$rc_monthly", product: { identifier: "com.catalystcash.pro.monthly.v2" } },
-        annual: { identifier: "$rc_annual", product: { identifier: "com.catalystcash.pro.yearly.v2" } },
+        annual: { identifier: "$rc_annual", product: { identifier: "com.catalystcash.pro.annual.v2" } },
       },
     })),
     purchasePackage: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
@@ -160,7 +160,7 @@ describe("revenuecat", () => {
         entitlements: {
           active: {
             "Catalyst Cash Pro": {
-              productIdentifier: "com.catalystcash.pro.yearly.v2",
+              productIdentifier: "com.catalystcash.pro.annual.v2",
               latestPurchaseDate: "2026-04-15T00:00:00.000Z",
               expirationDate: "2099-01-01T00:00:00.000Z",
             },
@@ -179,7 +179,7 @@ describe("revenuecat", () => {
     expect(purchases.restorePurchases).toHaveBeenCalled();
 
     expect(activatePro).toHaveBeenCalledWith(
-      "com.catalystcash.pro.yearly.v2",
+      "com.catalystcash.pro.annual.v2",
       3650,
       {
         isLifetime: false,
@@ -197,7 +197,7 @@ describe("revenuecat", () => {
         entitlements: {
           active: {
             "Catalyst Cash Pro": {
-              productIdentifier: "com.catalystcash.pro.yearly.v2",
+              productIdentifier: "com.catalystcash.pro.annual.v2",
               latestPurchaseDate: "2026-04-15T00:00:00.000Z",
               expirationDate: "2099-01-01T00:00:00.000Z",
             },
@@ -210,7 +210,7 @@ describe("revenuecat", () => {
     await expect(mod.restorePurchases()).resolves.toBe(true);
 
     expect(activatePro).toHaveBeenCalledWith(
-      "com.catalystcash.pro.yearly.v2",
+      "com.catalystcash.pro.annual.v2",
       3650,
       {
         isLifetime: false,

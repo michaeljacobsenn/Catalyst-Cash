@@ -553,6 +553,7 @@ export interface InvestmentHolding {
   symbol: string;
   shares: number | string;
   lastKnownPrice?: number;
+  manualValue?: number | string | null;
 }
 
 export interface InvestmentHoldings {
