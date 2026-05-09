@@ -17,6 +17,7 @@ const EXACT_SECURITY_KEYS = new Set([
   "last-backup-ts",    // Transient cache
   "last-portable-backup-ts", // Transient cache
   "last-portable-backup-kind", // Transient cache
+  "backup-snapshot-history", // Local rollback metadata; never export/restore recursively
   "full-profile-qa-seed-active", // Internal QA-only flag
   "household-id",      // Sync credentials
   "household-passcode",// Sync credentials

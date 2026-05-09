@@ -466,6 +466,10 @@ export async function performCloudBackup({
     }
 
     const backup = await buildBackupPayload({ personalRules });
+
+    // Save a local snapshot before uploading for rollback capability
+    await saveBackupSnapshot(backup).catch(() => {});
+
     const success = await upload(backup, passphrase);
     if (!success) {
       return { success: false, skipped: false, reason: "upload-failed" };
@@ -478,6 +482,58 @@ export async function performCloudBackup({
   });
 
   return activeCloudBackupPromise;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// LOCAL BACKUP SNAPSHOT HISTORY
+// Keeps a rolling ring of the last 3 backup payloads in local
+// storage. Allows users to roll back if a restore goes wrong.
+// ═══════════════════════════════════════════════════════════════
+
+const BACKUP_HISTORY_KEY = "backup-snapshot-history";
+const MAX_BACKUP_SNAPSHOTS = 3;
+
+async function saveBackupSnapshot(payload) {
+  try {
+    const history = (await db.get(BACKUP_HISTORY_KEY)) || [];
+    const snapshot = {
+      savedAt: new Date().toISOString(),
+      version: payload?.version || APP_VERSION,
+      keyCount: payload?.data ? Object.keys(payload.data).length : 0,
+      payload,
+    };
+    history.unshift(snapshot);
+    // Keep only the most recent N snapshots
+    while (history.length > MAX_BACKUP_SNAPSHOTS) history.pop();
+    await db.set(BACKUP_HISTORY_KEY, history);
+  } catch {
+    // Snapshot save is best-effort — never block the actual backup
+  }
+}
+
+/**
+ * Get the local backup snapshot history (most recent first).
+ * @returns {Promise<Array<{ savedAt: string, version: string, keyCount: number }>>}
+ */
+export async function getBackupHistory() {
+  const history = (await db.get(BACKUP_HISTORY_KEY)) || [];
+  // Return metadata only (not full payloads) for UI display
+  return history.map((s, i) => ({
+    index: i,
+    savedAt: s.savedAt,
+    version: s.version,
+    keyCount: s.keyCount,
+  }));
+}
+
+/**
+ * Restore from a specific backup snapshot by index (0 = most recent).
+ * @param {number} index - Snapshot index from getBackupHistory()
+ * @returns {Promise<object|null>} The backup payload, or null if not found
+ */
+export async function getBackupSnapshotPayload(index) {
+  const history = (await db.get(BACKUP_HISTORY_KEY)) || [];
+  return history[index]?.payload || null;
 }
 
 /**

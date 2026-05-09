@@ -890,16 +890,16 @@ export const InlineTooltip = ({ term, children }: InlineTooltipProps) => {
 
 export function FormGroup({ children, label, style }: FormGroupProps) {
   return (
-    <div style={{ marginBottom: 24, ...style }}>
+    <div style={{ marginBottom: 20, ...style }}>
       {label && (
         <div style={{
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: 800,
           color: T.text.secondary,
           textTransform: "uppercase",
-          letterSpacing: "0.06em",
-          marginBottom: 8,
-          paddingLeft: 4,
+          letterSpacing: "0.08em",
+          marginBottom: 6,
+          paddingLeft: 6,
           fontFamily: T.font.sans,
         }}>
           {label}
@@ -920,7 +920,7 @@ export function FormGroup({ children, label, style }: FormGroupProps) {
 export function FormRow({ icon: Icon, label, children, isLast = false, onClick, style }: FormRowProps) {
   const inner = (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0, maxWidth: "40%" }}>
         {Icon && (
           <div style={{
             width: 28, height: 28, borderRadius: 8,
@@ -930,11 +930,11 @@ export function FormRow({ icon: Icon, label, children, isLast = false, onClick, 
             <Icon size={14} color={T.accent.primary} strokeWidth={2.5} />
           </div>
         )}
-        <span style={{ fontSize: 14, fontWeight: 600, color: T.text.primary, fontFamily: T.font.sans }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: T.text.primary, fontFamily: T.font.sans, lineHeight: 1.2 }}>
           {label}
         </span>
       </div>
-      <div style={{ flex: 1, display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
+      <div style={{ flex: 1, display: "flex", justifyContent: "flex-end", alignItems: "center", minWidth: 0 }}>
         {children}
       </div>
     </>
@@ -944,8 +944,9 @@ export function FormRow({ icon: Icon, label, children, isLast = false, onClick, 
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: "12px 16px",
-    minHeight: 52,
+    gap: 16,
+    padding: "14px 24px",
+    minHeight: 54,
     borderBottom: isLast ? "none" : `1px solid ${T.border.subtle}`,
     background: "transparent",
     width: "100%",

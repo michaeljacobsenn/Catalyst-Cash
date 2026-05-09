@@ -101,6 +101,23 @@ Production code generation is blocked until the app/subscription are live:
 
 After App Review approval, generate production one-time-use codes for the offer above. Plan capacity as `2 * expected confirmed referrals` because each confirmed referral needs one code for the referrer and one code for the referred subscriber.
 
+### 4b. Annual referral free-month offer code
+
+Created via ASC API on May 8, 2026:
+
+- Offer name: `Referral Free Month Annual`
+- Offer ID: `3be1a2bc-4827-48e5-8c35-11921f4afc7d`
+- Subscription: `com.catalystcash.pro.annual.v2`
+- Duration: `ONE_MONTH`
+- Offer mode: `FREE_TRIAL`
+- Eligibility: `NEW`, `EXISTING`, `EXPIRED`
+- Intro offer behavior: `STACK_WITH_INTRO_OFFERS`
+- Auto-renew enabled: `true`
+
+After App Review approval, generate production one-time-use codes for this offer. Same capacity planning as the monthly offer: `2 × expected confirmed referrals`.
+
+Backend note: The worker `verifyPurchase()` in `referralRoutes.js` already accepts `annual` and `yearly` product identifiers. The confirmation response now returns a `plan` field (`monthly`, `annual`, or `lifetime`) and a dynamic message reflecting which plan was activated. Both referrer and referee always receive 1 free month regardless of plan type.
+
 ### 5. Confirm AI vendor billing
 
 In OpenAI / the production AI vendor account, verify:

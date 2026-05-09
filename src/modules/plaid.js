@@ -407,6 +407,166 @@ export function deriveConnectionInventoryFromPortfolio(cards = [], bankAccounts 
   return Array.from(map.values());
 }
 
+function normalizeTrustedPlaidConnectionIds(ids = []) {
+  if (ids instanceof Set) {
+    return new Set(Array.from(ids).map(id => String(id || "").trim()).filter(Boolean));
+  }
+  return new Set((Array.isArray(ids) ? ids : []).map(id => String(id || "").trim()).filter(Boolean));
+}
+
+function normalizeConnectionAccountId(account) {
+  return String(account?.plaidAccountId || account?.id || account?.accountId || "").trim();
+}
+
+function shouldRepairPlaidPortfolioLink(connection, trustedConnectionIds) {
+  const connectionId = String(connection?.id || "").trim();
+  if (!connectionId) return false;
+  if (trustedConnectionIds?.size > 0 && !trustedConnectionIds.has(connectionId)) return false;
+  if (connection?._needsReconnect || connection?._freeTierPaused || connection?._serverItemError) return false;
+  if (connection?._serverOnly && (!Array.isArray(connection.accounts) || connection.accounts.length === 0)) return false;
+  return true;
+}
+
+function buildRepairableConnectionAccountIndex(connections = [], trustedConnectionIds = new Set()) {
+  const accountIndex = new Map();
+  (Array.isArray(connections) ? connections : []).forEach((connection, connectionIndex) => {
+    if (!shouldRepairPlaidPortfolioLink(connection, trustedConnectionIds)) return;
+    (Array.isArray(connection.accounts) ? connection.accounts : []).forEach((account, accountIndexInConnection) => {
+      const accountId = normalizeConnectionAccountId(account);
+      if (!accountId) return;
+      accountIndex.set(`${String(connection.id)}|${accountId}`, {
+        account,
+        connection,
+        connectionIndex,
+        accountIndex: accountIndexInConnection,
+      });
+    });
+  });
+  return accountIndex;
+}
+
+function cloneConnectionsForRepair(connections = []) {
+  return (Array.isArray(connections) ? connections : []).map(connection => ({
+    ...connection,
+    accounts: Array.isArray(connection?.accounts)
+      ? connection.accounts.map(account => ({ ...account }))
+      : connection?.accounts,
+  }));
+}
+
+export function reconcileHealthyPlaidPortfolioLinks(connections = [], cards = [], bankAccounts = [], plaidInvestments = [], options = {}) {
+  const trustedConnectionIds = normalizeTrustedPlaidConnectionIds(options.trustedConnectionIds);
+  const updatedConnections = cloneConnectionsForRepair(connections);
+  const accountIndex = buildRepairableConnectionAccountIndex(updatedConnections, trustedConnectionIds);
+  const repairedKeys = new Set();
+  let connectionsChanged = false;
+
+  const updatedCards = (Array.isArray(cards) ? cards : []).map(card => {
+    const connectionId = String(card?._plaidConnectionId || "").trim();
+    const accountId = String(card?._plaidAccountId || "").trim();
+    if (!card?._plaidManualFallback || !connectionId || !accountId) return card;
+    const match = accountIndex.get(`${connectionId}|${accountId}`);
+    if (!match) return card;
+
+    const plaidBalance = normalizePlaidBalanceSnapshot(match.account?.balance, {
+      current: card._plaidBalance ?? card.balance,
+      available: card._plaidAvailable,
+      limit: card._plaidLimit ?? card.limit ?? card.creditLimit,
+    }, { deriveLimit: true });
+    const nextCard = {
+      ...card,
+      _plaidManualFallback: false,
+      _plaidAccountId: accountId,
+      _plaidConnectionId: connectionId,
+      _plaidLastSync: match.connection.lastSync || match.connection.lastLiabilitySync || card._plaidLastSync,
+    };
+    if (plaidBalance.current !== null && plaidBalance.current !== undefined) nextCard._plaidBalance = plaidBalance.current;
+    if (plaidBalance.available !== null && plaidBalance.available !== undefined) nextCard._plaidAvailable = plaidBalance.available;
+    if (plaidBalance.limit !== null && plaidBalance.limit !== undefined) nextCard._plaidLimit = plaidBalance.limit;
+
+    const linkedAccount = updatedConnections[match.connectionIndex]?.accounts?.[match.accountIndex];
+    if (linkedAccount && linkedAccount.linkedCardId !== card.id) {
+      linkedAccount.linkedCardId = card.id;
+      connectionsChanged = true;
+    }
+    repairedKeys.add(`card:${card.id}`);
+    return nextCard;
+  });
+
+  const updatedBankAccounts = (Array.isArray(bankAccounts) ? bankAccounts : []).map(account => {
+    const connectionId = String(account?._plaidConnectionId || "").trim();
+    const accountId = String(account?._plaidAccountId || "").trim();
+    if (!account?._plaidManualFallback || !connectionId || !accountId) return account;
+    const match = accountIndex.get(`${connectionId}|${accountId}`);
+    if (!match) return account;
+
+    const nextAccount = {
+      ...account,
+      _plaidManualFallback: false,
+      _plaidAccountId: accountId,
+      _plaidConnectionId: connectionId,
+      _plaidLastSync: match.connection.lastSync || account._plaidLastSync,
+    };
+    if (match.account?.balance?.current !== null && match.account?.balance?.current !== undefined) {
+      nextAccount._plaidBalance = match.account.balance.current;
+    }
+    if (match.account?.balance?.available !== null && match.account?.balance?.available !== undefined) {
+      nextAccount._plaidAvailable = match.account.balance.available;
+    }
+
+    const linkedAccount = updatedConnections[match.connectionIndex]?.accounts?.[match.accountIndex];
+    if (linkedAccount && linkedAccount.linkedBankAccountId !== account.id) {
+      linkedAccount.linkedBankAccountId = account.id;
+      connectionsChanged = true;
+    }
+    repairedKeys.add(`bank:${account.id}`);
+    return nextAccount;
+  });
+
+  const updatedPlaidInvestments = (Array.isArray(plaidInvestments) ? plaidInvestments : []).map(investment => {
+    const connectionId = String(investment?._plaidConnectionId || "").trim();
+    const accountId = String(investment?._plaidAccountId || "").trim();
+    if (!investment?._plaidManualFallback || !connectionId || !accountId) return investment;
+    const match = accountIndex.get(`${connectionId}|${accountId}`);
+    if (!match) return investment;
+
+    const nextInvestment = {
+      ...investment,
+      _plaidManualFallback: false,
+      _plaidAccountId: accountId,
+      _plaidConnectionId: connectionId,
+      _plaidLastSync: match.connection.lastSync || investment._plaidLastSync,
+    };
+    if (match.account?.balance?.current !== null && match.account?.balance?.current !== undefined) {
+      nextInvestment._plaidBalance = match.account.balance.current;
+    }
+
+    const linkedAccount = updatedConnections[match.connectionIndex]?.accounts?.[match.accountIndex];
+    if (linkedAccount && linkedAccount.linkedInvestmentId !== investment.id) {
+      linkedAccount.linkedInvestmentId = investment.id;
+      connectionsChanged = true;
+    }
+    repairedKeys.add(`investment:${investment.id}`);
+    return nextInvestment;
+  });
+
+  const cardsChanged = updatedCards.some((card, index) => card !== cards[index]);
+  const bankAccountsChanged = updatedBankAccounts.some((account, index) => account !== bankAccounts[index]);
+  const plaidInvestmentsChanged = updatedPlaidInvestments.some((account, index) => account !== plaidInvestments[index]);
+
+  return {
+    updatedCards,
+    updatedBankAccounts,
+    updatedPlaidInvestments,
+    updatedConnections,
+    cardsChanged,
+    bankAccountsChanged,
+    plaidInvestmentsChanged,
+    connectionsChanged,
+    repairedCount: repairedKeys.size,
+  };
+}
+
 function mergeLocalConnectionInventoryRows(connections = []) {
   const grouped = new Map();
   const groupedKeysByName = new Map();
@@ -450,6 +610,11 @@ function mergeLocalConnectionInventoryRows(connections = []) {
 export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = [], options = {}) {
   const disconnectedItemIds = await getDisconnectedPlaidItemIds();
   const baseConnections = await getConnections();
+  const trustedConnectionIds = new Set(
+    (Array.isArray(baseConnections) ? baseConnections : [])
+      .map(connection => String(connection?.id || "").trim())
+      .filter(Boolean)
+  );
   const derivedConnections = deriveConnectionInventoryFromPortfolio(
     cards,
     bankAccounts,
@@ -509,20 +674,33 @@ export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = 
           updatedCards: disconnectedCleanupState.updatedCards,
           updatedBankAccounts: disconnectedCleanupState.updatedBankAccounts,
           changed: disconnectedCleanupState.cardsChanged || disconnectedCleanupState.bankAccountsChanged,
-        };
+      };
+
+  const repairState = reconcileHealthyPlaidPortfolioLinks(
+    nextConnections,
+    fallbackState.updatedCards,
+    fallbackState.updatedBankAccounts,
+    disconnectedCleanupState.updatedPlaidInvestments,
+    { trustedConnectionIds }
+  );
+
+  if (repairState.connectionsChanged) {
+    await saveConnections(repairState.updatedConnections);
+  }
 
   return {
-    connections: nextConnections,
+    connections: repairState.updatedConnections,
     syncableConnections,
     syncableConnectionIds,
     pausedConnectionIds,
     activeFreeConnectionId,
-    updatedCards: fallbackState.updatedCards,
-    updatedBankAccounts: fallbackState.updatedBankAccounts,
-    updatedPlaidInvestments: disconnectedCleanupState.updatedPlaidInvestments,
-    cardsChanged: fallbackState.changed || disconnectedCleanupState.cardsChanged,
-    bankAccountsChanged: fallbackState.changed || disconnectedCleanupState.bankAccountsChanged,
-    plaidInvestmentsChanged: disconnectedCleanupState.plaidInvestmentsChanged,
+    updatedCards: repairState.updatedCards,
+    updatedBankAccounts: repairState.updatedBankAccounts,
+    updatedPlaidInvestments: repairState.updatedPlaidInvestments,
+    cardsChanged: repairState.cardsChanged || fallbackState.changed || disconnectedCleanupState.cardsChanged,
+    bankAccountsChanged: repairState.bankAccountsChanged || fallbackState.changed || disconnectedCleanupState.bankAccountsChanged,
+    plaidInvestmentsChanged: repairState.plaidInvestmentsChanged || disconnectedCleanupState.plaidInvestmentsChanged,
+    repairedPortfolioLinks: repairState.repairedCount,
   };
 }
 

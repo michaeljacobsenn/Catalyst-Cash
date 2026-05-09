@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-async function loadRevenueCatModule() {
+const IAP_PRODUCTS = {
+  monthly: "com.catalystcash.pro.monthly.v2",
+  yearly: "com.catalystcash.pro.annual.v2",
+  lifetime: "com.catalystcash.pro.lifetime.v2",
+};
+
+async function loadRevenueCatModule(overrides = {}) {
   vi.resetModules();
 
   const purchases = {
@@ -12,7 +18,14 @@ async function loadRevenueCatModule() {
         annual: { identifier: "$rc_annual", product: { identifier: "com.catalystcash.pro.annual.v2" } },
       },
     })),
+    getProducts: vi.fn(async () => ({
+      products: [
+        { identifier: IAP_PRODUCTS.monthly },
+        { identifier: IAP_PRODUCTS.yearly },
+      ],
+    })),
     purchasePackage: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
+    purchaseStoreProduct: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
     setLogLevel: vi.fn(async () => undefined),
     configure: vi.fn(async () => undefined),
     logIn: vi.fn(async ({ appUserID }) => ({
@@ -26,9 +39,15 @@ async function loadRevenueCatModule() {
     removeCustomerInfoUpdateListener: vi.fn(async () => ({ wasRemoved: true })),
     restorePurchases: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
   };
+  Object.assign(purchases, overrides.purchases || {});
   const activatePro = vi.fn(async () => true);
   const deactivatePro = vi.fn(async () => true);
   const browserOpen = vi.fn(async () => undefined);
+  const getIdentitySession = vi.fn(async () => ({
+    actorId: "actor_test_123",
+    token: "identity-token",
+    expiresAt: "2099-01-01T00:00:00.000Z",
+  }));
 
   vi.doMock("@capacitor/core", () => ({
     Capacitor: {
@@ -63,12 +82,17 @@ async function loadRevenueCatModule() {
   vi.doMock("./subscription.js", () => ({
     activatePro,
     deactivatePro,
+    IAP_PRODUCTS,
+  }));
+
+  vi.doMock("./identitySession.js", () => ({
+    getIdentitySession,
   }));
 
   vi.stubEnv("VITE_REVENUECAT_KEY", "test_rc_key");
 
   const mod = await import("./revenuecat.js");
-  return { mod, purchases, activatePro, deactivatePro, browserOpen };
+  return { mod, purchases, activatePro, deactivatePro, browserOpen, getIdentitySession };
 }
 
 afterEach(() => {
@@ -149,6 +173,73 @@ describe("revenuecat", () => {
     });
   });
 
+  it("shows annual and lifetime when direct StoreKit products are available outside the current offering", async () => {
+    const { mod } = await loadRevenueCatModule({
+      purchases: {
+        getOfferings: vi.fn(async () => ({
+          current: {
+            monthly: { identifier: "$rc_monthly", product: { identifier: IAP_PRODUCTS.monthly } },
+          },
+        })),
+        getProducts: vi.fn(async () => ({
+          products: [
+            { identifier: IAP_PRODUCTS.monthly },
+            { identifier: IAP_PRODUCTS.yearly },
+            { identifier: IAP_PRODUCTS.lifetime },
+          ],
+        })),
+      },
+    });
+
+    await mod.initRevenueCat();
+
+    await expect(mod.getAvailableProPlans()).resolves.toEqual(["yearly", "monthly", "lifetime"]);
+  });
+
+  it("purchases the selected yearly direct StoreKit product when the offering omits that package", async () => {
+    const { mod, purchases } = await loadRevenueCatModule({
+      purchases: {
+        getOfferings: vi.fn(async () => ({
+          current: {
+            monthly: { identifier: "$rc_monthly", product: { identifier: IAP_PRODUCTS.monthly } },
+          },
+        })),
+        getProducts: vi.fn(async () => ({
+          products: [{ identifier: IAP_PRODUCTS.yearly }],
+        })),
+      },
+    });
+
+    await mod.initRevenueCat();
+    await mod.purchaseProPlan("yearly");
+
+    expect(purchases.purchaseStoreProduct).toHaveBeenCalledWith({
+      product: expect.objectContaining({ identifier: IAP_PRODUCTS.yearly }),
+    });
+    expect(purchases.purchasePackage).not.toHaveBeenCalledWith({
+      aPackage: expect.objectContaining({ identifier: "$rc_monthly" }),
+    });
+  });
+
+  it("does not substitute monthly when the selected yearly plan is unavailable", async () => {
+    const { mod, purchases } = await loadRevenueCatModule({
+      purchases: {
+        getOfferings: vi.fn(async () => ({
+          current: {
+            monthly: { identifier: "$rc_monthly", product: { identifier: IAP_PRODUCTS.monthly } },
+          },
+        })),
+        getProducts: vi.fn(async () => ({ products: [] })),
+      },
+    });
+
+    await mod.initRevenueCat();
+
+    await expect(mod.purchaseProPlan("yearly")).resolves.toBe(false);
+    expect(purchases.purchasePackage).not.toHaveBeenCalled();
+    expect(purchases.purchaseStoreProduct).not.toHaveBeenCalled();
+  });
+
   it("recovers active entitlement after an already-subscribed purchase attempt", async () => {
     const { mod, purchases, activatePro } = await loadRevenueCatModule();
 
@@ -189,8 +280,8 @@ describe("revenuecat", () => {
     );
   });
 
-  it("restores an active entitlement from the wrapped restorePurchases response", async () => {
-    const { mod, purchases, activatePro } = await loadRevenueCatModule();
+  it("restores an active entitlement and refreshes protected identity for backend gating", async () => {
+    const { mod, purchases, activatePro, getIdentitySession } = await loadRevenueCatModule();
 
     purchases.restorePurchases.mockResolvedValueOnce({
       customerInfo: {
@@ -218,6 +309,7 @@ describe("revenuecat", () => {
         expiresAt: "2099-01-01T00:00:00.000Z",
       },
     );
+    expect(getIdentitySession).toHaveBeenCalledWith(true);
   });
 
   it("opens Apple subscription management when asked to manage Pro", async () => {

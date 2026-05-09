@@ -13,7 +13,13 @@ import { Loader2, ShieldCheck } from "../icons.js";
 
 const RESTORE_SKIP_SESSION_KEY = "catalyst:first-run-icloud-restore-skipped";
 
-type RestoreStatus = "checking" | "none" | "encrypted-found" | "restoring" | "error" | "skipped";
+type RestoreStatus = "checking" | "none" | "backup-found" | "encrypted-found" | "restoring" | "error" | "skipped";
+
+interface RestoreMetadata {
+  encrypted: boolean;
+  exportedAt?: string;
+  plaidReconnectCount?: number;
+}
 
 interface FirstRunRestoreGateProps {
   children: ReactNode;
@@ -33,6 +39,7 @@ export default function FirstRunRestoreGate({
   const [status, setStatus] = useState<RestoreStatus>("checking");
   const [passcode, setPasscode] = useState("");
   const [message, setMessage] = useState("");
+  const [backupMeta, setBackupMeta] = useState<RestoreMetadata | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,19 +65,19 @@ export default function FirstRunRestoreGate({
           return;
         }
         if (result.encrypted && !result.backup) {
+          setBackupMeta({ encrypted: true });
           setStatus("encrypted-found");
           return;
         }
         if (result.backup) {
-          setStatus("restoring");
-          const restore = await restoreFirstRunICloudBackup();
-          if (cancelled) return;
-          if (restore.restored) {
-            await onRestoreComplete();
-            setIsLocked?.(false);
-            haptic.success();
-            return;
-          }
+          const sanitizedPlaid = result.backup?.data?.["plaid-connections-sanitized"];
+          setBackupMeta({
+            encrypted: Boolean(result.encrypted),
+            exportedAt: typeof result.backup.exportedAt === "string" ? result.backup.exportedAt : undefined,
+            plaidReconnectCount: Array.isArray(sanitizedPlaid) ? sanitizedPlaid.length : 0,
+          });
+          setStatus(result.encrypted ? "encrypted-found" : "backup-found");
+          return;
         }
         setStatus("none");
       } catch (error) {
@@ -86,9 +93,10 @@ export default function FirstRunRestoreGate({
     };
   }, [onRestoreComplete, setIsLocked]);
 
-  const restoreEncryptedBackup = async () => {
+  const restoreSelectedBackup = async () => {
+    const isEncryptedRestore = status === "encrypted-found";
     const trimmed = passcode.trim();
-    if (!trimmed) {
+    if (isEncryptedRestore && !trimmed) {
       setMessage("Enter the App Passcode used on your previous iPhone.");
       return;
     }
@@ -96,14 +104,18 @@ export default function FirstRunRestoreGate({
     setStatus("restoring");
     setMessage("");
     try {
-      const enableNativeAutoBackup = canUsePasscodeForAppLock(trimmed);
+      const enableNativeAutoBackup = isEncryptedRestore && canUsePasscodeForAppLock(trimmed);
       const result = await restoreFirstRunICloudBackup({
-        passphrase: trimmed,
+        passphrase: isEncryptedRestore ? trimmed : null,
         enableNativeAutoBackup,
       });
       if (!result.restored) {
-        setMessage(result.reason === "decrypt-failed" ? "That passcode did not unlock the backup." : "Catalyst could not restore this iCloud backup.");
-        setStatus("encrypted-found");
+        setMessage(
+          result.reason === "decrypt-failed"
+            ? "That passcode did not unlock the backup."
+            : "Catalyst could not restore this iCloud backup."
+        );
+        setStatus(isEncryptedRestore ? "encrypted-found" : "backup-found");
         return;
       }
       if (enableNativeAutoBackup) {
@@ -115,7 +127,7 @@ export default function FirstRunRestoreGate({
       haptic.success();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Catalyst could not restore this backup.");
-      setStatus("encrypted-found");
+      setStatus(isEncryptedRestore ? "encrypted-found" : "backup-found");
     }
   };
 
@@ -144,6 +156,9 @@ export default function FirstRunRestoreGate({
     );
   }
 
+  const backupDate = formatBackupDate(backupMeta?.exportedAt);
+  const encryptedBackup = status === "encrypted-found";
+
   return (
     <div style={screenStyle}>
       <div style={cardStyle}>
@@ -154,19 +169,33 @@ export default function FirstRunRestoreGate({
           iCloud backup found
         </div>
         <p style={bodyTextStyle}>
-          Enter the App Passcode from your previous device and Catalyst will restore before showing setup. Apple Sign-In is not required for this iCloud restore.
+          {encryptedBackup
+            ? "Enter the App Passcode from your previous device and Catalyst will restore before showing setup. Apple Sign-In is not required for this iCloud restore."
+            : "Review the backup date before restoring. Restoring replaces the fresh setup on this iPhone, so choose Set Up as New if this backup looks older than expected."}
         </p>
-        <input
-          value={passcode}
-          onChange={(event) => setPasscode(event.target.value)}
-          type="password"
-          inputMode="numeric"
-          autoComplete="current-password"
-          placeholder="Previous App Passcode"
-          style={inputStyle}
-        />
+        {backupDate && (
+          <div style={metadataStyle}>
+            <strong>Backup date:</strong> {backupDate}
+            {typeof backupMeta?.plaidReconnectCount === "number" ? (
+              <span style={{ display: "block", marginTop: 4 }}>
+                Bank connection snapshots: {backupMeta.plaidReconnectCount}
+              </span>
+            ) : null}
+          </div>
+        )}
+        {encryptedBackup && (
+          <input
+            value={passcode}
+            onChange={(event) => setPasscode(event.target.value)}
+            type="password"
+            inputMode="numeric"
+            autoComplete="current-password"
+            placeholder="Previous App Passcode"
+            style={inputStyle}
+          />
+        )}
         {message && <div style={{ fontSize: 12, color: T.status.red, lineHeight: 1.45, marginBottom: 10 }}>{message}</div>}
-        <button type="button" onClick={() => void restoreEncryptedBackup()} style={primaryButtonStyle}>
+        <button type="button" onClick={() => void restoreSelectedBackup()} style={primaryButtonStyle}>
           Restore Backup
         </button>
         <button type="button" onClick={skipRestore} style={secondaryButtonStyle}>
@@ -175,6 +204,19 @@ export default function FirstRunRestoreGate({
       </div>
     </div>
   );
+}
+
+function formatBackupDate(value?: string) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 const screenStyle = {
@@ -229,6 +271,20 @@ const inputStyle = {
   padding: "0 14px",
   fontSize: 15,
   outline: "none",
+};
+
+const metadataStyle = {
+  width: "100%",
+  boxSizing: "border-box" as const,
+  margin: "0 0 12px",
+  padding: "11px 12px",
+  borderRadius: 14,
+  border: `1px solid ${T.border.default}`,
+  background: `${T.bg.surface}cc`,
+  color: T.text.secondary,
+  fontSize: 12,
+  lineHeight: 1.45,
+  textAlign: "left" as const,
 };
 
 const primaryButtonStyle = {

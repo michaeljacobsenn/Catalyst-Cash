@@ -7,6 +7,12 @@ const GATING_MODES = new Set(["off", "soft", "live"]);
 
 let effectiveGatingMode = BUILD_GATING_OVERRIDE || GATING_MODE_DEFAULT;
 let testGatingModeOverride = null;
+
+// Production safety guard: never allow gating to ship disabled
+if (import.meta.env?.PROD && BUILD_GATING_OVERRIDE === "off") {
+  throw new Error("FATAL: BUILD_GATING_OVERRIDE is 'off' in a production build. This disables all subscription gating.");
+}
+
 const lastServerRateLimit = { audit: null, chat: null };
 
 function compareVersions(a, b) {

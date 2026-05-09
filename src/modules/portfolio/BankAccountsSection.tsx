@@ -35,6 +35,12 @@ interface PlaidConnectionLike {
     _needsReconnect?: boolean;
 }
 
+const optionalNumber = (value: string) => {
+    if (value === "") return null;
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : null;
+};
+
 export default function BankAccountsSection({
     collapsedSections: propCollapsed,
     setCollapsedSections: propSetCollapsed,
@@ -100,7 +106,7 @@ export default function BankAccountsSection({
             accountType: acct.accountType,
             name: acct.name,
             balance: String(hasLivePlaidBalance ? (acct._plaidBalance ?? "") : (acct.balance ?? "")),
-            apy: String(acct.apy || ""),
+            apy: acct.apy != null ? String(acct.apy) : "",
             notes: acct.notes || "",
         });
     };
@@ -114,8 +120,8 @@ export default function BankAccountsSection({
                         bank: editBankForm.bank || a.bank,
                         accountType: editBankForm.accountType || a.accountType,
                         name: (editBankForm.name || "").trim() || a.name,
-                        balance: editBankForm.balance === "" ? null : parseFloat(editBankForm.balance) || 0,
-                        apy: editBankForm.apy === "" ? null : parseFloat(editBankForm.apy) || null,
+                        balance: editBankForm.balance === "" ? null : optionalNumber(editBankForm.balance) ?? 0,
+                        apy: optionalNumber(editBankForm.apy),
                         notes: editBankForm.notes,
                     }
                     : a
@@ -134,10 +140,59 @@ export default function BankAccountsSection({
 
     const getInstitutionBadgeLabel = (institution: string) => {
         const normalized = String(institution || "").trim().toLowerCase();
-        if (normalized === "american express") return "Amex";
-        if (normalized === "citibank online") return "Citi";
-        if (normalized === "capital one") return "Cap One";
-        return institution;
+        const abbrevMap: Record<string, string> = {
+            "american express": "Amex",
+            "bank of america": "BofA",
+            "capital one": "Cap One",
+            "citibank online": "Citi",
+            "citibank": "Citi",
+            "citi": "Citi",
+            "wells fargo": "Wells",
+            "us bank": "US Bank",
+            "u.s. bank": "US Bank",
+            "usaa": "USAA",
+            "pnc bank": "PNC",
+            "pnc": "PNC",
+            "td bank": "TD",
+            "goldman sachs": "Goldman",
+            "barclays": "Barclays",
+            "synchrony": "Sync",
+            "synchrony bank": "Sync",
+            "discover": "Discover",
+            "navy federal": "Navy FCU",
+            "navy federal credit union": "Navy FCU",
+            "pentagon federal credit union": "PenFed",
+            "penfed": "PenFed",
+            "ally bank": "Ally",
+            "ally": "Ally",
+            "first national bank": "First Natl",
+            "fnb": "FNB",
+            "regions bank": "Regions",
+            "regions": "Regions",
+            "suntrust": "SunTrust",
+            "truist": "Truist",
+            "bmo": "BMO",
+            "bmo harris": "BMO",
+            "citizens bank": "Citizens",
+            "citizens": "Citizens",
+            "fifth third bank": "5/3",
+            "fifth third": "5/3",
+            "key bank": "Key",
+            "keybank": "Key",
+            "m&t bank": "M&T",
+            "huntington bank": "Hunt",
+            "huntington": "Hunt",
+            "sofi": "SoFi",
+            "marcus": "Marcus",
+            "marcus by goldman sachs": "Marcus",
+            "apple": "Apple",
+            "apple card": "Apple",
+            "chase": "Chase",
+        };
+        if (abbrevMap[normalized]) return abbrevMap[normalized];
+        const raw = String(institution || "").trim();
+        const firstWord = raw.split(/\s+/)[0] || "";
+        return firstWord.length > 7 ? firstWord.slice(0, 6) + "." : firstWord || "?";
     };
 
     const getAccountDisplayName = (acct: BankAccount) => {

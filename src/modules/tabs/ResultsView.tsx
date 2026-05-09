@@ -1433,7 +1433,7 @@ export default memo(function ResultsView({
           history.filter((item: AuditRecord) => !item.isTest && item.form).length < 2 ? (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "12px 0" }}>
               <p style={{ fontSize: 12, color: T.text.dim, textAlign: "center", lineHeight: 1.5 }}>
-                Complete <strong style={{ color: T.text.secondary }}>2+ weekly audits</strong> to unlock your Freedom Journey — tracking momentum, projected debt-free dates, and net worth trajectory.
+                Complete <strong style={{ color: T.text.secondary }}>2+ weekly audits</strong> to unlock your Freedom Journey: tracking momentum, projected debt-free dates, and net worth trajectory.
               </p>
             </div>
           ) : (

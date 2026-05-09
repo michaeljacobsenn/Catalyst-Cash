@@ -141,6 +141,7 @@ import {
   inspectBackupReadinessPayload,
   isSupportedBackupFile,
   mergeUniqueById,
+  restoreBackupPayload,
   sanitizeBackupPortfolioData,
   shouldRunAutoBackup,
 } from "./backup.js";
@@ -394,6 +395,39 @@ describe("backup utilities", () => {
         expect.objectContaining({ id: "line_fixed", bucket: "bills" }),
         expect.objectContaining({ id: "line_flex", bucket: "needs", needsReview: true }),
       ]);
+    });
+
+    it("does not export or restore local backup snapshot history", async () => {
+      const localHistory = [
+        {
+          savedAt: "2026-05-08T12:00:00.000Z",
+          payload: { data: { "personal-rules": "local" } },
+        },
+      ];
+      dbStore.set("backup-snapshot-history", localHistory);
+      dbStore.set("personal-rules", "current");
+
+      const backup = await buildBackupPayload();
+
+      expect(backup.data["backup-snapshot-history"]).toBeUndefined();
+
+      await restoreBackupPayload({
+        app: "Catalyst Cash",
+        version: "2.0.0",
+        exportedAt: "2026-05-08T13:00:00.000Z",
+        data: {
+          "backup-snapshot-history": [
+            {
+              savedAt: "2026-05-08T13:00:00.000Z",
+              payload: { data: { "personal-rules": "incoming nested snapshot" } },
+            },
+          ],
+          "personal-rules": "restored",
+        },
+      });
+
+      expect(dbStore.get("personal-rules")).toBe("restored");
+      expect(dbStore.get("backup-snapshot-history")).toEqual(localHistory);
     });
 
     it("does not export disconnected Plaid portfolio rows or reconnect metadata", async () => {

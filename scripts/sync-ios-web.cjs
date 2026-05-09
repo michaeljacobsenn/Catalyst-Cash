@@ -79,10 +79,31 @@ function assertCopiedBundleComplete() {
   }
 }
 
+function assertRevenueCatKeyPresent() {
+  if (process.env.ALLOW_MISSING_REVENUECAT_KEY === "1") return;
+
+  const searchableExtensions = new Set([".html", ".js", ".mjs", ".css"]);
+  const bundleFiles = listRelativeFiles(iosPublicDir).filter((file) =>
+    searchableExtensions.has(path.extname(file)),
+  );
+  const hasRevenueCatKey = bundleFiles.some((file) => {
+    const contents = fs.readFileSync(path.join(iosPublicDir, file), "utf8");
+    return /appl_[A-Za-z0-9]{20,}/.test(contents);
+  });
+
+  if (!hasRevenueCatKey) {
+    console.error("❌ iOS web bundle is missing the RevenueCat public SDK key.");
+    console.error("Add VITE_REVENUECAT_KEY to .env.local or export it before running npm run sync:native.");
+    console.error("Set ALLOW_MISSING_REVENUECAT_KEY=1 only for a deliberate non-IAP development build.");
+    process.exit(1);
+  }
+}
+
 fs.rmSync(iosPublicDir, { recursive: true, force: true });
 fs.mkdirSync(iosPublicDir, { recursive: true });
 fs.cpSync(distDir, iosPublicDir, { recursive: true });
 assertCopiedBundleComplete();
+assertRevenueCatKeyPresent();
 
 if (fs.existsSync(capacitorConfigSrc)) {
   fs.copyFileSync(capacitorConfigSrc, capacitorConfigDest);

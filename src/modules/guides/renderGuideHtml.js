@@ -18,14 +18,14 @@ const PAGE_CONFIG = {
     eyebrow: "Free Guide",
     accent: "emerald",
     lead:
-      "A short operating guide for the weekly audit, spend check, rewards, and backup basics.",
+      "A friendly walkthrough of your weekly audit, spending tools, rewards, and everything you need to feel confident from day one.",
     secondaryCta: true,
   },
   pro: {
     eyebrow: "Pro Guide",
     accent: "gold",
     lead:
-      "A short operating guide for the fuller system: more connected accounts, deeper AI, ledger tools, and rewards automation.",
+      "Your walkthrough for the full experience: more accounts, deeper AI, transaction tools, and the complete audit archive.",
     secondaryCta: false,
   },
 };
@@ -106,7 +106,7 @@ function renderCallout(pageTier) {
       <div class="section-head">
         <div>
           <span class="section-kicker">Why People Upgrade</span>
-          <h2>Pro turns the audit into a full weekly money routine</h2>
+          <h2>Pro gives you the full picture and smarter tools to act on it</h2>
         </div>
         <button class="cta-button" type="button" data-upgrade="true">See Pro options</button>
       </div>
@@ -115,7 +115,8 @@ function renderCallout(pageTier) {
       </div>
       <div class="price-strip">
         <span>${escapeHtml(PRICING_FACTS.monthly)}</span>
-        <span>More options planned after approval</span>
+        <span>${escapeHtml(PRICING_FACTS.yearly)} (${escapeHtml(PRICING_FACTS.trial)})</span>
+        <span>${escapeHtml(PRICING_FACTS.lifetime)}</span>
       </div>
     </section>
   `;
@@ -129,7 +130,7 @@ function renderTierSpecificSection(pageTier) {
       <div class="section-head">
         <div>
           <span class="section-kicker">Pro Tips</span>
-          <h2>Run Pro like an operator</h2>
+          <h2>Get the most out of your Pro subscription</h2>
         </div>
       </div>
       <div class="steps-list">
@@ -706,7 +707,7 @@ export function renderGuideHtml(pageTier = "free") {
         <div class="section-head">
           <div>
             <span class="section-kicker">Start Here</span>
-            <h2>Set up the smallest honest version of your finances</h2>
+            <h2>Get set up in under 5 minutes</h2>
           </div>
         </div>
         <div class="steps-list">
@@ -718,7 +719,7 @@ export function renderGuideHtml(pageTier = "free") {
         <div class="section-head">
           <div>
             <span class="section-kicker">Weekly Rhythm</span>
-            <h2>Use the app in this order each week</h2>
+            <h2>A simple routine that keeps you ahead</h2>
           </div>
         </div>
         <div class="steps-list">
@@ -729,8 +730,8 @@ export function renderGuideHtml(pageTier = "free") {
       <section class="panel" id="tabs">
         <div class="section-head">
           <div>
-            <span class="section-kicker">App Surfaces</span>
-            <h2>Open the right screen for the right question</h2>
+            <span class="section-kicker">What Each Tab Does</span>
+            <h2>Everything has a purpose, and here's a quick tour</h2>
           </div>
         </div>
         <div class="card-grid">
@@ -742,11 +743,12 @@ export function renderGuideHtml(pageTier = "free") {
         <div class="section-head">
           <div>
             <span class="section-kicker">Plans</span>
-            <h2>Free proves the system. Pro runs the full system.</h2>
+            <h2>Free gets you started. Pro gives you the full picture.</h2>
           </div>
           <div class="price-strip">
             <span>${escapeHtml(PRICING_FACTS.monthly)}</span>
-            <span>More options planned after approval</span>
+            <span>${escapeHtml(PRICING_FACTS.yearly)}</span>
+            <span>${escapeHtml(PRICING_FACTS.lifetime)}</span>
           </div>
         </div>
         <div class="matrix">
@@ -757,14 +759,14 @@ export function renderGuideHtml(pageTier = "free") {
           </div>
           ${PAYWALL_FEATURES.map(renderMatrixRow).join("")}
         </div>
-        <p style="margin-top:16px;">Free is the proof version. Pro is the operating version: broader account coverage, quieter balance and ledger upkeep, stronger AI, and enough history to see whether your decisions are compounding.</p>
+        <p style="margin-top:16px;">Free gives you everything you need to get started. Pro adds broader account coverage, stronger AI, full transaction tools, and enough history to see whether your decisions are actually working over time.</p>
       </section>
 
       <section class="panel" id="logic">
         <div class="section-head">
           <div>
-            <span class="section-kicker">What Catalyst Watches</span>
-            <h2>The signals behind the recommendations</h2>
+            <span class="section-kicker">How Catalyst Thinks</span>
+            <h2>The signals behind every recommendation</h2>
           </div>
         </div>
         <div class="card-grid">
@@ -775,8 +777,8 @@ export function renderGuideHtml(pageTier = "free") {
       <section class="panel" id="privacy">
         <div class="section-head">
           <div>
-            <span class="section-kicker">Privacy and Backup</span>
-            <h2>What stays local, what goes over the network</h2>
+            <span class="section-kicker">Privacy & Security</span>
+            <h2>Your data stays on your device. Here's exactly how.</h2>
           </div>
         </div>
         <div class="card-grid">
@@ -790,7 +792,7 @@ export function renderGuideHtml(pageTier = "free") {
         <div class="section-head">
           <div>
             <span class="section-kicker">Common Questions</span>
-            <h2>Quick answers before you move on</h2>
+            <h2>Quick answers to things people usually ask</h2>
           </div>
         </div>
         <div class="faq-list">

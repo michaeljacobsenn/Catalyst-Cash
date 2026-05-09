@@ -8,7 +8,7 @@ import { createPrivateKey, sign } from "crypto";
 
 const ISSUER_ID = "0edd8403-e4cb-4118-ad1c-15e850f337d7";
 const KEY_ID = "QUM33NW7BY";
-const KEY_PATH = "/Users/michaeljacobsen/Desktop/Catalyst Appstoreconnect/AuthKey_QUM33NW7BY.p8";
+const KEY_PATH = process.env.ASC_KEY_PATH;
 const APP_ID = "6759579655";
 
 function base64url(buf) {
@@ -16,6 +16,9 @@ function base64url(buf) {
 }
 
 function generateJWT() {
+  if (!KEY_PATH) {
+    throw new Error("Set ASC_KEY_PATH to your private App Store Connect .p8 key path.");
+  }
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: "ES256", kid: KEY_ID, typ: "JWT" };
   const payload = { iss: ISSUER_ID, iat: now, exp: now + 1200, aud: "appstoreconnect-v1" };

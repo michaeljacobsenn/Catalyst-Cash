@@ -1253,7 +1253,7 @@ function enforcePromptBudget(type, systemPrompt, snapshot, history = []) {
 }
 
 function getWorkerGatingMode(env) {
-  return env.GATING_MODE || "soft";
+  return env.GATING_MODE || "live";
 }
 
 function isWorkerGatingEnforced(env) {
@@ -2800,7 +2800,10 @@ export default {
     }
 
     const isChat = body.responseFormat === "text";
-    const tierResolution = await resolveEffectiveTier(request, env);
+    const requestActor = env.DB
+      ? await resolveAuthenticatedActor(request, env.DB, env).catch(() => null)
+      : null;
+    const tierResolution = await resolveEffectiveTier(request, env, requestActor);
     const subscriptionTier = tierResolution.tier;
     const testingBypass = tierResolution.source === "testing";
     const tierHeaders = {

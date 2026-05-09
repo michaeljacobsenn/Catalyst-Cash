@@ -400,7 +400,7 @@ export async function scheduleOverrunNotification(overruns) {
     });
     return true;
   } catch (e) {
-    log("scheduleOverrunNotification error", e);
+    void log.warn("notifications", "scheduleOverrunNotification failed", { error: e });
     return false;
   }
 }
@@ -761,13 +761,30 @@ export async function registerNotificationDeepLinks() {
   try {
     await LocalNotifications.addListener(
       "localNotificationActionPerformed",
-      (action) => {
+      async (action) => {
+        const notificationId = action?.notification?.id;
         const route = action?.notification?.extra?.route;
         if (route && typeof route === "string") {
-          log.info("notifications", "Deep-link tap", { route, id: action?.notification?.id });
+          log.info("notifications", "Deep-link tap", { route, id: notificationId });
           window.dispatchEvent(
             new CustomEvent("app-notification-route", { detail: { route } })
           );
+        }
+
+        // Re-schedule payday reminder for the next week after it fires
+        if (notificationId === PAYDAY_REMINDER_ID) {
+          try {
+            const { db: utilsDb } = await import("./utils.js");
+            const config = await utilsDb.get("financial-config");
+            const payday = config?.payday;
+            const paycheckTime = config?.paycheckTime;
+            if (payday) {
+              await schedulePaydayReminder(payday, paycheckTime || undefined);
+              void log.info("notifications", "Payday reminder re-scheduled for next week", { payday });
+            }
+          } catch (rescheduleErr) {
+            void log.warn("notifications", "Payday re-schedule failed", { error: rescheduleErr });
+          }
         }
       }
     );

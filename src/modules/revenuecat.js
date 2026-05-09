@@ -2,7 +2,7 @@
   import { Capacitor } from "@capacitor/core";
   import { LOG_LEVEL,Purchases,PURCHASES_ERROR_CODE } from "@revenuecat/purchases-capacitor";
   import { log } from "./logger.js";
-  import { activatePro,deactivatePro } from "./subscription.js";
+  import { activatePro,deactivatePro,IAP_PRODUCTS } from "./subscription.js";
 
 const ENTITLEMENT_ID = "Catalyst Cash Pro";
 const APPLE_SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";
@@ -11,18 +11,32 @@ const RC_ENTITLEMENT_VERIFICATION_MODE = "INFORMATIONAL";
 const RC_VERIFICATION_FAILED = "FAILED";
 const REVENUECAT_TIMEOUT_MS = 1500;
 const CATALYST_RC_USER_PREFIX = "cc_";
+const PLAN_ORDER = ["yearly", "monthly", "lifetime"];
+const PLAN_PRODUCT_IDS = {
+  monthly: IAP_PRODUCTS.monthly,
+  yearly: IAP_PRODUCTS.yearly,
+  lifetime: IAP_PRODUCTS.lifetime,
+};
+const PRODUCT_PLAN_BY_ID = new Map(
+  Object.entries(PLAN_PRODUCT_IDS).map(([plan, productId]) => [productId, plan]),
+);
 
 function getRevenueCatApiKey() {
   return String(import.meta.env.VITE_REVENUECAT_KEY || "").trim() || null;
 }
 
+function showToastError(message) {
+  if (typeof window === "undefined") return;
+  window.toast?.error?.(message);
+}
+
 // We keep a local cache of whether we are running on native iOS
 const isNative = Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
 let cachedRevenueCatAppUserId = null;
-let revenueCatUiPromise = null;
 let revenueCatConfigured = false;
 let revenueCatInitPromise = null;
 let customerInfoListenerId = null;
+let entitlementIdentityRefreshPromise = null;
 
 function normalizeActorId(actorId) {
   return String(actorId || "")
@@ -48,6 +62,61 @@ function isRevenueCatError(error) {
   return !!error && typeof error === "object" && typeof error.code === "string";
 }
 
+function normalizeStoreProductId(product) {
+  return String(product?.identifier || product?.productIdentifier || product?.id || "").trim();
+}
+
+function getPackageProductId(pkg) {
+  return normalizeStoreProductId(pkg?.product) || String(pkg?.productIdentifier || "").trim();
+}
+
+function addPlan(plans, plan) {
+  if (!PLAN_ORDER.includes(plan) || plans.includes(plan)) return;
+  plans.push(plan);
+}
+
+function sortPlans(plans) {
+  return PLAN_ORDER.filter(plan => plans.includes(plan));
+}
+
+function getPreferredPackageForPlan(offering, plan = "monthly") {
+  if (!offering) return null;
+  const directPackage = plan === "lifetime" ? offering.lifetime : plan === "yearly" ? offering.annual : offering.monthly;
+  if (directPackage) return directPackage;
+
+  const expectedProductId = PLAN_PRODUCT_IDS[plan];
+  if (!expectedProductId) return null;
+  return (offering.availablePackages || []).find(pkg => getPackageProductId(pkg) === expectedProductId) || null;
+}
+
+function collectOfferingPlans(offering) {
+  const plans = [];
+  if (!offering) return plans;
+  if (getPreferredPackageForPlan(offering, "yearly")) addPlan(plans, "yearly");
+  if (getPreferredPackageForPlan(offering, "monthly")) addPlan(plans, "monthly");
+  if (getPreferredPackageForPlan(offering, "lifetime")) addPlan(plans, "lifetime");
+  for (const pkg of offering.availablePackages || []) {
+    const plan = PRODUCT_PLAN_BY_ID.get(getPackageProductId(pkg));
+    if (plan) addPlan(plans, plan);
+  }
+  return sortPlans(plans);
+}
+
+async function getStoreProductsByPlan() {
+  if (typeof Purchases.getProducts !== "function") return new Map();
+  const response = await withRevenueCatTimeout(
+    () => Purchases.getProducts({ productIdentifiers: Object.values(PLAN_PRODUCT_IDS) }),
+    "RevenueCat getProducts"
+  );
+  const products = Array.isArray(response?.products) ? response.products : Array.isArray(response) ? response : [];
+  const productsByPlan = new Map();
+  for (const product of products) {
+    const plan = PRODUCT_PLAN_BY_ID.get(normalizeStoreProductId(product));
+    if (plan) productsByPlan.set(plan, product);
+  }
+  return productsByPlan;
+}
+
 function withRevenueCatTimeout(promiseFactory, label) {
   let timer = null;
   return Promise.race([
@@ -58,13 +127,6 @@ function withRevenueCatTimeout(promiseFactory, label) {
   ]).finally(() => {
     if (timer) clearTimeout(timer);
   });
-}
-
-async function getRevenueCatUI() {
-  if (!revenueCatUiPromise) {
-    revenueCatUiPromise = import("@revenuecat/purchases-capacitor-ui").then(mod => mod.RevenueCatUI).catch(() => null);
-  }
-  return revenueCatUiPromise;
 }
 
 async function openAppleSubscriptionManagement() {
@@ -111,6 +173,25 @@ function resolveEntitlementPurchaseDate(entitlement) {
   return purchasedAt || null;
 }
 
+async function refreshProtectedIdentityAfterEntitlement() {
+  if (entitlementIdentityRefreshPromise) return entitlementIdentityRefreshPromise;
+
+  entitlementIdentityRefreshPromise = (async () => {
+    try {
+      const { getIdentitySession } = await import("./identitySession.js");
+      await getIdentitySession(true);
+    } catch (error) {
+      log.warn("revenuecat", "Could not refresh protected identity after Pro entitlement", {
+        error: error instanceof Error ? error.message : "unknown",
+      });
+    }
+  })().finally(() => {
+    entitlementIdentityRefreshPromise = null;
+  });
+
+  return entitlementIdentityRefreshPromise;
+}
+
 async function applyCustomerInfo(customerInfo) {
   const normalizedCustomerInfo = unwrapCustomerInfo(customerInfo);
   cacheRevenueCatIdentity(normalizedCustomerInfo);
@@ -132,6 +213,7 @@ async function applyCustomerInfo(customerInfo) {
         expiresAt: entitlement.expirationDate || null,
       },
     );
+    await refreshProtectedIdentityAfterEntitlement();
 
     // Confirm any pending referral now that we have a verified purchase
     try {
@@ -301,8 +383,8 @@ export async function initRevenueCat() {
 }
 
 /**
- * Presents the native paywall if the user does NOT have the Pro entitlement.
- * Returns true if they bought it/already had it, false if they cancelled/errored.
+ * Legacy entry point kept for older callers. Catalyst Cash uses its own paywall
+ * so customers can choose monthly, annual, or lifetime consistently.
  */
 export async function presentPaywall() {
   if (!isNative) {
@@ -310,39 +392,16 @@ export async function presentPaywall() {
     return null; // Signals the caller to show the web UI fallback
   }
   if (!getRevenueCatApiKey()) {
-    if (window.toast) window.toast.error("Purchases are not configured in this build.");
+    showToastError("Purchases are not configured in this build.");
     return false;
   }
 
-  try {
-    const RevenueCatUI = await getRevenueCatUI();
-    if (!RevenueCatUI) {
-      throw new Error("RevenueCat UI module unavailable");
-    }
-    await RevenueCatUI.presentPaywallIfNeeded({
-      requiredEntitlementIdentifier: ENTITLEMENT_ID,
-    });
-
-    // Wait briefly for purchase flow to potentially resolve and trigger the listener
-    await new Promise(r => setTimeout(r, 500));
-
-    return await syncProStatus();
-  } catch {
-    log.error("revenuecat", "Error presenting paywall");
-    if (window.toast) window.toast.error("Purchases are not configured yet. Check RevenueCat offerings.");
-    return false;
-  }
-}
-
-function getPreferredPackageForPlan(offering, plan = "monthly") {
-  if (!offering) return null;
-  if (plan === "lifetime") return offering.lifetime || null;
-  return plan === "yearly" ? (offering.annual || null) : (offering.monthly || null);
+  return await syncProStatus();
 }
 
 export async function getAvailableProPlans() {
-  if (!isNative) return ["monthly"];
-  if (!getRevenueCatApiKey()) return ["monthly"];
+  if (!isNative) return ["monthly", "yearly", "lifetime"];
+  if (!getRevenueCatApiKey()) return ["monthly", "yearly", "lifetime"];
 
   if (!revenueCatConfigured) {
     await initRevenueCat();
@@ -350,29 +409,50 @@ export async function getAvailableProPlans() {
 
   if (!revenueCatConfigured) return ["monthly"];
 
+  const plans = [];
   try {
     const offerings = await withRevenueCatTimeout(
       () => Purchases.getOfferings(),
       "RevenueCat getOfferings"
     );
-    const current = offerings?.current || null;
-    const plans = [];
-    if (current?.monthly) plans.push("monthly");
-    if (current?.annual) plans.push("yearly");
-    if (current?.lifetime) plans.push("lifetime");
-    return plans.length ? plans : ["monthly"];
+    for (const plan of collectOfferingPlans(offerings?.current || null)) addPlan(plans, plan);
   } catch (error) {
     log.warn("revenuecat", "Could not resolve available Pro plans", {
       error: error instanceof Error ? error.message : "unknown",
     });
-    return ["monthly"];
+  }
+
+  try {
+    const productsByPlan = await getStoreProductsByPlan();
+    for (const plan of productsByPlan.keys()) addPlan(plans, plan);
+  } catch (error) {
+    log.warn("revenuecat", "Could not resolve direct StoreKit products", {
+      error: error instanceof Error ? error.message : "unknown",
+    });
+  }
+
+  return plans.length ? sortPlans(plans) : ["monthly"];
+}
+
+async function getCurrentOfferingForPurchase() {
+  try {
+    const offerings = await withRevenueCatTimeout(
+      () => Purchases.getOfferings(),
+      "RevenueCat getOfferings"
+    );
+    return offerings?.current || null;
+  } catch (error) {
+    log.warn("revenuecat", "Could not resolve RevenueCat offering for purchase", {
+      error: error instanceof Error ? error.message : "unknown",
+    });
+    return null;
   }
 }
 
 export async function purchaseProPlan(plan = "monthly") {
   if (!isNative) return null;
   if (!getRevenueCatApiKey()) {
-    if (window.toast) window.toast.error("Purchases are not configured in this build.");
+    showToastError("Purchases are not configured in this build.");
     return false;
   }
 
@@ -386,34 +466,33 @@ export async function purchaseProPlan(plan = "monthly") {
       return true;
     }
 
-    const offerings = await withRevenueCatTimeout(
-      () => Purchases.getOfferings(),
-      "RevenueCat getOfferings"
-    );
-    const selectedPackage = getPreferredPackageForPlan(offerings?.current || null, plan);
+    const currentOffering = await getCurrentOfferingForPurchase();
+    const selectedPackage = getPreferredPackageForPlan(currentOffering, plan);
 
     if (!selectedPackage) {
-      const monthlyPackage = getPreferredPackageForPlan(offerings?.current || null, "monthly");
-      if (plan !== "monthly" && monthlyPackage) {
-        log.warn("revenuecat", `No ${plan} package found in current offering, using monthly package`);
-        const purchaseResult = await withRevenueCatTimeout(
-          () => Purchases.purchasePackage({ aPackage: monthlyPackage }),
-          "RevenueCat purchase monthly package"
-        );
-        const purchased = await applyCustomerInfo(purchaseResult?.customerInfo);
-        if (purchased) return true;
-        await new Promise(r => setTimeout(r, 400));
-        return await syncProStatus();
+      try {
+        const productsByPlan = await getStoreProductsByPlan();
+        const selectedProduct = productsByPlan.get(plan);
+        if (selectedProduct && typeof Purchases.purchaseStoreProduct === "function") {
+          log.info("revenuecat", `Purchasing ${plan} through direct StoreKit product fallback`);
+          const purchaseResult = await Purchases.purchaseStoreProduct({ product: selectedProduct });
+          const purchased = await applyCustomerInfo(purchaseResult?.customerInfo);
+          if (purchased) return true;
+          await new Promise(r => setTimeout(r, 400));
+          return await syncProStatus();
+        }
+      } catch (error) {
+        log.warn("revenuecat", `Could not purchase ${plan} through direct StoreKit product fallback`, {
+          error: error instanceof Error ? error.message : "unknown",
+        });
       }
 
-      log.warn("revenuecat", `No ${plan} package found in current offering, falling back to native paywall`);
-      return presentPaywall();
+      log.warn("revenuecat", `No ${plan} package or StoreKit product found`);
+      showToastError("That Pro plan is not available from Apple yet. Try again after the store finishes updating.");
+      return false;
     }
 
-    const purchaseResult = await withRevenueCatTimeout(
-      () => Purchases.purchasePackage({ aPackage: selectedPackage }),
-      `RevenueCat purchase ${plan} package`
-    );
+    const purchaseResult = await Purchases.purchasePackage({ aPackage: selectedPackage });
 
     const purchased = await applyCustomerInfo(purchaseResult?.customerInfo);
     if (purchased) {
@@ -440,7 +519,7 @@ export async function purchaseProPlan(plan = "monthly") {
     if (recovered) {
       return true;
     }
-    if (window.toast) window.toast.error("Purchase did not complete.");
+    showToastError("Purchase could not start. Check that this build was synced with the RevenueCat iOS key and App Store products.");
     return false;
   }
 }
@@ -475,7 +554,7 @@ export async function restorePurchases() {
 export async function presentCustomerCenter() {
   if (!isNative) {
     void log.info("revenuecat", "Customer Center unavailable on web");
-    if (window.toast) window.toast.error("Subscription management is only available in the iOS app.");
+    showToastError("Subscription management is only available in the iOS app.");
     return;
   }
 
@@ -492,6 +571,5 @@ export async function presentCustomerCenter() {
     return;
   }
 
-  if (window.toast)
-    window.toast.error("Could not open subscriptions. Go to iOS Settings > Apple ID > Subscriptions.");
+  showToastError("Could not open subscriptions. Go to iOS Settings > Apple ID > Subscriptions.");
 }

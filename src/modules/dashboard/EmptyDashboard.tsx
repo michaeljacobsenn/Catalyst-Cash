@@ -251,104 +251,220 @@ export default function EmptyDashboard({ onRestore, onDemoAudit }: EmptyDashboar
         </button>
       </Card>
 
-      <Card animate delay={250} style={{ marginBottom: 14, padding: isSmallPhone ? "14px" : "16px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
-          <div>
-            <Label style={{ margin: 0, textTransform: "none", fontSize: 14 }}>
-              {setupComplete ? "Connected Inputs" : "Suggested Setup"}
-            </Label>
-            <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2 }}>
-              {setupComplete
-                ? "Your core inputs are already in place for a sharper weekly audit."
-                : "Finish these core inputs to unlock a sharper weekly audit."}
-            </div>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ fontSize: 11, color: T.text.dim, fontFamily: T.font.mono }}>
-              {completedSteps}/{steps.length}
-            </div>
-            <div style={{ width: 72, height: 6, background: T.border.default, borderRadius: 3, overflow: "hidden" }}>
-              <div
-                style={{
-                  height: "100%",
-                  width: `${progressPct}%`,
-                  background: T.accent.emerald,
-                  transition: "width 0.4s cubic-bezier(.16,1,.3,1)",
-                }}
-              />
-            </div>
-          </div>
-        </div>
+      {(hasConnectedAccounts || hasRenewals) && (() => {
+        // Compute live summaries from existing data
+        const totalCash = bankAccounts.reduce((sum: number, a: { balance?: number | string | null }) => {
+          const b = typeof a.balance === "string" ? parseFloat(a.balance) : (a.balance ?? 0);
+          return sum + (isNaN(b) ? 0 : b);
+        }, 0);
+        const totalDebt = cards.reduce((sum: number, c: { balance?: number | string | null }) => {
+          const b = typeof c.balance === "string" ? parseFloat(c.balance) : (c.balance ?? 0);
+          return sum + (isNaN(b) ? 0 : Math.abs(b));
+        }, 0);
+        const activeRenewals = (renewals || []).filter((r: { isCancelled?: boolean }) => !r.isCancelled);
+        const monthlyCost = activeRenewals.reduce((sum: number, r: { amount: number; interval?: number; intervalUnit?: string }) => {
+          const amt = r.amount || 0;
+          const unit = (r.intervalUnit || "month").toLowerCase();
+          const interval = r.interval || 1;
+          if (unit.startsWith("year")) return sum + amt / (12 * interval);
+          if (unit.startsWith("week")) return sum + (amt * 4.33) / interval;
+          return sum + amt / interval;
+        }, 0);
+        const now = new Date();
+        const nextBill = activeRenewals
+          .filter((r: { nextDue?: string }) => r.nextDue && new Date(r.nextDue) >= now)
+          .sort((a: { nextDue?: string }, b: { nextDue?: string }) => new Date(a.nextDue!).getTime() - new Date(b.nextDue!).getTime())[0] as
+          | { name: string; amount: number; nextDue: string }
+          | undefined;
+        const fmt = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        const fmtDate = (d: string) => {
+          const date = new Date(d);
+          const diff = Math.ceil((date.getTime() - now.getTime()) / 86400000);
+          if (diff <= 0) return "Today";
+          if (diff === 1) return "Tomorrow";
+          if (diff <= 7) return `in ${diff} days`;
+          return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        };
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {steps.map(step => (
-            <button type="button"
-              key={step.id}
-              onClick={() => {
-                haptic.light();
-                step.action();
-              }}
-              className="wiz-tap"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                minHeight: 60,
-                padding: "12px 14px",
-                borderRadius: T.radius.md,
-                background: step.done ? `${T.accent.emerald}0A` : T.bg.elevated,
-                border: `1px solid ${step.done ? `${T.accent.emerald}20` : T.border.subtle}`,
-                cursor: "pointer",
-                transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
-                textAlign: "left",
-              }}
-              aria-label={`${step.title}. ${step.done ? "Completed" : "Open setup"}. ${step.desc}`}
-            >
-              <div
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 16,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  background: step.done ? T.accent.emerald : `${T.text.muted}15`,
-                  color: step.done ? "#fff" : T.text.muted,
-                  flexShrink: 0,
-                }}
-              >
-                {step.done ? <UiGlyph glyph="✓" size={14} color="#fff" /> : <step.Icon size={16} color={T.text.muted} />}
+        // Build metric cells so we can count them and adapt the grid
+        const cells: { label: string; value: string; color: string; bg: string }[] = [];
+        if (totalCash > 0) cells.push({ label: "TOTAL CASH", value: fmt(totalCash), color: T.status.green, bg: `${T.status.green}08` });
+        if (totalDebt > 0) cells.push({ label: "CARD BALANCES", value: fmt(totalDebt), color: T.status.red, bg: `${T.status.red}08` });
+        if (monthlyCost > 0) cells.push({ label: "MONTHLY BILLS", value: fmt(monthlyCost), color: T.status.amber, bg: `${T.status.amber}08` });
+
+        // Fallbacks when no dollar values are available
+        if (!totalCash && !totalDebt && hasConnectedAccounts) {
+          cells.push({ label: "ACCOUNTS", value: `${connectedAccountCount}`, color: T.text.dim, bg: T.bg.elevated });
+        }
+        if (!monthlyCost && hasRenewals) {
+          cells.push({ label: "SUBSCRIPTIONS", value: `${(renewals || []).length}`, color: T.text.dim, bg: T.bg.elevated });
+        }
+
+        // Net position pill when we have both cash and debt
+        const netPosition = totalCash > 0 && totalDebt > 0 ? totalCash - totalDebt : null;
+
+        // Adaptive columns: 1 item = full width, 2 = 2 cols, 3+ = 2 cols with last spanning if odd
+        const colCount = cells.length === 1 ? 1 : 2;
+
+        return (
+          <Card animate delay={250} style={{ marginBottom: 14, padding: "14px 16px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <Label style={{ margin: 0, textTransform: "none", fontSize: 14 }}>Your Finances at a Glance</Label>
+              <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>
+                {hasConnectedAccounts && <>{connectedAccountCount} account{connectedAccountCount !== 1 ? "s" : ""}</>}
+                {hasConnectedAccounts && hasRenewals && " · "}
+                {hasRenewals && <>{(renewals || []).length} bill{(renewals || []).length !== 1 ? "s" : ""}</>}
               </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`, gap: 8, marginBottom: nextBill || netPosition != null ? 8 : 0 }}>
+              {cells.map((cell, i) => (
                 <div
+                  key={cell.label}
                   style={{
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: step.done ? T.accent.emerald : T.text.primary,
+                    padding: "12px",
+                    background: cell.bg,
+                    borderRadius: T.radius.md,
+                    border: `1px solid ${cell.color}18`,
+                    // Last item spans full width when odd count in 2-col grid
+                    ...(colCount === 2 && i === cells.length - 1 && cells.length % 2 !== 0 ? { gridColumn: "1 / -1" } : {}),
                   }}
                 >
-                  {step.title}
+                  <div style={{ fontSize: 10, color: cell.color, fontWeight: 700, marginBottom: 4 }}>{cell.label}</div>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: T.text.primary, fontFamily: T.font.mono }}>{cell.value}</div>
                 </div>
-                <div style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.4 }}>{step.desc}</div>
-              </div>
-                {!step.done && <div style={{ fontSize: 14, color: T.accent.primary, minWidth: 12, textAlign: "right" }}>›</div>}
-            </button>
-          ))}
-        </div>
-      </Card>
+              ))}
+            </div>
 
-      {(hasConnectedAccounts || hasRenewals) && (
-        <Card animate delay={400} style={{ marginBottom: 14, padding: "14px 16px" }}>
-          <Label>Connected Data</Label>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            <div style={{ padding: "12px", background: T.bg.elevated, borderRadius: T.radius.md, border: `1px solid ${T.border.subtle}` }}>
-              <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 700 }}>ACCOUNTS</div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: T.text.primary }}>{connectedAccountCount}</div>
+            {netPosition != null && (
+              <div style={{
+                padding: "8px 12px",
+                borderRadius: T.radius.md,
+                background: netPosition >= 0 ? `${T.status.green}08` : `${T.status.red}08`,
+                border: `1px solid ${netPosition >= 0 ? T.status.green : T.status.red}18`,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: nextBill ? 8 : 0,
+              }}>
+                <div style={{ fontSize: 10, color: netPosition >= 0 ? T.status.green : T.status.red, fontWeight: 700 }}>NET POSITION</div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: netPosition >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
+                  {netPosition >= 0 ? "+" : ""}{fmt(netPosition)}
+                </div>
+              </div>
+            )}
+
+            {nextBill && (
+              <div style={{
+                padding: "10px 12px",
+                background: T.bg.elevated,
+                borderRadius: T.radius.md,
+                border: `1px solid ${T.border.subtle}`,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}>
+                <div>
+                  <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 700, marginBottom: 2 }}>NEXT BILL DUE</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>{nextBill.name}</div>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary, fontFamily: T.font.mono }}>{fmt(nextBill.amount)}</div>
+                  <div style={{ fontSize: 10, color: T.text.dim }}>{fmtDate(nextBill.nextDue)}</div>
+                </div>
+              </div>
+            )}
+
+            <div style={{ marginTop: 10, fontSize: 11, color: T.text.dim, textAlign: "center", lineHeight: 1.4 }}>
+              Run your first audit to unlock the full dashboard with health score, safe-to-spend, and personalized action items.
             </div>
-            <div style={{ padding: "12px", background: T.bg.elevated, borderRadius: T.radius.md, border: `1px solid ${T.border.subtle}` }}>
-              <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 700 }}>RENEWALS</div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: T.text.primary }}>{(renewals || []).length}</div>
+          </Card>
+        );
+      })()}
+
+      {/* Setup checklist — hidden once all steps are complete */}
+      {!setupComplete && (
+        <Card animate delay={350} style={{ marginBottom: 14, padding: isSmallPhone ? "14px" : "16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
+            <div>
+              <Label style={{ margin: 0, textTransform: "none", fontSize: 14 }}>
+                Suggested Setup
+              </Label>
+              <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2 }}>
+                Finish these core inputs to unlock a sharper weekly audit.
+              </div>
             </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ fontSize: 11, color: T.text.dim, fontFamily: T.font.mono }}>
+                {completedSteps}/{steps.length}
+              </div>
+              <div style={{ width: 72, height: 6, background: T.border.default, borderRadius: 3, overflow: "hidden" }}>
+                <div
+                  style={{
+                    height: "100%",
+                    width: `${progressPct}%`,
+                    background: T.accent.emerald,
+                    transition: "width 0.4s cubic-bezier(.16,1,.3,1)",
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {steps.map(step => (
+              <button type="button"
+                key={step.id}
+                onClick={() => {
+                  haptic.light();
+                  step.action();
+                }}
+                className="wiz-tap"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 12,
+                  minHeight: 60,
+                  padding: "12px 14px",
+                  borderRadius: T.radius.md,
+                  background: step.done ? `${T.accent.emerald}0A` : T.bg.elevated,
+                  border: `1px solid ${step.done ? `${T.accent.emerald}20` : T.border.subtle}`,
+                  cursor: "pointer",
+                  transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
+                  textAlign: "left",
+                }}
+                aria-label={`${step.title}. ${step.done ? "Completed" : "Open setup"}. ${step.desc}`}
+              >
+                <div
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 16,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    background: step.done ? T.accent.emerald : `${T.text.muted}15`,
+                    color: step.done ? "#fff" : T.text.muted,
+                    flexShrink: 0,
+                  }}
+                >
+                  {step.done ? <UiGlyph glyph="✓" size={14} color="#fff" /> : <step.Icon size={16} color={T.text.muted} />}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: step.done ? T.accent.emerald : T.text.primary,
+                    }}
+                  >
+                    {step.title}
+                  </div>
+                  <div style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.4 }}>{step.desc}</div>
+                </div>
+                  {!step.done && <div style={{ fontSize: 14, color: T.accent.primary, minWidth: 12, textAlign: "right" }}>›</div>}
+              </button>
+            ))}
           </div>
         </Card>
       )}

@@ -58,7 +58,7 @@ const INSTITUTIONS = [
 
 const ENABLE_PLAID = true;
 const SHEET_DISMISS_THRESHOLD_PX = 92;
-const SHEET_DISMISS_ANIMATION_MS = 180;
+const SHEET_DISMISS_ANIMATION_MS = 280;
 
 /**
  * @param {Object} props
@@ -106,6 +106,16 @@ export default function AddAccountSheet({
     balance: "",
     limit: "",
     annualFee: "",
+    apr: "",
+    hasPromoApr: false,
+    promoAprAmount: "",
+    promoAprExp: "",
+    annualFeeDue: "",
+    annualFeeWaived: false,
+    statementCloseDay: "",
+    paymentDueDay: "",
+    minPayment: "",
+    notes: "",
   });
   const [addCardStep, setAddCardStep] = useState(0);
   // ── Bank form state ──
@@ -135,6 +145,18 @@ export default function AddAccountSheet({
   const [sheetDismissing, setSheetDismissing] = useState(false);
   const sheetDragStartYRef = useRef<number | null>(null);
 
+  const optionalNumber = (value: string) => {
+    if (value === "") return null;
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  const optionalInteger = (value: string) => {
+    if (value === "") return null;
+    const parsed = Number.parseInt(value, 10);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
   if (!show) return null;
 
 
@@ -146,11 +168,21 @@ export default function AddAccountSheet({
     color: T.text.primary,
     fontSize: 14,
     fontWeight: 600,
-    textAlign: "left",
+    textAlign: "right",
     outline: "none",
-    padding: 0,
+    padding: "0 0 0 6px",
     minWidth: 50,
+    minHeight: 0,
+    borderRadius: 0,
+    boxShadow: "none",
   };
+
+  const DollarInput = (props: React.InputHTMLAttributes<HTMLInputElement>) => (
+    <div style={{ display: "flex", alignItems: "center", flex: 1, gap: 4, minWidth: 0 }}>
+      <span style={{ color: T.text.muted, fontSize: 14, fontWeight: 600, flexShrink: 0, userSelect: "none" }}>$</span>
+      <input data-align="right" {...props} style={{ ...formInputStyle, padding: 0, ...props.style }} />
+    </div>
+  );
 
   const submitBtnStyle = (enabled, color) => ({
     padding: "14px",
@@ -175,14 +207,14 @@ export default function AddAccountSheet({
     event.stopPropagation();
   };
 
-  const handleSheetTouchStart = (event) => {
+  const handleSheetHandleTouchStart = (event) => {
     event.stopPropagation();
     const touch = event.touches?.[0];
-    sheetDragStartYRef.current = event.currentTarget.scrollTop <= 0 && touch ? touch.clientY : null;
+    sheetDragStartYRef.current = touch ? touch.clientY : null;
     setSheetDragY(0);
   };
 
-  const handleSheetTouchMove = (event) => {
+  const handleSheetHandleTouchMove = (event) => {
     event.stopPropagation();
     const startY = sheetDragStartYRef.current;
     const touch = event.touches?.[0];
@@ -197,7 +229,7 @@ export default function AddAccountSheet({
     setSheetDragY(Math.min(deltaY, 180));
   };
 
-  const handleSheetTouchEnd = (event) => {
+  const handleSheetHandleTouchEnd = (event) => {
     event.stopPropagation();
     const shouldDismiss = sheetDragY >= SHEET_DISMISS_THRESHOLD_PX;
     sheetDragStartYRef.current = null;
@@ -353,16 +385,12 @@ export default function AddAccountSheet({
           zIndex: 500,
           animation: sheetDismissing ? "none" : "sheetFadeIn .2s ease both",
           opacity: sheetDismissing ? 0 : 1,
-          transition: "opacity .18s ease",
+          transition: "opacity .26s ease",
         }}
       />
       {/* Sheet */}
       <div
         data-swipe-nav-blocker="true"
-        onTouchStart={handleSheetTouchStart}
-        onTouchMove={handleSheetTouchMove}
-        onTouchEnd={handleSheetTouchEnd}
-        onTouchCancel={handleSheetTouchEnd}
         style={{
           position: "fixed",
           bottom: 0,
@@ -374,7 +402,7 @@ export default function AddAccountSheet({
           zIndex: 501,
           animation: sheetDragY > 0 || sheetDismissing ? "none" : "sheetSlideUp .32s cubic-bezier(0.34,1.56,0.64,1) both",
           transform: sheetDismissing ? "translateY(104%)" : sheetDragY > 0 ? `translateY(${sheetDragY}px)` : undefined,
-          transition: sheetDragY > 0 ? "none" : "transform .18s ease, opacity .18s ease",
+          transition: sheetDragY > 0 ? "none" : "transform .28s cubic-bezier(0.22,1,0.36,1), opacity .22s ease",
           opacity: sheetDismissing ? 0.98 : 1,
           maxHeight: "88vh",
           overflowY: "auto",
@@ -386,7 +414,15 @@ export default function AddAccountSheet({
         }}
       >
         {/* Drag handle */}
-        <div style={{ width: 42, height: 5, borderRadius: 999, background: T.border.default, margin: "12px auto 2px", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.05)" }} />
+        <div
+          onTouchStart={handleSheetHandleTouchStart}
+          onTouchMove={handleSheetHandleTouchMove}
+          onTouchEnd={handleSheetHandleTouchEnd}
+          onTouchCancel={handleSheetHandleTouchEnd}
+          style={{ padding: "12px 0 8px", touchAction: "none" }}
+        >
+          <div style={{ width: 42, height: 5, borderRadius: 999, background: T.border.default, margin: "0 auto", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.05)" }} />
+        </div>
 
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", padding: "14px 20px 12px", gap: 8, background: "linear-gradient(180deg, rgba(255,255,255,0.02), transparent)" }}>
@@ -636,14 +672,19 @@ export default function AddAccountSheet({
                 const list = getIssuerCards(addForm.institution, cardCatalog);
                 const pinned = getPinnedForIssuer(addForm.institution, cardCatalog);
                 const pinnedSet = new Set(pinned.map(p => p.toLowerCase()));
+                const stripLabel = (n: string) => n
+                  .replace(new RegExp(`^${addForm.institution}\\s*`, "i"), "")
+                  .replace(/\s*credit card$/i, "")
+                  .replace(/\s*card$/i, "")
+                  .trim() || n;
                 return [
                   ...list
                     .filter(c => pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued")
-                    .map(c => ({ value: c.name, label: c.name, group: "Popular" })),
+                    .map(c => ({ value: c.name, label: stripLabel(c.name), group: "Popular" })),
                   ...list
                     .filter(c => !pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued")
                     .sort((a, b) => a.name.localeCompare(b.name))
-                    .map(c => ({ value: c.name, label: c.name, group: "All" })),
+                    .map(c => ({ value: c.name, label: stripLabel(c.name), group: "All" })),
                   { value: "__other__", label: "Other / Custom…" },
                 ];
               })();
@@ -657,14 +698,16 @@ export default function AddAccountSheet({
                     steps={[
                       { label: "Card", filled: !!(addForm.institution || addForm.cardChoice) },
                       { label: "Details", filled: !!(addForm.balance || addForm.limit || addForm.annualFee || addForm.nickname) },
+                      { label: "Rates", filled: !!(addForm.apr || addForm.statementCloseDay || addForm.paymentDueDay) },
                     ]}
                     currentStep={addCardStep}
                     onStepChange={setAddCardStep}
+                    color={T.accent.primary}
                   />
 
                   {addCardStep === 0 && (
                     <FormGroup label="Issuer & Card">
-                      <FormRow label="Issuer / Bank">
+                      <FormRow label="Issuer">
                         <div style={{ width: "100%", maxWidth: 180 }}>
                           <SearchableSelect
                             value={addForm.institution}
@@ -677,12 +720,13 @@ export default function AddAccountSheet({
                         </div>
                       </FormRow>
                       {addForm.institution && (
-                        <FormRow label="Card Product" isLast={addForm.cardChoice !== "__other__"}>
-                          <div style={{ width: "100%", maxWidth: 180 }}>
+                        <FormRow label="Card" isLast={addForm.cardChoice !== "__other__"}>
+                          <div style={{ width: "100%", maxWidth: 220 }}>
                             <SearchableSelect
                               value={addForm.cardChoice}
                               onChange={v => setAddForm(p => ({ ...p, cardChoice: v }))}
                               placeholder="Select Card…"
+                              displayValue={addForm.cardChoice && addForm.cardChoice !== "__other__" ? addForm.cardChoice.replace(new RegExp(`^${addForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || addForm.cardChoice : ""}
                               options={cardList}
                               allowCustom
                               customOptionLabel={(v) => `Use card "${v}"`}
@@ -696,6 +740,7 @@ export default function AddAccountSheet({
                             value={addForm.customName}
                             onChange={e => setAddForm(p => ({ ...p, customName: e.target.value }))}
                             placeholder="e.g. My Custom Card"
+                            data-align="right"
                             style={formInputStyle}
                           />
                         </FormRow>
@@ -704,36 +749,33 @@ export default function AddAccountSheet({
                   )}
 
                   {addCardStep === 1 && (
-                    <FormGroup label="Balance, Limit & Fees">
-                      <FormRow label="Current Balance $">
-                        <input
+                    <FormGroup label="Details">
+                      <FormRow label="Balance">
+                        <DollarInput
                           type="number"
                           inputMode="decimal"
                           step="0.01"
                           value={addForm.balance}
                           onChange={e => setAddForm(p => ({ ...p, balance: e.target.value }))}
                           placeholder="0.00"
-                          style={formInputStyle}
                         />
                       </FormRow>
-                      <FormRow label="Credit Limit $">
-                        <input
+                      <FormRow label="Credit Limit">
+                        <DollarInput
                           type="number"
                           inputMode="decimal"
                           value={addForm.limit}
                           onChange={e => setAddForm(p => ({ ...p, limit: e.target.value }))}
                           placeholder="0.00"
-                          style={formInputStyle}
                         />
                       </FormRow>
-                      <FormRow label="Annual Fee $">
-                        <input
+                      <FormRow label="Annual Fee">
+                        <DollarInput
                           type="number"
                           inputMode="decimal"
                           value={addForm.annualFee}
                           onChange={e => setAddForm(p => ({ ...p, annualFee: e.target.value }))}
                           placeholder="0.00"
-                          style={formInputStyle}
                         />
                       </FormRow>
                       <FormRow label="Nickname" isLast>
@@ -741,6 +783,148 @@ export default function AddAccountSheet({
                           value={addForm.nickname}
                           onChange={e => setAddForm(p => ({ ...p, nickname: e.target.value }))}
                           placeholder="Optional"
+                          data-align="right"
+                          style={formInputStyle}
+                        />
+                      </FormRow>
+                    </FormGroup>
+                  )}
+
+                  {addCardStep === 2 && (
+                    <FormGroup label="Rates & Billing">
+                      <FormRow label="APR">
+                        <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            step="0.01"
+                            value={addForm.apr}
+                            onChange={e => setAddForm(p => ({ ...p, apr: e.target.value }))}
+                            placeholder="0.00"
+                            data-align="right" style={{ ...formInputStyle, flex: "none", width: 60, textAlign: "right" }}
+                          />
+                          <span style={{ color: T.text.muted, fontSize: 14, fontWeight: 600, flexShrink: 0, userSelect: "none" }}>%</span>
+                        </div>
+                      </FormRow>
+                      <FormRow label="Promo APR">
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, justifyContent: "flex-end" }}>
+                          <button
+                            type="button"
+                            onClick={() => setAddForm(p => ({ ...p, hasPromoApr: !p.hasPromoApr }))}
+                            style={{
+                              padding: "6px 12px",
+                              borderRadius: T.radius.sm,
+                              border: `1px solid ${addForm.hasPromoApr ? T.accent.primary : T.border.default}`,
+                              background: addForm.hasPromoApr ? `${T.accent.primary}14` : T.bg.card,
+                              color: addForm.hasPromoApr ? T.accent.primary : T.text.muted,
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {addForm.hasPromoApr ? "On" : "Off"}
+                          </button>
+                        </div>
+                      </FormRow>
+                      {addForm.hasPromoApr && (
+                        <>
+                          <FormRow label="Promo Rate">
+                            <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                step="0.01"
+                                value={addForm.promoAprAmount}
+                                onChange={e => setAddForm(p => ({ ...p, promoAprAmount: e.target.value }))}
+                                placeholder="0.00"
+                                data-align="right" style={{ ...formInputStyle, flex: "none", width: 60, textAlign: "right" }}
+                              />
+                              <span style={{ color: T.text.muted, fontSize: 14, fontWeight: 600, flexShrink: 0, userSelect: "none" }}>%</span>
+                            </div>
+                          </FormRow>
+                          <FormRow label="Promo Expires">
+                            <DatePickerField
+                              value={addForm.promoAprExp}
+                              onChange={(promoAprExp) => setAddForm(p => ({ ...p, promoAprExp }))}
+                              placeholder="Select date"
+                              ariaLabel="Promo APR expiration"
+                              title="Select promo APR expiration date"
+                              data-align="right" style={{ ...formInputStyle, fontFamily: T.font.sans, color: addForm.promoAprExp ? T.text.primary : T.text.muted }}
+                            />
+                          </FormRow>
+                        </>
+                      )}
+                      <FormRow label="Fee Waived">
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, justifyContent: "flex-end" }}>
+                          <button
+                            type="button"
+                            onClick={() => setAddForm(p => ({ ...p, annualFeeWaived: !p.annualFeeWaived }))}
+                            style={{
+                              padding: "6px 12px",
+                              borderRadius: T.radius.sm,
+                              border: `1px solid ${addForm.annualFeeWaived ? T.accent.emerald : T.border.default}`,
+                              background: addForm.annualFeeWaived ? `${T.accent.emerald}14` : T.bg.card,
+                              color: addForm.annualFeeWaived ? T.accent.emerald : T.text.muted,
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {addForm.annualFeeWaived ? "Yes" : "No"}
+                          </button>
+                        </div>
+                      </FormRow>
+                      <FormRow label="Fee Due Date">
+                        <DatePickerField
+                          value={addForm.annualFeeDue}
+                          onChange={(annualFeeDue) => setAddForm(p => ({ ...p, annualFeeDue }))}
+                          placeholder="Select date"
+                          ariaLabel="Annual fee due date"
+                          title="Select annual fee due date"
+                          data-align="right" style={{ ...formInputStyle, fontFamily: T.font.sans, color: addForm.annualFeeDue ? T.text.primary : T.text.muted }}
+                        />
+                      </FormRow>
+                      <FormRow label="Statement Closes">
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min="1"
+                          max="31"
+                          value={addForm.statementCloseDay}
+                          onChange={e => setAddForm(p => ({ ...p, statementCloseDay: e.target.value }))}
+                          placeholder="Day (1–31)"
+                          data-align="right"
+                          style={formInputStyle}
+                        />
+                      </FormRow>
+                      <FormRow label="Payment Due">
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min="1"
+                          max="31"
+                          value={addForm.paymentDueDay}
+                          onChange={e => setAddForm(p => ({ ...p, paymentDueDay: e.target.value }))}
+                          placeholder="Day (1–31)"
+                          data-align="right"
+                          style={formInputStyle}
+                        />
+                      </FormRow>
+                      <FormRow label="Min. Payment">
+                        <DollarInput
+                          type="number"
+                          inputMode="decimal"
+                          value={addForm.minPayment}
+                          onChange={e => setAddForm(p => ({ ...p, minPayment: e.target.value }))}
+                          placeholder="0.00"
+                        />
+                      </FormRow>
+                      <FormRow label="Notes" isLast>
+                        <input
+                          value={addForm.notes}
+                          onChange={e => setAddForm(p => ({ ...p, notes: e.target.value }))}
+                          placeholder="Optional"
+                          data-align="right"
                           style={formInputStyle}
                         />
                       </FormRow>
@@ -749,7 +933,7 @@ export default function AddAccountSheet({
 
                   <NavButtons
                     step={addCardStep}
-                    maxStep={1}
+                    maxStep={2}
                     onPrev={() => {
                       haptic.selection();
                       setAddCardStep(s => s - 1);
@@ -764,9 +948,19 @@ export default function AddAccountSheet({
                         institution: addForm.institution,
                         name: (addForm.cardChoice === "__other__" ? addForm.customName : addForm.cardChoice).trim(),
                         nickname: addForm.nickname || "",
-                        balance: addForm.balance === "" ? null : parseFloat(addForm.balance) || 0,
-                        limit: addForm.limit === "" ? null : parseFloat(addForm.limit) || null,
-                        annualFee: addForm.annualFee === "" ? null : parseFloat(addForm.annualFee) || null,
+                        balance: addForm.balance === "" ? null : optionalNumber(addForm.balance) ?? 0,
+                        limit: optionalNumber(addForm.limit),
+                        annualFee: optionalNumber(addForm.annualFee),
+                        apr: optionalNumber(addForm.apr),
+                        hasPromoApr: addForm.hasPromoApr,
+                        promoAprAmount: optionalNumber(addForm.promoAprAmount),
+                        promoAprExp: addForm.promoAprExp || "",
+                        annualFeeDue: addForm.annualFeeDue || "",
+                        annualFeeWaived: addForm.annualFeeWaived,
+                        statementCloseDay: optionalInteger(addForm.statementCloseDay),
+                        paymentDueDay: optionalInteger(addForm.paymentDueDay),
+                        minPayment: optionalNumber(addForm.minPayment),
+                        notes: addForm.notes || "",
                       });
                       setAddForm({
                         institution: "",
@@ -776,6 +970,16 @@ export default function AddAccountSheet({
                         balance: "",
                         limit: "",
                         annualFee: "",
+                        apr: "",
+                        hasPromoApr: false,
+                        promoAprAmount: "",
+                        promoAprExp: "",
+                        annualFeeDue: "",
+                        annualFeeWaived: false,
+                        statementCloseDay: "",
+                        paymentDueDay: "",
+                        minPayment: "",
+                        notes: "",
                       });
                       setAddCardStep(0);
                       onClose();
@@ -813,7 +1017,7 @@ export default function AddAccountSheet({
 
                   {addBankStep === 0 && (
                     <FormGroup label="Institution & Type">
-                      <FormRow label="Bank Name">
+                      <FormRow label="Bank">
                         <div style={{ width: "100%", maxWidth: 180 }}>
                           <SearchableSelect
                             value={addBankForm.bank}
@@ -825,7 +1029,7 @@ export default function AddAccountSheet({
                           />
                         </div>
                       </FormRow>
-                      <div style={{ padding: "12px 16px", borderBottom: `1px solid ${T.border.subtle}` }}>
+                      <div style={{ padding: "14px 24px", borderBottom: `1px solid ${T.border.subtle}` }}>
                         <div style={{ display: "flex", background: T.bg.card, borderRadius: T.radius.sm, padding: 3 }}>
                           {["checking", "savings"].map(t => (
                             <button type="button"
@@ -853,7 +1057,7 @@ export default function AddAccountSheet({
                         </div>
                       </div>
                       {addBankForm.bank && bList.length > 0 && (
-                        <FormRow label="Account Product" isLast={addBankForm.productName !== "__other__"}>
+                        <FormRow label="Account" isLast={addBankForm.productName !== "__other__"}>
                           <div style={{ width: "100%", maxWidth: 180 }}>
                             <SearchableSelect
                               value={addBankForm.productName}
@@ -868,11 +1072,12 @@ export default function AddAccountSheet({
                         </FormRow>
                       )}
                       {(!addBankForm.bank || bList.length === 0 || addBankForm.productName === "__other__") && (
-                        <FormRow label="Custom Name" isLast>
+                        <FormRow label="Account Name" isLast>
                           <input
                             value={addBankForm.customName}
                             onChange={e => setAddBankForm(p => ({ ...p, customName: e.target.value }))}
                             placeholder="e.g. My Checking"
+                            data-align="right"
                             style={formInputStyle}
                           />
                         </FormRow>
@@ -881,19 +1086,18 @@ export default function AddAccountSheet({
                   )}
 
                   {addBankStep === 1 && (
-                    <FormGroup label="Balance & Rates">
-                      <FormRow label="Current Balance $">
-                        <input
+                    <FormGroup label="Details">
+                      <FormRow label="Balance">
+                        <DollarInput
                           type="number"
                           inputMode="decimal"
                           step="0.01"
                           value={addBankForm.balance}
                           onChange={e => setAddBankForm(p => ({ ...p, balance: e.target.value }))}
                           placeholder="0.00"
-                          style={formInputStyle}
                         />
                       </FormRow>
-                      <FormRow label="APY %" isLast>
+                      <FormRow label="APY" isLast>
                         <input
                           type="number"
                           inputMode="decimal"
@@ -901,6 +1105,7 @@ export default function AddAccountSheet({
                           value={addBankForm.apy}
                           onChange={e => setAddBankForm(p => ({ ...p, apy: e.target.value }))}
                           placeholder="0.00"
+                          data-align="right"
                           style={formInputStyle}
                         />
                       </FormRow>
@@ -927,8 +1132,8 @@ export default function AddAccountSheet({
                           ? addBankForm.customName
                           : addBankForm.productName
                         ).trim(),
-                        balance: addBankForm.balance === "" ? null : parseFloat(addBankForm.balance) || 0,
-                        apy: addBankForm.apy === "" ? null : parseFloat(addBankForm.apy) || null,
+                        balance: addBankForm.balance === "" ? null : optionalNumber(addBankForm.balance) ?? 0,
+                        apy: optionalNumber(addBankForm.apy),
                         notes: addBankForm.notes,
                       });
                       setAddBankForm({
@@ -987,6 +1192,7 @@ export default function AddAccountSheet({
                     <input
                       placeholder="Ticker symbol"
                       onChange={e => setInvestSym(e.target.value.toUpperCase())}
+                      data-align="right"
                       style={formInputStyle}
                     />
                   ) : (
@@ -1006,25 +1212,25 @@ export default function AddAccountSheet({
                     </div>
                   )}
                 </FormRow>
-                <FormRow label={investKey === "crypto" ? "Amount/Coins" : "Shares"}>
+                <FormRow label={investKey === "crypto" ? "Amount" : "Shares"}>
                   <input
                     type="number"
                     inputMode="decimal"
                     value={investShares}
                     onChange={e => setInvestShares(e.target.value)}
                     placeholder="0.00"
+                    data-align="right"
                     style={formInputStyle}
                   />
                 </FormRow>
-                <FormRow label="Current Value $" isLast>
-                  <input
+                <FormRow label="Value" isLast>
+                  <DollarInput
                     type="number"
                     inputMode="decimal"
                     step="0.01"
                     value={investValue}
                     onChange={e => setInvestValue(e.target.value)}
-                    placeholder="Optional"
-                    style={formInputStyle}
+                    placeholder="0.00 (optional)"
                   />
                 </FormRow>
               </FormGroup>
@@ -1069,27 +1275,26 @@ export default function AddAccountSheet({
                     value={goalForm.name}
                     onChange={e => setGoalForm(p => ({ ...p, name: e.target.value }))}
                     placeholder="Emergency Fund"
+                    data-align="right"
                     style={formInputStyle}
                   />
                 </FormRow>
-                <FormRow label="Target $">
-                  <input
+                <FormRow label="Target">
+                  <DollarInput
                     type="number"
                     inputMode="decimal"
                     value={goalForm.targetAmount}
                     onChange={e => setGoalForm(p => ({ ...p, targetAmount: e.target.value }))}
                     placeholder="0.00"
-                    style={formInputStyle}
                   />
                 </FormRow>
-                <FormRow label="Current $">
-                  <input
+                <FormRow label="Saved So Far">
+                  <DollarInput
                     type="number"
                     inputMode="decimal"
                     value={goalForm.currentAmount}
                     onChange={e => setGoalForm(p => ({ ...p, currentAmount: e.target.value }))}
                     placeholder="0.00"
-                    style={formInputStyle}
                   />
                 </FormRow>
                 <FormRow label="Target Date" isLast>
@@ -1099,7 +1304,7 @@ export default function AddAccountSheet({
                     placeholder="Select target"
                     ariaLabel="Goal target date"
                     title="Select goal target date"
-                    style={{ ...formInputStyle, fontFamily: T.font.sans, color: goalForm.targetDate ? T.text.primary : T.text.muted }}
+                    data-align="right" style={{ ...formInputStyle, fontFamily: T.font.sans, color: goalForm.targetDate ? T.text.primary : T.text.muted }}
                   />
                 </FormRow>
               </FormGroup>
@@ -1141,15 +1346,16 @@ export default function AddAccountSheet({
 
               {addDebtStep === 0 && (
                 <FormGroup label="Name & Type">
-                  <FormRow label="Debt Name">
+                  <FormRow label="Name">
                     <input
                       value={debtForm.name}
                       onChange={e => setDebtForm(p => ({ ...p, name: e.target.value }))}
                       placeholder="e.g. Auto Loan"
+                      data-align="right"
                       style={formInputStyle}
                     />
                   </FormRow>
-                  <div style={{ padding: "12px 16px" }}>
+                  <div style={{ padding: "14px 24px" }}>
                     <div style={{ display: "flex", gap: 8 }}>
                       {[
                         { key: "auto", label: "Auto" },
@@ -1184,34 +1390,33 @@ export default function AddAccountSheet({
 
               {addDebtStep === 1 && (
                 <FormGroup label="Balance & Rates">
-                  <FormRow label="Current Balance">
-                    <input
+                  <FormRow label="Balance">
+                    <DollarInput
                       type="number"
                       inputMode="decimal"
                       value={debtForm.balance}
                       onChange={e => setDebtForm(p => ({ ...p, balance: e.target.value }))}
                       placeholder="0.00"
-                      style={formInputStyle}
                     />
                   </FormRow>
-                  <FormRow label="Interest APR">
+                  <FormRow label="APR">
                     <input
                       type="number"
                       inputMode="decimal"
                       value={debtForm.apr}
                       onChange={e => setDebtForm(p => ({ ...p, apr: e.target.value }))}
                       placeholder="0.0 %"
+                      data-align="right"
                       style={formInputStyle}
                     />
                   </FormRow>
-                  <FormRow label="Min. Payment $" isLast>
-                    <input
+                  <FormRow label="Min. Payment" isLast>
+                    <DollarInput
                       type="number"
                       inputMode="decimal"
                       value={debtForm.minPayment}
                       onChange={e => setDebtForm(p => ({ ...p, minPayment: e.target.value }))}
                       placeholder="0.00"
-                      style={formInputStyle}
                     />
                   </FormRow>
                 </FormGroup>
@@ -1258,17 +1463,17 @@ export default function AddAccountSheet({
                     value={assetForm.name}
                     onChange={e => setAssetForm(p => ({ ...p, name: e.target.value }))}
                     placeholder="e.g. Vehicle, Property"
+                    data-align="right"
                     style={formInputStyle}
                   />
                 </FormRow>
-                <FormRow label="Est. Value $">
-                  <input
+                <FormRow label="Est. Value">
+                  <DollarInput
                     type="number"
                     inputMode="decimal"
                     value={assetForm.value}
                     onChange={e => setAssetForm(p => ({ ...p, value: e.target.value }))}
                     placeholder="0.00"
-                    style={formInputStyle}
                   />
                 </FormRow>
                 <FormRow label="Liquidity" isLast>

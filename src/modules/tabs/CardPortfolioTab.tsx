@@ -1312,7 +1312,6 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
               haptic.success();
               const nextCard = {
                 id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `card_${Date.now()}`,
-                ...data,
                 annualFeeDue: "",
                 annualFeeWaived: false,
                 notes: "",
@@ -1323,6 +1322,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
                 statementCloseDay: null,
                 paymentDueDay: null,
                 minPayment: null,
+                ...data,
               };
               const duplicateId = reviewManualCardDuplicate(cards, nextCard);
               if (duplicateId) {

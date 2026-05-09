@@ -307,7 +307,7 @@ export async function getIdentitySession(forceRefresh = false, options = {}) {
     }
   }
 
-  if (!hasVerifiedAliasBootstrap && inflightSessionPromise) {
+  if (!forceRefresh && !hasVerifiedAliasBootstrap && inflightSessionPromise) {
     return inflightSessionPromise;
   }
 

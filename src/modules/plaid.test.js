@@ -18,6 +18,7 @@ import {
   mergeServerPlaidItemInventory,
   normalizePlaidBalanceSnapshot,
   normalizePlaidLinkExitError,
+  reconcileHealthyPlaidPortfolioLinks,
   removeDisconnectedPlaidPortfolioRecords,
   shouldEnforcePreferredFreeConnectionSwitchCooldown,
 } from "./plaid.js";
@@ -1210,6 +1211,106 @@ describe("Plaid manual fallback", () => {
     });
     expect(updatedCards[0]._plaidConnectionId).toBeUndefined();
     expect(updatedCards[0]._plaidAccountId).toBeUndefined();
+  });
+
+  it("repairs restored fallback rows when their stored Plaid connection is healthy", () => {
+    const connection = {
+      id: "item_healthy",
+      institutionName: "Capital One",
+      lastSync: "2026-05-08T12:00:00.000Z",
+      accounts: [
+        {
+          plaidAccountId: "acct_card",
+          type: "credit",
+          balance: { current: 123.45, available: 876.55, limit: 1000 },
+        },
+        {
+          plaidAccountId: "acct_bank",
+          type: "depository",
+          balance: { current: 450.12, available: 430.12 },
+        },
+      ],
+    };
+    const cards = [
+      {
+        id: "card_1",
+        institution: "Capital One",
+        name: "User-renamed Venture",
+        notes: "Do not overwrite",
+        _plaidManualFallback: true,
+        _plaidConnectionId: "item_healthy",
+        _plaidAccountId: "acct_card",
+        balance: 999,
+      },
+    ];
+    const bankAccounts = [
+      {
+        id: "bank_1",
+        bank: "Capital One",
+        name: "360 Checking",
+        notes: "Payroll account",
+        _plaidManualFallback: true,
+        _plaidConnectionId: "item_healthy",
+        _plaidAccountId: "acct_bank",
+        balance: 12,
+      },
+    ];
+
+    const result = reconcileHealthyPlaidPortfolioLinks([connection], cards, bankAccounts, [], {
+      trustedConnectionIds: new Set(["item_healthy"]),
+    });
+
+    expect(result.repairedCount).toBe(2);
+    expect(result.cardsChanged).toBe(true);
+    expect(result.bankAccountsChanged).toBe(true);
+    expect(result.connectionsChanged).toBe(true);
+    expect(result.updatedCards[0]).toMatchObject({
+      name: "User-renamed Venture",
+      notes: "Do not overwrite",
+      _plaidManualFallback: false,
+      _plaidBalance: 123.45,
+      _plaidAvailable: 876.55,
+      _plaidLimit: 1000,
+      _plaidLastSync: "2026-05-08T12:00:00.000Z",
+    });
+    expect(result.updatedBankAccounts[0]).toMatchObject({
+      name: "360 Checking",
+      notes: "Payroll account",
+      _plaidManualFallback: false,
+      _plaidBalance: 450.12,
+      _plaidAvailable: 430.12,
+      _plaidLastSync: "2026-05-08T12:00:00.000Z",
+    });
+    expect(result.updatedConnections[0].accounts[0].linkedCardId).toBe("card_1");
+    expect(result.updatedConnections[0].accounts[1].linkedBankAccountId).toBe("bank_1");
+  });
+
+  it("does not repair restored fallback rows from reconnect-needed connections", () => {
+    const connection = {
+      id: "item_broken",
+      institutionName: "Chase",
+      _needsReconnect: true,
+      accounts: [{ plaidAccountId: "acct_card", balance: { current: 44 } }],
+    };
+    const cards = [
+      {
+        id: "card_1",
+        institution: "Chase",
+        name: "Freedom",
+        _plaidManualFallback: true,
+        _plaidConnectionId: "item_broken",
+        _plaidAccountId: "acct_card",
+      },
+    ];
+
+    const result = reconcileHealthyPlaidPortfolioLinks([connection], cards, [], [], {
+      trustedConnectionIds: new Set(["item_broken"]),
+    });
+
+    expect(result.repairedCount).toBe(0);
+    expect(result.cardsChanged).toBe(false);
+    expect(result.connectionsChanged).toBe(false);
+    expect(result.updatedCards[0]).toBe(cards[0]);
   });
 
   it("can disconnect a connection while keeping linked cards and banks as manual records", () => {

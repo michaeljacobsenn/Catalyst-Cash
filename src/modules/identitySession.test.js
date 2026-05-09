@@ -299,6 +299,42 @@ describe("identitySession", () => {
     expect(fetchImpl.mock.calls[0][1]?.headers?.["X-RC-App-User-ID"]).toBe("cc_actor_cached");
   });
 
+  it("force-refreshes identity instead of reusing an in-flight stale bootstrap", async () => {
+    const staleBootstrap = new Promise(() => {});
+    const revenueCatAppUserId = vi.fn(async () => "cc_actor_after_purchase");
+    const fetchImpl = vi
+      .fn()
+      .mockReturnValueOnce(staleBootstrap)
+      .mockResolvedValueOnce(okJson({
+        challengeId: "ich_after_purchase",
+        nonce: "nonce_after_purchase",
+        signingPayload: "payload_after_purchase",
+      }))
+      .mockResolvedValueOnce(okJson({
+        token: "ccid.after.purchase.token",
+        actorId: "actor_after_purchase",
+        revenueCatAppUserId: "cc_actor_after_purchase",
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      }));
+
+    const { mod } = await loadIdentitySession({
+      revenueCatAppUserId,
+      fetchImpl,
+    });
+
+    void mod.getIdentitySession();
+    await Promise.resolve();
+
+    await expect(mod.getIdentitySession(true)).resolves.toMatchObject({
+      token: "ccid.after.purchase.token",
+      actorId: "actor_after_purchase",
+      revenueCatAppUserId: "cc_actor_after_purchase",
+    });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl.mock.calls[1][1]?.headers?.["X-RC-App-User-ID"]).toBe("cc_actor_after_purchase");
+  });
+
   it("forwards a verified Apple identity token when refreshing the protected identity session", async () => {
     const fetchImpl = vi
       .fn()

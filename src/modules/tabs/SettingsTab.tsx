@@ -1060,7 +1060,7 @@ export default function SettingsTab({
     setStatusMsg("");
     try {
       if (!isSupportedBackupFile(file)) {
-        throw new Error("Unsupported backup file — choose a Catalyst Cash .enc or .json backup.");
+        throw new Error("Unsupported backup file. Please choose a Catalyst Cash .enc or .json backup.");
       }
       const { count, exportedAt, plaidReconnectCount } = await importBackup(file, () => showPassphraseModal("import"));
       setLastBackupTS(null);

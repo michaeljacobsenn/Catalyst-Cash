@@ -31,18 +31,10 @@ PODS:
   - IONFilesystemLib (1.1.1)
   - PurchasesHybridCommon (17.25.0):
     - RevenueCat (= 5.51.1)
-  - PurchasesHybridCommonUI (17.25.0):
-    - PurchasesHybridCommon (= 17.25.0)
-    - RevenueCatUI (= 5.51.1)
   - RevenueCat (5.51.1)
   - RevenuecatPurchasesCapacitor (11.3.2):
     - Capacitor
     - PurchasesHybridCommon (= 17.25.0)
-  - RevenuecatPurchasesCapacitorUi (11.3.2):
-    - Capacitor
-    - PurchasesHybridCommonUI (= 17.25.0)
-  - RevenueCatUI (5.51.1):
-    - RevenueCat (= 5.51.1)
   - SwiftKeychainWrapper (4.0.1)
 
 DEPENDENCIES:
@@ -61,15 +53,12 @@ DEPENDENCIES:
   - "CapacitorSplashScreen (from `../../node_modules/@capacitor/splash-screen`)"
   - "CapacitorStatusBar (from `../../node_modules/@capacitor/status-bar`)"
   - "RevenuecatPurchasesCapacitor (from `../../node_modules/@revenuecat/purchases-capacitor`)"
-  - "RevenuecatPurchasesCapacitorUi (from `../../node_modules/@revenuecat/purchases-capacitor-ui`)"
 
 SPEC REPOS:
   trunk:
     - IONFilesystemLib
     - PurchasesHybridCommon
-    - PurchasesHybridCommonUI
     - RevenueCat
-    - RevenueCatUI
     - SwiftKeychainWrapper
 
 EXTERNAL SOURCES:
@@ -103,8 +92,6 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capacitor/status-bar"
   RevenuecatPurchasesCapacitor:
     :path: "../../node_modules/@revenuecat/purchases-capacitor"
-  RevenuecatPurchasesCapacitorUi:
-    :path: "../../node_modules/@revenuecat/purchases-capacitor-ui"
 
 SPEC CHECKSUMS:
   AparajitaCapacitorBiometricAuth: 4932b9d9cbcd7ffeacefdfdfd9f9fd5ef06cd253
@@ -123,13 +110,10 @@ SPEC CHECKSUMS:
   CapacitorStatusBar: b4bdcf487553983ffc68d81dfe1668bacb48252f
   IONFilesystemLib: dfa8706539ac9ab77ccfd6e5b3830ce9b5e57f6c
   PurchasesHybridCommon: 6a79a873ab52f777bfa36e9516f3fcd84d3b3428
-  PurchasesHybridCommonUI: 3c1f78addfb3f470713548b4eac8c59254d0efe6
   RevenueCat: eab035bbab271faccfef5c36eaff2a1ffef14dc0
   RevenuecatPurchasesCapacitor: 17db9f0b99ec5c4055d84af83d38bc5038f50ff2
-  RevenuecatPurchasesCapacitorUi: fe397c3792ddce20fe124fb8e4f5b2b92f2531d3
-  RevenueCatUI: c6acb3648fa58ccb4f0f178556ed0278b796234f
   SwiftKeychainWrapper: 807ba1d63c33a7d0613288512399cd1eda1e470c
 
-PODFILE CHECKSUM: 0e7fe1ba0dfd3c9ba5349cbc207f21413c35a55a
+PODFILE CHECKSUM: 1974ac644e20a64a83f56eee7fa43f68a5fe9f01
 
 COCOAPODS: 1.16.2

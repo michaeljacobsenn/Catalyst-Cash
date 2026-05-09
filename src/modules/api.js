@@ -4,6 +4,7 @@
   import { log } from "./logger.js";
   import { getBackendProvider } from "./providers.js";
   import { getRevenueCatAppUserId } from "./revenuecat.js";
+  import { buildIdentityHeaders } from "./identitySession.js";
   import { getOrCreateDeviceId,isGatingEnforced,isPro } from "./subscription.js";
   import { db } from "./utils.js";
 
@@ -101,7 +102,7 @@ function extractSSEText(parsed) {
 
 async function buildBackendHeaders(deviceId) {
   const tier = !isGatingEnforced() || (await isPro()) ? "pro" : "free";
-  const headers = {
+  const baseHeaders = {
     "Content-Type": "application/json",
     "X-Device-ID": deviceId || "unknown",
     "X-App-Version": APP_VERSION,
@@ -109,12 +110,20 @@ async function buildBackendHeaders(deviceId) {
   };
   const revenueCatAppUserId = await getRevenueCatAppUserId().catch(() => null);
   if (revenueCatAppUserId) {
-    headers["X-RC-App-User-ID"] = revenueCatAppUserId;
+    baseHeaders["X-RC-App-User-ID"] = revenueCatAppUserId;
   }
   if (!isGatingEnforced()) {
-    headers["X-Catalyst-Testing"] = "1";
+    baseHeaders["X-Catalyst-Testing"] = "1";
   }
-  return headers;
+
+  try {
+    return await buildIdentityHeaders(baseHeaders);
+  } catch (error) {
+    log.warn("api", "Protected identity session unavailable for backend request", {
+      message: error?.message || String(error),
+    });
+    return baseHeaders;
+  }
 }
 
 function resolveProvider(model, fallbackProvider) {

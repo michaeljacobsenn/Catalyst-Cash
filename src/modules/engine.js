@@ -104,6 +104,14 @@ function compareAvalanchePriority(a, b) {
   return cmpString(a.name, b.name);
 }
 
+function compareSnowballPriority(a, b) {
+  // Smallest balance first for psychological wins
+  if (a.balanceCents !== b.balanceCents) return a.balanceCents - b.balanceCents;
+  if (a.aprBps !== b.aprBps) return b.aprBps - a.aprBps;
+  if (a.minimumCents !== b.minimumCents) return b.minimumCents - a.minimumCents;
+  return cmpString(a.name, b.name);
+}
+
 function compareCfiPriority(a, b) {
   // Compare balance/minimum without floating-point division:
   // a.balance/a.min < b.balance/b.min  <=>  a.balance*b.min < b.balance*a.min
@@ -408,11 +416,12 @@ export function mergeSnapshotDebts(cards = [], snapshotDebts = [], defaultApr = 
  * @param {number} extraMonthlyPayment - Additional monthly amount beyond minimums (in dollars)
  * @param {string} [startDate] - ISO date string (YYYY-MM-DD), defaults to today
  * @param {number} [defaultAPR=0] - Default APR if a debt has none specified
- * @returns {{ totalMonths, totalInterestPaid, debtFreeDate, perDebt: [{ name, months, interestPaid, paidOffDate }] }}
+ * @param {{ strategy?: 'avalanche' | 'snowball' | 'hybrid' }} [options={}] - Strategy preference for extra payment distribution
+ * @returns {{ totalMonths, totalInterestPaid, debtFreeDate, strategy, perDebt: [{ name, months, interestPaid, paidOffDate }] }}
  */
-export function projectDebtPayoff(debts = [], extraMonthlyPayment = 0, startDate, defaultAPR = 0) {
+export function projectDebtPayoff(debts = [], extraMonthlyPayment = 0, startDate, defaultAPR = 0, options = {}) {
   if (!debts || debts.length === 0) {
-    return { totalMonths: 0, totalInterestPaid: 0, debtFreeDate: null, perDebt: [] };
+    return { totalMonths: 0, totalInterestPaid: 0, debtFreeDate: null, strategy: null, perDebt: [] };
   }
 
   const today = startDate || new Date().toISOString().split("T")[0];
@@ -502,17 +511,15 @@ export function projectDebtPayoff(debts = [], extraMonthlyPayment = 0, startDate
       }
     }
 
-    // Step 3: Distribute extra payment using avalanche (highest APR first)
+    // Step 3: Distribute extra payment using chosen strategy
+    const strategyPref = String(options.strategy || "avalanche").toLowerCase();
+    const comparator = strategyPref === "snowball" ? compareSnowballPriority : compareAvalanchePriority;
     let extraRemaining = extraCents;
     if (extraRemaining > 0) {
-      // Sort active (still unpaid) debts by APR descending, then balance ascending
+      // Sort active (still unpaid) debts by chosen strategy
       const stillActive = working
         .filter(w => !w.paidOff)
-        .sort((a, b) => {
-          if (a.aprBps !== b.aprBps) return b.aprBps - a.aprBps;
-          if (a.balanceCents !== b.balanceCents) return a.balanceCents - b.balanceCents;
-          return cmpString(a.name, b.name);
-        });
+        .sort(comparator);
 
       for (const w of stillActive) {
         if (extraRemaining <= 0) break;
@@ -553,6 +560,7 @@ export function projectDebtPayoff(debts = [], extraMonthlyPayment = 0, startDate
     totalMonths,
     totalInterestPaid: fromCents(totalInterestCents),
     debtFreeDate,
+    strategy: String(options.strategy || "avalanche").toLowerCase(),
     perDebt: working.map(w => ({
       name: w.name,
       months: w.paidOff ? w.paidOffMonth : null,

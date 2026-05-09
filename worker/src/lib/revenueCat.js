@@ -59,14 +59,23 @@ export async function resolveVerifiedRevenueCatAppUserId(request, env, options =
 }
 
 export async function resolveEffectiveTier(request, env, actor = null, options = {}) {
-  if (isTestingBypassRequested(request)) {
+  if (isTestingBypassRequested(request, env)) {
     return {
       tier: getRequestedTier(request),
       verified: true,
       source: "testing",
     };
   }
-  const revenueCatAppUserId = actor?.revenueCatAppUserId || getRevenueCatAppUserId(request);
+
+  const actorRevenueCatAppUserId = String(actor?.revenueCatAppUserId || "").trim();
+  const canUseUnboundHeader =
+    options.allowUnboundRevenueCatHeader === true || !env.DB;
+  const revenueCatAppUserId = actorRevenueCatAppUserId || (canUseUnboundHeader ? getRevenueCatAppUserId(request) : "");
+
+  if (env.DB && !actor?.actorId) {
+    return { tier: "free", verified: false, source: "identity_required" };
+  }
+
   if (!env.REVENUECAT_SECRET_KEY || !revenueCatAppUserId) {
     return { tier: "free", verified: false, source: "unverified" };
   }

@@ -1153,6 +1153,7 @@ function makeRateLimiterBinding() {
 function makeEnv(overrides = {}) {
   return {
     ALLOWED_ORIGIN: "https://catalystcash.app",
+    NODE_ENV: "test",
     IDENTITY_SESSION_SECRET: "identity-session-secret",
     PLAID_CLIENT_ID: "plaid-client-id",
     PLAID_SECRET: "plaid-secret",
@@ -1227,6 +1228,14 @@ async function issueSessionFor(env, headers = {}, options = {}) {
     authorization: payload?.token ? { Authorization: `Bearer ${payload.token}` } : {},
     keyPair,
   };
+}
+
+function bindRevenueCatToSessionActor(env, session, revenueCatAppUserId) {
+  env.DB.identityActors = env.DB.identityActors.map(actor =>
+    actor.actor_id === session.payload.actorId
+      ? { ...actor, revenuecat_app_user_id: revenueCatAppUserId }
+      : actor
+  );
 }
 
 async function rotateSessionFor(env, authorization, currentKeyPair, nextKeyPair = null) {
@@ -1351,6 +1360,7 @@ describe("worker CORS config origins", () => {
       ctx
     );
     const payload = await response.json();
+    expect(payload.gatingMode).toBe("live");
     expect(payload.platformPolicy?.web).toMatchObject({
       secureSecretPersistence: false,
       appLock: false,
@@ -1416,6 +1426,59 @@ describe("tier resolution hardening", () => {
       verified: false,
       source: "unverified",
     });
+  });
+
+  it("ignores client testing bypass headers outside the test environment", async () => {
+    const request = new Request("https://example.com/audit", {
+      headers: {
+        "X-Catalyst-Testing": "1",
+        "X-Subscription-Tier": "pro",
+      },
+    });
+
+    await expect(resolveEffectiveTier(request, {
+      NODE_ENV: "production",
+    })).resolves.toMatchObject({
+      tier: "free",
+      verified: false,
+      source: "unverified",
+    });
+  });
+
+  it("requires a signed Catalyst identity before trusting RevenueCat headers when DB is enabled", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(
+      JSON.stringify({
+        subscriber: {
+          entitlements: {
+            "Catalyst Cash Pro": { expires_date: null },
+          },
+        },
+      }),
+      { status: 200 }
+    );
+
+    const request = new Request("https://example.com/audit", {
+      headers: {
+        "X-Subscription-Tier": "pro",
+        "X-RC-App-User-ID": "rc_user_123",
+      },
+    });
+
+    try {
+      await expect(
+        resolveEffectiveTier(request, {
+          DB: new FakeD1(),
+          REVENUECAT_SECRET_KEY: "test_secret",
+        })
+      ).resolves.toMatchObject({
+        tier: "free",
+        verified: false,
+        source: "identity_required",
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it("fails closed to free when RevenueCat verification throws", async () => {
@@ -2378,6 +2441,13 @@ describe("AI provider routing and gating", () => {
   });
 
   it("blocks retired premium models even for pro users", async () => {
+    const env = makeEnv({
+      ANTHROPIC_API_KEY: "anthropic-test-key",
+      REVENUECAT_SECRET_KEY: "revenuecat-test-key",
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "retired-model-pro-device" });
+    bindRevenueCatToSessionActor(env, session, "rc_user_123");
+
     vi.stubGlobal("caches", {
       default: {
         match: vi.fn(async () => null),
@@ -2410,6 +2480,7 @@ describe("AI provider routing and gating", () => {
           "Content-Type": "application/json",
           "X-Subscription-Tier": "pro",
           "X-RC-App-User-ID": "rc_user_123",
+          ...session.authorization,
         },
         body: JSON.stringify({
           snapshot: "financial snapshot",
@@ -2420,10 +2491,7 @@ describe("AI provider routing and gating", () => {
           stream: false,
         }),
       }),
-      makeEnv({
-        ANTHROPIC_API_KEY: "anthropic-test-key",
-        REVENUECAT_SECRET_KEY: "revenuecat-test-key",
-      }),
+      env,
       makeCtx()
     );
 
@@ -2809,6 +2877,13 @@ describe("AI provider routing and gating", () => {
   });
 
   it("aliases legacy pro o3 chat requests to GPT-5.1 Boardroom", async () => {
+    const env = makeEnv({
+      OPENAI_API_KEY: "openai-test-key",
+      REVENUECAT_SECRET_KEY: "revenuecat-test-key",
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "legacy-o3-pro-device" });
+    bindRevenueCatToSessionActor(env, session, "rc_user_123");
+
     vi.stubGlobal("caches", {
       default: {
         match: vi.fn(async () => null),
@@ -2882,6 +2957,7 @@ describe("AI provider routing and gating", () => {
           "Content-Type": "application/json",
           "X-Subscription-Tier": "pro",
           "X-RC-App-User-ID": "rc_user_123",
+          ...session.authorization,
         },
         body: JSON.stringify({
           snapshot: "Need help with this month",
@@ -2907,10 +2983,7 @@ describe("AI provider routing and gating", () => {
           responseFormat: "text",
         }),
       }),
-      makeEnv({
-        OPENAI_API_KEY: "openai-test-key",
-        REVENUECAT_SECRET_KEY: "revenuecat-test-key",
-      }),
+      env,
       makeCtx()
     );
 
@@ -4222,6 +4295,7 @@ describe("Plaid transaction sync migration", () => {
       "X-Device-ID": "maintain-device",
       "X-RC-App-User-ID": "rc-pro-user",
     });
+    bindRevenueCatToSessionActor(env, session, "rc-pro-user");
     env.DB.plaidItems = [
       {
         item_id: "item-maintain",

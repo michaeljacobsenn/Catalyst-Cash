@@ -92,6 +92,7 @@ coverage/
 .playwright-mcp/
 appstoreconnect-*.png
 release-backups/
+tmp/
 
 # Private prompt modules
 src/modules/*Prompts*.js

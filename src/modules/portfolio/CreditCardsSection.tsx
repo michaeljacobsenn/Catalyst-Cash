@@ -76,6 +76,18 @@ const compactMiniInputStyle = {
     fontSize: 12,
 };
 
+const optionalNumber = (value: string) => {
+    if (value === "") return null;
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : null;
+};
+
+const optionalInteger = (value: string) => {
+    if (value === "") return null;
+    const parsed = Number.parseInt(value, 10);
+    return Number.isFinite(parsed) ? parsed : null;
+};
+
 export default function CreditCardsSection({
     collapsedSections: propCollapsed,
     setCollapsedSections: propSetCollapsed,
@@ -154,26 +166,26 @@ export default function CreditCardsSection({
         const usesManualFallback = !!card._plaidManualFallback || needsReconnect;
         const visibleBalance = !usesManualFallback && card._plaidBalance != null
             ? card._plaidBalance
-            : Number(card.balance || 0);
+            : (card.balance != null ? Number(card.balance) : null);
         setEditingCard(card.id);
         setEditStep(0);
         setEditForm({
             institution: card.institution || "",
             name: card.name || "",
-            balance: visibleBalance != null ? String(visibleBalance) : String(card.balance || ""),
-            limit: String(card.limit || ""),
-            annualFee: String(card.annualFee || ""),
+            balance: visibleBalance != null ? String(visibleBalance) : "",
+            limit: card.limit != null ? String(card.limit) : "",
+            annualFee: card.annualFee != null ? String(card.annualFee) : "",
             annualFeeDue: card.annualFeeDue || "",
             annualFeeWaived: !!card.annualFeeWaived,
             notes: card.notes || "",
-            apr: String(card.apr || ""),
+            apr: card.apr != null ? String(card.apr) : "",
             nickname: card.nickname || "",
             hasPromoApr: !!card.hasPromoApr,
-            promoAprAmount: String(card.promoAprAmount || ""),
+            promoAprAmount: card.promoAprAmount != null ? String(card.promoAprAmount) : "",
             promoAprExp: card.promoAprExp || "",
-            statementCloseDay: String(card.statementCloseDay || ""),
-            paymentDueDay: String(card.paymentDueDay || ""),
-            minPayment: String(card.minPayment || ""),
+            statementCloseDay: card.statementCloseDay != null ? String(card.statementCloseDay) : "",
+            paymentDueDay: card.paymentDueDay != null ? String(card.paymentDueDay) : "",
+            minPayment: card.minPayment != null ? String(card.minPayment) : "",
         });
     };
 
@@ -185,20 +197,20 @@ export default function CreditCardsSection({
                         ...c,
                         institution: editForm.institution || c.institution,
                         name: (editForm.name || "").trim() || c.name,
-                        balance: editForm.balance === "" ? null : parseFloat(editForm.balance) || 0,
-                        limit: editForm.limit === "" ? null : parseFloat(editForm.limit) || null,
-                        annualFee: editForm.annualFee === "" ? null : parseFloat(editForm.annualFee) || null,
+                        balance: editForm.balance === "" ? null : optionalNumber(editForm.balance) ?? 0,
+                        limit: optionalNumber(editForm.limit),
+                        annualFee: optionalNumber(editForm.annualFee),
                         ...(editForm.annualFeeDue ? { annualFeeDue: editForm.annualFeeDue } : {}),
                         annualFeeWaived: editForm.annualFeeWaived,
                         ...(editForm.notes ? { notes: editForm.notes } : {}),
-                        apr: editForm.apr === "" ? null : parseFloat(editForm.apr) || null,
+                        apr: optionalNumber(editForm.apr),
                         ...(editForm.nickname ? { nickname: editForm.nickname } : {}),
                         hasPromoApr: editForm.hasPromoApr,
-                        promoAprAmount: editForm.promoAprAmount === "" ? null : parseFloat(editForm.promoAprAmount) || null,
+                        promoAprAmount: optionalNumber(editForm.promoAprAmount),
                         ...(editForm.promoAprExp ? { promoAprExp: editForm.promoAprExp } : {}),
-                        statementCloseDay: editForm.statementCloseDay === "" ? null : parseInt(editForm.statementCloseDay) || null,
-                        paymentDueDay: editForm.paymentDueDay === "" ? null : parseInt(editForm.paymentDueDay) || null,
-                        minPayment: editForm.minPayment === "" ? null : parseFloat(editForm.minPayment) || null,
+                        statementCloseDay: optionalInteger(editForm.statementCloseDay),
+                        paymentDueDay: optionalInteger(editForm.paymentDueDay),
+                        minPayment: optionalNumber(editForm.minPayment),
                     }
                     : c
             )
@@ -238,10 +250,60 @@ export default function CreditCardsSection({
 
     const getInstitutionBadgeLabel = (institution: string) => {
         const normalized = String(institution || "").trim().toLowerCase();
-        if (normalized === "american express") return "Amex";
-        if (normalized === "citibank online") return "Citi";
-        if (normalized === "capital one") return "Cap One";
-        return institution;
+        const abbrevMap: Record<string, string> = {
+            "american express": "Amex",
+            "bank of america": "BofA",
+            "capital one": "Cap One",
+            "citibank online": "Citi",
+            "citibank": "Citi",
+            "citi": "Citi",
+            "wells fargo": "Wells",
+            "us bank": "US Bank",
+            "u.s. bank": "US Bank",
+            "usaa": "USAA",
+            "pnc bank": "PNC",
+            "pnc": "PNC",
+            "td bank": "TD",
+            "goldman sachs": "Goldman",
+            "barclays": "Barclays",
+            "synchrony": "Sync",
+            "synchrony bank": "Sync",
+            "discover": "Discover",
+            "navy federal": "Navy FCU",
+            "navy federal credit union": "Navy FCU",
+            "pentagon federal credit union": "PenFed",
+            "penfed": "PenFed",
+            "ally bank": "Ally",
+            "ally": "Ally",
+            "first national bank": "First Natl",
+            "fnb": "FNB",
+            "regions bank": "Regions",
+            "regions": "Regions",
+            "suntrust": "SunTrust",
+            "truist": "Truist",
+            "bmo": "BMO",
+            "bmo harris": "BMO",
+            "citizens bank": "Citizens",
+            "citizens": "Citizens",
+            "fifth third bank": "5/3",
+            "fifth third": "5/3",
+            "key bank": "Key",
+            "keybank": "Key",
+            "m&t bank": "M&T",
+            "huntington bank": "Hunt",
+            "huntington": "Hunt",
+            "sofi": "SoFi",
+            "marcus": "Marcus",
+            "marcus by goldman sachs": "Marcus",
+            "apple": "Apple",
+            "apple card": "Apple",
+            "chase": "Chase",
+        };
+        if (abbrevMap[normalized]) return abbrevMap[normalized];
+        // Fallback: use first word, capped at 7 chars
+        const raw = String(institution || "").trim();
+        const firstWord = raw.split(/\s+/)[0] || "";
+        return firstWord.length > 7 ? firstWord.slice(0, 6) + "." : firstWord || "?";
     };
 
     const getCardDisplayName = (card: CardRecord) => {
@@ -256,7 +318,7 @@ export default function CreditCardsSection({
 
         const isGeneric = !stripped || /^(credit card|card)$/i.test(stripped);
         if (!isGeneric) {
-            return stripped.replace(/\s+/g, " ").trim();
+            return stripped.replace(/\s+/g, " ").replace(/credit card/gi, "Credit Card").trim();
         }
 
         const last4 =
@@ -453,11 +515,11 @@ export default function CreditCardsSection({
                                                     })()}
                                                     <div style={{ display: "flex", gap: 8 }}>
                                                         <SearchableSelect value={editForm.institution} onChange={v => setEditForm(p => ({ ...p, institution: v }))} placeholder="Issuer" options={INSTITUTIONS.map(i => ({ value: i, label: i }))} />
-                                                        <SearchableSelect value={editForm.name} onChange={v => setEditForm(p => ({ ...p, name: v }))} placeholder="Select Card" displayValue={editForm.name ? editForm.name.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "") : ""} options={(() => {
+                                                        <SearchableSelect value={editForm.name} onChange={v => setEditForm(p => ({ ...p, name: v }))} placeholder="Select Card" displayValue={editForm.name ? editForm.name.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || editForm.name : ""} options={(() => {
                                                             const list = getIssuerCards(editForm.institution, cardCatalog);
                                                             const pinned = getPinnedForIssuer(editForm.institution, cardCatalog);
                                                             const pinnedSet = new Set(pinned.map(p => p.toLowerCase()));
-                                                            const stripInst = n => n.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "");
+                                                            const stripInst = n => n.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || n;
                                                             const pinnedItems = list.filter(c => pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued");
                                                             const restActive = list.filter(c => !pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued").sort((a, b) => a.name.localeCompare(b.name));
                                                             return [...pinnedItems.map(c => ({ value: c.name, label: stripInst(c.name), group: "Popular" })), ...restActive.map(c => ({ value: c.name, label: stripInst(c.name), group: "All Cards" }))];
@@ -493,7 +555,7 @@ export default function CreditCardsSection({
                                                         </div>
                                                         <div style={{ flex: 0.5, position: "relative" }}>
                                                             <span style={{ position: "absolute", left: 10, top: "8px", color: T.text.dim, fontSize: 11, fontWeight: 700, pointerEvents: "none" }}>AF DUE</span>
-                                                            <DatePickerField compact value={editForm.annualFeeDue} onChange={(annualFeeDue) => setEditForm(p => ({ ...p, annualFeeDue }))} placeholder="Select date" ariaLabel="Annual fee due date" title="Select annual fee due date" style={{ ...compactInputStyle, padding: "20px 10px 6px 10px", height: "100%" }} />
+                                                            <DatePickerField compact value={editForm.annualFeeDue} onChange={(annualFeeDue) => setEditForm(p => ({ ...p, annualFeeDue }))} placeholder="Select date" ariaLabel="Annual fee due date" title="Select annual fee due date" style={{ ...compactInputStyle, padding: "20px 10px 6px 10px", height: "100%", textAlign: "center", justifyContent: "center" }} />
                                                         </div>
                                                     </div>
                                                     <div style={{ marginTop: -4, paddingLeft: 4 }}>
@@ -516,7 +578,7 @@ export default function CreditCardsSection({
                                                             </div>
                                                             <div style={{ flex: 0.5, position: "relative" }}>
                                                                 <span style={{ position: "absolute", left: 10, top: "8px", color: T.text.dim, fontSize: 11, fontWeight: 700, pointerEvents: "none" }}>PROMO EXP</span>
-                                                                <DatePickerField compact value={editForm.promoAprExp} onChange={(promoAprExp) => setEditForm(p => ({ ...p, promoAprExp }))} placeholder="Select date" ariaLabel="Promo APR expiration date" title="Select promo APR expiration date" style={{ ...compactInputStyle, padding: "20px 10px 6px 10px", height: "100%" }} />
+                                                                <DatePickerField compact value={editForm.promoAprExp} onChange={(promoAprExp) => setEditForm(p => ({ ...p, promoAprExp }))} placeholder="Select date" ariaLabel="Promo APR expiration date" title="Select promo APR expiration date" style={{ ...compactInputStyle, padding: "20px 10px 6px 10px", height: "100%", textAlign: "center", justifyContent: "center" }} />
                                                             </div>
                                                         </div>
                                                     )}

@@ -170,7 +170,7 @@ function isWithinConfirmationWindow(redeemedAt, now = new Date()) {
 async function verifyPurchase(identity, env, redeemedAt) {
   if (!env.REVENUECAT_SECRET_KEY) {
     workerLog(env, "warn", "referral", "No REVENUECAT_SECRET_KEY — skipping purchase verification");
-    return false;
+    return { verified: false };
   }
 
   try {
@@ -181,9 +181,9 @@ async function verifyPurchase(identity, env, redeemedAt) {
     const active = data?.subscriber?.entitlements?.[entitlementId]
       ? isRevenueCatEntitlementActive(data?.subscriber, entitlementId)
       : isEntitlementActive(pro);
-    if (!pro || !active) return false;
+    if (!pro || !active) return { verified: false };
     const purchaseDate = getEntitlementPurchaseDate(pro);
-    if (!isPurchaseAfterRedemption(purchaseDate, redeemedAt)) return false;
+    if (!isPurchaseAfterRedemption(purchaseDate, redeemedAt)) return { verified: false };
 
     // Must be attached to a real subscription product, not a manual local flag.
     const productId = pro.product_identifier || "";
@@ -193,10 +193,10 @@ async function verifyPurchase(identity, env, redeemedAt) {
       productId.includes("annual") ||
       productId.includes("lifetime");
 
-    return isRealPurchase;
+    return isRealPurchase ? { verified: true, productId } : { verified: false };
   } catch (err) {
     workerLog(env, "error", "referral", `RevenueCat verification failed: ${err.message}`);
-    return false;
+    return { verified: false };
   }
 }
 
@@ -364,8 +364,8 @@ async function handleConfirm(request, env, cors) {
   }
 
   // Verify the purchase through RevenueCat
-  const hasPurchase = await verifyPurchase(identity, env, redemption.redeemed_at);
-  if (!hasPurchase) {
+  const purchaseResult = await verifyPurchase(identity, env, redemption.redeemed_at);
+  if (!purchaseResult.verified) {
     return json({
       ok: false,
       status: "pending",
@@ -382,14 +382,21 @@ async function handleConfirm(request, env, cors) {
   const referral = await db.prepare("SELECT owner_device_id FROM referrals WHERE code = ?").bind(redemption.code).first();
   const referrerId = referral?.owner_device_id || "unknown";
 
-  workerLog(env, "info", "referral", `Referral ${redemption.code} confirmed! Referee: ${deviceId.slice(0, 8)}..., Referrer: ${referrerId.slice(0, 8)}...`);
+  // Build product-aware confirmation message
+  const pid = purchaseResult.productId || "";
+  const planLabel = pid.includes("lifetime") ? "Lifetime" : pid.includes("annual") || pid.includes("yearly") ? "Annual" : "Monthly";
+
+  workerLog(env, "info", "referral", `Referral ${redemption.code} confirmed! Referee: ${deviceId.slice(0, 8)}..., Referrer: ${referrerId.slice(0, 8)}..., Plan: ${planLabel}`);
 
   return json({
     ok: true,
     status: "confirmed",
-    bonusType: "free_month",
+    bonusType: planLabel === "Lifetime" ? "lifetime_referral" : "free_month",
+    plan: planLabel.toLowerCase(),
     referrerDeviceId: referrerId,
-    message: "Referral confirmed! You and your friend both earned a free month of Pro.",
+    message: planLabel === "Lifetime"
+      ? "Referral confirmed! Your Lifetime purchase qualified this referral reward."
+      : `Referral confirmed! You and your friend both earned a free month of Pro (${planLabel} plan).`,
   }, 200, cors);
 }
 

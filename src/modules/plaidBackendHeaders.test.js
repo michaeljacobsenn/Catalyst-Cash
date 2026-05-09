@@ -26,6 +26,11 @@ vi.mock("./identitySession.js", () => ({
 vi.mock("./subscription.js", () => ({
   getSubscriptionState: vi.fn(async () => ({ tier: subscriptionMockState.tier })),
   INSTITUTION_LIMITS: { free: 1, pro: 8 },
+  IAP_PRODUCTS: {
+    monthly: "com.catalystcash.pro.monthly.v2",
+    yearly: "com.catalystcash.pro.annual.v2",
+    lifetime: "com.catalystcash.pro.lifetime.v2",
+  },
   isGatingEnforced: vi.fn(() => subscriptionMockState.gatingEnforced),
 }));
 

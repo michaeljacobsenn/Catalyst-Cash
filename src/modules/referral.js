@@ -150,7 +150,7 @@ async function registerReferralCode(code, { force = false } = {}) {
         identity.actorId || "",
         identity.revenueCatAppUserId || "",
       ].join(":");
-      if (!force && registered?.registrationKey === registrationKey) {
+      if (!force && (registered?.registrationKey === registrationKey)) {
         return { ok: true, status: "already_registered" };
       }
 
@@ -499,31 +499,42 @@ export async function confirmReferral() {
   if (!redeemed) return { ok: true, status: "no_referral" };
   if (await isReferralConfirmed()) return { ok: true, status: "already_confirmed" };
 
-  try {
-    const identity = await getReferralIdentity();
-    const { fetchJson } = await import("./api.js");
-    const result = await fetchJson("/referral/confirm", {
-      method: "POST",
-      body: JSON.stringify({
-        deviceId: identity.deviceId,
-        actorId: identity.actorId,
-        revenueCatAppUserId: identity.revenueCatAppUserId,
-      }),
-    });
+  const MAX_RETRIES = 3;
+  let lastError = null;
 
-    if (result?.status === "confirmed" || result?.status === "already_confirmed") {
-      await markReferralConfirmed();
-      await recordReferralCredit();
-      void log.info("referral", "Referral confirmed after purchase", { status: result.status });
-      return { ok: true, status: "confirmed", message: result.message };
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    try {
+      const identity = await getReferralIdentity();
+      const { fetchJson } = await import("./api.js");
+      const result = await fetchJson("/referral/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          deviceId: identity.deviceId,
+          actorId: identity.actorId,
+          revenueCatAppUserId: identity.revenueCatAppUserId,
+        }),
+      });
+
+      if (result?.status === "confirmed" || result?.status === "already_confirmed") {
+        await markReferralConfirmed();
+        await recordReferralCredit();
+        void log.info("referral", "Referral confirmed after purchase", { status: result.status, attempt });
+        return { ok: true, status: "confirmed", message: result.message };
+      }
+
+      // Still pending — purchase not verified yet on server side (not retryable)
+      return { ok: true, status: result?.status || "pending", message: result?.message };
+    } catch (err) {
+      lastError = err;
+      const isTransient = TRANSIENT_REFERRAL_ERROR_RE.test(String(err?.message || ""));
+      if (!isTransient || attempt >= MAX_RETRIES - 1) break;
+      // Exponential backoff: 1s, 2s, 4s
+      await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
     }
-
-    // Still pending — purchase not verified yet on server side
-    return { ok: true, status: result?.status || "pending", message: result?.message };
-  } catch (err) {
-    void log.warn("referral", "Referral confirmation failed", { error: err?.message });
-    return { ok: false, status: "error" };
   }
+
+  logReferralFailure("Referral confirmation failed after retries", lastError?.message);
+  return { ok: false, status: "error" };
 }
 
 export { MAX_REFERRAL_BONUS_MONTHS };

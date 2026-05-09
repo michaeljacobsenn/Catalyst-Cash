@@ -13,9 +13,9 @@ export const PLAN_FACTS = {
     id: "free",
     label: "Free Plan",
     badge: "Included",
-    heroTitle: "Run the weekly money loop.",
+    heroTitle: "Your weekly money check-in starts here.",
     heroBody:
-      "Free gives you the essentials: connect or enter the accounts that shape the week, run a weekly audit, ask focused questions, and choose the right card at checkout.",
+      "Catalyst Cash gives you a clear picture of where your money stands right now. See what you can safely spend, what's due soon, and the smartest card to use at checkout. No finance degree required.",
     audits: PLAN_DISPLAY.free.audits,
     chats: PLAN_DISPLAY.free.chats,
     models: PLAN_DISPLAY.free.models,
@@ -26,9 +26,9 @@ export const PLAN_FACTS = {
     id: "pro",
     label: "Pro Plan",
     badge: "Unlocked",
-    heroTitle: "Run Catalyst with fewer blind spots.",
+    heroTitle: "See more, ask more, act faster.",
     heroBody:
-      "Pro is for people with more moving parts: up to 8 Plaid institutions, more audits and Ask AI, deeper reasoning, full ledger tools, bonus tracking, and the archive needed to measure progress.",
+      "Pro is for people who want the full picture: connect more bank accounts, run deeper analysis, get smarter AI answers, and keep a complete record of how your finances are improving over time.",
     audits: PLAN_DISPLAY.pro.audits,
     chats: PLAN_DISPLAY.pro.chats,
     models: PLAN_DISPLAY.pro.models,
@@ -62,29 +62,29 @@ export const PAYWALL_FEATURES = [
 
 export const FIRST_ACTION_STEPS = [
   {
-    title: "Load the accounts that decide your week",
+    title: "Add the accounts that matter most",
     body:
-      "Start with checking, savings, credit cards, and any loan or bill that can create pressure this month.",
+      "Start simple. Your main checking account, a savings account if you have one, and any credit cards you use regularly. You can always add more later.",
   },
   {
-    title: "Add recurring pulls on cash",
+    title: "Enter your biggest monthly bills",
     body:
-      "Rent, subscriptions, minimum payments, and other known charges make the audit materially smarter.",
+      "Rent, car payment, subscriptions, minimum card payments. Anything that takes money out of your account on a schedule. This helps Catalyst warn you before things get tight.",
   },
   {
-    title: "Run one honest audit fast",
+    title: "Run your first audit",
     body:
-      "Do not wait for perfect setup. Current cash, debt, and due dates are enough to get a useful first action list.",
+      "Don't wait for everything to be perfect. Even with just a checking balance and a couple of bills, your first audit will show you your safe-to-spend number and your top priorities.",
   },
   {
-    title: "Use demo mode if you want a guided preview",
+    title: "Try demo mode for a guided preview",
     body:
-      "Demo shows a complete household without overwriting your real setup. It restores your real data when you exit and clears on a full relaunch.",
+      "Curious what a fully loaded dashboard looks like? Demo mode shows a realistic example without touching your real data. Your setup comes right back when you exit.",
   },
   {
-    title: "Come back after paydays and big moves",
+    title: "Come back each week, that's the real unlock",
     body:
-      "Catalyst works best as a weekly operating rhythm, not a once-a-quarter reporting app.",
+      "Catalyst gets more useful every time you check in. A quick weekly look after payday keeps you ahead of surprises instead of reacting to them.",
   },
 ];
 
@@ -93,245 +93,250 @@ export const TAB_GUIDE_CARDS = [
     title: "Dashboard",
     status: "all",
     body:
-      "Read this first. It shows what you can spend today, the next bill, weekly pace, protected cash, and the one note that should guide the week.",
+      "Your home base. See what you can safely spend today, when your next bill hits, and the one thing that matters most this week.",
   },
   {
     title: "Audit",
     status: "all",
     body:
-      "This is the decision engine. Run it when you get paid, before large purchases, or anytime you need the clearest next moves.",
+      "Think of this as your financial check-up. Run it after payday, before a big purchase, or anytime you want clear next steps based on where your money actually stands.",
   },
   {
     title: "Cashflow",
     status: "all",
     body:
-      "Stage bills, subscriptions, and the next 30 days. Free keeps the schedule clear; Pro unlocks verified subscription management links when you are ready to act.",
+      "See your bills, subscriptions, and upcoming charges laid out on a timeline. Pro adds tools to cancel, negotiate, or downgrade subscriptions you're overpaying for.",
   },
   {
     title: "Ask AI",
     status: "all",
     body:
-      "Use it after the audit for tradeoffs: what to pay first, whether you can afford something, or how a choice changes runway. Feedback can shape future answers on-device, and saved chats expire after 24 hours.",
+      "Your personal finance sounding board. Ask things like \"can I afford this?\" or \"which debt should I pay first?\" and get answers based on your actual numbers, not generic advice.",
   },
   {
     title: "Portfolio + Ledger",
     status: "all",
     body:
-      "Your source of truth for banks, cards, loans, assets, balances, and the transaction detail behind the weekly picture. It also explains whether balances are live, cached, or waiting for the next sync.",
+      "Everything you've connected lives here. Bank accounts, credit cards, loans, and their balances. The ledger shows the transactions behind the numbers so you can spot anything unusual.",
   },
   {
     title: "Rewards",
     status: "all",
     body:
-      "Use it at checkout. Nearby ranks the most likely merchants around you, Activated Offers are free to track manually, and Pro adds automated welcome-bonus progress.",
+      "About to make a purchase? This tells you which card in your wallet earns the most for that merchant or category. Nearby mode even detects stores around you.",
   },
   {
     title: "History",
     status: "split",
     body:
-      "This is where you verify progress. Free keeps the latest 12 audits. Pro keeps the full archive so you can see whether changes actually worked.",
+      "Every audit you've run lives here so you can look back and see whether things are actually getting better. Free keeps your last 12; Pro keeps everything.",
   },
   {
     title: "Transaction Ledger",
     status: "pro",
     body:
-      "Pro turns raw transactions into a usable tool: search, filter, export, and clean up the details behind the audit.",
+      "Search, filter, and export your transactions when you need the full detail. Great for finding charges, tracking spending patterns, or preparing records.",
   },
   {
     title: "Settings",
     status: "all",
     body:
-      "Control security, backup and restore, Plaid, AI behavior, demo reset, and deletion tools without hunting through advanced settings.",
+      "Manage security (passcode, Face ID), backups, connected accounts, AI preferences, and all the controls for keeping your data safe and your experience personalized.",
   },
 ];
 
 export const WORKFLOW_STEPS = [
   {
-    title: "Refresh only the numbers that changed reality",
+    title: "Update anything that changed since last time",
     body:
-      "Update the balances, due dates, and renewals that could change this week's decisions.",
+      "Did you get paid? Pay off a card? Get a new bill? A quick balance update keeps your audit accurate. If you've connected Plaid, most of this happens automatically.",
   },
   {
-    title: "Read the top three moves first",
+    title: "Check your top priorities first",
     body:
-      "Start with the strongest actions, urgent warnings, and safe-to-spend read before opening every card.",
+      "Your audit highlights the most important actions at the top. Urgent warnings, safe-to-spend, and quick wins. Start there before diving into details.",
   },
   {
-    title: "Open the tool that resolves the bottleneck",
+    title: "Use the right tool for the question",
     body:
-      "Use Ask AI for tradeoffs, Cashflow for timing, Rewards for card choice, Renewals for recurring waste, and Ledger for cleanup.",
+      "Wondering what to do next? Use Ask AI. Need to time a payment? Check Cashflow. Buying something? Open Rewards. Each tab is designed for a specific kind of decision.",
   },
   {
-    title: "Record the truth after you act",
+    title: "Update your numbers after you take action",
     body:
-      "If you paid a card, canceled a bill, or corrected a balance, reflect that so the next audit starts cleaner.",
+      "Paid a card down? Cancelled a subscription? Update the balance so your next audit starts from the truth. Small updates now save confusion later.",
   },
   {
-    title: "Use history to validate, not admire",
+    title: "Compare this week to last week",
     body:
-      "Look back to confirm that your choices improved cash safety, debt pressure, or trend direction.",
+      "Your audit history shows whether your changes are working. Look for your health score trending up and your debt trending down. That's real progress.",
   },
 ];
 
 export const FINANCE_LOGIC_CARDS = [
   {
-    title: "Cash buffer",
+    title: "Safe-to-spend",
     body:
-      "Catalyst watches the floor beneath your checking balance so you do not mistake temporary cash for safe cash.",
+      "This is your checking balance minus everything that's already spoken for: upcoming bills, minimum payments, and any buffer you've set. It's the number that actually matters for daily decisions.",
   },
   {
-    title: "Debt drag",
+    title: "High-interest debt priority",
     body:
-      "High-interest balances get priority because they quietly tax every month you keep them alive.",
+      "Cards and loans with the highest interest rates cost you the most money every month they sit unpaid. Catalyst flags these first so your extra payments go where they save the most.",
   },
   {
-    title: "Utilization pressure",
+    title: "Credit card usage",
     body:
-      "Card usage matters because it changes both flexibility and credit profile, even before interest is due.",
+      "Using too much of your available credit can hurt your credit score, even if you pay on time. Catalyst tracks this so you know when to ease up or spread spending across cards.",
   },
   {
-    title: "Timing pressure",
+    title: "Bill timing awareness",
     body:
-      "A smaller bill at the wrong time can still create a bad week. Timing matters as much as totals.",
+      "A $50 bill isn't a problem unless it hits the day before your paycheck and your checking account is already low. Catalyst watches the timing, not just the amounts.",
   },
   {
-    title: "Recurring waste",
+    title: "Subscription tracking",
     body:
-      "Subscriptions and repeat charges are treated like ongoing claims on future cash, not harmless background noise.",
+      "Small recurring charges add up quietly. Catalyst treats every subscription as an ongoing claim on your future cash and helps you decide which ones are actually worth keeping.",
   },
   {
-    title: "Trend validation",
+    title: "Progress over time",
     body:
-      "History exists to prove whether your decisions are making the system safer, cleaner, and easier to run.",
+      "A single snapshot tells you where you are. A series of audits tells you whether you're getting better. That trend is the most valuable thing Catalyst can show you.",
   },
 ];
 
 export const PRIVACY_CARDS = [
   {
-    title: "Your data lives on your device first",
+    title: "Your data stays on your device first",
     status: "all",
     body:
-      "Balances, renewals, and most settings are stored locally first instead of treating the server like the main home for your data.",
+      "Your balances, bills, and settings are stored locally on your iPhone. The app doesn't send your financial data to a server unless you explicitly use a feature that requires it, like AI analysis.",
   },
   {
-    title: "AI requests go through a scrubbed proxy",
+    title: "AI requests are scrubbed before sending",
     status: "all",
     body:
-      "AI requests are routed through the Catalyst backend with sensitive details scrubbed before they are sent onward.",
+      "When you use Ask AI or run an audit, sensitive details like account numbers and exact names are removed before anything leaves your device. You can review the AI Data Consent in Settings.",
   },
   {
-    title: "Chat does not live forever",
+    title: "Chat history auto-expires",
     status: "all",
     body:
-      "Saved Ask AI chats are encrypted at rest and expire after 24 hours. Privacy Mode can avoid saving them at all.",
+      "Ask AI conversations are encrypted and automatically expire after 24 hours. If you turn on Privacy Mode, conversations aren't saved at all.",
   },
   {
-    title: "Plaid tokens stay off-device",
+    title: "Bank login tokens never touch your phone",
     status: "all",
     body:
-      "The app does not keep Plaid access tokens on your phone. It keeps only local connection metadata and account state.",
+      "When you connect a bank through Plaid, the access credentials are stored securely on the server, never on your device. Your phone only keeps basic account metadata.",
   },
   {
-    title: "Backup and restore",
+    title: "Backup keeps you covered",
     status: "split",
     body:
-      "Auto-Backup is the default path. Encrypted export is the manual fallback. Household Cloud and Recovery Vault are optional continuity tools.",
+      "Auto-Backup is turned on by default so you don't lose your setup if you switch phones. You can also create manual encrypted exports anytime from Settings.",
   },
   {
-    title: "Demo mode stays isolated",
+    title: "Demo mode is completely separate",
     status: "all",
     body:
-      "Demo scenarios temporarily swap in sample finances, restore your real setup when you exit, and clear on a full relaunch.",
+      "Demo mode swaps in sample data so you can explore safely. Your real financial data is set aside and restored the moment you exit. Nothing gets mixed together.",
   },
   {
-    title: "You stay in control",
+    title: "You control everything",
     status: "all",
     body:
-      "Passcode, Face ID or Touch ID, re-lock timing, history clearing, and full deletion controls all live in Settings.",
+      "Passcode lock, Face ID, auto-lock timing, history clearing, full data deletion. It's all in Settings. You decide how private you want your experience to be.",
   },
 ];
 
 export const FREE_UPGRADE_CARDS = [
   {
-    title: "Broader live coverage",
+    title: "Connect all your accounts",
     body:
-      "Pro keeps up to 8 institutions in play and quietly refreshes balances and ledger data so you stop babysitting which account matters today.",
+      "Stop switching between banking apps. Pro lets you link up to 8 institutions so everything is in one place with balances that update automatically.",
   },
   {
-    title: "Full ledger control",
+    title: "Get smarter, deeper answers",
     body:
-      "Search, filter, export, and fix transactions when the details matter, instead of living with a partial view.",
+      "Pro unlocks advanced AI modes built for harder questions, like whether to refinance, which debt to attack first, or how a big purchase affects your runway.",
   },
   {
-    title: "Deeper AI for harder calls",
+    title: "See the full picture over time",
     body:
-      "CFO and Boardroom are built for multi-account tradeoffs, debt strategy, and more consequential decisions.",
+      "Pro keeps your complete audit history so you can track whether your financial decisions are actually working, not just guess.",
   },
 ];
 
 export const PRO_PLAYBOOK = [
   {
-    title: "Treat the audit as your command center",
+    title: "Run the audit first, then ask follow-up questions",
     body:
-      "Run the audit first, then use CFO or Boardroom only on the decision that still needs judgment.",
+      "Your audit gives AI the full context of your finances. Running it before asking questions means you get answers based on real numbers, not assumptions.",
   },
   {
-    title: "Use the ledger before major planning",
+    title: "Clean up transactions before big decisions",
     body:
-      "A few minutes of cleanup before a serious audit makes the answers materially better.",
+      "A few minutes reviewing recent transactions in the Ledger makes your next audit noticeably more accurate. Worth doing before any major planning.",
   },
   {
-    title: "Review renewals monthly, not reactively",
+    title: "Review subscriptions once a month",
     body:
-      "Let recurring charges earn their place. Use the Pro subscription action when the bill is worth cancelling, negotiating, or downgrading.",
+      "Don't wait until you notice a charge. Set a monthly reminder to scan your bills tab. Pro gives you cancel links and negotiation scripts for the ones that aren't earning their keep.",
   },
   {
-    title: "Watch the trend, not just the score",
+    title: "Watch the trend, not just today's score",
     body:
-      "The archive matters because direction is more useful than a single snapshot.",
+      "Your health score going from 62 to 71 over three weeks means more than a single 71. The archive is there to show you direction, not just a snapshot.",
   },
 ];
 
 export const COMMON_QUESTIONS = [
   {
-    question: "Should I start on Free or go straight to Pro?",
+    question: "I'm new to finance apps. Will I understand this?",
     answer:
-      "Start on Free if you want to prove the workflow first. Go straight to Pro if you already know you need multiple institutions, the full ledger, deeper AI, or a complete audit archive.",
+      "Absolutely. Catalyst is designed for real people, not accountants. Everything is explained in plain language, and your dashboard gives you the key numbers without any jargon. If something's unclear, Ask AI can explain it in your own terms.",
   },
   {
-    question: "What does Pro change day to day?",
+    question: "Should I start with Free or jump straight to Pro?",
     answer:
-      "It removes the main friction points: more audits, more Ask AI, up to 8 Plaid institutions, full ledger search and export, stronger models, welcome-bonus tracking, subscription-management actions, and the archive needed to track progress over time.",
+      "Start with Free. It's genuinely useful on its own. If you find yourself wanting to connect more accounts, ask more AI questions, or keep a longer history, that's when Pro makes sense. The annual plan includes a free trial so you can try before committing.",
   },
   {
-    question: "Do I need Plaid to get value?",
+    question: "What does Pro actually change day to day?",
     answer:
-      "No. Manual entry works. Plaid mainly saves time and keeps balances and ledger data fresher in the background, which matters more as your account set grows.",
+      "More audits so you can recheck after payday or a big expense. More Ask AI so you can think through decisions. More connected accounts so everything's in one view. Full transaction search. Subscription management tools. And a complete history so you can see your progress over months.",
   },
   {
-    question: "Can Rewards help when several nearby stores could match my location?",
+    question: "Do I need to connect my bank, or can I enter things manually?",
     answer:
-      "Yes. Nearby suggestions score distance, category fit, merchant confidence, activated offers, and your wallet so the list starts with the most useful choices.",
+      "Either way works. Manual entry is totally fine. Plaid just saves time by keeping balances and transactions up to date automatically in the background. You can start manual and connect later whenever you're ready.",
   },
   {
-    question: "Do Bills and Budget work together?",
+    question: "Can Best Card really tell me which card to use?",
     answer:
-      "Yes. Tracked recurring items in Bills can seed missing budget lines so your plan starts from real obligations instead of a blank spreadsheet.",
+      "Yes, for over 500 merchants and every major spending category. It factors in reward rates, signup bonuses, rotating categories, and even how much of your category cap you've already used. It works at checkout and with Nearby mode.",
   },
   {
-    question: "Which backup option should I use first?",
+    question: "How do Bills and Budget work together?",
     answer:
-      "Start with Auto-Backup. Keep an encrypted export before switching devices. Use Household Cloud or Recovery Vault only when you intentionally want extra continuity.",
+      "Your tracked bills can automatically fill in budget lines so your spending plan starts from real obligations instead of a blank spreadsheet. They reinforce each other: bills show what's coming, budget shows what's left.",
   },
   {
-    question: "Will demo mode overwrite my real setup?",
+    question: "Which backup option should I start with?",
     answer:
-      "No. Demo mode snapshots your real data first, swaps in sample finances temporarily, restores your real setup when you exit, and clears on a full relaunch.",
+      "Auto-Backup is already on by default. It quietly saves your setup so you're covered if you switch phones or reinstall. If you want extra peace of mind, you can also create a manual encrypted backup anytime from Settings.",
   },
   {
-    question: "Is the output financial advice?",
+    question: "Will demo mode mess up my real data?",
     answer:
-      "No. The app produces educational analysis and decision support. It does not replace a licensed financial, tax, legal, or investment professional.",
+      "Not at all. Demo mode saves your real data first, shows you a realistic sample, and puts everything back exactly as it was when you exit. It's completely safe to explore.",
+  },
+  {
+    question: "Is this financial advice?",
+    answer:
+      "No. Catalyst provides educational analysis and decision support based on the numbers you provide. It helps you think through your options clearly, but it's not a substitute for a licensed financial advisor when the stakes are high.",
   },
 ];
 
@@ -343,7 +348,7 @@ export const GUIDE_BADGES = {
 };
 
 export const COMING_SOON_FEATURES = [
-  { label: "Net worth projections", icon: "🔮", desc: "Longer-range planning beyond the current short-term operating view." },
-  { label: "Goal tracking", icon: "🏁", desc: "Dedicated milestone tracking for debt freedom, savings targets, and major purchases." },
-  { label: "Widgets", icon: "📱", desc: "Faster glanceability for score, cash pressure, and portfolio changes from the Home Screen." },
+  { label: "Net worth projections", icon: "🔮", desc: "See where your finances are heading with longer-range planning beyond this week's view." },
+  { label: "Goal tracking", icon: "🏁", desc: "Set milestones for debt payoff, savings targets, or big purchases and watch your progress." },
+  { label: "Home Screen widgets", icon: "📱", desc: "Glance at your safe-to-spend, health score, and upcoming bills without opening the app." },
 ];

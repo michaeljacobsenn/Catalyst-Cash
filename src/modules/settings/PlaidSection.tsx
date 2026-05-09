@@ -223,6 +223,7 @@ export default function PlaidSection({
   const [connectionStatus, setConnectionStatus] = useState<{ tone: "error" | "info"; message: string } | null>(null);
   const [activeFreeConnectionId, setActiveFreeConnectionId] = useState<string | null>(null);
   const [hasFreeTierPausedConnections, setHasFreeTierPausedConnections] = useState(false);
+  const [repairingPortfolioLinks, setRepairingPortfolioLinks] = useState(false);
   const derivedConnections = useMemo(
     () => deriveConnectionsFromPortfolio(cards, bankAccounts, financialConfig?.plaidInvestments || []),
     [cards, bankAccounts, financialConfig?.plaidInvestments]
@@ -233,6 +234,25 @@ export default function PlaidSection({
   );
   const reconnectQueue = displayConnections.filter((connection) => connection?._needsReconnect);
   const visibleConnections = displayConnections;
+  const manualFallbackLinkCount = useMemo(() => {
+    const isRepairableFallback = (record: unknown) => {
+      const account = record as {
+        _plaidManualFallback?: boolean;
+        _plaidConnectionId?: string;
+        _plaidAccountId?: string;
+      };
+      return Boolean(
+        account?._plaidManualFallback &&
+        String(account?._plaidConnectionId || "").trim() &&
+        String(account?._plaidAccountId || "").trim()
+      );
+    };
+    return (
+      cards.filter(isRepairableFallback).length +
+      bankAccounts.filter(isRepairableFallback).length +
+      (financialConfig?.plaidInvestments || []).filter(isRepairableFallback).length
+    );
+  }, [cards, bankAccounts, financialConfig?.plaidInvestments]);
 
   const shouldRefreshForPlaidInventory = (message: string) =>
     message.includes("Institution limit reached") ||
@@ -640,6 +660,31 @@ export default function PlaidSection({
     }
   };
 
+  const handleRepairPortfolioLinks = async () => {
+    if (repairingPortfolioLinks) return;
+    setConnectionStatus(null);
+    setRepairingPortfolioLinks(true);
+    try {
+      const accessState = await reloadConnections();
+      const repairedCount = Number(accessState.repairedPortfolioLinks || 0);
+      if (repairedCount > 0) {
+        const message = `Restored synced status for ${repairedCount} portfolio account${repairedCount === 1 ? "" : "s"}.`;
+        setConnectionStatus({ tone: "info", message });
+        window.toast?.success?.(message);
+        return;
+      }
+      const message = "Your bank links look current. If a balance still looks stale, refresh balances from Portfolio.";
+      setConnectionStatus({ tone: "info", message });
+      window.toast?.info?.(message);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not repair linked portfolio accounts.";
+      setConnectionStatus({ tone: "error", message });
+      window.toast?.error?.(message);
+    } finally {
+      setRepairingPortfolioLinks(false);
+    }
+  };
+
   return (
     <Card style={{ borderLeft: `3px solid ${T.status.purple || "#8a2be2"}40` }}>
       <Label>Bank Connections</Label>
@@ -665,6 +710,40 @@ export default function PlaidSection({
           style={{ marginBottom: 14 }}
           title="Bank attention needed"
           message={`${reconnectQueue.length} linked bank${reconnectQueue.length === 1 ? "" : "s"} need repair. Use the Repair button on the bank row; it keeps the existing connection record and does not count as a new bank.`}
+        />
+      )}
+
+      {manualFallbackLinkCount > 0 && (
+        <NoticeBanner
+          tone="info"
+          compact
+          style={{ marginBottom: 14 }}
+          title="Portfolio link repair available"
+          message={`${manualFallbackLinkCount} portfolio account${manualFallbackLinkCount === 1 ? " is" : "s are"} tied to healthy bank connections but still marked manual after restore. Repairing keeps your names and notes, then restores synced status.`}
+          action={
+            <button type="button"
+              onClick={() => void handleRepairPortfolioLinks()}
+              disabled={repairingPortfolioLinks}
+              style={{
+                minHeight: 34,
+                padding: "0 12px",
+                borderRadius: T.radius.sm,
+                border: `1px solid ${T.accent.primary}35`,
+                background: `${T.accent.primary}14`,
+                color: T.accent.primary,
+                cursor: repairingPortfolioLinks ? "not-allowed" : "pointer",
+                fontSize: 12,
+                fontWeight: 800,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                opacity: repairingPortfolioLinks ? 0.72 : 1,
+              }}
+            >
+              {repairingPortfolioLinks ? <RefreshCw size={14} style={spinningIconStyle} /> : <RefreshCw size={14} />}
+              {repairingPortfolioLinks ? "Repairing..." : "Repair Links"}
+            </button>
+          }
         />
       )}
 

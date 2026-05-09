@@ -392,7 +392,7 @@ export function PagePass3({
         </p>
       </div>
 
-      <WizField label="AI Engine" hint="Catalyst AI handles everything — no configuration needed.">
+      <WizField label="AI Engine" hint="Catalyst AI handles everything. No configuration needed.">
         <div
           style={{
             padding: "14px 16px",
@@ -422,7 +422,7 @@ export function PagePass3({
             </span>
           </div>
           <p style={{ margin: 0, fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
-            Your audits are powered by our secure AI backend. No API keys, no setup — just tap "Run Audit."
+            Your audits are powered by our secure AI backend. No API keys, no setup. Just tap "Run Audit."
           </p>
         </div>
       </WizField>
