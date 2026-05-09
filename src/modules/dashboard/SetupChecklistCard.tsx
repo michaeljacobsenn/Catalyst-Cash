@@ -42,15 +42,15 @@ export default function SetupChecklistCard({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
         <div>
           <h3 style={{ fontSize: "clamp(17px, 4.8vw, 18px)", fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em", margin: "0 0 4px" }}>
-            Welcome Checklist
+            Setup Progress
           </h3>
           <p style={{ fontSize: 13, color: T.text.secondary, margin: 0 }}>
-            Finish the basics so the audit starts from a cleaner record
+            Complete the essentials first, then refine later.
           </p>
         </div>
         <div style={{ textAlign: "right" }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: T.accent.emerald, fontFamily: T.font.mono, letterSpacing: "0.02em", marginBottom: 6 }}>
-            {Math.round(progressPct)}%
+            {completedSteps}/{steps.length}
           </div>
           <div style={{ width: 64, height: 4, background: `${T.accent.emerald}20`, borderRadius: 2, overflow: "hidden" }}>
             <div style={{ height: "100%", width: `${progressPct}%`, background: T.accent.emerald, transition: "width 0.8s cubic-bezier(.16,1,.3,1)" }} />

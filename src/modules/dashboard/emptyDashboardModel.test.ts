@@ -13,21 +13,29 @@ describe("deriveEmptyDashboardSetupState", () => {
 
     expect(state.hasConnectedAccounts).toBe(true);
     expect(state.connectedAccountCount).toBe(2);
-    expect(state.completedSteps).toBe(1);
+    expect(state.completedSteps).toBe(0);
   });
 
-  it("counts connected inputs separately from accounts by including renewals", () => {
+  it("tracks dashboard setup progress with the same foundation inputs as settings", () => {
     const state = deriveEmptyDashboardSetupState({
       cards: [{ id: "card_1" }],
       bankAccounts: [{ id: "bank_1" }],
       renewals: [{ id: "ren_1" }, { id: "ren_2" }],
-      financialConfig: { weeklySpendAllowance: 300 },
+      financialConfig: {
+        paycheckStandard: 900,
+        weeklySpendAllowance: 300,
+        emergencyFloor: 500,
+      },
     });
 
     expect(state.hasProfile).toBe(true);
+    expect(state.hasIncome).toBe(true);
+    expect(state.hasWeeklySpendingLimit).toBe(true);
+    expect(state.hasEmergencyFloor).toBe(true);
+    expect(state.hasTrackedCards).toBe(true);
     expect(state.connectedAccountCount).toBe(2);
     expect(state.connectedInputCount).toBe(4);
-    expect(state.completedSteps).toBe(3);
+    expect(state.completedSteps).toBe(5);
     expect(state.progressPct).toBe(100);
   });
 });

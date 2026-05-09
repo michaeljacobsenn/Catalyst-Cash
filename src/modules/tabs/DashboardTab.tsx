@@ -8,6 +8,7 @@ import DashboardOverview from "../dashboard/DashboardOverview.js";
 import FreedomScoreCard from "../dashboard/FreedomScoreCard.js";
 import { BackupNudgeCard, DashboardTopChrome } from "../dashboard/DashboardTopChrome.js";
 import EmptyDashboard from "../dashboard/EmptyDashboard.js";
+import { deriveEmptyDashboardSetupState } from "../dashboard/emptyDashboardModel.js";
 import InsightsBoardCard from "../dashboard/InsightsBoardCard.js";
 import {
   buildDashboardNextAction,
@@ -156,38 +157,63 @@ export default memo(function DashboardTab({
   });
 
   // ── Setup Checklist ──
-  const connectedAccountCount =
-    cards.length + bankAccounts.length + (Array.isArray(typedFinancialConfig?.plaidInvestments) ? typedFinancialConfig.plaidInvestments.length : 0);
-  const hasConnectedAccounts = connectedAccountCount > 0;
-  const hasRenewals = (renewals || []).length > 0;
+  const {
+    hasIncome,
+    hasWeeklySpendingLimit,
+    hasEmergencyFloor,
+    hasTrackedCards,
+    hasRenewals,
+    completedSteps,
+    progressPct,
+  } = deriveEmptyDashboardSetupState({
+    cards,
+    bankAccounts,
+    renewals,
+    plaidInvestments: typedFinancialConfig?.plaidInvestments,
+    financialConfig: typedFinancialConfig,
+  });
   const steps: DashboardSetupStep[] = [
     {
-      id: "profile",
-      title: "Configure Profile",
-      desc: "Income, region, and weekly spending.",
-      done: typedFinancialConfig?.paycheckStandard > 0 || typedFinancialConfig?.incomeSources?.length > 0,
+      id: "income",
+      title: "Connect Income",
+      desc: "Add paycheck or income basics.",
+      done: hasIncome,
+      action: onGoSettings,
+      Icon: Building2,
+    },
+    {
+      id: "spending",
+      title: "Set Spending Limit",
+      desc: "Tell Catalyst your weekly spending target.",
+      done: hasWeeklySpendingLimit,
       action: onGoSettings,
       Icon: Settings,
     },
     {
+      id: "floor",
+      title: "Set Cash Floor",
+      desc: "Protect the minimum balance you want to keep.",
+      done: hasEmergencyFloor,
+      action: onGoSettings,
+      Icon: Shield,
+    },
+    {
       id: "cards",
-      title: "Add Accounts",
-      desc: "Link or enter banks, cards, and investments.",
-      done: hasConnectedAccounts,
+      title: "Track Credit Cards",
+      desc: "Add cards for balances, limits, and rewards.",
+      done: hasTrackedCards,
       action: () => { setSetupReturnTab("dashboard"); navTo("portfolio"); },
       Icon: Building2,
     },
     {
       id: "renewals",
-      title: "Track Subscriptions",
-      desc: "Add Netflix, Spotify, rent, etc.",
+      title: "Add Recurring Bills",
+      desc: "Track subscriptions, rent, loans, and renewals.",
       done: hasRenewals,
       action: () => { setSetupReturnTab("dashboard"); navTo("cashflow"); },
       Icon: CalendarClock,
     }
   ];
-  const completedSteps = steps.filter(s => s.done).length;
-  const progressPct = (completedSteps / steps.length) * 100;
 
   // ── ACTIVE DASHBOARD ──
   const hs: HealthScore | null = p?.healthScore ?? null;

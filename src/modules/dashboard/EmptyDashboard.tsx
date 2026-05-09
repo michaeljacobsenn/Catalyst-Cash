@@ -6,7 +6,7 @@ import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { deriveEmptyDashboardSetupState } from "./emptyDashboardModel.js";
 import { haptic } from "../haptics.js";
-import { Activity, Building2, CalendarClock, Settings, Zap } from "../icons";
+import { Activity, Building2, CalendarClock, Settings, Shield, Zap } from "../icons";
 import UiGlyph from "../UiGlyph.js";
 import { Card, Label } from "../ui.js";
 
@@ -46,7 +46,10 @@ export default function EmptyDashboard({ onRestore, onDemoAudit }: EmptyDashboar
   };
 
   const {
-    hasProfile,
+    hasIncome,
+    hasWeeklySpendingLimit,
+    hasEmergencyFloor,
+    hasTrackedCards,
     hasConnectedAccounts,
     hasRenewals,
     connectedAccountCount,
@@ -64,25 +67,41 @@ export default function EmptyDashboard({ onRestore, onDemoAudit }: EmptyDashboar
   // Onboarding Checklist
   const steps: ChecklistStep[] = [
     {
-      id: "profile",
-      title: "Configure Profile",
-      desc: "Income basics, region, and weekly spending.",
-      done: hasProfile,
+      id: "income",
+      title: "Connect Income",
+      desc: "Add paycheck or income basics.",
+      done: hasIncome,
+      action: onGoSettings,
+      Icon: Building2,
+    },
+    {
+      id: "spending",
+      title: "Set Spending Limit",
+      desc: "Tell Catalyst your weekly spending target.",
+      done: hasWeeklySpendingLimit,
       action: onGoSettings,
       Icon: Settings,
     },
     {
+      id: "floor",
+      title: "Set Cash Floor",
+      desc: "Protect the minimum balance you want to keep.",
+      done: hasEmergencyFloor,
+      action: onGoSettings,
+      Icon: Shield,
+    },
+    {
       id: "cards",
-      title: "Add Accounts",
-      desc: "Link or enter banks, cards, and investments.",
-      done: hasConnectedAccounts,
+      title: "Track Credit Cards",
+      desc: "Add cards for balances, limits, and rewards.",
+      done: hasTrackedCards,
       action: onGoCards,
       Icon: Building2,
     },
     {
       id: "renewals",
-      title: "Track Subscriptions",
-      desc: "Add Netflix, Spotify, rent, etc.",
+      title: "Add Recurring Bills",
+      desc: "Track subscriptions, rent, loans, and renewals.",
       done: hasRenewals,
       action: onGoRenewals,
       Icon: CalendarClock,
@@ -388,10 +407,10 @@ export default function EmptyDashboard({ onRestore, onDemoAudit }: EmptyDashboar
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
             <div>
               <Label style={{ margin: 0, textTransform: "none", fontSize: 14 }}>
-                Suggested Setup
+                Setup Progress
               </Label>
               <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2 }}>
-                Finish these core inputs to unlock a sharper weekly audit.
+                Complete the essentials first, then refine later.
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

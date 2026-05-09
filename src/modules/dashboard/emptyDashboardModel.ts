@@ -10,6 +10,10 @@ interface EmptyDashboardSetupInput {
 
 export interface EmptyDashboardSetupState {
   hasProfile: boolean;
+  hasIncome: boolean;
+  hasWeeklySpendingLimit: boolean;
+  hasEmergencyFloor: boolean;
+  hasTrackedCards: boolean;
   hasConnectedAccounts: boolean;
   hasRenewals: boolean;
   connectedAccountCount: number;
@@ -29,24 +33,32 @@ export function deriveEmptyDashboardSetupState({
   plaidInvestments = [],
   financialConfig = null,
 }: EmptyDashboardSetupInput): EmptyDashboardSetupState {
-  const hasProfile =
+  const hasIncome =
     Boolean(financialConfig?.paycheckStandard) ||
     Boolean(financialConfig?.averagePaycheck) ||
     Boolean(financialConfig?.hourlyRateNet) ||
-    Boolean(financialConfig?.weeklySpendAllowance);
+    safeCount(financialConfig?.incomeSources) > 0;
+  const hasWeeklySpendingLimit = Boolean(financialConfig?.weeklySpendAllowance);
+  const hasEmergencyFloor = Boolean(financialConfig?.emergencyFloor);
+  const hasTrackedCards = safeCount(cards) > 0;
+  const hasProfile = hasIncome || hasWeeklySpendingLimit;
 
   const connectedAccountCount = safeCount(cards) + safeCount(bankAccounts) + safeCount(plaidInvestments);
   const hasConnectedAccounts = connectedAccountCount > 0;
   const hasRenewals = safeCount(renewals) > 0;
-  const completedSteps = [hasProfile, hasConnectedAccounts, hasRenewals].filter(Boolean).length;
+  const completedSteps = [hasIncome, hasWeeklySpendingLimit, hasEmergencyFloor, hasTrackedCards, hasRenewals].filter(Boolean).length;
 
   return {
     hasProfile,
+    hasIncome,
+    hasWeeklySpendingLimit,
+    hasEmergencyFloor,
+    hasTrackedCards,
     hasConnectedAccounts,
     hasRenewals,
     connectedAccountCount,
     connectedInputCount: connectedAccountCount + safeCount(renewals),
     completedSteps,
-    progressPct: (completedSteps / 3) * 100,
+    progressPct: (completedSteps / 5) * 100,
   };
 }
