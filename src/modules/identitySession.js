@@ -294,7 +294,7 @@ async function fetchIdentitySession(options = {}) {
   }
 }
 
-export async function getIdentitySession(forceRefresh = false, options = {}) {
+async function resolveIdentitySession(forceRefresh = false, options = {}) {
   const hasVerifiedAliasBootstrap = Boolean(String(options?.appleIdentityToken || "").trim());
   if (!forceRefresh && !hasVerifiedAliasBootstrap) {
     const stored = await loadStoredSession();
@@ -307,11 +307,16 @@ export async function getIdentitySession(forceRefresh = false, options = {}) {
     }
   }
 
+  return fetchIdentitySession(options);
+}
+
+export async function getIdentitySession(forceRefresh = false, options = {}) {
+  const hasVerifiedAliasBootstrap = Boolean(String(options?.appleIdentityToken || "").trim());
   if (!forceRefresh && !hasVerifiedAliasBootstrap && inflightSessionPromise) {
     return inflightSessionPromise;
   }
 
-  const sessionPromise = fetchIdentitySession(options)
+  const sessionPromise = resolveIdentitySession(forceRefresh, options)
     .catch((error) => {
       log.warn("identity-session", "Identity bootstrap failed", {
         message: error?.message || String(error),
@@ -324,10 +329,13 @@ export async function getIdentitySession(forceRefresh = false, options = {}) {
     return sessionPromise;
   }
 
-  inflightSessionPromise = sessionPromise.finally(() => {
-    inflightSessionPromise = null;
+  const publishedPromise = sessionPromise.finally(() => {
+    if (inflightSessionPromise === publishedPromise) {
+      inflightSessionPromise = null;
+    }
   });
 
+  inflightSessionPromise = publishedPromise;
   return inflightSessionPromise;
 }
 

@@ -323,7 +323,9 @@ describe("identitySession", () => {
     });
 
     void mod.getIdentitySession();
-    await Promise.resolve();
+    await vi.waitFor(() => {
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
 
     await expect(mod.getIdentitySession(true)).resolves.toMatchObject({
       token: "ccid.after.purchase.token",
