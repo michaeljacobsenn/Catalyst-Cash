@@ -291,8 +291,15 @@ export default function EmptyDashboard({ onRestore, onDemoAudit }: EmptyDashboar
         }, 0);
         const now = new Date();
         const nextBill = activeRenewals
-          .filter((r: { nextDue?: string }) => r.nextDue && new Date(r.nextDue) >= now)
-          .sort((a: { nextDue?: string }, b: { nextDue?: string }) => new Date(a.nextDue!).getTime() - new Date(b.nextDue!).getTime())[0] as
+          .filter((r: { nextDue?: string }) => {
+            if (!r.nextDue) return false;
+            return new Date(r.nextDue) >= now;
+          })
+          .sort((a: { nextDue?: string }, b: { nextDue?: string }) => {
+            const aTime = a.nextDue ? new Date(a.nextDue).getTime() : Number.POSITIVE_INFINITY;
+            const bTime = b.nextDue ? new Date(b.nextDue).getTime() : Number.POSITIVE_INFINITY;
+            return aTime - bTime;
+          })[0] as
           | { name: string; amount: number; nextDue: string }
           | undefined;
         const fmt = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });

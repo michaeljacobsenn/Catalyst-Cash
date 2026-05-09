@@ -9,7 +9,7 @@
  *
  * Usage: node scripts/asc_referral_annual.js
  */
-import { readFileSync, writeFileSync } from "fs";
+import { readFileSync } from "fs";
 import { createPrivateKey, sign } from "crypto";
 
 const ISSUER_ID = "0edd8403-e4cb-4118-ad1c-15e850f337d7";
@@ -65,14 +65,12 @@ async function main() {
   // ── Step 2: Find the annual subscription in each group ──
   console.log("\n=== FINDING ANNUAL SUBSCRIPTION ===");
   let annualSubId = null;
-  let groupId = null;
   for (const g of groups.data) {
     const subs = await api(`/subscriptionGroups/${g.id}/subscriptions`);
     for (const sub of subs.data || []) {
       console.log(`  Sub: ${sub.id} — productId: ${sub.attributes.productId} — state: ${sub.attributes.state}`);
       if (sub.attributes.productId === ANNUAL_PRODUCT_ID) {
         annualSubId = sub.id;
-        groupId = g.id;
         console.log(`  ✓ Found annual subscription: ${annualSubId}`);
       }
     }
