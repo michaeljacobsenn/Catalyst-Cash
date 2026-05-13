@@ -134,6 +134,52 @@ describe("ai chat transport", () => {
     expect(brief.auditHistory).toHaveLength(1);
   });
 
+  it("uses Plaid card balances and limits in Ask AI credit context", () => {
+    const brief = buildCompactFinancialBrief({
+      current: {
+        date: "2026-05-09",
+        parsed: {
+          dashboardCard: [
+            { category: "Checking", amount: "$72" },
+            { category: "Vault", amount: "$8,900" },
+          ],
+        },
+      },
+      financialConfig: { currencyCode: "USD" },
+      cards: [
+        {
+          id: "card_amex",
+          name: "Amex Platinum",
+          institution: "American Express",
+          balance: 0,
+          limit: 0,
+          _plaidBalance: 310,
+          _plaidLimit: 20000,
+          _plaidAccountId: "plaid_amex",
+        },
+      ],
+      bankAccounts: [],
+      renewals: [],
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.credit).toMatchObject({
+      totalCardDebt: 310,
+      totalCardLimit: 20000,
+      overallUtilization: 1.6,
+      linkedCardCount: 1,
+      largestCardLimit: 20000,
+      hasEstablishedRevolvingCredit: true,
+    });
+    expect(brief.cards[0]).toMatchObject({
+      balance: 310,
+      limit: 20000,
+      utilization: 1.6,
+      plaidLinked: true,
+    });
+  });
+
   it("rolls stale renewals before compressing Ask AI financial context", () => {
     const brief = buildCompactFinancialBrief({
       current: {

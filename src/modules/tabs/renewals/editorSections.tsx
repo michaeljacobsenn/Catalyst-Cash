@@ -184,37 +184,77 @@ export function RenewalDetailsFields({
   categorySelectOptions,
 }: Omit<SharedRenewalEditorProps, "cards" | "bankAccounts">) {
   const categoryLabel =
-    categorySelectOptions.find((option) => option.value === (value.category || "subs"))?.label || "";
+    value.category ? categorySelectOptions.find((option) => option.value === value.category)?.label || "" : "";
+  const fieldShellStyle: CSSProperties = {
+    flex: 1,
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+    minHeight: 44,
+    padding: "0 16px",
+    borderRadius: T.radius.lg,
+    border: `1px solid ${T.border.subtle}`,
+    background: T.bg.surface,
+    boxShadow: "0 12px 24px rgba(15,23,42,0.05)",
+  };
+  const embeddedInputStyle: CSSProperties = {
+    ...formInputStyle,
+    padding: 0,
+    minHeight: 0,
+    borderRadius: 0,
+    boxShadow: "none",
+    background: "transparent",
+  };
 
   return (
     <FormGroup>
-      <FormRow label="Name">
-        <input
-          value={value.name}
-          onChange={(event) => onChange({ name: event.target.value })}
-          placeholder="e.g. Netflix, Rent"
-          aria-label="Expense name"
-          style={formInputStyle}
-        />
+      <FormRow label="Expense">
+        <div style={fieldShellStyle}>
+          <input
+            data-unstyled="true"
+            value={value.name}
+            onChange={(event) => onChange({ name: event.target.value })}
+            placeholder="Internet, Netflix, Rent"
+            aria-label="Expense name"
+            style={embeddedInputStyle}
+          />
+        </div>
       </FormRow>
-      <FormRow label="Amount / Cycle $">
-        <input
-          type="number"
-          inputMode="decimal"
-          pattern="[0-9]*"
-          value={value.amount}
-          onChange={(event) => onChange({ amount: event.target.value })}
-          placeholder="0.00"
-          aria-label="Amount"
-          style={formInputStyle}
-        />
+      <FormRow label="Cost per cycle">
+        <div style={fieldShellStyle}>
+          <span
+            aria-hidden="true"
+            style={{
+              color: T.text.muted,
+              fontSize: 14,
+              fontWeight: 800,
+              lineHeight: 1,
+              flexShrink: 0,
+            }}
+          >
+            $
+          </span>
+          <input
+            data-unstyled="true"
+            type="text"
+            inputMode="decimal"
+            pattern="[0-9]*[.,]?[0-9]*"
+            enterKeyHint="done"
+            value={value.amount}
+            onChange={(event) => onChange({ amount: event.target.value })}
+            placeholder="0.00"
+            aria-label="Cost per cycle"
+            style={embeddedInputStyle}
+          />
+        </div>
       </FormRow>
       <FormRow label="Category" isLast>
         <div style={{ width: "100%", maxWidth: 160 }}>
           <SearchableSelect
-            value={value.category || "subs"}
+            value={value.category || ""}
             onChange={(nextValue) => onChange({ category: nextValue })}
-            placeholder="Category"
+            placeholder="Auto from name"
             options={categorySelectOptions}
             displayValue={categoryLabel}
           />
@@ -268,7 +308,7 @@ export function RenewalPaymentFields({
   return (
     <FormGroup>
       <FormRow label="Payment Method">
-        <div style={{ width: "100%", maxWidth: 160 }}>
+        <div style={{ width: "100%", maxWidth: 320 }}>
           <PaymentMethodSelect
             value={value}
             onChange={onChange}
@@ -283,7 +323,7 @@ export function RenewalPaymentFields({
           onChange={(event) => onChange({ source: event.target.value })}
           placeholder="Optional"
           aria-label="Notes"
-          style={formInputStyle}
+          style={{ ...formInputStyle, paddingLeft: 12 }}
         />
       </FormRow>
     </FormGroup>

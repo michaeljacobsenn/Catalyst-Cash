@@ -1,14 +1,18 @@
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { T } from "../../constants.js";
 import { haptic } from "../../haptics.js";
 import { Card, Label } from "../../ui.js";
 
 interface InputFormConfigSectionState {
-  incomeType?: "salary" | "hourly" | "variable";
+  incomeType?: "salary" | "hourly" | "variable" | "commission";
+  payFrequency?: string;
   paycheckStandard?: number;
+  paycheckFirstOfMonth?: number;
+  differentPaycheckOrdinal?: number;
   hourlyRateNet?: number;
   typicalHours?: number;
   averagePaycheck?: number;
+  commissionBasePaycheck?: number;
 }
 
 interface ConfigSectionProps<TConfig extends InputFormConfigSectionState> {
@@ -30,6 +34,81 @@ interface ConfigSectionProps<TConfig extends InputFormConfigSectionState> {
   children?: ReactNode;
 }
 
+const DECIMAL_INPUT_PATTERN = "[0-9]*[.,]?[0-9]*";
+
+function sanitizeDecimalInput(raw: string) {
+  const normalized = String(raw || "").replace(",", ".");
+  return normalized.replace(/[^0-9.]/g, "").replace(/\.(?=.*\.)/g, "");
+}
+
+function getOrdinalLabel(value: number) {
+  if (value === 1) return "1st";
+  if (value === 2) return "2nd";
+  if (value === 3) return "3rd";
+  return `${value}th`;
+}
+
+function getPaycheckOrdinalOptions(payFrequency: string | undefined) {
+  const normalized = String(payFrequency || "bi-weekly").trim().toLowerCase();
+  const count = normalized === "weekly" ? 4 : normalized === "monthly" ? 1 : 2;
+  return Array.from({ length: count }, (_, index) => {
+    const value = index + 1;
+    return { value: String(value), label: `${getOrdinalLabel(value)} paycheck` };
+  });
+}
+
+function MoneyConfigInput({
+  ariaLabel,
+  value,
+  onChange,
+  placeholder,
+}: {
+  ariaLabel: string;
+  value: string | number;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div style={{ position: "relative" }}>
+      <span
+        style={{
+          position: "absolute",
+          left: 14,
+          top: "50%",
+          transform: "translateY(-50%)",
+          color: T.text.dim,
+          fontSize: 14,
+          fontWeight: 600,
+        }}
+      >
+        $
+      </span>
+      <input
+        type="text"
+        inputMode="decimal"
+        pattern={DECIMAL_INPUT_PATTERN}
+        enterKeyHint="done"
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        className="app-input"
+        style={{
+          width: "100%",
+          padding: "12px 14px 12px 28px",
+          borderRadius: T.radius.md,
+          border: `1.5px solid ${T.border.default}`,
+          background: T.bg.elevated,
+          color: T.text.primary,
+          fontSize: 14,
+          boxSizing: "border-box",
+          outline: "none",
+        }}
+      />
+    </div>
+  );
+}
+
 export function ConfigSection<TConfig extends InputFormConfigSectionState>({
   showConfig,
   setShowConfig,
@@ -44,6 +123,27 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
   paycheckPlan,
   children,
 }: ConfigSectionProps<TConfig>) {
+  const [showBonusPaycheck, setShowBonusPaycheck] = useState(Boolean(typedFinancialConfig?.paycheckFirstOfMonth));
+  const paycheckOrdinalOptions = getPaycheckOrdinalOptions(typedFinancialConfig?.payFrequency);
+
+  useEffect(() => {
+    if (typedFinancialConfig?.paycheckFirstOfMonth) setShowBonusPaycheck(true);
+  }, [typedFinancialConfig?.paycheckFirstOfMonth]);
+
+  const setDirectConfigField = (field: keyof InputFormConfigSectionState, value: string | number | undefined) => {
+    setTypedFinancialConfig({
+      ...typedFinancialConfig,
+      [field]: value,
+    } as TConfig);
+  };
+
+  const setDecimalConfigField = (field: keyof InputFormConfigSectionState, raw: string) => {
+    setTypedFinancialConfig({
+      ...typedFinancialConfig,
+      [field]: sanitizeDecimalInput(raw),
+    } as TConfig);
+  };
+
   return (
     <div style={{ margin: 0 }}>
       <button type="button"
@@ -139,7 +239,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
           <Card style={{ marginBottom: 10, background: T.bg.card }}>
             <Label>Income & Cash Flow</Label>
             <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-              {(["salary", "hourly", "variable"] as const).map((type) => (
+              {(["salary", "hourly", "variable", "commission"] as const).map((type) => (
                 <button type="button"
                   key={type}
                   onClick={() => {
@@ -180,17 +280,13 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                   $
                 </span>
                 <input
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  pattern="[0-9]*"
+                  pattern={DECIMAL_INPUT_PATTERN}
+                  enterKeyHint="done"
                   aria-label="Monthly take-home salary"
                   value={typedFinancialConfig?.paycheckStandard || ""}
-                  onChange={(event) =>
-                    setTypedFinancialConfig({
-                      ...typedFinancialConfig,
-                      paycheckStandard: parseFloat(event.target.value) || 0,
-                    })
-                  }
+                  onChange={(event) => setDecimalConfigField("paycheckStandard", event.target.value)}
                   placeholder="Standard Paycheck"
                   className="app-input"
                   style={{
@@ -209,7 +305,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
             )}
 
             {typedFinancialConfig?.incomeType === "hourly" && (
-              <div style={{ display: "flex", gap: 10 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
                 <div style={{ flex: 1, position: "relative" }}>
                   <span
                     style={{
@@ -225,17 +321,13 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                     $
                   </span>
                   <input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    pattern="[0-9]*"
+                    pattern={DECIMAL_INPUT_PATTERN}
+                    enterKeyHint="done"
                     aria-label="Hourly rate"
                     value={typedFinancialConfig?.hourlyRateNet || ""}
-                    onChange={(event) =>
-                      setTypedFinancialConfig({
-                        ...typedFinancialConfig,
-                        hourlyRateNet: parseFloat(event.target.value) || 0,
-                      })
-                    }
+                    onChange={(event) => setDecimalConfigField("hourlyRateNet", event.target.value)}
                     placeholder="Hourly Rate"
                     className="app-input"
                     style={{
@@ -253,17 +345,13 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                 </div>
                 <div style={{ flex: 1 }}>
                   <input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    pattern="[0-9]*"
+                    pattern={DECIMAL_INPUT_PATTERN}
+                    enterKeyHint="done"
                     aria-label="Hours per week"
                     value={typedFinancialConfig?.typicalHours || ""}
-                    onChange={(event) =>
-                      setTypedFinancialConfig({
-                        ...typedFinancialConfig,
-                        typicalHours: parseFloat(event.target.value) || 0,
-                      })
-                    }
+                    onChange={(event) => setDecimalConfigField("typicalHours", event.target.value)}
                     placeholder="Hrs/Week"
                     className="app-input"
                     style={{
@@ -282,47 +370,120 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
               </div>
             )}
 
-            {typedFinancialConfig?.incomeType === "variable" && (
-              <div style={{ position: "relative" }}>
-                <span
-                  style={{
-                    position: "absolute",
-                    left: 14,
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    color: T.text.dim,
-                    fontSize: 14,
-                    fontWeight: 600,
-                  }}
-                >
-                  $
-                </span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  pattern="[0-9]*"
-                  aria-label="Typical paycheck amount"
+            {(typedFinancialConfig?.incomeType === "variable" || typedFinancialConfig?.incomeType === "commission") && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: typedFinancialConfig?.incomeType === "commission" ? "repeat(2, minmax(0, 1fr))" : "1fr",
+                  gap: 10,
+                  alignItems: "end",
+                }}
+              >
+                {typedFinancialConfig?.incomeType === "commission" ? (
+                  <MoneyConfigInput
+                    ariaLabel="Base paycheck amount"
+                    value={typedFinancialConfig?.commissionBasePaycheck || ""}
+                    onChange={(value) => setDecimalConfigField("commissionBasePaycheck", value)}
+                    placeholder="Base Paycheck"
+                  />
+                ) : null}
+                <MoneyConfigInput
+                  ariaLabel={typedFinancialConfig?.incomeType === "commission" ? "Commission floor amount" : "Typical paycheck amount"}
                   value={typedFinancialConfig?.averagePaycheck || ""}
-                  onChange={(event) =>
-                    setTypedFinancialConfig({
-                      ...typedFinancialConfig,
-                      averagePaycheck: parseFloat(event.target.value) || 0,
-                    })
-                  }
-                  placeholder="Typical Paycheck"
-                  className="app-input"
-                  style={{
-                    width: "100%",
-                    padding: "12px 14px 12px 28px",
-                    borderRadius: T.radius.md,
-                    border: `1.5px solid ${T.border.default}`,
-                    background: T.bg.elevated,
-                    color: T.text.primary,
-                    fontSize: 14,
-                    boxSizing: "border-box",
-                    outline: "none",
-                  }}
+                  onChange={(value) => setDecimalConfigField("averagePaycheck", value)}
+                  placeholder={typedFinancialConfig?.incomeType === "commission" ? "Commission Floor" : "Typical Paycheck"}
                 />
+                {typedFinancialConfig?.incomeType === "commission" ? (
+                  <div style={{ gridColumn: "1 / -1", fontSize: 11, lineHeight: 1.45, color: T.text.muted }}>
+                    Use a conservative planning floor. Strong sale months can accelerate after the buffer is protected.
+                  </div>
+                ) : null}
+              </div>
+            )}
+
+            {(typedFinancialConfig?.incomeType === "salary" ||
+              typedFinancialConfig?.incomeType === "hourly" ||
+              typedFinancialConfig?.incomeType === "commission") && (
+              <div
+                style={{
+                  marginTop: 12,
+                  display: "grid",
+                  gap: 10,
+                  padding: "10px 12px",
+                  borderRadius: T.radius.md,
+                  border: `1px solid ${showBonusPaycheck ? `${T.accent.primary}38` : T.border.subtle}`,
+                  background: showBonusPaycheck ? `${T.accent.primary}10` : T.bg.elevated,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 11, fontWeight: 850, color: T.text.primary }}>Bonus paycheck</div>
+                    <div style={{ marginTop: 2, fontSize: 10.5, lineHeight: 1.35, color: T.text.muted }}>
+                      Optional predictable monthly check.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={showBonusPaycheck}
+                    onClick={() => {
+                      haptic.light();
+                      if (showBonusPaycheck) {
+                        setShowBonusPaycheck(false);
+                        setDecimalConfigField("paycheckFirstOfMonth", "");
+                      } else {
+                        setShowBonusPaycheck(true);
+                        setDirectConfigField("differentPaycheckOrdinal", typedFinancialConfig?.differentPaycheckOrdinal || 1);
+                      }
+                    }}
+                    style={{
+                      minWidth: 54,
+                      height: 30,
+                      padding: "0 12px",
+                      borderRadius: 999,
+                      border: `1px solid ${showBonusPaycheck ? `${T.accent.primary}72` : T.border.default}`,
+                      background: showBonusPaycheck ? T.accent.primaryDim : T.bg.card,
+                      color: showBonusPaycheck ? T.accent.primary : T.text.secondary,
+                      fontSize: 11,
+                      fontWeight: 850,
+                    }}
+                  >
+                    {showBonusPaycheck ? "On" : "Add"}
+                  </button>
+                </div>
+                {showBonusPaycheck ? (
+                  <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 0.85fr)", gap: 10 }}>
+                    <MoneyConfigInput
+                      ariaLabel="Bonus paycheck total"
+                      value={typedFinancialConfig?.paycheckFirstOfMonth || ""}
+                      onChange={(value) => setDecimalConfigField("paycheckFirstOfMonth", value)}
+                      placeholder="Bonus total"
+                    />
+                    <select
+                      data-unstyled="true"
+                      aria-label="Bonus paycheck timing"
+                      value={String(typedFinancialConfig?.differentPaycheckOrdinal || "1")}
+                      onChange={(event) => setDirectConfigField("differentPaycheckOrdinal", Number(event.target.value) || 1)}
+                      style={{
+                        width: "100%",
+                        minHeight: 42,
+                        padding: "0 12px",
+                        borderRadius: T.radius.md,
+                        border: `1.5px solid ${T.border.default}`,
+                        background: T.bg.elevated,
+                        color: T.accent.primary,
+                        fontSize: 12,
+                        fontWeight: 800,
+                        outline: "none",
+                      }}
+                    >
+                      {paycheckOrdinalOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
               </div>
             )}
 

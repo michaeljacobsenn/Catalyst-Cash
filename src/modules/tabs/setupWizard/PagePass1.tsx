@@ -16,10 +16,19 @@ interface PagePassSharedProps {
 
 export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, quickStart = false }: PagePassSharedProps) {
   const [showUnevenPaycheck, setShowUnevenPaycheck] = useState(Boolean(data.paycheckFirstOfMonth));
+  const isAdvancedIncomeType = data.incomeType === "hourly" || data.incomeType === "variable" || data.incomeType === "commission";
   const [showAdvancedIncome, setShowAdvancedIncome] = useState(
-    !quickStart || data.incomeType === "hourly" || data.incomeType === "variable" || Boolean(data.typicalHours || data.averagePaycheck)
+    !quickStart || isAdvancedIncomeType || Boolean(data.typicalHours || data.averagePaycheck || data.commissionBasePaycheck)
   );
   const showQuickStartDepositNote = quickStart && !showAdvancedIncome;
+  const paycheckOrdinalOptions = Array.from(
+    { length: data.payFrequency === "weekly" ? 4 : data.payFrequency === "monthly" ? 1 : 2 },
+    (_, index) => {
+      const n = index + 1;
+      const suffix = n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th";
+      return { value: String(n), label: `${n}${suffix} paycheck` };
+    }
+  );
 
   useEffect(() => {
     if (data.paycheckFirstOfMonth) setShowUnevenPaycheck(true);
@@ -134,7 +143,7 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
             <WizInput
               type="number"
               inputMode="decimal"
-              pattern="[0-9]*"
+              pattern="[0-9]*[.,]?[0-9]*"
               value={data.paycheckStandard}
               onChange={v => onChange("paycheckStandard", v)}
               placeholder="e.g. 2400"
@@ -143,7 +152,7 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
           <button
             type="button"
             onClick={() => {
-              onChange("incomeType", data.incomeType === "hourly" || data.incomeType === "variable" ? data.incomeType : "salary");
+              onChange("incomeType", isAdvancedIncomeType ? data.incomeType : "salary");
               setShowAdvancedIncome(true);
             }}
             style={{
@@ -163,7 +172,7 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
               cursor: "pointer",
             }}
           >
-            <span>Paid hourly, variable, or to savings instead?</span>
+            <span>Paid hourly, commission, variable, or to savings instead?</span>
             <span style={{ color: T.text.dim, fontSize: 11 }}>Use advanced income setup</span>
           </button>
         </>
@@ -175,7 +184,8 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
             options={[
               { value: "salary", label: "Salary (Consistent Paychecks)" },
               { value: "hourly", label: "Hourly Wage" },
-              { value: "variable", label: "Variable (Commission, Gig, Tips)" },
+              { value: "commission", label: "Commission Sales" },
+              { value: "variable", label: "Variable (Gig, Tips, Irregular)" },
             ]}
           />
         </WizField>
@@ -187,7 +197,7 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
             <WizInput
               type="number"
               inputMode="decimal"
-              pattern="[0-9]*"
+              pattern="[0-9]*[.,]?[0-9]*"
               value={data.paycheckStandard}
               onChange={v => onChange("paycheckStandard", v)}
               placeholder="e.g. 2400"
@@ -213,22 +223,31 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
               cursor: "pointer",
             }}
           >
-            <span>Uneven first paycheck?</span>
+            <span>Bonus paycheck?</span>
             <span style={{ color: T.text.dim, fontSize: 11 }}>
-              {showUnevenPaycheck ? "Hide" : "Add optional adjustment"}
+              {showUnevenPaycheck ? "Hide" : "Add optional total"}
             </span>
           </button>
           {showUnevenPaycheck && (
-            <WizField label="First-of-Month Paycheck ($)" hint="Only if one paycheck is lower because of benefits or insurance">
-              <WizInput
-                type="number"
-                inputMode="decimal"
-                pattern="[0-9]*"
-                value={data.paycheckFirstOfMonth}
-                onChange={v => onChange("paycheckFirstOfMonth", v)}
-                placeholder="Leave blank if same as above"
-              />
-            </WizField>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+              <WizField label="Bonus Paycheck Total ($)" hint="Full amount for a predictable bonus check.">
+                <WizInput
+                  type="number"
+                  inputMode="decimal"
+                  pattern="[0-9]*[.,]?[0-9]*"
+                  value={data.paycheckFirstOfMonth}
+                  onChange={v => onChange("paycheckFirstOfMonth", v)}
+                  placeholder="Leave blank if same as above"
+                />
+              </WizField>
+              <WizField label="Which Paycheck">
+                <WizSelect
+                  value={data.differentPaycheckOrdinal || "1"}
+                  onChange={v => onChange("differentPaycheckOrdinal", v)}
+                  options={paycheckOrdinalOptions}
+                />
+              </WizField>
+            </div>
           )}
         </>
       )}
@@ -239,7 +258,7 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
             <WizInput
               type="number"
               inputMode="decimal"
-              pattern="[0-9]*"
+              pattern="[0-9]*[.,]?[0-9]*"
               value={data.hourlyRateNet}
               onChange={v => onChange("hourlyRateNet", v)}
               placeholder="e.g. 24.50"
@@ -249,26 +268,138 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
             <WizInput
               type="number"
               inputMode="decimal"
-              pattern="[0-9]*"
+              pattern="[0-9]*[.,]?[0-9]*"
               value={data.typicalHours}
               onChange={v => onChange("typicalHours", v)}
               placeholder="e.g. 80"
             />
           </WizField>
+          <button
+            type="button"
+            onClick={() => setShowUnevenPaycheck((current) => !current)}
+            style={{
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              margin: "-2px 0 14px",
+              padding: "10px 12px",
+              borderRadius: T.radius.md,
+              border: `1px solid ${T.border.subtle}`,
+              background: T.bg.elevated,
+              color: T.text.secondary,
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            <span>Monthly bonus check?</span>
+            <span style={{ color: T.text.dim, fontSize: 11 }}>{showUnevenPaycheck ? "Hide" : "Add optional total"}</span>
+          </button>
+          {showUnevenPaycheck ? (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+              <WizField label="Bonus Check Total ($)" hint="Use only predictable monthly bonus checks.">
+                <WizInput
+                  type="number"
+                  inputMode="decimal"
+                  pattern="[0-9]*[.,]?[0-9]*"
+                  value={data.paycheckFirstOfMonth}
+                  onChange={v => onChange("paycheckFirstOfMonth", v)}
+                  placeholder="e.g. 500"
+                />
+              </WizField>
+              <WizField label="Typical Timing">
+                <WizSelect
+                  value={data.differentPaycheckOrdinal || "1"}
+                  onChange={v => onChange("differentPaycheckOrdinal", v)}
+                  options={paycheckOrdinalOptions}
+                />
+              </WizField>
+            </div>
+          ) : null}
         </>
       )}
 
-      {data.incomeType === "variable" && (!quickStart || showAdvancedIncome) && (
-        <WizField label="Average Paycheck ($)" hint="Be conservative here. What is a reliable average net pay per check?">
-          <WizInput
-            type="number"
-            inputMode="decimal"
-            pattern="[0-9]*"
-            value={data.averagePaycheck}
-            onChange={v => onChange("averagePaycheck", v)}
-            placeholder="e.g. 1500"
-          />
-        </WizField>
+      {(data.incomeType === "variable" || data.incomeType === "commission") && (!quickStart || showAdvancedIncome) && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+            {data.incomeType === "commission" ? (
+              <WizField label="Base Paycheck ($)" hint="Guaranteed net draw, base, or salary per check.">
+                <WizInput
+                  type="number"
+                  inputMode="decimal"
+                  pattern="[0-9]*[.,]?[0-9]*"
+                  value={data.commissionBasePaycheck}
+                  onChange={v => onChange("commissionBasePaycheck", v)}
+                  placeholder="e.g. 800"
+                />
+              </WizField>
+            ) : null}
+            <WizField
+              label={data.incomeType === "commission" ? "Commission Floor ($)" : "Average Paycheck ($)"}
+              hint={data.incomeType === "commission" ? "Reliable net commission you can plan around." : "Conservative net pay per check."}
+            >
+              <WizInput
+                type="number"
+                inputMode="decimal"
+                pattern="[0-9]*[.,]?[0-9]*"
+                value={data.averagePaycheck}
+                onChange={v => onChange("averagePaycheck", v)}
+                placeholder="e.g. 1500"
+              />
+            </WizField>
+          </div>
+          {data.incomeType === "commission" ? (
+            <p style={{ color: T.text.secondary, fontSize: 12, lineHeight: 1.45, margin: "-6px 0 14px" }}>
+              Catalyst plans from base plus floor. Strong months become acceleration money after the buffer clears.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setShowUnevenPaycheck((current) => !current)}
+            style={{
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              margin: "-2px 0 14px",
+              padding: "10px 12px",
+              borderRadius: T.radius.md,
+              border: `1px solid ${T.border.subtle}`,
+              background: T.bg.elevated,
+              color: T.text.secondary,
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            <span>Monthly bonus check?</span>
+            <span style={{ color: T.text.dim, fontSize: 11 }}>{showUnevenPaycheck ? "Hide" : "Add optional total"}</span>
+          </button>
+          {showUnevenPaycheck ? (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+              <WizField label="Bonus Paycheck Total ($)" hint="Use only predictable monthly bonus checks.">
+                <WizInput
+                  type="number"
+                  inputMode="decimal"
+                  pattern="[0-9]*[.,]?[0-9]*"
+                  value={data.paycheckFirstOfMonth}
+                  onChange={v => onChange("paycheckFirstOfMonth", v)}
+                  placeholder="e.g. 1000"
+                />
+              </WizField>
+              <WizField label="Which Paycheck">
+                <WizSelect
+                  value={data.differentPaycheckOrdinal || "1"}
+                  onChange={v => onChange("differentPaycheckOrdinal", v)}
+                  options={paycheckOrdinalOptions}
+                />
+              </WizField>
+            </div>
+          ) : null}
+        </>
       )}
 
       <div style={{ margin: "24px 0 14px", borderTop: `1px solid ${T.border.subtle}`, paddingTop: 18 }}>
@@ -285,7 +416,7 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
         <WizInput
           type="number"
           inputMode="decimal"
-          pattern="[0-9]*"
+          pattern="[0-9]*[.,]?[0-9]*"
           value={data.weeklySpendAllowance}
           onChange={v => onChange("weeklySpendAllowance", v)}
           placeholder="e.g. 300"

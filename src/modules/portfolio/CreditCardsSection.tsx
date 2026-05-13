@@ -9,11 +9,23 @@
   import { Check,CheckCircle2,ChevronDown,CreditCard,Edit3 } from "../icons";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
   import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
+  import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
-  import { Badge } from "../ui.js";
   import { fmt } from "../utils.js";
   import type { PortfolioCollapsedSections } from "./types.js";
+  import {
+    vaultHeaderActionsStyle,
+    vaultHeaderChevronStyle,
+    vaultHeaderRowStyle,
+    vaultIconTileStyle,
+    vaultMetricPillStyle,
+    vaultMetricRailStyle,
+    vaultSectionFrameStyle,
+    vaultTitleStackStyle,
+    vaultTitleStyle,
+    vaultValuePillColumnStyle,
+  } from "./vaultHeaderStyles.js";
 
 interface EditCardForm {
     institution: string;
@@ -32,6 +44,9 @@ interface EditCardForm {
     statementCloseDay: string;
     paymentDueDay: string;
     minPayment: string;
+    selectedBonusCategories: string[];
+    activeRotatingCategories: string[];
+    activeHighestSpendCategories: string[];
 }
 
 interface CreditCardsSectionProps {
@@ -118,6 +133,9 @@ export default function CreditCardsSection({
         statementCloseDay: "",
         paymentDueDay: "",
         minPayment: "",
+        selectedBonusCategories: [],
+        activeRotatingCategories: [],
+        activeHighestSpendCategories: [],
     });
 
     const sortedCards = useMemo(() =>
@@ -186,6 +204,9 @@ export default function CreditCardsSection({
             statementCloseDay: card.statementCloseDay != null ? String(card.statementCloseDay) : "",
             paymentDueDay: card.paymentDueDay != null ? String(card.paymentDueDay) : "",
             minPayment: card.minPayment != null ? String(card.minPayment) : "",
+            selectedBonusCategories: Array.isArray(card.selectedBonusCategories) ? card.selectedBonusCategories : [],
+            activeRotatingCategories: Array.isArray(card.activeRotatingCategories) ? card.activeRotatingCategories : [],
+            activeHighestSpendCategories: Array.isArray(card.activeHighestSpendCategories) ? card.activeHighestSpendCategories : [],
         });
     };
 
@@ -211,6 +232,9 @@ export default function CreditCardsSection({
                         statementCloseDay: optionalInteger(editForm.statementCloseDay),
                         paymentDueDay: optionalInteger(editForm.paymentDueDay),
                         minPayment: optionalNumber(editForm.minPayment),
+                        selectedBonusCategories: editForm.selectedBonusCategories,
+                        activeRotatingCategories: editForm.activeRotatingCategories,
+                        activeHighestSpendCategories: editForm.activeHighestSpendCategories,
                     }
                     : c
             )
@@ -376,37 +400,31 @@ export default function CreditCardsSection({
     return (
         <div
             style={{
-                marginBottom: 16, padding: 0, overflow: "hidden",
-                border: `1px solid ${T.border.subtle}`, borderRadius: 16, background: "transparent",
+                marginBottom: 16,
+                ...vaultSectionFrameStyle(),
             }}
         >
             <div
                 onClick={() => setCollapsedSections(p => ({ ...p, creditCards: !p.creditCards }))}
                 className="hover-card"
-                style={{
-                    display: "flex", alignItems: "center", justifyContent: "space-between",
-                    padding: "16px 20px", cursor: "pointer",
-                    background: `linear-gradient(90deg, ${T.accent.primary}08, transparent)`,
-                    borderBottom: collapsedSections.creditCards ? "none" : `1px solid ${T.border.subtle}`,
-                }}
+                style={vaultHeaderRowStyle(T.accent.primary, Boolean(collapsedSections.creditCards))}
             >
-                <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flexWrap: "wrap" }}>
-                    <div style={{ width: 28, height: 28, borderRadius: 8, background: `${T.accent.primary}1A`, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 0 12px ${T.accent.primary}10` }}>
+                <div style={vaultIconTileStyle(T.accent.primary)}>
                         <CreditCard size={14} color={T.accent.primary} />
-                    </div>
-                    <h2 style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>Credit Cards</h2>
-                    <Badge
-                        variant="outline"
-                        style={{ fontSize: 9, color: T.accent.primary, borderColor: `${T.accent.primary}35`, background: `${T.accent.primary}10` }}
-                    >
-                        {sortedCards.length} {sortedCards.length === 1 ? "CARD" : "CARDS"}
-                    </Badge>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <Badge variant="outline" style={{ fontSize: 10, color: creditCardBalanceTone, borderColor: `${creditCardBalanceTone}40` }}>
+                <div style={vaultTitleStackStyle()}>
+                    <h2 style={vaultTitleStyle()}>Credit Cards</h2>
+                    <div style={vaultMetricRailStyle()}>
+                        <span style={vaultMetricPillStyle(T.accent.primary)}>
+                            {sortedCards.length} {sortedCards.length === 1 ? "card" : "cards"}
+                        </span>
+                    </div>
+                </div>
+                <div style={vaultHeaderActionsStyle()}>
+                    <span style={vaultValuePillColumnStyle(creditCardBalanceTone)}>
                         {fmt(creditCardBalanceTotal)}
-                    </Badge>
-                    <ChevronDown size={16} color={T.text.muted} className="chevron-animated" data-open={String(!collapsedSections.creditCards)} />
+                    </span>
+                    <ChevronDown size={16} color={T.text.muted} className="chevron-animated" data-open={String(!collapsedSections.creditCards)} style={vaultHeaderChevronStyle} />
                 </div>
             </div>
 
@@ -509,13 +527,25 @@ export default function CreditCardsSection({
                                                         return (
                                                             <div style={{ position: "relative" }}>
                                                                 <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontFamily: T.font.mono, fontSize: 14, fontWeight: 600 }}>$</span>
-                                                                <input type="number" inputMode="decimal" pattern="[0-9]*" step="0.01" value={editForm.balance} onChange={e => setEditForm(p => ({ ...p, balance: e.target.value }))} placeholder="Current Balance" aria-label="Current card balance" style={{ ...compactMonoInputStyle, paddingLeft: 28 }} />
+                                                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.balance} onChange={e => setEditForm(p => ({ ...p, balance: e.target.value }))} placeholder="Current Balance" aria-label="Current card balance" style={{ ...compactMonoInputStyle, paddingLeft: 28 }} />
                                                             </div>
                                                         );
                                                     })()}
                                                     <div style={{ display: "flex", gap: 8 }}>
-                                                        <SearchableSelect value={editForm.institution} onChange={v => setEditForm(p => ({ ...p, institution: v }))} placeholder="Issuer" options={INSTITUTIONS.map(i => ({ value: i, label: i }))} />
-                                                        <SearchableSelect value={editForm.name} onChange={v => setEditForm(p => ({ ...p, name: v }))} placeholder="Select Card" displayValue={editForm.name ? editForm.name.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || editForm.name : ""} options={(() => {
+                                                        <SearchableSelect value={editForm.institution} onChange={v => setEditForm(p => ({
+                                                            ...p,
+                                                            institution: v,
+                                                            selectedBonusCategories: [],
+                                                            activeRotatingCategories: [],
+                                                            activeHighestSpendCategories: [],
+                                                        }))} placeholder="Issuer" options={INSTITUTIONS.map(i => ({ value: i, label: i }))} />
+                                                        <SearchableSelect value={editForm.name} onChange={v => setEditForm(p => ({
+                                                            ...p,
+                                                            name: v,
+                                                            selectedBonusCategories: [],
+                                                            activeRotatingCategories: [],
+                                                            activeHighestSpendCategories: [],
+                                                        }))} placeholder="Select Card" displayValue={editForm.name ? editForm.name.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || editForm.name : ""} options={(() => {
                                                             const list = getIssuerCards(editForm.institution, cardCatalog);
                                                             const pinned = getPinnedForIssuer(editForm.institution, cardCatalog);
                                                             const pinnedSet = new Set(pinned.map(p => p.toLowerCase()));
@@ -528,7 +558,7 @@ export default function CreditCardsSection({
                                                     <div style={{ display: "flex", gap: 8 }}>
                                                         <div style={{ flex: 1, position: "relative" }}>
                                                             <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontFamily: T.font.mono, fontSize: 14, fontWeight: 600 }}>$</span>
-                                                            <input type="number" inputMode="decimal" pattern="[0-9]*" value={editForm.limit} onChange={e => setEditForm(p => ({ ...p, limit: e.target.value }))} placeholder="Limit" aria-label="Credit limit" style={{ ...compactMonoInputStyle, paddingLeft: 28 }} />
+                                                            <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.limit} onChange={e => setEditForm(p => ({ ...p, limit: e.target.value }))} placeholder="Limit" aria-label="Credit limit" style={{ ...compactMonoInputStyle, paddingLeft: 28 }} />
                                                         </div>
                                                         <div style={{ flex: 1 }}>
                                                             <input value={editForm.nickname} onChange={e => setEditForm(p => ({ ...p, nickname: e.target.value }))} placeholder="Nickname (e.g. 'Daily Driver')" aria-label="Card nickname" style={compactInputStyle} />
@@ -542,6 +572,22 @@ export default function CreditCardsSection({
                                                             </span>
                                                         </div>
                                                     )}
+                                                    <RewardCategoryPreferenceEditor
+                                                        cardName={editForm.name}
+                                                        linkedByPlaid={!!card._plaidAccountId}
+                                                        compact
+                                                        value={{
+                                                            selectedBonusCategories: editForm.selectedBonusCategories,
+                                                            activeRotatingCategories: editForm.activeRotatingCategories,
+                                                            activeHighestSpendCategories: editForm.activeHighestSpendCategories,
+                                                        }}
+                                                        onChange={(next) => setEditForm(p => ({
+                                                            ...p,
+                                                            selectedBonusCategories: next.selectedBonusCategories || [],
+                                                            activeRotatingCategories: next.activeRotatingCategories || [],
+                                                            activeHighestSpendCategories: next.activeHighestSpendCategories || [],
+                                                        }))}
+                                                    />
                                                 </>
                                             )}
 
@@ -551,7 +597,7 @@ export default function CreditCardsSection({
                                                     <div style={{ display: "flex", gap: 8 }}>
                                                         <div style={{ flex: 0.5, position: "relative" }}>
                                                             <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontFamily: T.font.mono, fontSize: 13, fontWeight: 600 }}>$</span>
-                                                            <input type="number" inputMode="decimal" pattern="[0-9]*" value={editForm.annualFee} onChange={e => setEditForm(p => ({ ...p, annualFee: e.target.value }))} placeholder="Annual Fee" aria-label="Annual fee" style={{ ...compactMonoInputStyle, paddingLeft: 28 }} />
+                                                            <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.annualFee} onChange={e => setEditForm(p => ({ ...p, annualFee: e.target.value }))} placeholder="Annual Fee" aria-label="Annual fee" style={{ ...compactMonoInputStyle, paddingLeft: 28 }} />
                                                         </div>
                                                         <div style={{ flex: 0.5, position: "relative" }}>
                                                             <span style={{ position: "absolute", left: 10, top: "8px", color: T.text.dim, fontSize: 11, fontWeight: 700, pointerEvents: "none" }}>AF DUE</span>
@@ -564,7 +610,7 @@ export default function CreditCardsSection({
                                                     <div style={{ display: "flex", gap: 8 }}>
                                                         <div style={{ flex: 1, position: "relative" }}>
                                                             <span style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontFamily: T.font.mono, fontSize: 12 }}>%</span>
-                                                            <input type="number" inputMode="decimal" pattern="[0-9]*" value={editForm.apr} onChange={e => setEditForm(p => ({ ...p, apr: e.target.value }))} placeholder="Standard APR (%)" aria-label="Standard APR percentage" style={{ ...compactMonoInputStyle, padding: "10px 24px 10px 10px" }} />
+                                                            <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.apr} onChange={e => setEditForm(p => ({ ...p, apr: e.target.value }))} placeholder="Standard APR (%)" aria-label="Standard APR percentage" style={{ ...compactMonoInputStyle, padding: "10px 24px 10px 10px" }} />
                                                         </div>
                                                     </div>
                                                     <div style={{ marginTop: -4, paddingLeft: 4 }}>
@@ -574,7 +620,7 @@ export default function CreditCardsSection({
                                                         <div style={{ display: "flex", gap: 8, marginTop: -4 }}>
                                                             <div style={{ flex: 0.5, position: "relative" }}>
                                                                 <span style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontFamily: T.font.mono, fontSize: 12 }}>%</span>
-                                                                <input type="number" inputMode="decimal" pattern="[0-9]*" value={editForm.promoAprAmount} onChange={e => setEditForm(p => ({ ...p, promoAprAmount: e.target.value }))} placeholder="Promo APR" aria-label="Promo APR percentage" style={{ ...compactMonoInputStyle, padding: "10px 24px 10px 10px" }} />
+                                                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.promoAprAmount} onChange={e => setEditForm(p => ({ ...p, promoAprAmount: e.target.value }))} placeholder="Promo APR" aria-label="Promo APR percentage" style={{ ...compactMonoInputStyle, padding: "10px 24px 10px 10px" }} />
                                                             </div>
                                                             <div style={{ flex: 0.5, position: "relative" }}>
                                                                 <span style={{ position: "absolute", left: 10, top: "8px", color: T.text.dim, fontSize: 11, fontWeight: 700, pointerEvents: "none" }}>PROMO EXP</span>
@@ -591,16 +637,16 @@ export default function CreditCardsSection({
                                                     <div style={{ display: "flex", gap: 6 }}>
                                                         <div style={{ flex: 1 }}>
                                                             <span style={{ fontSize: 9, color: T.text.dim, fontFamily: T.font.mono, display: "block", marginBottom: 2 }}>STMT CLOSES</span>
-                                                            <input type="number" inputMode="decimal" pattern="[0-9]*" min="1" max="31" value={editForm.statementCloseDay} onChange={e => setEditForm(p => ({ ...p, statementCloseDay: e.target.value }))} placeholder="Day" aria-label="Statement close day" style={compactMiniInputStyle} />
+                                                            <input type="text" inputMode="numeric" pattern="[0-9]*" min="1" max="31" enterKeyHint="done" value={editForm.statementCloseDay} onChange={e => setEditForm(p => ({ ...p, statementCloseDay: e.target.value.replace(/[^0-9]/g, "") }))} placeholder="Day" aria-label="Statement close day" style={compactMiniInputStyle} />
                                                         </div>
                                                         <div style={{ flex: 1 }}>
                                                             <span style={{ fontSize: 9, color: T.text.dim, fontFamily: T.font.mono, display: "block", marginBottom: 2 }}>PMT DUE</span>
-                                                            <input type="number" inputMode="decimal" pattern="[0-9]*" min="1" max="31" value={editForm.paymentDueDay} onChange={e => setEditForm(p => ({ ...p, paymentDueDay: e.target.value }))} placeholder="Day" aria-label="Payment due day" style={compactMiniInputStyle} />
+                                                            <input type="text" inputMode="numeric" pattern="[0-9]*" min="1" max="31" enterKeyHint="done" value={editForm.paymentDueDay} onChange={e => setEditForm(p => ({ ...p, paymentDueDay: e.target.value.replace(/[^0-9]/g, "") }))} placeholder="Day" aria-label="Payment due day" style={compactMiniInputStyle} />
                                                         </div>
                                                         <div style={{ flex: 1, position: "relative" }}>
                                                             <span style={{ fontSize: 9, color: T.text.dim, fontFamily: T.font.mono, display: "block", marginBottom: 2 }}>MIN PMT</span>
                                                             <span style={{ position: "absolute", left: 8, bottom: 9, color: T.text.dim, fontSize: 11, fontWeight: 600 }}>$</span>
-                                                            <input type="number" inputMode="decimal" pattern="[0-9]*" step="0.01" value={editForm.minPayment} onChange={e => setEditForm(p => ({ ...p, minPayment: e.target.value }))} placeholder="35" aria-label="Minimum payment" style={{ ...compactMiniInputStyle, padding: "8px 8px 8px 18px" }} />
+                                                            <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.minPayment} onChange={e => setEditForm(p => ({ ...p, minPayment: e.target.value }))} placeholder="35" aria-label="Minimum payment" style={{ ...compactMiniInputStyle, padding: "8px 8px 8px 18px" }} />
                                                         </div>
                                                     </div>
                                                     <input value={editForm.notes} onChange={e => setEditForm(p => ({ ...p, notes: e.target.value }))} placeholder="Notes" aria-label="Card notes" style={{ ...compactMiniInputStyle, padding: "8px 12px" }} />

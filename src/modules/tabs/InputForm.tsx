@@ -11,8 +11,10 @@
   import {
     ArrowLeft,
     AlertTriangle,
+    Check,
     Minus,
     Plus,
+    Trash2,
     Zap,
   } from "../icons";
   import UiGlyph from "../UiGlyph.js";
@@ -42,7 +44,6 @@
     SubmitBar,
     ValidationFeedback,
   } from "./inputForm/FeedbackSections.js";
-  import { AuditDateCard } from "./inputForm/AuditDateCard";
   import { CashAccountSection } from "./inputForm/CashAccountSection";
   import { ConfigSection } from "./inputForm/ConfigSection";
   import { DebtBalancesSection } from "./inputForm/DebtBalancesSection";
@@ -50,6 +51,8 @@
   import { PendingChargesSection } from "./inputForm/PendingChargesSection";
 import {
     buildAuditSubmitFormState,
+    buildOtherAssetAuditItems,
+    buildSavingsGoalAuditItems,
     buildInvestmentAuditSources,
     buildCashAccountMeta,
     buildLiveDebtBalanceLookup,
@@ -58,12 +61,15 @@ import {
     getEffectiveCashAccountTotal,
     getEffectiveInvestmentSourceValue,
     splitInvestmentAuditSources,
+    type AuditSetupGoal,
+    type AuditSetupOtherAsset,
     type InputDebt,
     type InputFormState,
     type InvestmentHoldingBreakdowns,
     type InvestmentAuditSource,
     type PendingCharge,
   } from "./inputForm/model.js";
+  import { getOtherAssetSourceId } from "../assetSourceIds.js";
   import {
     buildAddableDebtCards,
     buildCardSelectGroups,
@@ -117,6 +123,164 @@ interface PlaidTransaction {
   description: string;
   category?: string;
   accountName?: string;
+}
+
+interface AuditContextItemsSectionProps {
+  title: string;
+  subtitle: string;
+  accent: string;
+  items: Array<{
+    id: string;
+    name: string;
+    amountLabel: string;
+    detailLabel: string;
+  }>;
+  hiddenItems: Array<{
+    id: string;
+    name: string;
+    amountLabel: string;
+    detailLabel: string;
+  }>;
+  onRemove: (id: string) => void;
+  onRestore: (id: string) => void;
+}
+
+function AuditContextItemsSection({
+  title,
+  subtitle,
+  accent,
+  items,
+  hiddenItems,
+  onRemove,
+  onRestore,
+}: AuditContextItemsSectionProps) {
+  if (items.length === 0 && hiddenItems.length === 0) return null;
+  const rowStyle: CSSProperties = {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) auto 34px",
+    alignItems: "center",
+    gap: 10,
+    padding: "10px 12px",
+    borderRadius: T.radius.md,
+    background: T.bg.elevated,
+    border: `1px solid ${T.border.subtle}`,
+  };
+  return (
+    <Card variant="glass" style={{ marginBottom: 8, overflow: "hidden" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: 10,
+          marginBottom: 10,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <Label style={{ marginBottom: 3 }}>{title}</Label>
+          <div style={{ fontSize: 11, color: T.text.muted, lineHeight: 1.45 }}>{subtitle}</div>
+        </div>
+        <span
+          style={{
+            height: 24,
+            padding: "0 9px",
+            borderRadius: 999,
+            border: `1px solid ${accent}35`,
+            background: `${accent}10`,
+            color: accent,
+            fontSize: 9,
+            fontWeight: 850,
+            fontFamily: T.font.mono,
+            letterSpacing: "0.05em",
+            textTransform: "uppercase",
+            display: "inline-flex",
+            alignItems: "center",
+            whiteSpace: "nowrap",
+            flexShrink: 0,
+          }}
+        >
+          {items.length} in audit
+        </span>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {items.map((item) => (
+          <div key={item.id} style={rowStyle}>
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  color: T.text.primary,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {item.name}
+              </div>
+              <div style={{ marginTop: 3, fontSize: 10.5, color: T.text.dim, lineHeight: 1.35 }}>
+                {item.detailLabel}
+              </div>
+            </div>
+            <div style={{ fontSize: 12.5, fontWeight: 850, color: accent, fontFamily: T.font.mono }}>
+              {item.amountLabel}
+            </div>
+            <button
+              type="button"
+              aria-label={`Remove ${item.name} from this audit`}
+              onClick={() => {
+                haptic.light();
+                onRemove(item.id);
+              }}
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 10,
+                border: `1px solid ${T.border.subtle}`,
+                background: T.bg.surface,
+                color: T.text.dim,
+                display: "grid",
+                placeItems: "center",
+              }}
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        ))}
+        {hiddenItems.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingTop: items.length ? 2 : 0 }}>
+            {hiddenItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  haptic.light();
+                  onRestore(item.id);
+                }}
+                style={{
+                  minHeight: 28,
+                  padding: "0 9px",
+                  borderRadius: 999,
+                  border: `1px solid ${accent}32`,
+                  background: `${accent}0F`,
+                  color: accent,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  fontSize: 10,
+                  fontWeight: 800,
+                  fontFamily: T.font.mono,
+                  letterSpacing: "0.03em",
+                }}
+              >
+                <Check size={11} /> Restore {item.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
 }
 
 interface PlaidAutoFillData {
@@ -193,6 +357,13 @@ interface LabelProps {
 const Card = UICard as unknown as (props: CardComponentProps) => ReactNode;
 const Label = UILabel as unknown as (props: LabelProps) => ReactNode;
 
+function getLocalDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export default function InputForm({
   onSubmit,
   isLoading,
@@ -254,12 +425,9 @@ export default function InputForm({
   const [overridePlaid, setOverridePlaid] = useState<OverridePlaidState>({ checking: false, vault: false, debts: {}, cashAccounts: {} });
   const [deletedDebtCardIds, setDeletedDebtCardIds] = useState<Record<string, boolean>>({});
   const [deletedCashAccountIds, setDeletedCashAccountIds] = useState<Record<string, boolean>>({});
-  const [deletedInvestmentSourceIds, setDeletedInvestmentSourceIds] = useState<Record<string, boolean>>(
-    () =>
-      Object.fromEntries(
-        (typedFinancialConfig.excludedInvestmentSourceIds || []).map((sourceId) => [sourceId, true])
-      )
-  );
+  const [deletedInvestmentSourceIds, setDeletedInvestmentSourceIds] = useState<Record<string, boolean>>({});
+  const [deletedSavingsGoalIds, setDeletedSavingsGoalIds] = useState<Record<string, boolean>>({});
+  const [deletedOtherAssetIds, setDeletedOtherAssetIds] = useState<Record<string, boolean>>({});
   const hydratedAuditSeedKeyRef = useRef<string | null>(null);
 
   const [auditQuota, setAuditQuota] = useState<AuditQuota | null>(null);
@@ -359,12 +527,39 @@ export default function InputForm({
     [deletedInvestmentSourceIds, investmentSources]
   );
   const showInvestmentSection = visibleInvestmentSources.length > 0 || hiddenInvestmentSources.length > 0;
+  const savingsGoalAuditItems = useMemo(
+    () => buildSavingsGoalAuditItems(activeConfig.savingsGoals || []),
+    [activeConfig.savingsGoals]
+  );
+  const visibleSavingsGoals = useMemo(
+    () => savingsGoalAuditItems.filter((goal) => !deletedSavingsGoalIds[goal.id]),
+    [deletedSavingsGoalIds, savingsGoalAuditItems]
+  );
+  const hiddenSavingsGoals = useMemo(
+    () => savingsGoalAuditItems.filter((goal) => deletedSavingsGoalIds[goal.id]),
+    [deletedSavingsGoalIds, savingsGoalAuditItems]
+  );
+  const otherAssetAuditItems = useMemo(
+    () => buildOtherAssetAuditItems(activeConfig.otherAssets || [], getOtherAssetSourceId),
+    [activeConfig.otherAssets]
+  );
+  const visibleOtherAssets = useMemo(
+    () => otherAssetAuditItems.filter((asset) => !deletedOtherAssetIds[asset.id]),
+    [deletedOtherAssetIds, otherAssetAuditItems]
+  );
+  const hiddenOtherAssets = useMemo(
+    () => otherAssetAuditItems.filter((asset) => deletedOtherAssetIds[asset.id]),
+    [deletedOtherAssetIds, otherAssetAuditItems]
+  );
+  const showGoalSection = visibleSavingsGoals.length > 0 || hiddenSavingsGoals.length > 0;
+  const showOtherAssetSection = visibleOtherAssets.length > 0 || hiddenOtherAssets.length > 0;
   const hasConnectedCashInputs =
     visibleCheckingAccountMeta.count > 0 ||
     hiddenCheckingAccounts.length > 0 ||
     visibleSavingsAccountMeta.count > 0 ||
     hiddenSavingsAccounts.length > 0;
-  const hasPortfolioAuditInputs = hasConnectedCashInputs || showInvestmentSection || (cards || []).length > 0;
+  const hasPortfolioAuditInputs =
+    hasConnectedCashInputs || showInvestmentSection || showGoalSection || showOtherAssetSection || (cards || []).length > 0;
 
   const effectiveCheckingTotal = useMemo(
     () =>
@@ -610,6 +805,8 @@ export default function InputForm({
       ? `${Number(activeConfig.typicalHours || 0)} hrs from Income & Cash Flow`
       : activeConfig.incomeType === "variable"
         ? `${fmt(Number(activeConfig.averagePaycheck || 0))} from Income & Cash Flow`
+        : activeConfig.incomeType === "commission"
+          ? `${fmt(Number(activeConfig.commissionBasePaycheck || 0) + Number(activeConfig.averagePaycheck || 0))} floor from Income & Cash Flow`
         : `${fmt(Number(activeConfig.paycheckStandard || 0))} from Income & Cash Flow`;
 
   const buildMsg = (formOverride: InputFormState = form) =>
@@ -702,9 +899,9 @@ export default function InputForm({
     setOverridePlaid({ checking: false, vault: false, debts: {}, cashAccounts: {} });
     setDeletedDebtCardIds({});
     setDeletedCashAccountIds({});
-    setDeletedInvestmentSourceIds(
-      Object.fromEntries((typedFinancialConfig.excludedInvestmentSourceIds || []).map((sourceId) => [sourceId, true]))
-    );
+    setDeletedInvestmentSourceIds({});
+    setDeletedSavingsGoalIds({});
+    setDeletedOtherAssetIds({});
     setBudgetActuals({});
   };
   const clearAuditSetup = () => {
@@ -732,6 +929,8 @@ export default function InputForm({
     setDeletedDebtCardIds(Object.fromEntries(liveDebtCardIds.map((cardId) => [cardId, true])));
     setDeletedCashAccountIds(Object.fromEntries(allCashAccountIds.map((id) => [id, true])));
     setDeletedInvestmentSourceIds(Object.fromEntries(investmentSources.map((source) => [source.id, true])));
+    setDeletedSavingsGoalIds(Object.fromEntries(savingsGoalAuditItems.map((goal) => [goal.id, true])));
+    setDeletedOtherAssetIds(Object.fromEntries(otherAssetAuditItems.map((asset) => [asset.id, true])));
     setBudgetActuals({});
   };
 
@@ -983,7 +1182,6 @@ export default function InputForm({
         </Card>
       )}
       <div style={{ marginBottom: 20 }}>
-        <AuditDateCard value={form.date} onChange={(date) => s("date", date)} />
         {(showCheckingAccount || showSavingsAccount) && (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {showCheckingAccount && (
@@ -1092,6 +1290,66 @@ export default function InputForm({
             onChangeField={changeInvestmentField}
             onRemoveSource={removeInvestmentSource}
             onRestoreSource={restoreInvestmentSource}
+          />
+        )}
+        {showGoalSection && (
+          <AuditContextItemsSection
+            title="Savings Goals"
+            subtitle="Goals stay visible so the audit can protect near-term targets before deploying surplus."
+            accent={T.accent.primary}
+            items={visibleSavingsGoals.map((goal: AuditSetupGoal) => {
+              const pct =
+                goal.targetAmount > 0
+                  ? Math.max(0, Math.min(999, Math.round((goal.currentAmount / goal.targetAmount) * 100)))
+                  : 0;
+              return {
+                id: goal.id,
+                name: goal.name,
+                amountLabel: `${fmt(goal.currentAmount)} / ${fmt(goal.targetAmount)}`,
+                detailLabel: `${pct}% funded${goal.targetDate ? ` · target ${goal.targetDate}` : ""}`,
+              };
+            })}
+            hiddenItems={hiddenSavingsGoals.map((goal: AuditSetupGoal) => ({
+              id: goal.id,
+              name: goal.name,
+              amountLabel: fmt(goal.currentAmount),
+              detailLabel: goal.targetDate ? `Target ${goal.targetDate}` : "Hidden from this audit",
+            }))}
+            onRemove={(id) => setDeletedSavingsGoalIds((prev) => ({ ...prev, [id]: true }))}
+            onRestore={(id) =>
+              setDeletedSavingsGoalIds((prev) => {
+                const next = { ...prev };
+                delete next[id];
+                return next;
+              })
+            }
+          />
+        )}
+        {showOtherAssetSection && (
+          <AuditContextItemsSection
+            title="Other Assets"
+            subtitle="Assets are included in the briefing context; delete any one-off item only for this run."
+            accent={T.accent.cyan}
+            items={visibleOtherAssets.map((asset: AuditSetupOtherAsset) => ({
+              id: asset.id,
+              name: asset.name,
+              amountLabel: fmt(asset.value),
+              detailLabel: asset.liquid ? "Liquid / accessible asset" : "Illiquid or manually tracked asset",
+            }))}
+            hiddenItems={hiddenOtherAssets.map((asset: AuditSetupOtherAsset) => ({
+              id: asset.id,
+              name: asset.name,
+              amountLabel: fmt(asset.value),
+              detailLabel: "Hidden from this audit",
+            }))}
+            onRemove={(id) => setDeletedOtherAssetIds((prev) => ({ ...prev, [id]: true }))}
+            onRestore={(id) =>
+              setDeletedOtherAssetIds((prev) => {
+                const next = { ...prev };
+                delete next[id];
+                return next;
+              })
+            }
           />
         )}
       </div>
@@ -1301,10 +1559,10 @@ export default function InputForm({
                             $
                           </span>
                           <input
-                            type="number"
+                            type="text"
                             inputMode="decimal"
-                            pattern="[0-9]*"
-                            step="0.01"
+                            pattern="[0-9]*[.,]?[0-9]*"
+                            enterKeyHint="done"
                             aria-label={`${cat.name} weekly spending`}
                             value={budgetActuals[cat.name] || ""}
                             onChange={e => setBudgetActuals((p) => ({ ...p, [cat.name]: e.target.value }))}
@@ -1402,8 +1660,9 @@ export default function InputForm({
         setIsTestMode={setIsTestMode}
         onSubmit={() => {
           if (!canSubmit) return;
+          const formForAudit = { ...form, date: getLocalDateString() };
           const formWithAutoTime = buildAuditSubmitFormState({
-            form,
+            form: formForAudit,
             visibleInvestmentSources,
             effectiveCheckingTotal,
             effectiveSavingsTotal,
@@ -1416,6 +1675,8 @@ export default function InputForm({
             savingsOverrideActive: overridePlaid.vault,
             hiddenCheckingCount: hiddenCheckingAccounts.length,
             hiddenSavingsCount: hiddenSavingsAccounts.length,
+            visibleSavingsGoals,
+            visibleOtherAssets,
           });
           onSubmit(buildMsg(formWithAutoTime), { ...formWithAutoTime, budgetActuals }, isTestMode);
         }}

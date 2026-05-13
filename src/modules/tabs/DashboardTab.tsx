@@ -33,7 +33,6 @@ import {
   Settings,
   Shield,
 } from "../icons";
-import { isGatingEnforced } from "../subscription.js";
 import { Card as UICard } from "../ui.js";
 import { usePlaidSync } from "../usePlaidSync.js";
 import "./DashboardTab.css";
@@ -251,7 +250,7 @@ export default memo(function DashboardTab({
     .slice(0, 2);
 
   const canSyncPlaid = !current?.isTest && (cards.some((card) => card._plaidAccountId) || bankAccounts.some((account) => account._plaidAccountId));
-  const showInsightsBoard = Boolean(summary || insightSentences.length > 0 || nextActionBrief);
+  const showInsightsBoard = !privacyMode && Boolean(summary || insightSentences.length > 0 || nextActionBrief);
 
   const handleDemoAuditClick = useCallback(() => {
     if (!onDemoAudit) return;
@@ -271,12 +270,8 @@ export default memo(function DashboardTab({
 
   const handleViewTransactionsClick = useCallback(() => {
     haptic.light();
-    if (proEnabled || !isGatingEnforced()) {
-      onViewTransactions?.();
-    } else {
-      setShowPaywall(true);
-    }
-  }, [onViewTransactions, proEnabled]);
+    onViewTransactions?.();
+  }, [onViewTransactions]);
 
   const handleDiscussWithCFO = useCallback(() => {
     if (!p || !onDiscussWithCFO) return;
@@ -318,7 +313,11 @@ export default memo(function DashboardTab({
             }}
           />
 
-          <EmptyDashboard {...(onRestore ? { onRestore } : {})} onDemoAudit={onDemoAudit || (() => undefined)} />
+          <EmptyDashboard
+            {...(onRestore ? { onRestore } : {})}
+            onDemoAudit={onDemoAudit || (() => undefined)}
+            privacyMode={privacyMode}
+          />
         </div>
       </div>
     );
@@ -437,21 +436,25 @@ export default memo(function DashboardTab({
              </Suspense>
            )}
 
-           <DailyBriefCard
-             visible={Boolean(p)}
-             dailyBrief={dailyBrief}
-             safetyColor={safetyColor}
-             isSmallPhone={isSmallPhone}
-             isCompactWidth={isCompactWidth}
-             privacyMode={privacyMode}
-             {...(p && onDiscussWithCFO ? { onAskAI: handleDailyBriefAskAI } : {})}
-           />
+           {!privacyMode && (
+             <DailyBriefCard
+               visible={Boolean(p)}
+               dailyBrief={dailyBrief}
+               safetyColor={safetyColor}
+               isSmallPhone={isSmallPhone}
+               isCompactWidth={isCompactWidth}
+               privacyMode={privacyMode}
+               {...(p && onDiscussWithCFO ? { onAskAI: handleDailyBriefAskAI } : {})}
+             />
+           )}
 
-           <FreedomScoreCard
-             data={freedomScore}
-             proEnabled={proEnabled}
-             onUpgrade={() => setShowPaywall(true)}
-           />
+           {!privacyMode && (
+             <FreedomScoreCard
+               data={freedomScore}
+               proEnabled={proEnabled}
+               onUpgrade={() => setShowPaywall(true)}
+             />
+           )}
 
            {/* 📋 SETUP CHECKLIST — keep data quality near the top when incomplete */}
            {completedSteps < steps.length && (
@@ -465,77 +468,82 @@ export default memo(function DashboardTab({
              </DashboardSection>
            )}
 
-           <SafetySnapshotCard
-             visible={Boolean(p)}
-             safetyColor={safetyColor}
-             safetyLabel={safetyLabel}
-             safetyIcon={safetyIcon}
-             headline={safetySnapshot.headline}
-             summary={safetySnapshot.summary}
-             safeToSpend={Math.max(0, safetySnapshot.safeToSpend)}
-             protectedNeed={safetySnapshot.protectedNeed}
-             runwayWeeks={safetySnapshot.runwayWeeks}
-             pendingCharges={safetySnapshot.pendingCharges}
-             upcomingBills30d={safetySnapshot.upcomingBills30d}
-             primaryRiskLabel={primaryRiskLabel}
-             grade={grade}
-             score={score}
-             scoreColor={scoreColor}
-             isSmallPhone={isSmallPhone}
-             isCompactWidth={isCompactWidth}
-             privacyMode={privacyMode}
-           />
+           {!privacyMode && (
+             <SafetySnapshotCard
+               visible={Boolean(p)}
+               safetyColor={safetyColor}
+               safetyLabel={safetyLabel}
+               safetyIcon={safetyIcon}
+               headline={safetySnapshot.headline}
+               summary={safetySnapshot.summary}
+               safeToSpend={Math.max(0, safetySnapshot.safeToSpend)}
+               protectedNeed={safetySnapshot.protectedNeed}
+               runwayWeeks={safetySnapshot.runwayWeeks}
+               pendingCharges={safetySnapshot.pendingCharges}
+               upcomingBills30d={safetySnapshot.upcomingBills30d}
+               primaryRiskLabel={primaryRiskLabel}
+               grade={grade}
+               score={score}
+               scoreColor={scoreColor}
+               isSmallPhone={isSmallPhone}
+               isCompactWidth={isCompactWidth}
+               privacyMode={privacyMode}
+             />
+           )}
 
-          {/* ═══ SIGNAL STRIP — supporting wins/flags after the core safety read ═══ */}
-          <AlertStrip alerts={alerts} />
+           {/* ═══ SIGNAL STRIP — supporting wins/flags after the core safety read ═══ */}
+           {!privacyMode && <AlertStrip alerts={alerts} />}
 
-          <DashboardSection marginTop={4}>
-          <InsightsBoardCard
-            visible={showInsightsBoard}
-            summary={summary}
-            fallbackSummary={safetySnapshot.summary}
-            insightSentences={insightSentences}
-            nextActionBrief={nextActionBrief}
-            nextActionExpanded={nextActionExpanded}
-            safetyColor={safetyColor}
-            safetyLabel={safetyLabel}
-            safetyIcon={safetyIcon}
-            primaryRiskLabel={primaryRiskLabel}
-            isSmallPhone={isSmallPhone}
-            onToggleNextAction={() => {
-              haptic.light();
-              setNextActionExpanded((expanded) => !expanded);
-            }}
-            {...(p && onDiscussWithCFO ? { onDiscussWithCFO: handleDiscussWithCFO } : {})}
-          />
+           {showInsightsBoard && (
+             <DashboardSection marginTop={4}>
+               <InsightsBoardCard
+                 visible={showInsightsBoard}
+                 summary={summary}
+                 fallbackSummary={safetySnapshot.summary}
+                 insightSentences={insightSentences}
+                 nextActionBrief={nextActionBrief}
+                 nextActionExpanded={nextActionExpanded}
+                 safetyColor={safetyColor}
+                 safetyLabel={safetyLabel}
+                 safetyIcon={safetyIcon}
+                 primaryRiskLabel={primaryRiskLabel}
+                 isSmallPhone={isSmallPhone}
+                 onToggleNextAction={() => {
+                   haptic.light();
+                   setNextActionExpanded((expanded) => !expanded);
+                 }}
+                 {...(p && onDiscussWithCFO ? { onDiscussWithCFO: handleDiscussWithCFO } : {})}
+               />
+             </DashboardSection>
+           )}
 
-          </DashboardSection>
-
-           <DashboardOverview
-             grade={grade}
-             score={score}
-             scoreColor={scoreColor}
-             isSmallPhone={isSmallPhone}
-             isCompactWidth={isCompactWidth}
-             privacyMode={privacyMode}
-             netWorth={portfolioMetrics?.netWorth || 0}
-             spendableCash={portfolioMetrics?.spendableCash ?? 0}
-             ccDebt={portfolioMetrics?.ccDebt ?? 0}
-             safetySnapshot={safetySnapshot}
-             fireProjection={fireProjection}
-             canSync={canSyncPlaid}
-             syncing={syncing}
-             syncState={syncState}
-             proEnabled={proEnabled}
-             onOpenPortfolio={handleOpenPortfolio}
-             onOpenAudit={handleOpenAudit}
-             onSync={() => {
-               haptic.medium();
-               handleSyncBalances();
-             }}
-             onViewTransactions={handleViewTransactionsClick}
-             onUpgrade={() => setShowPaywall(true)}
-           />
+           {!privacyMode && (
+             <DashboardOverview
+               grade={grade}
+               score={score}
+               scoreColor={scoreColor}
+               isSmallPhone={isSmallPhone}
+               isCompactWidth={isCompactWidth}
+               privacyMode={privacyMode}
+               netWorth={portfolioMetrics?.netWorth || 0}
+               spendableCash={portfolioMetrics?.spendableCash ?? 0}
+               ccDebt={portfolioMetrics?.ccDebt ?? 0}
+               safetySnapshot={safetySnapshot}
+               fireProjection={fireProjection}
+               canSync={canSyncPlaid}
+               syncing={syncing}
+               syncState={syncState}
+               proEnabled={proEnabled}
+               onOpenPortfolio={handleOpenPortfolio}
+               onOpenAudit={handleOpenAudit}
+               onSync={() => {
+                 haptic.medium();
+                 handleSyncBalances();
+               }}
+               onViewTransactions={handleViewTransactionsClick}
+               onUpgrade={() => setShowPaywall(true)}
+             />
+           )}
 
           {showBackupNudge && (
             <DashboardSection marginTop={4}>

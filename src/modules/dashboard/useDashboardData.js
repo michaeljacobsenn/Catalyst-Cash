@@ -5,6 +5,7 @@ import { useAudit } from "../contexts/AuditContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { computeFireProjection } from "../fire.js";
+import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import {
   getPlaidInvestmentSourceId,
   isManualHoldingExcluded,
@@ -14,6 +15,33 @@ import { extractDashboardMetrics, fmt } from "../utils.js";
 import { buildDailyBriefModel } from "./dailyBrief.js";
 import { buildDashboardSafetyModel } from "./safetyModel.js";
 import { computeFreedomScore } from "./freedomScore.js";
+import { getOtherAssetSourceId } from "../assetSourceIds.js";
+
+export function getVisibleBankAccountBalance(account = {}) {
+  if (!account?._plaidManualFallback && account?._plaidBalance != null) {
+    return Number(account._plaidBalance) || 0;
+  }
+  return Number(account?.balance || 0) || 0;
+}
+
+export function computeCashTotalsFromBankAccounts(bankAccounts = []) {
+  return bankAccounts.reduce(
+    (totals, account) => {
+      const accountType = String(account?.accountType || "").toLowerCase();
+      if (accountType !== "checking" && accountType !== "savings") return totals;
+
+      const balance = getVisibleBankAccountBalance(account);
+      if (accountType === "savings") {
+        totals.savings += balance;
+      } else {
+        totals.checking += balance;
+      }
+      totals.hasCashAccounts = true;
+      return totals;
+    },
+    { checking: 0, savings: 0, hasCashAccounts: false }
+  );
+}
 
 function summarizeTrend(data, key, formatter) {
   if (!Array.isArray(data) || data.length < 2) {
@@ -56,42 +84,49 @@ export default function useDashboardData() {
   const investmentSnapshot = useMemo(() => {
     const holdings = financialConfig?.holdings || {};
     const excludedSourceIds = financialConfig?.excludedInvestmentSourceIds || [];
+    const emptyBucketTotals = {
+      k401: 0,
+      roth: 0,
+      brokerage: 0,
+      hsa: 0,
+      crypto: 0,
+    };
     const plaidBucketTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
       const bucket = account?.bucket;
       if (!bucket || !(bucket in totals)) return totals;
       if (isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(account))) return totals;
       totals[bucket] += Number(account?._plaidBalance || 0);
       return totals;
-    }, {
-      k401: 0,
-      roth: 0,
-      brokerage: 0,
-      hsa: 0,
-      crypto: 0,
-    });
+    }, { ...emptyBucketTotals });
+    const plaidBucketDisplayTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
+      const bucket = account?.bucket;
+      if (!bucket || !(bucket in totals)) return totals;
+      totals[bucket] += Number(account?._plaidBalance || 0);
+      return totals;
+    }, { ...emptyBucketTotals });
     const sections = [
       {
         key: "k401",
         label: "401(k)",
-        enabled: !!financialConfig?.track401k && ((holdings.k401?.length || 0) > 0 || plaidBucketTotals.k401 > 0),
+        enabled: !!financialConfig?.track401k && ((holdings.k401?.length || 0) > 0 || plaidBucketDisplayTotals.k401 > 0),
         color: T.status.blue,
       },
       {
         key: "roth",
         label: "Roth IRA",
-        enabled: !!financialConfig?.trackRothContributions && ((holdings.roth?.length || 0) > 0 || plaidBucketTotals.roth > 0),
+        enabled: !!financialConfig?.trackRothContributions && ((holdings.roth?.length || 0) > 0 || plaidBucketDisplayTotals.roth > 0),
         color: T.status.purple,
       },
       {
         key: "brokerage",
         label: "Brokerage",
-        enabled: !!financialConfig?.trackBrokerage && ((holdings.brokerage?.length || 0) > 0 || plaidBucketTotals.brokerage > 0),
+        enabled: !!financialConfig?.trackBrokerage && ((holdings.brokerage?.length || 0) > 0 || plaidBucketDisplayTotals.brokerage > 0),
         color: T.accent.emerald,
       },
       {
         key: "hsa",
         label: "HSA",
-        enabled: !!financialConfig?.trackHSA && ((holdings.hsa?.length || 0) > 0 || plaidBucketTotals.hsa > 0),
+        enabled: !!financialConfig?.trackHSA && ((holdings.hsa?.length || 0) > 0 || plaidBucketDisplayTotals.hsa > 0),
         color: T.accent.emerald,
       },
       {
@@ -103,29 +138,36 @@ export default function useDashboardData() {
     ];
     const result = [];
     let grandTotal = 0;
+    let displayGrandTotal = 0;
     for (const s of sections) {
       const items = holdings[s.key] || [];
       if (items.length === 0 && !s.enabled) continue;
       let total = 0;
+      let displayTotal = 0;
       let manualIncludedCount = 0;
       for (const h of items) {
-        if (isManualHoldingExcluded(excludedSourceIds, s.key, h)) continue;
         const price = marketPrices?.[h.symbol]?.price ?? h.lastKnownPrice ?? 0;
-        total += (parseFloat(h.shares) || 0) * price;
-        manualIncludedCount += 1;
+        const value = (parseFloat(h.shares) || 0) * price;
+        displayTotal += value;
+        if (!isManualHoldingExcluded(excludedSourceIds, s.key, h)) {
+          total += value;
+          manualIncludedCount += 1;
+        }
       }
       const combinedTotal = total + (plaidBucketTotals[s.key] || 0);
+      const combinedDisplayTotal = displayTotal + (plaidBucketDisplayTotals[s.key] || 0);
       const combinedCount =
         manualIncludedCount +
         ((financialConfig?.plaidInvestments || []).filter((pi) =>
           pi?.bucket === s.key && !isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(pi))
         ).length);
-      if (combinedTotal > 0 || s.enabled) {
-        result.push({ ...s, total: combinedTotal, count: combinedCount });
+      if (combinedDisplayTotal > 0 || s.enabled) {
+        result.push({ ...s, total: combinedTotal, displayTotal: combinedDisplayTotal, count: combinedCount });
       }
       grandTotal += combinedTotal;
+      displayGrandTotal += combinedDisplayTotal;
     }
-    return { accounts: result, total: grandTotal };
+    return { accounts: result, total: grandTotal, displayTotal: displayGrandTotal };
   }, [financialConfig, marketPrices]);
 
   // ── Unified Master Portfolio Metrics ──
@@ -134,31 +176,22 @@ export default function useDashboardData() {
     const otherAssets = financialConfig?.otherAssets || [];
     const nonCardDebts = financialConfig?.nonCardDebts || [];
 
-    const totalOtherAssets = otherAssets.reduce((s, a) => s + (a.value || 0), 0);
+    const excludedOtherAssetIds = new Set(financialConfig?.excludedOtherAssetIds || []);
+    const totalOtherAssetsDisplay = otherAssets.reduce((s, a) => s + (a.value || 0), 0);
+    const totalOtherAssets = otherAssets.reduce((s, a, index) => {
+      if (excludedOtherAssetIds.has(getOtherAssetSourceId(a, index))) return s;
+      return s + (a.value || 0);
+    }, 0);
     const totalDebtBalance = nonCardDebts.reduce((s, d) => s + (d.balance || 0), 0);
 
-    // Separate checking vs savings from Plaid-linked accounts
-    let plaidChecking = 0;
-    let plaidSavings = 0;
-    let hasPlaidCash = false;
-    bankAccounts.forEach(b => {
-      if (b._plaidBalance != null) {
-        hasPlaidCash = true;
-        if (b.accountType === "savings") {
-          plaidSavings += b._plaidBalance;
-        } else {
-          plaidChecking += b._plaidBalance;
-        }
-      }
-    });
-
-    const aiChecking = dashboardMetrics?.checking || 0;
-    const aiSavings = dashboardMetrics?.vault || 0;
+    const cashAccounts = computeCashTotalsFromBankAccounts(bankAccounts);
+    const aiChecking = dashboardMetrics?.checking ?? financialConfig?.checkingBalance ?? 0;
+    const aiSavings = dashboardMetrics?.vault ?? financialConfig?.vaultBalance ?? 0;
 
     // Spendable cash = checking accounts ONLY (what you can actually spend today)
-    const spendableCash = hasPlaidCash ? plaidChecking : aiChecking;
+    const spendableCash = cashAccounts.hasCashAccounts ? cashAccounts.checking : aiChecking;
     // Savings = vault/savings accounts + earmarked savings goals
-    const savingsCash = (hasPlaidCash ? plaidSavings : aiSavings)
+    const savingsCash = (cashAccounts.hasCashAccounts ? cashAccounts.savings : aiSavings)
       + savingsGoals.reduce((s, g) => s + (g.currentAmount || 0), 0);
     // Total liquid = checking + savings (for net worth / overview)
     const liquidCash = spendableCash + savingsCash;
@@ -180,19 +213,23 @@ export default function useDashboardData() {
       ccDebt,
       totalDebtBalance,
       totalOtherAssets,
+      totalOtherAssetsDisplay,
       totalInvestments: investmentSnapshot.total,
+      totalInvestmentsDisplay: investmentSnapshot.displayTotal,
     };
-  }, [financialConfig, bankAccounts, cards, investmentSnapshot.total, dashboardMetrics?.checking, dashboardMetrics?.vault]);
+  }, [financialConfig, bankAccounts, cards, investmentSnapshot.total, investmentSnapshot.displayTotal, dashboardMetrics?.checking, dashboardMetrics?.vault]);
+
+  const advisoryInvestmentTotal = investmentSnapshot.displayTotal ?? investmentSnapshot.total;
 
   const fireProjection = useMemo(() => {
     return computeFireProjection({
       financialConfig,
       renewals,
       cards,
-      portfolioMarketValue: investmentSnapshot.total,
+      portfolioMarketValue: advisoryInvestmentTotal,
       asOfDate: current?.date || new Date().toISOString().split("T")[0],
     });
-  }, [financialConfig, renewals, cards, investmentSnapshot.total, current?.date, current?.isTest]);
+  }, [financialConfig, renewals, cards, advisoryInvestmentTotal, current?.date, current?.isTest]);
 
   const safetySnapshot = useMemo(
     () =>
@@ -424,7 +461,7 @@ export default function useDashboardData() {
           const weeksToFree = Math.ceil(currentDebt / weeklyPaydown);
           const freeDate = new Date();
           freeDate.setDate(freeDate.getDate() + weeksToFree * 7);
-          result.freeDateStr = freeDate.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+          result.freeDateStr = formatIsoDateMmDdYyyy(freeDate, "");
           result.weeklyPaydown = weeklyPaydown;
         }
       }
@@ -506,12 +543,12 @@ export default function useDashboardData() {
         });
       }
 
-      if (investmentSnapshot.total > 0) {
+      if (advisoryInvestmentTotal > 0) {
         result.push({
           icon: cardDebt > 0 ? "🧭" : "🚀",
           color: cardDebt > 0 ? T.status.amber : T.status.green,
           title: cardDebt > 0 ? "Investing Guarded" : "Investing Gate",
-          text: cardDebt > 0 ? `Keep ${fmt(investmentSnapshot.total)} invested, but send new surplus to payoff first` : `${fmt(investmentSnapshot.total)} already compounding`,
+          text: cardDebt > 0 ? `Keep ${fmt(advisoryInvestmentTotal)} invested, but send new surplus to payoff first` : `${fmt(advisoryInvestmentTotal)} already compounding`,
         });
       }
 
@@ -549,7 +586,7 @@ export default function useDashboardData() {
               icon: "🚨",
               color: T.status.red,
               title: "Floor Breach Risk",
-              text: `$${Math.abs(weeklyDelta).toFixed(0)}/wk burn → floor by ${breachDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
+              text: `$${Math.abs(weeklyDelta).toFixed(0)}/wk burn → floor by ${formatIsoDateMmDdYyyy(breachDate, "")}`,
               pulse: true,
             });
           }
@@ -567,7 +604,7 @@ export default function useDashboardData() {
             icon: "🎯",
             color: T.status.green,
             title: "Debt-Free",
-            text: `At $${weeklyPaydown.toFixed(0)}/wk → ${freeDate.toLocaleDateString("en-US", { month: "short", year: "numeric" })}`,
+            text: `At $${weeklyPaydown.toFixed(0)}/wk → ${formatIsoDateMmDdYyyy(freeDate, "")}`,
           });
         }
       }
@@ -743,7 +780,7 @@ export default function useDashboardData() {
       }
     }
     return result;
-  }, [history, current?.isTest, current?.parsed, dashboardMetrics?.vault, financialConfig, cards, spendData, investmentSnapshot.total, portfolioMetrics?.netWorth]);
+  }, [history, current?.isTest, current?.parsed, dashboardMetrics?.vault, financialConfig, cards, spendData, advisoryInvestmentTotal, portfolioMetrics?.netWorth]);
 
   // ── Financial Freedom Score ──
   const freedomScore = useMemo(
@@ -756,10 +793,10 @@ export default function useDashboardData() {
         financialConfig,
         auditHistory: history,
         budgetActuals: current?.form?.budgetActuals,
-        investmentTotal: investmentSnapshot.total,
+        investmentTotal: advisoryInvestmentTotal,
         cards,
       }),
-    [current?.form, financialConfig, history, investmentSnapshot.total, cards, portfolioMetrics?.savingsCash]
+    [current?.form, financialConfig, history, advisoryInvestmentTotal, cards, portfolioMetrics?.savingsCash]
   );
 
   return {

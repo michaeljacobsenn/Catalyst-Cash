@@ -7,9 +7,20 @@
   import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
-  import { Badge } from "../ui.js";
   import { fmt } from "../utils.js";
   import type { PortfolioCollapsedSections } from "./types.js";
+  import {
+    vaultHeaderActionsStyle,
+    vaultHeaderChevronStyle,
+    vaultHeaderRowStyle,
+    vaultIconTileStyle,
+    vaultMetricPillStyle,
+    vaultMetricRailStyle,
+    vaultSectionFrameStyle,
+    vaultTitleStackStyle,
+    vaultTitleStyle,
+    vaultValuePillColumnStyle,
+  } from "./vaultHeaderStyles.js";
 
 interface EditBankForm {
     bank: string;
@@ -115,15 +126,23 @@ export default function BankAccountsSection({
         setBankAccounts(
             bankAccounts.map(a =>
                 a.id === id
-                    ? {
+                    ? (() => {
+                        const nextAccountType = editBankForm.accountType || a.accountType;
+                        return {
                         ...a,
                         bank: editBankForm.bank || a.bank,
-                        accountType: editBankForm.accountType || a.accountType,
+                        accountType: nextAccountType,
                         name: (editBankForm.name || "").trim() || a.name,
                         balance: editBankForm.balance === "" ? null : optionalNumber(editBankForm.balance) ?? 0,
                         apy: optionalNumber(editBankForm.apy),
                         notes: editBankForm.notes,
-                    }
+                        ...(a._plaidAccountId
+                            ? { _plaidAccountTypeOverride: nextAccountType }
+                            : a._plaidAccountTypeOverride
+                                ? { _plaidAccountTypeOverride: a._plaidAccountTypeOverride }
+                                : {}),
+                    };
+                    })()
                     : a
             )
         );
@@ -297,10 +316,46 @@ export default function BankAccountsSection({
                             aria-label="Account name"
                             style={{ width: "100%", fontSize: 13, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, outline: "none", boxSizing: "border-box" }}
                         />
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                            {(["checking", "savings"] as const).map((accountType) => {
+                                const selected = editBankForm.accountType === accountType;
+                                const label = accountType === "checking" ? "Checking" : "Savings";
+                                return (
+                                    <button
+                                        key={accountType}
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            setEditBankForm(p => ({ ...p, accountType }));
+                                        }}
+                                        style={{
+                                            height: 34,
+                                            borderRadius: T.radius.md,
+                                            border: `1px solid ${selected ? sectionColor : T.border.default}`,
+                                            background: selected ? `${sectionColor}18` : T.bg.elevated,
+                                            color: selected ? sectionColor : T.text.secondary,
+                                            fontSize: 11,
+                                            fontWeight: 850,
+                                            letterSpacing: "0.04em",
+                                            textTransform: "uppercase",
+                                            cursor: "pointer",
+                                        }}
+                                    >
+                                        {label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {acct._plaidAccountId && editBankForm.accountType !== acct.accountType && (
+                            <div style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.45 }}>
+                                This saves a Plaid category override, so future syncs keep this account under {editBankForm.accountType === "savings" ? "Savings" : "Checking"}.
+                            </div>
+                        )}
                         {!hasLivePlaidBalance ? (
                             <div style={{ position: "relative" }}>
                                 <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontSize: 12, fontWeight: 600 }}>$</span>
-                                <input type="number" inputMode="decimal" step="0.01" value={editBankForm.balance} onChange={e => setEditBankForm(p => ({ ...p, balance: e.target.value }))} placeholder="Current balance" aria-label="Current account balance" style={{ width: "100%", padding: "8px 10px 8px 22px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, fontSize: 13, outline: "none", boxSizing: "border-box" }} />
+                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editBankForm.balance} onChange={e => setEditBankForm(p => ({ ...p, balance: e.target.value }))} placeholder="Current balance" aria-label="Current account balance" style={{ width: "100%", padding: "8px 10px 8px 22px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, fontSize: 13, outline: "none", boxSizing: "border-box" }} />
                             </div>
                         ) : (
                                 <div style={{ padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.dim, fontSize: 11, lineHeight: 1.5 }}>
@@ -312,7 +367,7 @@ export default function BankAccountsSection({
                         )}
                         <div style={{ display: "flex", gap: 8 }}>
                             <div style={{ flex: 0.4, position: "relative" }}>
-                                <input type="number" inputMode="decimal" step="0.01" value={editBankForm.apy} onChange={e => setEditBankForm(p => ({ ...p, apy: e.target.value }))} placeholder="APY" aria-label="APY percentage" style={{ width: "100%", padding: "8px 24px 8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, fontSize: 13, outline: "none", boxSizing: "border-box" }} />
+                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editBankForm.apy} onChange={e => setEditBankForm(p => ({ ...p, apy: e.target.value }))} placeholder="APY" aria-label="APY percentage" style={{ width: "100%", padding: "8px 24px 8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, fontSize: 13, outline: "none", boxSizing: "border-box" }} />
                                 <span style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontSize: 12 }}>%</span>
                             </div>
                             <input value={editBankForm.notes} onChange={e => setEditBankForm(p => ({ ...p, notes: e.target.value }))} placeholder="Notes" aria-label="Account notes" style={{ flex: 1, fontSize: 13, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, outline: "none", boxSizing: "border-box" }} />
@@ -446,63 +501,35 @@ export default function BankAccountsSection({
         checkingAccounts.length > 0 ? (
         <div style={{ paddingBottom: 16 }}>
             <div
-                style={{
-                    padding: 0,
-                    overflow: "hidden",
-                    border: `1px solid ${T.border.subtle}`,
-                    borderRadius: 16,
-                    background: "transparent"
-                }}
+                style={vaultSectionFrameStyle()}
             >
                 <div
                     onClick={() => setCollapsedSections(p => ({ ...p, bankAccounts: !p.bankAccounts }))}
-                    style={{
-                        padding: "16px 20px",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        cursor: "pointer",
-                        background: `linear-gradient(90deg, ${T.status.blue}08, transparent)`,
-                        borderBottom: collapsedSections.bankAccounts ? "none" : `1px solid ${T.border.subtle}`,
-                    }}
+                    style={vaultHeaderRowStyle(T.status.blue, Boolean(collapsedSections.bankAccounts))}
                 >
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flexWrap: "wrap" }}>
-                        <div
-                            style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: 8,
-                                background: `${T.status.blue}1A`,
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                boxShadow: `0 0 12px ${T.status.blue}10`,
-                            }}
-                        >
+                    <div style={vaultIconTileStyle(T.status.blue)}>
                             <Landmark size={14} color={T.status.blue} />
-                        </div>
-                        <h2 style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
+                    </div>
+                    <div style={vaultTitleStackStyle()}>
+                        <h2 style={vaultTitleStyle()}>
                             Checking
                         </h2>
-                        <Badge
-                            variant="outline"
-                            style={{ fontSize: 9, color: T.status.blue, borderColor: `${T.status.blue}35`, background: `${T.status.blue}10` }}
-                        >
-                            {checkingAccounts.length} {checkingAccounts.length === 1 ? "ACCOUNT" : "ACCOUNTS"}
-                        </Badge>
+                        <div style={vaultMetricRailStyle()}>
+                            <span style={vaultMetricPillStyle(T.status.blue)}>
+                                {checkingAccounts.length} {checkingAccounts.length === 1 ? "account" : "accounts"}
+                            </span>
+                        </div>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <Badge
-                            variant="outline"
-                            style={{ fontSize: 10, color: checkingTotalTone, borderColor: `${checkingTotalTone}40` }}
-                        >
+                    <div style={vaultHeaderActionsStyle()}>
+                        <span style={vaultValuePillColumnStyle(checkingTotalTone)}>
                             {fmt(checkingTotal)}
-                        </Badge>
+                        </span>
                         <ChevronDown
                             size={16}
                             color={T.text.muted}
                             className="chevron-animated"
                             data-open={String(!collapsedSections.bankAccounts)}
+                            style={vaultHeaderChevronStyle}
                         />
                     </div>
                 </div>
@@ -518,63 +545,35 @@ export default function BankAccountsSection({
         savingsAccounts.length > 0 ? (
         <div style={{ paddingBottom: 16 }}>
             <div
-                style={{
-                    padding: 0,
-                    overflow: "hidden",
-                    border: `1px solid ${T.border.subtle}`,
-                    borderRadius: 16,
-                    background: "transparent",
-                }}
+                style={vaultSectionFrameStyle()}
             >
                 <div
                     onClick={() => setCollapsedSections(p => ({ ...p, savingsAccounts: !p.savingsAccounts }))}
-                    style={{
-                        padding: "16px 20px",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        cursor: "pointer",
-                        background: `linear-gradient(90deg, ${T.accent.emerald}08, transparent)`,
-                        borderBottom: collapsedSections.savingsAccounts ? "none" : `1px solid ${T.border.subtle}`,
-                    }}
+                    style={vaultHeaderRowStyle(T.accent.emerald, Boolean(collapsedSections.savingsAccounts))}
                 >
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flexWrap: "wrap" }}>
-                        <div
-                            style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: 8,
-                                background: `${T.accent.emerald}1A`,
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                boxShadow: `0 0 12px ${T.accent.emerald}10`,
-                            }}
-                        >
+                    <div style={vaultIconTileStyle(T.accent.emerald)}>
                             <DollarSign size={14} color={T.accent.emerald} />
-                        </div>
-                        <h2 style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
+                    </div>
+                    <div style={vaultTitleStackStyle()}>
+                        <h2 style={vaultTitleStyle()}>
                             Savings
                         </h2>
-                        <Badge
-                            variant="outline"
-                            style={{ fontSize: 9, color: T.accent.emerald, borderColor: `${T.accent.emerald}35`, background: `${T.accent.emerald}10` }}
-                        >
-                            {savingsAccounts.length} {savingsAccounts.length === 1 ? "ACCOUNT" : "ACCOUNTS"}
-                        </Badge>
+                        <div style={vaultMetricRailStyle()}>
+                            <span style={vaultMetricPillStyle(T.accent.emerald)}>
+                                {savingsAccounts.length} {savingsAccounts.length === 1 ? "account" : "accounts"}
+                            </span>
+                        </div>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <Badge
-                            variant="outline"
-                            style={{ fontSize: 10, color: savingsTotalTone, borderColor: `${savingsTotalTone}40` }}
-                        >
+                    <div style={vaultHeaderActionsStyle()}>
+                        <span style={vaultValuePillColumnStyle(savingsTotalTone)}>
                             {fmt(savingsTotal)}
-                        </Badge>
+                        </span>
                         <ChevronDown
                             size={16}
                             color={T.text.muted}
                             className="chevron-animated"
                             data-open={String(!collapsedSections.savingsAccounts)}
+                            style={vaultHeaderChevronStyle}
                         />
                     </div>
                 </div>

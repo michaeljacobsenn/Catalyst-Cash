@@ -51,13 +51,38 @@ const BRAND_ALIASES = {
     "alila",
     "thompson",
   ],
-  amazon: ["amazon", "amazon.com", "amazon marketplace", "amazon fresh", "amazon business", "amzn"],
+  // Amazon Prime ecosystem aliases. These bills/charges don't say "Amazon"
+  // in the merchant string, but they bill against the Amazon brand so cards
+  // with Amazon merchant bonuses (Prime Visa 5x, Amazon Visa 3x) should win.
+  amazon: [
+    "amazon",
+    "amazon.com",
+    "amazon marketplace",
+    "amazon fresh",
+    "amazon business",
+    "amzn",
+    "amazon prime",
+    "prime video",
+    "prime student",
+    "prime music",
+    "amazon music",
+    "audible",
+    "kindle",
+    "kindle unlimited",
+    "amazon photos",
+    "amazon kids",
+  ],
   aws: ["aws", "amazon web services"],
   wholefoods: ["whole foods", "whole foods market", "wholefds"],
   walmart: ["walmart", "wal-mart"],
   target: ["target"],
   bestbuy: ["best buy", "bestbuy"],
   wayfair: ["wayfair"],
+  homedepot: ["home depot", "the home depot"],
+  lowes: ["lowe s", "lowes", "lowe's"],
+  menards: ["menards"],
+  acehardware: ["ace hardware", "ace hardware store"],
+  harborfreight: ["harbor freight"],
   costco: ["costco", "costco gas"],
   samsclub: ["sam s club", "sam's club"],
   paypal: ["paypal"],
@@ -78,9 +103,207 @@ const BRAND_ALIASES = {
   spotify: ["spotify"],
   hulu: ["hulu"],
   disneyplus: ["disney plus", "disney+"],
+  max: ["hbo max", "max streaming"],
+  paramountplus: ["paramount plus", "paramount+"],
+  peacock: ["peacock tv", "peacock premium"],
+  appletv: ["apple tv+", "apple tv plus"],
+  applemusic: ["apple music"],
+  youtubepremium: ["youtube premium", "youtube music"],
   cvs: ["cvs", "cvs pharmacy"],
   walgreens: ["walgreens"],
+  // Dining chains — bills/transactions for these are usually missing both
+  // an MCC and any dining keyword, so they need explicit brand mapping.
+  starbucks: ["starbucks"],
+  dunkin: ["dunkin", "dunkin donuts"],
+  shakeshack: ["shake shack", "shakeshack"],
+  chipotle: ["chipotle"],
+  mcdonalds: ["mcdonald s", "mcdonalds"],
+  chickfila: ["chick fil a", "chick-fil-a", "chickfila"],
+  dominos: ["domino s", "dominos pizza", "dominos"],
+  pizzahut: ["pizza hut"],
+  papajohns: ["papa john s", "papa johns"],
+  subway: ["subway"],
+  tacobell: ["taco bell"],
+  wendys: ["wendy s", "wendys"],
+  kfc: ["kfc", "kentucky fried chicken"],
+  burgerking: ["burger king"],
+  fiveguys: ["five guys"],
+  sweetgreen: ["sweetgreen"],
+  panera: ["panera", "panera bread"],
+  chilis: ["chili s", "chilis grill"],
+  olivegarden: ["olive garden"],
+  cheesecakefactory: ["cheesecake factory"],
+  applebees: ["applebee s", "applebees"],
+  ihop: ["ihop"],
+  dennys: ["denny s", "dennys"],
+  buffalowildwings: ["buffalo wild wings", "bww"],
+  redrobin: ["red robin"],
+  outback: ["outback steakhouse"],
+  jerseymikes: ["jersey mike s", "jersey mikes"],
+  jimmyjohns: ["jimmy john s", "jimmy johns"],
+  whataburger: ["whataburger"],
+  inandout: ["in n out", "in-n-out", "in and out burger"],
+  popeyes: ["popeyes"],
+  arbys: ["arby s", "arbys"],
+  panda: ["panda express"],
+  qdoba: ["qdoba"],
+  // Gas stations (commonly missing MCC in Plaid sandbox/manual entry)
+  shell: ["shell oil", "shell gas"],
+  chevron: ["chevron"],
+  exxon: ["exxon", "exxonmobil"],
+  mobil: ["mobil gas"],
+  bp_gas: ["bp gas", "bp fuel"],
+  speedway: ["speedway gas"],
+  sunoco: ["sunoco"],
+  arco: ["arco gas"],
+  // Ride/transit brands not currently captured (uber/lyft already match the
+  // transit keyword list, but Uber Eats should resolve to dining).
+  ubereats: ["uber eats", "ubereats"],
+  grubhub: ["grubhub"],
+  postmates: ["postmates"],
 };
+
+// Brand → reward category mapping. Centralizes what used to be a chain of
+// inline `if (brand === "x") rewardCategory = "y"` checks so adding new
+// brands stays a single-line change.
+const BRAND_REWARD_CATEGORY = {
+  amazon: "online_shopping",
+  aws: "online_shopping",
+  doordash: "dining",
+  ubereats: "dining",
+  grubhub: "dining",
+  postmates: "dining",
+  instacart: "groceries",
+  wholefoods: "groceries",
+  netflix: "streaming",
+  spotify: "streaming",
+  hulu: "streaming",
+  disneyplus: "streaming",
+  max: "streaming",
+  paramountplus: "streaming",
+  peacock: "streaming",
+  appletv: "streaming",
+  applemusic: "streaming",
+  youtubepremium: "streaming",
+  cvs: "drugstores",
+  walgreens: "drugstores",
+  homedepot: "home_improvement",
+  lowes: "home_improvement",
+  menards: "home_improvement",
+  acehardware: "home_improvement",
+  harborfreight: "home_improvement",
+  costco: "wholesale_clubs",
+  samsclub: "wholesale_clubs",
+  // Dining chains
+  starbucks: "dining",
+  dunkin: "dining",
+  shakeshack: "dining",
+  chipotle: "dining",
+  mcdonalds: "dining",
+  chickfila: "dining",
+  dominos: "dining",
+  pizzahut: "dining",
+  papajohns: "dining",
+  subway: "dining",
+  tacobell: "dining",
+  wendys: "dining",
+  kfc: "dining",
+  burgerking: "dining",
+  fiveguys: "dining",
+  sweetgreen: "dining",
+  panera: "dining",
+  chilis: "dining",
+  olivegarden: "dining",
+  cheesecakefactory: "dining",
+  applebees: "dining",
+  ihop: "dining",
+  dennys: "dining",
+  buffalowildwings: "dining",
+  redrobin: "dining",
+  outback: "dining",
+  jerseymikes: "dining",
+  jimmyjohns: "dining",
+  whataburger: "dining",
+  inandout: "dining",
+  popeyes: "dining",
+  arbys: "dining",
+  panda: "dining",
+  qdoba: "dining",
+  // Gas stations
+  shell: "gas",
+  chevron: "gas",
+  exxon: "gas",
+  mobil: "gas",
+  bp_gas: "gas",
+  speedway: "gas",
+  sunoco: "gas",
+  arco: "gas",
+};
+
+// Plaid (and similar) ship verbose categories that don't map 1:1 to the
+// reward-category taxonomy. Normalize a few common shapes — anything not
+// listed falls through to null (catch-all), which is safer than letting a
+// junk string like "food drink" leak into the rewards engine.
+const PLAID_CATEGORY_TO_REWARD = {
+  "food and drink": "dining",
+  "food drink": "dining",
+  "food drink restaurants": "dining",
+  "food and drink restaurants": "dining",
+  "restaurants": "dining",
+  "fast food": "dining",
+  "coffee shop": "dining",
+  "coffee": "dining",
+  "groceries": "groceries",
+  "grocery": "groceries",
+  "supermarkets and groceries": "groceries",
+  "food and drink groceries": "groceries",
+  "gas stations": "gas",
+  "gas": "gas",
+  "fuel": "gas",
+  "transportation": "transit",
+  "ride share": "transit",
+  "taxi": "transit",
+  "public transportation": "transit",
+  "travel": "travel",
+  "airlines and aviation services": "travel",
+  "lodging": "travel",
+  "hotels": "travel",
+  "car rental": "travel",
+  "drugstore": "drugstores",
+  "pharmacies": "drugstores",
+  "shops online marketplaces": "online_shopping",
+  "online shopping": "online_shopping",
+  "home improvement": "home_improvement",
+  "home improvement stores": "home_improvement",
+  "shops hardware stores": "home_improvement",
+  "hardware stores": "home_improvement",
+  "building materials": "home_improvement",
+  "wholesale clubs": "wholesale_clubs",
+  "subscription": "streaming",
+  // Intentionally NOT mapped (left for catch-all):
+  //   "shops", "service", "services", "recreation", "bank fees", "tax",
+  //   "transfer", "payment", "interest", "other"
+};
+
+// Reject anything that isn't a known reward category before letting it
+// leak into ranking. Without this gate, "food drink" or "services" used
+// to be passed verbatim and ranking degenerated to catch-all (a strong
+// catch-all card would win everything by default).
+const VALID_REWARD_CATEGORIES = new Set([
+  "dining",
+  "groceries",
+  "gas",
+  "travel",
+  "transit",
+  "online_shopping",
+  "home_improvement",
+  "wholesale_clubs",
+  "streaming",
+  "drugstores",
+  "utilities",
+  "shipping",
+  "catch-all",
+]);
 
 const REWARD_CATEGORY_KEYWORDS = {
   dining: ["restaurant", "dining", "coffee", "cafe", "eatery", "bar", "grill"],
@@ -89,6 +312,7 @@ const REWARD_CATEGORY_KEYWORDS = {
   travel: ["travel", "airline", "flight", "hotel", "lodging", "resort", "rental car", "vacation"],
   transit: ["transit", "uber", "lyft", "metro", "train", "parking", "toll", "taxi"],
   online_shopping: ["online", "ecommerce", "marketplace", "retail", "shopping"],
+  home_improvement: ["home improvement", "hardware", "lumber", "building supply", "building materials"],
   wholesale_clubs: ["wholesale", "club"],
   streaming: ["streaming", "subscription", "video", "music"],
   drugstores: ["pharmacy", "drugstore", "drug store"],
@@ -122,6 +346,13 @@ const MCC_CATEGORY_MAP = new Map([
   [5812, "dining"],
   [5814, "dining"],
   [5912, "drugstores"],
+  [5200, "home_improvement"],
+  [5211, "home_improvement"],
+  [5231, "home_improvement"],
+  [5251, "home_improvement"],
+  [5712, "home_improvement"],
+  [5713, "home_improvement"],
+  [5714, "home_improvement"],
   [4111, "transit"],
   [4121, "transit"],
   [4131, "transit"],
@@ -240,15 +471,25 @@ export function inferMerchantIdentity(input = {}) {
   else if ((mcc != null && mcc >= 3351 && mcc <= 3441) || mcc === 7512) merchantType = "rental_car";
   else if (fallbackCategory === "travel" && keywordCategory === "travel") merchantType = "travel";
 
-  let rewardCategory = mccCategory || null;
-  if (!rewardCategory && brand === "doordash") rewardCategory = "dining";
-  if (!rewardCategory && brand === "instacart") rewardCategory = "groceries";
-  if (!rewardCategory && ["netflix", "spotify", "hulu", "disneyplus"].includes(brand || "")) rewardCategory = "streaming";
-  if (!rewardCategory && ["cvs", "walgreens"].includes(brand || "")) rewardCategory = "drugstores";
-  if (!rewardCategory && ["costco", "samsclub"].includes(brand || "")) rewardCategory = "wholesale_clubs";
-  if (!rewardCategory && ["amazon", "aws"].includes(brand || "")) rewardCategory = "online_shopping";
-  if (!rewardCategory && keywordCategory) rewardCategory = keywordCategory;
-  if (!rewardCategory && fallbackCategory) rewardCategory = fallbackCategory;
+  // Priority for reward-category inference (most specific → least specific):
+  //   1. MCC (issuer-provided)
+  //   2. Brand alias (e.g. "Prime Student" → amazon → online_shopping)
+  //   3. Plaid-style category mapping (normalized + alias-cleaned)
+  //   4. Keyword scan ("restaurant", "fuel", etc.)
+  // We intentionally do NOT fall through to raw `fallbackCategory` anymore.
+  // Letting strings like "food drink" or "service" reach ranking caused
+  // every card's catch-all multiplier to win by default, which surfaced as
+  // "Venture Rewards everywhere." If none of the above match, leave it null
+  // and the ranker will use catch-all explicitly with low confidence.
+  const brandCategory = brand && BRAND_REWARD_CATEGORY[brand] ? BRAND_REWARD_CATEGORY[brand] : null;
+  const plaidMappedCategory = fallbackCategory && PLAID_CATEGORY_TO_REWARD[fallbackCategory]
+    ? PLAID_CATEGORY_TO_REWARD[fallbackCategory]
+    : null;
+
+  let rewardCategory = mccCategory || brandCategory || plaidMappedCategory || keywordCategory || null;
+  if (rewardCategory && !VALID_REWARD_CATEGORIES.has(rewardCategory)) {
+    rewardCategory = null;
+  }
 
   const merchantKey =
     String(input.merchantId || "").trim() ||
@@ -258,7 +499,7 @@ export function inferMerchantIdentity(input = {}) {
 
   let confidence = "low";
   if (String(input.merchantId || "").trim() || mcc != null) confidence = "high";
-  else if (brand || keywordCategory || fallbackCategory) confidence = "medium";
+  else if (brand || keywordCategory || plaidMappedCategory) confidence = "medium";
 
   return {
     merchantId: String(input.merchantId || "").trim() || null,

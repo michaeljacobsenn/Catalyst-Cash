@@ -841,7 +841,7 @@ export default function SettingsTab({
   };
 
   const handlePasscodeChange = (e: ChangeEvent<HTMLInputElement>) => {
-    if (secretStorageStatus.mode === "native-unavailable") {
+    if (secretStorageStatus?.mode === "native-unavailable") {
       window.toast?.error?.("Secure storage is unavailable on this device. App Passcode is disabled until it is restored.");
       return;
     }
@@ -858,7 +858,7 @@ export default function SettingsTab({
   };
 
   const handleRequireAuthToggle = async (enable: boolean) => {
-    if (secretStorageStatus.mode === "native-unavailable") {
+    if (secretStorageStatus?.mode === "native-unavailable") {
       window.toast?.error?.("App Lock requires native secure storage, which is currently unavailable.");
       return;
     }
@@ -886,7 +886,7 @@ export default function SettingsTab({
 
   const handleUseFaceIdToggle = async (enable: boolean) => {
     if (isUpdatingBiometricPreference) return;
-    if (secretStorageStatus.mode === "native-unavailable") {
+    if (secretStorageStatus?.mode === "native-unavailable") {
       window.toast?.error?.("Biometric unlock requires native secure storage, which is currently unavailable.");
       return;
     }
@@ -968,6 +968,10 @@ export default function SettingsTab({
         ? financialConfig?.averagePaycheck
           ? `Avg $${financialConfig.averagePaycheck}`
           : "Variable income"
+        : financialConfig?.incomeType === "commission"
+          ? (financialConfig?.commissionBasePaycheck || financialConfig?.averagePaycheck)
+            ? `Floor $${Number(financialConfig.commissionBasePaycheck || 0) + Number(financialConfig.averagePaycheck || 0)}`
+            : "Commission income"
         : financialConfig?.paycheckStandard
           ? `$${financialConfig.paycheckStandard}/check`
           : "Salary profile";

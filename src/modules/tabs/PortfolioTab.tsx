@@ -4,15 +4,18 @@
   import { ViewToggle } from "../ui.js";
 const loadCardPortfolioTab = () => import("./CardPortfolioTab.js");
 const loadCardWizardTab = () => import("./CardWizardTab.js");
+const loadTransactionFeed = () => import("./TransactionFeed.js");
 
 const CardPortfolioTab = lazy(loadCardPortfolioTab);
 const CardWizardTab = lazy(loadCardWizardTab);
+const TransactionFeed = lazy(loadTransactionFeed);
 
-type PortfolioView = "vault" | "bestCard" | "rewards";
-const PORTFOLIO_VIEW_STORAGE_KEY = "portfolio-active-view";
+type PortfolioView = "vault" | "bestCard" | "rewards" | "ledger";
+const LEGACY_PORTFOLIO_VIEW_STORAGE_KEY = "portfolio-active-view";
 
 interface PortfolioTabProps {
   onViewTransactions?: (() => void) | undefined;
+  onConnectPlaid?: (() => Promise<void>) | undefined;
   proEnabled?: boolean;
   privacyMode?: boolean;
   themeTick?: number;
@@ -30,7 +33,6 @@ interface ViewToggleProps {
 }
 
 interface CardPortfolioTabProps {
-  onViewTransactions?: (() => void) | undefined;
   proEnabled?: boolean;
   embedded?: boolean;
   privacyMode?: boolean;
@@ -44,9 +46,17 @@ interface CardWizardTabProps {
   mode?: "best-card" | "rewards";
 }
 
+interface TransactionFeedProps {
+  onClose: () => void;
+  proEnabled?: boolean;
+  embedded?: boolean;
+  onConnectPlaid?: () => void | Promise<void>;
+}
+
 const TypedViewToggle = ViewToggle as unknown as (props: ViewToggleProps) => React.ReactNode;
 const TypedCardPortfolioTab = CardPortfolioTab as unknown as (props: CardPortfolioTabProps) => React.ReactNode;
 const TypedCardWizardTab = CardWizardTab as unknown as (props: CardWizardTabProps) => React.ReactNode;
+const TypedTransactionFeed = TransactionFeed as unknown as (props: TransactionFeedProps) => React.ReactNode;
 
 const PortfolioViewFallback = () => (
   <div style={{ width: "100%", padding: "20px 16px" }}>
@@ -61,23 +71,22 @@ const PortfolioViewFallback = () => (
   </div>
 );
 
-export default function PortfolioTab({ onViewTransactions, proEnabled = false, privacyMode = false, themeTick = 0 }: PortfolioTabProps) {
-  const [activeView, setActiveView] = useState<PortfolioView>(() => {
-    if (typeof window === "undefined") return "vault";
-    const saved = window.localStorage.getItem(PORTFOLIO_VIEW_STORAGE_KEY);
-    if (saved === "bestCard" || saved === "rewards" || saved === "vault") return saved;
-    return "vault";
-  });
+export default function PortfolioTab({ onConnectPlaid, proEnabled = false, privacyMode = false, themeTick = 0 }: PortfolioTabProps) {
+  const [activeView, setActiveView] = useState<PortfolioView>("vault");
   const _portfolioTypesAnchor: { cards?: Card[]; bankAccounts?: BankAccount[] } = {};
   void _portfolioTypesAnchor;
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.localStorage.removeItem(LEGACY_PORTFOLIO_VIEW_STORAGE_KEY);
+  }, []);
 
   // Catch the custom event to switch views programmatically
   React.useEffect(() => {
     const handleSwitch = (event: Event): void => {
       const customEvent = event as SwitchPortfolioViewEvent;
-      if (customEvent.detail === "vault" || customEvent.detail === "bestCard" || customEvent.detail === "rewards") {
+      if (customEvent.detail === "vault" || customEvent.detail === "bestCard" || customEvent.detail === "rewards" || customEvent.detail === "ledger") {
         setActiveView(customEvent.detail);
-        window.localStorage.setItem(PORTFOLIO_VIEW_STORAGE_KEY, customEvent.detail);
       }
     };
     window.addEventListener("switch-portfolio-view", handleSwitch);
@@ -86,15 +95,12 @@ export default function PortfolioTab({ onViewTransactions, proEnabled = false, p
 
   const handleViewChange = (nextView: PortfolioView) => {
     setActiveView(nextView);
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(PORTFOLIO_VIEW_STORAGE_KEY, nextView);
-    }
   };
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const warmup = () => {
-      void Promise.allSettled([loadCardPortfolioTab(), loadCardWizardTab()]);
+      void Promise.allSettled([loadCardPortfolioTab(), loadCardWizardTab(), loadTransactionFeed()]);
     };
     const idleId =
       typeof window.requestIdleCallback === "function"
@@ -126,6 +132,7 @@ export default function PortfolioTab({ onViewTransactions, proEnabled = false, p
             { id: "vault", label: "Vault" },
             { id: "bestCard", label: "Best Card" },
             { id: "rewards", label: "Rewards" },
+            { id: "ledger", label: "Ledger" },
           ]}
           active={activeView}
           onChange={handleViewChange}
@@ -136,7 +143,7 @@ export default function PortfolioTab({ onViewTransactions, proEnabled = false, p
       <div style={{ flex: 1, position: "relative", display: "flex", flexDirection: "column", minHeight: 0 }}>
         <div style={{ display: activeView === "vault" ? "flex" : "none", flex: 1, minHeight: 0 }}>
           <Suspense fallback={<PortfolioViewFallback />}>
-            <TypedCardPortfolioTab onViewTransactions={onViewTransactions} proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} />
+            <TypedCardPortfolioTab proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} />
           </Suspense>
         </div>
         <div style={{ display: activeView === "bestCard" ? "flex" : "none", flex: 1, minHeight: 0, width: "100%" }}>
@@ -147,6 +154,16 @@ export default function PortfolioTab({ onViewTransactions, proEnabled = false, p
         <div style={{ display: activeView === "rewards" ? "flex" : "none", flex: 1, minHeight: 0, width: "100%" }}>
           <Suspense fallback={<PortfolioViewFallback />}>
             <TypedCardWizardTab proEnabled={proEnabled} embedded privacyMode={privacyMode} mode="rewards" />
+          </Suspense>
+        </div>
+        <div style={{ display: activeView === "ledger" ? "flex" : "none", flex: 1, minHeight: 0, width: "100%" }}>
+          <Suspense fallback={<PortfolioViewFallback />}>
+            <TypedTransactionFeed
+              proEnabled={proEnabled}
+              embedded
+              {...(onConnectPlaid ? { onConnectPlaid } : {})}
+              onClose={() => handleViewChange("vault")}
+            />
           </Suspense>
         </div>
       </div>

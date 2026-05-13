@@ -1,16 +1,13 @@
 import DatePickerField from "../../DatePickerField.js";
 import { T } from "../../constants.js";
+import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
 import { Card, Label } from "../../ui.js";
 
 function formatAuditDateDisplay(value: string): string {
   if (!value) return "";
   const parsed = new Date(`${value}T12:00:00`);
   if (Number.isNaN(parsed.getTime())) return "";
-  return parsed.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatIsoDateMmDdYyyy(value, value);
 }
 
 interface AuditDateCardProps {

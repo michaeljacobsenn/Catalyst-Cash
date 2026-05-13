@@ -26,9 +26,12 @@ import { haptic } from "../haptics.js";
 import { IAP_PRICING } from "../subscription.js";
 import { log } from "../logger.js";
 import { Card } from "../ui.js";
+import { db } from "../utils.js";
 
 const loadRevenueCat = () => import("../revenuecat.js");
-import { trackFunnel } from "../funnelAnalytics.js";
+import { trackFunnel, trackPlaidTelemetry } from "../funnelAnalytics.js";
+
+const LEDGER_PREVIEW_TELEMETRY_KEY = "plaid-ledger-preview-telemetry";
 
 interface ProPaywallProps {
   onClose: () => void;
@@ -48,6 +51,27 @@ const FALLBACK_PLAN_KEYS: PlanKey[] = PLAN_DISPLAY_ORDER;
 
 function orderPlansForDisplay(plans: PlanKey[]): PlanKey[] {
   return PLAN_DISPLAY_ORDER.filter(planKey => plans.includes(planKey));
+}
+
+function getDaysSinceLedgerPreview(seenAt: unknown) {
+  const timestamp = Number(seenAt);
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return undefined;
+  return Math.max(0, Math.floor((Date.now() - timestamp) / (24 * 60 * 60 * 1000)));
+}
+
+export async function trackLedgerPreviewUpgrade(plan: PlanKey) {
+  try {
+    const previewState = await db.get(LEDGER_PREVIEW_TELEMETRY_KEY).catch(() => null) as { seenAt?: unknown } | null;
+    await trackPlaidTelemetry("ledger_preview_upgraded", {
+      tierBefore: "free",
+      plan,
+      surface: "ledger",
+      priorEventSeen: Boolean(previewState?.seenAt),
+      daysSincePreview: getDaysSinceLedgerPreview(previewState?.seenAt),
+    });
+  } catch {
+    // Ledger upgrade attribution is best-effort and must not affect purchase flow.
+  }
 }
 
 const PRO_VALUE_PILLARS = [
@@ -331,6 +355,9 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           void trackFunnel("trial_started");
         } else {
           void trackFunnel("converted");
+        }
+        if (source === "ledger") {
+          void trackLedgerPreviewUpgrade(plan);
         }
         void trackFunnel("pro_unlocked");
         onClose();

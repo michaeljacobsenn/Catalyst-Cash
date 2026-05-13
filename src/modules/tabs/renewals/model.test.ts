@@ -38,7 +38,7 @@ describe("renewals model", () => {
       chargedTo: "",
       chargedToId: "",
       chargedToType: "",
-      category: "subs",
+      category: "",
       nextDue: "",
     });
   });

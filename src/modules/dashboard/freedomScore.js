@@ -142,6 +142,7 @@ function scoreIncomeStability({ financialConfig, auditHistory }) {
   if (fc.incomeType === "salary") base = 70;
   else if (fc.incomeType === "hourly") base = 55;
   else if (fc.incomeType === "variable") base = 45;
+  else if (fc.incomeType === "commission") base = 42;
 
   // Check surplus trend from audit history
   const recentAudits = (auditHistory || []).filter(a => !a.isTest && a.form).slice(0, 8);
