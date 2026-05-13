@@ -135,7 +135,7 @@ async function runSmoke() {
 
     await page.getByRole("button", { name: /Begin.*audit|Run.*audit/i }).first().click();
 
-    await waitVisible(page.getByRole("spinbutton", { name: "Checking balance" }), "Checking balance input");
+    await waitVisible(page.getByRole("textbox", { name: "Checking balance" }), "Checking balance input");
     await waitVisible(page.getByLabel(/Notes for this/i), "Notes field");
 
     process.stdout.write("Smoke E2E passed: dashboard boot -> new audit overlay.\n");

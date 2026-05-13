@@ -1947,9 +1947,7 @@ describe("fmt", () => {
 describe("fmtDate", () => {
   it("formats ISO date strings", () => {
     const result = fmtDate("2024-01-15");
-    expect(result).toContain("January");
-    expect(result).toContain("15");
-    expect(result).toContain("2024");
+    expect(result).toBe("01-15-2024");
   });
 
   it("handles null/empty", () => {
