@@ -103,6 +103,6 @@ export default defineConfig({
     port: 5173,
   },
   test: {
-    exclude: ["tests/e2e/**", "node_modules/**"],
+    exclude: ["tests/e2e/**", ".claude/**", "node_modules/**"],
   },
 });

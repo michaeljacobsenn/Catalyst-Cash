@@ -61,10 +61,11 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
   });
 
   it("returns cap periods for capped cards", () => {
-    localStorage.setItem("ota_rotating_categories", JSON.stringify({ "Discover it Cash Back": ["groceries"] }));
+    localStorage.setItem("ota_rotating_categories", JSON.stringify({ "Discover it Cash Back": ["dining"] }));
+    localStorage.setItem("reward-card-preferences", JSON.stringify({ "U.S. Bank Cash+ Visa Signature Card": { selectedCategories: ["streaming"] } }));
     expect(getCardMultiplier("American Express Blue Cash Preferred Card", "groceries").capPeriod).toBe("year");
     expect(getCardMultiplier("Citi Custom Cash Card", "dining").capPeriod).toBe("statement");
-    expect(getCardMultiplier("Discover it Cash Back", "groceries").capPeriod).toBe("quarter");
+    expect(getCardMultiplier("Discover it Cash Back", "dining").capPeriod).toBe("quarter");
     expect(getCardMultiplier("U.S. Bank Cash+ Visa Signature Card", "streaming").capPeriod).toBe("quarter");
   });
 
@@ -102,19 +103,19 @@ describe("rewards catalog metadata", () => {
     const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
 
     expect(metadata.source).toBe("built-in");
-    expect(metadata.version).toBe("2026.05.07");
+    expect(metadata.version).toBe("2026.05.13");
     expect(metadata.status).toBe("fresh");
   });
 
   it("reports stale live catalog metadata after the review window", () => {
-    localStorage.setItem("ota_catalog_version", "2026.04.20");
-    localStorage.setItem("ota_catalog_synced_at", "2026-04-20T10:00:00.000Z");
-    localStorage.setItem("ota_catalog_reviewed_at", "2026-04-20T10:00:00.000Z");
+    localStorage.setItem("ota_catalog_version", "2026.02.20");
+    localStorage.setItem("ota_catalog_synced_at", "2026-02-20T10:00:00.000Z");
+    localStorage.setItem("ota_catalog_reviewed_at", "2026-02-20T10:00:00.000Z");
 
     const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
 
     expect(metadata.source).toBe("live");
-    expect(metadata.version).toBe("2026.04.20");
+    expect(metadata.version).toBe("2026.02.20");
     expect(metadata.status).toBe("stale");
     expect(metadata.isStale).toBe(true);
   });

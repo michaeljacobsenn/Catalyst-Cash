@@ -51,8 +51,8 @@ describe("rewards and bills intelligence", () => {
     expect(intelligence.freshness.status).toBe("fresh");
   });
 
-  it("marks catalog status stale after a week", () => {
-    localStorage.setItem("ota_catalog_synced_at", "2026-04-20T10:00:00.000Z");
+  it("marks catalog status stale after the current review window", () => {
+    localStorage.setItem("ota_catalog_synced_at", "2026-02-20T10:00:00.000Z");
     expect(getRewardCatalogFreshness(new Date("2026-05-01T10:00:00.000Z")).status).toBe("stale");
   });
 
