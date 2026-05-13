@@ -18,6 +18,7 @@
   import type { SignupBonus, SignupBonusProgress } from "../signupBonuses.js";
   import { SIGNUP_BONUS_PROGRESS_CACHE_KEY, normalizeSignupBonusProgressCache } from "../signupBonuses.js";
   import { haptic } from "../haptics.js";
+  import CatalogFreshnessPill from "../rewards/CatalogFreshnessPill.js";
   import RewardCardVisual from "../RewardCardVisual.js";
   import {
     AlertCircle,
@@ -160,6 +161,8 @@ interface RewardInfo {
   cpp: number;
   notes: string | null;
   rotating: number | null;
+  choiceBonus?: number | null;
+  highestSpendActive?: boolean;
   mobileWallet: number | null;
 }
 
@@ -902,7 +905,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       .flatMap((category) => {
         const sorted = activeCreditCards
           .map((card) => {
-            const rewardInfo = getCardMultiplier(card.name, category.id, customValuations) as RewardInfo;
+            const rewardInfo = getCardMultiplier(card.name, category.id, customValuations, {
+              card,
+              usedCaps: { [String(card.id)]: statementCycleSpend[String(card.id)] || {} },
+            }) as RewardInfo;
             return {
               card,
               effectiveYield: rewardInfo.effectiveYield,
@@ -923,7 +929,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
           rateLabel: leader.rateLabel,
         }];
       });
-  }, [activeCreditCards, customValuations]);
+  }, [activeCreditCards, customValuations, statementCycleSpend]);
 
   const handleSearch = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -1244,6 +1250,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       const issuerCategory = getIssuerCategoryOverride(merchantName, card.institution);
       const effectiveCategory = issuerCategory || resolvedCategory;
       const rewardInfo = getCardMultiplier(card.name, effectiveCategory, customValuations, {
+        card,
+        usedCaps: { [String(card.id)]: statementCycleSpend[String(card.id)] || {} },
         merchantIdentity: {
           ...merchantIdentity,
           rewardCategory: merchantIdentity.rewardCategory || effectiveCategory,
@@ -1781,8 +1789,11 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
         {!rewardsTrackerOnly && !resolvedCategory && !isTyping && !showValuations && !categorizing && !error && (
           <Card variant="glass" style={{ padding: isNarrowPhone ? "16px 14px" : "18px", borderRadius: 24, display: "grid", gap: 14 }}>
             <div style={{ display: "grid", gap: 4 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 2 }}>
-                Quick picks
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 2 }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                  Quick picks
+                </div>
+                <CatalogFreshnessPill cards={cards} compact />
               </div>
               <div style={{ fontSize: 18, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.02em" }}>
                 Best card by everyday category
@@ -2520,7 +2531,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                 {(() => {
                   const allCats = ["dining", "groceries", "gas", "travel", "transit", "online_shopping", "streaming", "wholesale_clubs", "drugstores", "catch-all"];
                   const profile = allCats.map(cat => {
-                    const info = getCardMultiplier(winner.name, cat, customValuations);
+                    const info = getCardMultiplier(winner.name, cat, customValuations, {
+                      card: winner,
+                      usedCaps: { [String(winner.id)]: statementCycleSpend[String(winner.id)] || {} },
+                    });
                     return { cat, label: formatRewardCategoryLabel(cat), multiplier: info.multiplier, currency: info.currency, yield: info.effectiveYield, active: cat === (winner.effectiveCategory || resolvedCategory) };
                   });
                   return (

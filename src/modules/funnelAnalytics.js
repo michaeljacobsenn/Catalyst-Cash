@@ -27,6 +27,73 @@ const MAX_CONTEXT_DEPTH = 3;
 const MAX_CONTEXT_KEYS = 20;
 const MAX_CONTEXT_ITEMS = 20;
 const MAX_STRING_LENGTH = 200;
+const SAFE_PLAID_DATASETS = new Set(["balances", "transactions", "liabilities", "investments"]);
+
+export const VALID_PLAID_TELEMETRY_EVENTS = new Set([
+  "plaid_link_started",
+  "plaid_link_succeeded",
+  "plaid_link_exited",
+  "plaid_exchange_failed",
+  "plaid_limit_blocked",
+  "plaid_refresh_requested",
+  "plaid_refresh_result",
+  "plaid_stale_snapshot_seen",
+  "plaid_reconnect_started",
+  "plaid_reconnect_succeeded",
+  "plaid_reconnect_failed",
+  "manual_fallback_used",
+  "ledger_preview_opened",
+  "ledger_preview_upgraded",
+  "plaid_cost_summary_joined_to_conversion",
+]);
+
+export const PLAID_TELEMETRY_CONTEXT_KEYS = new Set([
+  "tier",
+  "surface",
+  "source",
+  "reason",
+  "reconnect",
+  "manual",
+  "background",
+  "cooldownState",
+  "result",
+  "datasets",
+  "limit",
+  "existingConnectionCount",
+  "existingItemCount",
+  "connectionCount",
+  "refreshedItemCount",
+  "cachedItemCount",
+  "failedItemCount",
+  "retryAfterMs",
+  "accountCountBucket",
+  "transactionCountBucket",
+  "cachedAgeBucket",
+  "ageBucket",
+  "durationBucket",
+  "errorCode",
+  "errorType",
+  "status",
+  "knownIssue",
+  "retryable",
+  "institutionId",
+  "institutionIdKnown",
+  "recordType",
+  "count",
+  "hasPlaid",
+  "priorEventSeen",
+  "daysSincePreview",
+  "tierBefore",
+  "plan",
+  "linkedItemCount",
+  "cost30d",
+  "converted",
+  "retained",
+  "activeDays",
+]);
+
+const FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN =
+  /(?:access|public|processor)_?token|item_?id|account_?id|transaction_?id|account_?(?:name|mask|number)|official_?name|routing_?number|balance|amount|merchant|metadata|raw|plaid.*(?:account|transaction|institution|metadata)|error_?object/i;
 
 function sanitizeTelemetryString(value) {
   return String(value ?? "")
@@ -59,6 +126,68 @@ function sanitizeTelemetryContext(value, depth = 0) {
     );
   }
   return sanitizeTelemetryString(value);
+}
+
+function sanitizePlaidTelemetryValue(key, value) {
+  if (value == null) return value;
+
+  if (key === "datasets") {
+    if (Array.isArray(value)) {
+      const datasets = value
+        .map(item => String(item || "").trim().toLowerCase())
+        .filter(item => SAFE_PLAID_DATASETS.has(item));
+      return datasets.length > 0 ? Array.from(new Set(datasets)) : undefined;
+    }
+    if (typeof value === "object") {
+      const datasets = Object.entries(value)
+        .filter(([, enabled]) => Boolean(enabled))
+        .map(([dataset]) => String(dataset || "").trim().toLowerCase())
+        .filter(dataset => SAFE_PLAID_DATASETS.has(dataset));
+      return datasets.length > 0 ? Array.from(new Set(datasets)) : undefined;
+    }
+    const dataset = String(value || "").trim().toLowerCase();
+    return SAFE_PLAID_DATASETS.has(dataset) ? [dataset] : undefined;
+  }
+
+  if (typeof value === "string") return sanitizeTelemetryString(value);
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value === "boolean") return value;
+  if (Array.isArray(value)) {
+    const sanitizedItems = value
+      .slice(0, MAX_CONTEXT_ITEMS)
+      .map(item => {
+        if (typeof item === "string") return sanitizeTelemetryString(item);
+        if (typeof item === "number") return Number.isFinite(item) ? item : undefined;
+        if (typeof item === "boolean") return item;
+        return undefined;
+      })
+      .filter(item => item !== undefined);
+    return sanitizedItems.length > 0 ? sanitizedItems : undefined;
+  }
+
+  return undefined;
+}
+
+export function isValidPlaidTelemetryEvent(eventName) {
+  return VALID_PLAID_TELEMETRY_EVENTS.has(String(eventName || ""));
+}
+
+export function buildPlaidTelemetryContext(context = {}) {
+  if (!context || typeof context !== "object" || Array.isArray(context)) return {};
+
+  const safeEntries = [];
+  for (const [rawKey, rawValue] of Object.entries(context)) {
+    const key = String(rawKey || "").trim();
+    if (!PLAID_TELEMETRY_CONTEXT_KEYS.has(key)) continue;
+    if (FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN.test(key)) continue;
+
+    const value = sanitizePlaidTelemetryValue(key, rawValue);
+    if (value === undefined) continue;
+    safeEntries.push([key, value]);
+    if (safeEntries.length >= PLAID_TELEMETRY_CONTEXT_KEYS.size) break;
+  }
+
+  return Object.fromEntries(safeEntries);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -150,7 +279,9 @@ export async function trackSupportEvent(eventName, context = {}) {
   if (!VALID_SUPPORT_EVENTS.has(eventName)) return;
 
   try {
-    const safeContext = sanitizeTelemetryContext(context) || {};
+    const safeContext = isValidPlaidTelemetryEvent(eventName)
+      ? buildPlaidTelemetryContext(context)
+      : sanitizeTelemetryContext(context) || {};
     const events = (await db.get(SUPPORT_EVENTS_KEY)) || [];
     events.push({
       event: eventName,
@@ -206,6 +337,19 @@ async function sendFunnelTelemetry(eventName, context, type = "funnel") {
     }).catch(() => {});
   } catch {
     // Telemetry is best-effort — never block the user flow
+  }
+}
+
+export async function trackPlaidTelemetry(eventName, context = {}, type = "funnel") {
+  if (!isValidPlaidTelemetryEvent(eventName)) return false;
+
+  try {
+    const safeContext = buildPlaidTelemetryContext(context);
+    void sendFunnelTelemetry(eventName, safeContext, type === "support" ? "support" : "funnel");
+    return true;
+  } catch (err) {
+    void log.warn("funnel", "Failed to track Plaid telemetry event", { event: eventName, error: err?.message });
+    return false;
   }
 }
 

@@ -73,10 +73,10 @@ export function InlineOverrideMoneyInput({
         </span>
         <input
           id={id}
-          type="number"
-          step="0.01"
+          type="text"
           inputMode="decimal"
-          pattern="[0-9.]*"
+          pattern="[0-9]*[.,]?[0-9]*"
+          enterKeyHint="done"
           value={value}
           placeholder={placeholder}
           onChange={onChange}

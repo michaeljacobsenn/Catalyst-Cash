@@ -16,7 +16,7 @@ import {
   findLikelyCardDuplicates,
   reviewPlaidDuplicateCandidates,
 } from "./plaidDuplicateResolution.js";
-import { trackSupportEvent } from "./funnelAnalytics.js";
+import { trackPlaidTelemetry, trackSupportEvent } from "./funnelAnalytics.js";
 import { recordFirstBankConnectionValue } from "./valueMoments.js";
 import {
   FREE_PLAID_CONNECTION_SWITCH_COOLDOWN_MS,
@@ -73,6 +73,7 @@ const EXCHANGE_TIMEOUT_MS = 20_000;
 const SYNC_FORCE_TIMEOUT_MS = 120_000;
 const SYNC_STATUS_TIMEOUT_MS = 30_000;
 const DEFAULT_SYNC_STATUS_RETRIES = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const PLAID_LINK_UI_TIMEOUT_MS = 600_000; // 10 minutes
 const PLAID_OAUTH_HANDOFF_TIMEOUT_MS = 90_000;
 const PLAID_OAUTH_RETURN_GRACE_MS = 12_000;
@@ -135,15 +136,41 @@ function normalizePlaidAccountType(value) {
   return String(value || "").trim().toLowerCase();
 }
 
-function isPlaidInvestmentAccount(account = {}) {
+function isMerrillInstitution(value) {
+  return /\bmerrill\b/i.test(String(value || ""));
+}
+
+function isMerrillInvestmentLikeAccount(account = {}, institutionName = "") {
+  if (!isMerrillInstitution(institutionName)) return false;
+  const name = normText([account.officialName, account.name].filter(Boolean).join(" "));
+  const subtype = normalizePlaidAccountType(account.subtype);
+  if (!name && !subtype) return false;
+
+  if (
+    name.includes("cash management account") ||
+    /\bcma\b/.test(name) ||
+    name.includes("brokerage") ||
+    name.includes("merrill edge") ||
+    name.includes("investment") ||
+    name.includes("ira") ||
+    subtype === "brokerage"
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function isPlaidInvestmentAccount(account = {}, institutionName = "") {
   const type = normalizePlaidAccountType(account.type);
   const subtype = normalizePlaidAccountType(account.subtype);
   if (type === "investment") return true;
+  if (isMerrillInvestmentLikeAccount(account, institutionName)) return true;
   return (!type || type === "other") && INVESTMENT_ACCOUNT_SUBTYPES.has(subtype);
 }
 
-function getPlaidAccountType(account = {}) {
-  return isPlaidInvestmentAccount(account) ? "investment" : account.type;
+function getPlaidAccountType(account = {}, institutionName = "") {
+  return isPlaidInvestmentAccount(account, institutionName) ? "investment" : account.type;
 }
 
 function getPlaidOAuthRedirectUri() {
@@ -192,6 +219,98 @@ function getPlaidLinkErrorField(err, metadata, key) {
 
 function getPlaidInstitution(metadata = {}) {
   return metadata?.institution || metadata?.link_session_exit?.institution || metadata?.metadata?.institution || {};
+}
+
+function getPlaidInstitutionId(metadata = {}) {
+  const institution = getPlaidInstitution(metadata);
+  return String(institution?.institution_id || metadata?.institution_id || "").trim() || undefined;
+}
+
+function bucketPlaidAccountCount(count) {
+  const safeCount = Math.max(0, Number(count) || 0);
+  if (safeCount === 0) return "0";
+  if (safeCount === 1) return "1";
+  if (safeCount <= 3) return "2-3";
+  if (safeCount <= 5) return "4-5";
+  if (safeCount <= 10) return "6-10";
+  return "11+";
+}
+
+function bucketPlaidDuration(durationMs) {
+  const safeDuration = Math.max(0, Number(durationMs) || 0);
+  if (safeDuration < 5_000) return "<5s";
+  if (safeDuration < 30_000) return "5-30s";
+  if (safeDuration < 120_000) return "30-120s";
+  return "120s+";
+}
+
+function bucketPlaidSnapshotAge(value, now = Date.now()) {
+  const timestamp = (() => {
+    if (!value) return 0;
+    if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : 0;
+    if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : 0;
+    const raw = String(value).trim();
+    if (!raw) return 0;
+    const normalized = /(?:Z|[+-]\d{2}:\d{2})$/i.test(raw) ? raw : `${raw.replace(" ", "T")}Z`;
+    const parsed = new Date(normalized).getTime();
+    if (Number.isFinite(parsed)) return parsed;
+    const fallback = new Date(raw).getTime();
+    return Number.isFinite(fallback) ? fallback : 0;
+  })();
+  if (!timestamp) return undefined;
+  const ageMs = Math.max(0, now - timestamp);
+  if (ageMs < DAY_MS) return "<1d";
+  if (ageMs < 3 * DAY_MS) return "1-3d";
+  if (ageMs < 7 * DAY_MS) return "3-7d";
+  return "7d+";
+}
+
+function isKnownPlaidLinkIssue(error = {}) {
+  return Boolean(error?.knownIssueId);
+}
+
+function emitPlaidTelemetry(eventName, context = {}) {
+  try {
+    void trackPlaidTelemetry(eventName, context).catch(() => {});
+  } catch {
+    // Telemetry is best-effort and must never affect Plaid Link.
+  }
+}
+
+function getConnectionInstitutionId(connection = {}) {
+  return String(connection?.institutionId || connection?.institution_id || "").trim() || undefined;
+}
+
+function getConnectionAccountCount(connection = {}) {
+  return Array.isArray(connection?.accounts) ? connection.accounts.length : 0;
+}
+
+function getReconnectErrorCode(err = {}) {
+  return String(err?.code || err?.error_code || err?.status || "").trim() || undefined;
+}
+
+function getReconnectErrorType(err = {}) {
+  return String(err?.type || err?.error_type || "").trim() || undefined;
+}
+
+async function emitPlaidReconnectTelemetry(eventName, connection = {}, context = {}) {
+  try {
+    const subState = await getSubscriptionState().catch(() => null);
+    const institutionId = context.institutionId || getConnectionInstitutionId(connection);
+    emitPlaidTelemetry(eventName, {
+      tier: subState?.tier || "free",
+      surface: "settings",
+      ageBucket: bucketPlaidSnapshotAge(connection?.lastSync || connection?._plaidLastSync || connection?._syncPendingSince),
+      institutionIdKnown: Boolean(institutionId),
+      ...(institutionId ? { institutionId } : {}),
+      accountCountBucket: bucketPlaidAccountCount(
+        context.accountCount ?? getConnectionAccountCount(connection)
+      ),
+      ...context,
+    });
+  } catch {
+    // Reconnect telemetry is best-effort and must never affect repair flow.
+  }
 }
 
 export function normalizePlaidLinkExitError(err, metadata = {}) {
@@ -421,25 +540,37 @@ function normalizeConnectionAccountId(account) {
 function shouldRepairPlaidPortfolioLink(connection, trustedConnectionIds) {
   const connectionId = String(connection?.id || "").trim();
   if (!connectionId) return false;
-  if (trustedConnectionIds?.size > 0 && !trustedConnectionIds.has(connectionId)) return false;
+  if (trustedConnectionIds?.size > 0 && !trustedConnectionIds.has(connectionId) && !connection?._serverBacked) return false;
   if (connection?._needsReconnect || connection?._freeTierPaused || connection?._serverItemError) return false;
   if (connection?._serverOnly && (!Array.isArray(connection.accounts) || connection.accounts.length === 0)) return false;
   return true;
+}
+
+function getConnectionRepairIds(connection = {}) {
+  return Array.from(new Set([
+    String(connection?.id || "").trim(),
+    ...(Array.isArray(connection?._previousPlaidConnectionIds)
+      ? connection._previousPlaidConnectionIds.map(id => String(id || "").trim())
+      : []),
+  ].filter(Boolean)));
 }
 
 function buildRepairableConnectionAccountIndex(connections = [], trustedConnectionIds = new Set()) {
   const accountIndex = new Map();
   (Array.isArray(connections) ? connections : []).forEach((connection, connectionIndex) => {
     if (!shouldRepairPlaidPortfolioLink(connection, trustedConnectionIds)) return;
+    const repairConnectionIds = getConnectionRepairIds(connection);
     (Array.isArray(connection.accounts) ? connection.accounts : []).forEach((account, accountIndexInConnection) => {
       const accountId = normalizeConnectionAccountId(account);
       if (!accountId) return;
-      accountIndex.set(`${String(connection.id)}|${accountId}`, {
-        account,
-        connection,
-        connectionIndex,
-        accountIndex: accountIndexInConnection,
-      });
+      for (const repairConnectionId of repairConnectionIds) {
+        accountIndex.set(`${repairConnectionId}|${accountId}`, {
+          account,
+          connection,
+          connectionIndex,
+          accountIndex: accountIndexInConnection,
+        });
+      }
     });
   });
   return accountIndex;
@@ -477,7 +608,7 @@ export function reconcileHealthyPlaidPortfolioLinks(connections = [], cards = []
       ...card,
       _plaidManualFallback: false,
       _plaidAccountId: accountId,
-      _plaidConnectionId: connectionId,
+      _plaidConnectionId: match.connection.id || connectionId,
       _plaidLastSync: match.connection.lastSync || match.connection.lastLiabilitySync || card._plaidLastSync,
     };
     if (plaidBalance.current !== null && plaidBalance.current !== undefined) nextCard._plaidBalance = plaidBalance.current;
@@ -504,7 +635,7 @@ export function reconcileHealthyPlaidPortfolioLinks(connections = [], cards = []
       ...account,
       _plaidManualFallback: false,
       _plaidAccountId: accountId,
-      _plaidConnectionId: connectionId,
+      _plaidConnectionId: match.connection.id || connectionId,
       _plaidLastSync: match.connection.lastSync || account._plaidLastSync,
     };
     if (match.account?.balance?.current !== null && match.account?.balance?.current !== undefined) {
@@ -534,7 +665,7 @@ export function reconcileHealthyPlaidPortfolioLinks(connections = [], cards = []
       ...investment,
       _plaidManualFallback: false,
       _plaidAccountId: accountId,
-      _plaidConnectionId: connectionId,
+      _plaidConnectionId: match.connection.id || connectionId,
       _plaidLastSync: match.connection.lastSync || investment._plaidLastSync,
     };
     if (match.account?.balance?.current !== null && match.account?.balance?.current !== undefined) {
@@ -727,6 +858,7 @@ function buildServerOnlyConnection(item) {
     _needsReconnect: needsReconnect,
     _pendingSync: !needsReconnect,
     _serverOnly: true,
+    _serverBacked: true,
     _serverItemError: item.error || null,
   };
 }
@@ -744,6 +876,7 @@ function mergeServerInventoryIntoLocalConnection(connection, item) {
     _serverItemError: item.error || null,
     _pendingSync: needsReconnect ? false : Boolean(connection?._pendingSync || remainsServerOnly),
     _serverOnly: remainsServerOnly,
+    _serverBacked: true,
   };
 }
 
@@ -1135,19 +1268,29 @@ export async function openPlaidLink(options = {}) {
 
     const inventoryState = await syncServerPlaidItemInventory();
     const conns = inventoryState.connections;
+    const reconnect = Boolean(replaceItemId);
+    const surface = options.surface || (reconnect ? "reconnect" : "plaid_link");
+    const existingConnectionCount = Math.max(conns.length, inventoryState.serverItemCount || 0);
+    let subState = null;
+    try {
+      subState = await getSubscriptionState();
+    } catch (err) {
+      void log.warn("plaid", "Subscription state unavailable:", err?.message || err);
+    }
+    const tierId = subState?.tier || "free";
 
     if (!skipLimit) {
-      let subState = null;
-      try {
-        subState = await getSubscriptionState();
-      } catch (err) {
-        void log.warn("plaid", "Subscription state unavailable:", err?.message || err);
-      }
-      const tierId = subState?.tier || "free";
       const limit = INSTITUTION_LIMITS[tierId] || INSTITUTION_LIMITS.free;
 
-      const countedConnections = Math.max(conns.length, inventoryState.serverItemCount || 0);
+      const countedConnections = existingConnectionCount;
       if (isGatingEnforced() && countedConnections >= limit) {
+        emitPlaidTelemetry("plaid_limit_blocked", {
+          tier: tierId,
+          limit,
+          existingConnectionCount: countedConnections,
+          source: "client",
+          surface,
+        });
         const hiddenText = inventoryState.hiddenItemCount > 0
           ? ` ${inventoryState.hiddenItemCount} hidden bank connection${inventoryState.hiddenItemCount === 1 ? "" : "s"} were restored to the repair list. Repair or remove one before linking another bank.`
           : "";
@@ -1197,6 +1340,13 @@ export async function openPlaidLink(options = {}) {
       }
       throw e;
     }
+
+    emitPlaidTelemetry("plaid_link_started", {
+      tier: tierId,
+      surface,
+      reconnect,
+      existingConnectionCount,
+    });
 
     return new Promise((resolve, reject) => {
       void log.info("plaid", "Creating Plaid.create handler...");
@@ -1269,6 +1419,13 @@ export async function openPlaidLink(options = {}) {
         const config = {
           token: linkToken,
           onSuccess: (publicToken, metadata) => {
+            emitPlaidTelemetry("plaid_link_succeeded", {
+              tier: tierId,
+              surface,
+              reconnect,
+              institutionId: getPlaidInstitutionId(metadata),
+              accountCountBucket: bucketPlaidAccountCount(metadata?.accounts?.length),
+            });
             finish(() => resolve({ publicToken, metadata }));
           },
           onExit: (err, metadata) => {
@@ -1278,8 +1435,25 @@ export async function openPlaidLink(options = {}) {
               return;
             }
             if (err) {
-              finish(() => reject(normalizePlaidLinkExitError(err, metadata || latestEventMetadata)));
+              const normalizedError = normalizePlaidLinkExitError(err, metadata || latestEventMetadata);
+              emitPlaidTelemetry("plaid_link_exited", {
+                tier: tierId,
+                surface,
+                reconnect,
+                institutionId: normalizedError?.institutionId || getPlaidInstitutionId(metadata || latestEventMetadata),
+                errorCode: normalizedError?.code || getPlaidLinkErrorField(err, metadata || latestEventMetadata, "error_code"),
+                errorType: normalizedError?.type || getPlaidLinkErrorField(err, metadata || latestEventMetadata, "error_type"),
+                knownIssue: isKnownPlaidLinkIssue(normalizedError),
+              });
+              finish(() => reject(normalizedError));
             } else {
+              emitPlaidTelemetry("plaid_link_exited", {
+                tier: tierId,
+                surface,
+                reconnect,
+                institutionId: getPlaidInstitutionId(metadata || latestEventMetadata),
+                knownIssue: false,
+              });
               finish(() => reject(new Error("cancelled")));
             }
           },
@@ -1525,7 +1699,7 @@ async function runLinkFlow({ onSuccess, onError, skipLimit = false, replaceItemI
         plaidAccountId: a.id,
         name: a.name,
         officialName: a.official_name || a.name,
-        type: getPlaidAccountType(a), // "depository" | "credit" | "loan" | "investment"
+        type: getPlaidAccountType(a, metadata.institution?.name), // "depository" | "credit" | "loan" | "investment"
         subtype: a.subtype, // "checking" | "savings" | "credit card" | etc.
         mask: a.mask, // last 4 digits
         linkedCardId: null, // Will be auto-matched
@@ -1554,6 +1728,8 @@ export async function connectBank(onSuccess, onError) {
 }
 
 export async function reconnectBank(connection, onSuccess, onError) {
+  const reconnectStartedAt = Date.now();
+  void emitPlaidReconnectTelemetry("plaid_reconnect_started", connection);
   return runLinkFlow({
     skipLimit: true,
     replaceItemId: connection?.id || null,
@@ -1572,9 +1748,20 @@ export async function reconnectBank(connection, onSuccess, onError) {
           : conn
       );
       await saveConnections(merged);
+      void emitPlaidReconnectTelemetry("plaid_reconnect_succeeded", nextConnection, {
+        durationBucket: bucketPlaidDuration(Date.now() - reconnectStartedAt),
+        accountCountBucket: bucketPlaidAccountCount(getConnectionAccountCount(nextConnection)),
+      });
       if (onSuccess) await onSuccess(nextConnection);
     },
     onError: (err) => {
+      void emitPlaidReconnectTelemetry("plaid_reconnect_failed", connection, {
+        durationBucket: bucketPlaidDuration(Date.now() - reconnectStartedAt),
+        errorCode: getReconnectErrorCode(err),
+        errorType: getReconnectErrorType(err),
+        retryable: Boolean(err?.retryable),
+        knownIssue: isKnownPlaidLinkIssue(err),
+      });
       void trackSupportEvent("plaid_reconnect_failed", { error: err?.message || "unknown" });
       if (onError) onError(err);
       else throw err;
@@ -2061,6 +2248,103 @@ export async function fetchAllBalancesAndLiabilities(options = {}) {
     }
   }
   return results;
+}
+
+export async function fetchInvestmentHoldings(options = {}) {
+  const body = {};
+  const itemId = String(options.itemId || options.connectionId || "").trim();
+  if (itemId) body.itemId = itemId;
+
+  const res = await fetchPlaidBackend(`${API_BASE}/plaid/investments/holdings`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  }, {
+    timeoutMs: SYNC_FORCE_TIMEOUT_MS,
+    authBootstrapTimeoutMs: LINK_TOKEN_TIMEOUT_MS,
+  });
+  const payload = await res.clone().json().catch(() => null);
+  if (!res.ok) {
+    const error = new Error(
+      payload?.message || payload?.error || `Investment holdings sync failed: HTTP ${res.status}`
+    );
+    error.status = res.status;
+    error.payload = payload;
+    throw error;
+  }
+  return payload || {};
+}
+
+function normalizePlaidSecurityMap(securities = []) {
+  const byId = new Map();
+  for (const security of Array.isArray(securities) ? securities : []) {
+    const id = String(security?.security_id || "").trim();
+    if (id) byId.set(id, security);
+  }
+  return byId;
+}
+
+function normalizePlaidInvestmentHolding(holding, security, fallbackTimestamp) {
+  const accountId = String(holding?.account_id || "").trim();
+  const securityId = String(holding?.security_id || "").trim();
+  if (!accountId || !securityId) return null;
+
+  const quantity = toFiniteMoney(holding?.quantity);
+  const price = toFiniteMoney(holding?.institution_price ?? security?.close_price);
+  const reportedValue = toFiniteMoney(holding?.institution_value);
+  const computedValue = quantity != null && price != null ? quantity * price : null;
+  const value = reportedValue ?? computedValue;
+
+  return {
+    id: `plaid-holding:${accountId}:${securityId}`,
+    accountId,
+    securityId,
+    symbol: security?.ticker_symbol || security?.proxy_security_id || null,
+    name: security?.name || security?.ticker_symbol || "Holding",
+    type: security?.type || null,
+    quantity,
+    price,
+    value,
+    costBasis: toFiniteMoney(holding?.cost_basis),
+    isoCurrencyCode: holding?.iso_currency_code || security?.iso_currency_code || null,
+    unofficialCurrencyCode: holding?.unofficial_currency_code || security?.unofficial_currency_code || null,
+    lastSyncedAt: fallbackTimestamp || null,
+  };
+}
+
+export function mergeInvestmentHoldingsIntoPlaidInvestments(plaidInvestments = [], holdingsResult = {}) {
+  const holdingsByAccount = new Map();
+  const syncByAccount = new Map();
+  const itemPayloads = holdingsResult?.holdingsByItem || {};
+
+  for (const itemPayload of Object.values(itemPayloads)) {
+    if (!itemPayload || typeof itemPayload !== "object") continue;
+    const securitiesById = normalizePlaidSecurityMap(itemPayload.securities);
+    const syncedAt = itemPayload.last_synced_at || itemPayload.lastSyncedAt || holdingsResult.last_synced_at || null;
+    for (const holding of Array.isArray(itemPayload.holdings) ? itemPayload.holdings : []) {
+      const securityId = String(holding?.security_id || "").trim();
+      const normalized = normalizePlaidInvestmentHolding(holding, securitiesById.get(securityId), syncedAt);
+      if (!normalized) continue;
+      const existing = holdingsByAccount.get(normalized.accountId) || [];
+      existing.push(normalized);
+      holdingsByAccount.set(normalized.accountId, existing);
+      if (syncedAt) syncByAccount.set(normalized.accountId, syncedAt);
+    }
+  }
+
+  return (Array.isArray(plaidInvestments) ? plaidInvestments : []).map(investment => {
+    const accountId = String(investment?._plaidAccountId || "").trim();
+    if (!accountId || !holdingsByAccount.has(accountId)) return investment;
+    const holdings = [...holdingsByAccount.get(accountId)].sort((left, right) => {
+      const leftValue = Number(left?.value || 0);
+      const rightValue = Number(right?.value || 0);
+      return rightValue - leftValue;
+    });
+    return {
+      ...investment,
+      holdings,
+      _plaidHoldingsLastSync: syncByAccount.get(accountId) || investment?._plaidHoldingsLastSync || null,
+    };
+  });
 }
 
 // ─── Transaction Fetching ─────────────────────────────────────
@@ -2550,7 +2834,8 @@ function findBankMatchForPlaidAccount(bankAccounts = [], acct, normalizedInst, c
   const acctName = normalizedAccountName(acct);
   const candidates = bankAccounts.filter(account => {
     if (!sameInstitution(account?.bank, normalizedInst)) return false;
-    if (account?.accountType && account.accountType !== acctType) return false;
+    const effectiveAccountType = account?._plaidAccountTypeOverride || account?.accountType;
+    if (effectiveAccountType && effectiveAccountType !== acctType && !account?._plaidAccountTypeOverride) return false;
     const accountLast4 = extractLast4(account);
     if (acctLast4 && accountLast4) return accountLast4 === acctLast4;
     return acctName && normText(account?.name) === acctName;
@@ -2846,6 +3131,7 @@ export function autoMatchAccounts(
   const newCards = [];
   const newBankAccounts = [];
   const newPlaidInvestments = [];
+  const reclassifiedBankPlaidAccountIds = new Set();
   let repairedLinks = 0;
   /** @type {Array<{ kind: "card" | "bank", plaidAccountId: string, importedId: string, importedLabel: string, institution: string, existingIds: string[] }>} */
   const duplicateCandidates = [];
@@ -2950,6 +3236,46 @@ export function autoMatchAccounts(
           });
         }
       }
+    } else if (isPlaidInvestmentAccount(acct, connection.institutionName)) {
+      // Try to match to existing plaid investment
+      const matchByPlaidId = plaidInvestments.find(i => i._plaidAccountId === acct.plaidAccountId);
+      const misclassifiedBank = bankAccounts.find(
+        b => b?._plaidAccountId === acct.plaidAccountId || (acct.linkedBankAccountId && b?.id === acct.linkedBankAccountId)
+      );
+      if (matchByPlaidId) {
+        linkedId = matchByPlaidId.id;
+        linkedType = "investment";
+        acct.linkedInvestmentId = matchByPlaidId.id;
+        acct.linkedBankAccountId = null;
+        if (misclassifiedBank?._plaidAccountId) reclassifiedBankPlaidAccountIds.add(misclassifiedBank._plaidAccountId);
+        if (misclassifiedBank?.id) reclassifiedBankPlaidAccountIds.add(`id:${misclassifiedBank.id}`);
+      } else {
+        // Heuristic bucket classification
+        const n = normText(acct.officialName || acct.name);
+        let bucket = "brokerage";
+        if (n.includes("roth") || n.includes("ira") || n.includes("rollover")) bucket = "roth";
+        else if (n.includes("401k") || n.includes("401(k)")) bucket = "k401";
+        else if (n.includes("hsa") || n.includes("health savings")) bucket = "hsa";
+        else if (n.includes("crypto") || n.includes("bitcoin") || n.includes("coinbase")) bucket = "crypto";
+
+        const newInv = {
+          id: misclassifiedBank?.id || `plaid_${acct.plaidAccountId}`,
+          institution: misclassifiedBank?.bank || normalizedInst || "Other",
+          name: misclassifiedBank?.name || acct.officialName || acct.name,
+          bucket, // roth, k401, brokerage, hsa, crypto
+          ...(misclassifiedBank?.notes ? { notes: misclassifiedBank.notes } : {}),
+          _plaidBalance: acct.balance?.current ?? misclassifiedBank?._plaidBalance ?? (Number(misclassifiedBank?.balance) || 0),
+          _plaidAccountId: acct.plaidAccountId,
+          _plaidConnectionId: connection.id,
+        };
+        newPlaidInvestments.push(newInv);
+        linkedId = newInv.id;
+        linkedType = "investment";
+        acct.linkedInvestmentId = newInv.id;
+        acct.linkedBankAccountId = null;
+        if (misclassifiedBank?._plaidAccountId) reclassifiedBankPlaidAccountIds.add(misclassifiedBank._plaidAccountId);
+        if (misclassifiedBank?.id) reclassifiedBankPlaidAccountIds.add(`id:${misclassifiedBank.id}`);
+      }
     } else if (acct.type === "depository") {
       const accountType = normalizePlaidDepositoryAccountType(acct);
       // Try to match to existing bank account
@@ -2998,36 +3324,6 @@ export function autoMatchAccounts(
           });
         }
       }
-    } else if (isPlaidInvestmentAccount(acct)) {
-      // Try to match to existing plaid investment
-      const matchByPlaidId = plaidInvestments.find(i => i._plaidAccountId === acct.plaidAccountId);
-      if (matchByPlaidId) {
-        linkedId = matchByPlaidId.id;
-        linkedType = "investment";
-        acct.linkedInvestmentId = matchByPlaidId.id;
-      } else {
-        // Heuristic bucket classification
-        const n = normText(acct.officialName || acct.name);
-        let bucket = "brokerage";
-        if (n.includes("roth") || n.includes("ira") || n.includes("rollover")) bucket = "roth";
-        else if (n.includes("401k") || n.includes("401(k)")) bucket = "k401";
-        else if (n.includes("hsa") || n.includes("health savings")) bucket = "hsa";
-        else if (n.includes("crypto") || n.includes("bitcoin") || n.includes("coinbase")) bucket = "crypto";
-
-        const newInv = {
-          id: `plaid_${acct.plaidAccountId}`,
-          institution: normalizedInst || "Other",
-          name: acct.officialName || acct.name,
-          bucket, // roth, k401, brokerage, hsa, crypto
-          _plaidBalance: acct.balance?.current || 0,
-          _plaidAccountId: acct.plaidAccountId,
-          _plaidConnectionId: connection.id,
-        };
-        newPlaidInvestments.push(newInv);
-        linkedId = newInv.id;
-        linkedType = "investment";
-        acct.linkedInvestmentId = newInv.id;
-      }
     }
 
     if (linkedId) {
@@ -3037,7 +3333,7 @@ export function autoMatchAccounts(
     }
   }
 
-  return { matched, unmatched, newCards, newBankAccounts, newPlaidInvestments, duplicateCandidates, repairedLinks };
+  return { matched, unmatched, newCards, newBankAccounts, newPlaidInvestments, duplicateCandidates, repairedLinks, reclassifiedBankPlaidAccountIds };
 }
 
 function mergeUniqueById(existing = [], incoming = []) {
@@ -3057,7 +3353,14 @@ export function ensureConnectionAccountsPresent(
   plaidInvestments = [],
   options = {}
 ) {
-  const { newCards, newBankAccounts, newPlaidInvestments, duplicateCandidates = [], repairedLinks = 0 } = autoMatchAccounts(
+  const {
+    newCards,
+    newBankAccounts,
+    newPlaidInvestments,
+    duplicateCandidates = [],
+    repairedLinks = 0,
+    reclassifiedBankPlaidAccountIds = new Set(),
+  } = autoMatchAccounts(
     connection,
     cards,
     bankAccounts,
@@ -3068,7 +3371,14 @@ export function ensureConnectionAccountsPresent(
 
   return {
     updatedCards: mergeUniqueById(cards, newCards),
-    updatedBankAccounts: mergeUniqueById(bankAccounts, newBankAccounts),
+    updatedBankAccounts: mergeUniqueById(bankAccounts, newBankAccounts).filter((account) => {
+      const plaidAccountId = String(account?._plaidAccountId || "").trim();
+      const recordId = String(account?.id || "").trim();
+      return (
+        (!plaidAccountId || !reclassifiedBankPlaidAccountIds.has(plaidAccountId)) &&
+        (!recordId || !reclassifiedBankPlaidAccountIds.has(`id:${recordId}`))
+      );
+    }),
     updatedPlaidInvestments: mergeUniqueById(plaidInvestments, newPlaidInvestments),
     importedCards: newCards.length,
     importedBankAccounts: newBankAccounts.length,
@@ -3076,6 +3386,7 @@ export function ensureConnectionAccountsPresent(
     duplicateCandidates,
     changed:
       repairedLinks > 0 ||
+      reclassifiedBankPlaidAccountIds.size > 0 ||
       newCards.length > 0 ||
       newBankAccounts.length > 0 ||
       newPlaidInvestments.length > 0,
@@ -3264,8 +3575,8 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
             // Match by mask/last4 in notes (e.g. "Auto-imported from Plaid (···8744)")
             ((acctLast4 && String(b.notes || "").includes(`···${acctLast4}`)) ||
               // Match by subtype (checking/savings) + institution when only 1 of that type at that bank
-              (acctType === b.accountType &&
-                updatedBankAccounts.filter(bb => sameInstitution(bb.bank, inst) && bb.accountType === acctType)
+              (acctType === (b._plaidAccountTypeOverride || b.accountType) &&
+                updatedBankAccounts.filter(bb => sameInstitution(bb.bank, inst) && (bb._plaidAccountTypeOverride || bb.accountType) === acctType)
                   .length === 1))
         );
         if (fallbackBank) {

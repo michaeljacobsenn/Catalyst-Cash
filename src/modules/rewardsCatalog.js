@@ -4,7 +4,7 @@
  * An ultra-precise taxonomy of base multipliers, point valuations, and spending caps
  * for popular credit cards. Used by the Card Wizard AI to calculate the highest mathematical yield.
  *
- * Categories: dining, groceries, gas, travel, transit, online_shopping, wholesale_clubs, streaming, drugstores, utilities, shipping, catch-all
+ * Categories: dining, groceries, gas, travel, transit, online_shopping, home_improvement, wholesale_clubs, streaming, drugstores, utilities, shipping, catch-all
  */
 
 import { inferMerchantIdentity } from "./merchantIdentity.js";
@@ -12,6 +12,7 @@ import { getBestRewardOfferBoost } from "./rewardOffers.js";
 
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
+export const REWARD_CARD_PREFERENCES_KEY = "reward-card-preferences";
 
 const CARD_CATALOG_ALIASES = {
   "amazon prime rewards visa signature": "Prime Visa",
@@ -25,7 +26,15 @@ const CARD_CATALOG_ALIASES = {
   "amazon business prime amex": "Amazon Business Prime Card",
   "amazon business american express": "Amazon Business Card",
   "amazon business amex": "Amazon Business Card",
+  "merrill customized cash rewards": "Bank of America Customized Cash Rewards credit card",
+  "merrill lynch customized cash rewards": "Bank of America Customized Cash Rewards credit card",
+  "merrill cash rewards": "Bank of America Customized Cash Rewards credit card",
 };
+
+const BOFA_CUSTOMIZED_CASH_CATEGORIES = ["gas", "online_shopping", "dining", "travel", "drugstores", "home_improvement"];
+const US_BANK_CASH_PLUS_CATEGORIES = ["utilities", "streaming", "transit", "drugstores", "gas", "groceries", "dining", "online_shopping"];
+const DEFAULT_ROTATING_REWARD_CATEGORIES = ["dining", "groceries", "gas", "travel", "transit", "online_shopping", "home_improvement", "streaming", "wholesale_clubs", "drugstores"];
+const DEFAULT_HIGHEST_SPEND_CATEGORIES = ["dining", "groceries", "gas", "travel", "transit", "online_shopping", "streaming", "drugstores", "home_improvement", "utilities", "shipping"];
 
 // Point Valuations (Cents Per Point/Mile)
 // Used to normalize 3x points vs 3% cash back.
@@ -57,6 +66,18 @@ export let VALUATIONS = {
   DISCOVER: 1.0,
   BOFA_POINTS: 1.0,
 };
+
+export let VALUATIONS_METADATA = Object.fromEntries(
+  Object.keys(VALUATIONS).map((currency) => [
+    currency,
+    {
+      reviewedAt: "2026-05-13",
+      source: ["CHASE_UR", "AMEX_MR", "CAPITAL_ONE", "CITI_TYP", "HILTON_HONORS", "MARRIOTT_BONVOY", "HYATT_POINTS"].includes(currency)
+        ? "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+        : "Catalyst Cash practical-average defaults",
+    },
+  ])
+);
 
 function matchesBonusRule(rule, category, merchantProfile) {
   if (!rule) return false;
@@ -154,6 +175,325 @@ function readTrackedCapAmount(usedCaps, cardId, keys) {
   return { used: 0, hasTrackedCap: false };
 }
 
+function normalizeRewardCategory(value) {
+  const normalized = String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  const aliases = {
+    online: "online_shopping",
+    online_shopping_purchases: "online_shopping",
+    drug_stores: "drugstores",
+    pharmacy: "drugstores",
+    pharmacies: "drugstores",
+    home_improvement_furnishings: "home_improvement",
+  };
+  return aliases[normalized] || normalized;
+}
+
+function safeReadJsonStorage(key) {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function addCategoryValue(target, value) {
+  if (Array.isArray(value)) {
+    value.forEach((entry) => addCategoryValue(target, entry));
+    return;
+  }
+  if (value && typeof value === "object") {
+    for (const key of ["categories", "selectedCategories", "choiceCategories", "bonusCategories", "activeCategories", "activeRotatingCategories", "rotatingCategories"]) {
+      addCategoryValue(target, value[key]);
+    }
+    if (typeof value.category === "string") addCategoryValue(target, value.category);
+    return;
+  }
+  const normalized = normalizeRewardCategory(value);
+  if (normalized) target.add(normalized);
+}
+
+function collectCategories(...values) {
+  const categories = new Set();
+  values.forEach((value) => addCategoryValue(categories, value));
+  return categories;
+}
+
+function getRewardCardPreference(card, catalogKey, options = {}) {
+  const preferences = options?.rewardCardPreferences || safeReadJsonStorage(REWARD_CARD_PREFERENCES_KEY) || {};
+  if (!preferences || typeof preferences !== "object") return null;
+
+  if (Array.isArray(preferences)) {
+    const cardId = String(card?.id || "").trim();
+    const names = new Set([
+      normalizeCatalogCardName(catalogKey),
+      normalizeCatalogCardName(card?.name),
+      normalizeCatalogCardName(card?.nickname),
+    ].filter(Boolean));
+    return preferences.find((entry) => {
+      if (!entry || typeof entry !== "object") return false;
+      if (cardId && String(entry.cardId || entry.id || "").trim() === cardId) return true;
+      const entryName = normalizeCatalogCardName(entry.cardName || entry.name || entry.catalogKey);
+      return entryName && names.has(entryName);
+    }) || null;
+  }
+
+  const keys = [
+    card?.id,
+    catalogKey,
+    card?.name,
+    card?.nickname,
+    normalizeCatalogCardName(catalogKey),
+    normalizeCatalogCardName(card?.name),
+    normalizeCatalogCardName(card?.nickname),
+  ]
+    .map((key) => String(key || "").trim())
+    .filter(Boolean);
+
+  for (const key of keys) {
+    if (preferences[key] != null) return preferences[key];
+  }
+  return null;
+}
+
+function getSelectedBonusCategories(card, catalogKey, options = {}) {
+  const preference = getRewardCardPreference(card, catalogKey, options);
+  return collectCategories(
+    card?.selectedBonusCategories,
+    card?.choiceBonusCategories,
+    card?.bonusCategories,
+    card?.rewardCategories,
+    preference?.selectedBonusCategories,
+    preference?.choiceBonusCategories,
+    preference?.selectedCategories,
+    preference?.bonusCategories,
+    preference?.categories
+  );
+}
+
+function getRotatingEntry(source, card, catalogKey) {
+  if (!source || typeof source !== "object") return null;
+  const keys = [
+    card?.id,
+    catalogKey,
+    card?.name,
+    card?.nickname,
+    normalizeCatalogCardName(catalogKey),
+    normalizeCatalogCardName(card?.name),
+  ]
+    .map((key) => String(key || "").trim())
+    .filter(Boolean);
+  for (const key of keys) {
+    if (source[key] != null) return source[key];
+  }
+  return null;
+}
+
+function normalizeRotatingCategories(entry) {
+  if (!entry) return new Set();
+  if (Array.isArray(entry)) return collectCategories(entry);
+  if (typeof entry === "object") {
+    if (entry.activated === false || entry.active === false || entry.selected === false) return new Set();
+    return collectCategories(entry);
+  }
+  return collectCategories(entry);
+}
+
+export function getCurrentRewardQuarter(referenceDate = new Date()) {
+  const date = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  const year = date.getUTCFullYear();
+  const quarter = Math.floor(date.getUTCMonth() / 3) + 1;
+  return `${year}-Q${quarter}`;
+}
+
+export function getNextRewardQuarter(referenceDate = new Date()) {
+  const date = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  const year = date.getUTCFullYear();
+  const quarter = Math.floor(date.getUTCMonth() / 3) + 1;
+  const nextQuarter = quarter === 4 ? 1 : quarter + 1;
+  const nextYear = quarter === 4 ? year + 1 : year;
+  return `${nextYear}-Q${nextQuarter}`;
+}
+
+function getCurrentRotatingCalendarEntry(catalogKey, referenceDate = new Date()) {
+  const cardRules = catalogKey ? REWARDS_CATALOG[catalogKey] : null;
+  const quarter = getCurrentRewardQuarter(referenceDate);
+  const entry = cardRules?.rotatingCalendar?.[quarter] || null;
+  return entry && typeof entry === "object" ? entry : null;
+}
+
+function getCurrentRotatingCalendarCategorySet(catalogKey, referenceDate = new Date()) {
+  const entry = getCurrentRotatingCalendarEntry(catalogKey, referenceDate);
+  return collectCategories(entry?.categories);
+}
+
+export function getRotatingCalendarEntry(cardNameOrKey, referenceDate = new Date()) {
+  const catalogKey = resolveCatalogCardKey(cardNameOrKey);
+  return catalogKey ? getCurrentRotatingCalendarEntry(catalogKey, referenceDate) : null;
+}
+
+export function getRotatingCalendarCategories(cardNameOrKey, referenceDate = new Date()) {
+  const catalogKey = resolveCatalogCardKey(cardNameOrKey);
+  return catalogKey ? Array.from(getCurrentRotatingCalendarCategorySet(catalogKey, referenceDate)) : [];
+}
+
+function getActiveRotatingCategories(card, catalogKey, options = {}) {
+  const preference = getRewardCardPreference(card, catalogKey, options);
+  if (preference?.rotatingActivated === false || preference?.rotatingActive === false) return new Set();
+
+  const referenceDate = options?.referenceDate || new Date();
+  const calendarCategories = getCurrentRotatingCalendarCategorySet(catalogKey, referenceDate);
+  const categories = collectCategories(
+    card?.activeRotatingCategories,
+    card?.rotatingCategories,
+    preference?.activeRotatingCategories,
+    preference?.rotatingCategories
+  );
+  const otaSource = options?.rotatingCategories || safeReadJsonStorage("ota_rotating_categories");
+  const otaEntry = getRotatingEntry(otaSource, card, catalogKey);
+  normalizeRotatingCategories(otaEntry).forEach((category) => categories.add(category));
+  if (calendarCategories.size > 0) {
+    return new Set(Array.from(categories).filter((category) => calendarCategories.has(category)));
+  }
+  return categories;
+}
+
+function getCardCapUsageMap(usedCaps, card) {
+  const cardId = String(card?.id || "").trim();
+  const candidates = [
+    cardId ? usedCaps?.[cardId] : null,
+    card?.name ? usedCaps?.[card.name] : null,
+    card?.nickname ? usedCaps?.[card.nickname] : null,
+  ];
+  const usage = candidates.find((value) => value && typeof value === "object" && !Array.isArray(value));
+  return usage || null;
+}
+
+function getActiveHighestSpendCategories(card, options = {}) {
+  const explicit = collectCategories(
+    card?.activeHighestSpendCategories,
+    card?.highestSpendCategories,
+    options?.activeHighestSpendCategories
+  );
+  const preference = getRewardCardPreference(card, null, options);
+  collectCategories(preference?.activeHighestSpendCategories, preference?.highestSpendCategories).forEach((category) => explicit.add(category));
+  if (explicit.size > 0) return explicit;
+
+  const usage = getCardCapUsageMap(options?.usedCaps || {}, card);
+  if (!usage) return new Set();
+
+  let maxSpend = 0;
+  const entries = [];
+  for (const [key, value] of Object.entries(usage)) {
+    const category = normalizeRewardCategory(key);
+    const amount = Number(value);
+    if (!category || !Number.isFinite(amount) || amount <= 0) continue;
+    entries.push([category, amount]);
+    if (amount > maxSpend) maxSpend = amount;
+  }
+  return new Set(entries.filter(([, amount]) => amount === maxSpend).map(([category]) => category));
+}
+
+function categoriesFromSet(set, fallback = []) {
+  const values = Array.from(set || []).filter(Boolean);
+  return values.length > 0 ? values : fallback;
+}
+
+function getChoiceBonusSelectionLimit(catalogKey) {
+  const raw = String(catalogKey || "").toLowerCase();
+  const normalized = normalizeCatalogCardName(catalogKey);
+  if (raw.includes("cash+") || normalized.includes("cash plus") || normalized.includes("max cash preferred")) return 2;
+  if (normalized.includes("customized cash") || normalized.includes("business advantage customized cash")) return 1;
+  return null;
+}
+
+function getRotatingCategoryChoices(card, catalogKey, options = {}) {
+  const referenceDate = options?.referenceDate || new Date();
+  const calendarCategories = getCurrentRotatingCalendarCategorySet(catalogKey, referenceDate);
+  if (calendarCategories.size > 0) {
+    return categoriesFromSet(calendarCategories);
+  }
+  const calendarEntry = getCurrentRotatingCalendarEntry(catalogKey, referenceDate);
+  if (calendarEntry?.status === "tba") {
+    return [];
+  }
+  const otaSource = options?.rotatingCategories || safeReadJsonStorage("ota_rotating_categories");
+  const otaEntry = getRotatingEntry(otaSource, card, catalogKey);
+  const otaCategories = collectCategories(otaEntry);
+  return categoriesFromSet(otaCategories, DEFAULT_ROTATING_REWARD_CATEGORIES);
+}
+
+export function getRewardCategoryPreferenceConfig(cardName, options = {}) {
+  const catalogKey = resolveCatalogCardKey(cardName);
+  if (!catalogKey) return null;
+  const cardRules = REWARDS_CATALOG[catalogKey];
+  if (!cardRules || typeof cardRules !== "object") return null;
+
+  const groups = [];
+  const card = options?.card || { name: cardName };
+
+  if (cardRules.rotating) {
+    const referenceDate = options?.referenceDate || new Date();
+    const calendarEntry = getCurrentRotatingCalendarEntry(catalogKey, referenceDate);
+    const calendarCategories = collectCategories(calendarEntry?.categories);
+    const metadata = getRewardsCatalogMetadata(referenceDate, { cards: [card] });
+    const categories = getRotatingCategoryChoices(card, catalogKey, options);
+    const fallbackCategories = categories.length > 0 ? categories : DEFAULT_ROTATING_REWARD_CATEGORIES;
+    const requiresManualEntry =
+      categories.length === 0 ||
+      metadata.status === "stale" ||
+      metadata.status === "expired" ||
+      metadata.status === "offline";
+    groups.push({
+      key: "activeRotatingCategories",
+      type: "rotating",
+      title: "Activated rotating categories",
+      description: requiresManualEntry
+        ? "Catalyst cannot confirm this quarter's issuer calendar. Enter the categories you activated with the issuer."
+        : "Catalyst keeps the current category list updated when available. Select only categories you activated with the issuer.",
+      categories,
+      fallbackCategories,
+      maxSelections: null,
+      catalogQuarter: getCurrentRewardQuarter(referenceDate),
+      catalogStatus: metadata.status,
+      calendarStatus: calendarEntry?.status || (calendarCategories.size > 0 ? "verified" : "missing"),
+      requiresManualEntry,
+    });
+  }
+
+  if (Array.isArray(cardRules.choiceBonuses) && cardRules.choiceBonuses.length > 0) {
+    const categorySet = new Set();
+    for (const rule of cardRules.choiceBonuses) {
+      collectCategories(rule.categories).forEach((category) => categorySet.add(category));
+    }
+    groups.push({
+      key: "selectedBonusCategories",
+      type: "choice",
+      title: "Selected bonus categories",
+      description: "Plaid can link the card, but it cannot tell Catalyst which custom category you picked.",
+      categories: categoriesFromSet(categorySet),
+      maxSelections: getChoiceBonusSelectionLimit(catalogKey),
+    });
+  }
+
+  if (cardRules["highest-spend"]) {
+    groups.push({
+      key: "activeHighestSpendCategories",
+      type: "highest-spend",
+      title: "Current top-spend categories",
+      description: "Choose the categories currently earning the top-spend rate so Best Card does not overstate rewards.",
+      categories: DEFAULT_HIGHEST_SPEND_CATEGORIES,
+      maxSelections: catalogKey === "American Express Business Gold Card" ? 2 : 1,
+    });
+  }
+
+  return groups.length > 0 ? { cardName: catalogKey, groups } : null;
+}
+
 export let REWARDS_CATALOG = {
 
   // ════════════════════════════════════════════════════════════
@@ -194,6 +534,22 @@ export let REWARDS_CATALOG = {
     bonusRules: [
       { categories: ["travel"], portalOnly: true, portalPrograms: ["chase_travel"], multiplier: 5 },
     ],
+    rotatingCalendar: {
+      "2026-Q1": {
+        categories: ["dining"],
+        source: "https://media.chase.com/news/chase-freedom-2026-q1-categories",
+        verifiedAt: "2025-12-15",
+        notes: "Dining is modeled directly. American Heart Association donations and Norwegian Cruise Line purchases are issuer-specific and not broad reward categories.",
+      },
+      "2026-Q2": {
+        categories: ["online_shopping", "groceries"],
+        source: "https://media.chase.com/news/chase-freedom-2026-q2-categories",
+        verifiedAt: "2026-03-16",
+        notes: "Models Amazon as online shopping and Whole Foods as groceries. Chase Travel already has a portal-specific 5x rule; Feeding America is not a broad category.",
+      },
+      "2026-Q3": { categories: [], status: "tba" },
+    },
+    lastReviewed: "2026-05-13",
     notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). 3x dining/drugstores. Chase Travel portal bookings earn 5x."
   },
   "Chase Freedom Rise": {
@@ -670,7 +1026,8 @@ export let REWARDS_CATALOG = {
     "catch-all": 1,
     "highest-spend": 5,
     caps: { "highest-spend": 500 },
-    capPeriods: { "highest-spend": "statement" }
+    capPeriods: { "highest-spend": "statement" },
+    notes: "5x on the eligible category with the highest posted spend each billing cycle (up to $500). 1x all else."
   },
   "Citi Strata Premier Card": {
     currency: "CITI_TYP",
@@ -755,6 +1112,20 @@ export let REWARDS_CATALOG = {
     rotating: 5,
     caps: { rotating: 1500 },
     capPeriods: { rotating: "quarter" },
+    rotatingCalendar: {
+      "2026-Q1": {
+        categories: ["groceries", "wholesale_clubs", "streaming"],
+        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+        verifiedAt: "2026-04-14",
+      },
+      "2026-Q2": {
+        categories: ["dining", "home_improvement"],
+        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+        verifiedAt: "2026-04-14",
+      },
+      "2026-Q3": { categories: [], status: "tba" },
+    },
+    lastReviewed: "2026-05-13",
     notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). 1% all else. First-year cashback match doubles all rewards."
   },
   "Discover it Student Cash Back": {
@@ -762,6 +1133,20 @@ export let REWARDS_CATALOG = {
     rotating: 5,
     caps: { rotating: 1500 },
     capPeriods: { rotating: "quarter" },
+    rotatingCalendar: {
+      "2026-Q1": {
+        categories: ["groceries", "wholesale_clubs", "streaming"],
+        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+        verifiedAt: "2026-04-14",
+      },
+      "2026-Q2": {
+        categories: ["dining", "home_improvement"],
+        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+        verifiedAt: "2026-04-14",
+      },
+      "2026-Q3": { categories: [], status: "tba" },
+    },
+    lastReviewed: "2026-05-13",
     notes: "Same as Discover it Cash Back. 5% rotating quarterly categories."
   },
   "Discover it Student Chrome": {
@@ -782,7 +1167,21 @@ export let REWARDS_CATALOG = {
     currency: "CASH", "catch-all": 1,
     rotating: 5,
     caps: { rotating: 1500 },
-    capPeriods: { rotating: "quarter" }
+    capPeriods: { rotating: "quarter" },
+    rotatingCalendar: {
+      "2026-Q1": {
+        categories: ["groceries", "wholesale_clubs", "streaming"],
+        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+        verifiedAt: "2026-04-14",
+      },
+      "2026-Q2": {
+        categories: ["dining", "home_improvement"],
+        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+        verifiedAt: "2026-04-14",
+      },
+      "2026-Q3": { categories: [], status: "tba" },
+    },
+    lastReviewed: "2026-05-13"
   },
 
   // ════════════════════════════════════════════════════════════
@@ -791,9 +1190,11 @@ export let REWARDS_CATALOG = {
   "Bank of America Customized Cash Rewards credit card": {
     currency: "CASH",
     groceries: 2, wholesale_clubs: 2, "catch-all": 1,
-    "highest-spend": 3,
-    caps: { "highest-spend": 2500 },
-    capPeriods: { "highest-spend": "quarter" },
+    choiceBonuses: [
+      { multiplier: 3, categories: BOFA_CUSTOMIZED_CASH_CATEGORIES, capKey: "choice" },
+    ],
+    caps: { choice: 2500 },
+    capPeriods: { choice: "quarter" },
     notes: "3% on one chosen category (gas, online, dining, travel, drug stores, home improvement). 2% groceries/wholesale. 1% all else. $2,500/quarter combined cap on 3%+2%."
   },
   "Bank of America Unlimited Cash Rewards credit card": {
@@ -819,9 +1220,12 @@ export let REWARDS_CATALOG = {
   },
   // BofA Business
   "Business Advantage Customized Cash Rewards Mastercard": {
-    currency: "CASH", "highest-spend": 3, "catch-all": 1,
-    caps: { "highest-spend": 50000 },
-    capPeriods: { "highest-spend": "year" },
+    currency: "CASH", "catch-all": 1,
+    choiceBonuses: [
+      { multiplier: 3, categories: [...BOFA_CUSTOMIZED_CASH_CATEGORIES, "office_supply", "shipping"], capKey: "choice" },
+    ],
+    caps: { choice: 50000 },
+    capPeriods: { choice: "year" },
     notes: "3% on chosen category. 2% dining. 1% all else."
   },
   "Business Advantage Unlimited Cash Rewards Mastercard": {
@@ -935,9 +1339,11 @@ export let REWARDS_CATALOG = {
   "U.S. Bank Cash+ Visa Signature Card": {
     currency: "CASH",
     "catch-all": 1,
-    "highest-spend": 5,
-    caps: { "highest-spend": 2000 },
-    capPeriods: { "highest-spend": "quarter" },
+    choiceBonuses: [
+      { multiplier: 5, categories: US_BANK_CASH_PLUS_CATEGORIES, capKey: "choice" },
+    ],
+    caps: { choice: 2000 },
+    capPeriods: { choice: "quarter" },
     notes: "5% on two chosen categories (up to $2k/quarter combined). 2% on one chosen category. 1% all else."
   },
   "U.S. Bank Shopper Cash Rewards Visa Signature Card": {
@@ -1084,7 +1490,15 @@ export let REWARDS_CATALOG = {
   "Citizens Clear Value Mastercard": { currency: "CASH", "catch-all": 1, notes: "Low APR card." },
   "Citizens Bank Platinum Card": { currency: "CASH", "catch-all": 1 },
   "Citizens Everyday Business Credit Card": { currency: "CASH", "catch-all": 1.5 },
-  "Max Cash Preferred Card": { currency: "CASH", "highest-spend": 5, "catch-all": 1, caps: { "highest-spend": 2000 }, capPeriods: { "highest-spend": "quarter" }, notes: "5% on two chosen categories (up to $2k/quarter). 1% all else." },
+  "Max Cash Preferred Card": {
+    currency: "CASH", "catch-all": 1,
+    choiceBonuses: [
+      { multiplier: 5, categories: US_BANK_CASH_PLUS_CATEGORIES, capKey: "choice" },
+    ],
+    caps: { choice: 2000 },
+    capPeriods: { choice: "quarter" },
+    notes: "5% on two chosen categories (up to $2k/quarter). 1% all else."
+  },
   "Everyday Rewards+ Card": { currency: "CASH", "catch-all": 2 },
   "Travel Rewards+ Card": { currency: "CASH", travel: 3, "catch-all": 1 },
   "1.67% Cash/Back Visa": { currency: "CASH", "catch-all": 1.67 },
@@ -1107,9 +1521,23 @@ export let REWARDS_CATALOG = {
   // ════════════════════════════════════════════════════════════
   "Fidelity Rewards Visa Signature Card": { currency: "CASH", "catch-all": 2 },
   "Robinhood Gold Card": { currency: "CASH", "catch-all": 3 },
-  "X1 Card": { currency: "CASH", "catch-all": 2, notes: "2x-4x on purchases depending on referrals and tier." },
+  "X1 Card": {
+    currency: "CASH",
+    "catch-all": 2,
+    cardStatus: "discontinued",
+    discontinuedAt: "2024-06-01",
+    lastReviewed: "2026-05-13",
+    notes: "Acquired by Robinhood; portfolio migrated. Existing holders should verify current terms before relying on rewards.",
+  },
   "Sofi Credit Card": { currency: "CASH", "catch-all": 2, notes: "2% on all purchases when redeemed into SoFi Money or Invest accounts." },
-  "BlockFi Rewards Visa Signature Card": { currency: "CASH", "catch-all": 1.5, notes: "1.5% back in crypto. Card discontinued but existing holders may still use it." },
+  "BlockFi Rewards Visa Signature Card": {
+    currency: "CASH",
+    "catch-all": 1.5,
+    cardStatus: "discontinued",
+    discontinuedAt: "2022-11-11",
+    lastReviewed: "2026-05-13",
+    notes: "1.5% back in crypto. Card discontinued but existing holders may still use it.",
+  },
   "Gemini Credit Card": { currency: "CASH", dining: 3, groceries: 2, "catch-all": 1, notes: "Rewards paid in crypto." },
   "Nexo Card": { currency: "CASH", "catch-all": 2, notes: "Up to 2% in crypto rewards." },
   "Crypto.com Visa Card": { currency: "CASH", "catch-all": 1, notes: "Up to 5% in CRO based on staking tier." },
@@ -1166,6 +1594,11 @@ function resolveCatalogCardKey(name) {
   return partialMatches[0]?.key || null;
 }
 
+export function isRewardsCatalogCardDiscontinued(name) {
+  const match = resolveCatalogCardKey(name);
+  return Boolean(match && REWARDS_CATALOG[match]?.cardStatus === "discontinued");
+}
+
 /**
  * Returns the expected multiplier and TRUE monetary yield for a card and category.
  * @param {string} cardName The name of the card.
@@ -1185,6 +1618,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
   });
 
   const resolveMultiplier = (cardRules, cat, catalogKey) => {
+    const normalizedCategory = normalizeRewardCategory(cat);
     let isFlexible = false;
     let potentialMax = null;
     let base = cardRules["catch-all"] || 1;
@@ -1192,33 +1626,51 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     let currency = cardRules.currency || "CASH";
     let capDetails = { cap: null, capPeriod: null };
     let capKey = null;
+    let rotatingApplied = false;
+    let choiceBonusApplied = false;
+    let highestSpendApplied = false;
 
-    // Check OTA Config for active rotating categories
     if (cardRules.rotating && catalogKey) {
-      try {
-        const otaData = localStorage.getItem("ota_rotating_categories");
-        if (otaData) {
-          const parsedOta = JSON.parse(otaData);
-          const activeCategories = parsedOta[catalogKey];
-          if (Array.isArray(activeCategories) && activeCategories.includes(cat)) {
-            multiplier = cardRules.rotating;
-            capDetails = resolveCapDetails(cardRules, "rotating");
-            capKey = "rotating";
-          }
+      const activeCategories = getActiveRotatingCategories(options?.card, catalogKey, options);
+      if (activeCategories.has(normalizedCategory)) {
+        multiplier = cardRules.rotating;
+        capDetails = resolveCapDetails(cardRules, "rotating");
+        capKey = "rotating";
+        rotatingApplied = true;
+      }
+    }
+
+    if (Array.isArray(cardRules.choiceBonuses) && cardRules.choiceBonuses.length > 0) {
+      const selectedCategories = getSelectedBonusCategories(options?.card, catalogKey, options);
+      for (const rule of cardRules.choiceBonuses) {
+        const ruleCategories = collectCategories(rule.categories);
+        const categoryIsEligible = ruleCategories.size === 0 || ruleCategories.has(normalizedCategory);
+        if (!categoryIsEligible || !selectedCategories.has(normalizedCategory)) continue;
+        if (typeof rule.multiplier === "number" && rule.multiplier > (multiplier || base)) {
+          multiplier = rule.multiplier;
         }
-      } catch {
-        // Ignore parse error
+        capDetails = resolveCapDetails(cardRules, rule.capKey || "choice");
+        capKey = rule.capKey || "choice";
+        choiceBonusApplied = true;
       }
     }
 
     if (cardRules["highest-spend"]) {
       isFlexible = true;
       potentialMax = cardRules["highest-spend"];
-      // FIX: Use catch-all base for sorting — the max is conditional on being
-      // the user's SINGLE highest spend category, which we cannot verify client-side.
+      const activeHighestSpendCategories = getActiveHighestSpendCategories(options?.card, options);
+      highestSpendApplied = activeHighestSpendCategories.has(normalizedCategory);
+      if (highestSpendApplied && cardRules["highest-spend"] > (multiplier || base)) {
+        multiplier = cardRules["highest-spend"];
+      }
       if (!multiplier) multiplier = base;
-      capDetails = resolveCapDetails(cardRules, "highest-spend");
-      capKey = "highest-spend";
+      if (highestSpendApplied) {
+        capDetails = resolveCapDetails(cardRules, "highest-spend");
+        capKey = "highest-spend";
+      } else if (capDetails.cap == null) {
+        capDetails = resolveCapDetails(cardRules, "highest-spend");
+        capKey = "highest-spend";
+      }
     } else {
       if (!multiplier) multiplier = base;
       if (capDetails.cap == null) {
@@ -1259,7 +1711,9 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       capKey: isFlexible ? "highest-spend" : (capKey || cat),
       cpp: activeCPP,
       notes: cardRules.notes || null,
-      rotating: cardRules.rotating || null,
+      rotating: rotatingApplied ? cardRules.rotating || null : null,
+      choiceBonus: choiceBonusApplied ? multiplier : null,
+      highestSpendActive: highestSpendApplied,
       mobileWallet: cardRules.mobileWallet || null,
       merchantBrand: merchantProfile.merchantBrand,
       merchantType: merchantProfile.merchantType,
@@ -1275,14 +1729,14 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
   // Flat-rate fallback heuristics — flat cards earn their rate on ALL categories
   const lowerName = name.toLowerCase();
   if (lowerName.includes("double") || lowerName.includes("active cash") || lowerName.includes("fidelity") || lowerName.includes("apple")) {
-    return { multiplier: 2, effectiveYield: 2.0, isFlexible: false, potentialMax: null, base: 2, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: null, rotating: null, mobileWallet: null };
+    return { multiplier: 2, effectiveYield: 2.0, isFlexible: false, potentialMax: null, base: 2, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: null, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
   }
   if (lowerName.includes("quicksilver") || lowerName.includes("unlimited") || lowerName.includes("freedom") || lowerName.includes("everyday")) {
-    return { multiplier: 1.5, effectiveYield: 1.5, isFlexible: false, potentialMax: null, base: 1.5, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: null, rotating: null, mobileWallet: null };
+    return { multiplier: 1.5, effectiveYield: 1.5, isFlexible: false, potentialMax: null, base: 1.5, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: null, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
   }
 
   // Global floor is 1%
-  return { multiplier: 1, effectiveYield: 1.0, isFlexible: false, potentialMax: null, base: 1, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: UNKNOWN_CARD_REWARDS_NOTE, rotating: null, mobileWallet: null };
+  return { multiplier: 1, effectiveYield: 1.0, isFlexible: false, potentialMax: null, base: 1, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: UNKNOWN_CARD_REWARDS_NOTE, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
 }
 
 /**
@@ -1301,7 +1755,8 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
   const capMode = options?.capMode || "optimistic";
 
   const scored = cards.map(card => {
-    const rewardInfo = getCardMultiplier(card.name, category, customValuations, options);
+    if (isRewardsCatalogCardDiscontinued(card?.name)) return null;
+    const rewardInfo = getCardMultiplier(card.name, category, customValuations, { ...options, card });
     let finalYield = rewardInfo.effectiveYield;
     const offerBoost = getBestRewardOfferBoost({
       offers: options?.activeOffers,
@@ -1366,7 +1821,7 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
           ? Math.max(0, Number(card?.balance) || 0) / Number(card?.limit ?? card?.creditLimit)
           : 0,
     };
-  });
+  }).filter(Boolean);
 
   scored.sort((a, b) => {
     const aCanCover = a.availableCredit == null || spendAmount <= 0 || a.availableCredit >= spendAmount;
@@ -1386,9 +1841,11 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
 }
 
 export const REWARDS_CATALOG_METADATA = {
-  builtInVersion: "2026.05.07",
-  builtInReviewedAt: "2026-05-07T00:00:00.000Z",
-  freshnessWindowDays: 7,
+  builtInVersion: "2026.05.13",
+  builtInReviewedAt: "2026-05-13T00:00:00.000Z",
+  freshnessWindowDays: 14,
+  currentWindowDays: 45,
+  staleWindowDays: 90,
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -1417,7 +1874,22 @@ function daysSinceCatalogDate(value, referenceDate) {
   return Math.max(0, Math.floor((referenceDate.getTime() - parsed.getTime()) / DAY_MS));
 }
 
-export function getRewardsCatalogMetadata(referenceDate = new Date()) {
+export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate = new Date()) {
+  if (!Array.isArray(cards) || cards.length === 0) return [];
+  const missing = new Set();
+  for (const card of cards) {
+    const cardName = typeof card === "string" ? card : card?.name;
+    const catalogKey = resolveCatalogCardKey(cardName);
+    if (!catalogKey) continue;
+    const rules = REWARDS_CATALOG[catalogKey];
+    if (!rules?.rotating || rules.cardStatus === "discontinued") continue;
+    const calendarCategories = getCurrentRotatingCalendarCategorySet(catalogKey, referenceDate);
+    if (calendarCategories.size === 0) missing.add(catalogKey);
+  }
+  return Array.from(missing);
+}
+
+export function getRewardsCatalogMetadata(referenceDate = new Date(), options = {}) {
   const otaVersion = readCatalogStorage("ota_catalog_version");
   const otaSyncedAt = readCatalogStorage("ota_catalog_synced_at");
   const otaReviewedAt = readCatalogStorage("ota_catalog_reviewed_at");
@@ -1425,14 +1897,15 @@ export function getRewardsCatalogMetadata(referenceDate = new Date()) {
   const effectiveReviewedAt = otaReviewedAt || otaSyncedAt || REWARDS_CATALOG_METADATA.builtInReviewedAt;
   const ageDays = daysSinceCatalogDate(effectiveReviewedAt, referenceDate);
   const isRuntimeCatalog = Boolean(otaSyncedAt);
-  const status =
-    ageDays == null
-      ? failedAt ? "offline" : "unknown"
-      : ageDays <= 1
-        ? "fresh"
-        : ageDays <= REWARDS_CATALOG_METADATA.freshnessWindowDays
-          ? "current"
-          : "stale";
+  const rotatingGaps = getCardsMissingCurrentRotatingCalendar(options?.cards || [], referenceDate);
+  const status = (() => {
+    if (rotatingGaps.length > 0) return "expired";
+    if (ageDays == null) return failedAt ? "offline" : "unknown";
+    if (ageDays <= REWARDS_CATALOG_METADATA.freshnessWindowDays) return "fresh";
+    if (ageDays <= REWARDS_CATALOG_METADATA.currentWindowDays) return "current";
+    if (ageDays <= REWARDS_CATALOG_METADATA.staleWindowDays) return "stale";
+    return "expired";
+  })();
 
   const label =
     status === "fresh"
@@ -1441,9 +1914,11 @@ export function getRewardsCatalogMetadata(referenceDate = new Date()) {
         ? `${ageDays}d old`
         : status === "stale"
           ? "Catalog stale"
-          : status === "offline"
-            ? "Offline catalog"
-            : "Built-in catalog";
+          : status === "expired"
+            ? "Catalog expired"
+            : status === "offline"
+              ? "Offline catalog"
+              : "Built-in catalog";
 
   return {
     builtInVersion: REWARDS_CATALOG_METADATA.builtInVersion,
@@ -1453,11 +1928,17 @@ export function getRewardsCatalogMetadata(referenceDate = new Date()) {
     reviewedAt: effectiveReviewedAt,
     ageDays,
     status,
-    isStale: status === "stale",
+    isStale: status === "stale" || status === "expired",
     label,
+    rotatingGaps,
+    currentQuarter: getCurrentRewardQuarter(referenceDate),
     detail:
-      status === "stale"
+      rotatingGaps.length > 0
+        ? `Current-quarter rotating categories are missing for ${rotatingGaps.join(", ")}.`
+        : status === "stale"
         ? "Refresh rewards rules before relying on a large purchase recommendation."
+        : status === "expired"
+          ? "Rewards rules are past the review window. Refresh before relying on a large purchase recommendation."
         : status === "offline"
           ? "Using the last bundled rewards rules because the live catalog could not refresh."
           : status === "unknown"
@@ -1469,7 +1950,8 @@ export function getRewardsCatalogMetadata(referenceDate = new Date()) {
 /**
  * Updates local constants using an Over-The-Air JSON payload.
  */
-export function injectOTACatalog(newCatalog, newValuations) {
+export function injectOTACatalog(newCatalog, newValuations, newValuationsMetadata) {
   if (newCatalog) REWARDS_CATALOG = { ...REWARDS_CATALOG, ...newCatalog };
   if (newValuations) VALUATIONS = { ...VALUATIONS, ...newValuations };
+  if (newValuationsMetadata) VALUATIONS_METADATA = { ...VALUATIONS_METADATA, ...newValuationsMetadata };
 }

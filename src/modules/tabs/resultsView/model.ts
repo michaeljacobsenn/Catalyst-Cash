@@ -11,6 +11,7 @@ import type {
   WeeklyMoveCardItem,
 } from "../../../types/index.js";
 
+import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
 import { parseCurrency } from "../../utils/formatting.js";
 
 export interface ActionPreviewRow {
@@ -650,7 +651,7 @@ export function buildFreedomJourneyMetrics(history: AuditRecord[] = []): Freedom
       metrics.push({
         key: "debt-free",
         label: "Projected Debt-Free",
-        value: freeDate.toLocaleDateString("en-US", { month: "short", year: "numeric" }),
+        value: formatIsoDateMmDdYyyy(freeDate, ""),
         tone: "positive",
       });
     }

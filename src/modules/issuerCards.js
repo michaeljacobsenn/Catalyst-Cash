@@ -1,3 +1,4 @@
+  import { isRewardsCatalogCardDiscontinued } from "./rewardsCatalog.js";
   import { db } from "./utils.js";
 
 const CACHE_KEY = "issuer-cards-cache";
@@ -309,9 +310,7 @@ export const DEFAULT_CATALOG = {
       personal: [
         "Fidelity Rewards Visa Signature Card",
         "Robinhood Gold Card",
-        "X1 Card",
         "Sofi Credit Card",
-        "BlockFi Rewards Visa Signature Card",
         "Gemini Credit Card",
         "Nexo Card",
         "Crypto.com Visa Card",
@@ -325,6 +324,7 @@ export const DEFAULT_CATALOG = {
         "Cred.ai Guaranty Card",
       ],
       business: ["Brex Card", "Ramp Card", "Divvy Corporate Card"],
+      discontinued: ["X1 Card", "BlockFi Rewards Visa Signature Card"],
     },
   },
 };
@@ -406,12 +406,12 @@ export function getIssuerCards(issuer, catalog) {
     ...(entry.personal || []).map(n => ({
       name: n,
       type: "personal",
-      status: disc.has(n.toLowerCase()) ? "discontinued" : "active",
+      status: disc.has(n.toLowerCase()) || isRewardsCatalogCardDiscontinued(n) ? "discontinued" : "active",
     })),
     ...(entry.business || []).map(n => ({
       name: n,
       type: "business",
-      status: disc.has(n.toLowerCase()) ? "discontinued" : "active",
+      status: disc.has(n.toLowerCase()) || isRewardsCatalogCardDiscontinued(n) ? "discontinued" : "active",
     })),
   ];
 

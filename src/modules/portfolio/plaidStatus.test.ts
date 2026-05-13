@@ -1,15 +1,42 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { trackPlaidTelemetry } = vi.hoisted(() => ({
+  trackPlaidTelemetry: vi.fn(async () => true),
+}));
+
+vi.mock("../funnelAnalytics.js", () => ({
+  trackPlaidTelemetry,
+}));
+
+vi.mock("../subscription.js", async () => {
+  const actual = await vi.importActual<typeof import("../subscription.js")>("../subscription.js");
+  return {
+    ...actual,
+    getRawTier: vi.fn(async () => ({ id: "free" })),
+  };
+});
+
 import {
+  bucketPlaidSnapshotAge,
+  buildPlaidStaleSnapshotTelemetryContext,
   formatPlaidSyncDateTimeLabel,
   getLatestPlaidSyncDate,
   getStalePlaidInstitutions,
   groupPlaidSyncIssues,
+  resetPlaidStaleSnapshotTelemetryDedupeForTests,
   splitPlaidInstitutionsByReconnect,
   summarizeConnectedButCached,
   summarizeReconnectRequired,
+  trackPlaidStaleSnapshotSeen,
 } from "./plaidStatus.js";
 
 describe("portfolio plaid status helpers", () => {
+  beforeEach(() => {
+    trackPlaidTelemetry.mockClear();
+    trackPlaidTelemetry.mockResolvedValue(true);
+    resetPlaidStaleSnapshotTelemetryDedupeForTests();
+  });
+
   it("finds the most recent plaid sync across linked items", () => {
     const latest = getLatestPlaidSyncDate([
       { _plaidLastSync: "2026-04-14T10:00:00.000Z" },
@@ -119,5 +146,118 @@ describe("portfolio plaid status helpers", () => {
         ],
       },
     ]);
+  });
+
+  it("buckets stale Plaid snapshot age without exposing timestamps", () => {
+    const now = new Date("2026-04-15T12:00:00.000Z").getTime();
+
+    expect(bucketPlaidSnapshotAge("2026-04-15T06:00:00.000Z", now)).toBe("<1d");
+    expect(bucketPlaidSnapshotAge("2026-04-13T12:00:00.000Z", now)).toBe("1-3d");
+    expect(bucketPlaidSnapshotAge("2026-04-10T12:00:00.000Z", now)).toBe("3-7d");
+    expect(bucketPlaidSnapshotAge("2026-04-01T12:00:00.000Z", now)).toBe("7d+");
+  });
+
+  it("builds sanitized stale snapshot telemetry context from stale entries", () => {
+    const now = new Date("2026-04-15T12:00:00.000Z").getTime();
+
+    expect(
+      buildPlaidStaleSnapshotTelemetryContext({
+        tier: "pro",
+        surface: "portfolio",
+        now,
+        entries: [
+          {
+            connectionId: "item-secret",
+            name: "Sensitive Bank",
+            lastSyncAt: new Date("2026-04-10T12:00:00.000Z").getTime(),
+          },
+        ],
+        reconnectRequired: true,
+      })
+    ).toEqual({
+      tier: "pro",
+      surface: "portfolio",
+      ageBucket: "3-7d",
+      connectionCount: 1,
+      reconnectRequired: true,
+    });
+  });
+
+  it("emits plaid_stale_snapshot_seen for stale/cached warning exposure once per surface and age state", async () => {
+    const emitted = await trackPlaidStaleSnapshotSeen({
+      tier: "pro",
+      surface: "portfolio",
+      now: new Date("2026-04-15T12:00:00.000Z").getTime(),
+      entries: [
+        {
+          connectionId: "item-secret",
+          name: "Sensitive Bank",
+          lastSyncAt: new Date("2026-04-10T12:00:00.000Z").getTime(),
+        },
+      ],
+    });
+    const duplicate = await trackPlaidStaleSnapshotSeen({
+      tier: "pro",
+      surface: "portfolio",
+      now: new Date("2026-04-15T12:00:00.000Z").getTime(),
+      entries: [
+        {
+          connectionId: "item-secret",
+          name: "Sensitive Bank",
+          lastSyncAt: new Date("2026-04-10T12:00:00.000Z").getTime(),
+        },
+      ],
+    });
+
+    expect(emitted).toBe(true);
+    expect(duplicate).toBe(false);
+    expect(trackPlaidTelemetry).toHaveBeenCalledTimes(1);
+    expect(trackPlaidTelemetry).toHaveBeenCalledWith("plaid_stale_snapshot_seen", {
+      tier: "pro",
+      surface: "portfolio",
+      ageBucket: "3-7d",
+      connectionCount: 1,
+      reconnectRequired: false,
+    });
+    expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("item-secret");
+    expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("Sensitive Bank");
+    expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("2026-04-10");
+  });
+
+  it("does not emit plaid_stale_snapshot_seen for a fresh/no-warning state", async () => {
+    await expect(
+      trackPlaidStaleSnapshotSeen({
+        tier: "free",
+        surface: "portfolio",
+        entries: [],
+        connectionCount: 0,
+      })
+    ).resolves.toBe(false);
+
+    expect(trackPlaidTelemetry).not.toHaveBeenCalled();
+  });
+
+  it("does not let stale snapshot telemetry failure affect status behavior", async () => {
+    trackPlaidTelemetry.mockRejectedValueOnce(new Error("telemetry unavailable"));
+
+    await expect(
+      trackPlaidStaleSnapshotSeen({
+        tier: "pro",
+        surface: "portfolio",
+        entries: [
+          {
+            connectionId: "item-secret",
+            name: "Sensitive Bank",
+            lastSyncAt: new Date("2026-04-10T12:00:00.000Z").getTime(),
+          },
+        ],
+      })
+    ).resolves.toBe(false);
+
+    expect(
+      summarizeConnectedButCached([
+        { connectionId: "item_1", name: "Chase", lastSyncAt: new Date("2026-04-15T10:05:00.000Z").getTime() },
+      ])
+    ).toMatch(/Chase/);
   });
 });

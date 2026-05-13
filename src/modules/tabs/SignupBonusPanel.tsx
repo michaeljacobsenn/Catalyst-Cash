@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import { T } from "../constants.js";
+import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
 import { Calendar, Check, CreditCard, DollarSign, Edit3, Trash2 } from "../icons";
@@ -143,7 +144,7 @@ function formatDate(value?: string | null) {
   if (!value) return "No deadline";
   const date = new Date(`${value}T00:00:00`);
   if (!Number.isFinite(date.getTime())) return value;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatIsoDateMmDdYyyy(value, value);
 }
 
 function formatCardDisplayName(cards: PortfolioCard[], card?: PortfolioCard | null, fallback = "Card bonus") {

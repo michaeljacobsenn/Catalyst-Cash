@@ -25,7 +25,7 @@ import { T } from "../constants.js";
 import { evaluateChatDecisionRules } from "../decisionRules.js";
 import { generateStrategy, mergeSnapshotDebts } from "../engine.js";
 import { haptic } from "../haptics.js";
-import { AlertTriangle, ArrowDown, ArrowUpRight, CheckCircle2, Sparkles, Trash2 } from "../icons";
+import { AlertTriangle, ArrowDown, ArrowUpRight, CheckCircle2, Sparkles } from "../icons";
 import { log } from "../logger.js";
 import { extractMemoryTags, extractUserMemoryFacts } from "../memory.js";
 import { isLikelyNetworkError, isLikelyProviderAvailabilityError, toUserFacingRequestError } from "../networkErrors.js";
@@ -905,11 +905,17 @@ export default memo(function AIChatTab({
 
   // ── Clear chat ──
   const clearChat = useCallback(() => {
+    abortRef.current?.abort();
     setMessages([]);
     setError(null);
     db.del(CHAT_STORAGE_KEY);
     haptic.medium();
   }, []);
+
+  useEffect(() => {
+    window.addEventListener("catalyst:clear-ai-chat", clearChat);
+    return () => window.removeEventListener("catalyst:clear-ai-chat", clearChat);
+  }, [clearChat]);
 
   const recordMessageFeedback = useCallback(
     (messageId: string, verdict: ChatFeedbackVerdict, reasons: ChatFeedbackReason[] = []): void => {
@@ -1040,44 +1046,6 @@ export default memo(function AIChatTab({
             .chat-bubble-in { animation: chatBubbleIn .3s cubic-bezier(.16,1,.3,1) both; }
         `}</style>
 
-      {/* ── HEADER ACTIONS ONLY ── */}
-      <div style={{ position: "absolute", top: 12, left: 16, right: 16, zIndex: 10, display: "flex", justifyContent: "flex-start", alignItems: "center", pointerEvents: "none" }}>
-        {messages.length > 0 && (
-          <button type="button"
-            onClick={clearChat}
-            aria-label="Clear chat"
-            style={{
-              height: 34,
-              padding: "0 14px",
-              borderRadius: 17,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-              cursor: "pointer",
-              color: T.text.muted,
-              transition: "transform .2s cubic-bezier(.16,1,.3,1), opacity .2s cubic-bezier(.16,1,.3,1), background-color .2s cubic-bezier(.16,1,.3,1), border-color .2s cubic-bezier(.16,1,.3,1), color .2s cubic-bezier(.16,1,.3,1), box-shadow .2s cubic-bezier(.16,1,.3,1)",
-              pointerEvents: "auto",
-            }}
-            onMouseOver={e => {
-              e.currentTarget.style.color = T.status.red;
-              e.currentTarget.style.border = `1px solid ${T.status.red}40`;
-              e.currentTarget.style.background = T.status.redDim;
-            }}
-            onMouseOut={e => {
-              e.currentTarget.style.color = T.text.muted;
-              e.currentTarget.style.border = `1px solid ${T.border.subtle}`;
-              e.currentTarget.style.background = T.bg.glass;
-            }}
-          >
-            <Trash2 size={14} strokeWidth={2.5} style={{ opacity: 0.8 }} />
-            <span style={{ fontSize: 13, fontWeight: 700 }}>Clear Chat</span>
-          </button>
-        )}
-      </div>
-
       {/* ── MESSAGES AREA ── */}
       <div
         ref={scrollRef}
@@ -1091,7 +1059,7 @@ export default memo(function AIChatTab({
               ? compactEmbedded
                 ? "4px 14px 28px"
                 : "10px 14px 34px"
-              : "58px 14px 16px",
+              : "18px 14px 16px",
           display: "flex",
           flexDirection: "column",
           gap: 6,

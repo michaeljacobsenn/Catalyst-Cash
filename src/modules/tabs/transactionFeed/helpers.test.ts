@@ -262,6 +262,31 @@ describe("transaction feed helpers", () => {
     expect(comparison?.usedOptimal).toBe(false);
   });
 
+  it("infers dining for Shake Shack despite a generic 'Food and Drink' Plaid category", () => {
+    // Regression: Ledger rows for restaurants without a dining keyword in
+    // the merchant name (e.g. "Shake Shack") used to fall to catch-all,
+    // letting Venture's 2x CAPITAL_ONE (~2.9% effective) beat raw 3% cash
+    // dining cards. With explicit brand aliases for major chains, the
+    // dining card should now win on these ledger comparisons.
+    const comparison = buildRewardComparison(
+      {
+        amount: 13.32,
+        category: "Food and Drink",
+        merchantName: "Shake Shack",
+        description: "Shake Shack",
+        linkedBankAccountId: "bank_1",
+      },
+      [
+        { id: "venture", name: "Capital One Venture Rewards Credit Card", institution: "Capital One" },
+        { id: "flex", name: "Chase Freedom Flex", institution: "Chase" },
+      ] as never[],
+      undefined
+    );
+
+    // Dining card should beat Venture's catch-all when category is correctly inferred.
+    expect(comparison?.bestCard?.id).toBe("flex");
+  });
+
   it("uses zero baseline rewards when the transaction is linked to a bank account instead of a card", () => {
     const comparison = buildRewardComparison(
       {

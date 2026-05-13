@@ -4,6 +4,7 @@ import { T } from "../constants.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
+import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { deriveEmptyDashboardSetupState } from "./emptyDashboardModel.js";
 import { haptic } from "../haptics.js";
 import { Activity, Building2, CalendarClock, Settings, Shield, Zap } from "../icons";
@@ -14,6 +15,7 @@ interface EmptyDashboardProps {
   investmentSnapshot?: unknown;
   onRestore?: (file?: File) => void;
   onDemoAudit: () => void;
+  privacyMode?: boolean;
 }
 
 interface ChecklistStep {
@@ -25,7 +27,7 @@ interface ChecklistStep {
   Icon: ComponentType<{ size?: number; color?: string }>;
 }
 
-export default function EmptyDashboard({ onRestore, onDemoAudit }: EmptyDashboardProps) {
+export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = false }: EmptyDashboardProps) {
   const { financialConfig } = useSettings();
   const { cards, bankAccounts, renewals } = usePortfolio();
   const { navTo, setSetupReturnTab } = useNavigation();
@@ -111,6 +113,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit }: EmptyDashboar
   const isSmallPhone = typeof window !== "undefined" ? window.innerWidth <= 390 : false;
   const nextRecommendedStep = steps.find((step) => !step.done) || null;
   const setupComplete = completedSteps === steps.length;
+  const showFinancesAtAGlance = !privacyMode && (hasConnectedAccounts || hasRenewals);
   const heroLabel = setupComplete ? "Ready to refresh your audit" : "Ready for your first audit";
   const heroTitle = setupComplete
     ? "Your dashboard has context. Refresh the audit."
@@ -270,7 +273,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit }: EmptyDashboar
         </button>
       </Card>
 
-      {(hasConnectedAccounts || hasRenewals) && (() => {
+      {showFinancesAtAGlance && (() => {
         // Compute live summaries from existing data
         const totalCash = bankAccounts.reduce((sum: number, a: { balance?: number | string | null }) => {
           const b = typeof a.balance === "string" ? parseFloat(a.balance) : (a.balance ?? 0);
@@ -309,7 +312,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit }: EmptyDashboar
           if (diff <= 0) return "Today";
           if (diff === 1) return "Tomorrow";
           if (diff <= 7) return `in ${diff} days`;
-          return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+          return formatIsoDateMmDdYyyy(d, d);
         };
 
         // Build metric cells so we can count them and adapt the grid

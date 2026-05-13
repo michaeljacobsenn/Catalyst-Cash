@@ -1,4 +1,5 @@
 import { T } from "../../constants.js";
+import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
 import { haptic } from "../../haptics.js";
 import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, Loader2, TrendingUp, Zap } from "../../icons";
 import { Badge } from "../../ui.js";
@@ -150,7 +151,7 @@ export function PlaidTransactionsCard({
   if (!plaidTransactions.length) return null;
   const totalSpend = plaidTransactions.reduce((sum, txn) => sum + txn.amount, 0);
   const syncedLabel = txnFetchedAt
-    ? new Date(txnFetchedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+    ? formatIsoDateMmDdYyyy(new Date(txnFetchedAt), String(txnFetchedAt))
     : null;
   const includeLabel = proEnabled ? (includeRecentSpending ? "Included in audit" : "Excluded from audit") : "Pro required";
   return (
