@@ -55,7 +55,7 @@ describe("OTA rewards catalog sync", () => {
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });
 
-  it("keeps an existing newer cached catalog when the remote endpoint rolls back", async () => {
+  it("clears cached catalog overrides that are older than the bundled catalog", async () => {
     const cachedCatalog = { "Newer Cached Card": { currency: "CASH", "catch-all": 3 } };
     localStorage.setItem("ota_catalog", JSON.stringify(cachedCatalog));
     localStorage.setItem("ota_catalog_version", "2026-05-08");
@@ -77,8 +77,8 @@ describe("OTA rewards catalog sync", () => {
 
     await syncOTAData();
 
-    expect(JSON.parse(localStorage.getItem("ota_catalog"))).toEqual(cachedCatalog);
-    expect(localStorage.getItem("ota_catalog_version")).toBe("2026-05-08");
+    expect(localStorage.getItem("ota_catalog")).toBeNull();
+    expect(localStorage.getItem("ota_catalog_version")).toBeNull();
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });
 
@@ -87,8 +87,9 @@ describe("OTA rewards catalog sync", () => {
       ok: true,
       json: async () => String(url).includes("catalog")
         ? {
-            version: "2026-05-08",
-            reviewedAt: "2026-05-08T00:00:00.000Z",
+            schemaVersion: 2,
+            version: "2026-05-20",
+            reviewedAt: "2026-05-20T00:00:00.000Z",
             REWARDS_CATALOG: {
               "Future Scoped Card": {
                 currency: "CASH",
@@ -105,7 +106,7 @@ describe("OTA rewards catalog sync", () => {
 
     await syncOTAData();
 
-    expect(localStorage.getItem("ota_catalog_version")).toBe("2026-05-08");
+    expect(localStorage.getItem("ota_catalog_version")).toBe("2026-05-20");
     expect(JSON.parse(localStorage.getItem("ota_catalog"))["Future Scoped Card"].caps.online_shopping).toEqual({
       amount: 1500,
       period: "quarter",
