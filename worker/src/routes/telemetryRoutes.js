@@ -1,3 +1,9 @@
+import {
+  SUBSCRIPTION_SAVINGS_ASKAI_GUARDRAIL_EVENT_NAME,
+  SUBSCRIPTION_SAVINGS_ALLOWED_ACTIONS,
+  SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME,
+} from "../lib/subscriptionSavingsFoundation.js";
+
 const FUNNEL_STAGE_ORDER = [
   "setup_started",
   "setup_completed",
@@ -71,6 +77,131 @@ function countSetIntersection(left, right) {
   return count;
 }
 
+function emptySubscriptionSavingsActionCounts() {
+  return Object.fromEntries(SUBSCRIPTION_SAVINGS_ALLOWED_ACTIONS.map((action) => [action, 0]));
+}
+
+function parseTelemetryContext(row) {
+  if (!row?.context_json) return {};
+  try {
+    const parsed = JSON.parse(row.context_json);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function addNumber(left, right) {
+  return Number(left || 0) + Number(right || 0);
+}
+
+function addVersion(map, version) {
+  const key = String(version || "unknown").slice(0, 80);
+  map.set(key, (map.get(key) || 0) + 1);
+}
+
+function summarizeVersionMap(map) {
+  return [...map.entries()]
+    .map(([version, totalEvents]) => ({ version, totalEvents }))
+    .sort((left, right) => right.totalEvents - left.totalEvents || left.version.localeCompare(right.version));
+}
+
+function summarizeSubscriptionSavingsShadow(rows) {
+  const shadowRows = rows.filter((row) => row.event_name === SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME);
+  const actionTypeCounts = emptySubscriptionSavingsActionCounts();
+  const totals = {
+    detected: 0,
+    blocked: 0,
+    surfaced: 0,
+    estimatedMonthlySavingsLow: 0,
+    estimatedMonthlySavingsHigh: 0,
+    estimatedAnnualSavingsLow: 0,
+    estimatedAnnualSavingsHigh: 0,
+  };
+  const versions = {
+    rules: new Map(),
+    copy: new Map(),
+    catalog: new Map(),
+  };
+
+  for (const row of shadowRows) {
+    const context = parseTelemetryContext(row);
+    totals.detected = addNumber(totals.detected, context.detected);
+    totals.blocked = addNumber(totals.blocked, context.blocked);
+    totals.surfaced = addNumber(totals.surfaced, context.surfaced);
+    totals.estimatedMonthlySavingsLow = addNumber(totals.estimatedMonthlySavingsLow, context.estimatedMonthlySavingsLow);
+    totals.estimatedMonthlySavingsHigh = addNumber(totals.estimatedMonthlySavingsHigh, context.estimatedMonthlySavingsHigh);
+    totals.estimatedAnnualSavingsLow = addNumber(totals.estimatedAnnualSavingsLow, context.estimatedAnnualSavingsLow);
+    totals.estimatedAnnualSavingsHigh = addNumber(totals.estimatedAnnualSavingsHigh, context.estimatedAnnualSavingsHigh);
+    const counts = context.actionTypeCounts && typeof context.actionTypeCounts === "object" ? context.actionTypeCounts : {};
+    for (const action of SUBSCRIPTION_SAVINGS_ALLOWED_ACTIONS) {
+      actionTypeCounts[action] = addNumber(actionTypeCounts[action], counts[action]);
+    }
+    addVersion(versions.rules, context.rulesVersion);
+    addVersion(versions.copy, context.copyVersion);
+    addVersion(versions.catalog, context.catalogVersion);
+  }
+
+  return {
+    event: SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME,
+    totalEvents: shadowRows.length,
+    uniqueDevices: countUniqueDevices(shadowRows),
+    detected: totals.detected,
+    blocked: totals.blocked,
+    surfaced: totals.surfaced,
+    actionTypeCounts,
+    estimatedSavingsRanges: {
+      monthlyLowTotal: Number(totals.estimatedMonthlySavingsLow.toFixed(2)),
+      monthlyHighTotal: Number(totals.estimatedMonthlySavingsHigh.toFixed(2)),
+      annualLowTotal: Number(totals.estimatedAnnualSavingsLow.toFixed(2)),
+      annualHighTotal: Number(totals.estimatedAnnualSavingsHigh.toFixed(2)),
+      monthlyHighAveragePerEvent: shadowRows.length
+        ? Number((totals.estimatedMonthlySavingsHigh / shadowRows.length).toFixed(2))
+        : 0,
+      annualHighAveragePerEvent: shadowRows.length
+        ? Number((totals.estimatedAnnualSavingsHigh / shadowRows.length).toFixed(2))
+        : 0,
+    },
+    versions: {
+      rules: summarizeVersionMap(versions.rules),
+      copy: summarizeVersionMap(versions.copy),
+      catalog: summarizeVersionMap(versions.catalog),
+    },
+    privacy: {
+      storesRawFinancialPayloads: false,
+      storesProviderNames: false,
+      surfacedRecommendations: totals.surfaced,
+    },
+  };
+}
+
+function summarizeSubscriptionSavingsAskAiGuardrails(rows) {
+  const guardrailRows = rows.filter((row) => row.event_name === SUBSCRIPTION_SAVINGS_ASKAI_GUARDRAIL_EVENT_NAME);
+  const outcomes = {};
+  const reasons = {};
+
+  for (const row of guardrailRows) {
+    const context = parseTelemetryContext(row);
+    const outcome = String(context.outcome || "unknown").slice(0, 40);
+    const reason = String(context.reason || "unknown").slice(0, 80);
+    outcomes[outcome] = (outcomes[outcome] || 0) + 1;
+    reasons[reason] = (reasons[reason] || 0) + 1;
+  }
+
+  return {
+    event: SUBSCRIPTION_SAVINGS_ASKAI_GUARDRAIL_EVENT_NAME,
+    totalEvents: guardrailRows.length,
+    uniqueDevices: countUniqueDevices(guardrailRows),
+    outcomes,
+    reasons,
+    privacy: {
+      storesRawPrompts: false,
+      storesRawResponses: false,
+      storesProviderNames: false,
+    },
+  };
+}
+
 function buildTelemetryInsights(progression, supportSummary) {
   const dropCandidates = progression
     .filter((row) => typeof row.rateFromPrevious === "number")
@@ -121,6 +252,8 @@ export async function loadTelemetrySummary(db, { days = 14 } = {}) {
       funnel: [],
       support: [],
       progression: [],
+      subscriptionSavingsShadow: summarizeSubscriptionSavingsShadow([]),
+      subscriptionSavingsAskAiGuardrails: summarizeSubscriptionSavingsAskAiGuardrails([]),
       insights: {
         biggestLeak: null,
         topSupportRisk: null,
@@ -147,6 +280,8 @@ export async function loadTelemetrySummary(db, { days = 14 } = {}) {
         funnel: [],
         support: [],
         progression: [],
+        subscriptionSavingsShadow: summarizeSubscriptionSavingsShadow([]),
+        subscriptionSavingsAskAiGuardrails: summarizeSubscriptionSavingsAskAiGuardrails([]),
         insights: {
           biggestLeak: null,
           topSupportRisk: null,
@@ -236,6 +371,8 @@ export async function loadTelemetrySummary(db, { days = 14 } = {}) {
     funnel: funnelSummary,
     support: supportSummary,
     progression,
+    subscriptionSavingsShadow: summarizeSubscriptionSavingsShadow(rows),
+    subscriptionSavingsAskAiGuardrails: summarizeSubscriptionSavingsAskAiGuardrails(rows),
     insights,
   };
 }
@@ -282,6 +419,12 @@ export async function handleTelemetryRoute({
         deviceId,
         ...(context && Object.keys(context).length > 0 ? { context } : {}),
       };
+      if (
+        entry.event === SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME ||
+        entry.event === SUBSCRIPTION_SAVINGS_ASKAI_GUARDRAIL_EVENT_NAME
+      ) {
+        return new Response(null, { status: 204, headers: buildHeaders(cors) });
+      }
       await persistTelemetryEvent(env.DB, entry);
       workerLog(env, "info", "funnel", `${entry.event} (${entry.type}) from ${entry.deviceId}`, entry);
     } catch {
