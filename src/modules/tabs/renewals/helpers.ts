@@ -292,8 +292,6 @@ const CANCELLATION_LINKS_PAYLOAD_SCHEMA_VERSION = 1;
 const CANCELLATION_LINKS_PAYLOAD_VERSION = "2026-05-13.1";
 const CANCELLATION_LINKS_PAYLOAD_GENERATED_AT = "2026-05-13T00:00:00.000Z";
 const CANCELLATION_LINKS_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
-const CANCELLATION_LINKS_KEY_PATTERN = /^[^\u0000-\u001F\u007F]{1,120}$/;
-
 type CancellationLinksMap = Record<string, string>;
 
 interface CancellationLinksPayloadEnvelope {
@@ -321,7 +319,15 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function hasControlCharacters(value: string): boolean {
-  return /[\u0000-\u001F\u007F]/.test(value);
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 31 || code === 127) return true;
+  }
+  return false;
+}
+
+function isSafeCancellationLinkKey(value: unknown): value is string {
+  return typeof value === "string" && value.length >= 1 && value.length <= 120 && !hasControlCharacters(value);
 }
 
 function isSafeCancellationUrl(value: unknown): value is string {
@@ -337,7 +343,7 @@ function isValidCancellationLinksMap(value: unknown): value is CancellationLinks
   if (!isPlainObject(value)) return false;
   const entries = Object.entries(value);
   if (entries.length === 0) return false;
-  return entries.every(([key, url]) => key === key.trim() && CANCELLATION_LINKS_KEY_PATTERN.test(key) && isSafeCancellationUrl(url));
+  return entries.every(([key, url]) => key === key.trim() && isSafeCancellationLinkKey(key) && isSafeCancellationUrl(url));
 }
 
 export function getBundledCancellationLinksPayloadEnvelope(): CancellationLinksPayloadEnvelope {
