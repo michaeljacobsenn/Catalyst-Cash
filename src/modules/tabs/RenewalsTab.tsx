@@ -19,6 +19,7 @@ import { useAudit } from "../contexts/AuditContext.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
+import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { haptic } from "../haptics.js";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
 import {
@@ -48,6 +49,7 @@ import { useSubscriptions } from "../useSubscriptions.js";
 import { fmt } from "../utils.js";
 import { clearDeletedRenewal,recordDeletedRenewal } from "../renewalTombstones.js";
 import { buildBillRewardRecommendation } from "../rewardsBillsIntelligence.js";
+import CatalogFreshnessPill from "../rewards/CatalogFreshnessPill.js";
 import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
 import type { RewardOffer } from "../rewardOffers.js";
@@ -184,11 +186,26 @@ function formatRenewalDueDate(dateValue?: string) {
   if (!dateValue) return "";
   const parsed = new Date(dateValue);
   if (Number.isNaN(parsed.getTime())) return dateValue;
-  return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatIsoDateMmDdYyyy(dateValue, dateValue);
 }
 
-function getBestCardActionVerb(action?: string) {
-  return action === "move" ? "Move To" : "Use";
+function getCompactRenewalCadence(item: GroupedRenewalItem) {
+  return item.cadence || formatInterval(item.interval, item.intervalUnit);
+}
+
+function getCompactRenewalActionLabel(label?: string | null) {
+  const normalized = String(label || "").toLowerCase();
+  if (normalized.includes("manage")) return "Manage";
+  if (normalized.includes("review") || normalized.includes("plan")) return "Manage";
+  return "Open";
+}
+
+function cleanRenewalPaymentLabel(label?: string | null) {
+  return String(label || "")
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/^(American Express|Barclays|Capital One|Chase|Citi|Discover)\s+/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export default memo(function RenewalsTab({
@@ -236,7 +253,38 @@ export default memo(function RenewalsTab({
   const [showInactive, setShowInactive] = useState<boolean>(false);
   const [addForm, setAddForm] = useState<AddRenewalState>(() => createEmptyRenewalFormState());
   const [sortBy, setSortBy] = useState<SortMode>("date");
+  const [addStep, setAddStep] = useState<number>(0);
   const [editStep, setEditStep] = useState<number>(0);
+
+  // Best-card chip visibility on each cash-flow row.
+  // Default OFF — the chip is dense, and most users only want it when
+  // optimizing rewards. The recommendation is still computed and surfaced
+  // inside the row editor regardless of this setting. Persisted per device.
+  const BEST_CARD_CHIP_STORAGE_KEY = "cashflow:showBestCardChip";
+  const [showBestCardChip, setShowBestCardChip] = useState<boolean>(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(BEST_CARD_CHIP_STORAGE_KEY);
+      if (raw === "1") setShowBestCardChip(true);
+    } catch {
+      // Storage may be disabled (private mode, etc.) — fall back to default.
+    }
+  }, []);
+  const toggleBestCardChip = useCallback(() => {
+    setShowBestCardChip((prev) => {
+      const next = !prev;
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(BEST_CARD_CHIP_STORAGE_KEY, next ? "1" : "0");
+        } catch {
+          // ignore
+        }
+      }
+      haptic.selection();
+      return next;
+    });
+  }, []);
 
   const formInputStyle: CSSProperties = {
     flex: 1,
@@ -249,38 +297,6 @@ export default memo(function RenewalsTab({
     outline: "none",
     padding: 0,
     minWidth: 50,
-  };
-
-  const renewalActionButtonBase: CSSProperties = {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    flex: "1 1 0",
-    minWidth: 0,
-    height: 32,
-    minHeight: 32,
-    maxHeight: 32,
-    padding: "0 11px",
-    borderRadius: 8,
-    fontSize: 10,
-    fontWeight: 700,
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    textDecoration: "none",
-    letterSpacing: "-0.01em",
-    background: "transparent",
-    border: `1px solid ${T.border.subtle}`,
-    boxShadow: "none",
-    boxSizing: "border-box",
-    fontFamily: T.font.sans,
-    lineHeight: 1,
-    appearance: "none",
-    WebkitAppearance: "none",
-    margin: 0,
-    cursor: "pointer",
-    verticalAlign: "middle",
   };
 
   // Recompute expense reward suggestions when the live catalog hot-applies.
@@ -354,7 +370,10 @@ export default memo(function RenewalsTab({
     [themeTick]
   );
   const categorySelectOptions = useMemo(
-    () => RENEWAL_CATEGORY_OPTIONS.map((category) => ({ value: category.id, label: category.label })),
+    () =>
+      RENEWAL_CATEGORY_OPTIONS
+        .map((category) => ({ value: category.id, label: category.label }))
+        .sort((left, right) => left.label.localeCompare(right.label)),
     []
   );
   const allItems = useMemo<GroupedRenewalItem[]>(
@@ -437,7 +456,7 @@ export default memo(function RenewalsTab({
         chargedToId: paymentState.chargedToId,
         chargedToType: paymentState.chargedToType,
         nextDue: item.nextDue || "",
-        category: item.category || "subs",
+        category: item.category || "",
       });
     },
     [bankAccounts, cards]
@@ -502,6 +521,7 @@ export default memo(function RenewalsTab({
     void clearDeletedRenewal(newItem);
     setRenewals((prev) => [...(prev || []), newItem]);
     setAddForm(createEmptyRenewalFormState());
+    setAddStep(0);
     setShowAdd(false);
   };
 
@@ -672,103 +692,7 @@ export default memo(function RenewalsTab({
     <>
       <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
         <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column" }}>
-          <div
-            style={{
-              paddingTop: embedded ? 10 : 16,
-              paddingBottom: embedded ? 12 : 16,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Badge variant="outline" style={{ fontSize: 11, background: T.bg.elevated }}>
-                {activeItemCount} Active Item{activeItemCount === 1 ? "" : "s"}
-              </Badge>
-            </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <div
-                onClick={() => setShowAdd(!showAdd)}
-                style={{
-                  margin: 0,
-                  padding: 0,
-                  borderRadius: 100,
-                  background: showAdd ? T.status.amberDim : T.bg.elevated,
-                  border: `1px solid ${showAdd ? T.status.amber + "40" : T.border.default}`,
-                  color: showAdd ? T.status.amber : T.text.primary,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  fontFamily: T.font.sans,
-                  cursor: "pointer",
-                  height: 32,
-                  width: 105,
-                  minWidth: 105,
-                  maxWidth: 105,
-                  flexShrink: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 4,
-                  boxSizing: "border-box",
-                  outline: "none",
-                  WebkitAppearance: "none",
-                  transition: "transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
-                }}
-              >
-                {showAdd ? <X size={14} style={{ flexShrink: 0 }} /> : <Plus size={14} style={{ flexShrink: 0 }} />}
-                <span style={{ transform: "translateY(1px)" }}>{showAdd ? "Cancel" : "Add"}</span>
-              </div>
-              <div style={{ position: "relative", width: 105, minWidth: 105, maxWidth: 105, height: 32, flexShrink: 0, margin: 0, padding: 0, boxSizing: "border-box" }}>
-                <select
-                  value={sortBy}
-                  onChange={e => setSortBy(e.target.value as SortMode)}
-                  aria-label="Sort order"
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    opacity: 0,
-                    width: "100%",
-                    height: "100%",
-                    margin: 0,
-                    padding: 0,
-                    border: "none",
-                    outline: "none",
-                    boxSizing: "border-box",
-                    cursor: "pointer",
-                    zIndex: 2,
-                    WebkitAppearance: "none",
-                  }}
-                >
-                  <option value="type">Sort: Type</option>
-                  <option value="date">Next Due</option>
-                  <option value="amount">Sort: Amt</option>
-                  <option value="name">Sort: A-Z</option>
-                </select>
-                <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    background: T.bg.elevated,
-                    border: `1px solid ${T.border.default}`,
-                    borderRadius: 100,
-                    boxSizing: "border-box",
-                    pointerEvents: "none",
-                    zIndex: 1,
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", position: "relative" }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, fontFamily: T.font.sans, color: T.text.primary, transform: "translate(-2px, 1px)" }}>
-                      {RENEWAL_SORT_LABELS[sortBy]}
-                    </span>
-                    <ChevronDown size={14} color={T.text.muted} style={{ position: "absolute", right: 12 }} />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <div style={{ height: embedded ? 10 : 16 }} />
 
         {/* Recurring commitments */}
         <Card
@@ -786,8 +710,11 @@ export default memo(function RenewalsTab({
         >
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, minWidth: 0 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 11, fontWeight: 850, color: T.text.secondary, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 7 }}>
-                Recurring commitments
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 7 }}>
+                <div style={{ fontSize: 11, fontWeight: 850, color: T.text.secondary, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
+                  Recurring commitments
+                </div>
+                <CatalogFreshnessPill cards={cards} compact />
               </div>
               <Mono size={isNarrowPhone ? 36 : 42} weight={900} color={T.text.primary} style={{ lineHeight: 0.98, letterSpacing: 0 }}>
                 {fmt(monthlyTotal)}
@@ -924,13 +851,12 @@ export default memo(function RenewalsTab({
 
         {/* Pro upsell for non-Pro users */}
         {shouldShowGating() && !proEnabled && (
-          <div style={{ marginBottom: 16 }}>
-            <ProBanner
-              onUpgrade={() => setShowPaywall(true)}
-              label="Export & Auto-Detect"
-              sublabel="Pro unlocks CSV/PDF export and AI subscription detection"
-            />
-          </div>
+          <ProBanner
+            compact
+            onUpgrade={() => setShowPaywall(true)}
+            label="Find bills you forgot to track"
+            sublabel="Auto-detect subscriptions, export clean records, and keep the cash-flow audit complete."
+          />
         )}
         {showPaywall && (
           <Suspense fallback={null}>
@@ -986,7 +912,7 @@ export default memo(function RenewalsTab({
                       {sub.name}
                     </div>
                     <div style={{ fontSize: 12, color: T.text.dim, marginTop: 2 }}>
-                      Last seen {new Date(sub.txDate).toLocaleDateString()} · {sub.chargedTo}
+                      Last seen {formatIsoDateMmDdYyyy(sub.txDate, sub.txDate)} · {sub.chargedTo}
                     </div>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -1066,51 +992,295 @@ export default memo(function RenewalsTab({
           </div>
         </Card>
 
-        {/* Add Subscription Form */}
-        {showAdd && (
-          <div style={{ marginBottom: 16 }}>
-            <RenewalDetailsFields
-              value={addForm}
-              onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
-              formInputStyle={formInputStyle}
-              categorySelectOptions={categorySelectOptions}
-            />
-            <div style={{ height: 12 }} />
-            <RenewalScheduleFields
-              value={addForm}
-              onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
-              formInputStyle={formInputStyle}
-            />
-            <div style={{ height: 12 }} />
-            <RenewalPaymentFields
-              value={addForm}
-              onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
-              cards={cards || []}
-              bankAccounts={bankAccounts || []}
-              formInputStyle={formInputStyle}
-            />
-            <button type="button"
-              onClick={addItem}
-              disabled={!addForm.name.trim() || !addForm.amount}
-              className="hover-lift"
+        <div
+          style={{
+            paddingBottom: showAdd ? 12 : 16,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Badge variant="outline" style={{ fontSize: 11, background: T.bg.elevated }}>
+              {activeItemCount} Active
+            </Badge>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap", flex: "1 1 320px", minWidth: 0 }}>
+            <button
+              type="button"
+              onClick={toggleBestCardChip}
+              aria-label={showBestCardChip ? "Hide best-card suggestions on each row" : "Show best-card suggestions on each row"}
+              aria-pressed={showBestCardChip}
+              title={showBestCardChip ? "Hide best-card chips" : "Show best-card chips"}
               style={{
-                width: "100%",
-                padding: 14,
-                marginTop: 12,
-                borderRadius: T.radius.md,
-                border: "none",
-                background:
-                  addForm.name.trim() && addForm.amount
-                    ? `linear-gradient(135deg,${T.accent.primary},#6C60FF)`
-                    : T.text.muted,
-                color: addForm.name.trim() && addForm.amount ? T.bg.base : T.text.dim,
-                fontSize: 13,
-                fontWeight: 800,
-                cursor: addForm.name.trim() && addForm.amount ? "pointer" : "not-allowed",
+                margin: 0,
+                padding: "0 12px",
+                borderRadius: 100,
+                background: showBestCardChip ? `${T.status.green}14` : T.bg.elevated,
+                border: `1px solid ${showBestCardChip ? `${T.status.green}40` : T.border.default}`,
+                color: showBestCardChip ? T.status.green : T.text.dim,
+                cursor: "pointer",
+                height: 32,
+                width: isNarrowPhone ? 105 : 118,
+                minWidth: isNarrowPhone ? 105 : 118,
+                maxWidth: isNarrowPhone ? 105 : 118,
+                minHeight: 32,
+                maxHeight: 32,
+                flexShrink: 0,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 5,
+                boxSizing: "border-box",
+                outline: "none",
+                WebkitAppearance: "none",
+                fontSize: 12,
+                fontWeight: 700,
+                fontFamily: T.font.sans,
+                lineHeight: 1,
+                whiteSpace: "nowrap",
+                transition: "background-color 0.2s, border-color 0.2s, color 0.2s",
               }}
             >
-              Add Expense
+              <CreditCard size={14} style={{ flexShrink: 0 }} />
+              <span style={{ transform: "translateY(1px)" }}>Best Card</span>
             </button>
+            <div
+              onClick={() => {
+                setAddStep(0);
+                setShowAdd((currentValue) => !currentValue);
+              }}
+              style={{
+                margin: 0,
+                padding: 0,
+                borderRadius: 100,
+                background: showAdd ? T.status.amberDim : T.bg.elevated,
+                border: `1px solid ${showAdd ? T.status.amber + "40" : T.border.default}`,
+                color: showAdd ? T.status.amber : T.text.primary,
+                fontSize: 12,
+                fontWeight: 700,
+                fontFamily: T.font.sans,
+                cursor: "pointer",
+                height: 32,
+                width: 105,
+                minWidth: 105,
+                maxWidth: 105,
+                flexShrink: 0,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                boxSizing: "border-box",
+                outline: "none",
+                WebkitAppearance: "none",
+                transition: "transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
+              }}
+            >
+              {showAdd ? <X size={14} style={{ flexShrink: 0 }} /> : <Plus size={14} style={{ flexShrink: 0 }} />}
+              <span style={{ transform: "translateY(1px)" }}>{showAdd ? "Cancel" : "Add"}</span>
+            </div>
+            <div style={{ position: "relative", width: 105, minWidth: 105, maxWidth: 105, height: 32, flexShrink: 0, margin: 0, padding: 0, boxSizing: "border-box" }}>
+              <select
+                value={sortBy}
+                onChange={e => setSortBy(e.target.value as SortMode)}
+                aria-label="Sort order"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  opacity: 0,
+                  width: "100%",
+                  height: "100%",
+                  margin: 0,
+                  padding: 0,
+                  border: "none",
+                  outline: "none",
+                  boxSizing: "border-box",
+                  cursor: "pointer",
+                  zIndex: 2,
+                  WebkitAppearance: "none",
+                }}
+              >
+                <option value="type">Sort: Type</option>
+                <option value="date">Next Due</option>
+                <option value="amount">Sort: Amt</option>
+                <option value="name">Sort: A-Z</option>
+              </select>
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: T.bg.elevated,
+                  border: `1px solid ${T.border.default}`,
+                  borderRadius: 100,
+                  boxSizing: "border-box",
+                  pointerEvents: "none",
+                  zIndex: 1,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", position: "relative" }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, fontFamily: T.font.sans, color: T.text.primary, transform: "translate(-2px, 1px)" }}>
+                    {RENEWAL_SORT_LABELS[sortBy]}
+                  </span>
+                  <ChevronDown size={14} color={T.text.muted} style={{ position: "absolute", right: 12 }} />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Add Subscription Form */}
+        {showAdd && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
+            {(() => {
+              const tabs = [
+                { label: "Details", filled: !!(addForm.name || addForm.amount || addForm.category) },
+                { label: "Schedule", filled: !!(addForm.intervalUnit || addForm.nextDue) },
+                { label: "Payment", filled: !!(addForm.chargedTo || addForm.chargedToId || addForm.source) },
+              ];
+              return (
+                <div
+                  style={{
+                    display: "flex",
+                    borderRadius: T.radius.md,
+                    background: `${T.bg.elevated}`,
+                    border: `1px solid ${T.border.default}`,
+                    padding: 2,
+                    position: "relative",
+                  }}
+                >
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: 2,
+                      left: `calc(${addStep * 33.33}% + 2px)`,
+                      width: "calc(33.33% - 4px)",
+                      height: "calc(100% - 4px)",
+                      borderRadius: T.radius.sm,
+                      background: T.accent.primaryDim,
+                      transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
+                      zIndex: 0,
+                    }}
+                  />
+                  {tabs.map((tab, idx) => (
+                    <button
+                      type="button"
+                      key={tab.label}
+                      onClick={() => {
+                        haptic.selection();
+                        setAddStep(idx);
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: "7px 0",
+                        border: "none",
+                        background: "transparent",
+                        color: addStep === idx ? T.accent.primary : T.text.dim,
+                        fontSize: 10,
+                        fontWeight: addStep === idx ? 800 : 600,
+                        cursor: "pointer",
+                        fontFamily: T.font.mono,
+                        position: "relative",
+                        zIndex: 1,
+                        transition: "color 0.2s",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 4,
+                      }}
+                    >
+                      {tab.filled && addStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+
+            {addStep === 0 && (
+              <RenewalDetailsFields
+                value={addForm}
+                onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
+                formInputStyle={formInputStyle}
+                categorySelectOptions={categorySelectOptions}
+              />
+            )}
+            {addStep === 1 && (
+              <RenewalScheduleFields
+                value={addForm}
+                onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
+                formInputStyle={formInputStyle}
+              />
+            )}
+            {addStep === 2 && (
+              <RenewalPaymentFields
+                value={addForm}
+                onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
+                cards={cards || []}
+                bankAccounts={bankAccounts || []}
+                formInputStyle={formInputStyle}
+              />
+            )}
+
+            <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+              {addStep > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic.selection();
+                    setAddStep((currentValue) => currentValue - 1);
+                  }}
+                  aria-label="Previous page"
+                  className="btn-secondary"
+                  style={{
+                    flex: 0.6,
+                    padding: 12,
+                    fontSize: 11,
+                  }}
+                >
+                  ← Back
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (addStep < 2) {
+                    haptic.selection();
+                    setAddStep((currentValue) => currentValue + 1);
+                    return;
+                  }
+                  addItem();
+                }}
+                disabled={addStep === 2 && (!addForm.name.trim() || !addForm.amount)}
+                className="hover-lift"
+                style={{
+                  flex: 1,
+                  padding: 12,
+                  borderRadius: T.radius.sm,
+                  border: "none",
+                  background:
+                    addStep < 2 || (addForm.name.trim() && addForm.amount)
+                      ? `linear-gradient(135deg,${T.accent.primary},#6C60FF)`
+                      : T.bg.card,
+                  color:
+                    addStep < 2 || (addForm.name.trim() && addForm.amount)
+                      ? T.bg.base
+                      : T.text.muted,
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor:
+                    addStep < 2 || (addForm.name.trim() && addForm.amount)
+                      ? "pointer"
+                      : "not-allowed",
+                }}
+              >
+                {addStep < 2 ? "Next →" : "Add Expense"}
+              </button>
+            </div>
           </div>
         )}
 
@@ -1178,6 +1348,7 @@ export default memo(function RenewalsTab({
                   const itemPaymentValue = getRenewalPaymentOptionValue(itemPaymentState);
                   const itemPaymentOption = paymentOptions.find((option) => option.value === itemPaymentValue) || null;
                   const itemPaymentDisplayLabel = itemPaymentOption?.label || "";
+                  const compactPaymentDisplayLabel = cleanRenewalPaymentLabel(itemPaymentDisplayLabel);
                   const selectedPaymentValue = itemPaymentOption ? itemPaymentValue : "";
                   const canQuickChangePayment =
                     isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && paymentOptions.length > 0;
@@ -1199,15 +1370,50 @@ export default memo(function RenewalsTab({
                     : null;
                   const showSubscriptionAction = Boolean(primaryAction?.kind === "cancel-flow" && cancelUrl);
                   const showBestCardAction = Boolean(
-                    billRewardRecommendation?.bestCard && billRewardRecommendation.action !== "keep"
+                    showBestCardChip &&
+                    billRewardRecommendation?.bestCard &&
+                    billRewardRecommendation.action !== "keep"
                   );
+                  const compactSubscriptionActionLabel = getCompactRenewalActionLabel(primaryAction?.label);
+                  const isBestCardActionable = billRewardRecommendation?.action === "move" || billRewardRecommendation?.action === "choose";
+                  const hasLowerSmartAction = showBestCardAction;
+                  const inlineManageActionStyle: CSSProperties = {
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 4,
+                    height: 18,
+                    minHeight: 18,
+                    maxHeight: 18,
+                    padding: "0 7px",
+                    borderRadius: 999,
+                    border: `1px solid ${T.status.red}28`,
+                    background: `${T.status.red}0B`,
+                    color: T.status.red,
+                    fontSize: 8.5,
+                    fontWeight: 850,
+                    lineHeight: 1,
+                    letterSpacing: "0.02em",
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                    cursor: "pointer",
+                    boxSizing: "border-box",
+                    appearance: "none",
+                    WebkitAppearance: "none",
+                    margin: 0,
+                  };
 
                   return (
                     <div
                       key={itemKey}
                       style={{
-                        borderBottom: i === cat.items.length - 1 ? "none" : `1px solid ${T.border.default}66`,
-                        padding: "14px 14px 16px",
+                        borderTop: i === 0 ? "none" : `1px solid ${T.border.subtle}`,
+                        borderBottom: i === cat.items.length - 1 ? "none" : `1px solid rgba(255,255,255,0.018)`,
+                        padding: hasLowerSmartAction ? "15px 14px 17px" : "9px 14px",
+                        background:
+                          i % 2 === 0
+                            ? "linear-gradient(90deg, rgba(255,255,255,0.018), transparent 70%)"
+                            : `${T.bg.elevated}24`,
                         animation: `fadeInUp .25s ease-out ${Math.min(i * 0.03, 0.3)}s both`,
                       }}
                     >
@@ -1390,9 +1596,9 @@ export default memo(function RenewalsTab({
                         <div style={{
                           display: "flex",
                           justifyContent: "space-between",
-                          alignItems: "flex-start",
+                          alignItems: hasLowerSmartAction ? "flex-start" : "center",
                           minHeight: 0,
-                          padding: "4px 0",
+                          padding: hasLowerSmartAction ? "4px 0" : "2px 0",
                         }}>
                           <div
                             style={{
@@ -1402,20 +1608,84 @@ export default memo(function RenewalsTab({
                               display: "flex",
                               flexDirection: "column",
                               justifyContent: "center",
+                              transform: hasLowerSmartAction ? "none" : "translateY(1px)",
                             }}
                           >
-                            {/* Top Row: Title & Badges */}
-                            <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 4, flexWrap: "wrap" }}>
+                            {/* Top Row: Title, Cadence & Badges */}
+                            <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 5, flexWrap: "wrap", minWidth: 0 }}>
                               <span
                                 style={{
                                   fontSize: 13.5,
                                   fontWeight: 700,
                                   color: item.isCancelled || item.isExpired ? T.text.muted : T.text.primary,
                                   textDecoration: item.isCancelled ? "line-through" : "none",
+                                  minWidth: 0,
+                                  maxWidth: "100%",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
                                 }}
                               >
                                 {item.name}
                               </span>
+                              <Mono
+                                size={9.5}
+                                color={T.text.dim}
+                                style={{
+                                  flexShrink: 0,
+                                  lineHeight: 1,
+                                  whiteSpace: "nowrap",
+                                  transform: "translateY(-1px)",
+                                }}
+                              >
+                                {getCompactRenewalCadence(item)}
+                              </Mono>
+                              {showSubscriptionAction && primaryAction?.kind === "cancel-flow" && cancelUrl ? (
+                                <>
+                                  <div
+                                    aria-hidden="true"
+                                    style={{
+                                      width: 1,
+                                      height: 11,
+                                      backgroundColor: T.text.dim,
+                                      opacity: 0.32,
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                  {subscriptionActionLocked ? (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        haptic.selection();
+                                        setShowPaywall(true);
+                                      }}
+                                      className="hover-btn"
+                                      style={inlineManageActionStyle}
+                                      aria-label={primaryAction.label}
+                                      title={primaryAction.label}
+                                    >
+                                      <ExternalLink size={9.5} style={{ flexShrink: 0, display: "block" }} />
+                                      {compactSubscriptionActionLabel}
+                                    </button>
+                                  ) : (
+                                    <a
+                                      href={cancelUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="hover-btn"
+                                      style={inlineManageActionStyle}
+                                      aria-label={primaryAction.label}
+                                      title={primaryAction.label}
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <ExternalLink size={9.5} style={{ flexShrink: 0, display: "block" }} />
+                                      {compactSubscriptionActionLabel}
+                                    </a>
+                                  )}
+                                </>
+                              ) : null}
                               {item.isCardAF && <Badge variant="gold" style={{ fontSize: 8, padding: "1px 5px" }}>AUTO</Badge>}
                               {item.isWaived && <Badge variant="outline" style={{ fontSize: 8, padding: "1px 5px", color: T.status.green, borderColor: `${T.status.green}40` }}>WAIVED</Badge>}
                               {item.isCancelled && <Badge variant="outline" style={{ fontSize: 8, padding: "1px 5px", color: T.text.muted, borderColor: T.border.default }}>CANCELLED</Badge>}
@@ -1423,160 +1693,164 @@ export default memo(function RenewalsTab({
                             </div>
 
                             {/* Metadata Container */}
-                            <div style={{ display: "flex", flexWrap: "wrap", rowGap: 3, alignItems: "center" }}>
-                              {([
-                                {
-                                  key: "cadence",
-                                  node: (
-                                    <Mono size={11} color={T.text.dim}>
-                                      {item.cadence || formatInterval(item.interval, item.intervalUnit)}
-                                    </Mono>
-                                  ),
-                                },
-                                canQuickChangePayment || itemPaymentDisplayLabel
-                                  ? {
-                                      key: "card",
-                                      node: (
-                                        canQuickChangePayment ? (
-                                          <div
-                                            style={{
-                                              position: "relative",
-                                              display: "inline-flex",
-                                              alignItems: "center",
-                                              width: "min(148px, 42vw)",
-                                              maxWidth: "100%",
-                                              height: 21,
-                                              minHeight: 21,
-                                              verticalAlign: "middle",
-                                            }}
-                                          >
-                                            <div
-                                              aria-hidden="true"
-                                              style={{
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                justifyContent: "flex-start",
-                                                gap: 4,
-                                                width: "100%",
-                                                height: 21,
-                                                minHeight: 21,
-                                                borderRadius: 999,
-                                                border: `1px solid ${T.border.subtle}`,
-                                                background: "linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.012))",
-                                                color: T.text.secondary,
-                                                padding: "0 19px 0 7px",
-                                                boxSizing: "border-box",
-                                                overflow: "hidden",
-                                                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
-                                              }}
-                                            >
-                                              <CreditCard size={9.5} color={T.accent.primary} style={{ flexShrink: 0, display: "block" }} />
-                                              <span
-                                                style={{
-                                                  minWidth: 0,
-                                                  overflow: "hidden",
-                                                  textOverflow: "ellipsis",
-                                                  whiteSpace: "nowrap",
-                                                  fontSize: 8.75,
-                                                  fontWeight: 800,
-                                                  lineHeight: 1,
-                                                  letterSpacing: 0,
-                                                }}
-                                              >
-                                                {(itemPaymentDisplayLabel || "Set Account").replace(/^(American Express|Barclays|Capital One|Chase|Citi|Discover) /, "")}
-                                              </span>
-                                            </div>
-                                            <select
-                                              aria-label={`Payment method for ${item.name}`}
-                                              value={selectedPaymentValue}
-                                              onClick={(event) => event.stopPropagation()}
-                                              onChange={(event) => {
-                                                event.stopPropagation();
-                                                updatePaymentMethod(renewalIndex, event.target.value);
-                                              }}
-                                              style={{
-                                                position: "absolute",
-                                                inset: 0,
-                                                width: "100%",
-                                                height: 21,
-                                                minHeight: 21,
-                                                border: "none",
-                                                background: "transparent",
-                                                color: "transparent",
-                                                fontSize: 16,
-                                                padding: 0,
-                                                opacity: 0,
-                                                outline: "none",
-                                                appearance: "none",
-                                                WebkitAppearance: "none",
-                                                cursor: "pointer",
-                                              }}
-                                            >
-                                              {!selectedPaymentValue && <option value="">Set Account</option>}
-                                              {paymentOptionGroups.map((group) => (
-                                                <optgroup key={group.label} label={group.label}>
-                                                  {group.options.map((option) => (
-                                                    <option key={option.value} value={option.value}>
-                                                      {option.label}
-                                                    </option>
-                                                  ))}
-                                                </optgroup>
-                                              ))}
-                                            </select>
-                                            <ChevronDown
-                                              size={9}
-                                              color={T.text.dim}
-                                              style={{
-                                                position: "absolute",
-                                                right: 6,
-                                                top: "50%",
-                                                transform: "translateY(-50%)",
-                                                pointerEvents: "none",
-                                                display: "block",
-                                              }}
-                                            />
-                                          </div>
-                                        ) : (
-                                          <div style={{ display: "flex", alignItems: "center", gap: 4, maxWidth: "100%" }}>
-                                            <CreditCard size={11} color={T.accent.primary} style={{ flexShrink: 0 }} />
-                                            <span style={{ fontSize: 11, color: T.text.secondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                              {itemPaymentDisplayLabel.replace(/^(American Express|Barclays|Capital One|Chase|Citi|Discover) /, "")}
-                                            </span>
-                                          </div>
-                                        )
-                                      ),
-                                    }
-                                  : null,
-                                item.nextDue
-                                  ? {
-                                      key: "due",
-                                      node: (
-                                        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                                          <Calendar size={11} color={T.text.dim} style={{ flexShrink: 0 }} />
-                                          <span style={{ fontSize: 10, fontWeight: 700, color: T.text.secondary, textTransform: "uppercase", letterSpacing: "0.05em", whiteSpace: "nowrap" }}>
-                                            DUE {formatRenewalDueDate(item.nextDue)}
-                                          </span>
-                                        </div>
-                                      ),
-                                    }
-                                  : null,
-                              ].filter(Boolean) as Array<{ key: string; node: ReactNode }>).map((segment, segmentIndex) => (
-                                <React.Fragment key={segment.key}>
-                                  {segmentIndex > 0 && (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0, width: "100%" }}>
+                              <div
+                                style={{
+                                  display: "grid",
+                                  gridTemplateColumns: "auto 1px minmax(0, 1fr)",
+                                  alignItems: "center",
+                                  columnGap: 8,
+                                  width: "100%",
+                                  maxWidth: 318,
+                                  minHeight: 22,
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 4,
+                                    minWidth: 0,
+                                    maxWidth: 86,
+                                  }}
+                                >
+                                  <Calendar size={10.5} color={T.text.dim} style={{ flexShrink: 0 }} />
+                                  <span
+                                    style={{
+                                      fontSize: 9.5,
+                                      fontWeight: 850,
+                                      color: T.text.secondary,
+                                      textTransform: "uppercase",
+                                      letterSpacing: "0.04em",
+                                      whiteSpace: "nowrap",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                    }}
+                                  >
+                                    {item.nextDue ? formatRenewalDueDate(item.nextDue) : "No date"}
+                                  </span>
+                                </div>
+                                <div
+                                  aria-hidden="true"
+                                  style={{
+                                    width: 1,
+                                    height: 12,
+                                    backgroundColor: T.text.dim,
+                                    opacity: 0.35,
+                                  }}
+                                />
+                                <div style={{ minWidth: 0, display: "flex", alignItems: "center" }}>
+                                  {canQuickChangePayment ? (
                                     <div
-                                      aria-hidden="true"
                                       style={{
-                                        width: 1,
-                                        height: 10,
-                                        backgroundColor: T.text.dim,
-                                        opacity: 0.35,
-                                        margin: "0 7px",
+                                        position: "relative",
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        width: "100%",
+                                        maxWidth: 182,
+                                        height: 22,
+                                        minHeight: 22,
+                                        verticalAlign: "middle",
                                       }}
-                                    />
+                                    >
+                                      <div
+                                        aria-hidden="true"
+                                        style={{
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          justifyContent: "flex-start",
+                                          gap: 4,
+                                          width: "100%",
+                                          height: 22,
+                                          minHeight: 22,
+                                          borderRadius: 999,
+                                          border: `1px solid ${T.border.subtle}`,
+                                          background: "linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.012))",
+                                          color: T.text.secondary,
+                                          padding: "0 20px 0 7px",
+                                          boxSizing: "border-box",
+                                          overflow: "hidden",
+                                          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
+                                        }}
+                                      >
+                                        <CreditCard size={9.5} color={T.accent.primary} style={{ flexShrink: 0, display: "block" }} />
+                                        <span
+                                          style={{
+                                            minWidth: 0,
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap",
+                                            fontSize: 8.75,
+                                            fontWeight: 800,
+                                            lineHeight: 1,
+                                            letterSpacing: 0,
+                                          }}
+                                        >
+                                          {compactPaymentDisplayLabel || "Set Account"}
+                                        </span>
+                                      </div>
+                                      <select
+                                        aria-label={`Payment method for ${item.name}`}
+                                        value={selectedPaymentValue}
+                                        onClick={(event) => event.stopPropagation()}
+                                        onChange={(event) => {
+                                          event.stopPropagation();
+                                          updatePaymentMethod(renewalIndex, event.target.value);
+                                        }}
+                                        style={{
+                                          position: "absolute",
+                                          inset: 0,
+                                          width: "100%",
+                                          height: 22,
+                                          minHeight: 22,
+                                          border: "none",
+                                          background: "transparent",
+                                          color: "transparent",
+                                          fontSize: 16,
+                                          padding: 0,
+                                          opacity: 0,
+                                          outline: "none",
+                                          appearance: "none",
+                                          WebkitAppearance: "none",
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        {!selectedPaymentValue && <option value="">Set Account</option>}
+                                        {paymentOptionGroups.map((group) => (
+                                          <optgroup key={group.label} label={group.label}>
+                                            {group.options.map((option) => (
+                                              <option key={option.value} value={option.value}>
+                                                {option.label}
+                                              </option>
+                                            ))}
+                                          </optgroup>
+                                        ))}
+                                      </select>
+                                      <ChevronDown
+                                        size={9}
+                                        color={T.text.dim}
+                                        style={{
+                                          position: "absolute",
+                                          right: 6,
+                                          top: "50%",
+                                          transform: "translateY(-50%)",
+                                          pointerEvents: "none",
+                                          display: "block",
+                                        }}
+                                      />
+                                    </div>
+                                  ) : itemPaymentDisplayLabel ? (
+                                    <div style={{ display: "flex", alignItems: "center", gap: 4, maxWidth: "100%", minWidth: 0 }}>
+                                      <CreditCard size={11} color={T.accent.primary} style={{ flexShrink: 0 }} />
+                                      <span style={{ fontSize: 11, color: T.text.secondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                        {compactPaymentDisplayLabel}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <span style={{ fontSize: 10, color: T.text.muted, fontWeight: 700 }}>No payment method</span>
                                   )}
-                                  {segment.node}
-                                </React.Fragment>
-                              ))}
+                                </div>
+                              </div>
 
                               {/* Notes / Source — single-line truncated */}
                               {item.source && (
@@ -1589,36 +1863,42 @@ export default memo(function RenewalsTab({
                             </div>
 
                             {/* Smart actions — compact, stacked row recommendations */}
-                            {!item.isCardAF && !item.archivedAt && (showBestCardAction || showSubscriptionAction) && (
+                            {!item.isCardAF && !item.archivedAt && hasLowerSmartAction && (
                               <div
                                 style={{
                                   display: "flex",
-                                  flexDirection: "column",
-                                  alignItems: "stretch",
+                                  flexDirection: "row",
+                                  alignItems: "center",
                                   gap: 6,
-                                  marginTop: 8,
+                                  marginTop: 7,
                                   width: "100%",
-                                  maxWidth: 270,
+                                  maxWidth: 430,
+                                  minWidth: 0,
+                                  flexWrap: "nowrap",
                                 }}
                               >
                                 {showBestCardAction && billRewardRecommendation?.bestCard && (
                                   <div
                                     style={{
                                       display: "flex",
-                                      alignItems: "flex-start",
-                                      gap: 8,
-                                      width: "100%",
+                                      alignItems: "center",
+                                      gap: 7,
+                                      flex: "1 1 auto",
+                                      minHeight: 32,
+                                      height: 32,
                                       minWidth: 0,
+                                      width: "100%",
+                                      maxWidth: 430,
                                       boxSizing: "border-box",
-                                      padding: "8px 10px",
+                                      padding: "0 10px",
                                       borderRadius: 10,
-                                      color: billRewardRecommendation.action === "move" ? T.status.green : T.text.secondary,
+                                      color: isBestCardActionable ? T.status.green : T.text.secondary,
                                       background:
-                                        billRewardRecommendation.action === "move"
+                                        isBestCardActionable
                                           ? `${T.status.green}0D`
                                           : `${T.bg.surface}88`,
                                       border: `1px solid ${
-                                        billRewardRecommendation.action === "move"
+                                        isBestCardActionable
                                           ? `${T.status.green}24`
                                           : T.border.subtle
                                       }`,
@@ -1626,109 +1906,65 @@ export default memo(function RenewalsTab({
                                       cursor: "default",
                                     }}
                                     title={billRewardRecommendation.detail}
-                                    aria-label={`Best Card: ${getBestCardActionVerb(billRewardRecommendation.action)} ${billRewardRecommendation.bestCard.name}`}
+                                    aria-label={`Best Card: ${billRewardRecommendation.bestCard.name}`}
                                   >
-                                    <CreditCard size={13} style={{ flexShrink: 0, display: "block", marginTop: 1 }} />
-                                    <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1, gap: 3 }}>
-                                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                                        <span
-                                          style={{
-                                            fontSize: 9,
-                                            fontWeight: 850,
-                                            letterSpacing: "0.08em",
-                                            textTransform: "uppercase",
-                                            color: billRewardRecommendation.action === "move" ? T.status.green : T.text.dim,
-                                            lineHeight: 1,
-                                            whiteSpace: "nowrap",
-                                          }}
-                                        >
-                                          Best Card
-                                        </span>
-                                        {billRewardRecommendation.valueEstimate > 0 ? (
-                                          <span
-                                            style={{
-                                              marginLeft: "auto",
-                                              flexShrink: 0,
-                                              color: T.status.green,
-                                              fontSize: 10.5,
-                                              fontWeight: 850,
-                                              lineHeight: 1,
-                                              whiteSpace: "nowrap",
-                                            }}
-                                          >
-                                            +${billRewardRecommendation.valueEstimate.toFixed(2)}
-                                          </span>
-                                        ) : null}
-                                      </div>
+                                    <CreditCard size={12} style={{ flexShrink: 0, display: "block" }} />
+                                    <span
+                                      style={{
+                                        flexShrink: 0,
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        fontSize: 11,
+                                        fontWeight: 850,
+                                        letterSpacing: 0,
+                                        color: isBestCardActionable ? T.status.green : T.text.dim,
+                                        lineHeight: "32px",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      Best Card:
+                                    </span>
+                                    <span
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        color: isBestCardActionable ? T.status.green : T.text.secondary,
+                                        fontSize: 11,
+                                        fontWeight: 800,
+                                        lineHeight: "32px",
+                                        minWidth: 0,
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      {billRewardRecommendation.bestCard.name}
+                                    </span>
+                                    {billRewardRecommendation.valueEstimate > 0 ? (
                                       <span
                                         style={{
-                                          display: "block",
-                                          color: billRewardRecommendation.action === "move" ? T.status.green : T.text.secondary,
-                                          fontSize: 11.5,
-                                          fontWeight: 800,
-                                          lineHeight: 1.25,
-                                          letterSpacing: "-0.01em",
-                                          whiteSpace: "normal",
-                                          overflowWrap: "anywhere",
+                                          marginLeft: "auto",
+                                          flexShrink: 0,
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          color: T.status.green,
+                                          fontSize: 10.5,
+                                          fontWeight: 850,
+                                          lineHeight: "32px",
+                                          whiteSpace: "nowrap",
                                         }}
                                       >
-                                        {getBestCardActionVerb(billRewardRecommendation.action)} {billRewardRecommendation.bestCard.name}
+                                        +${billRewardRecommendation.valueEstimate.toFixed(2)}
                                       </span>
-                                    </div>
+                                    ) : null}
                                   </div>
                                 )}
-                                {showSubscriptionAction && primaryAction?.kind === "cancel-flow" && cancelUrl ? (
-                                  subscriptionActionLocked ? (
-                                    <button type="button"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        haptic.selection();
-                                        setShowPaywall(true);
-                                      }}
-                                      className="hover-btn"
-                                      style={{
-                                        ...renewalActionButtonBase,
-                                        justifyContent: "center",
-                                        width: "100%",
-                                        maxWidth: 270,
-                                        minWidth: 0,
-                                        color: T.status.red,
-                                        background: `${T.status.red}0D`,
-                                        border: `1px solid ${T.status.red}24`,
-                                      }}
-                                    >
-                                      <ExternalLink size={12} style={{ flexShrink: 0, display: "block" }} />
-                                      <span style={{ display: "block", lineHeight: 1 }}>{primaryAction.label}</span>
-                                    </button>
-                                  ) : (
-                                    <a
-                                      href={cancelUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="hover-btn"
-                                      style={{
-                                        ...renewalActionButtonBase,
-                                        justifyContent: "center",
-                                        width: "100%",
-                                        maxWidth: 270,
-                                        minWidth: 0,
-                                        color: T.status.red,
-                                        background: `${T.status.red}0D`,
-                                        border: `1px solid ${T.status.red}24`,
-                                      }}
-                                    >
-                                      <ExternalLink size={12} style={{ flexShrink: 0, display: "block" }} />
-                                      <span style={{ display: "block", lineHeight: 1 }}>{primaryAction.label}</span>
-                                    </a>
-                                  )
-                                ) : null}
                               </div>
                             )}
                           </div>
 
                           {/* Right Column: Amount & Actions */}
-                          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flexShrink: 0, gap: 6 }}>
+                          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flexShrink: 0, gap: hasLowerSmartAction ? 6 : 4 }}>
                             <span style={{
                               fontSize: 14,
                               fontWeight: 800,
@@ -1745,23 +1981,28 @@ export default memo(function RenewalsTab({
                                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); startEdit(item, renewalIndex); }}
                                   className="hover-btn"
                                   style={{
-                                    width: 26, height: 26, borderRadius: T.radius.sm,
+                                    width: hasLowerSmartAction ? 26 : 24,
+                                    height: hasLowerSmartAction ? 26 : 24,
+                                    borderRadius: T.radius.sm,
                                     background: T.bg.base, color: T.text.secondary, border: `1px solid ${T.border.subtle}`,
                                     display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: 12,
                                   }}
                                 >
-                                  <UiGlyph glyph="✎" size={12} color={T.text.secondary} />
+                                  <UiGlyph glyph="✎" size={hasLowerSmartAction ? 12 : 11} color={T.text.secondary} />
                                 </button>
                                 <button type="button"
                                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeItem(item, renewalIndex); }}
                                   className="hover-btn"
                                   style={{
-                                    width: 26, height: 26, borderRadius: T.radius.sm, border: "none",
+                                    width: hasLowerSmartAction ? 26 : 24,
+                                    height: hasLowerSmartAction ? 26 : 24,
+                                    borderRadius: T.radius.sm,
+                                    border: "none",
                                     background: T.status.redDim, color: T.status.red,
                                     display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
                                   }}
                                 >
-                                  <X size={12} />
+                                  <X size={hasLowerSmartAction ? 12 : 11} />
                                 </button>
                               </div>
                             )}

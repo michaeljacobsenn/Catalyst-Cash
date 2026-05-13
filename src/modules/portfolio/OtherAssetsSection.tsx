@@ -9,7 +9,20 @@
   import UiGlyph from "../UiGlyph.js";
   import { Badge,Card } from "../ui.js";
   import { fmt } from "../utils.js";
+  import { getOtherAssetSourceId } from "../assetSourceIds.js";
   import type { PortfolioCollapsedSections } from "./types.js";
+  import {
+    vaultHeaderActionsStyle,
+    vaultHeaderChevronStyle,
+    vaultHeaderRowStyle,
+    vaultIconTileStyle,
+    vaultMetricPillStyle,
+    vaultMetricRailStyle,
+    vaultSectionFrameStyle,
+    vaultTitleStackStyle,
+    vaultTitleStyle,
+    vaultValuePillColumnStyle,
+  } from "./vaultHeaderStyles.js";
 
 interface OtherAssetsSectionProps {
     collapsedSections: PortfolioCollapsedSections;
@@ -89,6 +102,9 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
     // ── OTHER ASSETS ──
     const otherAssets: OtherAsset[] = financialConfig?.otherAssets || [];
     const totalOtherAssets = otherAssets.reduce((s, a) => s + (a.value || 0), 0);
+    const excludedOtherAssetIds = financialConfig?.excludedOtherAssetIds || [];
+    const excludedOtherAssetIdSet = useMemo(() => new Set(excludedOtherAssetIds), [excludedOtherAssetIds]);
+    const excludedOtherAssetCount = otherAssets.filter((asset, index) => excludedOtherAssetIdSet.has(getOtherAssetSourceId(asset, index))).length;
     const [editingAssets, setEditingAssets] = useState(false);
     const updateAsset = <K extends keyof OtherAsset>(i: number, k: K, v: OtherAsset[K]) => {
         setFinancialConfig((prev) => {
@@ -98,11 +114,58 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
         });
     };
     const removeAsset = (i: number) => {
+        const asset = otherAssets[i];
+        const sourceId = getOtherAssetSourceId(asset, i);
         setFinancialConfig((prev) => ({
             ...prev,
             otherAssets: (prev?.otherAssets || []).filter((_, j) => j !== i),
+            excludedOtherAssetIds: (prev?.excludedOtherAssetIds || []).filter(id => id !== sourceId),
         }));
     };
+    const setOtherAssetExcluded = (asset: OtherAsset, index: number, excluded: boolean) => {
+        const sourceId = getOtherAssetSourceId(asset, index);
+        setFinancialConfig((prev) => {
+            const current = new Set(prev?.excludedOtherAssetIds || []);
+            if (excluded) current.add(sourceId);
+            else current.delete(sourceId);
+            return { ...prev, excludedOtherAssetIds: [...current] };
+        });
+    };
+    const assetInclusionChipStyle = (excluded = false) => ({
+        height: 20,
+        minHeight: 20,
+        borderRadius: 999,
+        border: `1px solid ${excluded ? `${T.status.amber}42` : `${T.accent.copper}32`}`,
+        background: excluded ? `${T.status.amber}10` : `${T.accent.copper}10`,
+        color: excluded ? T.status.amber : T.text.dim,
+        fontSize: 8,
+        fontWeight: 850,
+        letterSpacing: "0.04em",
+        textTransform: "uppercase" as const,
+        padding: "0 7px",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        whiteSpace: "nowrap" as const,
+    });
+    const assetInclusionButtonStyle = (excluded = false) => ({
+        height: 20,
+        minHeight: 20,
+        borderRadius: 999,
+        border: `1px solid ${excluded ? `${T.accent.copper}38` : `${T.border.subtle}`}`,
+        background: excluded ? `${T.accent.copper}12` : `${T.bg.elevated}72`,
+        color: excluded ? T.accent.copper : T.text.dim,
+        fontSize: 8,
+        fontWeight: 850,
+        letterSpacing: "0.04em",
+        textTransform: "uppercase" as const,
+        padding: "0 7px",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        whiteSpace: "nowrap" as const,
+        cursor: "pointer",
+    });
 
     return (
         <>
@@ -111,52 +174,33 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                 <Card
                     animate
                     variant="glass"
-                    style={{ marginBottom: 16, padding: 0, overflow: "hidden" }}
+                    style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}
                 >
                     <div
                         onClick={() => setCollapsedSections(s => ({ ...s, savingsGoals: !s.savingsGoals }))}
                         className="hover-card"
-                        style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            padding: "16px 20px",
-                            cursor: "pointer",
-                            background: `linear-gradient(90deg, ${T.accent.primary}08, transparent)`,
-                            borderBottom: collapsedSections.savingsGoals ? "none" : `1px solid ${T.border.subtle}`,
-                        }}
+                        style={vaultHeaderRowStyle(T.accent.primary, Boolean(collapsedSections.savingsGoals))}
                     >
-                        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                            <div
-                                style={{
-                                    width: 28,
-                                    height: 28,
-                                    borderRadius: 8,
-                                    background: `${T.accent.primary}1A`,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    boxShadow: `0 0 12px ${T.accent.primary}10`,
-                                }}
-                            >
-                                <Target size={14} color={T.accent.primary} />
-                            </div>
-                            <h2 style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
+                        <div style={vaultIconTileStyle(T.accent.primary)}>
+                            <Target size={14} color={T.accent.primary} />
+                        </div>
+                        <div style={vaultTitleStackStyle()}>
+                            <h2 style={vaultTitleStyle()}>
                                 Savings Goals
                             </h2>
+                            <div style={vaultMetricRailStyle()}>
+                                <span style={vaultMetricPillStyle(T.accent.primary, { maxWidth: 104 })}>
+                                    {savingsGoals.length} {savingsGoals.length === 1 ? "goal" : "goals"}
+                                </span>
+                            </div>
                         </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <Badge
-                                variant="outline"
-                                style={{ fontSize: 10, color: T.accent.primary, borderColor: `${T.accent.primary}40` }}
-                            >
-                                {savingsGoals.length} goal{savingsGoals.length !== 1 ? "s" : ""}
-                            </Badge>
+                        <div style={vaultHeaderActionsStyle()}>
                             <ChevronDown
                                 size={16}
                                 color={T.text.muted}
                                 className="chevron-animated"
                                 data-open={String(!collapsedSections.savingsGoals)}
+                                style={vaultHeaderChevronStyle}
                             />
                         </div>
                     </div>
@@ -213,8 +257,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         $
                                                                     </span>
                                                                     <input
-                                                                        type="number"
+                                                                        type="text"
                                                                         inputMode="decimal"
+                                                                        pattern="[0-9]*[.,]?[0-9]*"
+                                                                        enterKeyHint="done"
                                                                         value={goal.targetAmount || ""}
                                                                         onChange={e => updateGoal(i, "targetAmount", parseFloat(e.target.value) || 0)}
                                                                         placeholder="Target"
@@ -244,8 +290,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         $
                                                                     </span>
                                                                     <input
-                                                                        type="number"
+                                                                        type="text"
                                                                         inputMode="decimal"
+                                                                        pattern="[0-9]*[.,]?[0-9]*"
+                                                                        enterKeyHint="done"
                                                                         value={goal.currentAmount || ""}
                                                                         onChange={e => updateGoal(i, "currentAmount", parseFloat(e.target.value) || 0)}
                                                                         placeholder="Current"
@@ -427,52 +475,44 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                 <Card
                     animate
                     variant="glass"
-                    style={{ marginBottom: 16, padding: 0, overflow: "hidden" }}
+                    style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}
                 >
                     <div
                         onClick={() => setCollapsedSections(s => ({ ...s, otherAssets: !s.otherAssets }))}
                         className="hover-card"
-                        style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            padding: "16px 20px",
-                            cursor: "pointer",
-                            background: `linear-gradient(90deg, ${T.accent.copper}08, transparent)`,
-                            borderBottom: collapsedSections.otherAssets ? "none" : `1px solid ${T.border.subtle}`,
-                        }}
+                        style={vaultHeaderRowStyle(T.accent.copper, Boolean(collapsedSections.otherAssets))}
                     >
-                        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                            <div
-                                style={{
-                                    width: 28,
-                                    height: 28,
-                                    borderRadius: 8,
-                                    background: `${T.accent.copper}1A`,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    boxShadow: `0 0 12px ${T.accent.copper}10`,
-                                }}
-                            >
-                                <Wallet size={14} color={T.accent.copper} />
-                            </div>
-                            <h2 style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
+                        <div style={vaultIconTileStyle(T.accent.copper)}>
+                            <Wallet size={14} color={T.accent.copper} />
+                        </div>
+                        <div style={vaultTitleStackStyle()}>
+                            <h2 style={vaultTitleStyle()}>
                                 Other Assets
                             </h2>
+                            <div style={vaultMetricRailStyle()}>
+                                <span style={vaultMetricPillStyle(T.accent.copper, { maxWidth: 112 })}>
+                                    {otherAssets.length} {otherAssets.length === 1 ? "asset" : "assets"}
+                                </span>
+                                {excludedOtherAssetCount > 0 && (
+                                    <span
+                                        title="Excluded from the Portfolio Snapshot total. Values still show in Other Assets."
+                                        style={vaultMetricPillStyle(T.status.amber, { maxWidth: 112 })}
+                                    >
+                                        {excludedOtherAssetCount} excluded
+                                    </span>
+                                )}
+                            </div>
                         </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <Badge
-                                variant="outline"
-                                style={{ fontSize: 10, color: T.accent.copper, borderColor: `${T.accent.copper}40` }}
-                            >
+                        <div style={vaultHeaderActionsStyle()}>
+                            <span style={vaultValuePillColumnStyle(T.accent.copper)}>
                                 {totalOtherAssets > 0 ? fmt(totalOtherAssets) : "None"}
-                            </Badge>
+                            </span>
                             <ChevronDown 
                                 size={16} 
                                 color={T.text.muted} 
                                 className="chevron-animated"
                                 data-open={String(!collapsedSections.otherAssets)} 
+                                style={vaultHeaderChevronStyle}
                             />
                         </div>
                     </div>
@@ -519,8 +559,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     $
                                                                 </span>
                                                                 <input
-                                                                    type="number"
+                                                                    type="text"
                                                                     inputMode="decimal"
+                                                                    pattern="[0-9]*[.,]?[0-9]*"
+                                                                    enterKeyHint="done"
                                                                     value={asset.value || ""}
                                                                     onChange={e => updateAsset(i, "value", parseFloat(e.target.value) || 0)}
                                                                     placeholder="Value"
@@ -606,6 +648,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                         )}
                                                     </div>
                                                 ) : (() => {
+                                                    const isExcluded = excludedOtherAssetIdSet.has(getOtherAssetSourceId(asset, i));
                                                     const linkedDebt = asset.linkedDebtId
                                                         ? nonCardDebts.find(d => (d.id || d.name) === asset.linkedDebtId)
                                                         : null;
@@ -653,6 +696,23 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                             </span>
                                                                         </div>
                                                                     )}
+                                                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, marginTop: 5 }}>
+                                                                        <span style={assetInclusionChipStyle(isExcluded)}>
+                                                                            {isExcluded ? "Excluded" : "Counted"}
+                                                                        </span>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(e) => {
+                                                                                e.preventDefault();
+                                                                                e.stopPropagation();
+                                                                                setOtherAssetExcluded(asset, i, !isExcluded);
+                                                                            }}
+                                                                            title="Controls whether this asset is included in the Portfolio Snapshot total. The value still shows here."
+                                                                            style={assetInclusionButtonStyle(isExcluded)}
+                                                                        >
+                                                                            {isExcluded ? "Include" : "Exclude"}
+                                                                        </button>
+                                                                    </div>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -711,57 +771,37 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                 <Card
                     animate
                     variant="glass"
-                    style={{ marginBottom: 16, padding: 0, overflow: "hidden" }}
+                    style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}
                 >
                     {/* Premium Section Header: Debts */}
                     <div
                         onClick={() => setCollapsedSections(p => ({ ...p, debts: !p.debts }))}
                         className="hover-card"
-                        style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            padding: "16px 20px",
-                            cursor: "pointer",
-                            background: `linear-gradient(90deg, ${T.status.amber}08, transparent)`,
-                            borderBottom: collapsedSections.debts ? "none" : `1px solid ${T.border.subtle}`,
-                        }}
+                        style={vaultHeaderRowStyle(T.status.amber, Boolean(collapsedSections.debts))}
                     >
-                        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                            <div
-                                style={{
-                                    width: 28,
-                                    height: 28,
-                                    borderRadius: 8,
-                                    background: `${T.status.amber}1A`,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    boxShadow: `0 0 12px ${T.status.amber}10`,
-                                }}
-                            >
-                                <AlertTriangle size={14} color={T.status.amber} />
-                            </div>
-                            <h2 style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
+                        <div style={vaultIconTileStyle(T.status.amber)}>
+                            <AlertTriangle size={14} color={T.status.amber} />
+                        </div>
+                        <div style={vaultTitleStackStyle()}>
+                            <h2 style={vaultTitleStyle()}>
                                 Debts & Loans
                             </h2>
+                            <div style={vaultMetricRailStyle()}>
+                                <span style={vaultMetricPillStyle(T.status.amber, { maxWidth: 112 })}>
+                                    {nonCardDebts.length} {nonCardDebts.length === 1 ? "debt" : "debts"}
+                                </span>
+                            </div>
                         </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <Badge
-                                variant="outline"
-                                style={{
-                                    fontSize: 10,
-                                    color: totalDebtBalance > 0 ? T.status.amber : T.text.muted,
-                                    borderColor: totalDebtBalance > 0 ? `${T.status.amber}40` : T.border.default,
-                                }}
-                            >
+                        <div style={vaultHeaderActionsStyle()}>
+                            <span style={vaultValuePillColumnStyle(totalDebtBalance > 0 ? T.status.amber : T.text.muted)}>
                                 {totalDebtBalance === 0 ? "0 Balance" : fmt(Math.round(totalDebtBalance))}
-                            </Badge>
+                            </span>
                             <ChevronDown
                                 size={16}
                                 color={T.text.muted}
                                 className="chevron-animated"
                                 data-open={String(!collapsedSections.debts)}
+                                style={vaultHeaderChevronStyle}
                             />
                         </div>
                     </div>
@@ -835,8 +875,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         $
                                                                     </span>
                                                                     <input
-                                                                        type="number"
+                                                                        type="text"
                                                                         inputMode="decimal"
+                                                                        pattern="[0-9]*[.,]?[0-9]*"
+                                                                        enterKeyHint="done"
                                                                         value={editDebtForm.balance}
                                                                         onChange={e => setEditDebtForm(p => ({ ...p, balance: e.target.value }))}
                                                                         placeholder="Balance"
@@ -856,8 +898,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 </div>
                                                                 <div style={{ flex: 0.7, position: "relative" }}>
                                                                     <input
-                                                                        type="number"
+                                                                        type="text"
                                                                         inputMode="decimal"
+                                                                        pattern="[0-9]*[.,]?[0-9]*"
+                                                                        enterKeyHint="done"
                                                                         value={editDebtForm.apr}
                                                                         onChange={e => setEditDebtForm(p => ({ ...p, apr: e.target.value }))}
                                                                         placeholder="APR"
@@ -902,8 +946,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         $
                                                                     </span>
                                                                     <input
-                                                                        type="number"
+                                                                        type="text"
                                                                         inputMode="decimal"
+                                                                        pattern="[0-9]*[.,]?[0-9]*"
+                                                                        enterKeyHint="done"
                                                                         value={editDebtForm.minPayment}
                                                                         onChange={e => setEditDebtForm(p => ({ ...p, minPayment: e.target.value }))}
                                                                         placeholder="Min Pmt"

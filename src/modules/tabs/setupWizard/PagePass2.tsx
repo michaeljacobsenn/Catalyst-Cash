@@ -43,7 +43,7 @@ export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSh
         <WizInput
           type="number"
           inputMode="decimal"
-          pattern="[0-9]*"
+          pattern="[0-9]*[.,]?[0-9]*"
           value={data.emergencyFloor}
           onChange={v => onChange("emergencyFloor", v)}
           placeholder="e.g. 1000"
@@ -57,7 +57,7 @@ export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSh
         <WizInput
           type="number"
           inputMode="decimal"
-          pattern="[0-9]*"
+          pattern="[0-9]*[.,]?[0-9]*"
           value={data.greenStatusTarget}
           onChange={v => onChange("greenStatusTarget", v)}
           placeholder="e.g. 3000"
@@ -68,7 +68,7 @@ export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSh
         <WizInput
           type="number"
           inputMode="decimal"
-          pattern="[0-9]*"
+          pattern="[0-9]*[.,]?[0-9]*"
           value={data.emergencyReserveTarget}
           onChange={v => onChange("emergencyReserveTarget", v)}
           placeholder="e.g. 15000"
@@ -91,7 +91,7 @@ export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSh
         <WizInput
           type="number"
           inputMode="decimal"
-          pattern="[0-9]*"
+          pattern="[0-9]*[.,]?[0-9]*"
           value={data.taxBracketPercent}
           onChange={v => onChange("taxBracketPercent", v)}
           placeholder="e.g. 24"
@@ -118,7 +118,7 @@ export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSh
         <WizInput
           type="number"
           inputMode="decimal"
-          pattern="[0-9]*"
+          pattern="[0-9]*[.,]?[0-9]*"
           value={data.defaultAPR}
           onChange={v => onChange("defaultAPR", v)}
           placeholder="e.g. 24.99"

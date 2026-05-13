@@ -8,6 +8,17 @@ const OTA_ENDPOINTS = {
   MERCHANTS: "https://catalystcash.app/data/merchants.json"
 };
 const OTA_CATALOG_FAILED_AT_KEY = "ota_catalog_sync_failed_at";
+const OTA_VALUATIONS_METADATA_KEY = "ota_valuations_metadata";
+const SUPPORTED_CATALOG_SCHEMA_VERSION = 2;
+const CARD_STATUS_VALUES = new Set(["active", "discontinued"]);
+const ROTATING_STATUS_VALUES = new Set(["tba"]);
+const SIGNED_CATALOG_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+const SIGNED_CATALOG_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
+const SAFE_KEY_ID_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
+const SAFE_SIGNATURE_PATTERN = /^[A-Za-z0-9+/=_-]{32,512}$/;
+const SUPPORTED_SIGNATURE_ALGORITHMS = new Set(["Ed25519", "HMAC-SHA256"]);
+const SUPPORTED_PUBLIC_KEY_ALGORITHMS = new Set(["Ed25519"]);
 
 function parseCatalogTimestamp(value) {
   const text = String(value || "").trim();
@@ -43,6 +54,7 @@ function clearCachedCatalogOverrideIfOlderThanBuiltIn() {
     }
     localStorage.removeItem("ota_catalog");
     localStorage.removeItem("ota_valuations");
+    localStorage.removeItem(OTA_VALUATIONS_METADATA_KEY);
     localStorage.removeItem("ota_catalog_version");
     localStorage.removeItem("ota_catalog_reviewed_at");
     localStorage.removeItem("ota_catalog_synced_at");
@@ -54,6 +66,171 @@ function clearCachedCatalogOverrideIfOlderThanBuiltIn() {
 
 // ── OTA Payload Validation ──────────────────────────────────
 // Prevents malformed/corrupt payloads from crashing the app.
+
+function parseCatalogDate(value) {
+  const parsed = new Date(String(value || ""));
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isSafeVersion(value) {
+  return typeof value === "string" && SAFE_VERSION_PATTERN.test(value.trim());
+}
+
+function getSignedEnvelopePayload(envelope) {
+  if (isPlainObject(envelope?.payload)) return envelope.payload;
+  const legacyPayload = {};
+  for (const key of ["REWARDS_CATALOG", "VALUATIONS", "VALUATIONS_METADATA", "MERCHANT_DATABASE", "CANCELLATION_LINKS", "NEGOTIATION_TEMPLATES"]) {
+    if (envelope?.[key] != null) legacyPayload[key] = envelope[key];
+  }
+  return Object.keys(legacyPayload).length > 0 ? legacyPayload : null;
+}
+
+function validateSignatureMetadata(signature) {
+  if (signature == null) return true;
+  if (!isPlainObject(signature)) return false;
+  if (!SUPPORTED_SIGNATURE_ALGORITHMS.has(signature.algorithm)) return false;
+  if (typeof signature.keyId !== "string" || !SAFE_KEY_ID_PATTERN.test(signature.keyId.trim())) return false;
+  if (typeof signature.value !== "string" || !SAFE_SIGNATURE_PATTERN.test(signature.value.trim())) return false;
+  if (signature.signedAt != null && !parseCatalogDate(signature.signedAt)) return false;
+  return true;
+}
+
+function validatePublicKeyMetadata(publicKey) {
+  if (publicKey == null) return true;
+  if (!isPlainObject(publicKey)) return false;
+  if (!SUPPORTED_PUBLIC_KEY_ALGORITHMS.has(publicKey.algorithm)) return false;
+  if (typeof publicKey.keyId !== "string" || !SAFE_KEY_ID_PATTERN.test(publicKey.keyId.trim())) return false;
+  if (typeof publicKey.value !== "string" || !SAFE_SIGNATURE_PATTERN.test(publicKey.value.trim())) return false;
+  return true;
+}
+
+function signedCatalogValidationFailure(reason) {
+  return { valid: false, reason };
+}
+
+export function validateSignedOtaCatalogEnvelope(envelope, options = {}) {
+  if (!isPlainObject(envelope)) return signedCatalogValidationFailure("envelope_not_object");
+  const expectedSchemaVersion = Number.isInteger(options.expectedSchemaVersion)
+    ? options.expectedSchemaVersion
+    : SUPPORTED_CATALOG_SCHEMA_VERSION;
+  if (envelope.schemaVersion !== expectedSchemaVersion) {
+    return signedCatalogValidationFailure("unsupported_schema_version");
+  }
+  const envelopeVersion = envelope.catalogVersion || envelope.merchantVersion || envelope.cancellationLinksVersion || envelope.negotiationTemplatesVersion || envelope.version;
+  if (!isSafeVersion(envelopeVersion)) {
+    return signedCatalogValidationFailure("invalid_catalog_version");
+  }
+
+  const generatedAt = parseCatalogDate(envelope.generatedAt);
+  if (!generatedAt) return signedCatalogValidationFailure("invalid_generated_at");
+
+  const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
+  const maxAgeMs = Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : SIGNED_CATALOG_MAX_AGE_MS;
+  const futureSkewMs = Number.isFinite(options.futureSkewMs) ? options.futureSkewMs : SIGNED_CATALOG_MAX_FUTURE_SKEW_MS;
+  if (generatedAt.getTime() > now.getTime() + futureSkewMs) {
+    return signedCatalogValidationFailure("generated_at_in_future");
+  }
+  if (maxAgeMs >= 0 && now.getTime() - generatedAt.getTime() > maxAgeMs) {
+    return signedCatalogValidationFailure("generated_at_stale");
+  }
+
+  const payload = getSignedEnvelopePayload(envelope);
+  if (!isPlainObject(payload)) return signedCatalogValidationFailure("payload_not_object");
+  if (payload.REWARDS_CATALOG != null && !isPlainObject(payload.REWARDS_CATALOG)) {
+    return signedCatalogValidationFailure("catalog_payload_not_object");
+  }
+  if (payload.VALUATIONS != null && !isPlainObject(payload.VALUATIONS)) {
+    return signedCatalogValidationFailure("valuations_payload_not_object");
+  }
+  if (payload.VALUATIONS_METADATA != null && !isPlainObject(payload.VALUATIONS_METADATA)) {
+    return signedCatalogValidationFailure("valuations_metadata_not_object");
+  }
+  if (payload.MERCHANT_DATABASE != null && !Array.isArray(payload.MERCHANT_DATABASE)) {
+    return signedCatalogValidationFailure("merchant_payload_not_array");
+  }
+  if (payload.CANCELLATION_LINKS != null && !isPlainObject(payload.CANCELLATION_LINKS)) {
+    return signedCatalogValidationFailure("cancellation_links_payload_not_object");
+  }
+  if (payload.NEGOTIATION_TEMPLATES != null && !Array.isArray(payload.NEGOTIATION_TEMPLATES)) {
+    return signedCatalogValidationFailure("negotiation_templates_payload_not_array");
+  }
+  if (!payload.REWARDS_CATALOG && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES) {
+    return signedCatalogValidationFailure("payload_empty");
+  }
+
+  if (!validateSignatureMetadata(envelope.signature)) {
+    return signedCatalogValidationFailure("invalid_signature_metadata");
+  }
+  if (!validatePublicKeyMetadata(envelope.publicKey)) {
+    return signedCatalogValidationFailure("invalid_public_key_metadata");
+  }
+  if (envelope.signature?.keyId && envelope.publicKey?.keyId && envelope.signature.keyId !== envelope.publicKey.keyId) {
+    return signedCatalogValidationFailure("signature_key_mismatch");
+  }
+
+  return {
+    valid: true,
+    schemaVersion: envelope.schemaVersion,
+    catalogVersion: String(envelopeVersion),
+    generatedAt: generatedAt.toISOString(),
+    signed: Boolean(envelope.signature),
+  };
+}
+
+function validateCategoryList(value, fieldName) {
+  if (!Array.isArray(value)) {
+    log.warn("ota", `Invalid category list at ${fieldName}. Rejecting payload.`);
+    return false;
+  }
+  return value.every((entry) => typeof entry === "string" && entry.trim().length > 0);
+}
+
+function validateRotatingCalendarPayload(calendar, cardName) {
+  if (calendar == null) return true;
+  if (typeof calendar !== "object" || Array.isArray(calendar)) {
+    log.warn("ota", `Invalid rotatingCalendar for card "${cardName}". Rejecting payload.`);
+    return false;
+  }
+  for (const [quarter, entry] of Object.entries(calendar)) {
+    if (!/^\d{4}-Q[1-4]$/.test(quarter) || !entry || typeof entry !== "object" || Array.isArray(entry)) {
+      log.warn("ota", `Invalid rotating quarter for card "${cardName}". Rejecting payload.`);
+      return false;
+    }
+    if (!validateCategoryList(entry.categories, `${cardName}.${quarter}.categories`)) return false;
+    if (entry.status != null && !ROTATING_STATUS_VALUES.has(entry.status)) {
+      log.warn("ota", `Invalid rotating status for card "${cardName}". Rejecting payload.`);
+      return false;
+    }
+    if (!entry.status && (!entry.source || !parseCatalogDate(entry.verifiedAt))) {
+      log.warn("ota", `Rotating quarter for card "${cardName}" is missing source or verifiedAt. Rejecting payload.`);
+      return false;
+    }
+  }
+  return true;
+}
+
+function validateSignupBonusCalendarPayload(calendar, cardName) {
+  if (calendar == null) return true;
+  if (!Array.isArray(calendar)) {
+    log.warn("ota", `Invalid signupBonusCalendar for card "${cardName}". Rejecting payload.`);
+    return false;
+  }
+  return calendar.every((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+    if (!(Number(entry.amount) > 0)) return false;
+    if (typeof entry.currency !== "string" || !entry.currency.trim()) return false;
+    if (!(Number(entry.spendRequired) >= 0)) return false;
+    if (!(Number(entry.spendWindowDays) >= 0)) return false;
+    if (entry.startsAt != null && !parseCatalogDate(entry.startsAt)) return false;
+    if (entry.endsAt != null && !parseCatalogDate(entry.endsAt)) return false;
+    if (entry.verifiedAt != null && !parseCatalogDate(entry.verifiedAt)) return false;
+    return true;
+  });
+}
 
 function validateCatalogPayload(catalog) {
   if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) return false;
@@ -68,7 +245,7 @@ function validateCatalogPayload(catalog) {
     }
     // Multiplier bounds check (0-20 is generous for hotel points like Hilton 14x)
     for (const [key, val] of Object.entries(rules)) {
-      if (["currency", "caps", "capPeriods", "notes", "mobileWallet", "bonusRules"].includes(key)) continue;
+      if (["currency", "caps", "capPeriods", "notes", "mobileWallet", "bonusRules", "choiceBonuses", "rotatingCalendar", "signupBonusCalendar", "cardStatus", "discontinuedAt", "lastReviewed"].includes(key)) continue;
       if (["rotating", "highest-spend"].includes(key)) {
         if (typeof val !== "number" || val < 0 || val > 20) {
           log.warn("ota", `Multiplier out of bounds: ${cardName}.${key} = ${val}`);
@@ -82,6 +259,18 @@ function validateCatalogPayload(catalog) {
           return false;
         }
       }
+    }
+    if (rules.cardStatus != null && !CARD_STATUS_VALUES.has(rules.cardStatus)) {
+      log.warn("ota", `Invalid cardStatus for card "${cardName}". Rejecting payload.`);
+      return false;
+    }
+    if (rules.discontinuedAt != null && !parseCatalogDate(rules.discontinuedAt)) {
+      log.warn("ota", `Invalid discontinuedAt for card "${cardName}". Rejecting payload.`);
+      return false;
+    }
+    if (rules.lastReviewed != null && !parseCatalogDate(rules.lastReviewed)) {
+      log.warn("ota", `Invalid lastReviewed for card "${cardName}". Rejecting payload.`);
+      return false;
     }
     if (rules.caps && (typeof rules.caps !== "object" || Array.isArray(rules.caps))) {
       log.warn("ota", `Invalid caps for card "${cardName}". Rejecting payload.`);
@@ -114,6 +303,27 @@ function validateCatalogPayload(catalog) {
         }
       }
     }
+    if (rules.choiceBonuses && !Array.isArray(rules.choiceBonuses)) {
+      log.warn("ota", `Invalid choiceBonuses for card "${cardName}". Rejecting payload.`);
+      return false;
+    }
+    if (Array.isArray(rules.choiceBonuses)) {
+      for (const rule of rules.choiceBonuses) {
+        if (!rule || typeof rule !== "object" || typeof rule.multiplier !== "number" || rule.multiplier < 0 || rule.multiplier > 20) {
+          log.warn("ota", `Invalid choice bonus for card "${cardName}". Rejecting payload.`);
+          return false;
+        }
+        if (rule.categories != null && !Array.isArray(rule.categories)) {
+          log.warn("ota", `Invalid choice bonus categories for card "${cardName}". Rejecting payload.`);
+          return false;
+        }
+      }
+    }
+    if (!validateRotatingCalendarPayload(rules.rotatingCalendar, cardName)) return false;
+    if (!validateSignupBonusCalendarPayload(rules.signupBonusCalendar, cardName)) {
+      log.warn("ota", `Invalid signup bonus calendar for card "${cardName}". Rejecting payload.`);
+      return false;
+    }
   }
   return true;
 }
@@ -129,12 +339,79 @@ function validateValuationsPayload(valuations) {
   return true;
 }
 
+function validateValuationsMetadataPayload(metadata, valuations = null) {
+  if (metadata == null) return true;
+  if (typeof metadata !== "object" || Array.isArray(metadata)) return false;
+  const currencies = valuations && typeof valuations === "object" ? Object.keys(valuations) : Object.keys(metadata);
+  return currencies.every((currency) => {
+    const entry = metadata[currency];
+    return entry && typeof entry === "object" && !Array.isArray(entry) &&
+      parseCatalogDate(entry.reviewedAt) &&
+      typeof entry.source === "string" &&
+      entry.source.trim().length > 0;
+  });
+}
+
+function validateCatalogEnvelope(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+  if (Number(payload.schemaVersion) !== SUPPORTED_CATALOG_SCHEMA_VERSION) {
+    log.warn("ota", "Remote catalog schemaVersion is unsupported. Not caching.");
+    return false;
+  }
+  if (!parseCatalogDate(getCatalogPayloadReviewedAt(payload))) {
+    log.warn("ota", "Remote catalog is missing reviewedAt/generatedAt. Not caching.");
+    return false;
+  }
+  if (payload.REWARDS_CATALOG && !validateCatalogPayload(payload.REWARDS_CATALOG)) return false;
+  if (payload.VALUATIONS && !validateValuationsPayload(payload.VALUATIONS)) return false;
+  if (!validateValuationsMetadataPayload(payload.VALUATIONS_METADATA, payload.VALUATIONS)) {
+    log.warn("ota", "Remote valuations metadata failed validation. Not caching.");
+    return false;
+  }
+  return true;
+}
+
 function validateMerchantsPayload(merchants) {
   if (!Array.isArray(merchants) || merchants.length === 0) return false;
-  return merchants.every(m =>
-    m && typeof m.id === "string" && typeof m.name === "string" &&
-    typeof m.category === "string" && typeof m.color === "string"
+  const seenIds = new Set();
+  return merchants.every(m => {
+    if (!m || typeof m !== "object" || Array.isArray(m)) return false;
+    if (typeof m.id !== "string" || !/^[a-z0-9_-]{1,80}$/.test(m.id.trim())) return false;
+    if (seenIds.has(m.id)) return false;
+    seenIds.add(m.id);
+    return typeof m.name === "string" && m.name.trim().length > 0 && m.name.length <= 120 &&
+      typeof m.category === "string" && m.category.trim().length > 0 && m.category.length <= 80 &&
+      typeof m.color === "string" && /^#[0-9A-Fa-f]{6}$/.test(m.color);
+  }
   );
+}
+
+export function getMerchantDatabaseFromOtaEnvelope(envelope) {
+  if (!isPlainObject(envelope)) return null;
+  if (Array.isArray(envelope.MERCHANT_DATABASE)) return envelope.MERCHANT_DATABASE;
+  if (Array.isArray(envelope.payload?.MERCHANT_DATABASE)) return envelope.payload.MERCHANT_DATABASE;
+  return null;
+}
+
+export function validateMerchantOtaEnvelope(envelope, options = {}) {
+  const signedEnvelope = validateSignedOtaCatalogEnvelope(envelope, {
+    ...options,
+    expectedSchemaVersion: Number.isInteger(options.expectedSchemaVersion) ? options.expectedSchemaVersion : 1,
+    maxAgeMs: Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : 365 * 24 * 60 * 60 * 1000,
+  });
+  if (!signedEnvelope.valid) return signedEnvelope;
+  const merchants = getMerchantDatabaseFromOtaEnvelope(envelope);
+  if (!validateMerchantsPayload(merchants)) {
+    return { valid: false, reason: "invalid_merchant_database" };
+  }
+  return {
+    valid: true,
+    schemaVersion: signedEnvelope.schemaVersion,
+    merchantVersion: signedEnvelope.catalogVersion,
+    generatedAt: signedEnvelope.generatedAt,
+    count: merchants.length,
+    signed: signedEnvelope.signed,
+  };
 }
 
 /**
@@ -145,23 +422,27 @@ export function injectCachedOTA() {
   try {
     const cachedCatalog = localStorage.getItem("ota_catalog");
     const cachedValuations = localStorage.getItem("ota_valuations");
+    const cachedValuationsMetadata = localStorage.getItem(OTA_VALUATIONS_METADATA_KEY);
     const cachedMerchants = localStorage.getItem("ota_merchants");
 
-    if (cachedCatalog || cachedValuations) {
+    if (cachedCatalog || cachedValuations || cachedValuationsMetadata) {
       const parsedCatalog = cachedCatalog ? JSON.parse(cachedCatalog) : null;
       const parsedValuations = cachedValuations ? JSON.parse(cachedValuations) : null;
+      const parsedValuationsMetadata = cachedValuationsMetadata ? JSON.parse(cachedValuationsMetadata) : null;
 
       const catalogValid = !parsedCatalog || validateCatalogPayload(parsedCatalog);
       const valuationsValid = !parsedValuations || validateValuationsPayload(parsedValuations);
+      const valuationsMetadataValid = !parsedValuationsMetadata || validateValuationsMetadataPayload(parsedValuationsMetadata, parsedValuations);
 
-      if (catalogValid && valuationsValid) {
-        injectOTACatalog(parsedCatalog, parsedValuations);
+      if (catalogValid && valuationsValid && valuationsMetadataValid) {
+        injectOTACatalog(parsedCatalog, parsedValuations, parsedValuationsMetadata);
         log.info("ota", "Synchronously injected cached Catalog.");
       } else {
         log.warn("ota", "Cached catalog/valuations failed validation. Using built-in defaults.");
         // Clear invalid cache so it doesn't persist
         if (!catalogValid) localStorage.removeItem("ota_catalog");
         if (!valuationsValid) localStorage.removeItem("ota_valuations");
+        if (!valuationsMetadataValid) localStorage.removeItem(OTA_VALUATIONS_METADATA_KEY);
       }
     }
 
@@ -201,13 +482,15 @@ export async function syncOTAData() {
     if (catalogResult.status === 'fulfilled' && catalogResult.value) {
       const payload = catalogResult.value;
       const remoteCatalogOlderThanBuiltIn = payload.REWARDS_CATALOG && isRemoteCatalogOlderThanBuiltIn(payload);
+      const catalogEnvelopeValid = remoteCatalogOlderThanBuiltIn || !payload.REWARDS_CATALOG || validateCatalogEnvelope(payload);
       if (remoteCatalogOlderThanBuiltIn) {
         skippedOlderCatalog = true;
         clearCachedCatalogOverrideIfOlderThanBuiltIn();
         log.info("ota", "Remote rewards catalog is older than the bundled catalog. Keeping bundled rules.");
-      } else if (payload.REWARDS_CATALOG && validateCatalogPayload(payload.REWARDS_CATALOG)) {
+      } else if (payload.REWARDS_CATALOG && catalogEnvelopeValid) {
         localStorage.setItem("ota_catalog", JSON.stringify(payload.REWARDS_CATALOG));
-        injectOTACatalog(payload.REWARDS_CATALOG, payload.VALUATIONS || null);
+        if (payload.VALUATIONS_METADATA) localStorage.setItem(OTA_VALUATIONS_METADATA_KEY, JSON.stringify(payload.VALUATIONS_METADATA));
+        injectOTACatalog(payload.REWARDS_CATALOG, payload.VALUATIONS || null, payload.VALUATIONS_METADATA || null);
         hotAppliedCatalog = true;
         catalogVersion = payload.version || null;
         if (payload.version) localStorage.setItem("ota_catalog_version", payload.version);
@@ -222,10 +505,13 @@ export async function syncOTAData() {
         localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
         log.warn("ota", "Remote catalog failed validation. Not caching.");
       }
-      if (!remoteCatalogOlderThanBuiltIn && payload.VALUATIONS && validateValuationsPayload(payload.VALUATIONS)) {
+      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.VALUATIONS && validateValuationsPayload(payload.VALUATIONS)) {
         localStorage.setItem("ota_valuations", JSON.stringify(payload.VALUATIONS));
+        if (payload.VALUATIONS_METADATA && validateValuationsMetadataPayload(payload.VALUATIONS_METADATA, payload.VALUATIONS)) {
+          localStorage.setItem(OTA_VALUATIONS_METADATA_KEY, JSON.stringify(payload.VALUATIONS_METADATA));
+        }
         if (!hotAppliedCatalog) {
-          injectOTACatalog(null, payload.VALUATIONS);
+          injectOTACatalog(null, payload.VALUATIONS, payload.VALUATIONS_METADATA || null);
           hotAppliedCatalog = true;
         }
         log.info("ota", "Cached latest Valuations payload for next boot.");
@@ -235,9 +521,16 @@ export async function syncOTAData() {
     }
 
     if (merchantsResult.status === 'fulfilled' && merchantsResult.value) {
-      const merchants = merchantsResult.value.MERCHANT_DATABASE;
-      if (Array.isArray(merchants) && validateMerchantsPayload(merchants)) {
+      const merchants = getMerchantDatabaseFromOtaEnvelope(merchantsResult.value);
+      const merchantEnvelopeValid =
+        Array.isArray(merchantsResult.value?.MERCHANT_DATABASE)
+          ? validateMerchantsPayload(merchants)
+          : validateMerchantOtaEnvelope(merchantsResult.value).valid;
+      if (Array.isArray(merchants) && merchantEnvelopeValid) {
         localStorage.setItem("ota_merchants", JSON.stringify(merchants));
+        if (merchantsResult.value.version || merchantsResult.value.merchantVersion) {
+          localStorage.setItem("ota_merchants_version", String(merchantsResult.value.merchantVersion || merchantsResult.value.version));
+        }
         localStorage.setItem("ota_merchants_synced_at", new Date().toISOString());
         injectOTAMerchants(merchants);
         hotAppliedMerchants = true;

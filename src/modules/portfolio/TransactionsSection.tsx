@@ -4,8 +4,19 @@
   import { T } from "../constants.js";
   import { ChevronDown,DollarSign } from "../icons";
   import { getHydratedStoredTransactions } from "../storedTransactions.js";
-  import { Badge,Card } from "../ui.js";
+  import { Card } from "../ui.js";
   import type { PortfolioCollapsedSections } from "./types.js";
+  import {
+    vaultHeaderActionsStyle,
+    vaultHeaderChevronStyle,
+    vaultHeaderRowStyle,
+    vaultIconTileStyle,
+    vaultMetricPillStyle,
+    vaultMetricRailStyle,
+    vaultSectionFrameStyle,
+    vaultTitleStackStyle,
+    vaultTitleStyle,
+  } from "./vaultHeaderStyles.js";
 
 interface StoredTransaction {
     id?: string;
@@ -46,56 +57,33 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
 
     return (
         <div style={{ marginTop: 16 }}>
-            <div
-                onClick={() => setCollapsedSections(p => ({ ...p, transactions: !p.transactions }))}
-                style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    marginTop: 8,
-                    marginBottom: collapsedSections.transactions ? 8 : 16,
-                    padding: "14px 18px",
-                    borderRadius: 22,
-                    cursor: "pointer",
-                    userSelect: "none",
-                    background: `linear-gradient(180deg, ${T.bg.glass}, ${T.bg.card})`,
-                    backdropFilter: "blur(20px)",
-                    WebkitBackdropFilter: "blur(20px)",
-                    border: `1px solid ${T.border.subtle}`,
-                    boxShadow: `0 10px 24px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.05)`,
-                    transition: "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
-                }}
-            >
+            <div style={{ marginTop: 8, marginBottom: collapsedSections.transactions ? 8 : 16, ...vaultSectionFrameStyle() }}>
                 <div
-                    style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 8,
-                        background: `${T.status.blue}1A`,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        boxShadow: `0 0 12px ${T.status.blue}10`,
-                    }}
+                    onClick={() => setCollapsedSections(p => ({ ...p, transactions: !p.transactions }))}
+                    style={vaultHeaderRowStyle(T.status.blue, Boolean(collapsedSections.transactions))}
                 >
-                    <DollarSign size={14} color={T.status.blue} />
-                </div>
-                <h2 style={{ fontSize: 18, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
-                    Recent Transactions
-                </h2>
-                <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
-                    <Badge
-                        variant="outline"
-                        style={{ fontSize: 10, color: T.text.secondary, borderColor: T.border.default, padding: "2px 7px", background: T.bg.elevated }}
-                    >
-                        {plaidTxns.length}
-                    </Badge>
-                    <ChevronDown
-                        size={16}
-                        color={T.text.muted}
-                        className="chevron-animated"
-                        data-open={String(!collapsedSections.transactions)}
-                    />
+                    <div style={vaultIconTileStyle(T.status.blue)}>
+                        <DollarSign size={14} color={T.status.blue} />
+                    </div>
+                    <div style={vaultTitleStackStyle()}>
+                        <h2 style={vaultTitleStyle()}>
+                            Recent Transactions
+                        </h2>
+                        <div style={vaultMetricRailStyle()}>
+                            <span style={vaultMetricPillStyle(T.text.secondary, { muted: true, maxWidth: 92 })}>
+                                {plaidTxns.length} shown
+                            </span>
+                        </div>
+                    </div>
+                    <div style={vaultHeaderActionsStyle({ compact: true })}>
+                        <ChevronDown
+                            size={16}
+                            color={T.text.muted}
+                            className="chevron-animated"
+                            data-open={String(!collapsedSections.transactions)}
+                            style={{ ...vaultHeaderChevronStyle, gridColumn: "1" }}
+                        />
+                    </div>
                 </div>
             </div>
 

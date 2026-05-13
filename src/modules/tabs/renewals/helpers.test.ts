@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { buildNewRenewal, buildRenewalDraft, buildRenewalPrimaryActionPlan, getCancelUrl } from "./helpers";
+import {
+  buildNewRenewal,
+  buildRenewalDraft,
+  buildRenewalPrimaryActionPlan,
+  getBundledCancellationLinksPayloadEnvelope,
+  getCancellationLinksFromOtaEnvelope,
+  getCancellationLinksWithBundledFallback,
+  getCancelUrl,
+  validateCancellationLinksOtaEnvelope,
+} from "./helpers";
 
 describe("renewals helpers", () => {
   it("buildRenewalDraft preserves optional fields and recomputes cadence", () => {
@@ -102,6 +111,65 @@ describe("renewals helpers", () => {
     expect(getCancelUrl("Lyft Pink")).toContain("lyft");
     expect(getCancelUrl("BetterHelp weekly plan")).toContain("betterhelp");
     expect(getCancelUrl("Bitdefender renewal")).toContain("bitdefender");
+    expect(getCancelUrl("Totally Unknown Service")).toBeNull();
+  });
+
+  it("validates and extracts the bundled cancellation links payload envelope", () => {
+    const envelope = getBundledCancellationLinksPayloadEnvelope();
+    const result = validateCancellationLinksOtaEnvelope(envelope, {
+      now: new Date("2026-05-14T12:00:00.000Z"),
+    });
+    const links = getCancellationLinksFromOtaEnvelope(envelope);
+
+    expect(result).toMatchObject({
+      valid: true,
+      schemaVersion: 1,
+      cancellationLinksVersion: "2026-05-13.1",
+      signed: false,
+    });
+    expect(result.count).toBeGreaterThan(100);
+    expect(links?.netflix).toContain("netflix");
+    expect(links?.spotify).toContain("spotify");
+    expect(getCancelUrl("Netflix")).toContain("netflix");
+  });
+
+  it("rejects malformed cancellation links payloads fail-closed", () => {
+    const base = {
+      schemaVersion: 1,
+      cancellationLinksVersion: "2026-05-13.1",
+      generatedAt: "2026-05-13T12:00:00.000Z",
+    };
+    const now = new Date("2026-05-14T12:00:00.000Z");
+
+    expect(validateCancellationLinksOtaEnvelope({ ...base, payload: [] }, { now }).reason).toBe("payload_not_object");
+    expect(validateCancellationLinksOtaEnvelope({ ...base, payload: { CANCELLATION_LINKS: [] } }, { now }).reason).toBe(
+      "cancellation_links_payload_not_object"
+    );
+    expect(
+      validateCancellationLinksOtaEnvelope(
+        { ...base, payload: { CANCELLATION_LINKS: { netflix: "http://www.netflix.com/cancelplan" } } },
+        { now }
+      ).reason
+    ).toBe("invalid_cancellation_links");
+    expect(validateCancellationLinksOtaEnvelope({ ...base, payload: { CANCELLATION_LINKS: {} } }, { now }).reason).toBe(
+      "invalid_cancellation_links"
+    );
+  });
+
+  it("falls back to bundled cancellation links for malformed envelopes", () => {
+    const links = getCancellationLinksWithBundledFallback(
+      {
+        schemaVersion: 1,
+        cancellationLinksVersion: "2026-05-13.1",
+        generatedAt: "2026-05-13T12:00:00.000Z",
+        payload: { CANCELLATION_LINKS: { netflix: "javascript:alert(1)" } },
+      },
+      { now: new Date("2026-05-14T12:00:00.000Z") }
+    );
+
+    expect(links.netflix).toContain("netflix");
+    expect(getCancelUrl("Netflx")).toContain("netflix");
+    expect(getCancelUrl("BetterHelp weekly plan")).toContain("betterhelp");
     expect(getCancelUrl("Totally Unknown Service")).toBeNull();
   });
 

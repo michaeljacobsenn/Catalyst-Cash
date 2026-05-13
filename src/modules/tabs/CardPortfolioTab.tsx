@@ -16,7 +16,6 @@ import {
   CheckCircle,
   Link2,
   Plus,
-  ReceiptText,
   RefreshCw,
 } from "../icons";
 import {
@@ -39,6 +38,7 @@ import {
   getStalePlaidInstitutions,
   splitPlaidInstitutionsByReconnect,
   summarizeReconnectRequired,
+  trackPlaidStaleSnapshotSeen,
 } from "../portfolio/plaidStatus.js";
 import { formatPlaidSyncDateShort,usePlaidSync } from "../usePlaidSync.js";
 import { fmt } from "../utils.js";
@@ -126,7 +126,6 @@ interface PlaidImportNotice {
 }
 
 interface CardPortfolioTabProps {
-  onViewTransactions?: (() => void) | null;
   proEnabled?: boolean;
   embedded?: boolean;
   privacyMode?: boolean;
@@ -157,7 +156,7 @@ function getSyncIssueBadge(message = "") {
   return "Cached";
 }
 
-export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled = false, embedded = false, privacyMode: _privacyModeTick = false, themeTick: _themeTick = 0 }: CardPortfolioTabProps) {
+export default memo(function CardPortfolioTab({ proEnabled = false, embedded = false, privacyMode: _privacyModeTick = false, themeTick: _themeTick = 0 }: CardPortfolioTabProps) {
   void _privacyModeTick;
   void _themeTick;
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
@@ -225,6 +224,24 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
   const reconnectRequiredSummary = useMemo(() => {
     return summarizeReconnectRequired(stalePlaidBreakdown.reconnectRequired);
   }, [stalePlaidBreakdown]);
+  const staleSnapshotExposureEntries = useMemo(
+    () => [
+      ...stalePlaidBreakdown.connectedButCached,
+      ...stalePlaidBreakdown.reconnectRequired,
+    ],
+    [stalePlaidBreakdown]
+  );
+
+  useEffect(() => {
+    if (!staleSnapshotExposureEntries.length) return;
+    void trackPlaidStaleSnapshotSeen({
+      surface: "portfolio",
+      entries: staleSnapshotExposureEntries,
+      connectionCount: staleSnapshotExposureEntries.length,
+      reconnectRequired: stalePlaidBreakdown.reconnectRequired.length > 0,
+    });
+  }, [stalePlaidBreakdown.reconnectRequired.length, staleSnapshotExposureEntries]);
+
   const duplicateReviewGroups = useMemo(
     () =>
       buildPortfolioDuplicateReviewGroups({
@@ -443,6 +460,30 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
     autoMaintain: true,
     portfolioReady: isPortfolioReady,
   });
+  const syncWarningIssues = useMemo(
+    () => Array.isArray(syncState.issues)
+      ? (syncState.issues as Array<{ message?: string }>)
+      : [],
+    [syncState.issues]
+  );
+  const syncWarningHasCachedSnapshot = useMemo(
+    () => syncState.phase === "warning" && syncWarningIssues.some((issue) => {
+      const message = String(issue?.message || "");
+      return /cached balances|next live sync|next plaid refresh window|reconnect/i.test(message);
+    }),
+    [syncState.phase, syncWarningIssues]
+  );
+
+  useEffect(() => {
+    if (!syncWarningHasCachedSnapshot) return;
+    void trackPlaidStaleSnapshotSeen({
+      surface: "portfolio_sync_warning",
+      entries: staleSnapshotExposureEntries,
+      lastSyncAt: lastPlaidSyncAt,
+      connectionCount: Math.max(syncWarningIssues.length, staleSnapshotExposureEntries.length),
+      reconnectRequired: syncWarningIssues.some((issue) => /reconnect/i.test(String(issue?.message || ""))),
+    });
+  }, [lastPlaidSyncAt, staleSnapshotExposureEntries, syncWarningHasCachedSnapshot, syncWarningIssues]);
   // Master collapsible sections (all collapsed by default for a clean, compact view)
   const [collapsedSections, setCollapsedSections] = useState<PortfolioCollapsedSections>({
     creditCards: true,
@@ -621,8 +662,8 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
   const netWorth = portfolioMetrics?.netWorth || 0;
   const totalCash = portfolioMetrics?.liquidCash || 0;
   const totalDebtBalance = (portfolioMetrics?.totalDebtBalance || 0) + (portfolioMetrics?.ccDebt || 0);
-  const investTotalValue = portfolioMetrics?.totalInvestments || 0;
-  const totalOtherAssets = portfolioMetrics?.totalOtherAssets || 0;
+  const investTotalValue = portfolioMetrics?.totalInvestmentsDisplay ?? portfolioMetrics?.totalInvestments ?? 0;
+  const totalOtherAssets = portfolioMetrics?.totalOtherAssetsDisplay ?? portfolioMetrics?.totalOtherAssets ?? 0;
   const breakdownValueStyle = {
     fontSize: embedded ? 15 : isNarrowPhone ? 14 : 16,
     fontWeight: 800,
@@ -714,61 +755,70 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
       <div
         style={{
           display: "flex",
+          justifyContent: "flex-end",
           alignItems: "center",
-          flexWrap: "wrap",
-          gap: 6,
+          gap: 7,
           marginTop: embedded ? 10 : 12,
-          marginBottom: 8,
+          marginBottom: embedded ? 12 : 14,
           padding: "0 4px",
         }}
       >
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", width: "100%" }}>
-          {onViewTransactions && (
-            <button type="button"
-              onClick={() => { haptic.light(); onViewTransactions(); }}
-              className="hover-btn"
-              style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 10px", borderRadius: 16, border: `1px solid ${T.border.subtle}`, background: T.bg.elevated, color: T.text.primary, fontSize: 10, fontWeight: 700, position: "relative" }}
-            >
-              <ReceiptText size={10} /> Ledger
-              {!proEnabled && <div style={{ position: "absolute", top: -4, right: -4, fontSize: 7, fontWeight: 800, background: T.accent.primary, color: "#fff", padding: "1px 4px", borderRadius: 4, fontFamily: T.font.mono }}>PRO</div>}
-            </button>
-          )}
-          {ENABLE_PLAID && hasPlaidLinkedItems && (
-            <button type="button"
-              onClick={handleRefreshPlaid}
-              disabled={plaidRefreshing}
-              className="hover-btn"
-              style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 10px", borderRadius: 16, border: `1px solid ${T.border.subtle}`, background: T.bg.elevated, color: T.text.primary, fontSize: 10, fontWeight: 700, cursor: plaidRefreshing ? "wait" : undefined }}
-            >
-              <RefreshCw
-                size={10}
-                style={plaidRefreshing ? { animation: "spin .8s linear infinite", transformOrigin: "center" } : undefined}
-              />
-              {plaidRefreshing ? "Refreshing..." : "Refresh Balances"}
-            </button>
-          )}
+        {ENABLE_PLAID && hasPlaidLinkedItems && (
           <button type="button"
-            onClick={toggleAllSections}
+            onClick={handleRefreshPlaid}
+            disabled={plaidRefreshing}
             className="hover-btn"
+            aria-label={plaidRefreshing ? "Refreshing balances" : "Refresh balances"}
+            title={plaidRefreshing ? "Refreshing balances" : "Refresh balances"}
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 5,
-              padding: "6px 10px",
+              justifyContent: "center",
+              gap: 6,
+              height: 34,
+              padding: "0 11px",
               borderRadius: 16,
               border: `1px solid ${T.border.subtle}`,
               background: T.bg.elevated,
-              color: T.text.secondary,
+              color: plaidRefreshing ? T.accent.primary : T.text.secondary,
               fontSize: 10,
-              fontWeight: 700,
+              fontWeight: 800,
               fontFamily: T.font.mono,
-              letterSpacing: "0.04em",
-              marginLeft: isNarrowPhone ? 0 : "auto",
+              letterSpacing: "0.03em",
+              cursor: plaidRefreshing ? "wait" : undefined,
             }}
           >
-            {Object.values(collapsedSections).every(Boolean) ? "Expand All" : "Collapse All"}
+            <RefreshCw
+              size={13}
+              strokeWidth={2.3}
+              style={plaidRefreshing ? { animation: "spin .8s linear infinite", transformOrigin: "center" } : undefined}
+            />
+            {plaidRefreshing ? "Refreshing" : "Refresh"}
           </button>
-        </div>
+        )}
+        <button type="button"
+          onClick={toggleAllSections}
+          className="hover-btn"
+          aria-label={Object.values(collapsedSections).every(Boolean) ? "Expand all sections" : "Collapse all sections"}
+          title={Object.values(collapsedSections).every(Boolean) ? "Expand all sections" : "Collapse all sections"}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            height: 34,
+            padding: "0 12px",
+            borderRadius: 16,
+            border: `1px solid ${T.border.subtle}`,
+            background: T.bg.elevated,
+            color: T.text.secondary,
+            fontSize: 10,
+            fontWeight: 800,
+            fontFamily: T.font.mono,
+            letterSpacing: "0.04em",
+          }}
+        >
+          {Object.values(collapsedSections).every(Boolean) ? "Expand All" : "Collapse All"}
+        </button>
       </div>
 
       {(syncState.phase === "syncing" || syncState.phase === "warning") && (
@@ -1379,7 +1429,7 @@ export default memo(function CardPortfolioTab({ onViewTransactions, proEnabled =
             onAddAsset={asset => {
               setFinancialConfig((prev: CatalystCashConfig) => ({
                 ...prev,
-                otherAssets: [...(prev?.otherAssets || []), asset],
+                otherAssets: [...(prev?.otherAssets || []), { id: "asset_" + Date.now(), ...asset }],
               }));
               setCollapsedSections(p => ({ ...p, otherAssets: false }));
             }}

@@ -1,4 +1,5 @@
 import { formatInterval } from "../../constants.js";
+import { validateSignedOtaCatalogEnvelope } from "../../ota.js";
 export {
   getProjectedRenewalNextDue,
   normalizeRenewalIntervalAmount,
@@ -286,6 +287,113 @@ export const CANCELLATION_LINKS = {
   "wix": "https://manage.wix.com/account/billing",
   "shopify": "https://admin.shopify.com/settings/billing",
 };
+
+const CANCELLATION_LINKS_PAYLOAD_SCHEMA_VERSION = 1;
+const CANCELLATION_LINKS_PAYLOAD_VERSION = "2026-05-13.1";
+const CANCELLATION_LINKS_PAYLOAD_GENERATED_AT = "2026-05-13T00:00:00.000Z";
+const CANCELLATION_LINKS_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
+const CANCELLATION_LINKS_KEY_PATTERN = /^[^\u0000-\u001F\u007F]{1,120}$/;
+
+type CancellationLinksMap = Record<string, string>;
+
+interface CancellationLinksPayloadEnvelope {
+  schemaVersion: number;
+  cancellationLinksVersion: string;
+  generatedAt: string;
+  payload: {
+    CANCELLATION_LINKS: CancellationLinksMap;
+  };
+}
+
+interface CancellationLinksValidationOptions {
+  expectedSchemaVersion?: number;
+  maxAgeMs?: number;
+  futureSkewMs?: number;
+  now?: Date | string | number;
+}
+
+function copyCancellationLinks(links: CancellationLinksMap = CANCELLATION_LINKS): CancellationLinksMap {
+  return { ...links };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function hasControlCharacters(value: string): boolean {
+  return /[\u0000-\u001F\u007F]/.test(value);
+}
+
+function isSafeCancellationUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 500 || hasControlCharacters(value)) return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function isValidCancellationLinksMap(value: unknown): value is CancellationLinksMap {
+  if (!isPlainObject(value)) return false;
+  const entries = Object.entries(value);
+  if (entries.length === 0) return false;
+  return entries.every(([key, url]) => key === key.trim() && CANCELLATION_LINKS_KEY_PATTERN.test(key) && isSafeCancellationUrl(url));
+}
+
+export function getBundledCancellationLinksPayloadEnvelope(): CancellationLinksPayloadEnvelope {
+  return {
+    schemaVersion: CANCELLATION_LINKS_PAYLOAD_SCHEMA_VERSION,
+    cancellationLinksVersion: CANCELLATION_LINKS_PAYLOAD_VERSION,
+    generatedAt: CANCELLATION_LINKS_PAYLOAD_GENERATED_AT,
+    payload: {
+      CANCELLATION_LINKS: copyCancellationLinks(),
+    },
+  };
+}
+
+export function getCancellationLinksFromOtaEnvelope(envelope: unknown): CancellationLinksMap | null {
+  if (!isPlainObject(envelope)) return null;
+  const directLinks = envelope.CANCELLATION_LINKS;
+  if (isPlainObject(directLinks)) return directLinks as CancellationLinksMap;
+  const payloadLinks = isPlainObject(envelope.payload) ? envelope.payload.CANCELLATION_LINKS : null;
+  return isPlainObject(payloadLinks) ? payloadLinks as CancellationLinksMap : null;
+}
+
+export function validateCancellationLinksOtaEnvelope(
+  envelope: unknown,
+  options: CancellationLinksValidationOptions = {}
+) {
+  const signedEnvelope = validateSignedOtaCatalogEnvelope(envelope, {
+    ...options,
+    expectedSchemaVersion: Number.isInteger(options.expectedSchemaVersion)
+      ? options.expectedSchemaVersion
+      : CANCELLATION_LINKS_PAYLOAD_SCHEMA_VERSION,
+    maxAgeMs: Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : CANCELLATION_LINKS_MAX_AGE_MS,
+  });
+  if (!signedEnvelope.valid) return signedEnvelope;
+  const links = getCancellationLinksFromOtaEnvelope(envelope);
+  if (!isValidCancellationLinksMap(links)) {
+    return { valid: false, reason: "invalid_cancellation_links" };
+  }
+  return {
+    valid: true,
+    schemaVersion: signedEnvelope.schemaVersion,
+    cancellationLinksVersion: signedEnvelope.catalogVersion,
+    generatedAt: signedEnvelope.generatedAt,
+    count: Object.keys(links).length,
+    signed: signedEnvelope.signed,
+  };
+}
+
+export function getCancellationLinksWithBundledFallback(
+  envelope: unknown,
+  options: CancellationLinksValidationOptions = {}
+): CancellationLinksMap {
+  const validation = validateCancellationLinksOtaEnvelope(envelope, options);
+  if (!validation.valid) return copyCancellationLinks();
+  const links = getCancellationLinksFromOtaEnvelope(envelope);
+  return isValidCancellationLinksMap(links) ? copyCancellationLinks(links) : copyCancellationLinks();
+}
 
 export interface NegotiableMerchantSummary {
   merchant?: string;

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties, ChangeEvent, ReactNode } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ChangeEvent, type ReactNode } from "react";
 import { T } from "../../constants.js";
 import SearchableSelect from "../../SearchableSelect.js";
 
@@ -20,6 +20,46 @@ export interface WizFieldProps {
   label: ReactNode;
   hint?: ReactNode;
   children?: ReactNode;
+}
+
+const DECIMAL_INPUT_PATTERN = "[0-9]*[.,]?[0-9]*";
+const INTEGER_INPUT_PATTERN = "[0-9]*";
+
+function useSavedPulse() {
+  const [savedPulse, setSavedPulse] = useState(false);
+  const timeoutRef = useRef<number | null>(null);
+  const settledTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current != null) window.clearTimeout(timeoutRef.current);
+      if (settledTimeoutRef.current != null) window.clearTimeout(settledTimeoutRef.current);
+    };
+  }, []);
+
+  const pulse = () => {
+    setSavedPulse(true);
+    if (timeoutRef.current != null) window.clearTimeout(timeoutRef.current);
+    timeoutRef.current = window.setTimeout(() => setSavedPulse(false), 650);
+  };
+
+  const schedulePulse = (delay = 700) => {
+    if (settledTimeoutRef.current != null) window.clearTimeout(settledTimeoutRef.current);
+    settledTimeoutRef.current = window.setTimeout(() => {
+      settledTimeoutRef.current = null;
+      pulse();
+    }, delay);
+  };
+
+  const flushPulse = () => {
+    if (settledTimeoutRef.current != null) {
+      window.clearTimeout(settledTimeoutRef.current);
+      settledTimeoutRef.current = null;
+    }
+    pulse();
+  };
+
+  return { savedPulse, pulse, schedulePulse, flushPulse };
 }
 
 export const WizBtn = ({
@@ -109,36 +149,51 @@ export const WizInput = ({
   autoComplete?: string;
   autoCapitalize?: string;
   autoCorrect?: string;
-}) => (
-  <input
-    className="wiz-input"
-    type={type}
-    inputMode={inputMode || (type === "number" ? "decimal" : undefined)}
-    pattern={pattern || (type === "number" ? "[0-9]*" : undefined)}
-    value={value}
-    onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
-    placeholder={placeholder}
-    aria-label={ariaLabel || placeholder}
-    autoComplete={autoComplete}
-    autoCapitalize={autoCapitalize}
-    autoCorrect={autoCorrect}
-    style={{
-      width: "100%",
-      height: 48,
-      padding: "0 14px",
-      borderRadius: T.radius.md,
-      background: T.bg.elevated,
-      border: `1px solid ${T.border.default}`,
-      color: T.text.primary,
-      fontSize: 14,
-      outline: "none",
-      fontFamily: T.font.sans,
-      boxSizing: "border-box",
-      transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
-      ...style,
-    }}
-  />
-);
+}) => {
+  const { savedPulse, schedulePulse, flushPulse } = useSavedPulse();
+  const resolvedInputMode = inputMode || (type === "number" ? "decimal" : undefined);
+  const resolvedPattern =
+    resolvedInputMode === "decimal"
+      ? DECIMAL_INPUT_PATTERN
+      : pattern || (resolvedInputMode === "numeric" ? INTEGER_INPUT_PATTERN : undefined);
+
+  return (
+    <input
+      className="wiz-input"
+      type={type === "number" ? "text" : type}
+      inputMode={resolvedInputMode}
+      pattern={resolvedPattern}
+      value={value}
+      onChange={(e: ChangeEvent<HTMLInputElement>) => {
+        onChange(e.target.value);
+        schedulePulse();
+      }}
+      onBlur={flushPulse}
+      placeholder={placeholder}
+      aria-label={ariaLabel || placeholder}
+      autoComplete={autoComplete || (resolvedInputMode ? "off" : undefined)}
+      autoCapitalize={autoCapitalize}
+      autoCorrect={autoCorrect}
+      enterKeyHint={resolvedInputMode ? "done" : undefined}
+      style={{
+        width: "100%",
+        height: 48,
+        padding: "0 14px",
+        borderRadius: T.radius.md,
+        background: T.bg.elevated,
+        border: `1px solid ${savedPulse ? T.accent.emerald : T.border.default}`,
+        color: T.text.primary,
+        fontSize: 14,
+        outline: "none",
+        fontFamily: T.font.sans,
+        boxSizing: "border-box",
+        transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
+        boxShadow: savedPulse ? `0 0 0 3px ${T.accent.emerald}18` : undefined,
+        ...style,
+      }}
+    />
+  );
+};
 
 export const WizSelect = ({
   value,
@@ -153,6 +208,7 @@ export const WizSelect = ({
   disabled?: boolean;
   "aria-label"?: string;
 }) => {
+  const { savedPulse, pulse } = useSavedPulse();
   const normalizedOptions = options.map((option) => {
     const normalized = typeof option === "string" || typeof option === "number" ? { value: option, label: String(option) } : option;
     return { value: String(normalized.value), label: normalized.label };
@@ -162,12 +218,17 @@ export const WizSelect = ({
     <SearchableSelect
       options={normalizedOptions}
       value={String(value)}
-      onChange={onChange}
+      onChange={(next) => {
+        pulse();
+        onChange(next);
+      }}
       placeholder={ariaLabel || "Choose option"}
       searchPlaceholder="Search options"
       disabled={disabled}
       style={{
         opacity: disabled ? 0.55 : 1,
+        borderRadius: 14,
+        boxShadow: savedPulse ? `0 0 0 3px ${T.accent.emerald}18` : undefined,
       }}
     />
   );

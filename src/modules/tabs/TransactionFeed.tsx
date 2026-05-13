@@ -3,6 +3,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { EmptyState } from "../components.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import { T } from "../constants.js";
+import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { haptic } from "../haptics.js";
@@ -51,6 +52,7 @@ import {
 } from "../icons";
 import { log } from "../logger.js";
 import { fetchAllTransactions, getConnections } from "../plaid.js";
+import { trackPlaidTelemetry } from "../funnelAnalytics.js";
 import { normalizeRewardOffers } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import {
@@ -91,6 +93,7 @@ import { useTransactionFeedGestures } from "./transactionFeed/useTransactionFeed
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const ACTIVE_OFFERS_KEY = "cw-active-offers";
+export const LEDGER_PREVIEW_TELEMETRY_KEY = "plaid-ledger-preview-telemetry";
 const TIMEFRAME_OPTIONS = [
   { key: "all", label: "All Available", months: null },
   { key: "12m", label: "Last 12 Months", months: 12 },
@@ -123,11 +126,7 @@ function formatHistoryDateLabel(value: string) {
   if (!value) return "";
   const [year, month, day] = value.split("-").map(Number);
   if (!year || !month || !day) return value;
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatIsoDateMmDdYyyy(new Date(year, month - 1, day), value);
 }
 
 function splitInstitutionLabel(label: string) {
@@ -156,6 +155,54 @@ function prefersReducedMotion() {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || false;
 }
 
+export function bucketLedgerTransactionCount(count: number | null | undefined) {
+  const safeCount = Math.max(0, Number(count) || 0);
+  if (safeCount === 0) return "0";
+  if (safeCount <= 5) return "1-5";
+  if (safeCount <= 25) return "6-25";
+  if (safeCount <= 100) return "26-100";
+  return "101+";
+}
+
+export function bucketLedgerCachedAge(value: string | null | undefined, now = Date.now()) {
+  const raw = String(value || "").trim();
+  if (!raw) return undefined;
+  const parsed = new Date(raw).getTime();
+  if (!Number.isFinite(parsed)) return undefined;
+  const ageMs = Math.max(0, now - parsed);
+  const hourMs = 60 * 60 * 1000;
+  const dayMs = 24 * hourMs;
+  if (ageMs < hourMs) return "<1h";
+  if (ageMs < dayMs) return "1h-24h";
+  if (ageMs < 7 * dayMs) return "1-7d";
+  return "7d+";
+}
+
+export async function trackLedgerPreviewOpened(context: {
+  hasPlaid?: boolean;
+  transactionCount?: number;
+  fetchedAt?: string | null;
+  surface?: string;
+} = {}) {
+  try {
+    await trackPlaidTelemetry("ledger_preview_opened", {
+      tier: "free",
+      surface: context.surface || "ledger",
+      recordType: "preview",
+      hasPlaid: Boolean(context.hasPlaid),
+      transactionCountBucket: bucketLedgerTransactionCount(context.transactionCount),
+      cachedAgeBucket: bucketLedgerCachedAge(context.fetchedAt || undefined),
+    });
+    await db.set(LEDGER_PREVIEW_TELEMETRY_KEY, {
+      seenAt: Date.now(),
+      hasPlaid: Boolean(context.hasPlaid),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 interface ToastApi {
   success?: (message: string) => void;
   error?: (message: string) => void;
@@ -166,6 +213,7 @@ interface TransactionFeedProps {
   onClose: () => void;
   proEnabled?: boolean;
   onConnectPlaid?: () => void;
+  embedded?: boolean;
 }
 
 const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
@@ -195,7 +243,7 @@ const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
   Wrench,
   Zap,
 };
-export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid }: TransactionFeedProps) {
+export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid, embedded = false }: TransactionFeedProps) {
   const [showPaywall, setShowPaywall] = useState(false);
   const { cards, bankAccounts } = usePortfolio();
   const { financialConfig } = useSettings();
@@ -224,6 +272,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const [transactionLinkOverrides, setTransactionLinkOverrides] = useState<TransactionLinkOverrideMap>({});
   const [activeOffers, setActiveOffers] = useState<RewardOffer[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const ledgerPreviewTelemetryKeyRef = useRef<string | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const drawerElementRef = useRef<HTMLElement | null>(null);
   const drawerDragStartY = useRef<number | null>(null);
@@ -309,6 +358,24 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const hasPlaidConnections = plaidConnections.length > 0;
   const needsReconnectOnly = hasPlaidConnections && plaidConnections.every(connection => connection._needsReconnect);
   const isFreeLedgerPreview = !proEnabled;
+  useEffect(() => {
+    if (loading || !isFreeLedgerPreview) return;
+    if (!hasPlaidConnections && transactions.length === 0) return;
+    const dedupeKey = [
+      embedded ? "embedded" : "modal",
+      hasPlaidConnections ? "plaid" : "cached",
+      bucketLedgerTransactionCount(transactions.length),
+      bucketLedgerCachedAge(fetchedAt || undefined) || "unknown",
+    ].join(":");
+    if (ledgerPreviewTelemetryKeyRef.current === dedupeKey) return;
+    ledgerPreviewTelemetryKeyRef.current = dedupeKey;
+    void trackLedgerPreviewOpened({
+      surface: embedded ? "portfolio_ledger" : "transaction_feed",
+      hasPlaid: hasPlaidConnections,
+      transactionCount: transactions.length,
+      fetchedAt,
+    });
+  }, [embedded, fetchedAt, hasPlaidConnections, isFreeLedgerPreview, loading, transactions.length]);
   const emptyStateTitle = needsReconnectOnly
     ? "Reconnect Required"
     : hasPlaidConnections
@@ -761,20 +828,23 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   // ═══════════════════════════════════════════════════════════
   return (
     <div
-      onTouchStart={handleOverlayTouchStart}
-      onTouchMove={e => handleOverlayTouchMove(e, scrollRef)}
-      onTouchEnd={handleOverlayTouchEnd}
+      onTouchStart={embedded ? undefined : handleOverlayTouchStart}
+      onTouchMove={embedded ? undefined : e => handleOverlayTouchMove(e, scrollRef)}
+      onTouchEnd={embedded ? undefined : handleOverlayTouchEnd}
       style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 50,
-        background: T.bg.base,
+        position: embedded ? "relative" : "fixed",
+        inset: embedded ? undefined : 0,
+        zIndex: embedded ? undefined : 50,
+        width: "100%",
+        height: "100%",
+        minHeight: 0,
+        background: embedded ? "transparent" : T.bg.base,
         display: "flex",
         flexDirection: "column",
         fontFamily: T.font.sans,
-        transform: slideOffset > 0 ? `translateX(${slideOffset}px)` : undefined,
-        transition: slideOffset === 0 ? "transform 0.25s ease-out" : "none",
-        willChange: slideOffset > 0 ? "transform" : undefined,
+        transform: !embedded && slideOffset > 0 ? `translateX(${slideOffset}px)` : undefined,
+        transition: !embedded && slideOffset === 0 ? "transform 0.25s ease-out" : "none",
+        willChange: !embedded && slideOffset > 0 ? "transform" : undefined,
       }}
     >
       {/* ─── PULL-TO-REFRESH INDICATOR ─── */}
@@ -782,7 +852,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         <div
           style={{
             position: "absolute",
-            top: `calc(env(safe-area-inset-top, 0px) + 56px)`,
+            top: embedded ? 8 : `calc(env(safe-area-inset-top, 0px) + 56px)`,
             left: "50%",
             transform: `translate(-50%, ${Math.min(pullDistance, 60)}px)`,
             zIndex: 25,
@@ -817,6 +887,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       )}
 
       {/* ─── HEADER ─── */}
+      {!embedded && (
       <header
         style={{
           display: "flex",
@@ -917,13 +988,90 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           </button>
         </div>
       </header>
+      )}
+
+      {embedded && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            padding: "8px 16px 8px",
+            borderBottom: `1px solid ${T.border.subtle}`,
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 10, fontWeight: 900, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+              {proEnabled ? "Full ledger" : "Ledger preview"}
+            </div>
+            <div style={{ marginTop: 2, fontSize: 11.5, color: T.text.secondary, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {proEnabled ? "Search, review, and export synced transactions." : "Free includes 5 synced transactions from one linked institution."}
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+            {proEnabled && (
+              <button type="button"
+                onClick={() => {
+                  haptic.light();
+                  setShowExportMenu(!showExportMenu);
+                }}
+                aria-label="Export ledger"
+                title="Export ledger"
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 12,
+                  border: `1px solid ${T.border.subtle}`,
+                  background: T.bg.elevated,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  color: T.text.secondary,
+                }}
+              >
+                <Download size={15} strokeWidth={2} />
+              </button>
+            )}
+            <button type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              aria-label={refreshing ? "Refreshing transactions" : "Refresh transactions"}
+              title={refreshing ? "Refreshing transactions" : "Refresh transactions"}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 12,
+                border: `1px solid ${T.border.subtle}`,
+                background: T.bg.elevated,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                color: refreshing ? T.accent.primary : T.text.secondary,
+                transition: "color 0.2s",
+              }}
+            >
+              <RefreshCw
+                size={15}
+                strokeWidth={2}
+                style={{
+                  animation: refreshing ? "spin 0.9s linear infinite" : "none",
+                }}
+              />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ─── EXPORT DROPDOWN ─── */}
       {proEnabled && showExportMenu && (
         <div
           style={{
             position: "absolute",
-            top: "calc(env(safe-area-inset-top, 0px) + 56px)",
+            top: embedded ? 54 : "calc(env(safe-area-inset-top, 0px) + 56px)",
             right: 16,
             zIndex: 60,
             minWidth: 180,
@@ -1497,7 +1645,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                         fontWeight: 800,
                       }}
                     >
-                      {hasPlaidConnections ? "Connect Another Bank" : (isFreeLedgerPreview ? "Connect Plaid for Preview" : "Connect with Plaid")}
+                      {hasPlaidConnections ? "Connect Another Bank" : "Connect with Plaid"}
                     </button>
                   )}
                 </div>

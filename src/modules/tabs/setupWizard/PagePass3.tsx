@@ -337,7 +337,7 @@ export function PagePass3({
       />
       {spending.trackRothContributions && (
         <WizField label="Roth Annual Limit ($)" hint="IRS limit for this year">
-          <WizInput type="number" inputMode="decimal" pattern="[0-9]*" value={spending.rothAnnualLimit} onChange={v => updateSpending("rothAnnualLimit", v)} placeholder="e.g. 7000" />
+          <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.rothAnnualLimit} onChange={v => updateSpending("rothAnnualLimit", v)} placeholder="e.g. 7000" />
         </WizField>
       )}
 
@@ -350,14 +350,14 @@ export function PagePass3({
       {spending.track401k && (
         <>
           <WizField label="401k Annual Limit ($)" hint="IRS limit for this year">
-            <WizInput type="number" inputMode="decimal" pattern="[0-9]*" value={spending.k401AnnualLimit} onChange={v => updateSpending("k401AnnualLimit", v)} placeholder="e.g. 23000" />
+            <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401AnnualLimit} onChange={v => updateSpending("k401AnnualLimit", v)} placeholder="e.g. 23000" />
           </WizField>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             <WizField label="Employer Match (%)" hint="e.g. 100 for dollar-for-dollar">
-              <WizInput type="number" inputMode="decimal" pattern="[0-9]*" value={spending.k401EmployerMatchPct} onChange={v => updateSpending("k401EmployerMatchPct", v)} placeholder="e.g. 100" />
+              <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401EmployerMatchPct} onChange={v => updateSpending("k401EmployerMatchPct", v)} placeholder="e.g. 100" />
             </WizField>
             <WizField label="Match Ceiling (%)" hint="Up to % of your salary">
-              <WizInput type="number" inputMode="decimal" pattern="[0-9]*" value={spending.k401EmployerMatchLimit} onChange={v => updateSpending("k401EmployerMatchLimit", v)} placeholder="e.g. 5" />
+              <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401EmployerMatchLimit} onChange={v => updateSpending("k401EmployerMatchLimit", v)} placeholder="e.g. 5" />
             </WizField>
           </div>
         </>

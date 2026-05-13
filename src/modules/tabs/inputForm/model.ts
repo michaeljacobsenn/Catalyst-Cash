@@ -3,7 +3,9 @@ import type {
   AuditFormDebt,
   BankAccount,
   InvestmentHoldings,
+  OtherAsset,
   PlaidInvestmentAccount,
+  SavingsGoal,
 } from "../../../types/index.js";
 import { getManualHoldingSourceId, getManualInvestmentSourceId, getPlaidInvestmentSourceId } from "../../investmentHoldings.js";
 import { toNumber, type MoneyInput } from "./utils.js";
@@ -70,6 +72,21 @@ export interface InvestmentAuditSource {
   sourceType: "manual-balance" | "manual-holdings" | "plaid-account";
   editable: boolean;
   formKey?: "roth" | "brokerage" | "k401Balance";
+}
+
+export interface AuditSetupGoal {
+  id: string;
+  name: string;
+  currentAmount: number;
+  targetAmount: number;
+  targetDate?: string;
+}
+
+export interface AuditSetupOtherAsset {
+  id: string;
+  name: string;
+  value: number;
+  liquid?: boolean;
 }
 
 export interface InvestmentTrackingConfig {
@@ -413,6 +430,37 @@ export function getEffectiveInvestmentSourceValue(
   return toNumber(form[source.formKey]);
 }
 
+export function buildSavingsGoalAuditItems(goals: SavingsGoal[] = []): AuditSetupGoal[] {
+  return (goals || [])
+    .map((goal, index) => {
+      const name = String(goal?.name || `Savings Goal ${index + 1}`).trim();
+      const currentAmount = Number(goal?.currentAmount ?? goal?.saved ?? 0) || 0;
+      const targetAmount = Number(goal?.targetAmount ?? goal?.target ?? 0) || 0;
+      return {
+        id: String(goal?.id || `goal:${index}:${name.toLowerCase()}`),
+        name,
+        currentAmount,
+        targetAmount,
+        ...(goal?.targetDate ? { targetDate: goal.targetDate } : {}),
+      };
+    })
+    .filter((goal) => goal.name || goal.currentAmount > 0 || goal.targetAmount > 0);
+}
+
+export function buildOtherAssetAuditItems(
+  assets: OtherAsset[] = [],
+  getSourceId: (asset: OtherAsset, index: number) => string
+): AuditSetupOtherAsset[] {
+  return (assets || [])
+    .map((asset, index) => ({
+      id: getSourceId(asset, index),
+      name: String(asset?.name || `Asset ${index + 1}`).trim(),
+      value: Number(asset?.value || 0) || 0,
+      ...(asset?.liquid !== undefined ? { liquid: asset.liquid } : {}),
+    }))
+    .filter((asset) => asset.name || Math.abs(asset.value) > 0.004);
+}
+
 export function buildResolvedInvestmentSnapshotFromSources({
   visibleInvestmentSources,
   form,
@@ -498,6 +546,8 @@ export function buildAuditSubmitFormState({
   savingsOverrideActive,
   hiddenCheckingCount,
   hiddenSavingsCount,
+  visibleSavingsGoals = [],
+  visibleOtherAssets = [],
   currentTime = getCurrentAuditTime(),
 }: {
   form: InputFormState;
@@ -513,6 +563,8 @@ export function buildAuditSubmitFormState({
   savingsOverrideActive: boolean;
   hiddenCheckingCount: number;
   hiddenSavingsCount: number;
+  visibleSavingsGoals?: AuditSetupGoal[];
+  visibleOtherAssets?: AuditSetupOtherAsset[];
   currentTime?: string;
 }) {
   const resolvedInvestmentSnapshot = buildResolvedInvestmentSnapshotFromSources({
@@ -543,6 +595,7 @@ export function buildAuditSubmitFormState({
     savings: (effectiveSavingsTotal ?? "") as MoneyInput | "",
     ...sanitizedInvestments,
     includedInvestmentKeys: visibleInvestmentKeys,
+    investmentSelectionMode: "audit-setup",
     investmentSnapshot: sanitizedInvestments,
     investments: visibleInvestmentSources
       .map((source) => {
@@ -558,6 +611,19 @@ export function buildAuditSubmitFormState({
         };
       })
       .filter((investment): investment is NonNullable<typeof investment> => investment !== null),
+    savingsGoals: visibleSavingsGoals.map((goal) => ({
+      id: goal.id,
+      name: goal.name,
+      currentAmount: Number((goal.currentAmount || 0).toFixed(2)),
+      targetAmount: Number((goal.targetAmount || 0).toFixed(2)),
+      targetDate: goal.targetDate || "",
+    })),
+    otherAssets: visibleOtherAssets.map((asset) => ({
+      id: asset.id,
+      name: asset.name,
+      value: Number((asset.value || 0).toFixed(2)),
+      liquid: Boolean(asset.liquid),
+    })),
     cashAccounts: cashAccounts.map((account) => {
       const override = cashAccountOverrides[account.id];
       return override !== undefined
