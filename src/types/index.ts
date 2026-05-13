@@ -11,9 +11,12 @@ export type MerchantCategory =
   | "travel"
   | "transit"
   | "online_shopping"
+  | "home_improvement"
   | "wholesale_clubs"
   | "streaming"
   | "drugstores"
+  | "utilities"
+  | "shipping"
   | "catch-all";
 
 export interface RateLimitUpdate {
@@ -543,7 +546,7 @@ export type Payday =
   | "Thursday"
   | "Friday"
   | "Saturday";
-export type IncomeType = "salary" | "hourly" | "variable";
+export type IncomeType = "salary" | "hourly" | "variable" | "commission";
 export type HousingType = "" | "rent" | "own";
 export type PaycheckDepositAccount = "checking" | "savings";
 export type InvestmentBucket = "roth" | "k401" | "brokerage" | "crypto" | "hsa";
@@ -597,6 +600,12 @@ export interface Card {
   statementCloseDay?: number | null;
   paymentDueDay?: number | null;
   minPayment?: number | null;
+  selectedBonusCategories?: string[];
+  choiceBonusCategories?: string[];
+  activeRotatingCategories?: string[];
+  rotatingCategories?: string[];
+  activeHighestSpendCategories?: string[];
+  highestSpendCategories?: string[];
   type?: string;
   cardType?: string;
   dueDay?: number;
@@ -623,6 +632,7 @@ export interface BankAccount {
   _plaidBalance?: number | null;
   _plaidAvailable?: number | null;
   _plaidManualFallback?: boolean;
+  _plaidAccountTypeOverride?: "checking" | "savings" | string;
 }
 
 export interface Renewal {
@@ -656,9 +666,28 @@ export interface PlaidInvestmentAccount {
   institution: string;
   name: string;
   bucket: InvestmentBucket;
+  notes?: string;
+  holdings?: PlaidInvestmentHolding[];
   _plaidBalance: number;
   _plaidAccountId: string;
   _plaidConnectionId: string;
+  _plaidLastSync?: string | null;
+  _plaidHoldingsLastSync?: string | null;
+}
+
+export interface PlaidInvestmentHolding {
+  id: string;
+  accountId: string;
+  securityId: string;
+  symbol?: string | null;
+  name?: string | null;
+  type?: string | null;
+  quantity?: number | null;
+  price?: number | null;
+  value?: number | null;
+  costBasis?: number | null;
+  isoCurrencyCode?: string | null;
+  unofficialCurrencyCode?: string | null;
 }
 
 export interface CustomValuations {
@@ -691,6 +720,7 @@ export interface CatalystCashConfigCore {
   paycheckTime: string;
   paycheckStandard: number;
   paycheckFirstOfMonth: number;
+  differentPaycheckOrdinal?: number;
   payFrequency: PayFrequency;
   weeklySpendAllowance: number;
   emergencyFloor: number;
@@ -770,6 +800,7 @@ export interface CatalystCashConfig extends CatalystCashConfigCore {
   hourlyRateNet?: number;
   typicalHours?: number;
   averagePaycheck?: number;
+  commissionBasePaycheck?: number;
   paycheckDepositAccount?: PaycheckDepositAccount;
   taxBracketPercent?: number;
   trackCrypto?: boolean;
@@ -781,6 +812,7 @@ export interface CatalystCashConfig extends CatalystCashConfigCore {
   deletedHoldingSymbols?: Partial<Record<InvestmentBucket, string[]>>;
   deletedHoldingIds?: string[];
   excludedInvestmentSourceIds?: string[];
+  excludedOtherAssetIds?: string[];
   acknowledgedDuplicateKeys?: string[];
   enableHoldings?: boolean;
   _fromSetupWizard?: boolean;

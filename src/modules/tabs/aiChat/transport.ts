@@ -61,6 +61,9 @@ export interface CompactFinancialBrief {
     totalCardDebt: number;
     totalCardLimit: number;
     overallUtilization: number | null;
+    linkedCardCount: number;
+    largestCardLimit: number | null;
+    hasEstablishedRevolvingCredit: boolean;
   };
   debt: {
     totalNonCardDebt: number;
@@ -198,6 +201,14 @@ function roundMoney(value: unknown): number {
   return Math.round(numeric * 100) / 100;
 }
 
+function cardBalanceValue(card: Card | null | undefined): number {
+  return roundMoney(card?._plaidBalance ?? card?.balance);
+}
+
+function cardLimitValue(card: Card | null | undefined): number {
+  return roundMoney(card?._plaidLimit ?? card?.limit ?? card?.creditLimit);
+}
+
 function safeContextLabel(value: unknown, fallback = ""): string {
   const sanitized = String(value ?? "")
     .replace(/<[^>]*>/g, "")
@@ -284,15 +295,15 @@ function summarizeCards(cards: Card[] | null | undefined) {
   return [...cards]
     .filter(Boolean)
     .sort((left, right) => {
-      const rightBalance = Number(right?.balance) || 0;
-      const leftBalance = Number(left?.balance) || 0;
+      const rightBalance = cardBalanceValue(right);
+      const leftBalance = cardBalanceValue(left);
       if (rightBalance !== leftBalance) return rightBalance - leftBalance;
-      return (Number(right?.limit) || 0) - (Number(left?.limit) || 0);
+      return cardLimitValue(right) - cardLimitValue(left);
     })
     .slice(0, 12)
     .map((card, index) => {
-      const balance = roundMoney(card?.balance);
-      const limit = roundMoney(card?.limit ?? card?.creditLimit);
+      const balance = cardBalanceValue(card);
+      const limit = cardLimitValue(card);
       return {
         id: `card-${index + 1}`,
         name: safeContextLabel(card?.name, `Credit card ${index + 1}`),
@@ -445,6 +456,8 @@ function summarizeBudget(financialConfig: CatalystCashConfig | null | undefined,
 function summarizePortfolio(financialConfig: CatalystCashConfig | null | undefined) {
   const plaidInvestments = Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
   const holdings = financialConfig?.holdings && typeof financialConfig.holdings === "object" ? financialConfig.holdings : {};
+  const savingsGoals = Array.isArray(financialConfig?.savingsGoals) ? financialConfig.savingsGoals : [];
+  const otherAssets = Array.isArray(financialConfig?.otherAssets) ? financialConfig.otherAssets : [];
   const bucketMap = new Map<string, { balance: number; sourceCount: number; sourceTypes: Set<string> }>();
   const manualHoldings: Array<{ bucket: string; symbol: string; shares: number | null }> = [];
 
@@ -492,6 +505,22 @@ function summarizePortfolio(financialConfig: CatalystCashConfig | null | undefin
     totalTrackedInvestments: roundMoney(plaidInvestments.reduce((sum, account) => sum + (Number(account?._plaidBalance) || 0), 0)),
     manualHoldingCount: manualHoldings.length,
     plaidInvestmentCount: plaidInvestments.length,
+    savingsGoals: savingsGoals
+      .map((goal, index) => ({
+        name: safeContextLabel(goal?.name, `Savings Goal ${index + 1}`),
+        currentAmount: roundMoney(toNumber(goal?.currentAmount ?? goal?.saved)),
+        targetAmount: roundMoney(toNumber(goal?.targetAmount ?? goal?.target)),
+        targetDate: safeContextLabel(goal?.targetDate, ""),
+      }))
+      .slice(0, 12),
+    otherAssets: otherAssets
+      .map((asset, index) => ({
+        name: safeContextLabel(asset?.name, `Other Asset ${index + 1}`),
+        value: roundMoney(toNumber(asset?.value)),
+        liquid: Boolean(asset?.liquid),
+      }))
+      .filter((asset) => asset.value > 0)
+      .slice(0, 12),
     buckets,
     holdings: manualHoldings.slice(0, 10),
   };
@@ -629,12 +658,11 @@ export function buildCompactFinancialBrief({
   const summarizedRenewals = summarizeRenewals(renewals, snapshotDate);
   const nearTermFunding = summarizeNearTermFunding(renewals, snapshotDate);
   const summarizedNonCardDebts = summarizeNonCardDebts(financialConfig);
-  const totalCardDebt = roundMoney(
-    (Array.isArray(cards) ? cards : []).reduce((sum, card) => sum + (Number(card?.balance) || 0), 0)
-  );
-  const totalCardLimit = roundMoney(
-    (Array.isArray(cards) ? cards : []).reduce((sum, card) => sum + (Number(card?.limit ?? card?.creditLimit) || 0), 0)
-  );
+  const cardList = Array.isArray(cards) ? cards.filter(Boolean) : [];
+  const totalCardDebt = roundMoney(cardList.reduce((sum, card) => sum + cardBalanceValue(card), 0));
+  const totalCardLimit = roundMoney(cardList.reduce((sum, card) => sum + cardLimitValue(card), 0));
+  const linkedCardCount = cardList.filter((card) => Boolean(card?._plaidAccountId || card?._plaidConnectionId)).length;
+  const largestCardLimit = cardList.reduce((max, card) => Math.max(max, cardLimitValue(card)), 0);
   const totalNonCardDebt = roundMoney(
     summarizedNonCardDebts.reduce((sum, debt) => sum + (Number(debt?.balance) || 0), 0)
   );
@@ -689,6 +717,9 @@ export function buildCompactFinancialBrief({
       totalCardDebt,
       totalCardLimit,
       overallUtilization: totalCardLimit > 0 ? Math.round((totalCardDebt / totalCardLimit) * 1000) / 10 : null,
+      linkedCardCount,
+      largestCardLimit: largestCardLimit > 0 ? largestCardLimit : null,
+      hasEstablishedRevolvingCredit: totalCardLimit > 0 || linkedCardCount > 0,
     },
     debt: {
       totalNonCardDebt,

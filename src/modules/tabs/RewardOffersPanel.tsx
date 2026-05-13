@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Card as PortfolioCard } from "../../types/index.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import { T } from "../constants.js";
+import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
 import { Calendar, CreditCard, DollarSign, Edit3, Store, Target, Trash2 } from "../icons";
@@ -51,7 +52,7 @@ function formatDate(value?: string | null) {
   if (!value) return "No expiry";
   const date = new Date(`${value}T00:00:00`);
   if (!Number.isFinite(date.getTime())) return value;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatIsoDateMmDdYyyy(value, value);
 }
 
 function formatCategoryLabel(value?: string | null) {
@@ -100,7 +101,12 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
     [activeCreditCards, cardGroups]
   );
   const categoryOptions = useMemo(
-    () => [{ value: "", label: "Any category" }, ...OFFER_CATEGORIES.map((category) => ({ value: category.id, label: category.label }))],
+    () => [
+      { value: "", label: "Any category" },
+      ...OFFER_CATEGORIES
+        .map((category) => ({ value: category.id, label: category.label }))
+        .sort((left, right) => left.label.localeCompare(right.label)),
+    ],
     []
   );
 
@@ -281,16 +287,16 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
             <>
               <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))", gap: 10 }}>
                 <Field label="Percent back">
-                  <input type="number" inputMode="decimal" value={offerForm.percentBack} onChange={(event) => setOfferForm((prev) => ({ ...prev, percentBack: event.target.value }))} placeholder="10" aria-label="Offer percent back" style={compactInputStyle} />
+                  <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.percentBack} onChange={(event) => setOfferForm((prev) => ({ ...prev, percentBack: event.target.value }))} placeholder="10" aria-label="Offer percent back" style={compactInputStyle} />
                 </Field>
                 <Field label="Dollar back">
-                  <input type="number" inputMode="decimal" value={offerForm.fixedValue} onChange={(event) => setOfferForm((prev) => ({ ...prev, fixedValue: event.target.value }))} placeholder="15" aria-label="Offer fixed reward" style={compactInputStyle} />
+                  <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.fixedValue} onChange={(event) => setOfferForm((prev) => ({ ...prev, fixedValue: event.target.value }))} placeholder="15" aria-label="Offer fixed reward" style={compactInputStyle} />
                 </Field>
                 <Field label="Minimum spend">
-                  <input type="number" inputMode="decimal" value={offerForm.minSpend} onChange={(event) => setOfferForm((prev) => ({ ...prev, minSpend: event.target.value }))} placeholder="75" aria-label="Offer minimum spend" style={compactInputStyle} />
+                  <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.minSpend} onChange={(event) => setOfferForm((prev) => ({ ...prev, minSpend: event.target.value }))} placeholder="75" aria-label="Offer minimum spend" style={compactInputStyle} />
                 </Field>
                 <Field label="Max reward">
-                  <input type="number" inputMode="decimal" value={offerForm.maxReward} onChange={(event) => setOfferForm((prev) => ({ ...prev, maxReward: event.target.value }))} placeholder="20" aria-label="Offer maximum reward" style={compactInputStyle} />
+                  <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.maxReward} onChange={(event) => setOfferForm((prev) => ({ ...prev, maxReward: event.target.value }))} placeholder="20" aria-label="Offer maximum reward" style={compactInputStyle} />
                 </Field>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 0.7fr) minmax(0, 1fr)", gap: 10 }}>

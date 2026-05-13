@@ -1,6 +1,7 @@
   import { useMemo,useState } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard,Renewal } from "../../types/index.js";
   import { T } from "../constants.js";
+  import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
   import { addDays,daysBetween,getNextDateForDayOfMonth,getNextPayday } from "../engine.js";
   import { Lock } from "../icons";
   import { rolloverRenewalForToday } from "../renewalSchedule";
@@ -43,10 +44,11 @@ interface CashFlowCalendarProps {
   proEnabled?: boolean;
 }
 
-// Helper to format date "Mar 14"
+// Helper to format exact dates as "MM-DD-YYYY"
 function formatShortDate(dateStr: string) {
   const d = new Date(dateStr);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return formatIsoDateMmDdYyyy(dateStr, dateStr);
 }
 
 export default function CashFlowCalendar({ config, cards = [], renewals = [], checkingBalance, snapshotDate, proEnabled = false }: CashFlowCalendarProps) {

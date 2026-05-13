@@ -126,10 +126,13 @@ export default function DailyBriefCard({
     decisionBg: isLightMode ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.035)",
   };
 
-  const nextBillName = dailyBrief.nextBill?.name || "No bill due";
+  const canAskAI = Boolean(onAskAI && !privacyMode);
+  const nextBillName = privacyMode ? "Hidden" : dailyBrief.nextBill?.name || "No bill due";
   const nextBillDays = dailyBrief.nextBill?.daysUntilDue;
   const nextBillLabel =
-    nextBillDays == null
+    privacyMode
+      ? "Hidden"
+      : nextBillDays == null
       ? "Next 30 days clear"
       : nextBillDays === 0
         ? "Due today"
@@ -150,20 +153,22 @@ export default function DailyBriefCard({
           ? T.status.green
           : safetyColor;
   const dayLabel = dailyBrief.daysToPayday === 1 ? "1 day to payday" : `${dailyBrief.daysToPayday || 7} days to payday`;
-  const runwayLabel = dailyBrief.runwayWeeks == null ? "Learning" : `${Number(dailyBrief.runwayWeeks).toFixed(Number(dailyBrief.runwayWeeks) >= 10 ? 0 : 1)} wk`;
+  const runwayLabel = privacyMode ? "Hidden" : dailyBrief.runwayWeeks == null ? "Learning" : `${Number(dailyBrief.runwayWeeks).toFixed(Number(dailyBrief.runwayWeeks) >= 10 ? 0 : 1)} wk`;
   const remainingAfterSpend = Number(decision.remaining);
-  const remainingLabel = Number.isFinite(remainingAfterSpend) ? formatMoney(Math.max(0, remainingAfterSpend), privacyMode) : "Learning";
+  const remainingLabel = privacyMode ? "Hidden" : Number.isFinite(remainingAfterSpend) ? formatMoney(Math.max(0, remainingAfterSpend), privacyMode) : "Learning";
   const overDailyPace = Math.max(0, Number(amount || 0) - todayRoom);
   const roomUsedPercent = safeToSpend > 0 ? Math.max(4, Math.min(100, Math.round((Number(amount || 0) / safeToSpend) * 100))) : 100;
   const spendPresets = buildSpendCheckPresets(todayRoom);
   const dailyAnswer =
-    String(dailyBrief.level || "").toLowerCase() === "urgent"
+    privacyMode
+      ? "Daily money summary hidden in Privacy Mode."
+      : String(dailyBrief.level || "").toLowerCase() === "urgent"
       ? "Hold optional spending until payday."
       : safeToSpend > 0
         ? `You have about ${formatMoney(safeToSpend, privacyMode)} until payday.`
         : "Keep spending tight until payday.";
-  const protectedLabel = protectedNeed > 0 ? `${formatMoney(protectedNeed, privacyMode)} reserved` : "Bills covered";
-  const dailyAverageLabel = todayRoom > 0 ? `${formatMoney(todayRoom, privacyMode)}/day avg` : "No daily room";
+  const protectedLabel = privacyMode ? "Hidden" : protectedNeed > 0 ? `${formatMoney(protectedNeed, privacyMode)} reserved` : "Bills covered";
+  const dailyAverageLabel = privacyMode ? "Hidden" : todayRoom > 0 ? `${formatMoney(todayRoom, privacyMode)}/day avg` : "No daily room";
   const spendPaceLabel =
     pacePercent == null
       ? "Learning from activity"
@@ -175,7 +180,7 @@ export default function DailyBriefCard({
   const hasPurchaseAmount = Number(amount || 0) > 0;
 
   const askPrompt = (prompt: string) => {
-    if (!onAskAI) return;
+    if (!canAskAI || !onAskAI) return;
     haptic.light();
     const nextBillContext = dailyBrief.nextBill
       ? `${dailyBrief.nextBill.name || "Bill"} ${formatMoney(dailyBrief.nextBill.amount || 0, false)} due in ${dailyBrief.nextBill.daysUntilDue ?? "?"} days`
@@ -419,7 +424,7 @@ export default function DailyBriefCard({
               <button
                 type="button"
                 onClick={spendCheckPrompt}
-                disabled={!onAskAI || !hasPurchaseAmount}
+                disabled={!canAskAI || !hasPurchaseAmount}
                 style={{
                   width: 40,
                   height: 40,
@@ -430,8 +435,8 @@ export default function DailyBriefCard({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  cursor: onAskAI && hasPurchaseAmount ? "pointer" : "default",
-                  opacity: onAskAI && hasPurchaseAmount ? 1 : 0.55,
+                  cursor: canAskAI && hasPurchaseAmount ? "pointer" : "default",
+                  opacity: canAskAI && hasPurchaseAmount ? 1 : 0.55,
                   boxShadow: `0 12px 26px ${decisionColor}14`,
                   flexShrink: 0,
                 }}
@@ -538,7 +543,7 @@ export default function DailyBriefCard({
               <button
                 type="button"
                 onClick={() => askPrompt((dailyBrief.quickPrompts || [])[0] || "Can I spend this before payday?")}
-                disabled={!onAskAI}
+                disabled={!canAskAI}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
@@ -554,8 +559,8 @@ export default function DailyBriefCard({
                   fontSize: 10,
                   fontWeight: 850,
                   lineHeight: 1.1,
-                  cursor: onAskAI ? "pointer" : "default",
-                  opacity: onAskAI ? 1 : 0.58,
+                  cursor: canAskAI ? "pointer" : "default",
+                  opacity: canAskAI ? 1 : 0.58,
                   whiteSpace: "nowrap",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
@@ -576,14 +581,14 @@ export default function DailyBriefCard({
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 4 }}>
                 <div style={{ fontSize: 13, fontWeight: 950, color: decisionColor, letterSpacing: "-0.01em" }}>
-                  {decision.title}
+                  {privacyMode ? "Hidden" : decision.title}
                 </div>
                 <div style={{ color: T.text.dim, fontSize: 9, fontFamily: T.font.mono, fontWeight: 900, whiteSpace: "nowrap" }}>
                   {runwayLabel}
                 </div>
               </div>
               <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.42 }}>
-                {decision.message}
+                {privacyMode ? "Spend check details are hidden in Privacy Mode." : decision.message}
               </div>
             </div>
           </div>
@@ -633,7 +638,7 @@ export default function DailyBriefCard({
                     type="button"
                     key={prompt}
                     onClick={() => askPrompt(prompt)}
-                    disabled={!onAskAI}
+                    disabled={!canAskAI}
                     style={{
                       display: "inline-flex",
                       alignItems: "center",
@@ -646,8 +651,8 @@ export default function DailyBriefCard({
                       fontSize: 11,
                       fontWeight: 850,
                       lineHeight: 1.1,
-                      cursor: onAskAI ? "pointer" : "default",
-                      opacity: onAskAI ? 1 : 0.58,
+                      cursor: canAskAI ? "pointer" : "default",
+                      opacity: canAskAI ? 1 : 0.58,
                       textAlign: "left",
                       whiteSpace: "nowrap",
                       flexShrink: 0,

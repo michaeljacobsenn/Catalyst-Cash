@@ -136,7 +136,7 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
               <WizInput
                 type="number"
                 inputMode="decimal"
-                pattern="[0-9]*"
+                pattern="[0-9]*[.,]?[0-9]*"
                 value={data.monthlyRent || ""}
                 onChange={v => onChange("monthlyRent", v)}
                 placeholder="e.g. 1500"
@@ -148,7 +148,7 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
               <WizInput
                 type="number"
                 inputMode="decimal"
-                pattern="[0-9]*"
+                pattern="[0-9]*[.,]?[0-9]*"
                 value={data.mortgagePayment || ""}
                 onChange={v => onChange("mortgagePayment", v)}
                 placeholder="e.g. 2500"

@@ -119,7 +119,7 @@ export function createEmptyRenewalFormState(): RenewalDraftState {
     chargedTo: "",
     chargedToId: "",
     chargedToType: "",
-    category: "subs",
+    category: "",
     nextDue: "",
   };
 }

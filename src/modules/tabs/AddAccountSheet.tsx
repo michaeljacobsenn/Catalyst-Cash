@@ -21,6 +21,7 @@ import DatePickerField from "../DatePickerField.js";
     Wallet
   } from "../icons";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
+  import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
   import { getTickerOptions } from "../tickerCatalog.js";
   import UiGlyph from "../UiGlyph.js";
   import { FormGroup,FormRow } from "../ui.js";
@@ -59,6 +60,197 @@ const INSTITUTIONS = [
 const ENABLE_PLAID = true;
 const SHEET_DISMISS_THRESHOLD_PX = 92;
 const SHEET_DISMISS_ANIMATION_MS = 280;
+
+// ── Shared input/control styles ──
+// IMPORTANT: These are module-scope, not defined inside the component, so
+// React keeps DollarInput / SegmentedControl / NavButtons mounted across
+// re-renders. Defining them inside the parent caused iOS to dismiss the
+// keyboard after every keystroke (the input got unmounted/remounted on
+// every parent render because the component identity changed).
+const formInputStyle: CSSProperties = {
+  flex: 1,
+  border: "none",
+  background: "transparent",
+  color: T.text.primary,
+  fontSize: 14,
+  fontWeight: 600,
+  textAlign: "right",
+  outline: "none",
+  padding: "0 0 0 6px",
+  minWidth: 50,
+  minHeight: 0,
+  borderRadius: 0,
+  boxShadow: "none",
+};
+
+function DollarInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", flex: 1, gap: 4, minWidth: 0 }}>
+      <span style={{ color: T.text.muted, fontSize: 14, fontWeight: 600, flexShrink: 0, userSelect: "none" }}>$</span>
+      <input data-align="right" {...props} style={{ ...formInputStyle, padding: 0, ...props.style }} />
+    </div>
+  );
+}
+
+interface SegmentedControlStep {
+  label: string;
+  filled?: boolean;
+}
+
+interface SegmentedControlProps {
+  steps: SegmentedControlStep[];
+  currentStep: number;
+  onStepChange: (next: number) => void;
+  color?: string;
+}
+
+function SegmentedControl({ steps, currentStep, onStepChange, color = T.accent.primary }: SegmentedControlProps) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        borderRadius: T.radius.md,
+        background: T.bg.card,
+        border: `1px solid ${T.border.default}`,
+        padding: 2,
+        position: "relative",
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          top: 2,
+          left: `calc(${currentStep * (100 / steps.length)}% + 2px)`,
+          width: `calc(${100 / steps.length}% - 4px)`,
+          height: "calc(100% - 4px)",
+          borderRadius: T.radius.sm,
+          background: `${color}20`,
+          transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
+          zIndex: 0,
+        }}
+      />
+      {steps.map((step, idx) => (
+        <button
+          type="button"
+          key={idx}
+          onClick={() => {
+            haptic.selection();
+            onStepChange(idx);
+          }}
+          style={{
+            flex: 1,
+            padding: "7px 0",
+            border: "none",
+            background: "transparent",
+            color: currentStep === idx ? color : T.text.dim,
+            fontSize: 10,
+            fontWeight: currentStep === idx ? 800 : 600,
+            cursor: "pointer",
+            fontFamily: T.font.mono,
+            position: "relative",
+            zIndex: 1,
+            transition: "color 0.2s",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 4,
+          }}
+        >
+          {step.filled && currentStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
+          {step.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface NavButtonsProps {
+  step: number;
+  maxStep: number;
+  onPrev: () => void;
+  onNext: () => void;
+  onSubmit: () => void;
+  submitLabel: string;
+  canSubmit: boolean;
+  color?: string;
+}
+
+function NavButtons({
+  step,
+  maxStep,
+  onPrev,
+  onNext,
+  onSubmit,
+  submitLabel,
+  canSubmit,
+  color = T.accent.primary,
+}: NavButtonsProps) {
+  return (
+    <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+      {step > 0 && (
+        <button
+          type="button"
+          onClick={onPrev}
+          style={{
+            flex: 0.6,
+            padding: 12,
+            borderRadius: T.radius.sm,
+            border: `1px solid ${T.border.default}`,
+            background: "transparent",
+            color: T.text.dim,
+            fontSize: 11,
+            cursor: "pointer",
+            fontWeight: 600,
+          }}
+        >
+          ← Back
+        </button>
+      )}
+      <button
+        type="button"
+        className="hover-btn"
+        onClick={onSubmit}
+        disabled={!canSubmit}
+        style={{
+          flex: 1,
+          padding: 12,
+          borderRadius: T.radius.sm,
+          border: "none",
+          background: canSubmit ? color : T.bg.card,
+          color: canSubmit ? "#fff" : T.text.muted,
+          fontSize: 12,
+          fontWeight: 800,
+          cursor: canSubmit ? "pointer" : "not-allowed",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+        }}
+      >
+        {submitLabel}
+      </button>
+      {step < maxStep && (
+        <button
+          type="button"
+          onClick={onNext}
+          style={{
+            flex: 0.6,
+            padding: 12,
+            borderRadius: T.radius.sm,
+            border: `1px solid ${T.border.default}`,
+            background: "transparent",
+            color: T.text.primary,
+            fontSize: 11,
+            fontWeight: 700,
+            cursor: "pointer",
+          }}
+        >
+          Next →
+        </button>
+      )}
+    </div>
+  );
+}
 
 /**
  * @param {Object} props
@@ -116,6 +308,9 @@ export default function AddAccountSheet({
     paymentDueDay: "",
     minPayment: "",
     notes: "",
+    selectedBonusCategories: [] as string[],
+    activeRotatingCategories: [] as string[],
+    activeHighestSpendCategories: [] as string[],
   });
   const [addCardStep, setAddCardStep] = useState(0);
   // ── Bank form state ──
@@ -158,31 +353,6 @@ export default function AddAccountSheet({
   };
 
   if (!show) return null;
-
-
-
-  const formInputStyle: CSSProperties = {
-    flex: 1,
-    border: "none",
-    background: "transparent",
-    color: T.text.primary,
-    fontSize: 14,
-    fontWeight: 600,
-    textAlign: "right",
-    outline: "none",
-    padding: "0 0 0 6px",
-    minWidth: 50,
-    minHeight: 0,
-    borderRadius: 0,
-    boxShadow: "none",
-  };
-
-  const DollarInput = (props: React.InputHTMLAttributes<HTMLInputElement>) => (
-    <div style={{ display: "flex", alignItems: "center", flex: 1, gap: 4, minWidth: 0 }}>
-      <span style={{ color: T.text.muted, fontSize: 14, fontWeight: 600, flexShrink: 0, userSelect: "none" }}>$</span>
-      <input data-align="right" {...props} style={{ ...formInputStyle, padding: 0, ...props.style }} />
-    </div>
-  );
 
   const submitBtnStyle = (enabled, color) => ({
     padding: "14px",
@@ -236,137 +406,6 @@ export default function AddAccountSheet({
     setSheetDragY(0);
     if (shouldDismiss) dismissSheet();
   };
-
-  // Shared segmented control component
-  const SegmentedControl = ({ steps, currentStep, onStepChange, color = T.accent.primary }) => (
-    <div
-      style={{
-        display: "flex",
-        borderRadius: T.radius.md,
-        background: T.bg.card,
-        border: `1px solid ${T.border.default}`,
-        padding: 2,
-        position: "relative",
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          top: 2,
-          left: `calc(${currentStep * (100 / steps.length)}% + 2px)`,
-          width: `calc(${100 / steps.length}% - 4px)`,
-          height: "calc(100% - 4px)",
-          borderRadius: T.radius.sm,
-          background: `${color}20`,
-          transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-          zIndex: 0,
-        }}
-      />
-      {steps.map((step, idx) => (
-        <button type="button"
-          key={idx}
-          onClick={() => {
-            haptic.selection();
-            onStepChange(idx);
-          }}
-          style={{
-            flex: 1,
-            padding: "7px 0",
-            border: "none",
-            background: "transparent",
-            color: currentStep === idx ? color : T.text.dim,
-            fontSize: 10,
-            fontWeight: currentStep === idx ? 800 : 600,
-            cursor: "pointer",
-            fontFamily: T.font.mono,
-            position: "relative",
-            zIndex: 1,
-            transition: "color 0.2s",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 4,
-          }}
-        >
-          {step.filled && currentStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
-          {step.label}
-        </button>
-      ))}
-    </div>
-  );
-
-  // Shared nav buttons
-  const NavButtons = ({
-    step,
-    maxStep,
-    onPrev,
-    onNext,
-    onSubmit,
-    submitLabel,
-    canSubmit,
-    color = T.accent.primary,
-  }) => (
-    <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-      {step > 0 && (
-        <button type="button"
-          onClick={onPrev}
-          style={{
-            flex: 0.6,
-            padding: 12,
-            borderRadius: T.radius.sm,
-            border: `1px solid ${T.border.default}`,
-            background: "transparent",
-            color: T.text.dim,
-            fontSize: 11,
-            cursor: "pointer",
-            fontWeight: 600,
-          }}
-        >
-          ← Back
-        </button>
-      )}
-      <button type="button"
-        className="hover-btn"
-        onClick={onSubmit}
-        disabled={!canSubmit}
-        style={{
-          flex: 1,
-          padding: 12,
-          borderRadius: T.radius.sm,
-          border: "none",
-          background: canSubmit ? color : T.bg.card,
-          color: canSubmit ? "#fff" : T.text.muted,
-          fontSize: 12,
-          fontWeight: 800,
-          cursor: canSubmit ? "pointer" : "not-allowed",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 6,
-        }}
-      >
-        {submitLabel}
-      </button>
-      {step < maxStep && (
-        <button type="button"
-          onClick={onNext}
-          style={{
-            flex: 0.6,
-            padding: 12,
-            borderRadius: T.radius.sm,
-            border: `1px solid ${T.border.default}`,
-            background: "transparent",
-            color: T.text.primary,
-            fontSize: 11,
-            fontWeight: 700,
-            cursor: "pointer",
-          }}
-        >
-          Next →
-        </button>
-      )}
-    </div>
-  );
 
   return createPortal(
     <>
@@ -692,6 +731,7 @@ export default function AddAccountSheet({
                 addForm.institution &&
                 (addForm.cardChoice && addForm.cardChoice !== "__other__" ? true : addForm.customName?.trim())
               );
+              const selectedCardName = (addForm.cardChoice === "__other__" ? addForm.customName : addForm.cardChoice).trim();
               return (
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   <SegmentedControl
@@ -711,7 +751,15 @@ export default function AddAccountSheet({
                         <div style={{ width: "100%", maxWidth: 180 }}>
                           <SearchableSelect
                             value={addForm.institution}
-                            onChange={v => setAddForm(p => ({ ...p, institution: v, cardChoice: "", customName: "" }))}
+                            onChange={v => setAddForm(p => ({
+                              ...p,
+                              institution: v,
+                              cardChoice: "",
+                              customName: "",
+                              selectedBonusCategories: [],
+                              activeRotatingCategories: [],
+                              activeHighestSpendCategories: [],
+                            }))}
                             placeholder="Select Issuer…"
                             options={INSTITUTIONS.map(i => ({ value: i, label: i }))}
                             allowCustom
@@ -724,7 +772,13 @@ export default function AddAccountSheet({
                           <div style={{ width: "100%", maxWidth: 220 }}>
                             <SearchableSelect
                               value={addForm.cardChoice}
-                              onChange={v => setAddForm(p => ({ ...p, cardChoice: v }))}
+                              onChange={v => setAddForm(p => ({
+                                ...p,
+                                cardChoice: v,
+                                selectedBonusCategories: [],
+                                activeRotatingCategories: [],
+                                activeHighestSpendCategories: [],
+                              }))}
                               placeholder="Select Card…"
                               displayValue={addForm.cardChoice && addForm.cardChoice !== "__other__" ? addForm.cardChoice.replace(new RegExp(`^${addForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || addForm.cardChoice : ""}
                               options={cardList}
@@ -748,11 +802,28 @@ export default function AddAccountSheet({
                     </FormGroup>
                   )}
 
+                  {addCardStep === 0 && selectedCardName && (
+                    <RewardCategoryPreferenceEditor
+                      cardName={selectedCardName}
+                      value={{
+                        selectedBonusCategories: addForm.selectedBonusCategories,
+                        activeRotatingCategories: addForm.activeRotatingCategories,
+                        activeHighestSpendCategories: addForm.activeHighestSpendCategories,
+                      }}
+                      onChange={(next) => setAddForm(p => ({
+                        ...p,
+                        selectedBonusCategories: next.selectedBonusCategories || [],
+                        activeRotatingCategories: next.activeRotatingCategories || [],
+                        activeHighestSpendCategories: next.activeHighestSpendCategories || [],
+                      }))}
+                    />
+                  )}
+
                   {addCardStep === 1 && (
                     <FormGroup label="Details">
                       <FormRow label="Balance">
                         <DollarInput
-                          type="number"
+                          type="text"
                           inputMode="decimal"
                           step="0.01"
                           value={addForm.balance}
@@ -762,7 +833,7 @@ export default function AddAccountSheet({
                       </FormRow>
                       <FormRow label="Credit Limit">
                         <DollarInput
-                          type="number"
+                          type="text"
                           inputMode="decimal"
                           value={addForm.limit}
                           onChange={e => setAddForm(p => ({ ...p, limit: e.target.value }))}
@@ -771,7 +842,7 @@ export default function AddAccountSheet({
                       </FormRow>
                       <FormRow label="Annual Fee">
                         <DollarInput
-                          type="number"
+                          type="text"
                           inputMode="decimal"
                           value={addForm.annualFee}
                           onChange={e => setAddForm(p => ({ ...p, annualFee: e.target.value }))}
@@ -795,7 +866,7 @@ export default function AddAccountSheet({
                       <FormRow label="APR">
                         <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
                           <input
-                            type="number"
+                            type="text"
                             inputMode="decimal"
                             step="0.01"
                             value={addForm.apr}
@@ -831,7 +902,7 @@ export default function AddAccountSheet({
                           <FormRow label="Promo Rate">
                             <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
                               <input
-                                type="number"
+                                type="text"
                                 inputMode="decimal"
                                 step="0.01"
                                 value={addForm.promoAprAmount}
@@ -886,8 +957,10 @@ export default function AddAccountSheet({
                       </FormRow>
                       <FormRow label="Statement Closes">
                         <input
-                          type="number"
+                          type="text"
                           inputMode="numeric"
+                          pattern="[0-9]*"
+                          enterKeyHint="done"
                           min="1"
                           max="31"
                           value={addForm.statementCloseDay}
@@ -899,8 +972,10 @@ export default function AddAccountSheet({
                       </FormRow>
                       <FormRow label="Payment Due">
                         <input
-                          type="number"
+                          type="text"
                           inputMode="numeric"
+                          pattern="[0-9]*"
+                          enterKeyHint="done"
                           min="1"
                           max="31"
                           value={addForm.paymentDueDay}
@@ -912,7 +987,7 @@ export default function AddAccountSheet({
                       </FormRow>
                       <FormRow label="Min. Payment">
                         <DollarInput
-                          type="number"
+                          type="text"
                           inputMode="decimal"
                           value={addForm.minPayment}
                           onChange={e => setAddForm(p => ({ ...p, minPayment: e.target.value }))}
@@ -961,6 +1036,9 @@ export default function AddAccountSheet({
                         paymentDueDay: optionalInteger(addForm.paymentDueDay),
                         minPayment: optionalNumber(addForm.minPayment),
                         notes: addForm.notes || "",
+                        selectedBonusCategories: addForm.selectedBonusCategories,
+                        activeRotatingCategories: addForm.activeRotatingCategories,
+                        activeHighestSpendCategories: addForm.activeHighestSpendCategories,
                       });
                       setAddForm({
                         institution: "",
@@ -980,6 +1058,9 @@ export default function AddAccountSheet({
                         paymentDueDay: "",
                         minPayment: "",
                         notes: "",
+                        selectedBonusCategories: [],
+                        activeRotatingCategories: [],
+                        activeHighestSpendCategories: [],
                       });
                       setAddCardStep(0);
                       onClose();
@@ -1089,7 +1170,7 @@ export default function AddAccountSheet({
                     <FormGroup label="Details">
                       <FormRow label="Balance">
                         <DollarInput
-                          type="number"
+                          type="text"
                           inputMode="decimal"
                           step="0.01"
                           value={addBankForm.balance}
@@ -1099,7 +1180,7 @@ export default function AddAccountSheet({
                       </FormRow>
                       <FormRow label="APY" isLast>
                         <input
-                          type="number"
+                          type="text"
                           inputMode="decimal"
                           step="0.01"
                           value={addBankForm.apy}
@@ -1214,7 +1295,7 @@ export default function AddAccountSheet({
                 </FormRow>
                 <FormRow label={investKey === "crypto" ? "Amount" : "Shares"}>
                   <input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
                     value={investShares}
                     onChange={e => setInvestShares(e.target.value)}
@@ -1225,7 +1306,7 @@ export default function AddAccountSheet({
                 </FormRow>
                 <FormRow label="Value" isLast>
                   <DollarInput
-                    type="number"
+                    type="text"
                     inputMode="decimal"
                     step="0.01"
                     value={investValue}
@@ -1281,7 +1362,7 @@ export default function AddAccountSheet({
                 </FormRow>
                 <FormRow label="Target">
                   <DollarInput
-                    type="number"
+                    type="text"
                     inputMode="decimal"
                     value={goalForm.targetAmount}
                     onChange={e => setGoalForm(p => ({ ...p, targetAmount: e.target.value }))}
@@ -1290,7 +1371,7 @@ export default function AddAccountSheet({
                 </FormRow>
                 <FormRow label="Saved So Far">
                   <DollarInput
-                    type="number"
+                    type="text"
                     inputMode="decimal"
                     value={goalForm.currentAmount}
                     onChange={e => setGoalForm(p => ({ ...p, currentAmount: e.target.value }))}
@@ -1392,7 +1473,7 @@ export default function AddAccountSheet({
                 <FormGroup label="Balance & Rates">
                   <FormRow label="Balance">
                     <DollarInput
-                      type="number"
+                      type="text"
                       inputMode="decimal"
                       value={debtForm.balance}
                       onChange={e => setDebtForm(p => ({ ...p, balance: e.target.value }))}
@@ -1401,7 +1482,7 @@ export default function AddAccountSheet({
                   </FormRow>
                   <FormRow label="APR">
                     <input
-                      type="number"
+                      type="text"
                       inputMode="decimal"
                       value={debtForm.apr}
                       onChange={e => setDebtForm(p => ({ ...p, apr: e.target.value }))}
@@ -1412,7 +1493,7 @@ export default function AddAccountSheet({
                   </FormRow>
                   <FormRow label="Min. Payment" isLast>
                     <DollarInput
-                      type="number"
+                      type="text"
                       inputMode="decimal"
                       value={debtForm.minPayment}
                       onChange={e => setDebtForm(p => ({ ...p, minPayment: e.target.value }))}
@@ -1469,7 +1550,7 @@ export default function AddAccountSheet({
                 </FormRow>
                 <FormRow label="Est. Value">
                   <DollarInput
-                    type="number"
+                    type="text"
                     inputMode="decimal"
                     value={assetForm.value}
                     onChange={e => setAssetForm(p => ({ ...p, value: e.target.value }))}

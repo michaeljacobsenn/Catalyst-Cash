@@ -3,6 +3,11 @@ import {
   parsePlaidSyncTimestamp,
   PLAID_STALE_SYNC_THRESHOLD_MS,
 } from "../usePlaidSync.js";
+import { trackPlaidTelemetry } from "../funnelAnalytics.js";
+import { getRawTier } from "../subscription.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const staleSnapshotTelemetrySeen = new Set<string>();
 
 export interface PlaidLinkedStatusItem {
   _plaidConnectionId?: string | null;
@@ -36,8 +41,23 @@ export interface PlaidGroupedSyncIssue {
   cachedSnapshots: string[];
 }
 
+export interface PlaidStaleSnapshotTelemetryOptions {
+  tier?: string | null;
+  surface?: string | null;
+  entries?: PlaidStaleInstitution[];
+  lastSyncAt?: string | number | Date | null;
+  connectionCount?: number | null;
+  reconnectRequired?: boolean | null;
+  now?: number;
+}
+
 function getInstitutionLabel(item: PlaidLinkedStatusItem): string {
   return String(item?.institution || item?.bank || item?.name || "Linked institution").trim();
+}
+
+function parseSnapshotTimestamp(value: string | number | Date | null | undefined): number {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : 0;
+  return parsePlaidSyncTimestamp(value);
 }
 
 function extractCachedSnapshotLabel(message = ""): string | null {
@@ -124,6 +144,67 @@ export function formatPlaidSyncDateTimeLabel(value: Date | number | null): strin
   } catch {
     return date.toLocaleString();
   }
+}
+
+export function bucketPlaidSnapshotAge(
+  value: string | number | Date | null | undefined,
+  now = Date.now()
+): "<1d" | "1-3d" | "3-7d" | "7d+" | null {
+  const timestamp = parseSnapshotTimestamp(value);
+  if (!timestamp) return null;
+
+  const ageMs = Math.max(0, now - timestamp);
+  if (ageMs < DAY_MS) return "<1d";
+  if (ageMs < 3 * DAY_MS) return "1-3d";
+  if (ageMs < 7 * DAY_MS) return "3-7d";
+  return "7d+";
+}
+
+export function buildPlaidStaleSnapshotTelemetryContext(options: PlaidStaleSnapshotTelemetryOptions = {}) {
+  const entries = Array.isArray(options.entries) ? options.entries : [];
+  const entryTimestamps = entries
+    .map((entry) => parseSnapshotTimestamp(entry?.lastSyncAt))
+    .filter((timestamp) => Number.isFinite(timestamp) && timestamp > 0);
+  const oldestEntryTimestamp = entryTimestamps.length ? Math.min(...entryTimestamps) : null;
+  const ageBucket = bucketPlaidSnapshotAge(oldestEntryTimestamp || options.lastSyncAt || null, options.now);
+  const connectionCount = Number.isFinite(Number(options.connectionCount))
+    ? Math.max(0, Math.trunc(Number(options.connectionCount)))
+    : entries.length;
+
+  return {
+    ...(options.tier ? { tier: String(options.tier) } : {}),
+    surface: String(options.surface || "portfolio"),
+    ...(ageBucket ? { ageBucket } : {}),
+    connectionCount,
+    reconnectRequired: Boolean(options.reconnectRequired),
+  };
+}
+
+export async function trackPlaidStaleSnapshotSeen(options: PlaidStaleSnapshotTelemetryOptions = {}) {
+  try {
+    const tier = options.tier || (await getRawTier().catch(() => null))?.id || undefined;
+    const context = buildPlaidStaleSnapshotTelemetryContext({ ...options, tier });
+    if (!context.connectionCount && !context.reconnectRequired) return false;
+
+    const dedupeKey = [
+      context.tier || "unknown",
+      context.surface,
+      context.ageBucket || "unknown",
+      context.connectionCount,
+      context.reconnectRequired ? "reconnect" : "cached",
+    ].join(":");
+    if (staleSnapshotTelemetrySeen.has(dedupeKey)) return false;
+    staleSnapshotTelemetrySeen.add(dedupeKey);
+
+    await trackPlaidTelemetry("plaid_stale_snapshot_seen", context);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resetPlaidStaleSnapshotTelemetryDedupeForTests() {
+  staleSnapshotTelemetrySeen.clear();
 }
 
 export function getStalePlaidInstitutions(

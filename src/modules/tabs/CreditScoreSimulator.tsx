@@ -241,8 +241,10 @@ export default function CreditScoreSimulator({ cards = [] }: CreditScoreSimulato
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 14, fontWeight: 800, color: T.accent.emerald }}>$</span>
           <input
-            type="number"
+            type="text"
             inputMode="decimal"
+            pattern="[0-9]*[.,]?[0-9]*"
+            enterKeyHint="done"
             placeholder="0.00"
             value={paydownAmount}
             onChange={e => setPaydownAmount(e.target.value)}

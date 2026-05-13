@@ -2,6 +2,7 @@ import type React from "react";
 import type { Card as PortfolioCard, CustomValuations } from "../../../types/index.js";
 
 import { T } from "../../constants.js";
+import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
 import { inferMerchantIdentity } from "../../merchantIdentity.js";
 import { getCardMultiplier, getOptimalCard } from "../../rewardsCatalog.js";
 import type { RewardOffer } from "../../rewardOffers.js";
@@ -164,7 +165,7 @@ export function formatDateHeader(dateStr: string) {
 
   if (d.toDateString() === today.toDateString()) return "Today";
   if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+  return formatIsoDateMmDdYyyy(d, dateStr);
 }
 
 export function formatMoney(amount: number, isCredit: boolean) {

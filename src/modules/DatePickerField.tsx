@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
 import { T } from "./constants.js";
+import { formatIsoDateMmDdYyyy } from "./dateDisplay.js";
 import { ArrowLeft, ArrowRight, Calendar } from "./icons.js";
 
 interface DatePickerFieldProps {
@@ -61,6 +62,7 @@ export default function DatePickerField({
   const [monthDate, setMonthDate] = useState(() => selectedDate || new Date());
   const days = useMemo(() => buildCalendarDays(monthDate), [monthDate]);
   const selectedIso = selectedDate ? toIsoDate(selectedDate) : "";
+  const selectedDisplay = selectedIso ? formatIsoDateMmDdYyyy(selectedIso) : "";
   const todayIso = toIsoDate(new Date());
   const portalTarget = typeof document === "undefined" ? null : document.body;
 
@@ -255,7 +257,7 @@ export default function DatePickerField({
         }}
       >
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {selectedIso || placeholder}
+          {selectedDisplay || placeholder}
         </span>
         <Calendar size={compact ? 13 : 15} style={{ flexShrink: 0, color: open ? T.accent.primary : T.text.dim }} />
       </button>

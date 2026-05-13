@@ -527,6 +527,26 @@ export let MERCHANT_DATABASE = [
   { id: "cartier", name: "Cartier", category: "catch-all", color: "#8B0000" },
 ];
 
+const BUNDLED_MERCHANT_PAYLOAD_SCHEMA_VERSION = 1;
+const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-04-26";
+const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-04-26T00:00:00.000Z";
+const BUNDLED_MERCHANT_DATABASE = MERCHANT_DATABASE.map((merchant) => ({ ...merchant }));
+
+export function getBundledMerchantPayloadEnvelope() {
+  return {
+    schemaVersion: BUNDLED_MERCHANT_PAYLOAD_SCHEMA_VERSION,
+    merchantVersion: BUNDLED_MERCHANT_PAYLOAD_VERSION,
+    generatedAt: BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT,
+    payload: {
+      MERCHANT_DATABASE: BUNDLED_MERCHANT_DATABASE.map((merchant) => ({ ...merchant })),
+    },
+  };
+}
+
+export function resetMerchantDatabaseToBundled() {
+  MERCHANT_DATABASE = BUNDLED_MERCHANT_DATABASE.map((merchant) => ({ ...merchant }));
+}
+
 /**
  * Overwrites the local constants using an Over-The-Air JSON payload.
  */

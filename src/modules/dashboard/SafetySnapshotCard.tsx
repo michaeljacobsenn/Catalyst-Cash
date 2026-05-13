@@ -55,6 +55,10 @@ export default function SafetySnapshotCard({
   const knownHolds = Math.max(0, Number(pendingCharges || 0) + Number(upcomingBills30d || 0));
   const formatCurrency = (value: number) =>
     privacyMode ? "••••" : value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const displayHeadline = privacyMode ? "Summary hidden" : headline;
+  const displaySummary = privacyMode ? "Privacy Mode is hiding financial summary text on this dashboard." : summary;
+  const displayPrimaryRisk = privacyMode ? "Hidden in Privacy Mode" : primaryRiskLabel;
+  const displayRunway = privacyMode ? "Hidden" : runwayWeeks != null ? `${runwayWeeks.toFixed(1)}w` : "Set budget";
 
   return (
     <Card
@@ -117,10 +121,10 @@ export default function SafetySnapshotCard({
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: isCompactWidth ? "clamp(18px, 5.7vw, 21px)" : "clamp(19px, 5.5vw, 23px)", fontWeight: 900, color: safetyColor, letterSpacing: "-0.04em", lineHeight: 1.08, marginBottom: 5, overflowWrap: "anywhere", fontFamily: T.font.display }}>
-            {headline}
+            {displayHeadline}
           </div>
           <p style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45, margin: 0 }}>
-            {summary}
+            {displaySummary}
           </p>
         </div>
 
@@ -148,7 +152,7 @@ export default function SafetySnapshotCard({
 
           <MetricTile
             label="RUNWAY"
-            value={runwayWeeks != null ? `${runwayWeeks.toFixed(1)}w` : "Set budget"}
+            value={displayRunway}
             isCompactWidth={isCompactWidth}
           />
           <MetricTile
@@ -178,7 +182,7 @@ export default function SafetySnapshotCard({
               PRIMARY RISK
             </div>
             <div style={{ fontSize: 12, fontWeight: 800, color: T.text.primary, lineHeight: 1.35, overflowWrap: "anywhere" }}>
-              {primaryRiskLabel}
+              {displayPrimaryRisk}
             </div>
           </div>
           <div
@@ -195,7 +199,7 @@ export default function SafetySnapshotCard({
           >
             <div style={{ width: 6, height: 6, borderRadius: "50%", background: scoreColor }} />
             <span style={{ fontSize: 11, fontWeight: 800, color: scoreColor, fontFamily: T.font.mono, letterSpacing: "0.02em" }}>
-              {grade} · {score}/100
+              {privacyMode ? "Hidden" : `${grade} · ${score}/100`}
             </span>
           </div>
         </div>

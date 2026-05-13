@@ -1,4 +1,5 @@
 import { formatCurrency } from "../currency.js";
+import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 
 export const fmt = (value) => formatCurrency(value);
 
@@ -6,17 +7,7 @@ export const fmtDate = (value) => {
   if (!value) return "—";
 
   try {
-    const parts = String(value).split(/[T\s]/)[0].split("-");
-    if (parts.length !== 3) {
-      const parsed = new Date(value);
-      if (Number.isNaN(parsed.getTime())) return String(value);
-      return parsed.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-    }
-
-    const [year, month, day] = parts.map(Number);
-    const parsed = new Date(year, month - 1, day);
-    if (Number.isNaN(parsed.getTime())) return String(value);
-    return parsed.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    return formatIsoDateMmDdYyyy(value, String(value));
   } catch {
     return String(value);
   }

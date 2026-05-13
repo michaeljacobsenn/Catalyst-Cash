@@ -128,8 +128,10 @@ function AddLineForm({ bucket, onAdd, onCancel }: AddLineFormProps) {
         <div style={{ position: "relative" }}>
           <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: T.text.muted, fontSize: 14, fontWeight: 700 }}>$</span>
           <input
-            type="number"
+            type="text"
             inputMode="decimal"
+            pattern="[0-9]*[.,]?[0-9]*"
+            enterKeyHint="done"
             placeholder="Amount per paycheck"
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
@@ -289,8 +291,10 @@ function BudgetLineRow({ line, actualSpend, onUpdate, onDelete }: BudgetLineRowP
               <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: T.text.muted, fontSize: 13, fontWeight: 700 }}>$</span>
               <input
                 autoFocus={shouldAutoFocus}
-                type="number"
+                type="text"
                 inputMode="decimal"
+                pattern="[0-9]*[.,]?[0-9]*"
+                enterKeyHint="done"
                 value={amountInput}
                 onChange={(event) => setAmountInput(event.target.value)}
                 aria-label={`Edit ${line.name} amount`}
