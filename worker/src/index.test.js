@@ -1367,6 +1367,37 @@ describe("worker CORS config origins", () => {
       cloudBackup: false,
       householdSync: false,
     });
+    expect(payload.subscriptionSavings).toMatchObject({
+      schemaVersion: 1,
+      state: "foundation_only",
+      rulesVersion: "subscription-savings-rules-v1",
+      copyVersion: "subscription-savings-copy-v1",
+      catalogVersion: "subscription-savings-catalog-v1-empty",
+      ota: {
+        applyMode: "next_app_restart",
+        signedCatalogRequired: true,
+      },
+      featureFlags: {
+        auditSavingsSection: false,
+        detector: false,
+        rulesEngine: false,
+        askAiSubscriptionSavings: false,
+        plaidEnrichment: false,
+        autoCancel: false,
+        guaranteedSavingsCopy: false,
+      },
+      killSwitches: {
+        allSubscriptionSavings: true,
+        auditSavingsSection: true,
+        askAi: true,
+        plaidCalls: true,
+        autoCancel: true,
+      },
+      actionPolicy: {
+        appRenderOnly: true,
+        manualUserInitiatedOnly: true,
+      },
+    });
   });
 });
 
@@ -2188,6 +2219,641 @@ describe("AI provider routing and gating", () => {
         expect.stringContaining("Top support risk"),
       ]),
     });
+  });
+
+  it("does not append subscription savings audit output while the integration flag is off", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ headerCard: { status: "GREEN" } }) } }],
+          usage: { prompt_tokens: 12, completion_tokens: 8 },
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          systemPrompt: "system prompt",
+          context: {
+            transactions: [
+              { transaction_id: "sub-1", date: "2026-01-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "sub-2", date: "2026-02-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "sub-3", date: "2026-03-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+            ],
+          },
+          history: [],
+          model: "gpt-5-nano",
+          provider: "openai",
+          stream: false,
+        }),
+      }),
+      makeEnv({ OPENAI_API_KEY: "openai-test-key" }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(JSON.parse(payload.result).auditSavingsSection).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("appends backend-owned AuditSavingsSection to audit JSON only when enabled", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ headerCard: { status: "GREEN" } }) } }],
+          usage: { prompt_tokens: 12, completion_tokens: 8 },
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          systemPrompt: "system prompt",
+          context: {
+            transactions: [
+              { transaction_id: "sub-1", date: "2026-01-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "sub-2", date: "2026-02-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "sub-3", date: "2026-03-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+            ],
+          },
+          history: [],
+          model: "gpt-5-nano",
+          provider: "openai",
+          stream: false,
+        }),
+      }),
+      makeEnv({
+        OPENAI_API_KEY: "openai-test-key",
+        SUBSCRIPTION_SAVINGS_CONFIG_JSON: JSON.stringify({
+          featureFlags: {
+            engine: true,
+            detector: true,
+            rulesEngine: true,
+            auditSavingsSection: true,
+          },
+          killSwitches: {
+            allSubscriptionSavings: false,
+            auditSavingsSection: false,
+          },
+        }),
+      }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    const parsed = JSON.parse(payload.result);
+    expect(parsed.auditSavingsSection).toMatchObject({
+      generatedBy: "backend",
+      status: "ready",
+      totals: {
+        savingsGuarantee: false,
+        estimatedMonthlySavingsHigh: 14.99,
+      },
+      items: [
+        expect.objectContaining({
+          providerName: "StreamBox Premium",
+          actions: expect.arrayContaining([
+            expect.objectContaining({ action: "cancel", enabled: false }),
+            expect.objectContaining({ action: "verify_charge", enabled: false }),
+          ]),
+        }),
+      ],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shadow-generates subscription savings telemetry without surfacing recommendations", async () => {
+    const providerOutput = JSON.stringify({
+      headerCard: { status: "GREEN", title: "Stable", subtitle: "No changes", confidence: "medium" },
+      healthScore: { score: 88, grade: "B+", trend: "flat", summary: "Stable." },
+      weeklyMoves: [{ title: "Keep plan", detail: "No immediate changes.", priority: "optional" }],
+      alertsCard: [],
+      nextAction: { title: "Keep plan", detail: "Maintain current routing.", amount: null },
+      riskFlags: [],
+    });
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: providerOutput } }],
+          usage: { prompt_tokens: 12, completion_tokens: 8 },
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const env = makeEnv({
+      ADMIN_TOKEN: "admin-secret",
+      OPENAI_API_KEY: "openai-test-key",
+      DB: new FakeD1(),
+      SUBSCRIPTION_SAVINGS_CONFIG_JSON: JSON.stringify({
+        featureFlags: {
+          engine: true,
+          detector: true,
+          rulesEngine: true,
+          shadowMode: true,
+          auditSavingsSection: true,
+        },
+        killSwitches: {
+          allSubscriptionSavings: false,
+          shadowMode: false,
+          auditSavingsSection: false,
+        },
+      }),
+    });
+    const ctx = makeCtx();
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-ID": "device-sub-savings-shadow" },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          systemPrompt: "system prompt",
+          context: {
+            transactions: [
+              { transaction_id: "sub-1", date: "2026-01-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "sub-2", date: "2026-02-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "sub-3", date: "2026-03-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+            ],
+          },
+          history: [],
+          model: "gpt-5-nano",
+          provider: "openai",
+          stream: false,
+        }),
+      }),
+      env,
+      ctx
+    );
+    await ctx.flush();
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.result).toBe(providerOutput);
+    expect(JSON.parse(payload.result).auditSavingsSection).toBeUndefined();
+    expect(env.DB.telemetryEvents).toHaveLength(1);
+    const context = JSON.parse(env.DB.telemetryEvents[0].context_json);
+    expect(context).toMatchObject({
+      mode: "shadow",
+      detected: 1,
+      surfaced: 0,
+      actionTypeCounts: {
+        cancel: 1,
+        verify_charge: 1,
+        renewal_reminder: 1,
+        request_bill_review: 1,
+        request_retention_offer: 1,
+      },
+      estimatedMonthlySavingsLow: 0,
+      estimatedMonthlySavingsHigh: 14.99,
+      savingsGuarantee: false,
+      rulesVersion: "subscription-savings-rules-v1",
+      copyVersion: "subscription-savings-copy-v1",
+      catalogVersion: "subscription-savings-catalog-v1-empty",
+    });
+    expect(env.DB.telemetryEvents[0].context_json).not.toContain("StreamBox");
+    expect(env.DB.telemetryEvents[0].context_json).not.toContain("sub-1");
+
+    const spoofedShadowResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/v1/telemetry/funnel", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-ID": "device-sub-savings-shadow",
+        },
+        body: JSON.stringify({
+          event: "subscription_savings_shadow_generated",
+          type: "funnel",
+          timestamp: new Date().toISOString(),
+          context: { detected: 99, surfaced: 99 },
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+    expect(spoofedShadowResponse.status).toBe(204);
+    expect(env.DB.telemetryEvents).toHaveLength(1);
+
+    const summaryResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/admin/telemetry-summary?days=14", {
+        method: "GET",
+        headers: { Authorization: "Bearer admin-secret" },
+      }),
+      env,
+      makeCtx()
+    );
+    expect(summaryResponse.status).toBe(200);
+    const summary = await summaryResponse.json();
+    expect(summary.subscriptionSavingsShadow).toMatchObject({
+      totalEvents: 1,
+      uniqueDevices: 1,
+      detected: 1,
+      surfaced: 0,
+      actionTypeCounts: {
+        cancel: 1,
+        verify_charge: 1,
+        renewal_reminder: 1,
+        request_bill_review: 1,
+        request_retention_offer: 1,
+      },
+      estimatedSavingsRanges: {
+        monthlyLowTotal: 0,
+        monthlyHighTotal: 14.99,
+        annualHighTotal: 179.88,
+      },
+      privacy: {
+        storesRawFinancialPayloads: false,
+        storesProviderNames: false,
+        surfacedRecommendations: 0,
+      },
+    });
+    expect(summary.subscriptionSavingsShadow.versions.rules).toEqual([
+      { version: "subscription-savings-rules-v1", totalEvents: 1 },
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes only structured AuditSavingsSection guidance into AskAI when enabled", async () => {
+    const fetchMock = vi.fn(async (_input, init) => {
+      const body = JSON.parse(String(init?.body || "{}"));
+      if (body.tool_choice) {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  tool_calls: [
+                    {
+                      function: {
+                        name: "select_finance_action",
+                        arguments: JSON.stringify({
+                          primaryLane: "recurring_review",
+                          secondaryLanes: [],
+                          urgency: "medium",
+                          rationale: "Router picked recurring review.",
+                        }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      const systemMessage = body.messages?.[0]?.content || "";
+      expect(systemMessage).toContain("### audit_savings_section");
+      expect(systemMessage).toContain("Structured AuditSavingsSection JSON");
+      expect(systemMessage).toContain("[AuditSavingsSection:<id>]");
+      expect(systemMessage).toContain("does not have that provider-specific detail");
+      expect(systemMessage).toContain("Do not invent provider policies, prices, offers, scripts");
+      expect(systemMessage).toContain("StreamBox Premium");
+      expect(systemMessage).not.toContain("Raw Ledger Merchant");
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "Review StreamBox Premium manually [AuditSavingsSection:streambox_premium]." } }],
+          usage: { prompt_tokens: 12, completion_tokens: 5 },
+        }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Catalyst-Testing": "1",
+          "X-Subscription-Tier": "pro",
+        },
+        body: JSON.stringify({
+          snapshot: "Explain my subscription savings recommendations.",
+          context: {
+            financialBrief: {
+              profile: { birthYear: 1990, incomeType: "salary" },
+              income: { estimatedMonthly: 5400 },
+              snapshot: { status: "GREEN", healthScore: 88 },
+              cash: { available: 500, checking: 2000, emergencyFloor: 1000 },
+              credit: {},
+              debt: {},
+              renewals: { monthlyEstimate: 15, items: [] },
+              ledger: {
+                retainedCount: 3,
+                recent: [
+                  { date: "2026-03-01", description: "Raw Ledger Merchant", amount: 99, category: "shopping" },
+                ],
+              },
+            },
+            transactions: [
+              { transaction_id: "sub-1", date: "2026-01-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "sub-2", date: "2026-02-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "sub-3", date: "2026-03-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+            ],
+          },
+          history: [],
+          type: "chat",
+          model: "gpt-5-mini",
+          provider: "openai",
+          stream: false,
+          responseFormat: "text",
+        }),
+      }),
+      makeEnv({
+        OPENAI_API_KEY: "openai-test-key",
+        SUBSCRIPTION_SAVINGS_CONFIG_JSON: JSON.stringify({
+          featureFlags: {
+            engine: true,
+            detector: true,
+            rulesEngine: true,
+            askAiSubscriptionSavings: true,
+          },
+          killSwitches: {
+            allSubscriptionSavings: false,
+            askAi: false,
+          },
+        }),
+      }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      result: "Review StreamBox Premium manually [AuditSavingsSection:streambox_premium].",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("enforces server-side AskAI subscription savings guardrails and emits aggregate telemetry", async () => {
+    async function runGuardrailCase({ content, deviceId }) {
+      const fetchMock = vi.fn(async (_input, init) => {
+        const body = JSON.parse(String(init?.body || "{}"));
+        if (body.tool_choice) {
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    tool_calls: [
+                      {
+                        function: {
+                          name: "select_finance_action",
+                          arguments: JSON.stringify({
+                            primaryLane: "recurring_review",
+                            secondaryLanes: [],
+                            urgency: "medium",
+                            rationale: "Router picked recurring review.",
+                          }),
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content } }],
+            usage: { prompt_tokens: 12, completion_tokens: 5 },
+          }),
+          { status: 200 }
+        );
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const env = makeEnv({
+        OPENAI_API_KEY: "openai-test-key",
+        DB: new FakeD1(),
+        SUBSCRIPTION_SAVINGS_CONFIG_JSON: JSON.stringify({
+          featureFlags: {
+            engine: true,
+            detector: true,
+            rulesEngine: true,
+            askAiSubscriptionSavings: true,
+          },
+          killSwitches: {
+            allSubscriptionSavings: false,
+            askAi: false,
+          },
+        }),
+      });
+      const ctx = makeCtx();
+      const response = await worker.fetch(
+        new Request("https://api.catalystcash.app/audit", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Catalyst-Testing": "1",
+            "X-Subscription-Tier": "pro",
+            "X-Device-ID": deviceId,
+          },
+          body: JSON.stringify({
+            snapshot: "Explain my subscription savings recommendations.",
+            context: {
+              financialBrief: {
+                profile: { birthYear: 1990, incomeType: "salary" },
+                income: { estimatedMonthly: 5400 },
+                snapshot: { status: "GREEN", healthScore: 88 },
+                cash: { available: 500, checking: 2000, emergencyFloor: 1000 },
+                credit: {},
+                debt: {},
+                renewals: { monthlyEstimate: 15, items: [] },
+                ledger: { retainedCount: 3, recent: [] },
+              },
+              transactions: [
+                { transaction_id: "sub-1", date: "2026-01-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+                { transaction_id: "sub-2", date: "2026-02-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+                { transaction_id: "sub-3", date: "2026-03-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              ],
+            },
+            history: [],
+            type: "chat",
+            model: "gpt-5-mini",
+            provider: "openai",
+            stream: false,
+            responseFormat: "text",
+          }),
+        }),
+        env,
+        ctx
+      );
+      await ctx.flush();
+      const payload = await response.json();
+      return {
+        env,
+        fetchMock,
+        result: payload.result,
+        telemetry: env.DB.telemetryEvents.find((event) => event.event_name === "subscription_savings_askai_guardrail"),
+      };
+    }
+
+    const passCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-pass",
+      content: "Review StreamBox Premium manually [AuditSavingsSection:streambox_premium].",
+    });
+    expect(passCase.result).toBe("Review StreamBox Premium manually [AuditSavingsSection:streambox_premium].");
+    expect(JSON.parse(passCase.telemetry.context_json)).toMatchObject({
+      outcome: "pass",
+      reason: "valid_citation",
+      citationCount: 1,
+      validCitationCount: 1,
+      recommendationCount: 1,
+    });
+    expect(passCase.telemetry.context_json).not.toContain("StreamBox");
+    expect(passCase.fetchMock).toHaveBeenCalledTimes(2);
+
+    const missingCitationCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-missing",
+      content: "StreamBox Premium is a subscription savings opportunity.",
+    });
+    expect(missingCitationCase.result).toContain("[AuditSavingsSection:streambox_premium]");
+    expect(missingCitationCase.result).toContain("can only explain subscription-savings recommendations");
+    expect(JSON.parse(missingCitationCase.telemetry.context_json)).toMatchObject({
+      outcome: "fallback",
+      reason: "citation_missing",
+      citationCount: 0,
+      validCitationCount: 0,
+    });
+
+    const invalidCitationCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-invalid",
+      content: "Review StreamBox Premium manually [AuditSavingsSection:not_real].",
+    });
+    expect(invalidCitationCase.result).toContain("[AuditSavingsSection:streambox_premium]");
+    expect(JSON.parse(invalidCitationCase.telemetry.context_json)).toMatchObject({
+      outcome: "fallback",
+      reason: "citation_invalid",
+      citationCount: 1,
+      validCitationCount: 0,
+    });
+
+    const unsafeCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-unsafe",
+      content: "StreamBox Premium will save you $14.99 after Catalyst cancels it for you [AuditSavingsSection:streambox_premium].",
+    });
+    expect(unsafeCase.result).toContain("[AuditSavingsSection:streambox_premium]");
+    expect(unsafeCase.result).not.toContain("will save you");
+    expect(unsafeCase.result).not.toContain("cancels it for you");
+    expect(JSON.parse(unsafeCase.telemetry.context_json)).toMatchObject({
+      outcome: "fallback",
+      reason: "unsafe_language",
+    });
+
+    const unsupportedProviderCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-provider",
+      content: "StreamBox Premium has a retention offer available by calling support [AuditSavingsSection:streambox_premium].",
+    });
+    expect(unsupportedProviderCase.result).toContain("does not have provider-specific policy");
+    expect(unsupportedProviderCase.result).toContain("[AuditSavingsSection:streambox_premium]");
+    expect(JSON.parse(unsupportedProviderCase.telemetry.context_json)).toMatchObject({
+      outcome: "refusal",
+      reason: "unsupported_provider_specifics",
+    });
+
+    const summaryEnv = makeEnv({
+      ADMIN_TOKEN: "admin-secret",
+      DB: new FakeD1({
+        telemetryEvents: [
+          passCase.telemetry,
+          missingCitationCase.telemetry,
+          invalidCitationCase.telemetry,
+          unsafeCase.telemetry,
+          unsupportedProviderCase.telemetry,
+        ],
+      }),
+    });
+    const summaryResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/admin/telemetry-summary?days=14", {
+        method: "GET",
+        headers: { Authorization: "Bearer admin-secret" },
+      }),
+      summaryEnv,
+      makeCtx()
+    );
+    expect(summaryResponse.status).toBe(200);
+    const summary = await summaryResponse.json();
+    expect(summary.subscriptionSavingsAskAiGuardrails).toMatchObject({
+      totalEvents: 5,
+      outcomes: {
+        pass: 1,
+        fallback: 3,
+        refusal: 1,
+      },
+      privacy: {
+        storesRawPrompts: false,
+        storesRawResponses: false,
+        storesProviderNames: false,
+      },
+    });
+    expect(summary.subscriptionSavingsAskAiGuardrails.reasons).toMatchObject({
+      valid_citation: 1,
+      citation_missing: 1,
+      citation_invalid: 1,
+      unsafe_language: 1,
+      unsupported_provider_specifics: 1,
+    });
+  });
+
+  it("serves aggregate-only Subscription Savings golden review behind admin auth", async () => {
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/admin/subscription-savings-golden", {
+        method: "GET",
+        headers: { Authorization: "Bearer admin-secret" },
+      }),
+      makeEnv({ ADMIN_TOKEN: "admin-secret" }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.review).toMatchObject({
+      status: "pass",
+      totals: {
+        fixtures: 9,
+        unexpectedFailures: 0,
+      },
+      privacy: {
+        aggregateOnly: true,
+        storesRawProviderNames: false,
+        storesRawUserData: false,
+        storesRawTransactionData: false,
+        storesRawAskAiOutputs: false,
+      },
+    });
+    const serialized = JSON.stringify(payload.review);
+    expect(serialized).not.toContain("Fixture Streaming");
+    expect(serialized).not.toContain("Fixture Utility");
+    expect(serialized).not.toContain("Synthetic recurring record");
+    expect(serialized).not.toContain("retention offer available");
+
+    const unauthorized = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/admin/subscription-savings-golden", {
+        method: "GET",
+      }),
+      makeEnv({ ADMIN_TOKEN: "admin-secret" }),
+      makeCtx()
+    );
+    expect(unauthorized.status).toBe(401);
   });
 
   it("tracks plaid usage and exposes a 30-day ROI summary through the admin endpoint", async () => {

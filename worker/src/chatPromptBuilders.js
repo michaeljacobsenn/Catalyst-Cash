@@ -949,6 +949,49 @@ function buildToolSection(name, lines = []) {
   return `### ${name}\n${normalized.map((line) => `- ${line}`).join("\n")}`;
 }
 
+function buildAuditSavingsSectionTool(financialBrief) {
+  const section = financialBrief?.auditSavingsSection;
+  if (!section || typeof section !== "object" || section.generatedBy !== "backend") return "";
+  const items = Array.isArray(section.items) ? section.items : [];
+  const compactSection = {
+    schemaVersion: section.schemaVersion,
+    status: section.status,
+    rulesVersion: section.rulesVersion,
+    copyVersion: section.copyVersion,
+    catalogVersion: section.catalogVersion,
+    totals: section.totals || null,
+    items: items.slice(0, 12).map((item) => ({
+      id: item.id,
+      providerId: item.providerId,
+      providerName: item.providerName,
+      category: item.category,
+      confidence: item.confidence,
+      monthlyAmount: item.monthlyAmount,
+      annualAmount: item.annualAmount,
+      renewalDate: item.renewalDate,
+      evidence: item.evidence,
+      savings: item.savings,
+      actions: Array.isArray(item.actions)
+        ? item.actions.map((action) => ({
+            action: action.action,
+            enabled: action.enabled,
+            label: action.label,
+            reason: action.reason,
+            blocked_reasons: action.blocked_reasons,
+          }))
+        : [],
+      warnings: item.warnings,
+    })),
+  };
+
+  return `### audit_savings_section
+- Structured AuditSavingsSection JSON: ${JSON.stringify(compactSection)}
+- You may explain only these existing subscription-savings recommendations.
+- Every subscription-savings answer must cite a recommendation id as [AuditSavingsSection:<id>].
+- If the user asks about a provider, policy, price, offer, cancellation path, or retention tactic that is not present in this JSON, say Catalyst does not have that provider-specific detail in this audit payload.
+- Do not invent provider policies, prices, offers, scripts, phone paths, or savings. Do not imply guaranteed savings. Do not perform or promise cancellation.`;
+}
+
 function buildCashPositionTool(financialBrief) {
   const cash = financialBrief?.cash || {};
   const available = Number(cash.available);
@@ -1383,9 +1426,15 @@ function buildStructuredToolContext(financialBrief = null, chatIntent = null, la
     card_portfolio: buildCardPortfolioTool,
     ledger_activity: buildLedgerActivityTool,
     projection_guardrails: buildProjectionGuardrailsTool,
+    audit_savings_section: buildAuditSavingsSectionTool,
   };
 
-  const sections = getStructuredToolOrder(chatIntent, latestUserMessage, actionPacket)
+  const toolOrder = getStructuredToolOrder(chatIntent, latestUserMessage, actionPacket);
+  if (financialBrief.auditSavingsSection && !toolOrder.includes("audit_savings_section")) {
+    toolOrder.push("audit_savings_section");
+  }
+
+  const sections = toolOrder
     .map((toolId) => toolBuilders[toolId]?.(financialBrief))
     .filter(Boolean);
 

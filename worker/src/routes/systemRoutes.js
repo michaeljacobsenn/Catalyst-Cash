@@ -1,4 +1,6 @@
 import { verifyAppleIdentityToken } from "../lib/appleIdentity.js";
+import { buildSubscriptionSavingsConfig } from "../lib/subscriptionSavingsFoundation.js";
+import { buildSubscriptionSavingsGoldenReviewReport } from "../lib/subscriptionSavingsGoldenReviewer.js";
 
 // ── Recovery Vault rate limiting ────────────────────────────────
 const VAULT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
@@ -194,6 +196,7 @@ export async function handleSystemRoute({
           "Chase Freedom Flex": ["gas", "transit"],
           "Discover it Cash Back": ["groceries", "drugstores", "online_shopping"],
         },
+        subscriptionSavings: buildSubscriptionSavingsConfig(env),
       }),
       {
         status: 200,
@@ -963,6 +966,28 @@ export async function handleSystemRoute({
       JSON.stringify({
         generatedAt: new Date().toISOString(),
         ...summary,
+      }),
+      {
+        status: 200,
+        headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+      }
+    );
+  }
+
+  if (url.pathname === "/api/admin/subscription-savings-golden" && request.method === "GET") {
+    const authHeader = request.headers.get("Authorization") || "";
+    const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    if (!env.ADMIN_TOKEN || bearerToken !== env.ADMIN_TOKEN) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+      });
+    }
+
+    return new Response(
+      JSON.stringify({
+        generatedAt: new Date().toISOString(),
+        review: buildSubscriptionSavingsGoldenReviewReport(),
       }),
       {
         status: 200,

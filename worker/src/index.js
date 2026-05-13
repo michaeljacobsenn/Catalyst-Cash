@@ -68,6 +68,14 @@ import {
   loadAiUsageRoiSummary,
   recordAiUsageDaily,
 } from "./lib/usageRoi.js";
+import {
+  SUBSCRIPTION_SAVINGS_ASKAI_GUARDRAIL_EVENT_NAME,
+  buildSubscriptionSavingsConfig,
+  buildSubscriptionSavingsShadowTelemetry,
+  runSubscriptionSavingsEngineV1,
+  SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME,
+  validateAuditSavingsSection,
+} from "./lib/subscriptionSavingsFoundation.js";
 import { getSafeClientError, redactForWorkerLogs, workerLog } from "./lib/observability.js";
 import { handleHouseholdRoute } from "./routes/householdRoutes.js";
 import { handleMarketRoute } from "./routes/marketRoutes.js";
@@ -910,6 +918,297 @@ function buildSystemPrompt(type, context = {}, resolvedProvider = "gemini", late
     context.memoryBlock || "",
     context
   );
+}
+
+function isSubscriptionSavingsIntegrationEnabled(config, surface) {
+  if (!config?.featureFlags || !config?.killSwitches) return false;
+  const surfaceFlag = surface === "chat" ? "askAiSubscriptionSavings" : "auditSavingsSection";
+  const surfaceKill = surface === "chat" ? "askAi" : "auditSavingsSection";
+  return Boolean(
+    config.featureFlags.engine === true &&
+      config.featureFlags.detector === true &&
+      config.featureFlags.rulesEngine === true &&
+      config.featureFlags.shadowMode !== true &&
+      config.featureFlags[surfaceFlag] === true &&
+      config.killSwitches.allSubscriptionSavings !== true &&
+      config.killSwitches[surfaceKill] !== true &&
+      config.killSwitches.plaidCalls === true &&
+      config.killSwitches.autoCancel === true
+  );
+}
+
+function isSubscriptionSavingsShadowEnabled(config) {
+  if (!config?.featureFlags || !config?.killSwitches) return false;
+  return Boolean(
+    config.featureFlags.engine === true &&
+      config.featureFlags.detector === true &&
+      config.featureFlags.rulesEngine === true &&
+      config.featureFlags.shadowMode === true &&
+      config.killSwitches.allSubscriptionSavings !== true &&
+      config.killSwitches.shadowMode !== true &&
+      config.killSwitches.plaidCalls === true &&
+      config.killSwitches.autoCancel === true
+  );
+}
+
+function extractSubscriptionSavingsTransactions(context = {}) {
+  const brief = context?.financialBrief || {};
+  const ledger = brief?.ledger || {};
+  const sources = [
+    context.transactions,
+    context.plaidTransactions,
+    context.manualTransactions,
+    ledger.transactions,
+    ledger.recent,
+    brief.transactions,
+  ];
+  return sources.flatMap((source) => Array.isArray(source) ? source : []);
+}
+
+function extractSubscriptionSavingsRenewals(context = {}) {
+  const briefRenewals = context?.financialBrief?.renewals;
+  const renewalItems = Array.isArray(briefRenewals?.items) ? briefRenewals.items : [];
+  return [
+    ...(Array.isArray(context.renewals) ? context.renewals : []),
+    ...(Array.isArray(context.manualRenewals) ? context.manualRenewals : []),
+    ...renewalItems,
+  ];
+}
+
+function runSubscriptionSavingsForContext(context = {}, config = null) {
+  const section = runSubscriptionSavingsEngineV1({
+    transactions: extractSubscriptionSavingsTransactions(context),
+    renewals: extractSubscriptionSavingsRenewals(context),
+    providerCatalog: context.subscriptionSavingsProviderCatalog,
+  }, { config });
+  return validateAuditSavingsSection(section).valid ? section : null;
+}
+
+function buildAuditSavingsSectionForContext(context = {}, config = null, surface = "audit") {
+  if (!isSubscriptionSavingsIntegrationEnabled(config, surface)) return null;
+  return runSubscriptionSavingsForContext(context, config);
+}
+
+function buildSubscriptionSavingsShadowSectionForContext(context = {}, config = null) {
+  if (!isSubscriptionSavingsShadowEnabled(config)) return null;
+  return runSubscriptionSavingsForContext(context, config);
+}
+
+function emitSubscriptionSavingsShadowTelemetry(ctx, env, request, section = null) {
+  if (!section || !env?.DB) return;
+  const task = (async () => {
+    const telemetry = buildSubscriptionSavingsShadowTelemetry(section, { surfaced: 0 });
+    const deviceId = String(request.headers.get("X-Device-ID") || "unknown").slice(0, 100);
+    await env.DB.prepare(
+      `INSERT INTO telemetry_events (event_name, event_type, device_id, created_at, context_json)
+       VALUES (?, ?, ?, ?, ?)`
+    ).bind(
+      SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME,
+      "funnel",
+      deviceId,
+      new Date().toISOString(),
+      JSON.stringify(telemetry)
+    ).run();
+  })().catch((error) => {
+    workerLog(env, "warn", "subscription-savings", "Shadow telemetry write failed", {
+      error: redactForWorkerLogs(error),
+    });
+  });
+
+  if (ctx?.waitUntil) ctx.waitUntil(task);
+  else void task;
+}
+
+function normalizeSubscriptionSavingsText(value) {
+  return String(value || "").toLowerCase();
+}
+
+function getSubscriptionSavingsItems(section = null) {
+  return Array.isArray(section?.items) ? section.items : [];
+}
+
+function getValidSubscriptionSavingsCitationIds(section = null) {
+  return new Set(getSubscriptionSavingsItems(section).map((item) => String(item?.id || "")).filter(Boolean));
+}
+
+function extractSubscriptionSavingsCitations(text = "") {
+  const citations = [];
+  const pattern = /\[AuditSavingsSection:([a-z0-9][a-z0-9_-]{0,79})\]/gi;
+  let match = pattern.exec(String(text || ""));
+  while (match) {
+    citations.push(match[1]);
+    match = pattern.exec(String(text || ""));
+  }
+  return citations;
+}
+
+function isSubscriptionSavingsRelatedAnswer(text = "", section = null) {
+  const normalized = normalizeSubscriptionSavingsText(text);
+  if (!normalized.trim()) return false;
+  if (/\[auditsavingssection:/i.test(text)) return true;
+  if (/\b(subscription|recurring charge|renewal|retention|bill review|verify charge|subscription savings|provider-specific|audit savings)\b/i.test(text)) {
+    return true;
+  }
+  return getSubscriptionSavingsItems(section).some((item) => {
+    const providerName = normalizeSubscriptionSavingsText(item?.providerName);
+    const itemId = normalizeSubscriptionSavingsText(item?.id);
+    return Boolean(
+      (providerName && providerName.length >= 4 && normalized.includes(providerName)) ||
+        (itemId && normalized.includes(itemId))
+    );
+  });
+}
+
+function hasUnsafeSubscriptionSavingsLanguage(text = "") {
+  return /\b(guarantee(?:d|s)?|will save|you(?:'|’)ll save|definitely save|ensure savings|auto[-\s]?cancel|cancel(?:ed)? (?:it|this|that|for you|on your behalf)|contact(?:ed)? (?:the )?provider|call(?:ed)? (?:the )?provider|submit(?:ted)? (?:a )?(?:request|form)|negotiate(?:d)? on your behalf|pretend|misrepresent|fake)\b/i.test(text);
+}
+
+function hasUnsupportedProviderSpecificDetail(text = "") {
+  return /\b(phone number|call (?:them|support|the provider)|email (?:them|support|the provider)|chat support|support chat|provider policy|cancellation policy|refund policy|cancel online|cancel in the app|account page|settings page|retention offer (?:available|exists)|(?:they|provider) offer(?:s)?|discount|coupon|promo|free month|percent off|% off|student plan|annual plan|price is|costs? \$|specific offer)\b/i.test(text);
+}
+
+function buildSubscriptionSavingsGuardrailFallback(section = null, reason = "fallback") {
+  const items = getSubscriptionSavingsItems(section);
+  const item = items[0] || null;
+  const citationId = item?.id || "unknown";
+  const provider = item?.providerName || "this recommendation";
+  const actions = Array.isArray(item?.actions)
+    ? item.actions.map((action) => action.label).filter(Boolean).slice(0, 3)
+    : [];
+  const actionText = actions.length ? ` Listed actions: ${actions.join(", ")}.` : "";
+  const detail =
+    reason === "unsupported_provider_specifics"
+      ? "Catalyst does not have provider-specific policy, price, offer, cancellation, or retention details in this audit payload."
+      : "Catalyst can only explain subscription-savings recommendations already present in this audit payload.";
+  return `${detail} Review ${provider} manually using the backend recommendation only.${actionText} Savings are conservative ranges and are not guaranteed. [AuditSavingsSection:${citationId}]`;
+}
+
+function enforceSubscriptionSavingsAskAiOutput(resultText, section = null) {
+  if (!section || !Array.isArray(section.items) || section.items.length === 0) {
+    return { text: resultText, outcome: "skipped", reason: "section_empty", related: false };
+  }
+  if (!isSubscriptionSavingsRelatedAnswer(resultText, section)) {
+    return { text: resultText, outcome: "skipped", reason: "not_subscription_savings_related", related: false };
+  }
+
+  const validIds = getValidSubscriptionSavingsCitationIds(section);
+  const citations = extractSubscriptionSavingsCitations(resultText);
+  const validCitationCount = citations.filter((citation) => validIds.has(citation)).length;
+  const hasInvalidCitation = citations.some((citation) => !validIds.has(citation));
+
+  if (citations.length === 0 || hasInvalidCitation || validCitationCount === 0) {
+    return {
+      text: buildSubscriptionSavingsGuardrailFallback(section, "citation_invalid"),
+      outcome: "fallback",
+      reason: citations.length === 0 ? "citation_missing" : "citation_invalid",
+      related: true,
+      citationCount: citations.length,
+      validCitationCount,
+    };
+  }
+
+  if (hasUnsafeSubscriptionSavingsLanguage(resultText)) {
+    return {
+      text: buildSubscriptionSavingsGuardrailFallback(section, "unsafe_language"),
+      outcome: "fallback",
+      reason: "unsafe_language",
+      related: true,
+      citationCount: citations.length,
+      validCitationCount,
+    };
+  }
+
+  if (hasUnsupportedProviderSpecificDetail(resultText)) {
+    return {
+      text: buildSubscriptionSavingsGuardrailFallback(section, "unsupported_provider_specifics"),
+      outcome: "refusal",
+      reason: "unsupported_provider_specifics",
+      related: true,
+      citationCount: citations.length,
+      validCitationCount,
+    };
+  }
+
+  return {
+    text: resultText,
+    outcome: "pass",
+    reason: "valid_citation",
+    related: true,
+    citationCount: citations.length,
+    validCitationCount,
+  };
+}
+
+function emitSubscriptionSavingsAskAiGuardrailTelemetry(ctx, env, request, section = null, result = null) {
+  if (!section || !result || !env?.DB || result.outcome === "skipped") return;
+  const task = (async () => {
+    const deviceId = String(request.headers.get("X-Device-ID") || "unknown").slice(0, 100);
+    const context = {
+      schemaVersion: section.schemaVersion || 1,
+      outcome: result.outcome,
+      reason: result.reason || "unknown",
+      related: result.related === true,
+      citationCount: Math.max(0, Number(result.citationCount) || 0),
+      validCitationCount: Math.max(0, Number(result.validCitationCount) || 0),
+      recommendationCount: getSubscriptionSavingsItems(section).length,
+      rulesVersion: section.rulesVersion || "unknown",
+      copyVersion: section.copyVersion || "unknown",
+      catalogVersion: section.catalogVersion || "unknown",
+    };
+    await env.DB.prepare(
+      `INSERT INTO telemetry_events (event_name, event_type, device_id, created_at, context_json)
+       VALUES (?, ?, ?, ?, ?)`
+    ).bind(
+      SUBSCRIPTION_SAVINGS_ASKAI_GUARDRAIL_EVENT_NAME,
+      "funnel",
+      deviceId,
+      new Date().toISOString(),
+      JSON.stringify(context)
+    ).run();
+  })().catch((error) => {
+    workerLog(env, "warn", "subscription-savings", "AskAI guardrail telemetry write failed", {
+      error: redactForWorkerLogs(error),
+    });
+  });
+
+  if (ctx?.waitUntil) ctx.waitUntil(task);
+  else void task;
+}
+
+function appendAuditSavingsSection(resultText, section) {
+  if (!section) return resultText;
+  try {
+    const parsed = JSON.parse(resultText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return resultText;
+    parsed.auditSavingsSection = section;
+    return JSON.stringify(parsed);
+  } catch {
+    return resultText;
+  }
+}
+
+function attachAuditSavingsSectionToChatContext(context = {}, section = null) {
+  if (!section) return context;
+  const financialBrief = context.financialBrief || {};
+  const ledger = financialBrief.ledger && typeof financialBrief.ledger === "object"
+    ? {
+        ...financialBrief.ledger,
+        recent: [],
+        transactions: [],
+      }
+    : financialBrief.ledger;
+  return {
+    ...context,
+    transactions: [],
+    plaidTransactions: [],
+    manualTransactions: [],
+    financialBrief: {
+      ...financialBrief,
+      transactions: [],
+      ledger,
+      auditSavingsSection: section,
+    },
+  };
 }
 
 function buildBlockedChatResponse({ cors, tierHeaders, rateResult, stream, responseFormat, message }) {
@@ -2971,6 +3270,19 @@ export default {
     }
 
     let effectiveContext = context || {};
+    const subscriptionSavingsConfig = buildSubscriptionSavingsConfig(env);
+    const subscriptionSavingsShadowSection = buildSubscriptionSavingsShadowSectionForContext(
+      effectiveContext,
+      subscriptionSavingsConfig
+    );
+    emitSubscriptionSavingsShadowTelemetry(ctx, env, request, subscriptionSavingsShadowSection);
+    const auditSavingsSection =
+      resolvedType === "chat"
+        ? buildAuditSavingsSectionForContext(effectiveContext, subscriptionSavingsConfig, "chat")
+        : buildAuditSavingsSectionForContext(effectiveContext, subscriptionSavingsConfig, "audit");
+    if (resolvedType === "chat" && auditSavingsSection) {
+      effectiveContext = attachAuditSavingsSectionToChatContext(effectiveContext, auditSavingsSection);
+    }
     if (!systemPrompt && resolvedType === "chat" && typeof snapshot === "string") {
       const chatSafetyReviewText = buildChatSafetyReviewText(snapshot, effectiveContext);
       const serverInputRisk = analyzeServerChatInputRisk(chatSafetyReviewText);
@@ -3241,8 +3553,20 @@ export default {
           }
         }
       }
+      if ((responseFormat || "json") !== "text" && resolvedType !== "chat") {
+        resultText = appendAuditSavingsSection(resultText, auditSavingsSection);
+      }
       if (resolvedType === "chat") {
         resultText = replaceUnsafeChatOutput(env, selectedProvider, resolvedModel, resultText, effectiveContext);
+        const subscriptionSavingsGuardrailResult = enforceSubscriptionSavingsAskAiOutput(resultText, auditSavingsSection);
+        resultText = subscriptionSavingsGuardrailResult.text;
+        emitSubscriptionSavingsAskAiGuardrailTelemetry(
+          ctx,
+          env,
+          request,
+          auditSavingsSection,
+          subscriptionSavingsGuardrailResult
+        );
       }
       const usage = typeof result === "string" ? buildUsage() : buildUsage(result?.usage?.promptTokens, result?.usage?.completionTokens);
       trackAiUsage(ctx, env, {
@@ -3299,7 +3623,10 @@ export default {
         type: resolvedType,
       });
       if (resolvedType !== "chat" && (responseFormat || "json") !== "text") {
-        const fallback = buildStructuredAuditFallback(effectiveContext, effectiveSnapshot);
+        const fallback = appendAuditSavingsSection(
+          buildStructuredAuditFallback(effectiveContext, effectiveSnapshot),
+          auditSavingsSection
+        );
         await insertAuditLogRow(env.DB, {
           id: auditLogId,
           provider: selectedProvider,
