@@ -690,7 +690,7 @@ export async function openAuditComposer(page: Page) {
   const runNewAuditButton = page.getByRole("button", { name: "Run New Audit", exact: true });
   await expect(runNewAuditButton).toBeVisible();
   await runNewAuditButton.click();
-  await expect(page.getByRole("spinbutton", { name: "Checking balance" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Checking balance" })).toBeVisible();
 }
 
 export async function openSettingsMenu(page: Page, menuName: RegExp | string) {

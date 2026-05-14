@@ -138,7 +138,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await page.getByRole("button", { name: "Continue →" }).click();
     await expect(page.getByText("Cash Flow", { exact: true })).toBeVisible();
     await expect(getWizardFieldInput(page, /Standard Paycheck/)).toHaveValue("3200");
-    await expect(getWizardFieldInput(page, /First-of-Month Paycheck/)).toHaveValue("2800");
+    await expect(getWizardFieldInput(page, /Bonus Paycheck Total/)).toHaveValue("2800");
     await expect(getWizardFieldInput(page, /Weekly Spend Allowance/)).toHaveValue("425");
   });
 
@@ -218,7 +218,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await openAuditComposer(page);
-    await page.getByRole("spinbutton", { name: "Checking balance" }).fill("4600");
+    await page.getByRole("textbox", { name: "Checking balance" }).fill("4600");
     await expect(page.getByLabel("Notes for this week")).toBeVisible();
     await page.getByLabel("Notes for this week").fill("E2E audit coverage");
     await getRunAuditButton(page).click();
@@ -238,7 +238,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await openAuditComposer(page);
-    await page.getByRole("spinbutton", { name: "Checking balance" }).fill("4600");
+    await page.getByRole("textbox", { name: "Checking balance" }).fill("4600");
     await page.getByLabel("Notes for this week").fill("Persist results across navigation");
     await getRunAuditButton(page).click();
     const consentModal = page.getByText("AI Data Consent");
@@ -285,7 +285,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await openAuditComposer(page);
-    await page.getByRole("spinbutton", { name: "Checking balance" }).fill("4600");
+    await page.getByRole("textbox", { name: "Checking balance" }).fill("4600");
     await page.getByLabel("Notes for this week").fill("Trigger the unhappy path.");
     await getRunAuditButton(page).click();
     const consentModal = page.getByText("AI Data Consent");
@@ -296,7 +296,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await expect(page.getByText("Audit blocked").first()).toBeVisible();
     await expect(page.getByText("The audit hit an unexpected problem.").first()).toBeVisible();
-    await expect(page.getByRole("spinbutton", { name: "Checking balance" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Checking balance" })).toBeVisible();
     await expect(page.getByLabel("Notes for this week")).toBeVisible();
   });
 
@@ -356,8 +356,8 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(runNewAuditButton).toBeVisible();
     await runNewAuditButton.click();
 
-    await expect(page.getByRole("spinbutton", { name: "Checking balance" })).toBeVisible();
-    await page.getByRole("spinbutton", { name: "Checking balance" }).fill("2400");
+    await expect(page.getByRole("textbox", { name: "Checking balance" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Checking balance" }).fill("2400");
     await page.getByLabel("Notes for this week").fill("Second audit should replace the imported current result");
     await getRunAuditButton(page).click();
     const consentModal = page.getByText("AI Data Consent");
