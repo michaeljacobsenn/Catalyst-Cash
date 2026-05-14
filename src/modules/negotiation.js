@@ -1,7 +1,5 @@
 // src/modules/negotiation.js
 
-import { validateSignedOtaCatalogEnvelope } from "./ota.js";
-
 /**
  * A curated list of merchants known to have retention departments and be open to negotiation.
  * These are mapped against user bills (case-insensitive substring match).
@@ -790,6 +788,8 @@ const NEGOTIATION_TEMPLATES_PAYLOAD_SCHEMA_VERSION = 1;
 const NEGOTIATION_TEMPLATES_PAYLOAD_VERSION = "2026-05-13.1";
 const NEGOTIATION_TEMPLATES_PAYLOAD_GENERATED_AT = "2026-05-13T00:00:00.000Z";
 const NEGOTIATION_TEMPLATES_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
+const NEGOTIATION_TEMPLATES_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+const SAFE_NEGOTIATION_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const BUNDLED_NEGOTIATION_TEMPLATES = NEGOTIABLE_MERCHANTS.map((template) => ({
   ...template,
   aliases: [...template.aliases],
@@ -804,6 +804,67 @@ function copyNegotiationTemplates(templates = BUNDLED_NEGOTIATION_TEMPLATES) {
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseNegotiationCatalogDate(value) {
+  const parsed = new Date(String(value || ""));
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
+function isSafeNegotiationVersion(value) {
+  return typeof value === "string" && SAFE_NEGOTIATION_VERSION_PATTERN.test(value.trim());
+}
+
+function negotiationEnvelopeFailure(reason) {
+  return { valid: false, reason };
+}
+
+function validateNegotiationTemplateEnvelopeMetadata(envelope, options = {}) {
+  if (!isPlainObject(envelope)) return negotiationEnvelopeFailure("envelope_not_object");
+  const expectedSchemaVersion = Number.isInteger(options.expectedSchemaVersion)
+    ? options.expectedSchemaVersion
+    : NEGOTIATION_TEMPLATES_PAYLOAD_SCHEMA_VERSION;
+  if (envelope.schemaVersion !== expectedSchemaVersion) return negotiationEnvelopeFailure("unsupported_schema_version");
+
+  const envelopeVersion = envelope.negotiationTemplatesVersion || envelope.catalogVersion || envelope.version;
+  if (!isSafeNegotiationVersion(envelopeVersion)) return negotiationEnvelopeFailure("invalid_catalog_version");
+
+  const generatedAt = parseNegotiationCatalogDate(envelope.generatedAt);
+  if (!generatedAt) return negotiationEnvelopeFailure("invalid_generated_at");
+
+  const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
+  const maxAgeMs = Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : NEGOTIATION_TEMPLATES_MAX_AGE_MS;
+  const futureSkewMs = Number.isFinite(options.futureSkewMs) ? options.futureSkewMs : NEGOTIATION_TEMPLATES_MAX_FUTURE_SKEW_MS;
+  if (generatedAt.getTime() > now.getTime() + futureSkewMs) return negotiationEnvelopeFailure("generated_at_in_future");
+  if (maxAgeMs >= 0 && now.getTime() - generatedAt.getTime() > maxAgeMs) {
+    return negotiationEnvelopeFailure("generated_at_stale");
+  }
+
+  if (!isPlainObject(envelope.payload) && !Array.isArray(envelope.NEGOTIATION_TEMPLATES)) {
+    return negotiationEnvelopeFailure("payload_not_object");
+  }
+  if (envelope.NEGOTIATION_TEMPLATES != null && !Array.isArray(envelope.NEGOTIATION_TEMPLATES)) {
+    return negotiationEnvelopeFailure("negotiation_templates_payload_not_array");
+  }
+  if (envelope.payload?.NEGOTIATION_TEMPLATES != null && !Array.isArray(envelope.payload.NEGOTIATION_TEMPLATES)) {
+    return negotiationEnvelopeFailure("negotiation_templates_payload_not_array");
+  }
+  const templates = getNegotiationTemplatesFromOtaEnvelope(envelope);
+  if (templates == null) return negotiationEnvelopeFailure("payload_empty");
+
+  if (envelope.signature != null && !isPlainObject(envelope.signature)) return negotiationEnvelopeFailure("invalid_signature_metadata");
+  if (envelope.publicKey != null && !isPlainObject(envelope.publicKey)) return negotiationEnvelopeFailure("invalid_public_key_metadata");
+  if (envelope.signature?.keyId && envelope.publicKey?.keyId && envelope.signature.keyId !== envelope.publicKey.keyId) {
+    return negotiationEnvelopeFailure("signature_key_mismatch");
+  }
+
+  return {
+    valid: true,
+    schemaVersion: envelope.schemaVersion,
+    catalogVersion: String(envelopeVersion),
+    generatedAt: generatedAt.toISOString(),
+    signed: Boolean(envelope.signature),
+  };
 }
 
 function hasControlCharacters(value) {
@@ -853,13 +914,7 @@ export function getNegotiationTemplatesFromOtaEnvelope(envelope) {
 }
 
 export function validateNegotiationTemplatesOtaEnvelope(envelope, options = {}) {
-  const signedEnvelope = validateSignedOtaCatalogEnvelope(envelope, {
-    ...options,
-    expectedSchemaVersion: Number.isInteger(options.expectedSchemaVersion)
-      ? options.expectedSchemaVersion
-      : NEGOTIATION_TEMPLATES_PAYLOAD_SCHEMA_VERSION,
-    maxAgeMs: Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : NEGOTIATION_TEMPLATES_MAX_AGE_MS,
-  });
+  const signedEnvelope = validateNegotiationTemplateEnvelopeMetadata(envelope, options);
   if (!signedEnvelope.valid) return signedEnvelope;
   const templates = getNegotiationTemplatesFromOtaEnvelope(envelope);
   if (!isValidNegotiationTemplatesPayload(templates)) {
