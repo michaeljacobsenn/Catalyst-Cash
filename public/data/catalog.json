@@ -1,7 +1,7 @@
 {
-  "version": "2026-05-07",
-  "generatedAt": "2026-04-26T00:00:00.000Z",
-  "reviewedAt": "2026-05-07T00:00:00.000Z",
+  "version": "2026-05-13",
+  "generatedAt": "2026-05-13T00:00:00.000Z",
+  "reviewedAt": "2026-05-13T00:00:00.000Z",
   "REWARDS_CATALOG": {
     "Chase Sapphire Reserve": {
       "currency": "CHASE_UR",
@@ -111,7 +111,31 @@
           "multiplier": 5
         }
       ],
-      "notes": "5% rotating quarterly categories (up to $1,500/quarter, activation required). 3x dining/drugstores. Chase Travel portal bookings earn 5x."
+      "notes": "5% rotating quarterly categories (up to $1,500/quarter, activation required). 3x dining/drugstores. Chase Travel portal bookings earn 5x.",
+      "rotatingCalendar": {
+        "2026-Q1": {
+          "categories": [
+            "dining"
+          ],
+          "source": "https://media.chase.com/news/chase-freedom-2026-q1-categories",
+          "verifiedAt": "2025-12-15",
+          "notes": "Dining is modeled directly. American Heart Association donations and Norwegian Cruise Line purchases are issuer-specific and not broad reward categories."
+        },
+        "2026-Q2": {
+          "categories": [
+            "online_shopping",
+            "groceries"
+          ],
+          "source": "https://media.chase.com/news/chase-freedom-2026-q2-categories",
+          "verifiedAt": "2026-03-16",
+          "notes": "Models Amazon as online shopping and Whole Foods as groceries. Chase Travel already has a portal-specific 5x rule; Feeding America is not a broad category."
+        },
+        "2026-Q3": {
+          "categories": [],
+          "status": "tba"
+        }
+      },
+      "lastReviewed": "2026-05-13"
     },
     "Chase Freedom Rise": {
       "currency": "CHASE_UR",
@@ -1530,7 +1554,31 @@
       "capPeriods": {
         "rotating": "quarter"
       },
-      "notes": "5% rotating quarterly categories (up to $1,500/quarter, activation required). 1% all else. First-year cashback match doubles all rewards."
+      "notes": "5% rotating quarterly categories (up to $1,500/quarter, activation required). 1% all else. First-year cashback match doubles all rewards.",
+      "rotatingCalendar": {
+        "2026-Q1": {
+          "categories": [
+            "groceries",
+            "wholesale_clubs",
+            "streaming"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q2": {
+          "categories": [
+            "dining",
+            "home_improvement"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q3": {
+          "categories": [],
+          "status": "tba"
+        }
+      },
+      "lastReviewed": "2026-05-13"
     },
     "Discover it Student Cash Back": {
       "currency": "CASH",
@@ -1542,7 +1590,31 @@
       "capPeriods": {
         "rotating": "quarter"
       },
-      "notes": "Same as Discover it Cash Back. 5% rotating quarterly categories."
+      "notes": "Same as Discover it Cash Back. 5% rotating quarterly categories.",
+      "rotatingCalendar": {
+        "2026-Q1": {
+          "categories": [
+            "groceries",
+            "wholesale_clubs",
+            "streaming"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q2": {
+          "categories": [
+            "dining",
+            "home_improvement"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q3": {
+          "categories": [],
+          "status": "tba"
+        }
+      },
+      "lastReviewed": "2026-05-13"
     },
     "Discover it Student Chrome": {
       "currency": "CASH",
@@ -1577,19 +1649,56 @@
       },
       "capPeriods": {
         "rotating": "quarter"
-      }
+      },
+      "rotatingCalendar": {
+        "2026-Q1": {
+          "categories": [
+            "groceries",
+            "wholesale_clubs",
+            "streaming"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q2": {
+          "categories": [
+            "dining",
+            "home_improvement"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q3": {
+          "categories": [],
+          "status": "tba"
+        }
+      },
+      "lastReviewed": "2026-05-13"
     },
     "Bank of America Customized Cash Rewards credit card": {
       "currency": "CASH",
       "groceries": 2,
       "wholesale_clubs": 2,
       "catch-all": 1,
-      "highest-spend": 3,
+      "choiceBonuses": [
+        {
+          "multiplier": 3,
+          "categories": [
+            "gas",
+            "online_shopping",
+            "dining",
+            "travel",
+            "drugstores",
+            "home_improvement"
+          ],
+          "capKey": "choice"
+        }
+      ],
       "caps": {
-        "highest-spend": 2500
+        "choice": 2500
       },
       "capPeriods": {
-        "highest-spend": "quarter"
+        "choice": "quarter"
       },
       "notes": "3% on one chosen category (gas, online, dining, travel, drug stores, home improvement). 2% groceries/wholesale. 1% all else. $2,500/quarter combined cap on 3%+2%."
     },
@@ -1628,13 +1737,28 @@
     },
     "Business Advantage Customized Cash Rewards Mastercard": {
       "currency": "CASH",
-      "highest-spend": 3,
       "catch-all": 1,
+      "choiceBonuses": [
+        {
+          "multiplier": 3,
+          "categories": [
+            "gas",
+            "online_shopping",
+            "dining",
+            "travel",
+            "drugstores",
+            "home_improvement",
+            "office_supply",
+            "shipping"
+          ],
+          "capKey": "choice"
+        }
+      ],
       "caps": {
-        "highest-spend": 50000
+        "choice": 50000
       },
       "capPeriods": {
-        "highest-spend": "year"
+        "choice": "year"
       },
       "notes": "3% on chosen category. 2% dining. 1% all else."
     },
@@ -1834,12 +1958,27 @@
     "U.S. Bank Cash+ Visa Signature Card": {
       "currency": "CASH",
       "catch-all": 1,
-      "highest-spend": 5,
+      "choiceBonuses": [
+        {
+          "multiplier": 5,
+          "categories": [
+            "utilities",
+            "streaming",
+            "transit",
+            "drugstores",
+            "gas",
+            "groceries",
+            "dining",
+            "online_shopping"
+          ],
+          "capKey": "choice"
+        }
+      ],
       "caps": {
-        "highest-spend": 2000
+        "choice": 2000
       },
       "capPeriods": {
-        "highest-spend": "quarter"
+        "choice": "quarter"
       },
       "notes": "5% on two chosen categories (up to $2k/quarter combined). 2% on one chosen category. 1% all else."
     },
@@ -2095,13 +2234,28 @@
     },
     "Max Cash Preferred Card": {
       "currency": "CASH",
-      "highest-spend": 5,
       "catch-all": 1,
+      "choiceBonuses": [
+        {
+          "multiplier": 5,
+          "categories": [
+            "utilities",
+            "streaming",
+            "transit",
+            "drugstores",
+            "gas",
+            "groceries",
+            "dining",
+            "online_shopping"
+          ],
+          "capKey": "choice"
+        }
+      ],
       "caps": {
-        "highest-spend": 2000
+        "choice": 2000
       },
       "capPeriods": {
-        "highest-spend": "quarter"
+        "choice": "quarter"
       },
       "notes": "5% on two chosen categories (up to $2k/quarter). 1% all else."
     },
@@ -2191,7 +2345,10 @@
     "X1 Card": {
       "currency": "CASH",
       "catch-all": 2,
-      "notes": "2x-4x on purchases depending on referrals and tier."
+      "notes": "Acquired by Robinhood; portfolio migrated. Existing holders should verify current terms before relying on rewards.",
+      "cardStatus": "discontinued",
+      "discontinuedAt": "2024-06-01",
+      "lastReviewed": "2026-05-13"
     },
     "Sofi Credit Card": {
       "currency": "CASH",
@@ -2201,7 +2358,10 @@
     "BlockFi Rewards Visa Signature Card": {
       "currency": "CASH",
       "catch-all": 1.5,
-      "notes": "1.5% back in crypto. Card discontinued but existing holders may still use it."
+      "notes": "1.5% back in crypto. Card discontinued but existing holders may still use it.",
+      "cardStatus": "discontinued",
+      "discontinuedAt": "2022-11-11",
+      "lastReviewed": "2026-05-13"
     },
     "Gemini Credit Card": {
       "currency": "CASH",
@@ -2299,5 +2459,96 @@
     "WELLS_FARGO": 1,
     "DISCOVER": 1,
     "BOFA_POINTS": 1
+  },
+  "schemaVersion": 2,
+  "VALUATIONS_METADATA": {
+    "CHASE_UR": {
+      "reviewedAt": "2026-05-13",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "AMEX_MR": {
+      "reviewedAt": "2026-05-13",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "CAPITAL_ONE": {
+      "reviewedAt": "2026-05-13",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "CITI_TYP": {
+      "reviewedAt": "2026-05-13",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "BILT": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "CASH": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "DELTA_SKYMILES": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "UNITED_MILES": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "AA_AADVANTAGE": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "SOUTHWEST_RR": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "HILTON_HONORS": {
+      "reviewedAt": "2026-05-13",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "MARRIOTT_BONVOY": {
+      "reviewedAt": "2026-05-13",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "HYATT_POINTS": {
+      "reviewedAt": "2026-05-13",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "IHG_POINTS": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "JETBLUE_POINTS": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "ALASKA_MILES": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "AEROPLAN": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "AVIOS": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "WYNDHAM": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "WELLS_FARGO": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "DISCOVER": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "BOFA_POINTS": {
+      "reviewedAt": "2026-05-13",
+      "source": "Catalyst Cash practical-average defaults"
+    }
   }
 }
