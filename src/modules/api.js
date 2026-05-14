@@ -450,7 +450,55 @@ export async function batchCategorizeTransactions(merchantNames) {
 // ═══════════════════════════════════════════════════════════════
 let _cachedConfig = null;
 let _configFetchedAt = 0;
+let _cachedConfigMetadata = null;
 const CONFIG_TTL = 15 * 60 * 1000; // 15 minutes
+const CONFIG_METADATA_STRING_FIELDS = ["configVersion", "policyVersion", "catalogVersion", "copyVersion"];
+
+function isPlainConfigObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeOptionalConfigMetadata(data) {
+  if (!isPlainConfigObject(data)) return null;
+
+  const metadata = {};
+  if (Number.isInteger(data.schemaVersion) && data.schemaVersion > 0) {
+    metadata.schemaVersion = data.schemaVersion;
+  }
+  for (const field of CONFIG_METADATA_STRING_FIELDS) {
+    if (typeof data[field] === "string" && data[field].trim()) {
+      metadata[field] = data[field];
+    }
+  }
+  if (typeof data.generatedAt === "string" && !Number.isNaN(Date.parse(data.generatedAt))) {
+    metadata.generatedAt = data.generatedAt;
+  }
+  if (Number.isFinite(data.ttlSeconds) && data.ttlSeconds > 0) {
+    metadata.ttlSeconds = data.ttlSeconds;
+  }
+  if (isPlainConfigObject(data.capabilities)) {
+    metadata.capabilities = Object.fromEntries(
+      Object.entries(data.capabilities).filter(([, value]) => typeof value === "boolean")
+    );
+  }
+  return metadata;
+}
+
+function getConfigCacheTtlMs() {
+  return Number.isFinite(_cachedConfigMetadata?.ttlSeconds) && _cachedConfigMetadata.ttlSeconds > 0
+    ? _cachedConfigMetadata.ttlSeconds * 1000
+    : CONFIG_TTL;
+}
+
+export function getLastConfigMetadata() {
+  if (!_cachedConfigMetadata) return null;
+  return Object.freeze({
+    ..._cachedConfigMetadata,
+    ...(_cachedConfigMetadata.capabilities
+      ? { capabilities: Object.freeze({ ..._cachedConfigMetadata.capabilities }) }
+      : {}),
+  });
+}
 
 /**
  * Fetch remote gating config from backend.
@@ -459,7 +507,7 @@ const CONFIG_TTL = 15 * 60 * 1000; // 15 minutes
  */
 export async function fetchGatingConfig(options = {}) {
   const forceRefresh = options?.forceRefresh === true;
-  if (!forceRefresh && _cachedConfig && Date.now() - _configFetchedAt < CONFIG_TTL) {
+  if (!forceRefresh && _cachedConfig && Date.now() - _configFetchedAt < getConfigCacheTtlMs()) {
     return _cachedConfig;
   }
   try {
@@ -471,6 +519,7 @@ export async function fetchGatingConfig(options = {}) {
     });
     if (!res.ok) return _cachedConfig;
     const data = await res.json();
+    _cachedConfigMetadata = normalizeOptionalConfigMetadata(data);
     _cachedConfig = {
       gatingMode: data.gatingMode || "soft",
       minVersion: data.minVersion || "1.0.0",

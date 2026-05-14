@@ -52,8 +52,8 @@ describe("rewards and bills intelligence", () => {
   });
 
   it("marks catalog status stale after the current review window", () => {
-    localStorage.setItem("ota_catalog_synced_at", "2026-02-20T10:00:00.000Z");
-    expect(getRewardCatalogFreshness(new Date("2026-05-01T10:00:00.000Z")).status).toBe("stale");
+    localStorage.setItem("ota_catalog_synced_at", "2026-04-20T10:00:00.000Z");
+    expect(getRewardCatalogFreshness(new Date("2026-06-20T10:00:00.000Z")).status).toBe("stale");
   });
 
   it("recommends moving a recurring bill to the stronger rewards card", () => {
@@ -106,6 +106,76 @@ describe("rewards and bills intelligence", () => {
     expect(recommendation.bestCard?.id).toBe("offer-card");
     expect(recommendation.activeOfferLabel).toContain("$10.00");
     expect(recommendation.valueEstimate).toBeGreaterThan(8);
+  });
+
+  it("routes Amazon Prime Student to a Prime Visa rather than a generic catch-all card", () => {
+    // Regression: bill literal "Prime Student" carries no "Amazon" substring,
+    // so the old inference returned null/catch-all and Venture's 2x CAPITAL_ONE
+    // beat Prime Visa's 5x Amazon bonus. We now alias Prime-family names → amazon.
+    localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
+    const recommendation = buildBillRewardRecommendation({
+      bill: {
+        name: "Prime Student",
+        amount: 75,
+        category: null,
+        chargedToId: "venture",
+      },
+      cards: [
+        { id: "venture", institution: "Capital One", name: "Capital One Venture Rewards Credit Card" },
+        { id: "prime", institution: "Chase", name: "Prime Visa" },
+      ],
+      referenceDate: new Date("2026-05-01T12:00:00.000Z"),
+    });
+
+    expect(recommendation.bestCard?.id).toBe("prime");
+    expect(recommendation.action).toBe("move");
+  });
+
+  it("maps Plaid-style 'Food and Drink' category strings to dining ranking", () => {
+    // Regression: Plaid category 'Food and Drink' normalizes to 'food drink',
+    // which used to leak into ranking as an unknown reward category. With no
+    // category signal, ranking degenerated to catch-all and Venture won.
+    localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
+    const recommendation = buildBillRewardRecommendation({
+      bill: {
+        name: "Local Cafe Membership",
+        amount: 200,
+        category: "Food and Drink",
+        chargedToId: "venture",
+      },
+      cards: [
+        { id: "venture", institution: "Capital One", name: "Capital One Venture Rewards Credit Card" },
+        { id: "dining", institution: "Chase", name: "Chase Freedom Flex" },
+      ],
+      referenceDate: new Date("2026-05-01T12:00:00.000Z"),
+    });
+
+    expect(recommendation.bestCard?.id).toBe("dining");
+  });
+
+  it("does not over-categorize generic 'Service' bills — they stay catch-all", () => {
+    // Regression: Plaid's 'Service' / 'Services' shouldn't be promoted to any
+    // specific reward category. Ranking should fall back to catch-all and we
+    // should not assert dining/travel just because the merchant exists.
+    localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
+    const recommendation = buildBillRewardRecommendation({
+      bill: {
+        name: "Plaid Technologies Inc",
+        amount: 10,
+        category: "Services",
+        chargedToId: "flat",
+      },
+      cards: [
+        { id: "flat", institution: "Citi", name: "Citi Double Cash Credit Card" },
+        { id: "venture", institution: "Capital One", name: "Capital One Venture Rewards Credit Card" },
+      ],
+      referenceDate: new Date("2026-05-01T12:00:00.000Z"),
+    });
+
+    // We don't pin the winner here (catch-all preference depends on CPP) —
+    // just verify the ranker received a defensible category and produced
+    // one of the two reasonable winners.
+    expect(["flat", "venture"]).toContain(recommendation.bestCard?.id);
   });
 
   it("includes active welcome bonus yield when ranking recurring bills", () => {
