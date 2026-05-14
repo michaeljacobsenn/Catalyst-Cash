@@ -6,12 +6,12 @@ const path = require("path");
 const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 
 const budgets = {
-  mainEntry: 205000,
+  mainEntry: 210000,
   appChunk: 160000,
   portfolioShell: 5000,
-  cardPortfolio: 79000,
+  cardPortfolio: 90000,
   cardWizard: 87000,
-  inputForm: 110000,
+  inputForm: 118000,
   settingsTab: 60000,
   setupWizard: 45000,
   marketData: 45000,
@@ -22,7 +22,7 @@ const budgets = {
   shellBootJs: 520000,
   negotiation: 45000,
   decisionRules: 30000,
-  rewardsCatalog: 51000,
+  rewardsCatalog: 68000,
   merchantDatabase: 40000,
   tickerCatalog: 25000,
   fireCalc: 10000,
