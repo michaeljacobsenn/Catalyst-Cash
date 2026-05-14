@@ -15,7 +15,36 @@ vi.mock("./logger.js", () => ({
 vi.mock("./backendUrl.js", () => ({ getBackendUrl: () => "https://test.example.com" }));
 vi.mock("./subscription.js", () => ({ getOrCreateDeviceId: () => Promise.resolve("test-device-123") }));
 
-const { trackFunnel, hasFunnelEvent, getFunnelEvents, trackSupportEvent, getSupportEvents } = await import("./funnelAnalytics.js");
+const {
+  trackFunnel,
+  hasFunnelEvent,
+  getFunnelEvents,
+  trackSupportEvent,
+  getSupportEvents,
+  VALID_PLAID_TELEMETRY_EVENTS,
+  PLAID_TELEMETRY_CONTEXT_KEYS,
+  isValidPlaidTelemetryEvent,
+  buildPlaidTelemetryContext,
+  trackPlaidTelemetry,
+} = await import("./funnelAnalytics.js");
+
+const REQUIRED_PHASE_0_PLAID_EVENTS = [
+  "plaid_link_started",
+  "plaid_link_succeeded",
+  "plaid_link_exited",
+  "plaid_exchange_failed",
+  "plaid_limit_blocked",
+  "plaid_refresh_requested",
+  "plaid_refresh_result",
+  "plaid_stale_snapshot_seen",
+  "plaid_reconnect_started",
+  "plaid_reconnect_succeeded",
+  "plaid_reconnect_failed",
+  "manual_fallback_used",
+  "ledger_preview_opened",
+  "ledger_preview_upgraded",
+  "plaid_cost_summary_joined_to_conversion",
+];
 
 describe("funnelAnalytics", () => {
   beforeEach(() => {
@@ -109,6 +138,139 @@ describe("funnelAnalytics", () => {
       }
       const events = await getSupportEvents();
       expect(events.length).toBeLessThanOrEqual(100);
+    });
+  });
+
+  describe("Plaid telemetry allowlist and context sanitizer", () => {
+    it("recognizes every required Phase 0 Plaid event", () => {
+      expect(Array.from(VALID_PLAID_TELEMETRY_EVENTS).sort()).toEqual(REQUIRED_PHASE_0_PLAID_EVENTS.sort());
+      for (const eventName of REQUIRED_PHASE_0_PLAID_EVENTS) {
+        expect(isValidPlaidTelemetryEvent(eventName)).toBe(true);
+      }
+    });
+
+    it("rejects unknown Plaid telemetry events", async () => {
+      expect(isValidPlaidTelemetryEvent("plaid_unknown_future_event")).toBe(false);
+      await expect(trackPlaidTelemetry("plaid_unknown_future_event", { tier: "free" })).resolves.toBe(false);
+    });
+
+    it("keeps only allowlisted low-risk Plaid context fields", () => {
+      const context = {
+        tier: "free",
+        surface: "dashboard",
+        source: "manual_refresh",
+        reason: "user_intent",
+        reconnect: true,
+        manual: false,
+        background: true,
+        cooldownState: "ready",
+        result: "success",
+        datasets: ["balances", "transactions", "liabilities", "investments", "identity"],
+        limit: 1,
+        existingConnectionCount: 1,
+        existingItemCount: 1,
+        connectionCount: 2,
+        refreshedItemCount: 1,
+        cachedItemCount: 3,
+        failedItemCount: 0,
+        retryAfterMs: 60000,
+        accountCountBucket: "2-5",
+        transactionCountBucket: "101-500",
+        cachedAgeBucket: "1h-24h",
+        ageBucket: "1d-7d",
+        durationBucket: "<1s",
+        errorCode: "ITEM_LOGIN_REQUIRED",
+        errorType: "ITEM_ERROR",
+        status: "blocked",
+        knownIssue: true,
+        retryable: false,
+        institutionId: "ins_109508",
+        institutionIdKnown: true,
+        recordType: "preview",
+        count: 4,
+        hasPlaid: true,
+        priorEventSeen: true,
+        daysSincePreview: 3,
+        tierBefore: "free",
+        plan: "pro",
+        linkedItemCount: 1,
+        cost30d: 1.25,
+        converted: true,
+        retained: false,
+        activeDays: 7,
+        notAllowed: "drop-me",
+      };
+
+      const sanitized = buildPlaidTelemetryContext(context);
+      expect(Object.keys(sanitized).sort()).toEqual(Array.from(PLAID_TELEMETRY_CONTEXT_KEYS).sort());
+      expect(sanitized.datasets).toEqual(["balances", "transactions", "liabilities", "investments"]);
+      expect(sanitized.notAllowed).toBeUndefined();
+    });
+
+    it("removes forbidden Plaid/account/token fields and sensitive raw values", () => {
+      const longReason = "too long ".repeat(40);
+      const sanitized = buildPlaidTelemetryContext({
+        tier: "pro",
+        reason: longReason,
+        access_token: "access-secret",
+        public_token: "public-secret",
+        processor_token: "processor-secret",
+        item_id: "item-secret",
+        account_id: "account-secret",
+        transaction_id: "transaction-secret",
+        accountName: "Everyday Checking",
+        officialAccountName: "Official Everyday Checking",
+        accountMask: "1234",
+        routingNumber: "011000015",
+        accountNumber: "000123456789",
+        balanceAmount: 1234.56,
+        transactionAmount: 78.9,
+        merchantName: "Sensitive Merchant",
+        rawPlaidMetadata: { public_token: "nested-public" },
+        rawErrorObject: { message: "nested-error" },
+        rawInstitutionObject: { name: "Bank" },
+        rawAccountObject: { name: "Checking" },
+        rawTransactionObject: { merchant_name: "Merchant" },
+      });
+
+      expect(sanitized).toEqual({
+        tier: "pro",
+        reason: longReason.slice(0, 200),
+      });
+      const serialized = JSON.stringify(sanitized);
+      expect(serialized).not.toContain("access-secret");
+      expect(serialized).not.toContain("public-secret");
+      expect(serialized).not.toContain("processor-secret");
+      expect(serialized).not.toContain("item-secret");
+      expect(serialized).not.toContain("account-secret");
+      expect(serialized).not.toContain("transaction-secret");
+      expect(serialized).not.toContain("Sensitive Merchant");
+      expect(serialized).not.toContain("nested-public");
+    });
+
+    it("does not preserve nested raw Plaid-like objects under allowlisted keys", () => {
+      const sanitized = buildPlaidTelemetryContext({
+        tier: "free",
+        surface: { rawAccount: { account_id: "acct-secret" } },
+        reason: { rawError: { message: "Plaid error details" } },
+        errorCode: "ITEM_LOGIN_REQUIRED",
+      });
+
+      expect(sanitized).toEqual({
+        tier: "free",
+        errorCode: "ITEM_LOGIN_REQUIRED",
+      });
+    });
+
+    it("uses the Plaid sanitizer for the existing reconnect support event", async () => {
+      await trackSupportEvent("plaid_reconnect_failed", {
+        error: "raw error message",
+        errorCode: "ITEM_LOGIN_REQUIRED",
+        access_token: "access-secret",
+      });
+      const events = await getSupportEvents();
+      expect(events).toHaveLength(1);
+      expect(events[0].context).toEqual({ errorCode: "ITEM_LOGIN_REQUIRED" });
     });
   });
 });
