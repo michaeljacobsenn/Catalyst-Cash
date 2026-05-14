@@ -784,6 +784,159 @@ export const NEGOTIABLE_MERCHANTS = [
   },
 ];
 
+const NEGOTIATION_TEMPLATES_PAYLOAD_SCHEMA_VERSION = 1;
+const NEGOTIATION_TEMPLATES_PAYLOAD_VERSION = "2026-05-13.1";
+const NEGOTIATION_TEMPLATES_PAYLOAD_GENERATED_AT = "2026-05-13T00:00:00.000Z";
+const NEGOTIATION_TEMPLATES_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
+const NEGOTIATION_TEMPLATES_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+const SAFE_NEGOTIATION_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
+const BUNDLED_NEGOTIATION_TEMPLATES = NEGOTIABLE_MERCHANTS.map((template) => ({
+  ...template,
+  aliases: [...template.aliases],
+}));
+
+function copyNegotiationTemplates(templates = BUNDLED_NEGOTIATION_TEMPLATES) {
+  return templates.map((template) => ({
+    ...template,
+    aliases: [...template.aliases],
+  }));
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseNegotiationCatalogDate(value) {
+  const parsed = new Date(String(value || ""));
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
+function isSafeNegotiationVersion(value) {
+  return typeof value === "string" && SAFE_NEGOTIATION_VERSION_PATTERN.test(value.trim());
+}
+
+function negotiationEnvelopeFailure(reason) {
+  return { valid: false, reason };
+}
+
+function validateNegotiationTemplateEnvelopeMetadata(envelope, options = {}) {
+  if (!isPlainObject(envelope)) return negotiationEnvelopeFailure("envelope_not_object");
+  const expectedSchemaVersion = Number.isInteger(options.expectedSchemaVersion)
+    ? options.expectedSchemaVersion
+    : NEGOTIATION_TEMPLATES_PAYLOAD_SCHEMA_VERSION;
+  if (envelope.schemaVersion !== expectedSchemaVersion) return negotiationEnvelopeFailure("unsupported_schema_version");
+
+  const envelopeVersion = envelope.negotiationTemplatesVersion || envelope.catalogVersion || envelope.version;
+  if (!isSafeNegotiationVersion(envelopeVersion)) return negotiationEnvelopeFailure("invalid_catalog_version");
+
+  const generatedAt = parseNegotiationCatalogDate(envelope.generatedAt);
+  if (!generatedAt) return negotiationEnvelopeFailure("invalid_generated_at");
+
+  const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
+  const maxAgeMs = Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : NEGOTIATION_TEMPLATES_MAX_AGE_MS;
+  const futureSkewMs = Number.isFinite(options.futureSkewMs) ? options.futureSkewMs : NEGOTIATION_TEMPLATES_MAX_FUTURE_SKEW_MS;
+  if (generatedAt.getTime() > now.getTime() + futureSkewMs) return negotiationEnvelopeFailure("generated_at_in_future");
+  if (maxAgeMs >= 0 && now.getTime() - generatedAt.getTime() > maxAgeMs) {
+    return negotiationEnvelopeFailure("generated_at_stale");
+  }
+
+  if (!isPlainObject(envelope.payload) && !Array.isArray(envelope.NEGOTIATION_TEMPLATES)) {
+    return negotiationEnvelopeFailure("payload_not_object");
+  }
+  if (envelope.NEGOTIATION_TEMPLATES != null && !Array.isArray(envelope.NEGOTIATION_TEMPLATES)) {
+    return negotiationEnvelopeFailure("negotiation_templates_payload_not_array");
+  }
+  if (envelope.payload?.NEGOTIATION_TEMPLATES != null && !Array.isArray(envelope.payload.NEGOTIATION_TEMPLATES)) {
+    return negotiationEnvelopeFailure("negotiation_templates_payload_not_array");
+  }
+  const templates = getNegotiationTemplatesFromOtaEnvelope(envelope);
+  if (templates == null) return negotiationEnvelopeFailure("payload_empty");
+
+  if (envelope.signature != null && !isPlainObject(envelope.signature)) return negotiationEnvelopeFailure("invalid_signature_metadata");
+  if (envelope.publicKey != null && !isPlainObject(envelope.publicKey)) return negotiationEnvelopeFailure("invalid_public_key_metadata");
+  if (envelope.signature?.keyId && envelope.publicKey?.keyId && envelope.signature.keyId !== envelope.publicKey.keyId) {
+    return negotiationEnvelopeFailure("signature_key_mismatch");
+  }
+
+  return {
+    valid: true,
+    schemaVersion: envelope.schemaVersion,
+    catalogVersion: String(envelopeVersion),
+    generatedAt: generatedAt.toISOString(),
+    signed: Boolean(envelope.signature),
+  };
+}
+
+function hasControlCharacters(value) {
+  return Array.from(value).some((char) => {
+    const code = char.charCodeAt(0);
+    return code <= 31 || code === 127;
+  });
+}
+
+function isSafeTemplateText(value, maxLength = 2200) {
+  return typeof value === "string" &&
+    value === value.trim() &&
+    value.length > 0 &&
+    value.length <= maxLength &&
+    !hasControlCharacters(value);
+}
+
+function isValidNegotiationTemplatesPayload(templates) {
+  if (!Array.isArray(templates) || templates.length === 0) return false;
+  const seenMerchants = new Set();
+  return templates.every((template) => {
+    if (!isPlainObject(template)) return false;
+    if (!isSafeTemplateText(template.merchant, 120) || seenMerchants.has(template.merchant.toLowerCase())) return false;
+    seenMerchants.add(template.merchant.toLowerCase());
+    if (!isSafeTemplateText(template.type, 80) || !isSafeTemplateText(template.tactic, 2200)) return false;
+    if (!Array.isArray(template.aliases) || template.aliases.length === 0 || template.aliases.length > 20) return false;
+    return template.aliases.every((alias) => isSafeTemplateText(alias, 120));
+  });
+}
+
+export function getBundledNegotiationTemplatesPayloadEnvelope() {
+  return {
+    schemaVersion: NEGOTIATION_TEMPLATES_PAYLOAD_SCHEMA_VERSION,
+    negotiationTemplatesVersion: NEGOTIATION_TEMPLATES_PAYLOAD_VERSION,
+    generatedAt: NEGOTIATION_TEMPLATES_PAYLOAD_GENERATED_AT,
+    payload: {
+      NEGOTIATION_TEMPLATES: copyNegotiationTemplates(),
+    },
+  };
+}
+
+export function getNegotiationTemplatesFromOtaEnvelope(envelope) {
+  if (!isPlainObject(envelope)) return null;
+  if (Array.isArray(envelope.NEGOTIATION_TEMPLATES)) return envelope.NEGOTIATION_TEMPLATES;
+  if (Array.isArray(envelope.payload?.NEGOTIATION_TEMPLATES)) return envelope.payload.NEGOTIATION_TEMPLATES;
+  return null;
+}
+
+export function validateNegotiationTemplatesOtaEnvelope(envelope, options = {}) {
+  const signedEnvelope = validateNegotiationTemplateEnvelopeMetadata(envelope, options);
+  if (!signedEnvelope.valid) return signedEnvelope;
+  const templates = getNegotiationTemplatesFromOtaEnvelope(envelope);
+  if (!isValidNegotiationTemplatesPayload(templates)) {
+    return { valid: false, reason: "invalid_negotiation_templates" };
+  }
+  return {
+    valid: true,
+    schemaVersion: signedEnvelope.schemaVersion,
+    negotiationTemplatesVersion: signedEnvelope.catalogVersion,
+    generatedAt: signedEnvelope.generatedAt,
+    count: templates.length,
+    signed: signedEnvelope.signed,
+  };
+}
+
+export function getNegotiationTemplatesWithBundledFallback(envelope, options = {}) {
+  const validation = validateNegotiationTemplatesOtaEnvelope(envelope, options);
+  if (!validation.valid) return copyNegotiationTemplates();
+  const templates = getNegotiationTemplatesFromOtaEnvelope(envelope);
+  return isValidNegotiationTemplatesPayload(templates) ? copyNegotiationTemplates(templates) : copyNegotiationTemplates();
+}
+
 /**
  * Simple Levenshtein edit-distance for typo tolerance.
  * Only used as a fallback when exact substring matching fails.
