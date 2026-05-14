@@ -1,5 +1,79 @@
 import { expect, test } from "vitest";
-import { getNegotiableMerchant } from "./negotiation.js";
+import {
+  getBundledNegotiationTemplatesPayloadEnvelope,
+  getNegotiableMerchant,
+  getNegotiationTemplatesFromOtaEnvelope,
+  getNegotiationTemplatesWithBundledFallback,
+  validateNegotiationTemplatesOtaEnvelope,
+} from "./negotiation.js";
+
+test("validates and extracts the bundled negotiation templates payload envelope", () => {
+  const envelope = getBundledNegotiationTemplatesPayloadEnvelope();
+  const result = validateNegotiationTemplatesOtaEnvelope(envelope, {
+    now: new Date("2026-05-14T12:00:00.000Z"),
+  });
+  const templates = getNegotiationTemplatesFromOtaEnvelope(envelope);
+
+  expect(result).toMatchObject({
+    valid: true,
+    schemaVersion: 1,
+    negotiationTemplatesVersion: "2026-05-13.1",
+    signed: false,
+  });
+  expect(result.count).toBe(templates.length);
+  expect(result.count).toBeGreaterThan(50);
+  expect(templates.find((template) => template.merchant === "Comcast")?.tactic).toContain("$20-$40/mo");
+});
+
+test("rejects malformed negotiation template envelopes fail-closed", () => {
+  const base = {
+    schemaVersion: 1,
+    negotiationTemplatesVersion: "2026-05-13.1",
+    generatedAt: "2026-05-13T12:00:00.000Z",
+  };
+  const now = new Date("2026-05-14T12:00:00.000Z");
+
+  expect(validateNegotiationTemplatesOtaEnvelope({ ...base, payload: [] }, { now }).reason).toBe("payload_not_object");
+  expect(validateNegotiationTemplatesOtaEnvelope({ ...base, payload: { NEGOTIATION_TEMPLATES: {} } }, { now }).reason).toBe(
+    "negotiation_templates_payload_not_array"
+  );
+  expect(validateNegotiationTemplatesOtaEnvelope({ ...base, payload: { NEGOTIATION_TEMPLATES: [] } }, { now }).reason).toBe(
+    "invalid_negotiation_templates"
+  );
+  expect(
+    validateNegotiationTemplatesOtaEnvelope(
+      {
+        ...base,
+        payload: {
+          NEGOTIATION_TEMPLATES: [
+            { merchant: "Comcast", aliases: ["Comcast"], type: "ISP", tactic: "" },
+          ],
+        },
+      },
+      { now }
+    ).reason
+  ).toBe("invalid_negotiation_templates");
+});
+
+test("falls back to bundled negotiation templates for malformed envelopes", () => {
+  const templates = getNegotiationTemplatesWithBundledFallback(
+    {
+      schemaVersion: 1,
+      negotiationTemplatesVersion: "2026-05-13.1",
+      generatedAt: "2026-05-13T12:00:00.000Z",
+      payload: {
+        NEGOTIATION_TEMPLATES: [
+          { merchant: "Comcast", aliases: ["Comcast"], type: "ISP", tactic: "" },
+        ],
+      },
+    },
+    { now: new Date("2026-05-14T12:00:00.000Z") }
+  );
+
+  expect(templates.find((template) => template.merchant === "Comcast")?.tactic).toContain("$20-$40/mo");
+  expect(getNegotiableMerchant("COMCAST CABLE TRL...")?.merchant).toBe("Comcast");
+  expect(getNegotiableMerchant("Spotfy")?.merchant).toBe("Spotify");
+});
 
 test("getNegotiableMerchant returns correct tactic for exact matches", () => {
   const result = getNegotiableMerchant("Sirius XM");

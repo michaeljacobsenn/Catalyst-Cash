@@ -33,7 +33,16 @@ vi.mock("./utils.js", () => ({
   },
 }));
 
-import { batchCategorizeTransactions, callAudit, classifyMerchant, fetchGatingConfig, getBackendUrl, streamAudit } from "./api.js";
+import {
+  batchCategorizeTransactions,
+  callAudit,
+  classifyMerchant,
+  fetchGatingConfig,
+  getConfigDisplayCopy,
+  getBackendUrl,
+  getLastConfigMetadata,
+  streamAudit,
+} from "./api.js";
 import { fetchWithRetry } from "./fetchWithRetry.js";
 import { db } from "./utils.js";
 
@@ -188,6 +197,242 @@ describe("backend URL selection", () => {
     expect(fetchSpy).toHaveBeenCalledWith(
       "https://catalystcash-api.portfoliopro-app.workers.dev/config",
       expect.objectContaining({ method: "GET" })
+    );
+  });
+
+  it("caches and exposes valid optional /config metadata without changing the gating shape", async () => {
+    vi.stubGlobal("window", {
+      location: { hostname: "127.0.0.1" },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        schemaVersion: 1,
+        configVersion: "2026-05-13.1",
+        generatedAt: "2026-05-13T13:00:00.000Z",
+        ttlSeconds: 300,
+        policyVersion: "worker-policy-v1",
+        catalogVersion: "builtin-catalog",
+        copyVersion: "builtin-copy",
+        capabilities: {
+          versionedConfig: true,
+          remoteCopy: false,
+        },
+        displayCopy: {
+          aiLimits: {
+            auditLimitFallback: "Remote audit fallback copy.",
+            chatRemainingToday: "Remote {remaining} {modelName} chats left.",
+            unknownKey: "Ignored.",
+          },
+          plaidStatus: {
+            reconnectRequired: "Remote reconnect copy.",
+            cachedWaitingForLiveSync: "Remote cached sync copy.",
+            unknownKey: "Ignored.",
+          },
+        },
+        gatingMode: "live",
+        minVersion: "2.0.0",
+      }),
+    })));
+
+    const config = await fetchGatingConfig({ forceRefresh: true });
+
+    expect(config).toEqual({ gatingMode: "live", minVersion: "2.0.0" });
+    expect(Object.keys(config)).toEqual(["gatingMode", "minVersion"]);
+    expect(getLastConfigMetadata()).toEqual({
+      schemaVersion: 1,
+      configVersion: "2026-05-13.1",
+      generatedAt: "2026-05-13T13:00:00.000Z",
+      ttlSeconds: 300,
+      policyVersion: "worker-policy-v1",
+      catalogVersion: "builtin-catalog",
+      copyVersion: "builtin-copy",
+      capabilities: {
+        versionedConfig: true,
+        remoteCopy: false,
+      },
+      displayCopy: {
+        aiLimits: {
+          auditLimitFallback: "Remote audit fallback copy.",
+          chatRemainingToday: "Remote {remaining} {modelName} chats left.",
+        },
+        plaidStatus: {
+          reconnectRequired: "Remote reconnect copy.",
+          cachedWaitingForLiveSync: "Remote cached sync copy.",
+        },
+      },
+    });
+    expect(getConfigDisplayCopy().aiLimits.auditLimitFallback).toBe("Remote audit fallback copy.");
+    expect(getConfigDisplayCopy().aiLimits.modelDailyLimitReached).toBe(
+      "Daily {modelId} limit reached ({limit}/day). Try a different AI model."
+    );
+    expect(getConfigDisplayCopy().plaidStatus.reconnectRequired).toBe("Remote reconnect copy.");
+    expect(getConfigDisplayCopy().plaidStatus.noBankConnections).toBe(
+      "No bank connections. Connect via Settings > Bank Connections."
+    );
+  });
+
+  it("sanitizes malformed optional /config metadata without changing gating fallback behavior", async () => {
+    vi.stubGlobal("window", {
+      location: { hostname: "127.0.0.1" },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        schemaVersion: "1",
+        configVersion: "",
+        generatedAt: "not-a-date",
+        ttlSeconds: -1,
+        policyVersion: null,
+        catalogVersion: {},
+        copyVersion: [],
+        capabilities: {
+          versionedConfig: "yes",
+          remoteCopy: false,
+        },
+        displayCopy: {
+          aiLimits: {
+            auditLimitFallback: "",
+            chatRemainingToday: 123,
+            modelDailyLimitReached: "x".repeat(241),
+          },
+          plaidStatus: {
+            reconnectRequired: "",
+            cachedWaitingForLiveSync: "<script>alert(1)</script>",
+            noBankConnections: 123,
+          },
+        },
+        gatingMode: "soft",
+        minVersion: "2.0.0",
+      }),
+    })));
+
+    const config = await fetchGatingConfig({ forceRefresh: true });
+
+    expect(config).toEqual({ gatingMode: "soft", minVersion: "2.0.0" });
+    expect(Object.keys(config)).toEqual(["gatingMode", "minVersion"]);
+    expect(getLastConfigMetadata()).toEqual({
+      capabilities: {
+        remoteCopy: false,
+      },
+    });
+    expect(getConfigDisplayCopy().aiLimits.auditLimitFallback).toBe("Daily audit limit reached. Try again later.");
+    expect(getConfigDisplayCopy().plaidStatus.reconnectRequired).toBe(
+      "Your linked banks need to be reconnected in Settings > Bank Connections before balances can sync."
+    );
+  });
+
+  it("honors valid server ttlSeconds for the config cache duration", async () => {
+    vi.stubGlobal("window", {
+      location: { hostname: "127.0.0.1" },
+    });
+    let now = 1_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          schemaVersion: 1,
+          ttlSeconds: 1,
+          gatingMode: "soft",
+          minVersion: "2.0.0",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          schemaVersion: 1,
+          ttlSeconds: 1,
+          gatingMode: "live",
+          minVersion: "2.1.0",
+        }),
+      });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await expect(fetchGatingConfig({ forceRefresh: true })).resolves.toEqual({
+      gatingMode: "soft",
+      minVersion: "2.0.0",
+    });
+
+    now += 999;
+    await expect(fetchGatingConfig()).resolves.toEqual({
+      gatingMode: "soft",
+      minVersion: "2.0.0",
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    now += 2;
+    await expect(fetchGatingConfig()).resolves.toEqual({
+      gatingMode: "live",
+      minVersion: "2.1.0",
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to the existing cache duration when ttlSeconds is malformed", async () => {
+    vi.stubGlobal("window", {
+      location: { hostname: "127.0.0.1" },
+    });
+    let now = 10_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const fetchSpy = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        schemaVersion: 1,
+        ttlSeconds: "1",
+        gatingMode: "soft",
+        minVersion: "2.0.0",
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await expect(fetchGatingConfig({ forceRefresh: true })).resolves.toEqual({
+      gatingMode: "soft",
+      minVersion: "2.0.0",
+    });
+
+    now += 14 * 60 * 1000;
+    await expect(fetchGatingConfig()).resolves.toEqual({
+      gatingMode: "soft",
+      minVersion: "2.0.0",
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(getLastConfigMetadata()).toEqual({ schemaVersion: 1 });
+  });
+
+  it("falls back to bundled display copy when remote display copy is stale", async () => {
+    vi.stubGlobal("window", {
+      location: { hostname: "127.0.0.1" },
+    });
+    let now = 50_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        schemaVersion: 1,
+        ttlSeconds: 1,
+        displayCopy: {
+          aiLimits: {
+            auditRemaining: "Remote {remaining}/{limit} audits left.",
+          },
+          plaidStatus: {
+            noBankConnections: "Remote connect a bank copy.",
+          },
+        },
+        gatingMode: "soft",
+        minVersion: "2.0.0",
+      }),
+    })));
+
+    await fetchGatingConfig({ forceRefresh: true });
+    expect(getConfigDisplayCopy().aiLimits.auditRemaining).toBe("Remote {remaining}/{limit} audits left.");
+    expect(getConfigDisplayCopy().plaidStatus.noBankConnections).toBe("Remote connect a bank copy.");
+
+    now += 1001;
+    expect(getConfigDisplayCopy().aiLimits.auditRemaining).toBe("{remaining} of {limit} audits remaining");
+    expect(getConfigDisplayCopy().plaidStatus.noBankConnections).toBe(
+      "No bank connections. Connect via Settings > Bank Connections."
     );
   });
 
