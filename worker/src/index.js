@@ -61,6 +61,7 @@ import {
 } from "./lib/plaidSync.js";
 import {
   loadPlaidRoiSummary,
+  recordPlaidUsageAttributionDaily,
   recordPlaidUsageDaily,
 } from "./lib/plaidRoi.js";
 import {
@@ -500,6 +501,53 @@ function getAlignedCooldownRetryAfterMs(lastSyncAt = 0, cooldownMs = 0, now = Da
 
 function getPlaidDatasetAction(dataset) {
   return `dataset-${dataset}`;
+}
+
+function bucketPlaidAttributionAccountCount(count) {
+  const safeCount = Math.max(0, Number(count) || 0);
+  if (safeCount === 0) return "0";
+  if (safeCount === 1) return "1";
+  if (safeCount <= 3) return "2-3";
+  if (safeCount <= 7) return "4-7";
+  return "8+";
+}
+
+function getPlaidAttributionAccountBucket(result = {}) {
+  const accounts = Array.isArray(result?.balancesPayload?.accounts) ? result.balancesPayload.accounts : null;
+  return accounts ? bucketPlaidAttributionAccountCount(accounts.length) : "unknown";
+}
+
+function getPlaidAttributionDatasets(result = {}) {
+  const datasets = [];
+  if (result?.balancesRefreshed) datasets.push("balances");
+  if (result?.transactionsRefreshed) datasets.push("transactions");
+  if (result?.liabilitiesRefreshed) datasets.push("liabilities");
+  return datasets;
+}
+
+function recordPlaidUsageAttributionBestEffort(ctx, env, {
+  tier,
+  source,
+  result,
+  itemCount = 1,
+  accountCountBucket,
+} = {}) {
+  if (!env?.DB) return;
+  const datasets = getPlaidAttributionDatasets(result);
+  if (!datasets.length) return;
+
+  const task = recordPlaidUsageAttributionDaily(env.DB, {
+    tier: tier || "unknown",
+    source,
+    datasets,
+    callCount: 1,
+    itemCount,
+    accountCountBucket: accountCountBucket || getPlaidAttributionAccountBucket(result),
+  }).catch((error) => {
+    workerLog(env, "warn", "plaid-roi", "Plaid usage attribution write failed", { error });
+  });
+  if (ctx?.waitUntil) ctx.waitUntil(task);
+  else void task;
 }
 
 async function getPlaidDatasetTimestamp(db, userId, itemId, dataset, syncRow = null) {
@@ -2357,6 +2405,14 @@ export default {
               source: "direct-balances",
               balancesRefreshed: true,
             });
+            recordPlaidUsageAttributionBestEffort(ctx, env, {
+              tier: tierId,
+              source: "direct-balances",
+              result: {
+                balancesRefreshed: true,
+                balancesPayload: plaidData,
+              },
+            });
           }
           return new Response(JSON.stringify(plaidData), {
             status: 200,
@@ -2427,6 +2483,13 @@ export default {
               itemId,
               source: "direct-liabilities",
               liabilitiesRefreshed: true,
+            });
+            recordPlaidUsageAttributionBestEffort(ctx, env, {
+              tier: tierId,
+              source: "direct-liabilities",
+              result: {
+                liabilitiesRefreshed: true,
+              },
             });
           }
           return new Response(JSON.stringify(plaidData), {
@@ -2574,6 +2637,11 @@ export default {
             source: "direct-transactions",
             transactionsRefreshed: true,
           });
+          recordPlaidUsageAttributionBestEffort(ctx, env, {
+            tier: tierId,
+            source: "direct-transactions",
+            result: { transactionsRefreshed: true },
+          });
 
           return new Response(JSON.stringify(mergedTransactions), {
             status: 200,
@@ -2639,6 +2707,11 @@ export default {
                 balancesRefreshed: result.balancesRefreshed,
                 transactionsRefreshed: result.transactionsRefreshed,
                 liabilitiesRefreshed: result.liabilitiesRefreshed,
+              });
+              recordPlaidUsageAttributionBestEffort(ctx, env, {
+                tier: "unknown",
+                source: "webhook",
+                result,
               });
               // Balance sync persisted to D1
             };
@@ -2731,6 +2804,11 @@ export default {
                 balancesRefreshed: result.balancesRefreshed,
                 transactionsRefreshed: result.transactionsRefreshed,
                 liabilitiesRefreshed: result.liabilitiesRefreshed,
+              });
+              recordPlaidUsageAttributionBestEffort(ctx, env, {
+                tier: tierId,
+                source: "maintenance",
+                result,
               });
               refreshedItemIds.push(syncItemId);
               if (result.balancesRefreshed) balancesRefreshed += 1;
@@ -2836,6 +2914,11 @@ export default {
                 transactionsRefreshed: result.transactionsRefreshed,
                 liabilitiesRefreshed: result.liabilitiesRefreshed,
               });
+              recordPlaidUsageAttributionBestEffort(ctx, env, {
+                tier: tierId,
+                source: "manual",
+                result,
+              });
               anySuccess = true;
             } catch (err) {
               const providerError = extractPlaidProviderError(err);
@@ -2922,6 +3005,11 @@ export default {
                 balancesRefreshed: result.balancesRefreshed,
                 transactionsRefreshed: result.transactionsRefreshed,
                 liabilitiesRefreshed: result.liabilitiesRefreshed,
+              });
+              recordPlaidUsageAttributionBestEffort(ctx, env, {
+                tier: deepTierId,
+                source: "deep",
+                result,
               });
             } catch (err) {
               workerLog(env, "warn", "plaid-sync", "Deep sync item failed", {
