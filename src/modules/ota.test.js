@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { syncOTAData } from "./ota.js";
+import {
+  getMerchantDatabaseFromOtaEnvelope,
+  syncOTAData,
+  validateMerchantOtaEnvelope,
+  validateSignedOtaCatalogEnvelope,
+} from "./ota.js";
+import {
+  extractCategoryByKeywords,
+  getBundledMerchantPayloadEnvelope,
+  MERCHANT_DATABASE,
+  resetMerchantDatabaseToBundled,
+} from "./merchantDatabase.js";
 
 const storage = new Map();
 
@@ -19,9 +30,177 @@ globalThis.localStorage = {
   },
 };
 
+const VALID_SIGNED_CATALOG_ENVELOPE = {
+  schemaVersion: 2,
+  catalogVersion: "2026-05-13.1",
+  generatedAt: "2026-05-13T12:00:00.000Z",
+  payload: {
+    REWARDS_CATALOG: {
+      "Signed Test Card": { currency: "CASH", "catch-all": 1 },
+    },
+    VALUATIONS: { CASH: 1 },
+  },
+  signature: {
+    algorithm: "Ed25519",
+    keyId: "catalog-key-2026-05",
+    value: "abcdefghijklmnopqrstuvwxyzABCDEF0123456789-_",
+    signedAt: "2026-05-13T12:01:00.000Z",
+  },
+  publicKey: {
+    algorithm: "Ed25519",
+    keyId: "catalog-key-2026-05",
+    value: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123456789-_",
+  },
+};
+const VALID_SIGNED_CATALOG_NOW = new Date("2026-05-14T12:00:00.000Z");
+
+function cloneValidSignedEnvelope(overrides = {}) {
+  return {
+    ...structuredClone(VALID_SIGNED_CATALOG_ENVELOPE),
+    ...overrides,
+  };
+}
+
+describe("signed OTA catalog envelope validation", () => {
+  it("accepts a valid signed catalog envelope without applying it", () => {
+    expect(
+      validateSignedOtaCatalogEnvelope(VALID_SIGNED_CATALOG_ENVELOPE, {
+        now: new Date("2026-05-14T12:00:00.000Z"),
+      })
+    ).toEqual({
+      valid: true,
+      schemaVersion: 2,
+      catalogVersion: "2026-05-13.1",
+      generatedAt: "2026-05-13T12:00:00.000Z",
+      signed: true,
+    });
+    expect(localStorage.getItem("ota_catalog")).toBeNull();
+  });
+
+  it("rejects malformed envelope, schema, version, and payload shapes", () => {
+    expect(validateSignedOtaCatalogEnvelope(null).reason).toBe("envelope_not_object");
+    expect(validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({ schemaVersion: "2" })).reason).toBe("unsupported_schema_version");
+    expect(validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({ catalogVersion: "../bad" })).reason).toBe("invalid_catalog_version");
+    expect(validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({ payload: [] }), { now: VALID_SIGNED_CATALOG_NOW }).reason).toBe("payload_not_object");
+    expect(
+      validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({
+        payload: { REWARDS_CATALOG: [] },
+      }), { now: VALID_SIGNED_CATALOG_NOW }).reason
+    ).toBe("catalog_payload_not_object");
+  });
+
+  it("rejects invalid, stale, and far-future generated timestamps", () => {
+    expect(validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({ generatedAt: "not-a-date" })).reason).toBe("invalid_generated_at");
+    expect(
+      validateSignedOtaCatalogEnvelope(VALID_SIGNED_CATALOG_ENVELOPE, {
+        now: new Date("2026-10-01T12:00:00.000Z"),
+      }).reason
+    ).toBe("generated_at_stale");
+    expect(
+      validateSignedOtaCatalogEnvelope(VALID_SIGNED_CATALOG_ENVELOPE, {
+        now: new Date("2026-05-13T11:50:00.000Z"),
+      }).reason
+    ).toBe("generated_at_in_future");
+  });
+
+  it("validates optional signature and public key metadata shape", () => {
+    expect(
+      validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({
+        signature: {
+          algorithm: "rsa",
+          keyId: "catalog-key-2026-05",
+          value: "abcdefghijklmnopqrstuvwxyzABCDEF0123456789-_",
+        },
+      }), { now: VALID_SIGNED_CATALOG_NOW }).reason
+    ).toBe("invalid_signature_metadata");
+    expect(
+      validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({
+        publicKey: {
+          algorithm: "Ed25519",
+          keyId: "catalog-key-2026-06",
+          value: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123456789-_",
+        },
+      }), { now: VALID_SIGNED_CATALOG_NOW }).reason
+    ).toBe("signature_key_mismatch");
+    expect(
+      validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({
+        publicKey: {
+          algorithm: "Ed25519",
+          keyId: "catalog-key-2026-05",
+          value: "<unsafe>",
+        },
+      }), { now: VALID_SIGNED_CATALOG_NOW }).reason
+    ).toBe("invalid_public_key_metadata");
+  });
+});
+
+describe("merchant OTA payload envelopes", () => {
+  it("validates the bundled merchant payload envelope without changing runtime data", () => {
+    const bundledEnvelope = getBundledMerchantPayloadEnvelope();
+    const result = validateMerchantOtaEnvelope(bundledEnvelope, {
+      now: new Date("2026-05-14T12:00:00.000Z"),
+    });
+
+    expect(result).toMatchObject({
+      valid: true,
+      schemaVersion: 1,
+      merchantVersion: "2026-04-26",
+      count: MERCHANT_DATABASE.length,
+      signed: false,
+    });
+    expect(getMerchantDatabaseFromOtaEnvelope(bundledEnvelope)?.length).toBe(MERCHANT_DATABASE.length);
+    expect(MERCHANT_DATABASE.find((merchant) => merchant.id === "starbucks")?.category).toBe("dining");
+    expect(extractCategoryByKeywords("Local Pizza Cafe")).toBe("dining");
+  });
+
+  it("accepts a versioned merchant payload envelope", () => {
+    const envelope = {
+      schemaVersion: 1,
+      merchantVersion: "2026-05-13.1",
+      generatedAt: "2026-05-13T12:00:00.000Z",
+      payload: {
+        MERCHANT_DATABASE: [
+          { id: "test_cafe", name: "Test Cafe", category: "dining", color: "#123ABC" },
+        ],
+      },
+      signature: {
+        algorithm: "Ed25519",
+        keyId: "merchant-key-2026-05",
+        value: "abcdefghijklmnopqrstuvwxyzABCDEF0123456789-_",
+      },
+      publicKey: {
+        algorithm: "Ed25519",
+        keyId: "merchant-key-2026-05",
+        value: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123456789-_",
+      },
+    };
+
+    expect(validateMerchantOtaEnvelope(envelope, { now: new Date("2026-05-14T12:00:00.000Z") })).toMatchObject({
+      valid: true,
+      schemaVersion: 1,
+      merchantVersion: "2026-05-13.1",
+      count: 1,
+      signed: true,
+    });
+  });
+
+  it("rejects malformed merchant payload envelopes fail-closed", () => {
+    const base = {
+      schemaVersion: 1,
+      merchantVersion: "2026-05-13.1",
+      generatedAt: "2026-05-13T12:00:00.000Z",
+    };
+
+    expect(validateMerchantOtaEnvelope({ ...base, payload: { MERCHANT_DATABASE: [] } }, { now: new Date("2026-05-14T12:00:00.000Z") }).reason).toBe("invalid_merchant_database");
+    expect(validateMerchantOtaEnvelope({ ...base, payload: { MERCHANT_DATABASE: [{ id: "bad id", name: "Bad", category: "dining", color: "#123456" }] } }, { now: new Date("2026-05-14T12:00:00.000Z") }).reason).toBe("invalid_merchant_database");
+    expect(validateMerchantOtaEnvelope({ ...base, payload: { MERCHANT_DATABASE: [{ id: "ok", name: "Bad", category: "dining", color: "red" }] } }, { now: new Date("2026-05-14T12:00:00.000Z") }).reason).toBe("invalid_merchant_database");
+  });
+});
+
 describe("OTA rewards catalog sync", () => {
   afterEach(() => {
     storage.clear();
+    resetMerchantDatabaseToBundled();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -55,12 +234,12 @@ describe("OTA rewards catalog sync", () => {
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });
 
-  it("clears cached catalog overrides that are older than the bundled catalog", async () => {
+  it("keeps an existing newer cached catalog when the remote endpoint rolls back", async () => {
     const cachedCatalog = { "Newer Cached Card": { currency: "CASH", "catch-all": 3 } };
     localStorage.setItem("ota_catalog", JSON.stringify(cachedCatalog));
-    localStorage.setItem("ota_catalog_version", "2026-05-08");
-    localStorage.setItem("ota_catalog_reviewed_at", "2026-05-08T00:00:00.000Z");
-    localStorage.setItem("ota_catalog_synced_at", "2026-05-08T00:00:00.000Z");
+    localStorage.setItem("ota_catalog_version", "2026-05-20");
+    localStorage.setItem("ota_catalog_reviewed_at", "2026-05-20T00:00:00.000Z");
+    localStorage.setItem("ota_catalog_synced_at", "2026-05-20T00:00:00.000Z");
 
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
@@ -77,8 +256,8 @@ describe("OTA rewards catalog sync", () => {
 
     await syncOTAData();
 
-    expect(localStorage.getItem("ota_catalog")).toBeNull();
-    expect(localStorage.getItem("ota_catalog_version")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("ota_catalog"))).toEqual(cachedCatalog);
+    expect(localStorage.getItem("ota_catalog_version")).toBe("2026-05-20");
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });
 
@@ -112,5 +291,75 @@ describe("OTA rewards catalog sync", () => {
       period: "quarter",
     });
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
+  });
+
+  it("rejects newer rewards catalog payloads with an unsupported schema version", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({
+      ok: true,
+      json: async () => String(url).includes("catalog")
+        ? {
+            schemaVersion: 99,
+            version: "2026-05-20",
+            reviewedAt: "2026-05-20T00:00:00.000Z",
+            REWARDS_CATALOG: {
+              "Unsupported Schema Card": { currency: "CASH", "catch-all": 2 },
+            },
+          }
+        : { MERCHANT_DATABASE: [{ id: "merchant-1", name: "Test Merchant", category: "catch-all", color: "#64748b" }] },
+    })));
+
+    await syncOTAData();
+
+    expect(localStorage.getItem("ota_catalog")).toBeNull();
+    expect(localStorage.getItem("ota_catalog_version")).toBeNull();
+    expect(localStorage.getItem("ota_catalog_sync_failed_at")).not.toBeNull();
+  });
+
+  it("caches versioned merchant envelopes through the existing merchant OTA path", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({
+      ok: true,
+      json: async () => String(url).includes("catalog")
+        ? null
+        : {
+            schemaVersion: 1,
+            merchantVersion: "2026-05-13.1",
+            generatedAt: "2026-05-13T12:00:00.000Z",
+            payload: {
+              MERCHANT_DATABASE: [
+                { id: "test_cafe", name: "Test Cafe", category: "dining", color: "#123ABC" },
+              ],
+            },
+          },
+    })));
+
+    await syncOTAData();
+
+    expect(localStorage.getItem("ota_merchants_version")).toBe("2026-05-13.1");
+    expect(JSON.parse(localStorage.getItem("ota_merchants"))).toEqual([
+      { id: "test_cafe", name: "Test Cafe", category: "dining", color: "#123ABC" },
+    ]);
+  });
+
+  it("rejects malformed merchant envelopes without replacing bundled data", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({
+      ok: true,
+      json: async () => String(url).includes("catalog")
+        ? null
+        : {
+            schemaVersion: 1,
+            merchantVersion: "2026-05-13.1",
+            generatedAt: "2026-05-13T12:00:00.000Z",
+            payload: {
+              MERCHANT_DATABASE: [
+                { id: "bad merchant", name: "Bad Merchant", category: "dining", color: "#123ABC" },
+              ],
+            },
+          },
+    })));
+
+    await syncOTAData();
+
+    expect(localStorage.getItem("ota_merchants")).toBeNull();
+    expect(MERCHANT_DATABASE.find((merchant) => merchant.id === "starbucks")?.category).toBe("dining");
   });
 });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { getCardMultiplier, getOptimalCard, getRewardsCatalogMetadata, rankOptimalCards } from "./rewardsCatalog.js";
+import { getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, rankOptimalCards } from "./rewardsCatalog.js";
 
 const storage = new Map();
 
@@ -62,11 +62,80 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
 
   it("returns cap periods for capped cards", () => {
     localStorage.setItem("ota_rotating_categories", JSON.stringify({ "Discover it Cash Back": ["dining"] }));
-    localStorage.setItem("reward-card-preferences", JSON.stringify({ "U.S. Bank Cash+ Visa Signature Card": { selectedCategories: ["streaming"] } }));
+    localStorage.setItem("reward-card-preferences", JSON.stringify({
+      "U.S. Bank Cash+ Visa Signature Card": { selectedCategories: ["streaming"] },
+    }));
     expect(getCardMultiplier("American Express Blue Cash Preferred Card", "groceries").capPeriod).toBe("year");
     expect(getCardMultiplier("Citi Custom Cash Card", "dining").capPeriod).toBe("statement");
     expect(getCardMultiplier("Discover it Cash Back", "dining").capPeriod).toBe("quarter");
     expect(getCardMultiplier("U.S. Bank Cash+ Visa Signature Card", "streaming").capPeriod).toBe("quarter");
+  });
+
+  it("does not apply selected-category cards until the user category is selected", () => {
+    expect(getCardMultiplier("Bank of America Customized Cash Rewards credit card", "gas").multiplier).toBe(1);
+    expect(getCardMultiplier("U.S. Bank Cash+ Visa Signature Card", "streaming").multiplier).toBe(1);
+    expect(getCardMultiplier("Max Cash Preferred Card", "utilities").multiplier).toBe(1);
+
+    localStorage.setItem("reward-card-preferences", JSON.stringify({
+      "Bank of America Customized Cash Rewards credit card": { selectedCategories: ["gas"] },
+      "U.S. Bank Cash+ Visa Signature Card": { selectedCategories: ["streaming", "utilities"] },
+      "Max Cash Preferred Card": { selectedCategories: ["utilities"] },
+    }));
+
+    expect(getCardMultiplier("Bank of America Customized Cash Rewards credit card", "gas").multiplier).toBe(3);
+    expect(getCardMultiplier("U.S. Bank Cash+ Visa Signature Card", "streaming").multiplier).toBe(5);
+    expect(getCardMultiplier("Max Cash Preferred Card", "utilities").multiplier).toBe(5);
+    expect(getCardMultiplier("Merrill Customized Cash Rewards", "gas").multiplier).toBe(3);
+  });
+
+  it("describes selectable reward categories only for applicable cards", () => {
+    expect(getRewardCategoryPreferenceConfig("Venture Rewards")).toBeNull();
+
+    const bofaConfig = getRewardCategoryPreferenceConfig("Bank of America Customized Cash Rewards credit card");
+    expect(bofaConfig.groups).toHaveLength(1);
+    expect(bofaConfig.groups[0].key).toBe("selectedBonusCategories");
+    expect(bofaConfig.groups[0].maxSelections).toBe(1);
+    expect(bofaConfig.groups[0].categories).toContain("gas");
+
+    const cashPlusConfig = getRewardCategoryPreferenceConfig("U.S. Bank Cash+ Visa Signature Card");
+    expect(cashPlusConfig.groups[0].maxSelections).toBe(2);
+    expect(cashPlusConfig.groups[0].categories).toContain("utilities");
+
+    const flexConfig = getRewardCategoryPreferenceConfig("Chase Freedom Flex");
+    expect(flexConfig.groups[0].key).toBe("activeRotatingCategories");
+  });
+
+  it("applies rotating categories only when the live quarter category is active", () => {
+    expect(getCardMultiplier("Chase Freedom Flex", "groceries").multiplier).toBe(1);
+    expect(getCardMultiplier("Discover it Cash Back", "dining").multiplier).toBe(1);
+
+    localStorage.setItem("ota_rotating_categories", JSON.stringify({
+      "Chase Freedom Flex": ["groceries"],
+      "Discover it Cash Back": { categories: ["gas", "dining"], activated: true },
+    }));
+
+    expect(getCardMultiplier("Chase Freedom Flex", "groceries").multiplier).toBe(5);
+    expect(getCardMultiplier("Discover it Cash Back", "groceries").multiplier).toBe(1);
+    expect(getCardMultiplier("Discover it Cash Back", "gas").multiplier).toBe(1);
+    expect(getCardMultiplier("Discover it Cash Back", "dining").multiplier).toBe(5);
+  });
+
+  it("applies Citi Custom Cash only to the currently tracked top spend category", () => {
+    const card = { id: "citi-custom", name: "Citi Custom Cash Card" };
+
+    expect(getCardMultiplier(card.name, "dining", {}, { card }).multiplier).toBe(1);
+    expect(
+      getCardMultiplier(card.name, "dining", {}, {
+        card,
+        usedCaps: { "citi-custom": { dining: 240, groceries: 80 } },
+      }).multiplier
+    ).toBe(5);
+    expect(
+      getCardMultiplier(card.name, "groceries", {}, {
+        card,
+        usedCaps: { "citi-custom": { dining: 240, groceries: 80 } },
+      }).multiplier
+    ).toBe(1);
   });
 
   it("uses Autograph Journey travel tiers instead of treating all travel as 5x", () => {
@@ -108,16 +177,36 @@ describe("rewards catalog metadata", () => {
   });
 
   it("reports stale live catalog metadata after the review window", () => {
-    localStorage.setItem("ota_catalog_version", "2026.02.20");
-    localStorage.setItem("ota_catalog_synced_at", "2026-02-20T10:00:00.000Z");
-    localStorage.setItem("ota_catalog_reviewed_at", "2026-02-20T10:00:00.000Z");
+    localStorage.setItem("ota_catalog_version", "2026.04.20");
+    localStorage.setItem("ota_catalog_synced_at", "2026-04-20T10:00:00.000Z");
+    localStorage.setItem("ota_catalog_reviewed_at", "2026-04-20T10:00:00.000Z");
 
-    const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
+    const metadata = getRewardsCatalogMetadata(new Date("2026-06-20T12:00:00.000Z"));
 
     expect(metadata.source).toBe("live");
-    expect(metadata.version).toBe("2026.02.20");
+    expect(metadata.version).toBe("2026.04.20");
     expect(metadata.status).toBe("stale");
     expect(metadata.isStale).toBe(true);
+  });
+
+  it("uses current-quarter rotating categories in preference configuration", () => {
+    const config = getRewardCategoryPreferenceConfig("Discover it Cash Back", {
+      referenceDate: new Date("2026-05-13T12:00:00.000Z"),
+    });
+
+    expect(config.groups[0].categories).toContain("dining");
+    expect(config.groups[0].categories).toContain("home_improvement");
+    expect(config.groups[0].categories).not.toContain("gas");
+    expect(config.groups[0].requiresManualEntry).toBe(false);
+  });
+
+  it("marks freshness expired when an owned rotating card lacks current-quarter data", () => {
+    const metadata = getRewardsCatalogMetadata(new Date("2026-07-01T12:00:00.000Z"), {
+      cards: [{ id: "discover", name: "Discover it Cash Back" }],
+    });
+
+    expect(metadata.status).toBe("expired");
+    expect(metadata.rotatingGaps).toContain("Discover it Cash Back");
   });
 });
 
@@ -196,6 +285,18 @@ describe("getOptimalCard", () => {
 
     expect(ranked?.[0]?.id).toBe("dining");
     expect(ranked?.[1]?.id).toBe("flat");
+  });
+
+  it("skips discontinued catalog cards as ranking candidates", () => {
+    const ranked = rankOptimalCards(
+      [
+        { id: "x1", name: "X1 Card" },
+        { id: "flat", name: "Citi Double Cash Credit Card" },
+      ],
+      "shopping"
+    );
+
+    expect(ranked?.map((card) => card.id)).toEqual(["flat"]);
   });
 
   it("labels unknown imported cards as review-required instead of implying catalog precision", () => {
