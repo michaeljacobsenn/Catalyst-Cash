@@ -6,13 +6,15 @@ import { getRewardsCatalogMetadata, rankOptimalCards } from "./rewardsCatalog.js
 import type { RewardOffer } from "./rewardOffers.js";
 import type { SignupBonusProgress } from "./signupBonuses.js";
 
-export type RewardCatalogFreshnessStatus = "fresh" | "current" | "stale" | "offline" | "unknown";
+export type RewardCatalogFreshnessStatus = "fresh" | "current" | "stale" | "expired" | "offline" | "unknown";
 
 export interface RewardCatalogFreshness {
   status: RewardCatalogFreshnessStatus;
   version: string | null;
   syncedAt: string | null;
+  reviewedAt: string | null;
   ageDays: number | null;
+  rotatingGaps?: string[];
   label: string;
   detail: string;
 }
@@ -101,13 +103,15 @@ function getYieldEdgeLabel(best: RankedRewardCard | null, runnerUp: RankedReward
   return `+${edge.toFixed(edge >= 1 ? 1 : 2)} ${suffix} vs next card`;
 }
 
-export function getRewardCatalogFreshness(referenceDate = new Date()): RewardCatalogFreshness {
-  const metadata = getRewardsCatalogMetadata(referenceDate);
+export function getRewardCatalogFreshness(referenceDate = new Date(), options: { cards?: Card[] } = {}): RewardCatalogFreshness {
+  const metadata = getRewardsCatalogMetadata(referenceDate, options);
   return {
     status: metadata.status as RewardCatalogFreshnessStatus,
     version: metadata.version,
     syncedAt: metadata.syncedAt,
+    reviewedAt: metadata.reviewedAt,
     ageDays: metadata.ageDays,
+    rotatingGaps: metadata.rotatingGaps,
     label: metadata.label,
     detail: metadata.detail,
   };
@@ -214,7 +218,7 @@ export function buildNearbyRewardIntelligence({
     ? `Welcome bonus in progress: $${Math.round(activeSignupBonus.remainingSpend).toLocaleString()} remaining`
     : null;
   const edgeLabel = getYieldEdgeLabel(bestCard, runnerUp);
-  const freshness = getRewardCatalogFreshness(referenceDate);
+  const freshness = getRewardCatalogFreshness(referenceDate, { cards });
   const isCatchAll = rewardCategory === "catch-all";
   const categoryConfidence = normalizeConfidence(merchantIdentity.confidence || candidate.confidence);
   const reason =
@@ -232,10 +236,10 @@ export function buildNearbyRewardIntelligence({
     activeOfferLabel ? "Activated offer included" : null,
     signupBonusLabel ? "Welcome bonus progress included" : null,
     edgeLabel ? "Meaningful edge over runner-up" : null,
-    freshness.status === "stale" ? "Catalog refresh recommended" : `${freshness.label}`,
+    freshness.status === "stale" || freshness.status === "expired" ? "Catalog refresh recommended" : `${freshness.label}`,
   ].filter(Boolean) as string[];
   const confidenceLabel =
-    freshness.status === "stale"
+    freshness.status === "stale" || freshness.status === "expired"
       ? "Check catalog"
       : categoryConfidence === "high" && (activeOfferLabel || edgeLabel)
         ? "High confidence"
@@ -248,7 +252,7 @@ export function buildNearbyRewardIntelligence({
     (isCatchAll ? 0 : 120) +
     (activeOfferLabel ? 70 : 0) +
     (signupBonusLabel ? 45 : 0) +
-    (freshness.status === "stale" ? -40 : 0);
+    (freshness.status === "stale" ? -40 : freshness.status === "expired" ? -80 : 0);
 
   return {
     merchantName: candidate.name,
@@ -331,7 +335,7 @@ export function buildBillRewardRecommendation({
   const signupBonusLabel = activeSignupBonus
     ? `Welcome bonus: $${Math.round(activeSignupBonus.remainingSpend).toLocaleString()} remaining`
     : null;
-  const freshness = getRewardCatalogFreshness(referenceDate);
+  const freshness = getRewardCatalogFreshness(referenceDate, { cards });
   const currentYield = "effectiveYield" in (currentCard || {}) ? Number((currentCard as RankedRewardCard).effectiveYield || 0) : 0;
   const bestYield = Number(bestCard?.effectiveYield || 0);
   const yieldEdge = Math.max(0, bestYield - currentYield);
@@ -365,7 +369,7 @@ export function buildBillRewardRecommendation({
     activeOfferLabel,
     signupBonusLabel,
     valueEstimate > 0 ? `${formatBillValue(valueEstimate)} estimated incremental value` : null,
-    freshness.status === "stale" ? "Catalog refresh recommended" : freshness.label,
+    freshness.status === "stale" || freshness.status === "expired" ? "Catalog refresh recommended" : freshness.label,
   ].filter(Boolean) as string[];
 
   return {
@@ -380,7 +384,7 @@ export function buildBillRewardRecommendation({
     valueEstimate,
     activeOfferLabel,
     signupBonusLabel,
-    confidenceLabel: freshness.status === "stale" ? "Check catalog" : categoryConfidence === "low" ? "Verify category" : "Ready",
+    confidenceLabel: freshness.status === "stale" || freshness.status === "expired" ? "Check catalog" : categoryConfidence === "low" ? "Verify category" : "Ready",
     confidenceReasons,
     freshness,
   };

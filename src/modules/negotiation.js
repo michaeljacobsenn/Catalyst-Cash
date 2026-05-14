@@ -1,5 +1,7 @@
 // src/modules/negotiation.js
 
+import { validateSignedOtaCatalogEnvelope } from "./ota.js";
+
 /**
  * A curated list of merchants known to have retention departments and be open to negotiation.
  * These are mapped against user bills (case-insensitive substring match).
@@ -783,6 +785,102 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Call 480-505-8877 to cancel. GoDaddy's auto-renewal pricing is 2-3x the promotional rate — always call retention before renewal. They offer 30-50% renewal discounts. For domains only, transfer to Cloudflare Registrar ($0 markup) or Namecheap (cheaper renewals).",
   },
 ];
+
+const NEGOTIATION_TEMPLATES_PAYLOAD_SCHEMA_VERSION = 1;
+const NEGOTIATION_TEMPLATES_PAYLOAD_VERSION = "2026-05-13.1";
+const NEGOTIATION_TEMPLATES_PAYLOAD_GENERATED_AT = "2026-05-13T00:00:00.000Z";
+const NEGOTIATION_TEMPLATES_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
+const BUNDLED_NEGOTIATION_TEMPLATES = NEGOTIABLE_MERCHANTS.map((template) => ({
+  ...template,
+  aliases: [...template.aliases],
+}));
+
+function copyNegotiationTemplates(templates = BUNDLED_NEGOTIATION_TEMPLATES) {
+  return templates.map((template) => ({
+    ...template,
+    aliases: [...template.aliases],
+  }));
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function hasControlCharacters(value) {
+  return Array.from(value).some((char) => {
+    const code = char.charCodeAt(0);
+    return code <= 31 || code === 127;
+  });
+}
+
+function isSafeTemplateText(value, maxLength = 2200) {
+  return typeof value === "string" &&
+    value === value.trim() &&
+    value.length > 0 &&
+    value.length <= maxLength &&
+    !hasControlCharacters(value);
+}
+
+function isValidNegotiationTemplatesPayload(templates) {
+  if (!Array.isArray(templates) || templates.length === 0) return false;
+  const seenMerchants = new Set();
+  return templates.every((template) => {
+    if (!isPlainObject(template)) return false;
+    if (!isSafeTemplateText(template.merchant, 120) || seenMerchants.has(template.merchant.toLowerCase())) return false;
+    seenMerchants.add(template.merchant.toLowerCase());
+    if (!isSafeTemplateText(template.type, 80) || !isSafeTemplateText(template.tactic, 2200)) return false;
+    if (!Array.isArray(template.aliases) || template.aliases.length === 0 || template.aliases.length > 20) return false;
+    return template.aliases.every((alias) => isSafeTemplateText(alias, 120));
+  });
+}
+
+export function getBundledNegotiationTemplatesPayloadEnvelope() {
+  return {
+    schemaVersion: NEGOTIATION_TEMPLATES_PAYLOAD_SCHEMA_VERSION,
+    negotiationTemplatesVersion: NEGOTIATION_TEMPLATES_PAYLOAD_VERSION,
+    generatedAt: NEGOTIATION_TEMPLATES_PAYLOAD_GENERATED_AT,
+    payload: {
+      NEGOTIATION_TEMPLATES: copyNegotiationTemplates(),
+    },
+  };
+}
+
+export function getNegotiationTemplatesFromOtaEnvelope(envelope) {
+  if (!isPlainObject(envelope)) return null;
+  if (Array.isArray(envelope.NEGOTIATION_TEMPLATES)) return envelope.NEGOTIATION_TEMPLATES;
+  if (Array.isArray(envelope.payload?.NEGOTIATION_TEMPLATES)) return envelope.payload.NEGOTIATION_TEMPLATES;
+  return null;
+}
+
+export function validateNegotiationTemplatesOtaEnvelope(envelope, options = {}) {
+  const signedEnvelope = validateSignedOtaCatalogEnvelope(envelope, {
+    ...options,
+    expectedSchemaVersion: Number.isInteger(options.expectedSchemaVersion)
+      ? options.expectedSchemaVersion
+      : NEGOTIATION_TEMPLATES_PAYLOAD_SCHEMA_VERSION,
+    maxAgeMs: Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : NEGOTIATION_TEMPLATES_MAX_AGE_MS,
+  });
+  if (!signedEnvelope.valid) return signedEnvelope;
+  const templates = getNegotiationTemplatesFromOtaEnvelope(envelope);
+  if (!isValidNegotiationTemplatesPayload(templates)) {
+    return { valid: false, reason: "invalid_negotiation_templates" };
+  }
+  return {
+    valid: true,
+    schemaVersion: signedEnvelope.schemaVersion,
+    negotiationTemplatesVersion: signedEnvelope.catalogVersion,
+    generatedAt: signedEnvelope.generatedAt,
+    count: templates.length,
+    signed: signedEnvelope.signed,
+  };
+}
+
+export function getNegotiationTemplatesWithBundledFallback(envelope, options = {}) {
+  const validation = validateNegotiationTemplatesOtaEnvelope(envelope, options);
+  if (!validation.valid) return copyNegotiationTemplates();
+  const templates = getNegotiationTemplatesFromOtaEnvelope(envelope);
+  return isValidNegotiationTemplatesPayload(templates) ? copyNegotiationTemplates(templates) : copyNegotiationTemplates();
+}
 
 /**
  * Simple Levenshtein edit-distance for typo tolerance.
