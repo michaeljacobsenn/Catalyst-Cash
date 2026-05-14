@@ -1,4 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { trackPlaidTelemetry } = vi.hoisted(() => ({
+  trackPlaidTelemetry: vi.fn(async () => true),
+}));
+
+vi.mock("./funnelAnalytics.js", async () => {
+  const actual = await vi.importActual("./funnelAnalytics.js");
+  return {
+    ...actual,
+    trackPlaidTelemetry,
+  };
+});
+
 import {
   PLAID_MANUAL_SYNC_COOLDOWNS,
   autoMatchAccounts,
@@ -14,6 +27,7 @@ import {
   hydrateConnectionWithCachedCreditLimits,
   mapTransactionsFromSyncStatus,
   materializeManualFallbackForConnections,
+  mergeInvestmentHoldingsIntoPlaidInvestments,
   mergeStoredTransactionHistory,
   mergeServerPlaidItemInventory,
   normalizePlaidBalanceSnapshot,
@@ -25,6 +39,8 @@ import {
 import { dedupeConnectionAccounts } from "./plaid/connectionState.js";
 
 beforeEach(() => {
+  trackPlaidTelemetry.mockClear();
+  trackPlaidTelemetry.mockResolvedValue(true);
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -71,6 +87,79 @@ describe("Plaid transaction history storage", () => {
         { retentionDays: 395 }
       )
     ).toEqual([{ id: "recent", date: recent.toISOString().slice(0, 10), amount: 2 }]);
+  });
+});
+
+describe("Plaid investment holdings", () => {
+  it("maps Plaid holdings and securities onto the matching investment account", () => {
+    const investments = [
+      {
+        id: "inv-1",
+        institution: "Merrill",
+        name: "Brokerage",
+        bucket: "brokerage",
+        _plaidBalance: 1234,
+        _plaidAccountId: "acct-1",
+        _plaidConnectionId: "item-1",
+      },
+      {
+        id: "inv-2",
+        institution: "Fidelity",
+        name: "IRA",
+        bucket: "roth",
+        _plaidBalance: 5000,
+        _plaidAccountId: "acct-2",
+        _plaidConnectionId: "item-2",
+      },
+    ];
+
+    const result = mergeInvestmentHoldingsIntoPlaidInvestments(investments, {
+      holdingsByItem: {
+        "item-1": {
+          last_synced_at: "2026-05-09 12:00:00",
+          securities: [
+            { security_id: "sec-vti", ticker_symbol: "VTI", name: "Vanguard Total Stock Market ETF", type: "etf" },
+            { security_id: "sec-cash", name: "Cash Sweep", type: "cash" },
+          ],
+          holdings: [
+            {
+              account_id: "acct-1",
+              security_id: "sec-cash",
+              quantity: 1,
+              institution_price: 234,
+              institution_value: 234,
+            },
+            {
+              account_id: "acct-1",
+              security_id: "sec-vti",
+              quantity: 4,
+              institution_price: 250,
+              institution_value: 1000,
+              cost_basis: 900,
+              iso_currency_code: "USD",
+            },
+          ],
+        },
+      },
+    });
+
+    expect(result[0].holdings).toEqual([
+      expect.objectContaining({
+        accountId: "acct-1",
+        securityId: "sec-vti",
+        symbol: "VTI",
+        value: 1000,
+        costBasis: 900,
+      }),
+      expect.objectContaining({
+        accountId: "acct-1",
+        securityId: "sec-cash",
+        name: "Cash Sweep",
+        value: 234,
+      }),
+    ]);
+    expect(result[0]._plaidHoldingsLastSync).toBe("2026-05-09 12:00:00");
+    expect(result[1]).toBe(investments[1]);
   });
 });
 
@@ -243,6 +332,113 @@ describe("Plaid matching", () => {
     expect(newBankAccounts.map((account) => [account.name, account.accountType])).toEqual([
       ["Cash Management", "checking"],
       ["Money Market", "savings"],
+    ]);
+  });
+
+  it("classifies Merrill CMA brokerage-style accounts as investments instead of checking", () => {
+    const connection = {
+      id: "item_merrill",
+      institutionName: "Merrill Lynch",
+      accounts: [
+        {
+          plaidAccountId: "acct_cma",
+          name: "Cash Management Account",
+          officialName: "Merrill Lynch CMA",
+          type: "depository",
+          subtype: "checking",
+          mask: "1111",
+          balance: { current: 42000, available: 42000 },
+        },
+      ],
+    };
+
+    const { newBankAccounts, newPlaidInvestments, matched } = autoMatchAccounts(connection, [], [], null, []);
+
+    expect(newBankAccounts).toHaveLength(0);
+    expect(newPlaidInvestments).toEqual([
+      expect.objectContaining({
+        id: "plaid_acct_cma",
+        institution: "Merrill Lynch",
+        bucket: "brokerage",
+        _plaidBalance: 42000,
+      }),
+    ]);
+    expect(connection.accounts[0].linkedInvestmentId).toBe("plaid_acct_cma");
+    expect(connection.accounts[0].linkedBankAccountId).toBeNull();
+    expect(matched[0].linkedType).toBe("investment");
+  });
+
+  it("keeps true Merrill checking accounts under cash accounts", () => {
+    const connection = {
+      id: "item_merrill_checking",
+      institutionName: "Merrill Lynch",
+      accounts: [
+        {
+          plaidAccountId: "acct_checking",
+          name: "Merrill Checking",
+          officialName: "Merrill Checking",
+          type: "depository",
+          subtype: "checking",
+          mask: "2222",
+          balance: { current: 1200, available: 1190 },
+        },
+      ],
+    };
+
+    const { newBankAccounts, newPlaidInvestments } = autoMatchAccounts(connection, [], [], null, []);
+
+    expect(newPlaidInvestments).toHaveLength(0);
+    expect(newBankAccounts).toEqual([
+      expect.objectContaining({
+        id: "plaid_acct_checking",
+        accountType: "checking",
+        name: "Merrill Checking",
+      }),
+    ]);
+  });
+
+  it("migrates existing misclassified Merrill CMA bank records while preserving local labels and notes", () => {
+    const connection = {
+      id: "item_merrill",
+      institutionName: "Merrill Lynch",
+      accounts: [
+        {
+          plaidAccountId: "acct_cma",
+          name: "Cash Management Account",
+          officialName: "Merrill Lynch CMA",
+          type: "depository",
+          subtype: "checking",
+          mask: "1111",
+          balance: { current: 43000, available: 43000 },
+          linkedBankAccountId: "bank_cma",
+        },
+      ],
+    };
+    const bankAccounts = [
+      {
+        id: "bank_cma",
+        bank: "Merrill Lynch",
+        accountType: "checking",
+        name: "Merrill CMA - taxable",
+        notes: "Keep this custom note",
+        _plaidAccountId: "acct_cma",
+        _plaidConnectionId: "item_merrill",
+        _plaidBalance: 42000,
+      },
+    ];
+
+    const hydrated = ensureConnectionAccountsPresent(connection, [], bankAccounts, null, []);
+
+    expect(hydrated.updatedBankAccounts).toHaveLength(0);
+    expect(hydrated.updatedPlaidInvestments).toEqual([
+      expect.objectContaining({
+        id: "bank_cma",
+        institution: "Merrill Lynch",
+        name: "Merrill CMA - taxable",
+        notes: "Keep this custom note",
+        bucket: "brokerage",
+        _plaidAccountId: "acct_cma",
+      }),
     ]);
   });
 
@@ -1183,6 +1379,19 @@ describe("Plaid manual fallback", () => {
       _plaidConnectionId: "item_1",
       _plaidAccountId: "acct_bank_1",
     });
+    return vi.waitFor(() => {
+      expect(trackPlaidTelemetry).toHaveBeenCalledWith("manual_fallback_used", expect.objectContaining({
+        surface: "portfolio",
+        reason: "plaid_unavailable",
+        recordType: "portfolio_account",
+        count: 2,
+        hasPlaid: true,
+      }));
+      expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("acct_card_1");
+      expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("acct_bank_1");
+      expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("Sapphire Preferred");
+      expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("321.45");
+    });
   });
 
   it("can fully detach link metadata when a connection is intentionally released", () => {
@@ -1211,6 +1420,36 @@ describe("Plaid manual fallback", () => {
     });
     expect(updatedCards[0]._plaidConnectionId).toBeUndefined();
     expect(updatedCards[0]._plaidAccountId).toBeUndefined();
+  });
+
+  it("does not let manual fallback telemetry failure affect fallback behavior", async () => {
+    trackPlaidTelemetry.mockRejectedValueOnce(new Error("telemetry unavailable"));
+
+    const { updatedCards, changed } = materializeManualFallbackForConnections(
+      [
+        {
+          id: "card_1",
+          name: "Freedom",
+          balance: null,
+          _plaidConnectionId: "item_1",
+          _plaidAccountId: "acct_card_1",
+          _plaidBalance: 88.5,
+        },
+      ],
+      [],
+      ["item_1"],
+      { keepLinkMetadata: true }
+    );
+
+    expect(changed).toBe(true);
+    expect(updatedCards[0]).toMatchObject({
+      balance: 88.5,
+      _plaidManualFallback: true,
+    });
+    await vi.waitFor(() => expect(trackPlaidTelemetry).toHaveBeenCalledWith(
+      "manual_fallback_used",
+      expect.any(Object)
+    ));
   });
 
   it("repairs restored fallback rows when their stored Plaid connection is healthy", () => {
@@ -1311,6 +1550,88 @@ describe("Plaid manual fallback", () => {
     expect(result.cardsChanged).toBe(false);
     expect(result.connectionsChanged).toBe(false);
     expect(result.updatedCards[0]).toBe(cards[0]);
+  });
+
+  it("repairs restored fallback rows when the local connection row is only backend-confirmed", () => {
+    const connection = {
+      id: "item_server",
+      institutionName: "American Express",
+      lastSync: "2026-05-09T12:00:00.000Z",
+      _serverBacked: true,
+      accounts: [
+        {
+          plaidAccountId: "acct_card",
+          type: "credit",
+          balance: { current: 88.12, available: 911.88, limit: 1000 },
+        },
+      ],
+    };
+    const cards = [
+      {
+        id: "card_1",
+        institution: "American Express",
+        name: "Blue Cash Everyday",
+        _plaidManualFallback: true,
+        _plaidConnectionId: "item_server",
+        _plaidAccountId: "acct_card",
+        balance: 88.12,
+      },
+    ];
+
+    const result = reconcileHealthyPlaidPortfolioLinks([connection], cards, [], [], {
+      trustedConnectionIds: new Set(["different_local_connection"]),
+    });
+
+    expect(result.repairedCount).toBe(1);
+    expect(result.updatedCards[0]).toMatchObject({
+      _plaidManualFallback: false,
+      _plaidConnectionId: "item_server",
+      _plaidBalance: 88.12,
+      _plaidAvailable: 911.88,
+      _plaidLimit: 1000,
+    });
+  });
+
+  it("repairs restored fallback rows through a previous connection id alias", () => {
+    const connection = {
+      id: "item_server_new",
+      institutionName: "Chase",
+      lastSync: "2026-05-09T12:00:00.000Z",
+      _serverBacked: true,
+      _previousPlaidConnectionIds: ["item_local_old"],
+      accounts: [
+        {
+          plaidAccountId: "acct_card",
+          type: "credit",
+          balance: { current: 12.34, available: 987.66, limit: 1000 },
+        },
+      ],
+    };
+    const cards = [
+      {
+        id: "card_1",
+        institution: "Chase",
+        name: "Freedom",
+        _plaidManualFallback: true,
+        _plaidConnectionId: "item_local_old",
+        _plaidAccountId: "acct_card",
+        balance: 12.34,
+      },
+    ];
+
+    const result = reconcileHealthyPlaidPortfolioLinks([connection], cards, [], [], {
+      trustedConnectionIds: new Set(["item_local_old"]),
+    });
+
+    expect(result.repairedCount).toBe(1);
+    expect(result.updatedCards[0]).toMatchObject({
+      _plaidManualFallback: false,
+      _plaidConnectionId: "item_server_new",
+      _plaidBalance: 12.34,
+      _plaidAvailable: 987.66,
+      _plaidLimit: 1000,
+    });
+    expect(result.updatedConnections[0].accounts[0].linkedCardId).toBe("card_1");
   });
 
   it("can disconnect a connection while keeping linked cards and banks as manual records", () => {

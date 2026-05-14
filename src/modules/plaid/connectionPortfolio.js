@@ -1,7 +1,27 @@
+import { trackPlaidTelemetry } from "../funnelAnalytics.js";
+import { getSubscriptionState } from "../subscription.js";
+
 function toFiniteMoney(value) {
   if (value == null || value === "") return null;
   const num = typeof value === "number" ? value : parseFloat(String(value));
   return Number.isFinite(num) ? num : null;
+}
+
+function emitManualFallbackTelemetry(context = {}) {
+  void (async () => {
+    try {
+      const subState = await getSubscriptionState().catch(() => null);
+      await trackPlaidTelemetry("manual_fallback_used", {
+        tier: subState?.tier || "free",
+        surface: "portfolio",
+        reason: "manual_fallback",
+        hasPlaid: true,
+        ...context,
+      });
+    } catch {
+      // Manual fallback telemetry is best-effort and must never affect portfolio updates.
+    }
+  })();
 }
 
 function normalizeIdSet(values = []) {
@@ -112,6 +132,20 @@ export function materializeManualFallbackForConnections(
 
     return nextAccount;
   });
+
+  if (changed) {
+    const fallbackCardCount = updatedCards.filter((card) => card?._plaidManualFallback === true).length;
+    const fallbackBankCount = updatedBankAccounts.filter((account) => account?._plaidManualFallback === true).length;
+    emitManualFallbackTelemetry({
+      reason: keepLinkMetadata ? "plaid_unavailable" : "plaid_bypassed",
+      recordType: fallbackCardCount > 0 && fallbackBankCount > 0
+        ? "portfolio_account"
+        : fallbackCardCount > 0
+          ? "card"
+          : "bank_account",
+      count: fallbackCardCount + fallbackBankCount,
+    });
+  }
 
   return { updatedCards, updatedBankAccounts, changed };
 }
@@ -290,6 +324,19 @@ export function disconnectConnectionPortfolioRecords(
     }
     return !shouldRemove;
   });
+
+  if (!removeLinkedRecords && (cardsChanged || bankAccountsChanged)) {
+    const keptCount =
+      updatedCards.filter((card) => card?._plaidManualFallback === true && card?._plaidDetachedReason === "user_keep_manual").length +
+      updatedBankAccounts.filter((account) => account?._plaidManualFallback === true && account?._plaidDetachedReason === "user_keep_manual").length;
+    if (keptCount > 0) {
+      emitManualFallbackTelemetry({
+        reason: "disconnected_keep_manual",
+        recordType: "portfolio_account",
+        count: keptCount,
+      });
+    }
+  }
 
   return {
     updatedCards,
