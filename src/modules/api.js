@@ -453,38 +453,6 @@ let _configFetchedAt = 0;
 let _cachedConfigMetadata = null;
 const CONFIG_TTL = 15 * 60 * 1000; // 15 minutes
 const CONFIG_METADATA_STRING_FIELDS = ["configVersion", "policyVersion", "catalogVersion", "copyVersion"];
-const DEFAULT_CONFIG_DISPLAY_COPY = Object.freeze({
-  aiLimits: Object.freeze({
-    rateLimitExceeded: "Rate limit exceeded. Maximum {limit} {limitName} for your current plan window.",
-    auditRetryAfter: "Audit limit reached. Try again in {retryAfter} seconds.",
-    auditLimitFallback: "Daily audit limit reached. Try again later.",
-    modelDailyLimitReached: "Daily {modelId} limit reached ({limit}/day). Try a different AI model.",
-    auditModelMonthlyLimitReached: "Monthly {modelId} audit limit reached ({limit}/mo). Switch AI model or wait until next month.",
-    aiUsageSafetyLimitReached: "Daily AI usage safety limit reached. Please try again tomorrow.",
-    chatRemainingToday: "{remaining} {modelName} AskAI chat{plural} remaining today",
-    modelSwitchAvailable: "Switch to {alternateModelName}. {alternateRemaining} chats remaining today.",
-    auditRemaining: "{remaining} of {limit} audits remaining",
-  }),
-  plaidStatus: Object.freeze({
-    offlineSync: "You're offline. Connect to the internet to sync.",
-    noBankConnections: "No bank connections. Connect via Settings > Bank Connections.",
-    reconnectRequired: "Your linked banks need to be reconnected in Settings > Bank Connections before balances can sync.",
-    reconnectBeforeLiveBalances: "Reconnect is required in Settings before live balances can update.",
-    reconnectBeforeLiveBalancesVerify: "Reconnect is required in Settings before live balances can update. Verify balances before acting.",
-    cachedBalancesLoaded: "Catalyst loaded your last cached bank data, but live sync did not complete.",
-    liveSyncIncompleteCached: "Live sync did not complete, but Catalyst kept showing your most recent saved bank data.",
-    processingRefresh: "Plaid is still processing this refresh. Fresh balances should appear on the next live sync.",
-    cachedWaitingForLiveSync: "Cached balances are waiting for the next live sync.",
-    cachedWaitingForLiveSyncVerify: "Cached balances are waiting for the next live sync. Verify balances before acting.",
-    cachedWaitingForRefreshWindow: "Cached balances are waiting for the next Plaid refresh window.",
-    cachedWaitingForRefreshWindowVerify: "Cached balances are waiting for the next Plaid refresh window. Verify balances before acting.",
-    linkedInstitutionsNeedAttention: "{count} linked institutions still need attention.",
-  }),
-});
-const CONFIG_DISPLAY_COPY_SECTIONS = {
-  aiLimits: new Set(Object.keys(DEFAULT_CONFIG_DISPLAY_COPY.aiLimits)),
-  plaidStatus: new Set(Object.keys(DEFAULT_CONFIG_DISPLAY_COPY.plaidStatus)),
-};
 
 function isPlainConfigObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -513,46 +481,7 @@ function normalizeOptionalConfigMetadata(data) {
       Object.entries(data.capabilities).filter(([, value]) => typeof value === "boolean")
     );
   }
-  const displayCopy = normalizeConfigDisplayCopy(data.displayCopy);
-  if (displayCopy) {
-    metadata.displayCopy = displayCopy;
-  }
   return metadata;
-}
-
-function normalizeConfigDisplayCopySection(sectionName, value) {
-  if (!isPlainConfigObject(value)) return null;
-  const allowedKeys = CONFIG_DISPLAY_COPY_SECTIONS[sectionName];
-  if (!allowedKeys) return null;
-  const section = Object.fromEntries(
-    Object.entries(value).filter(([key, copy]) =>
-      allowedKeys.has(key) &&
-      typeof copy === "string" &&
-      copy.trim().length > 0 &&
-      copy.length <= 240 &&
-      !/[<>]/.test(copy) &&
-      !hasControlCharacters(copy)
-    )
-  );
-  return Object.keys(section).length > 0 ? section : null;
-}
-
-function hasControlCharacters(value) {
-  return Array.from(value).some((char) => {
-    const code = char.charCodeAt(0);
-    return code <= 31 || code === 127;
-  });
-}
-
-function normalizeConfigDisplayCopy(value) {
-  if (!isPlainConfigObject(value)) return null;
-  const aiLimits = normalizeConfigDisplayCopySection("aiLimits", value.aiLimits);
-  const plaidStatus = normalizeConfigDisplayCopySection("plaidStatus", value.plaidStatus);
-  if (!aiLimits && !plaidStatus) return null;
-  return {
-    ...(aiLimits ? { aiLimits } : {}),
-    ...(plaidStatus ? { plaidStatus } : {}),
-  };
 }
 
 function getConfigCacheTtlMs() {
@@ -568,39 +497,6 @@ export function getLastConfigMetadata() {
     ...(_cachedConfigMetadata.capabilities
       ? { capabilities: Object.freeze({ ..._cachedConfigMetadata.capabilities }) }
       : {}),
-    ...(_cachedConfigMetadata.displayCopy
-      ? {
-          displayCopy: Object.freeze({
-            ..._cachedConfigMetadata.displayCopy,
-            ...(_cachedConfigMetadata.displayCopy.aiLimits
-              ? { aiLimits: Object.freeze({ ..._cachedConfigMetadata.displayCopy.aiLimits }) }
-              : {}),
-            ...(_cachedConfigMetadata.displayCopy.plaidStatus
-              ? { plaidStatus: Object.freeze({ ..._cachedConfigMetadata.displayCopy.plaidStatus }) }
-              : {}),
-          }),
-        }
-      : {}),
-  });
-}
-
-function isConfigMetadataFresh() {
-  return Boolean(_cachedConfigMetadata) && Date.now() - _configFetchedAt < getConfigCacheTtlMs();
-}
-
-export function getConfigDisplayCopy() {
-  if (!isConfigMetadataFresh()) {
-    return DEFAULT_CONFIG_DISPLAY_COPY;
-  }
-  return Object.freeze({
-    aiLimits: Object.freeze({
-      ...DEFAULT_CONFIG_DISPLAY_COPY.aiLimits,
-      ...(_cachedConfigMetadata.displayCopy?.aiLimits || {}),
-    }),
-    plaidStatus: Object.freeze({
-      ...DEFAULT_CONFIG_DISPLAY_COPY.plaidStatus,
-      ...(_cachedConfigMetadata.displayCopy?.plaidStatus || {}),
-    }),
   });
 }
 

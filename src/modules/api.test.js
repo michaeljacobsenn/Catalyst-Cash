@@ -38,7 +38,6 @@ import {
   callAudit,
   classifyMerchant,
   fetchGatingConfig,
-  getConfigDisplayCopy,
   getBackendUrl,
   getLastConfigMetadata,
   streamAudit,
@@ -218,18 +217,6 @@ describe("backend URL selection", () => {
           versionedConfig: true,
           remoteCopy: false,
         },
-        displayCopy: {
-          aiLimits: {
-            auditLimitFallback: "Remote audit fallback copy.",
-            chatRemainingToday: "Remote {remaining} {modelName} chats left.",
-            unknownKey: "Ignored.",
-          },
-          plaidStatus: {
-            reconnectRequired: "Remote reconnect copy.",
-            cachedWaitingForLiveSync: "Remote cached sync copy.",
-            unknownKey: "Ignored.",
-          },
-        },
         gatingMode: "live",
         minVersion: "2.0.0",
       }),
@@ -251,25 +238,7 @@ describe("backend URL selection", () => {
         versionedConfig: true,
         remoteCopy: false,
       },
-      displayCopy: {
-        aiLimits: {
-          auditLimitFallback: "Remote audit fallback copy.",
-          chatRemainingToday: "Remote {remaining} {modelName} chats left.",
-        },
-        plaidStatus: {
-          reconnectRequired: "Remote reconnect copy.",
-          cachedWaitingForLiveSync: "Remote cached sync copy.",
-        },
-      },
     });
-    expect(getConfigDisplayCopy().aiLimits.auditLimitFallback).toBe("Remote audit fallback copy.");
-    expect(getConfigDisplayCopy().aiLimits.modelDailyLimitReached).toBe(
-      "Daily {modelId} limit reached ({limit}/day). Try a different AI model."
-    );
-    expect(getConfigDisplayCopy().plaidStatus.reconnectRequired).toBe("Remote reconnect copy.");
-    expect(getConfigDisplayCopy().plaidStatus.noBankConnections).toBe(
-      "No bank connections. Connect via Settings > Bank Connections."
-    );
   });
 
   it("sanitizes malformed optional /config metadata without changing gating fallback behavior", async () => {
@@ -290,18 +259,6 @@ describe("backend URL selection", () => {
           versionedConfig: "yes",
           remoteCopy: false,
         },
-        displayCopy: {
-          aiLimits: {
-            auditLimitFallback: "",
-            chatRemainingToday: 123,
-            modelDailyLimitReached: "x".repeat(241),
-          },
-          plaidStatus: {
-            reconnectRequired: "",
-            cachedWaitingForLiveSync: "<script>alert(1)</script>",
-            noBankConnections: 123,
-          },
-        },
         gatingMode: "soft",
         minVersion: "2.0.0",
       }),
@@ -316,10 +273,6 @@ describe("backend URL selection", () => {
         remoteCopy: false,
       },
     });
-    expect(getConfigDisplayCopy().aiLimits.auditLimitFallback).toBe("Daily audit limit reached. Try again later.");
-    expect(getConfigDisplayCopy().plaidStatus.reconnectRequired).toBe(
-      "Your linked banks need to be reconnected in Settings > Bank Connections before balances can sync."
-    );
   });
 
   it("honors valid server ttlSeconds for the config cache duration", async () => {
@@ -399,41 +352,6 @@ describe("backend URL selection", () => {
     });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(getLastConfigMetadata()).toEqual({ schemaVersion: 1 });
-  });
-
-  it("falls back to bundled display copy when remote display copy is stale", async () => {
-    vi.stubGlobal("window", {
-      location: { hostname: "127.0.0.1" },
-    });
-    let now = 50_000;
-    vi.spyOn(Date, "now").mockImplementation(() => now);
-    vi.stubGlobal("fetch", vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        schemaVersion: 1,
-        ttlSeconds: 1,
-        displayCopy: {
-          aiLimits: {
-            auditRemaining: "Remote {remaining}/{limit} audits left.",
-          },
-          plaidStatus: {
-            noBankConnections: "Remote connect a bank copy.",
-          },
-        },
-        gatingMode: "soft",
-        minVersion: "2.0.0",
-      }),
-    })));
-
-    await fetchGatingConfig({ forceRefresh: true });
-    expect(getConfigDisplayCopy().aiLimits.auditRemaining).toBe("Remote {remaining}/{limit} audits left.");
-    expect(getConfigDisplayCopy().plaidStatus.noBankConnections).toBe("Remote connect a bank copy.");
-
-    now += 1001;
-    expect(getConfigDisplayCopy().aiLimits.auditRemaining).toBe("{remaining} of {limit} audits remaining");
-    expect(getConfigDisplayCopy().plaidStatus.noBankConnections).toBe(
-      "No bank connections. Connect via Settings > Bank Connections."
-    );
   });
 
   it("uses the workers hostname on native builds", () => {
