@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 // APP VERSION — single source of truth
 // ═══════════════════════════════════════════════════════════════
-export const APP_VERSION = "2.0.0";
+export const APP_VERSION = "2.0.2";
 
 // ═══════════════════════════════════════════════════════════════
 // DESIGN TOKENS — Catalyst Cash Brand Palette
