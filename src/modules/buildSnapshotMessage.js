@@ -397,6 +397,7 @@ export function buildSnapshotMessage({
       if (allRecurringItems.length === 0) return "Tracked Obligations (Next 12 Months): none mapped";
       const today = new Date(`${snapshotDate}T12:00:00`);
       const yearOut = new Date(today.getTime() + 365 * 86400000);
+      const highImpactCategories = new Set(["housing", "utilities", "insurance", "minimum debt payments"]);
       const normalized = allRecurringItems
         .filter((item) => item && !item.isCancelled && !item.archivedAt && Number(item.amount) > 0)
         .map((item) => {
@@ -409,33 +410,56 @@ export function buildSnapshotMessage({
           else if (unit === "months") annualized = annualized * (12 / interval);
           else if (unit === "days") annualized = annualized * (365 / interval);
           else if (unit === "years") annualized = annualized / interval;
+          const monthlyAmount = annualized / 12;
+          const category = String(item.category || "").trim().toLowerCase();
+          const daysUntilDue = nextDue && Number.isFinite(nextDue.getTime())
+            ? Math.ceil((nextDue.getTime() - today.getTime()) / 86400000)
+            : null;
           return {
             name: item.name || "Unnamed obligation",
             amount: Number(item.amount) || 0,
             nextDue: item.nextDue || "",
             chargedTo: item.chargedTo || "Unassigned",
             annualized,
+            monthlyAmount,
+            essentialCategory: highImpactCategories.has(category) || /\bminimum\b.*\b(debt|loan|card|payment)\b/i.test(`${category} ${item.name || ""}`),
+            dueSoon: daysUntilDue != null && daysUntilDue >= 0 && daysUntilDue <= 14,
             withinYear,
           };
         })
-        .filter((item) => item.withinYear)
+        .filter((item) => item.withinYear);
+
+      if (normalized.length === 0) return "Tracked Obligations (Next 12 Months): none mapped";
+
+      const topQuartileCount = Math.max(1, Math.ceil(normalized.length / 4));
+      const topQuartileThreshold = [...normalized]
+        .sort((left, right) => right.monthlyAmount - left.monthlyAmount)[topQuartileCount - 1]?.monthlyAmount ?? Infinity;
+      normalized.forEach((item) => {
+        item.highImpact = item.monthlyAmount >= topQuartileThreshold || item.dueSoon || item.essentialCategory;
+      });
+
+      normalized
         .sort((left, right) => {
+          if (left.highImpact !== right.highImpact) return left.highImpact ? -1 : 1;
           if (left.nextDue && right.nextDue) return left.nextDue.localeCompare(right.nextDue);
           if (left.nextDue) return -1;
           if (right.nextDue) return 1;
           return right.annualized - left.annualized;
         });
 
-      if (normalized.length === 0) return "Tracked Obligations (Next 12 Months): none mapped";
-
       const totalAnnualized = normalized.reduce((sum, item) => sum + item.annualized, 0);
-      const detail = normalized
-        .slice(0, 24)
+      const visibleRows = normalized.slice(0, 16);
+      const hiddenRows = normalized.slice(16);
+      const detailLines = visibleRows
         .map((item) => {
           const duePart = item.nextDue ? ` next ${item.nextDue}` : " no due date";
-          return `  ${item.name}: $${item.amount.toFixed(2)} via ${item.chargedTo}${duePart} | annualized ~$${item.annualized.toFixed(2)}`;
-        })
-        .join("\n");
+          return `  ${item.name}: $${item.amount.toFixed(2)} via ${item.chargedTo}${duePart}`;
+        });
+      if (hiddenRows.length > 0) {
+        const hiddenMonthlyTotal = hiddenRows.reduce((sum, item) => sum + item.monthlyAmount, 0);
+        detailLines.push(`  Hidden obligations: ${hiddenRows.length} | monthly ~$${hiddenMonthlyTotal.toFixed(2)} | high-impact hidden: ${hiddenRows.some((item) => item.highImpact) ? "yes" : "no"}`);
+      }
+      const detail = detailLines.join("\n");
       return `Tracked Obligations (Next 12 Months): ~${normalized.length} items | annualized ~$${totalAnnualized.toFixed(2)}\n${detail}`;
     })(),
     fundingDrainSummary: (() => {

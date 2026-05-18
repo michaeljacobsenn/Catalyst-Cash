@@ -1,7 +1,8 @@
 import { useMemo, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
 import { DI as UIDI, Mono as UIMono } from "../../components.js";
 import { T } from "../../constants.js";
-import { Trash2 } from "../../icons";
+import { Trash2, TrendingUp } from "../../icons";
+import { vaultColorAlpha, vaultHeaderSurfaceBackground, vaultIconTileStyle, vaultSectionFrameStyle } from "../../portfolio/vaultHeaderStyles.js";
 import { Badge, Card, Label } from "../../ui.js";
 import { fmt } from "../../utils.js";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout.js";
@@ -74,18 +75,25 @@ export function InvestmentBalancesSection({
   const summaryMonoSize = isNarrowPhone ? 11.5 : 12.5;
   const compactAdd = !isTablet;
   const sectionTitle = isNarrowPhone ? "Investments" : "Investment Balances";
+  const sectionAccent = T.accent.portfolioAsset || T.status.green;
 
   return (
-    <Card variant="glass" style={{ marginBottom: 8, position: "relative", overflow: "hidden" }}>
+    <Card style={{ marginBottom: 8, position: "relative", ...vaultSectionFrameStyle() }}>
       <div
         style={{
+          minHeight: 76,
+          padding: "14px 12px",
           display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) auto auto",
+          gridTemplateColumns: "34px minmax(0, 1fr) auto auto",
           alignItems: "center",
           gap: 8,
-          marginBottom: 8,
+          background: vaultHeaderSurfaceBackground(sectionAccent),
+          borderBottom: `1px solid ${T.border.subtle}`,
         }}
       >
+        <div style={vaultIconTileStyle(sectionAccent)}>
+          <TrendingUp size={14} color={sectionAccent} />
+        </div>
         <div
           style={{
             display: "flex",
@@ -121,9 +129,13 @@ export function InvestmentBalancesSection({
               variant="outline"
               style={{
                 fontSize: 9,
-                color: T.accent.emerald,
-                borderColor: `${T.accent.emerald}35`,
-                background: `${T.accent.emerald}10`,
+                height: summaryPillHeight,
+                minHeight: summaryPillHeight,
+                display: "inline-flex",
+                alignItems: "center",
+                color: sectionAccent,
+                borderColor: T._mode === "light" ? T.border.subtle : vaultColorAlpha(sectionAccent, "35"),
+                background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(sectionAccent, "10"),
                 flexShrink: 0,
               }}
             >
@@ -136,8 +148,8 @@ export function InvestmentBalancesSection({
                 minHeight: summaryPillHeight,
                 padding: summaryPillPadding,
                 borderRadius: 999,
-                border: `1px solid ${T.accent.emerald}35`,
-                background: `${T.accent.emerald}10`,
+                border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(sectionAccent, "35")}`,
+                background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(sectionAccent, "10"),
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -145,30 +157,31 @@ export function InvestmentBalancesSection({
                 whiteSpace: "nowrap",
               }}
             >
-              <Mono size={summaryMonoSize} weight={800} color={T.accent.emerald}>
+              <Mono size={summaryMonoSize} weight={800} color={T._mode === "light" ? T.text.primary : sectionAccent}>
                 {fmt(totalBalance)}
               </Mono>
             </div>
           )}
         </div>
         <SectionAddControl
-          accent={T.accent.emerald}
+          accent={sectionAccent}
           buttonAriaLabel="Add investment balance to audit"
           options={addableFields}
           pickerLabel="Choose investment source"
           placeholder="Select balance…"
           onSelect={handleAddField}
           iconOnly={compactAdd}
+          controlHeight={summaryPillHeight}
         />
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", flexDirection: "column" }}>
         {visibleSources.length === 0 && (
           <div
             style={{
               padding: "14px 14px 12px",
-              borderRadius: T.radius.lg,
-              background: T.bg.elevated,
-              border: `1px solid ${T.border.subtle}`,
+              borderRadius: 0,
+              background: "transparent",
+              border: "none",
             }}
           >
             <div style={{ fontSize: 12, fontWeight: 800, color: T.text.primary, marginBottom: 4 }}>
@@ -179,7 +192,7 @@ export function InvestmentBalancesSection({
             </div>
           </div>
         )}
-        {visibleSources.map((source) => {
+        {visibleSources.map((source, index) => {
           const showManualInput = Boolean(source.editable && source.formKey);
           const resolvedDisplayValue = showManualInput
             ? toNumber(formValues[source.formKey as "roth" | "brokerage" | "k401Balance"])
@@ -196,16 +209,16 @@ export function InvestmentBalancesSection({
                 alignItems: isNarrowPhone ? "start" : "center",
                 gap: 10,
                 padding: isNarrowPhone ? "9px 10px" : "10px 12px",
-                background: T.bg.elevated,
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.subtle}`,
-                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)",
+                background: "transparent",
+                borderRadius: 0,
+                borderBottom: index < visibleSources.length - 1 ? `1px solid ${T.border.subtle}` : "none",
+                boxShadow: "none",
                 transition: "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
               }}
             >
               <div style={{ minWidth: 0, gridColumn: isNarrowPhone ? "1 / 2" : undefined }}>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 7, minWidth: 0 }}>
-                  <div style={{ width: 6, height: 6, borderRadius: 3, background: source.accent, flexShrink: 0, marginTop: 4 }} />
+                  <div style={{ width: 6, height: 6, borderRadius: 3, background: sectionAccent, flexShrink: 0, marginTop: 4 }} />
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 12, fontWeight: 700, color: T.text.primary, lineHeight: 1.3 }}>
                       {source.label}
@@ -225,8 +238,8 @@ export function InvestmentBalancesSection({
                       justifyContent: "center",
                       width: "fit-content",
                       minHeight: rowActionSize + 2,
-                      background: `${source.accent}0C`,
-                      border: `1px solid ${source.accent}30`,
+                      background: vaultColorAlpha(sectionAccent, "0C"),
+                      border: `1px solid ${vaultColorAlpha(sectionAccent, "30")}`,
                       borderRadius: T.radius.md,
                       padding: "0 14px",
                       whiteSpace: "nowrap",
@@ -236,7 +249,7 @@ export function InvestmentBalancesSection({
                       flexShrink: 0,
                     }}
                   >
-                    <Mono size={12.5} weight={800} color={source.accent}>
+                    <Mono size={12.5} weight={800} color={sectionAccent}>
                       {fmt(resolvedDisplayValue)}
                     </Mono>
                   </div>
@@ -247,8 +260,8 @@ export function InvestmentBalancesSection({
                       height: rowActionSize,
                       borderRadius: T.radius.sm,
                       border: "none",
-                      background: `${source.accent}14`,
-                      color: source.accent,
+                      background: vaultColorAlpha(sectionAccent, "14"),
+                      color: sectionAccent,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -283,8 +296,8 @@ export function InvestmentBalancesSection({
                       height: rowActionSize,
                       borderRadius: T.radius.sm,
                       border: "none",
-                      background: `${source.accent}14`,
-                      color: source.accent,
+                      background: vaultColorAlpha(sectionAccent, "14"),
+                      color: sectionAccent,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -316,15 +329,15 @@ export function InvestmentBalancesSection({
                         justifyContent: "center",
                         width: "100%",
                         minHeight: rowActionSize + 2,
-                        background: `${source.accent}0C`,
-                        border: `1px solid ${source.accent}30`,
+                        background: vaultColorAlpha(sectionAccent, "0C"),
+                        border: `1px solid ${vaultColorAlpha(sectionAccent, "30")}`,
                         borderRadius: T.radius.md,
                         padding: "0 12px",
                         transition: "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
                         flexShrink: 0,
                       }}
                     >
-                      <Mono size={12.5} weight={800} color={source.accent}>
+                      <Mono size={12.5} weight={800} color={sectionAccent}>
                         {fmt(resolvedDisplayValue)}
                       </Mono>
                     </div>
@@ -336,8 +349,8 @@ export function InvestmentBalancesSection({
                       height: rowActionSize,
                       borderRadius: T.radius.sm,
                       border: "none",
-                      background: `${source.accent}14`,
-                      color: source.accent,
+                      background: vaultColorAlpha(sectionAccent, "14"),
+                      color: sectionAccent,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",

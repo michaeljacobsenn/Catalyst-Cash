@@ -30,14 +30,14 @@ function isChatSummaryPayload(value: unknown): value is ChatSummaryPayload {
   return Boolean(value && typeof value === "object" && typeof (value as ChatSummaryPayload).text === "string");
 }
 
-export function useAIChatPersistence({ privacyMode, aiProvider, aiModel, sessionSummary = null }) {
+export function useAIChatPersistence({ privacyMode: _privacyMode = false, aiProvider, aiModel, sessionSummary = null }) {
   const [messages, setMessages] = useState<ChatHistoryMessage[]>([]);
   const [memoryData, setMemoryData] = useState<AiMemory | null>(null);
   const [storedSessionSummary, setStoredSessionSummary] = useState<string | null>(null);
+  void _privacyMode;
 
   useEffect(() => {
     void (async () => {
-      if (privacyMode) return;
       let saved = (await db.get(CHAT_STORAGE_KEY)) as ChatHistoryMessage[] | AtRestEncryptedPayload | null;
       if (isEncrypted(saved)) {
         try {
@@ -82,11 +82,10 @@ export function useAIChatPersistence({ privacyMode, aiProvider, aiModel, session
         .then((memory: AiMemory) => setMemoryData(memory))
         .catch(() => {});
     })();
-  }, [privacyMode]);
+  }, []);
 
   const persistMessages = useCallback(
     async (msgs: ChatHistoryMessage[]): Promise<void> => {
-      if (privacyMode) return;
       const trimmed = msgs.slice(-MAX_MESSAGES);
       const scrubbed = trimmed.map(message => ({ ...message, content: scrubPII(message.content) }));
       const payload = await encryptForLocalPersistence(scrubbed);
@@ -110,7 +109,7 @@ export function useAIChatPersistence({ privacyMode, aiProvider, aiModel, session
         }
       }
     },
-    [privacyMode]
+    []
   );
 
   const buildAPIMessages = useCallback(

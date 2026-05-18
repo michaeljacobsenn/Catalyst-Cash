@@ -529,7 +529,7 @@ export function usePrivacyModeMirror(privacyMode: boolean) {
 interface HeaderChromeParams {
   tab: string;
   showShellHeader: boolean;
-  topBarRef: React.RefObject<HTMLElement | null>;
+  topBarRef: React.RefObject<HTMLDivElement | null>;
   setHeaderHidden: (value: boolean) => void;
   lastScrollY: React.MutableRefObject<number>;
 }

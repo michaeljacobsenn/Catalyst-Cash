@@ -58,7 +58,7 @@ export const ViewToggle = ({ options, active, onChange, style, variant = "pill" 
                   height: 3,
                   borderRadius: 999,
                   background: isActive ? `linear-gradient(90deg, ${T.accent.primary}, ${T.accent.emerald})` : "transparent",
-                  boxShadow: isActive ? `0 0 14px ${T.accent.primary}40` : "none",
+                  boxShadow: isActive ? `0 0 10px ${T.accent.primary}24` : "none",
                   transition: "width 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
                 }}
               />

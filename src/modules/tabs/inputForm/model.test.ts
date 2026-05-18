@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { CatalystCashConfig } from "../../../types/index.js";
+import { appendOtherAssetToConfig, appendSavingsGoalToConfig } from "../../portfolio/addTrackedEntity.js";
+import { getOtherAssetSourceId } from "../../assetSourceIds.js";
 
 import {
   buildAuditSubmitFormState,
+  buildOtherAssetAuditItems,
+  buildSavingsGoalAuditItems,
   buildLiveDebtBalanceLookup,
   buildAuditCashAccountSnapshot,
   buildCashAccountMeta,
@@ -454,6 +459,77 @@ describe("input form model helpers", () => {
         source: "live",
       },
     ]);
+  });
+
+  it("keeps audit-input-added goals and assets in persistent config and the audit submit payload", () => {
+    const nowSpy = vi.spyOn(Date, "now");
+    nowSpy.mockReturnValueOnce(1714400000000).mockReturnValueOnce(1714400001000);
+
+    const persistentConfig = appendOtherAssetToConfig(
+      appendSavingsGoalToConfig({ savingsGoals: [], otherAssets: [] } as CatalystCashConfig, {
+        name: "Emergency Fund",
+        currentAmount: 1200,
+        targetAmount: 5000,
+        targetDate: "2026-12-31",
+      }),
+      {
+        name: "Taxable Brokerage",
+        value: 2500,
+        liquid: true,
+      }
+    );
+    const visibleSavingsGoals = buildSavingsGoalAuditItems(persistentConfig.savingsGoals);
+    const visibleOtherAssets = buildOtherAssetAuditItems(persistentConfig.otherAssets, getOtherAssetSourceId);
+    const emptyCheckingMeta = buildCashAccountMeta([], "checking", "Checking");
+    const emptySavingsMeta = buildCashAccountMeta([], "savings", "Savings");
+
+    const submitState = buildAuditSubmitFormState({
+      form: createForm(),
+      visibleInvestmentSources: [],
+      effectiveCheckingTotal: null,
+      effectiveSavingsTotal: null,
+      checkingAccountMeta: emptyCheckingMeta,
+      savingsAccountMeta: emptySavingsMeta,
+      visibleCheckingAccountMeta: emptyCheckingMeta,
+      visibleSavingsAccountMeta: emptySavingsMeta,
+      cashAccountOverrides: {},
+      checkingOverrideActive: false,
+      savingsOverrideActive: false,
+      hiddenCheckingCount: 0,
+      hiddenSavingsCount: 0,
+      visibleSavingsGoals,
+      visibleOtherAssets,
+      currentTime: "09:00",
+    });
+
+    expect(persistentConfig.savingsGoals).toEqual([
+      {
+        id: "goal_1714400000000",
+        name: "Emergency Fund",
+        currentAmount: 1200,
+        targetAmount: 5000,
+        targetDate: "2026-12-31",
+      },
+    ]);
+    expect(persistentConfig.otherAssets).toEqual([
+      {
+        id: "asset_1714400001000",
+        name: "Taxable Brokerage",
+        value: 2500,
+        liquid: true,
+      },
+    ]);
+    expect(submitState.savingsGoals).toEqual(persistentConfig.savingsGoals);
+    expect(submitState.otherAssets).toEqual([
+      {
+        id: "other-asset:asset_1714400001000",
+        name: "Taxable Brokerage",
+        value: 2500,
+        liquid: true,
+      },
+    ]);
+
+    nowSpy.mockRestore();
   });
 
   it("buildInvestmentAuditSources keeps plaid and manual investment sources distinct within the same bucket", () => {

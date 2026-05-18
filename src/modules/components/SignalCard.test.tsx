@@ -1,0 +1,107 @@
+/* @vitest-environment jsdom */
+
+import React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { T } from "../constants.js";
+import { SignalCard, type SignalSeverity } from "./SignalCard";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+afterEach(() => {
+  if (root) {
+    act(() => {
+      root?.unmount();
+    });
+  }
+  root = null;
+  container?.remove();
+  container = null;
+  document.body.innerHTML = "";
+});
+
+function render(element: React.ReactNode) {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => {
+    root?.render(element);
+  });
+}
+
+function hexToRgb(hex: string) {
+  const value = hex.replace("#", "");
+  const red = Number.parseInt(value.slice(0, 2), 16);
+  const green = Number.parseInt(value.slice(2, 4), 16);
+  const blue = Number.parseInt(value.slice(4, 6), 16);
+  return `rgb(${red}, ${green}, ${blue})`;
+}
+
+describe("SignalCard", () => {
+  it("renders each severity with the expected token color", () => {
+    const expected: Record<SignalSeverity, string> = {
+      info: T.status.blue,
+      warning: T.status.amber,
+      critical: T.status.red,
+      success: T.status.green,
+    };
+
+    render(
+      <div>
+        {(Object.keys(expected) as SignalSeverity[]).map((severity) => (
+          <SignalCard key={severity} severity={severity} title={`${severity} signal`} description="Signal detail" />
+        ))}
+      </div>
+    );
+
+    for (const severity of Object.keys(expected) as SignalSeverity[]) {
+      const node = container?.querySelector(`[data-severity="${severity}"]`) as HTMLElement | null;
+      expect(node?.style.border).toContain(hexToRgb(expected[severity]));
+    }
+  });
+
+  it("fires action and dismiss callbacks, with dismiss stopping propagation", () => {
+    const onAction = vi.fn();
+    const onDismiss = vi.fn();
+    const onParentClick = vi.fn();
+    render(
+      <div onClick={onParentClick}>
+        <SignalCard severity="warning" title="Netflix price increased" description="$15 -> $19 monthly" actionLabel="Review" onAction={onAction} onDismiss={onDismiss} />
+      </div>
+    );
+
+    const buttons = Array.from(container?.querySelectorAll("button") || []);
+    act(() => {
+      buttons.find((button) => button.getAttribute("aria-label") === "Dismiss signal")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onParentClick).not.toHaveBeenCalled();
+
+    act(() => {
+      buttons.find((button) => button.textContent?.includes("Review"))?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onParentClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders compact mode for inline row placement", () => {
+    render(<SignalCard compact severity="critical" title="Price up 26%" description="Review renewal" />);
+
+    const card = container?.querySelector("[data-compact='true']") as HTMLElement | null;
+    expect(card).toBeTruthy();
+    expect(card?.style.padding).toBe(`${T.spacing.sm - T.spacing.xs / 2}px ${T.spacing.md}px`);
+    expect(card?.textContent).toContain("Price up 26%");
+  });
+
+  it("renders without optional description and action fields", () => {
+    render(<SignalCard severity="success" title="No price hikes" />);
+
+    expect(container?.textContent).toContain("No price hikes");
+    expect(container?.querySelector("button")).toBeNull();
+  });
+});

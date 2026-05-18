@@ -1,6 +1,7 @@
 import { scrubPromptContext } from "../../contexts/auditHelpers";
-import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "../../renewalSchedule";
+import { isRenewalSkipped, normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "../../renewalSchedule";
 import { extractDashboardMetrics } from "../../utils.js";
+import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
 
 import type {
   AuditRecord,
@@ -20,6 +21,7 @@ export interface CompactFinancialBrief {
   generatedAt: string;
   snapshotDate: string | null;
   currencyCode: string;
+  compactState: Record<string, unknown> | null;
   profile: {
     preferredName: string;
     birthYear: number | null;
@@ -129,6 +131,23 @@ export interface CompactFinancialBrief {
       nextDue: string | null;
       chargedTo: string | null;
       category: string | null;
+      status?: string;
+      originalRenewalDate?: string | null;
+      nextActiveRenewalDate?: string | null;
+    }>;
+    stacks?: Array<{
+      parentMerchant: string;
+      parentName: string;
+      total: number;
+      childCount: number;
+      flags: string[];
+      children: Array<{
+        name: string;
+        amount: number;
+        nextDue: string | null;
+        status?: string;
+        reviewRequired?: boolean;
+      }>;
     }>;
   };
   ledger: {
@@ -278,6 +297,7 @@ function estimateMonthlyIncome(financialConfig: CatalystCashConfig | null | unde
 }
 
 function monthlyRenewalAmount(renewal: Renewal): number {
+  if (isRenewalSkipped(renewal)) return 0;
   const amount = Math.max(0, Number(renewal?.amount) || 0);
   const intervalUnit = normalizeRenewalIntervalUnit(renewal?.intervalUnit);
   const interval = Math.max(1, normalizeRenewalIntervalAmount(Number(renewal?.interval) || 1, renewal?.intervalUnit));
@@ -288,6 +308,25 @@ function monthlyRenewalAmount(renewal: Renewal): number {
     return roundMoney(amount / (interval * 12));
   }
   return roundMoney(amount / interval);
+}
+
+const STACK_PARENT_MERCHANTS = new Set(["apple", "amazon", "google", "microsoft"]);
+
+function displayStackParentName(parentMerchant: string) {
+  if (parentMerchant === "apple") return "Apple";
+  if (parentMerchant === "amazon") return "Amazon";
+  if (parentMerchant === "google") return "Google";
+  if (parentMerchant === "microsoft") return "Microsoft";
+  return parentMerchant.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function stackParentForRenewal(renewal: Renewal): string {
+  const explicit = normalizeMerchantName(renewal.stackParentMerchant || renewal.stackParentName || "");
+  if (explicit) return explicit;
+  const chargedTo = normalizeMerchantName(renewal.chargedTo || renewal.source || "");
+  if (STACK_PARENT_MERCHANTS.has(chargedTo)) return chargedTo;
+  const name = normalizeMerchantName(renewal.name || "");
+  return STACK_PARENT_MERCHANTS.has(name) ? name : "";
 }
 
 function summarizeCards(cards: Card[] | null | undefined) {
@@ -342,9 +381,10 @@ function summarizeRenewals(renewals: Renewal[] | null | undefined, todayStr = ne
     return { monthlyEstimate: 0, items: [] };
   }
 
-  const items = renewals
+  const normalizedRenewals = renewals
     .map((renewal) => rolloverRenewalForToday(renewal, todayStr).renewal)
-    .filter((renewal) => renewal && renewal.isCancelled !== true && renewal.archivedAt == null && renewal.isExpired !== true)
+    .filter((renewal) => renewal && renewal.isCancelled !== true && renewal.archivedAt == null && renewal.isExpired !== true);
+  const items = normalizedRenewals
     .map((renewal) => ({
       name: String(renewal?.name || "Recurring charge"),
       amount: roundMoney(renewal?.amount),
@@ -354,12 +394,55 @@ function summarizeRenewals(renewals: Renewal[] | null | undefined, todayStr = ne
       nextDue: renewal?.nextDue ? String(renewal.nextDue) : null,
       chargedTo: renewal?.chargedTo ? String(renewal.chargedTo) : null,
       category: renewal?.category ? String(renewal.category) : null,
+      status: String(renewal?.status || "active"),
+      originalRenewalDate: renewal?.originalRenewalDate ? String(renewal.originalRenewalDate) : null,
+      nextActiveRenewalDate: renewal?.nextActiveRenewalDate ? String(renewal.nextActiveRenewalDate) : null,
     }))
     .sort((left, right) => right.monthlyAmount - left.monthlyAmount);
+
+  const stackMap = new Map<string, {
+    parentMerchant: string;
+    parentName: string;
+    total: number;
+    childCount: number;
+    flags: Set<string>;
+    children: Array<{ name: string; amount: number; nextDue: string | null; status?: string; reviewRequired?: boolean }>;
+  }>();
+  for (const renewal of normalizedRenewals) {
+    const parentMerchant = stackParentForRenewal(renewal);
+    if (!parentMerchant) continue;
+    const group = stackMap.get(parentMerchant) || {
+      parentMerchant,
+      parentName: displayStackParentName(parentMerchant),
+      total: 0,
+      childCount: 0,
+      flags: new Set<string>(),
+      children: [],
+    };
+    const skipped = isRenewalSkipped(renewal, todayStr);
+    group.childCount += 1;
+    if (!skipped) group.total += roundMoney(renewal.amount);
+    if (skipped) group.flags.add("skipped");
+    if (renewal.stackReviewRequired || renewal.stackChildStatus === "unidentified") group.flags.add("review");
+    group.children.push({
+      name: String(renewal.name || "Recurring charge"),
+      amount: roundMoney(renewal.amount),
+      nextDue: renewal.nextDue ? String(renewal.nextDue) : null,
+      status: String(renewal.status || "active"),
+      reviewRequired: Boolean(renewal.stackReviewRequired || renewal.stackChildStatus === "unidentified"),
+    });
+    stackMap.set(parentMerchant, group);
+  }
 
   return {
     monthlyEstimate: roundMoney(items.reduce((sum, item) => sum + item.monthlyAmount, 0)),
     items: items.slice(0, 12),
+    stacks: [...stackMap.values()].map((stack) => ({
+      ...stack,
+      total: roundMoney(stack.total),
+      flags: [...stack.flags],
+      children: stack.children.slice(0, 8),
+    })).slice(0, 4),
   };
 }
 
@@ -387,7 +470,7 @@ function summarizeBankAccounts(bankAccounts: BankAccount[] | null | undefined) {
 function summarizeNearTermFunding(renewals: Renewal[] | null | undefined, todayStr = new Date().toISOString().slice(0, 10)) {
   const items = (Array.isArray(renewals) ? renewals : [])
     .map((renewal) => rolloverRenewalForToday(renewal, todayStr).renewal)
-    .filter((renewal) => renewal && renewal.isCancelled !== true && renewal.archivedAt == null && renewal.nextDue)
+    .filter((renewal) => renewal && renewal.isCancelled !== true && renewal.archivedAt == null && renewal.nextDue && !isRenewalSkipped(renewal, todayStr))
     .map((renewal) => ({
       name: String(renewal?.name || "Recurring charge"),
       amount: roundMoney(renewal?.amount),
@@ -673,6 +756,7 @@ export function buildCompactFinancialBrief({
     generatedAt: new Date().toISOString(),
     snapshotDate: current?.date || null,
     currencyCode: String(financialConfig?.currencyCode || "USD"),
+    compactState: parsed?.compactState && typeof parsed.compactState === "object" ? (parsed.compactState as Record<string, unknown>) : null,
     profile: {
       preferredName: safeContextLabel(financialConfig?.preferredName, ""),
       birthYear,

@@ -81,10 +81,10 @@ describe("resultsView model", () => {
         protectedGapNow: 125,
       })
     ).toEqual([
-      { label: "Liquid now", value: "$3200.00" },
+      { label: "Liquid now", value: "$3,200.00" },
       { label: "Protected now", value: "$900.00" },
       { label: "Optional deploy", value: "$250.00" },
-      { label: "Still parked", value: "$1000.00" },
+      { label: "Still parked", value: "$1,000.00" },
       { label: "Protected gap", value: "$125.00" },
     ]);
   });
@@ -133,7 +133,7 @@ describe("resultsView model", () => {
     });
 
     expect(investmentsSummary).toMatchObject({
-      balance: "$17000.00",
+      balance: "$17,000.00",
       asOf: "2026-04-16",
       gateStatus: "Open",
       netWorth: "$17000.00",
@@ -269,7 +269,7 @@ describe("resultsView model", () => {
       message: "The provider omitted structured move rows, so Catalyst rebuilt this checklist from the move narrative before rendering it.",
     });
     expect(describeTacticalPlaybookFallback(null)).toEqual({
-      subtitle: "Execute in this order",
+      subtitle: "Recommended order",
       message: "",
     });
   });
@@ -313,7 +313,7 @@ describe("resultsView model", () => {
           {
             code: "dashboard-repaired-to-native-anchors",
             severity: "medium",
-            message: "Dashboard summary was rebuilt from native anchors.",
+            message: "Dashboard totals were corrected from native cash and debt anchors because the model totals drifted.",
           },
         ],
         consistency: {
@@ -323,10 +323,9 @@ describe("resultsView model", () => {
       })
     ).toEqual({
       content: [
-        "- Health score was re-anchored to Catalyst's native math before rendering.",
-        "- Dashboard totals were rebuilt from native cash and debt anchors because the model output drifted.",
-        "- The weekly move plan was normalized against Catalyst's deterministic allocation engine before display.",
-        "- Dashboard summary was rebuilt from native anchors.",
+        "- Health score drifted from native math, so it was re-anchored before display.",
+        "- Dashboard totals were corrected from native cash and debt anchors because the model totals drifted.",
+        "- Weekly moves were rebuilt from the native allocation plan.",
       ].join("\n"),
       badgeLabel: "Normalized",
       accentColor: "teal",

@@ -1369,7 +1369,7 @@ describe("worker CORS config origins", () => {
     });
     expect(payload.subscriptionSavings).toMatchObject({
       schemaVersion: 1,
-      state: "foundation_only",
+      state: "backend_canonical",
       rulesVersion: "subscription-savings-rules-v1",
       copyVersion: "subscription-savings-copy-v1",
       catalogVersion: "subscription-savings-catalog-v1-empty",
@@ -1378,18 +1378,19 @@ describe("worker CORS config origins", () => {
         signedCatalogRequired: true,
       },
       featureFlags: {
-        auditSavingsSection: false,
-        detector: false,
-        rulesEngine: false,
-        askAiSubscriptionSavings: false,
+        auditSavingsSection: true,
+        detector: true,
+        rulesEngine: true,
+        askAiSubscriptionSavings: true,
         plaidEnrichment: false,
         autoCancel: false,
         guaranteedSavingsCopy: false,
       },
       killSwitches: {
-        allSubscriptionSavings: true,
-        auditSavingsSection: true,
-        askAi: true,
+        allSubscriptionSavings: false,
+        backendEngine: false,
+        auditSavingsSection: false,
+        askAi: false,
         plaidCalls: true,
         autoCancel: true,
       },
@@ -2221,7 +2222,7 @@ describe("AI provider routing and gating", () => {
     });
   });
 
-  it("does not append subscription savings audit output while the integration flag is off", async () => {
+  it("does not append subscription savings audit output when the backend kill switch is on", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(
         JSON.stringify({
@@ -2253,7 +2254,12 @@ describe("AI provider routing and gating", () => {
           stream: false,
         }),
       }),
-      makeEnv({ OPENAI_API_KEY: "openai-test-key" }),
+      makeEnv({
+        OPENAI_API_KEY: "openai-test-key",
+        SUBSCRIPTION_SAVINGS_CONFIG_JSON: JSON.stringify({
+          killSwitches: { backendEngine: true },
+        }),
+      }),
       makeCtx()
     );
 
@@ -2334,6 +2340,116 @@ describe("AI provider routing and gating", () => {
       ],
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("persists subscription merge-conflict telemetry when backend and client disagree", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ headerCard: { status: "GREEN" } }) } }],
+          usage: { prompt_tokens: 12, completion_tokens: 8 },
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const env = makeEnv({ OPENAI_API_KEY: "openai-test-key", DB: new FakeD1() });
+    const ctx = makeCtx();
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-ID": "device-merge-conflict" },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          systemPrompt: "system prompt",
+          context: {
+            transactions: [
+              { transaction_id: "stream-1", date: "2026-01-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "stream-2", date: "2026-02-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "stream-3", date: "2026-03-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+            ],
+            clientDetectedSubscriptions: [
+              { name: "StreamBox Premium", monthlyAmount: 19.99, cadence: "annual", category: "streaming" },
+            ],
+          },
+          history: [],
+          model: "gpt-5-nano",
+          provider: "openai",
+          stream: false,
+        }),
+      }),
+      env,
+      ctx
+    );
+    await ctx.flush();
+
+    expect(response.status).toBe(200);
+    const event = env.DB.telemetryEvents.find((entry) => entry.event_name === "subscription_savings_merge_conflict");
+    expect(event).toMatchObject({
+      event_type: "debug",
+      device_id: "device-merge-conflict",
+    });
+    const context = JSON.parse(event.context_json);
+    expect(context.conflicts[0]).toMatchObject({
+      canonicalMerchantKey: "streambox_premium",
+      conflicts: expect.arrayContaining(["cadence", "monthly_amount"]),
+      backend: {
+        cadence: "monthly",
+        monthlyAmount: 14.99,
+      },
+      client: {
+        cadence: "annual",
+        monthlyAmount: 19.99,
+      },
+      resolution: "backend_wins",
+    });
+  });
+
+  it("does not persist subscription merge-conflict telemetry when backend and client agree", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ headerCard: { status: "GREEN" } }) } }],
+          usage: { prompt_tokens: 12, completion_tokens: 8 },
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const env = makeEnv({ OPENAI_API_KEY: "openai-test-key", DB: new FakeD1() });
+    const ctx = makeCtx();
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-ID": "device-merge-agree" },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          systemPrompt: "system prompt",
+          context: {
+            transactions: [
+              { transaction_id: "stream-1", date: "2026-01-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "stream-2", date: "2026-02-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+              { transaction_id: "stream-3", date: "2026-03-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+            ],
+            clientDetectedSubscriptions: [
+              { name: "StreamBox Premium", monthlyAmount: 14.99, cadence: "monthly", category: "streaming" },
+            ],
+          },
+          history: [],
+          model: "gpt-5-nano",
+          provider: "openai",
+          stream: false,
+        }),
+      }),
+      env,
+      ctx
+    );
+    await ctx.flush();
+
+    expect(response.status).toBe(200);
+    expect(env.DB.telemetryEvents.find((entry) => entry.event_name === "subscription_savings_merge_conflict")).toBeUndefined();
   });
 
   it("shadow-generates subscription savings telemetry without surfacing recommendations", async () => {
@@ -2520,11 +2636,11 @@ describe("AI provider routing and gating", () => {
 
       const systemMessage = body.messages?.[0]?.content || "";
       expect(systemMessage).toContain("### audit_savings_section");
-      expect(systemMessage).toContain("Structured AuditSavingsSection JSON");
-      expect(systemMessage).toContain("[AuditSavingsSection:<id>]");
-      expect(systemMessage).toContain("does not have that provider-specific detail");
-      expect(systemMessage).toContain("Do not invent provider policies, prices, offers, scripts");
+      expect(systemMessage).toContain("[AuditSavingsSection:streambox_premium]");
+      expect(systemMessage).toContain("Use only these subscription facts");
+      expect(systemMessage).toContain("do not invent provider policies");
       expect(systemMessage).toContain("StreamBox Premium");
+      expect(systemMessage).not.toContain("Structured AuditSavingsSection JSON");
       expect(systemMessage).not.toContain("Raw Ledger Merchant");
       return new Response(
         JSON.stringify({
@@ -3539,6 +3655,263 @@ describe("AI provider routing and gating", () => {
     await expect(response.json()).resolves.toEqual({
       result: "Use checking for the bill, then keep the emergency floor protected.",
     });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  const blockedGateChatContext = {
+    financialBrief: {
+      compactState: {
+        asOf: "2026-05-14T00:00:00Z",
+        stage: "stabilize",
+        income: { stability: "irregular", monthlySurplus: 1000, trailing3moAvg: 4200 },
+        floor: { current: 180, starterTarget: 3100, fullTarget: 18600, status: "absent" },
+        debt: { totalBalance: 0, highestApr: null, hasRevolving: false, methodRecommended: "none", targetDebt: null },
+        investing: { matchCaptured: false, matchAvailable: false, gate: "blocked", blockReason: "cash buffer below floor" },
+        surplusTarget: "emergency savings",
+        topRisks: ["starter-floor-gap"],
+        staleStageAfterDays: 7,
+        staleBalancesAfterDays: 14,
+      },
+    },
+  };
+
+  function buildBlockedGateChatRequest(context = blockedGateChatContext) {
+    return new Request("https://api.catalystcash.app/audit", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Catalyst-Testing": "1",
+        "X-Subscription-Tier": "pro",
+      },
+      body: JSON.stringify({
+        snapshot: "Should I start investing in index funds?",
+        systemPrompt: "system prompt",
+        context,
+        type: "chat",
+        model: "gpt-5-mini",
+        provider: "openai",
+        stream: false,
+        responseFormat: "text",
+      }),
+    });
+  }
+
+  it("passes blocked-gate AskAI responses through when no gated topic leaks", async () => {
+    const cleanText = "Your $1,000/month surplus has one job: build the $3,100 emergency cushion.";
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: cleanText } }],
+          usage: { prompt_tokens: 20, completion_tokens: 16 },
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      buildBlockedGateChatRequest(),
+      makeEnv({ OPENAI_API_KEY: "openai-test-key" }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ result: cleanText });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("regenerates blocked-gate AskAI output once when gated topic leaks", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "You should not invest yet. Once your floor is solid, we can revisit index funds." } }],
+            usage: { prompt_tokens: 20, completion_tokens: 18 },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "Your $1,000/month surplus has one job: build the $3,100 emergency cushion." } }],
+            usage: { prompt_tokens: 30, completion_tokens: 16 },
+          }),
+          { status: 200 }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      buildBlockedGateChatRequest(),
+      makeEnv({ OPENAI_API_KEY: "openai-test-key" }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      result: "Your $1,000/month surplus has one job: build the $3,100 emergency cushion.",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const retryBody = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(retryBody.systemPrompt || retryBody.messages?.[0]?.content).toContain("PREVIOUS DRAFT VIOLATED GATE");
+  });
+
+  it("uses deterministic hard fallback when blocked-gate regeneration still leaks", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "You should not invest yet." } }],
+            usage: { prompt_tokens: 20, completion_tokens: 18 },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "Once your floor is ready, index funds can come next." } }],
+            usage: { prompt_tokens: 30, completion_tokens: 16 },
+          }),
+          { status: 200 }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      buildBlockedGateChatRequest(),
+      makeEnv({ OPENAI_API_KEY: "openai-test-key" }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.result).toContain("$1,000/month surplus has one job");
+    expect(payload.result).toContain("$3,100");
+    expect(payload.result).toContain("high-yield savings account");
+    expect(payload.result).toContain("not professional financial, tax, or legal advice");
+    expect(payload.result).not.toMatch(/\b(invest|index fund|market|401k|roth|brokerage|ira|retirement|mutual fund|ETF|stock)\b/i);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back with an explicit flag when structured audit output is empty twice", async () => {
+    const fetchMock = vi.fn(async () => new Response(
+      JSON.stringify({
+        choices: [{ message: { content: "" } }],
+        usage: { prompt_tokens: 20, completion_tokens: 0 },
+      }),
+      { status: 200 }
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const env = makeEnv({
+      OPENAI_API_KEY: "openai-test-key",
+      DB: new FakeD1(),
+    });
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Catalyst-Testing": "1",
+          "X-Subscription-Tier": "pro",
+          "X-Device-ID": "empty-audit-device",
+        },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          context: {
+            inputIdentifier: "phase7-empty-output",
+            financialConfig: {
+              checkingBalance: 180,
+              emergencyFloor: 3100,
+              incomeType: "variable",
+            },
+            computedStrategy: {
+              operationalSurplus: 0,
+              auditSignals: {
+                nativeScore: { score: 54, grade: "D" },
+                riskFlags: ["starter-floor-gap"],
+                debt: { total: 0 },
+                emergencyFund: { target: 3100 },
+              },
+            },
+          },
+          type: "audit",
+          model: "gpt-5-mini",
+          provider: "openai",
+          stream: false,
+          responseFormat: "json",
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Catalyst-Degraded")).toBe("1");
+    const payload = await response.json();
+    const result = JSON.parse(payload.result);
+    expect(result.degradedFallback).toBe(true);
+    expect(result.riskFlags).toContain("starter-floor-gap");
+    expect(result.compactState).toMatchObject({ stage: "stabilize" });
+    expect(env.DB.auditLog[0].hit_degraded_fallback).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).model)).toEqual(["gpt-5.1", "gpt-5.1"]);
+  });
+
+  it("uses AUDIT_MODEL for structured audit calls without changing chat model routing", async () => {
+    const fetchMock = vi.fn(async (input, init) => {
+      expect(String(input)).toBe("https://api.openai.com/v1/chat/completions");
+      const parsedBody = JSON.parse(init.body);
+      expect(parsedBody.model).toBe("gpt-5-mini");
+      expect(parsedBody.response_format?.type).toBe("json_schema");
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "" } }],
+          usage: { prompt_tokens: 20, completion_tokens: 0 },
+        }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Catalyst-Testing": "1",
+          "X-Subscription-Tier": "pro",
+          "X-Device-ID": "custom-audit-model-device",
+        },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          context: {
+            inputIdentifier: "custom-audit-model",
+            financialConfig: { emergencyFloor: 1000 },
+            computedStrategy: {
+              operationalSurplus: 0,
+              auditSignals: { nativeScore: { score: 54, grade: "D" }, riskFlags: [], debt: { total: 0 } },
+            },
+          },
+          type: "audit",
+          model: "gpt-5-nano",
+          provider: "openai",
+          stream: false,
+          responseFormat: "json",
+        }),
+      }),
+      makeEnv({
+        OPENAI_API_KEY: "openai-test-key",
+        AUDIT_MODEL: "gpt-5-mini",
+      }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 

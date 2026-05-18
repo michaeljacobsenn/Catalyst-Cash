@@ -2,8 +2,6 @@ import { Suspense } from "react";
 
 import { T } from "../constants.js";
 import { CloudUpload, Shield } from "../icons";
-import UiGlyph from "../UiGlyph.js";
-import { getTracking } from "../ui.js";
 
 interface DashboardTopChromeProps {
   greeting: string;
@@ -100,7 +98,6 @@ export function BackupNudgeCard({
 export function DashboardTopChrome(props: DashboardTopChromeProps) {
   const {
     greeting,
-    streak,
     runConfetti,
     windowSize,
     LazyConfetti,
@@ -120,17 +117,18 @@ export function DashboardTopChrome(props: DashboardTopChromeProps) {
           </Suspense>
         </div>
       )}
-      <div style={{ paddingTop: 18, paddingBottom: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <div>
-          <h1 style={{ fontSize: 24, fontWeight: 850, letterSpacing: getTracking(22, "bold"), margin: 0 }}>Dashboard</h1>
-          <p style={{ fontSize: 12, color: T.text.secondary, margin: "4px 0 0", fontWeight: 600, letterSpacing: "0.01em" }}>{greeting}</p>
+      <div style={{ paddingTop: 12, paddingBottom: 10 }}>
+        <div
+          style={{
+            fontSize: 12,
+            color: T.text.secondary,
+            margin: 0,
+            fontWeight: 600,
+            letterSpacing: "0.01em",
+          }}
+        >
+          {greeting}
         </div>
-        {streak > 1 && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 999, background: `${T.accent.emerald}10`, border: `1px solid ${T.status.green}24`, flexShrink: 0 }}>
-            <UiGlyph glyph="🔥" size={12} color={T.status.green} />
-            <span style={{ fontSize: 10, fontWeight: 800, color: T.status.green, fontFamily: T.font.mono, letterSpacing: "0.06em" }}>W{streak}</span>
-          </div>
-        )}
       </div>
       {showBackupNudge && (
         <BackupNudgeCard

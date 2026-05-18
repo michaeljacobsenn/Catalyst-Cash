@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from "react";
 import { T } from "../../constants.js";
 import { X } from "../../icons.js";
+import { vaultColorAlpha } from "../../portfolio/vaultHeaderStyles.js";
 import type { MoneyInput } from "./utils.js";
 
 interface InlineOverrideMoneyInputProps {
@@ -9,7 +10,9 @@ interface InlineOverrideMoneyInputProps {
   placeholder?: string;
   label?: string;
   onReset: () => void;
+  resetVisible?: boolean;
   tone?: "primary" | "danger";
+  accentColor?: string;
 }
 
 let overrideInputIdCounter = 0;
@@ -20,22 +23,24 @@ export function InlineOverrideMoneyInput({
   placeholder = "0.00",
   label = "Amount",
   onReset,
+  resetVisible = true,
   tone = "primary",
+  accentColor,
 }: InlineOverrideMoneyInputProps) {
   const [id] = useState(() => `override-di-${++overrideInputIdCounter}`);
   const [focused, setFocused] = useState(false);
-  const toneColor = tone === "danger" ? T.status.red : T.accent.primary;
-  const toneBackground = tone === "danger" ? T.status.redDim : `${T.accent.primary}10`;
-  const toneBorder = tone === "danger" ? `${T.status.red}70` : `${T.accent.primary}70`;
-  const toneResetBackground = tone === "danger" ? "rgba(255, 107, 129, 0.12)" : `${T.accent.primary}18`;
-  const toneResetBorder = tone === "danger" ? `${T.status.red}40` : `${T.accent.primary}40`;
+  const toneColor = accentColor || (tone === "danger" ? T.status.red : T.accent.primary);
+  const toneBackground = vaultColorAlpha(toneColor, tone === "danger" ? "12" : "10");
+  const toneBorder = vaultColorAlpha(toneColor, "70");
+  const toneResetBackground = vaultColorAlpha(toneColor, "18");
+  const toneResetBorder = vaultColorAlpha(toneColor, "40");
 
   return (
     <div
       style={{
         display: "grid",
         gridTemplateColumns: "minmax(0, 1fr) 30px",
-        gap: 6,
+        gap: T.spacing.sm,
         alignItems: "center",
         minWidth: 0,
       }}
@@ -103,34 +108,38 @@ export function InlineOverrideMoneyInput({
             fontWeight: 800,
             lineHeight: 1.1,
             letterSpacing: "-0.02em",
-            boxShadow: focused ? `0 0 0 2px ${toneColor}18` : "none",
+            boxShadow: focused ? `0 0 0 2px ${vaultColorAlpha(toneColor, "18")}` : "none",
           }}
         />
       </div>
-      <button type="button"
-       
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={onReset}
-        aria-label={`Reset ${label} to live value`}
-        style={{
-          width: 30,
-          height: 30,
-          borderRadius: 999,
-          border: `1px solid ${toneResetBorder}`,
-          background: toneResetBackground,
-          color: toneColor,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: 11,
-          fontWeight: 900,
-          lineHeight: 1,
-          boxShadow: `0 2px 10px ${toneColor}12`,
-          flexShrink: 0,
-        }}
-      >
-        <X size={11} color={toneColor} strokeWidth={2.5} />
-      </button>
+      {resetVisible ? (
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onReset}
+          aria-label={`Reset ${label} to live value`}
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: 999,
+            border: `1px solid ${toneResetBorder}`,
+            background: toneResetBackground,
+            color: toneColor,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: 11,
+            fontWeight: 900,
+            lineHeight: 1,
+            boxShadow: `0 2px 10px ${vaultColorAlpha(toneColor, "12")}`,
+            flexShrink: 0,
+          }}
+        >
+          <X size={11} color={toneColor} strokeWidth={2.5} />
+        </button>
+      ) : (
+        <span aria-hidden="true" style={{ width: 30, height: 30 }} />
+      )}
     </div>
   );
 }

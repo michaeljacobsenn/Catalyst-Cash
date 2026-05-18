@@ -1,5 +1,4 @@
   import { T } from "../constants.js";
-  import UiGlyph from "../UiGlyph.js";
 
 /**
  * AlertStrip — Horizontal scrolling alert pill strip for predictive insights.
@@ -17,10 +16,11 @@ export default function AlertStrip({ alerts }) {
       aria-label="Financial alerts"
       style={{
         display: "flex",
-        gap: 8,
+        gap: "8px 18px",
+        flexWrap: "wrap",
         overflowX: "auto",
-        paddingBottom: 16,
-        marginBottom: 8,
+        paddingBottom: 10,
+        marginBottom: 4,
         WebkitOverflowScrolling: "touch",
         scrollbarWidth: "none",
         msOverflowStyle: "none",
@@ -33,29 +33,26 @@ export default function AlertStrip({ alerts }) {
           key={i}
           className="alert-pill"
           style={{
-            background: T.bg.card,
-            border: `1px solid ${T.border.subtle}`,
-            boxShadow: `0 8px 18px rgba(0,0,0,0.10)`,
+            background: "transparent",
+            border: "none",
+            boxShadow: "none",
             animationDelay: `${i * 0.08}s`,
             animation: `slideInRight .4s ease-out ${i * 0.08}s both`,
             display: "flex",
-            alignItems: "center",
-            padding: "9px 13px",
-            borderRadius: 18,
+            alignItems: "baseline",
+            padding: 0,
+            borderRadius: 0,
             minWidth: "max-content",
-            gap: 8,
+            gap: 6,
             position: "relative",
           }}
         >
-          <UiGlyph glyph={a.icon} size={13} color={a.color} style={{ flexShrink: 0 }} />
-          <div>
-            <div
-              style={{ fontSize: 9, fontWeight: 800, color: a.color, fontFamily: T.font.mono, letterSpacing: "0.05em", textTransform: "uppercase" }}
-            >
-              {a.title}
-            </div>
-            <div style={{ fontSize: 10, color: T.text.primary, marginTop: 2, fontWeight: 550 }}>{a.text}</div>
+          <div
+            style={{ fontSize: 9, fontWeight: 800, color: a.color, fontFamily: T.font.mono, letterSpacing: "0.05em", textTransform: "uppercase", flexShrink: 0 }}
+          >
+            {a.title}
           </div>
+          <div style={{ fontSize: 10, color: T.text.primary, fontWeight: 550 }}>{a.text}</div>
         </div>
       ))}
     </div>

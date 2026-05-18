@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import { classifyChatIntent, getChatSystemPrompt } from "./chatPromptBuilders.js";
+import {
+  CASH_PRIORITY_DOCTRINE,
+  COACHING_VOICE_COMPACT,
+  DEBT_METHOD,
+  GATE_ENFORCEMENT,
+  GATE_ENFORCEMENT_COMPACT,
+  INCOME_STABILITY,
+  INVESTING_READINESS,
+  MINIMUM_PAYMENT_DOCTRINE,
+  OPTIMIZE_STAGE_DOCTRINE,
+  SAFETY_DOCTRINE,
+  STAGE_CLASSIFIER,
+  SURPLUS_ALLOCATION,
+  WEALTH_LADDER_DOCTRINE,
+} from "./prompts/financialDoctrine.js";
 
 describe("chatPromptBuilders", () => {
   it("includes split-paycheck monthly income in chat context", () => {
@@ -54,6 +69,36 @@ describe("chatPromptBuilders", () => {
     expect(prompt).toContain("Separate observed facts from assumptions.");
   });
 
+  it("injects shared financial doctrine into the AskAI prompt", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null
+    );
+
+    expect(prompt).toContain(SAFETY_DOCTRINE);
+    expect(prompt).toContain(CASH_PRIORITY_DOCTRINE);
+    expect(prompt).toContain(MINIMUM_PAYMENT_DOCTRINE);
+    expect(prompt).toContain(WEALTH_LADDER_DOCTRINE);
+    expect(prompt).toContain(STAGE_CLASSIFIER);
+    expect(prompt).toContain(INCOME_STABILITY);
+    expect(prompt).toContain(INVESTING_READINESS);
+    expect(prompt).toContain(DEBT_METHOD);
+    expect(prompt).toContain(SURPLUS_ALLOCATION);
+    expect(prompt).toContain(COACHING_VOICE_COMPACT);
+  });
+
   it("builds a full chat prompt from a compact financial brief when raw context is omitted", () => {
     const prompt = getChatSystemPrompt(
       null,
@@ -96,6 +141,271 @@ describe("chatPromptBuilders", () => {
     expect(prompt).toContain("Chase Sapphire Preferred");
     expect(prompt).toContain("This user has minimal debt (**$800.00**).");
     expect(prompt).toContain("Netflix");
+  });
+
+  it("uses fresh compactState as primary AskAI context and suppresses equivalent brief derivation", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      {
+        compactState: {
+          asOf: new Date().toISOString(),
+          stage: "optimize",
+          income: { stability: "stable", monthlySurplus: 2200, trailing3moAvg: 2100 },
+          floor: { current: 30000, starterTarget: 1000, fullTarget: 18000, status: "full_met" },
+          debt: { totalBalance: 0, highestApr: null, hasRevolving: false, methodRecommended: "none", targetDebt: null },
+          investing: { matchCaptured: true, matchAvailable: true, gate: "open", blockReason: null },
+          surplusTarget: "taxable brokerage",
+          topRisks: ["portfolio-drift"],
+          staleStageAfterDays: 7,
+          staleBalancesAfterDays: 14,
+        },
+        snapshot: { status: "GREEN", mode: "STANDARD", healthScore: 91, netWorth: 120000 },
+        income: { estimatedMonthly: 8000, cycleNet: 4000 },
+        cash: { checking: 10000, vault: 20000, available: 5000 },
+        credit: { totalCardDebt: 0, totalCardLimit: 30000, overallUtilization: 0 },
+        debt: { totalDebt: 0, totalNonCardDebt: 0, nonCardDebts: [] },
+        profile: { payFrequency: "semi-monthly", incomeType: "salary" },
+        cards: [],
+        renewals: {},
+        trends: [],
+        auditHistory: [],
+      },
+      "Should I consider a backdoor Roth?"
+    );
+
+    expect(prompt).toContain("State Summary: stage optimize");
+    expect(prompt).toContain(OPTIMIZE_STAGE_DOCTRINE);
+    expect(prompt).not.toContain("Estimated Monthly Net Income: $8,000.00");
+    expect(prompt).not.toContain("Overall Utilization: 0%");
+  });
+
+  it("injects blocked investing gate enforcement when fresh compactState blocks investing", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      {
+        compactState: {
+          asOf: new Date().toISOString(),
+          stage: "stabilize",
+          income: { stability: "irregular", monthlySurplus: 1000, trailing3moAvg: 4200 },
+          floor: { current: 180, starterTarget: 3100, fullTarget: 3100, status: "partial" },
+          debt: { totalBalance: 0, highestApr: null, hasRevolving: false, methodRecommended: "none", targetDebt: null },
+          investing: { matchCaptured: false, matchAvailable: false, gate: "blocked", blockReason: "starter-floor-gap" },
+          surplusTarget: "starter floor",
+          topRisks: ["starter-floor-gap"],
+          staleStageAfterDays: 7,
+          staleBalancesAfterDays: 14,
+        },
+        snapshot: { status: "YELLOW", healthScore: 58 },
+        profile: {},
+        income: {},
+        cash: {},
+        credit: {},
+        debt: {},
+        cards: [],
+        renewals: {},
+        trends: [],
+        auditHistory: [],
+      },
+      "Should I start investing in index funds?"
+    );
+
+    expect(prompt).toContain(GATE_ENFORCEMENT_COMPACT);
+    expect(prompt).toContain("conditional");
+    expect(prompt).toContain("GATE PROHIBITION SUPERSEDES USER QUESTION");
+    expect(prompt).toContain("gated topic invisible");
+    expect(prompt).toContain("emergency floor dollars");
+    expect(prompt).toContain("Once your floor is in place, index funds become reasonable");
+    expect(prompt).not.toContain(GATE_ENFORCEMENT);
+    expect(prompt).toContain("State Summary: stage stabilize");
+    expect(prompt).toContain("not professional financial, tax, or legal advice");
+    expect(prompt).not.toContain("not professional financial, tax, legal, or investment advice");
+  });
+
+  it("keeps the standard investment disclaimer when compactState gate is open", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      {
+        compactState: {
+          asOf: new Date().toISOString(),
+          stage: "wealth_building",
+          income: { stability: "stable", monthlySurplus: 1200, trailing3moAvg: 1200 },
+          floor: { current: 12000, starterTarget: 1000, fullTarget: 12000, status: "full_met" },
+          debt: { totalBalance: 0, highestApr: null, hasRevolving: false, methodRecommended: "none", targetDebt: null },
+          investing: { matchCaptured: true, matchAvailable: true, gate: "open", blockReason: null },
+          surplusTarget: "Roth IRA",
+          topRisks: [],
+          staleStageAfterDays: 7,
+          staleBalancesAfterDays: 14,
+        },
+      },
+      "What should I do next?"
+    );
+
+    expect(prompt).toContain("not professional financial, tax, legal, or investment advice");
+  });
+
+  it("surfaces compactState hybrid debt plan with visible card stack", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      {
+        compactState: {
+          asOf: new Date().toISOString(),
+          stage: "debt_attack",
+          income: { stability: "stable", monthlySurplus: 700, trailing3moAvg: 700 },
+          floor: { current: 1200, starterTarget: 1000, fullTarget: 12300, status: "starter_met" },
+          debt: { totalBalance: 9600, highestApr: 18, hasRevolving: true, methodRecommended: "hybrid", targetDebt: "Card A" },
+          investing: { matchCaptured: null, matchAvailable: false, gate: "open", blockReason: null },
+          surplusTarget: "Card A",
+          topRisks: ["high-apr-debt"],
+          staleStageAfterDays: 7,
+          staleBalancesAfterDays: 14,
+        },
+        snapshot: { status: "YELLOW", healthScore: 64 },
+        profile: {},
+        income: {},
+        cash: {},
+        credit: { totalCardDebt: 9600, totalCardLimit: 15500, overallUtilization: 61.9 },
+        debt: { totalDebt: 9600, totalNonCardDebt: 0 },
+        cards: [
+          { name: "Card A", balance: 400, apr: 18, minPayment: 25 },
+          { name: "Card B", balance: 1200, apr: 16, minPayment: 40 },
+          { name: "Card C", balance: 8000, apr: 14, minPayment: 160 },
+        ],
+        renewals: {},
+        trends: [],
+        auditHistory: [],
+      },
+      "Which debt first?"
+    );
+
+    expect(prompt).toContain("compactState hybrid: clear Card A first, then avalanche by APR");
+    expect(prompt).toContain("Known-data rule");
+    expect(prompt).toContain("APR stack: Card A | $400.00 | 18% APR");
+    expect(prompt).toContain("Card B | $1,200.00 | 16% APR");
+    expect(prompt).toContain("Card C | $8,000.00 | 14% APR");
+    expect(prompt).toContain("do not ask for listed balances/APRs");
+  });
+
+  it("injects shared coaching voice into AskAI prompts", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      null,
+      "Which debt first?"
+    );
+
+    expect(prompt).toContain(COACHING_VOICE_COMPACT);
+  });
+
+  it("falls back to raw AskAI brief context when compactState balances are stale", () => {
+    const staleDate = new Date(Date.now() - 20 * 86400000).toISOString();
+    const prompt = getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      {
+        compactState: {
+          asOf: staleDate,
+          stage: "optimize",
+          income: { stability: "stable", monthlySurplus: 2200, trailing3moAvg: 2100 },
+          floor: { current: 30000, starterTarget: 1000, fullTarget: 18000, status: "full_met" },
+          debt: { totalBalance: 0, highestApr: null, hasRevolving: false, methodRecommended: "none", targetDebt: null },
+          investing: { matchCaptured: true, matchAvailable: true, gate: "open", blockReason: null },
+          surplusTarget: "taxable brokerage",
+          topRisks: [],
+          staleStageAfterDays: 7,
+          staleBalancesAfterDays: 14,
+        },
+        snapshot: { status: "GREEN", mode: "STANDARD", healthScore: 91, netWorth: 120000 },
+        income: { estimatedMonthly: 8000, cycleNet: 4000 },
+        cash: { checking: 10000, vault: 20000, available: 5000 },
+        credit: { totalCardDebt: 0, totalCardLimit: 30000, overallUtilization: 0 },
+        debt: { totalDebt: 0, totalNonCardDebt: 0, nonCardDebts: [] },
+        profile: { payFrequency: "semi-monthly", incomeType: "salary" },
+        cards: [],
+        renewals: {},
+        trends: [],
+        auditHistory: [],
+      }
+    );
+
+    expect(prompt).not.toContain("State Summary: stage optimize");
+    expect(prompt).toContain("Estimated Monthly Net Income: $8,000.00");
   });
 
   it("classifies investment-heavy messages into the invest route", () => {
@@ -170,10 +480,10 @@ describe("chatPromptBuilders", () => {
     );
 
     expect(prompt).toContain("## Structured Finance Tools");
-    expect(prompt).toContain("### finance_action_packet");
-    expect(prompt).toContain("### cash_position");
-    expect(prompt).toContain("### card_portfolio");
-    expect(prompt).toContain("### investment_posture");
+    expect(prompt).toContain("finance_action_packet:");
+    expect(prompt).toContain("cash_position:");
+    expect(prompt).toContain("card_portfolio:");
+    expect(prompt).toContain("investment_posture:");
   });
 
   it("hardens the gambling guardrail beyond generic refusal text", () => {
@@ -257,10 +567,11 @@ describe("chatPromptBuilders", () => {
     );
 
     expect(prompt).toContain("## Finance Action Contract");
-    expect(prompt).toContain("Allowed primary lanes");
-    expect(prompt).toContain("Current expected primary lane: card_selection.");
-    expect(prompt).toContain("Allowed secondary lanes for this response: investment_contribution, cash_deployment.");
-    expect(prompt).toContain("Required evidence tools for this answer: card_portfolio, cash_position, debt_snapshot.");
+    expect(prompt).toContain("Allowed lanes");
+    expect(prompt).toContain("use finance_action_packet for lane/urgency/source/tools");
+    expect(prompt).toContain("lane card_selection");
+    expect(prompt).toContain("secondary investment_contribution, cash_deployment");
+    expect(prompt).toContain("tools card_portfolio, cash_position, debt_snapshot");
   });
 
   it("keeps mixed card and debt questions in a deterministic spending packet", () => {
@@ -294,10 +605,10 @@ describe("chatPromptBuilders", () => {
       "Should I pay down debt or switch cards for travel?"
     );
 
-    expect(prompt).toContain("Current expected primary lane: debt_paydown.");
-    expect(prompt).toContain("Allowed secondary lanes for this response: card_selection.");
-    expect(prompt).toContain("### finance_action_packet");
-    expect(prompt).toContain("Urgency: medium");
+    expect(prompt).toContain("lane debt_paydown");
+    expect(prompt).toContain("secondary card_selection");
+    expect(prompt).toContain("finance_action_packet:");
+    expect(prompt).toContain("urg medium");
   });
 
   it("honors a provider-native action packet when one is supplied", () => {
@@ -338,8 +649,7 @@ describe("chatPromptBuilders", () => {
       }
     );
 
-    expect(prompt).toContain("Current expected primary lane: investment_contribution.");
-    expect(prompt).toContain("Action packet source: provider-native-router.");
-    expect(prompt).toContain("Source: provider-native-router");
+    expect(prompt).toContain("lane investment_contribution");
+    expect(prompt).toContain("source provider-native-router");
   });
 });

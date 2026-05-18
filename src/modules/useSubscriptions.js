@@ -5,6 +5,7 @@
   import { filterDeletedRenewals,getDeletedRenewalKeys,isRenewalDeleted } from "./renewalTombstones.js";
   import { getHydratedStoredTransactions } from "./storedTransactions.js";
   import { db } from "./utils.js";
+  import { normalizeMerchantName } from "../../shared/merchantIdentity.js";
 
 // Common subscription names and keywords to match against transaction descriptions.
 const SUB_KEYWORDS = [
@@ -108,26 +109,6 @@ const ONE_TIME_NOISE_PATTERNS = [
     /\bpay[-\s]?as[-\s]?you[-\s]?go\b/i,
     /\boverage\b/i,
 ];
-
-/**
- * Normalize a merchant name for deduplication and comparison.
- * Strips numeric suffixes, common business suffixes, and whitespace.
- * Examples:
- *   "NETFLIX.COM  04/12" → "netflix"
- *   "AMZN PRIME*1234" → "amzn prime"
- *   "Planet Fitness Inc." → "planet fitness"
- */
-export function normalizeMerchantName(raw) {
-    if (!raw) return "";
-    return raw
-        .toLowerCase()
-        .replace(/[*#]/g, " ")           // Strip special chars
-        .replace(/\d{2,}/g, "")          // Remove numeric sequences (dates, IDs)
-        .replace(/\b(inc|llc|ltd|corp|co)\b\.?/g, "") // Remove business suffixes
-        .replace(/\.com/g, "")           // Remove .com
-        .replace(/\s+/g, " ")           // Collapse whitespace
-        .trim();
-}
 
 function amountKey(amount) {
     return Math.round((Math.abs(parseFloat(amount) || 0)) * 100);
@@ -384,7 +365,10 @@ export function buildDetectedSubscriptionCandidates({
         }
         const category = signal.category;
 
-        const normalizedName = normalizeMerchantName(t.description);
+        const normalizedName = normalizeMerchantName(t.description, {
+            category: t.category,
+            subcategory: t.subcategory,
+        });
         if (!normalizedName || normalizedName.length < 3) continue;
 
         if (!merchantGroups.has(normalizedName)) {

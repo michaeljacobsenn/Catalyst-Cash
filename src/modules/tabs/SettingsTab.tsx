@@ -1251,6 +1251,15 @@ export default function SettingsTab({
     </Card>
   );
 
+  const logoAttribution = (
+    <div style={{ padding: "10px 12px 4px", textAlign: "center", fontSize: 10.5, color: T.text.muted, lineHeight: 1.4 }}>
+      Brand logos provided by{" "}
+      <a href="https://www.logo.dev" target="_blank" rel="noreferrer" style={{ color: T.text.secondary, fontWeight: 800 }}>
+        Logo.dev
+      </a>
+    </div>
+  );
+
   const detailSettingsContent = (
     <div style={{ display: activeSegment === "app" ? "block" : "none" }}>
       {activeMenu === "finance" && (
@@ -1481,6 +1490,7 @@ export default function SettingsTab({
         >
           {rootSettingsContent}
         </div>
+        {logoAttribution}
       </div>
     </div>
   );
@@ -1515,6 +1525,7 @@ export default function SettingsTab({
         <div style={{ display: "flex", flexDirection: "column", flex: 1, marginTop: 0 }}>
           {detailSettingsContent}
         </div>
+        {logoAttribution}
       </div>
     </div>
   );

@@ -9,10 +9,18 @@ import UiGlyph from "../UiGlyph.js";
 
 const loadReferral = () => import("../referral.js");
 
+function settingsColorAlpha(color: string, alphaHex: string): string {
+  if (/^#[0-9a-f]{6}$/i.test(color)) return `${color}${alphaHex}`;
+  const alpha = Number.parseInt(alphaHex, 16);
+  const percent = Number.isFinite(alpha) ? Math.round((alpha / 255) * 1000) / 10 : 100;
+  return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+}
+
 function ReferralCard() {
   const [code, setCode] = useState<string | null>(null);
   const [stats, setStats] = useState({ totalReferred: 0, pendingReferred: 0, bonusMonthsEarned: 0 });
   const [copied, setCopied] = useState(false);
+  const settingsRowAccent = T.accent.settingsRow || T.status.blue;
 
   useEffect(() => {
     let active = true;
@@ -100,15 +108,15 @@ function ReferralCard() {
               width: 36,
               height: 36,
               borderRadius: 12,
-              background: `${T.accent.primary}14`,
-              border: `1px solid ${T.accent.primary}16`,
+              background: settingsColorAlpha(settingsRowAccent, "14"),
+              border: `1px solid ${settingsColorAlpha(settingsRowAccent, "16")}`,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               flexShrink: 0,
             }}
           >
-            <UiGlyph glyph="🎁" size={18} color={T.accent.primary} />
+            <UiGlyph glyph="🎁" size={18} color={settingsRowAccent} />
           </div>
           <div>
             <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary }}>
@@ -268,23 +276,24 @@ export function RootSettingsSection({
   setupDismissed,
   setSetupDismissed,
 }: RootSettingsSectionProps) {
+  const settingsRowAccent = T.accent.settingsRow || T.status.blue;
   const rootGroups = [
     {
       heading: "Preferences",
       items: [
-        { id: "finance", label: "Financial Profile", icon: Target, color: T.accent.emerald, desc: "Income, region, housing, demographics" },
-        { id: "profile", label: "Appearance", icon: Monitor, color: T.accent.primary, desc: "Theme mode, light, dark, or auto" },
-        { id: "ai", label: "Assistant Style", icon: Cpu, color: T.status.blue, desc: "Model routing & behavior" },
+        { id: "finance", label: "Financial Profile", icon: Target, desc: "Income, region, housing, demographics" },
+        { id: "profile", label: "Appearance", icon: Monitor, desc: "Theme mode, light, dark, or auto" },
+        { id: "ai", label: "Assistant Style", icon: Cpu, desc: "Model routing & behavior" },
       ],
     },
     {
       heading: "Data & Security",
       items: [
-        ...(enablePlaid ? [{ id: "plaid", label: "Bank Connections", icon: Building2, color: T.status.purple || "#8a2be2", desc: "Manage synced accounts" }] : []),
-        { id: "backup", label: "Backup & Sync", icon: Database, color: T.status.green, desc: "Backup data, restore, export history" },
-        { id: "trust", label: "Trust Center", icon: Shield, color: T.status.blue, desc: "Data handling, recovery readiness, and privacy posture" },
-        { id: "security", label: "App Security", icon: Lock, color: T.status.red, desc: "Passcodes, Face ID" },
-        { id: "guide", label: "Help & Guide", icon: Info, color: T.text.secondary, desc: "Learn how Catalyst works" },
+        ...(enablePlaid ? [{ id: "plaid", label: "Bank Connections", icon: Building2, desc: "Manage synced accounts" }] : []),
+        { id: "backup", label: "Backup & Sync", icon: Database, desc: "Backup data, restore, export history" },
+        { id: "trust", label: "Trust Center", icon: Shield, desc: "Data handling, recovery readiness, and privacy posture" },
+        { id: "security", label: "App Security", icon: Lock, desc: "Passcodes, Face ID" },
+        { id: "guide", label: "Help & Guide", icon: Info, desc: "Learn how Catalyst works" },
       ],
     },
   ] as const;
@@ -340,15 +349,15 @@ export function RootSettingsSection({
                       width: 34,
                       height: 34,
                       borderRadius: 10,
-                      background: `${item.color}18`,
-                      border: `1px solid ${item.color}20`,
+                      background: settingsColorAlpha(settingsRowAccent, "18"),
+                      border: `1px solid ${settingsColorAlpha(settingsRowAccent, "20")}`,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
                       boxShadow: "inset 0 1px 0 rgba(255,255,255,0.05)",
                     }}
                   >
-                    <item.icon size={17} color={item.color} />
+                    <item.icon size={17} color={settingsRowAccent} />
                   </div>
                 }
                 title={item.label}
@@ -467,14 +476,14 @@ export function RootSettingsSection({
                     width: 32,
                     height: 32,
                     borderRadius: 12,
-                    background: pct === 100 ? `${T.status.green}14` : `${T.accent.primary}14`,
+                    background: settingsColorAlpha(settingsRowAccent, "14"),
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    border: `1px solid ${pct === 100 ? T.status.green : T.accent.primary}24`,
+                    border: `1px solid ${settingsColorAlpha(settingsRowAccent, "24")}`,
                   }}
                 >
-                  <UiGlyph glyph={pct === 100 ? "🚀" : "🎯"} size={14} color={pct === 100 ? T.status.green : T.accent.primary} />
+                  <UiGlyph glyph={pct === 100 ? "🚀" : "🎯"} size={14} color={settingsRowAccent} />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column" }}>
                   <span style={{ fontSize: 14, fontWeight: 800, color: pct === 100 ? T.status.green : T.text.primary }}>

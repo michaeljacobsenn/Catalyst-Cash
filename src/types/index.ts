@@ -173,11 +173,23 @@ export interface WeeklyMoveCardItem {
   priority: "required" | "deadline" | "promo" | "optional" | string;
 }
 
-export interface NextActionCard {
+export interface StructuredNextAction {
   title: string;
   detail: string;
   amount: string | null;
+  priority?: "required" | "deadline" | "promo" | "optional" | string;
+  semanticKind?: string | null;
+  sourceLabel?: string | null;
+  targetLabel?: string | null;
+  routeLabel?: string | null;
+  fundingLabel?: string | null;
+  targetKey?: string | null;
+  contributionKey?: string | null;
+  transactional?: boolean;
+  dueDate?: string | null;
 }
+
+export interface NextActionCard extends StructuredNextAction {}
 
 export interface AuditRadarBuckets {
   next90Days: RadarItem[];
@@ -267,7 +279,7 @@ export interface AuditStructuredResponse {
   longRangeRadar: RadarItem[];
   milestones: string[];
   investments?: InvestmentsSummary;
-  nextAction: string | NextActionCard;
+  nextAction: string | StructuredNextAction;
   assumptions?: string[];
   spendingAnalysis?: SpendingAnalysis | null;
   negotiationTargets: NegotiationTarget[];
@@ -321,6 +333,7 @@ export interface ParsedAudit {
   netWorth: number | null;
   netWorthDelta: string | number | null;
   healthScore: HealthScore | null;
+  compactState?: Record<string, unknown> | null;
   alertsCard: string[];
   dashboardCard: DashboardCardRow[];
   weeklyMoves: string[];
@@ -656,6 +669,21 @@ export interface Renewal {
   isWaived?: boolean;
   isCancelled?: boolean;
   cancelledAt?: string;
+  status?: "active" | "skipped" | "cancelled";
+  skipDate?: string;
+  skippedAt?: string;
+  originalRenewalDate?: string;
+  nextActiveRenewalDate?: string;
+  stackParentId?: string;
+  stackParentMerchant?: string;
+  stackParentName?: string;
+  customStackId?: string;
+  customStackName?: string;
+  customStackCreatedAt?: string;
+  customStackIcon?: string;
+  customStackColor?: string | undefined;
+  stackChildStatus?: "identified" | "unidentified";
+  stackReviewRequired?: boolean;
   archivedAt?: string;
   originalIndex?: number;
   isExpired?: boolean;

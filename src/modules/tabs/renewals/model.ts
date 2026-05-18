@@ -1,5 +1,6 @@
 import type { Renewal } from "../../../types/index.js";
 
+import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
 import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, toGroupedRenewalItem } from "./helpers";
 
 export interface RenewalDraftState {
@@ -18,6 +19,20 @@ export interface RenewalDraftState {
 export interface GroupedRenewalItem extends Renewal {
   originalIndex?: number;
   isExpired?: boolean;
+}
+
+export interface RenewalStackGroup {
+  id: string;
+  parentMerchant: string;
+  parentName: string;
+  parentType?: "billing" | "custom";
+  parentColor?: string | undefined;
+  parentIcon?: string | undefined;
+  createdAt?: string | undefined;
+  total: number;
+  childCount: number;
+  children: GroupedRenewalItem[];
+  flags: string[];
 }
 
 export interface GroupedCategory {
@@ -127,6 +142,45 @@ export function createEmptyRenewalFormState(): RenewalDraftState {
 export function isInactiveRenewal(item: Pick<Renewal, "isCancelled" | "isExpired" | "archivedAt" | "interval">) {
   const interval = Number(item.interval);
   return Boolean(item.isCancelled || item.isExpired || item.archivedAt || (Number.isFinite(interval) && interval <= 0));
+}
+
+export function isSkippedRenewal(item: Pick<Renewal, "status">) {
+  return item.status === "skipped";
+}
+
+function stackParentForRenewal(item: Renewal) {
+  if (item.customStackId) return item.customStackId;
+  const manualParent = normalizeMergeText(item.stackParentMerchant || item.stackParentName);
+  if (manualParent) return normalizeMerchantName(manualParent);
+  return "";
+}
+
+function stackGroupInfoForRenewal(item: Renewal, parentMerchant: string) {
+  if (item.customStackId) {
+    return {
+      id: item.customStackId,
+      parentMerchant: item.customStackId,
+      parentName: item.customStackName || displayStackParentName(parentMerchant),
+      parentType: "custom" as const,
+      parentColor: item.customStackColor,
+      parentIcon: item.customStackIcon,
+      createdAt: item.customStackCreatedAt,
+    };
+  }
+  return {
+    id: `stack-${parentMerchant.replace(/[^a-z0-9]+/g, "-")}`,
+    parentMerchant,
+    parentName: displayStackParentName(parentMerchant),
+    parentType: "billing" as const,
+  };
+}
+
+function displayStackParentName(parentMerchant: string) {
+  if (parentMerchant === "apple") return "Apple";
+  if (parentMerchant === "amazon") return "Amazon";
+  if (parentMerchant === "google") return "Google";
+  if (parentMerchant === "microsoft") return "Microsoft";
+  return parentMerchant.replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 function normalizeMergeText(value?: string) {
@@ -243,7 +297,7 @@ export function calculateMonthlyRenewalTotal(items: GroupedRenewalItem[] = []) {
   let total = 0;
 
   for (const item of items) {
-    if (isInactiveRenewal(item)) continue;
+    if (isInactiveRenewal(item) || isSkippedRenewal(item)) continue;
 
     const interval = normalizeRenewalIntervalAmount(item.interval, item.intervalUnit);
     const unit = normalizeRenewalIntervalUnit(item.intervalUnit);
@@ -262,5 +316,89 @@ export function countInactiveRenewalItems(items: GroupedRenewalItem[] = []) {
 }
 
 export function countActiveRenewalItems(items: GroupedRenewalItem[] = []) {
-  return items.filter((item) => !isInactiveRenewal(item)).length;
+  return items.filter((item) => !isInactiveRenewal(item) && !isSkippedRenewal(item)).length;
+}
+
+function compareStackChildren(left: GroupedRenewalItem, right: GroupedRenewalItem, sortBy: SortMode) {
+  if (sortBy === "name") return (left.name || "").localeCompare(right.name || "");
+  if (sortBy === "date") return (left.nextDue || "9999").localeCompare(right.nextDue || "9999");
+  if (sortBy === "amount") return (right.amount || 0) - (left.amount || 0);
+  return compareGroupedRenewalItems(left, right);
+}
+
+export function buildRenewalStackGroups(items: GroupedRenewalItem[] = [], sortBy: SortMode = "type"): RenewalStackGroup[] {
+  const groups = new Map<string, RenewalStackGroup>();
+  for (const item of items) {
+    if (isInactiveRenewal(item)) continue;
+    const parentMerchant = stackParentForRenewal(item);
+    if (!parentMerchant) continue;
+    const groupInfo = stackGroupInfoForRenewal(item, parentMerchant);
+    const group: RenewalStackGroup = groups.get(parentMerchant) || {
+      ...groupInfo,
+      total: 0,
+      childCount: 0,
+      children: [],
+      flags: [],
+    };
+    group.children.push(item);
+    group.childCount += 1;
+    if (!isSkippedRenewal(item)) group.total += Number(item.amount) || 0;
+    if (item.stackReviewRequired || item.stackChildStatus === "unidentified") group.flags.push("review");
+    if (item.status === "skipped") group.flags.push("skipped");
+    groups.set(parentMerchant, group);
+  }
+  return [...groups.values()]
+    .filter((group) => group.childCount > 0)
+    .map((group) => ({
+      ...group,
+      total: Math.round(group.total * 100) / 100,
+      children: [...group.children].sort((left, right) => compareStackChildren(left, right, sortBy)),
+      flags: [...new Set(group.flags)],
+    }))
+    .sort((left, right) => right.total - left.total);
+}
+
+export function assignRenewalToStack(renewal: Renewal, parentMerchant: string): Renewal {
+  const normalized = normalizeMerchantName(parentMerchant);
+  return {
+    ...renewal,
+    stackParentId: `stack-${normalized.replace(/[^a-z0-9]+/g, "-")}`,
+    stackParentMerchant: normalized,
+    stackParentName: displayStackParentName(normalized),
+    stackChildStatus: renewal.stackChildStatus || "identified",
+  };
+}
+
+export function assignRenewalToCustomStack(
+  renewal: Renewal,
+  stack: { id: string; name: string; createdAt?: string | undefined; icon?: string | undefined; color?: string | undefined }
+): Renewal {
+  const next: Renewal = {
+    ...renewal,
+    stackParentId: stack.id,
+    stackParentMerchant: stack.id,
+    stackParentName: stack.name,
+    customStackId: stack.id,
+    customStackName: stack.name,
+    customStackCreatedAt: stack.createdAt || new Date().toISOString(),
+    customStackIcon: stack.icon || "stack",
+    stackChildStatus: renewal.stackChildStatus || "identified",
+  };
+  if (stack.color) next.customStackColor = stack.color;
+  return next;
+}
+
+export function ungroupRenewalFromStack(renewal: Renewal): Renewal {
+  const next = { ...renewal };
+  delete next.stackParentId;
+  delete next.stackParentMerchant;
+  delete next.stackParentName;
+  delete next.customStackId;
+  delete next.customStackName;
+  delete next.customStackCreatedAt;
+  delete next.customStackIcon;
+  delete next.customStackColor;
+  delete next.stackChildStatus;
+  delete next.stackReviewRequired;
+  return next;
 }

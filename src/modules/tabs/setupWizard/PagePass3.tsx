@@ -23,7 +23,7 @@ import type {
   SetupWizardSpendingState,
   SetupWizardUpdate,
 } from "../SetupWizard.js";
-import { NavRow, WizField, WizInput, WizSelect, WizToggle } from "./primitives.js";
+import { NavRow, WizardCallout, WizardPageLead, WizardSection, WizField, WizInput, WizSelect, WizToggle } from "./primitives.js";
 import { getWindowToast, typedProviders } from "./shared.js";
 
 const ENABLE_PLAID = true;
@@ -206,43 +206,23 @@ export function PagePass3({
 
   return (
     <div>
-      <div
-        style={{
-          marginBottom: 18,
-          padding: "12px 14px",
-          background: T.bg.elevated,
-          border: `1px solid ${T.border.subtle}`,
-          borderRadius: T.radius.lg,
-        }}
-      >
+      <WizardCallout>
         <div style={{ fontSize: 12, fontWeight: 800, color: T.text.primary, marginBottom: 4 }}>Finish strong</div>
         <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
           Everything here is optional. You can complete setup now, then come back later to link banks, enable security,
           or track retirement accounts.
         </div>
-      </div>
+      </WizardCallout>
 
       {ENABLE_PLAID && (
         <>
-          <div style={{ marginBottom: 24 }}>
-            <h3 style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, margin: "0 0 6px 0", letterSpacing: "-0.01em" }}>
-              Connect Your Accounts
-            </h3>
-            <p style={{ fontSize: 13, color: T.text.secondary, margin: 0, lineHeight: 1.5 }}>
+          <WizardPageLead title="Connect Your Accounts">
+            <p style={{ margin: 0 }}>
               Link accounts if you want live balances and faster updates. You can skip this now and use manual entry first.
             </p>
-          </div>
+          </WizardPageLead>
 
-          <div
-            style={{
-              padding: "16px",
-              marginBottom: 20,
-              background: `linear-gradient(145deg, ${T.bg.elevated}, ${T.bg.base})`,
-              border: `1px solid ${T.border.default}`,
-              borderRadius: T.radius.lg,
-              boxShadow: `0 4px 24px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.05)`,
-            }}
-          >
+          <WizardSection style={{ marginBottom: 20 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
               <div
                 style={{
@@ -316,92 +296,81 @@ export function PagePass3({
             <p style={{ fontSize: 10, color: T.text.dim, marginTop: 8, textAlign: "center", margin: "8px 0 0 0" }}>
               You can also skip this and enter individual balances manually later.
             </p>
-          </div>
+          </WizardSection>
         </>
       )}
 
-      <div style={{ margin: "12px 0", borderTop: `1px solid ${T.border.subtle}`, paddingTop: 16 }}>
-        <h3 style={{ fontSize: 13, fontWeight: 700, color: T.text.primary, margin: "0 0 4px 0" }}>
-          Retirement Tracking
-        </h3>
-        <p style={{ fontSize: 11, color: T.text.muted, margin: "0 0 16px 0" }}>
-          Use manual targets only for accounts you will track outside Plaid. Linked investment accounts appear automatically after connection.
-        </p>
-      </div>
-
-      <WizToggle
-        label="Manual Roth IRA target"
-        sub="Leave off if you will track this through Plaid"
-        checked={spending.trackRothContributions}
-        onChange={v => updateSpending("trackRothContributions", v)}
-      />
-      {spending.trackRothContributions && (
-        <WizField label="Roth Annual Limit ($)" hint="IRS limit for this year">
-          <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.rothAnnualLimit} onChange={v => updateSpending("rothAnnualLimit", v)} placeholder="e.g. 7000" />
-        </WizField>
-      )}
-
-      <WizToggle
-        label="Manual 401k target"
-        sub="Use for employer-match planning when it is not linked"
-        checked={spending.track401k}
-        onChange={v => updateSpending("track401k", v)}
-      />
-      {spending.track401k && (
-        <>
-          <WizField label="401k Annual Limit ($)" hint="IRS limit for this year">
-            <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401AnnualLimit} onChange={v => updateSpending("k401AnnualLimit", v)} placeholder="e.g. 23000" />
-          </WizField>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <WizField label="Employer Match (%)" hint="e.g. 100 for dollar-for-dollar">
-              <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401EmployerMatchPct} onChange={v => updateSpending("k401EmployerMatchPct", v)} placeholder="e.g. 100" />
-            </WizField>
-            <WizField label="Match Ceiling (%)" hint="Up to % of your salary">
-              <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401EmployerMatchLimit} onChange={v => updateSpending("k401EmployerMatchLimit", v)} placeholder="e.g. 5" />
-            </WizField>
-          </div>
-        </>
-      )}
-
-      <WizToggle label="Track HSA" sub="Triple tax-advantaged health savings" checked={spending.trackHSA} onChange={v => updateSpending("trackHSA", v)} />
-      <WizToggle label="Track Crypto" sub="Monitor your digital assets" checked={spending.trackCrypto !== false} onChange={v => updateSpending("trackCrypto", v)} />
-
-      <div style={{ margin: "24px 0 12px", borderTop: `1px solid ${T.border.subtle}`, paddingTop: 20 }}>
-        <h3 style={{ fontSize: 13, fontWeight: 700, color: T.text.primary, margin: "0 0 4px 0" }}>App Experience</h3>
-        <p style={{ fontSize: 11, color: T.text.muted, margin: "0 0 16px 0" }}>
-          Choose how Catalyst Cash looks and feels.
-        </p>
-      </div>
-
-      <WizField label="Theme Mode" hint="System matches your device settings. Select Light or Dark to override.">
-        <WizSelect
-          value={themeMode || "system"}
-          onChange={v => setThemeMode(v as ThemeMode)}
-          options={[
-            { value: "system", label: "System Auto" },
-            { value: "light", label: "Light Mode" },
-            { value: "dark", label: "Dark Mode" },
-          ]}
+      <WizardSection
+        nested
+        title="Retirement Tracking"
+        description="Use manual targets only for accounts you will track outside Plaid. Linked investment accounts appear automatically after connection."
+        style={{ marginBottom: 20 }}
+      >
+        <WizToggle
+          label="Manual Roth IRA target"
+          sub="Leave off if you will track this through Plaid"
+          checked={spending.trackRothContributions}
+          onChange={v => updateSpending("trackRothContributions", v)}
         />
-      </WizField>
+        {spending.trackRothContributions && (
+          <WizField label="Roth Annual Limit ($)" hint="IRS limit for this year">
+            <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.rothAnnualLimit} onChange={v => updateSpending("rothAnnualLimit", v)} placeholder="e.g. 7000" />
+          </WizField>
+        )}
 
-      <div style={{ margin: "24px 0 12px", borderTop: `1px solid ${T.border.subtle}`, paddingTop: 20 }}>
-        <h3 style={{ fontSize: 13, fontWeight: 700, color: T.text.primary, margin: "0 0 4px 0" }}>AI Intelligence</h3>
-        <p style={{ fontSize: 11, color: T.text.muted, margin: "0 0 16px 0" }}>
-          Choose how your audits are powered.
-        </p>
-      </div>
+        <WizToggle
+          label="Manual 401k target"
+          sub="Use for employer-match planning when it is not linked"
+          checked={spending.track401k}
+          onChange={v => updateSpending("track401k", v)}
+        />
+        {spending.track401k && (
+          <>
+            <WizField label="401k Annual Limit ($)" hint="IRS limit for this year">
+              <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401AnnualLimit} onChange={v => updateSpending("k401AnnualLimit", v)} placeholder="e.g. 23000" />
+            </WizField>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <WizField label="Employer Match (%)" hint="e.g. 100 for dollar-for-dollar">
+                <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401EmployerMatchPct} onChange={v => updateSpending("k401EmployerMatchPct", v)} placeholder="e.g. 100" />
+              </WizField>
+              <WizField label="Match Ceiling (%)" hint="Up to % of your salary">
+                <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401EmployerMatchLimit} onChange={v => updateSpending("k401EmployerMatchLimit", v)} placeholder="e.g. 5" />
+              </WizField>
+            </div>
+          </>
+        )}
 
-      <WizField label="AI Engine" hint="Catalyst AI handles everything. No configuration needed.">
-        <div
-          style={{
-            padding: "14px 16px",
-            background: `${T.status.green}15`,
-            border: `1px solid ${T.status.green}30`,
-            borderRadius: T.radius.md,
-            marginBottom: 16,
-          }}
-        >
+        <WizToggle label="Track HSA" sub="Triple tax-advantaged health savings" checked={spending.trackHSA} onChange={v => updateSpending("trackHSA", v)} />
+        <WizToggle label="Track Crypto" sub="Monitor your digital assets" checked={spending.trackCrypto !== false} onChange={v => updateSpending("trackCrypto", v)} />
+      </WizardSection>
+
+      <WizardSection
+        nested
+        title="App Experience"
+        description="Choose how Catalyst Cash looks and feels."
+        style={{ marginBottom: 20 }}
+      >
+        <WizField label="Theme Mode" hint="System matches your device settings. Select Light or Dark to override.">
+          <WizSelect
+            value={themeMode || "system"}
+            onChange={v => setThemeMode(v as ThemeMode)}
+            options={[
+              { value: "system", label: "System Auto" },
+              { value: "light", label: "Light Mode" },
+              { value: "dark", label: "Dark Mode" },
+            ]}
+          />
+        </WizField>
+      </WizardSection>
+
+      <WizardSection
+        nested
+        title="AI Intelligence"
+        description="Choose how your audits are powered."
+        style={{ marginBottom: 20 }}
+      >
+        <WizField label="AI Engine" hint="Catalyst AI handles everything. No configuration needed.">
+          <WizardCallout tone="success">
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 800, color: T.accent.emerald }}>
               <Sparkles size={14} color={T.accent.emerald} />
@@ -424,95 +393,78 @@ export function PagePass3({
           <p style={{ margin: 0, fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
             Your audits are powered by our secure AI backend. No API keys, no setup. Just tap "Run Audit."
           </p>
-        </div>
-      </WizField>
-      {isPro ? (
-        <WizField label="Model" hint="Catalyst AI CFO is selected by default. Switch anytime.">
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {provider.models.map(m => {
-              const active = ai.aiModel === m.id;
-              const isProModel = m.tier === "pro";
-              const locked = (isProModel && !isPro) || m.disabled;
-              return (
-                <button type="button"
-                  key={m.id}
-                  onClick={() => {
-                    if (!locked) {
-                      updateAi("aiProvider", "backend");
-                      updateAi("aiModel", m.id);
-                    }
-                  }}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "12px 14px",
-                    borderRadius: T.radius.md,
-                    cursor: locked ? "default" : "pointer",
-                    opacity: m.disabled ? 0.4 : (isProModel && !isPro) ? 0.5 : 1,
-                    background: active ? T.accent.primaryDim : T.bg.elevated,
-                    border: `1.5px solid ${active ? T.accent.primary : T.border.default}`,
-                    textAlign: "left",
-                  }}
-                >
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      <span style={{ fontSize: 14, fontWeight: 700, color: T.text.primary }}>{m.name}</span>
-                      {m.comingSoon ? (
-                        <span style={{ fontSize: 8, fontWeight: 800, color: T.text.muted, background: `${T.text.muted}15`, border: `1px solid ${T.text.muted}30`, padding: "1px 6px", borderRadius: 99 }}>
-                          SOON
-                        </span>
-                      ) : isProModel ? (
-                        <span style={{ fontSize: 8, fontWeight: 800, color: "#FFD700", background: "linear-gradient(135deg, #FFD70020, #FFA50020)", border: "1px solid #FFD70030", padding: "1px 6px", borderRadius: 99 }}>
-                          PRO
-                        </span>
-                      ) : (
-                        <span style={{ fontSize: 8, fontWeight: 800, color: T.status.green, background: `${T.status.green}15`, border: `1px solid ${T.status.green}30`, padding: "1px 6px", borderRadius: 99 }}>
-                          FREE
-                        </span>
-                      )}
+          </WizardCallout>
+        </WizField>
+        {isPro ? (
+          <WizField label="Model" hint="Catalyst AI CFO is selected by default. Switch anytime.">
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {provider.models.map(m => {
+                const active = ai.aiModel === m.id;
+                const isProModel = m.tier === "pro";
+                const locked = (isProModel && !isPro) || m.disabled;
+                return (
+                  <button type="button"
+                    key={m.id}
+                    onClick={() => {
+                      if (!locked) {
+                        updateAi("aiProvider", "backend");
+                        updateAi("aiModel", m.id);
+                      }
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "12px 14px",
+                      borderRadius: T.radius.md,
+                      cursor: locked ? "default" : "pointer",
+                      opacity: m.disabled ? 0.4 : (isProModel && !isPro) ? 0.5 : 1,
+                      background: active ? T.accent.primaryDim : T.bg.elevated,
+                      border: `1.5px solid ${active ? T.accent.primary : T.border.default}`,
+                      textAlign: "left",
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <span style={{ fontSize: 14, fontWeight: 700, color: T.text.primary }}>{m.name}</span>
+                        {m.comingSoon ? (
+                          <span style={{ fontSize: 8, fontWeight: 800, color: T.text.muted, background: `${T.text.muted}15`, border: `1px solid ${T.text.muted}30`, padding: "1px 6px", borderRadius: 99 }}>
+                            SOON
+                          </span>
+                        ) : isProModel ? (
+                          <span style={{ fontSize: 8, fontWeight: 800, color: "#FFD700", background: "linear-gradient(135deg, #FFD70020, #FFA50020)", border: "1px solid #FFD70030", padding: "1px 6px", borderRadius: 99 }}>
+                            PRO
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: 8, fontWeight: 800, color: T.status.green, background: `${T.status.green}15`, border: `1px solid ${T.status.green}30`, padding: "1px 6px", borderRadius: 99 }}>
+                            FREE
+                          </span>
+                        )}
+                      </div>
+                      <span style={{ fontSize: 11, color: T.text.dim }}>{m.comingSoon ? "Coming soon" : m.note}</span>
                     </div>
-                    <span style={{ fontSize: 11, color: T.text.dim }}>{m.comingSoon ? "Coming soon" : m.note}</span>
-                  </div>
-                  {active && <div style={{ width: 8, height: 8, borderRadius: "50%", background: T.accent.primary }} />}
-                </button>
-              );
-            })}
-          </div>
-        </WizField>
-      ) : (
-        <WizField label="AI Model" hint="Free includes Catalyst AI. Upgrade later for Catalyst AI CFO and Boardroom reasoning.">
-          <div
-            style={{
-              padding: "14px 16px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.default}`,
-              background: T.bg.elevated,
-              fontSize: 12,
-              color: T.text.secondary,
-              lineHeight: 1.5,
-            }}
-          >
+                    {active && <div style={{ width: 8, height: 8, borderRadius: "50%", background: T.accent.primary }} />}
+                  </button>
+                );
+              })}
+            </div>
+          </WizField>
+        ) : (
+          <WizField label="AI Model" hint="Free includes Catalyst AI. Upgrade later for Catalyst AI CFO and Boardroom reasoning.">
+            <WizardCallout>
             Catalyst AI is enabled automatically on Free. You can unlock Catalyst AI CFO and Boardroom reasoning anytime after setup.
-          </div>
-        </WizField>
-      )}
+            </WizardCallout>
+          </WizField>
+        )}
+      </WizardSection>
 
-      <div style={{ margin: "24px 0 12px", borderTop: `1px solid ${T.border.subtle}`, paddingTop: 20 }}>
-        <h3 style={{ fontSize: 13, fontWeight: 700, color: T.text.primary, margin: "0 0 4px 0" }}>Security & Backup</h3>
-        <p style={{ fontSize: 11, color: T.text.muted, margin: "0 0 16px 0" }}>Lock down your on-device data.</p>
-      </div>
-
-      {!isNative && (
-        <div
-          style={{
-            marginBottom: 14,
-            padding: "12px 14px",
-            background: `${T.status.amber}10`,
-            border: `1px solid ${T.status.amber}30`,
-            borderRadius: T.radius.md,
-          }}
-        >
+      <WizardSection
+        nested
+        title="Security & Backup"
+        description="Lock down your on-device data."
+      >
+        {!isNative && (
+          <WizardCallout tone="warning">
           <div style={{ fontSize: 12, fontWeight: 800, color: T.status.amber, marginBottom: 4 }}>
             Native-only protection
           </div>
@@ -520,104 +472,105 @@ export function PagePass3({
             PIN lock, biometrics, and Apple-backed device security are available in the native iPhone app only.
             Web setup keeps going without storing device secrets in the browser.
           </div>
-        </div>
-      )}
+          </WizardCallout>
+        )}
 
-      <WizToggle
-        label="Enable PIN lock"
-        sub="Require a PIN to open the app and encrypt iCloud backups"
-        checked={security.pinEnabled}
-        onChange={v => {
-          if (!isNative) return;
-          updateSecurity("pinEnabled", v);
-          if (v && (!security.autoBackupInterval || security.autoBackupInterval === "off")) {
-            updateSecurity("autoBackupInterval", "weekly");
-          }
-          if (!v) updateSecurity("autoBackupInterval", "off");
-        }}
-        disabled={!isNative}
-      />
-      {security.pinEnabled && (
-        <>
-          <WizField label="Set PIN (4–8 digits)" hint="Numbers only">
-            <WizInput
-              type="tel"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={security.pin}
-              onChange={v => updateSecurity("pin", v.replace(/\D/g, "").slice(0, 8))}
-              placeholder="e.g. 1234"
-            />
-          </WizField>
-          <WizField label="Confirm PIN">
-            <WizInput
-              type="tel"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={confirm}
-              onChange={v => setConfirm(v.replace(/\D/g, "").slice(0, 8))}
-              placeholder="Re-enter PIN"
-              style={{ borderColor: pinMismatch ? T.status.red : undefined }}
-            />
-            {pinMismatch && (
-              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.status.red, marginTop: 4 }}>
-                <AlertTriangle size={12} color={T.status.red} />
-                PINs don't match
+        <WizToggle
+          label="Enable PIN lock"
+          sub="Require a PIN to open the app and encrypt iCloud backups"
+          checked={security.pinEnabled}
+          onChange={v => {
+            if (!isNative) return;
+            updateSecurity("pinEnabled", v);
+            if (v && (!security.autoBackupInterval || security.autoBackupInterval === "off")) {
+              updateSecurity("autoBackupInterval", "weekly");
+            }
+            if (!v) updateSecurity("autoBackupInterval", "off");
+          }}
+          disabled={!isNative}
+        />
+        {security.pinEnabled && (
+          <>
+            <WizField label="Set PIN (4–8 digits)" hint="Numbers only">
+              <WizInput
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={security.pin}
+                onChange={v => updateSecurity("pin", v.replace(/\D/g, "").slice(0, 8))}
+                placeholder="e.g. 1234"
+              />
+            </WizField>
+            <WizField label="Confirm PIN">
+              <WizInput
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={confirm}
+                onChange={v => setConfirm(v.replace(/\D/g, "").slice(0, 8))}
+                placeholder="Re-enter PIN"
+                style={{ borderColor: pinMismatch ? T.status.red : undefined }}
+              />
+              {pinMismatch && (
+                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.status.red, marginTop: 4 }}>
+                  <AlertTriangle size={12} color={T.status.red} />
+                  PINs don't match
+                </div>
+              )}
+            </WizField>
+            {isNative && (
+              <div style={{ marginTop: 8, marginBottom: 16 }}>
+                <WizToggle
+                  label="Enable Face ID / Touch ID"
+                  sub="Use biometrics for faster unlocking"
+                  checked={security.useFaceId}
+                  onChange={handleFaceIdToggle}
+                />
               </div>
             )}
+          </>
+        )}
+        {isNative && (
+          <WizField
+            label="Encrypted iCloud Auto-Backup"
+            hint={
+              security.pinEnabled
+                ? "Recommended. Uses your private iCloud Drive; Apple Sign-In is not required."
+                : "Enable PIN lock first so Catalyst can encrypt iCloud backups."
+            }
+          >
+            <WizSelect
+              value={security.autoBackupInterval || "off"}
+              onChange={v => updateSecurity("autoBackupInterval", v as typeof security.autoBackupInterval)}
+              disabled={!security.pinEnabled}
+              options={[
+                { value: "weekly", label: "Weekly (Recommended)" },
+                { value: "daily", label: "Daily" },
+                { value: "monthly", label: "Monthly" },
+                { value: "off", label: "Off" },
+              ]}
+            />
           </WizField>
-          {isNative && (
-            <div style={{ marginTop: 8, marginBottom: 16 }}>
-              <WizToggle
-                label="Enable Face ID / Touch ID"
-                sub="Use biometrics for faster unlocking"
-                checked={security.useFaceId}
-                onChange={handleFaceIdToggle}
-              />
-            </div>
-          )}
-        </>
-      )}
-      {isNative && (
-        <WizField
-          label="Encrypted iCloud Auto-Backup"
-          hint={
-            security.pinEnabled
-              ? "Recommended. Uses your private iCloud Drive; Apple Sign-In is not required."
-              : "Enable PIN lock first so Catalyst can encrypt iCloud backups."
-          }
-        >
+        )}
+        <WizField label="Auto-Lock After" hint="How long before the app locks when backgrounded">
           <WizSelect
-            value={security.autoBackupInterval || "off"}
-            onChange={v => updateSecurity("autoBackupInterval", v as typeof security.autoBackupInterval)}
-            disabled={!security.pinEnabled}
+            value={security.lockTimeout}
+            onChange={v => {
+              if (!isNative) return;
+              updateSecurity("lockTimeout", Number(v));
+            }}
+            disabled={!isNative}
             options={[
-              { value: "weekly", label: "Weekly (Recommended)" },
-              { value: "daily", label: "Daily" },
-              { value: "monthly", label: "Monthly" },
-              { value: "off", label: "Off" },
+              { value: 0, label: "Immediately" },
+              { value: 30, label: "30 seconds" },
+              { value: 60, label: "1 minute" },
+              { value: 300, label: "5 minutes" },
+              { value: 900, label: "15 minutes" },
+              { value: -1, label: "Never" },
             ]}
           />
         </WizField>
-      )}
-      <WizField label="Auto-Lock After" hint="How long before the app locks when backgrounded">
-        <WizSelect
-          value={security.lockTimeout}
-          onChange={v => {
-            if (!isNative) return;
-            updateSecurity("lockTimeout", Number(v));
-          }}
-          disabled={!isNative}
-          options={[
-            { value: 0, label: "Immediately" },
-            { value: 30, label: "30 seconds" },
-            { value: 60, label: "1 minute" },
-            { value: 300, label: "5 minutes" },
-            { value: 900, label: "15 minutes" },
-            { value: -1, label: "Never" },
-          ]}
-        />
-      </WizField>
+      </WizardSection>
 
       <NavRow onBack={onBack} onNext={onNext} onSkip={onSkip} nextLabel="Save & Finish →" nextDisabled={!canProceed} />
     </div>

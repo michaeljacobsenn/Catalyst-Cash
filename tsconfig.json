@@ -50,7 +50,8 @@
     "skipLibCheck": true,
   },
   "include": [
-    "src/**/*"
+    "src/**/*",
+    "shared/**/*"
   ],
   "exclude": [
     "dist",
@@ -63,6 +64,7 @@
     "src/**/*.test.js",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
+    "shared/**/*.test.js",
     "ios/App/App/public/assets",
     "ios/App/App/public/assets*"
   ]

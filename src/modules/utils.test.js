@@ -95,6 +95,21 @@ describe("parseAudit", () => {
       headerCard: { status: "GREEN", details: ["Test"] },
       liquidNetWorth: "$3,200.00",
       healthScore: { score: 85, grade: "B+", trend: "up", summary: "Good" },
+      financialStage: "wealth_building",
+      incomeStability: "stable",
+      debtMethod: "hybrid",
+      compactState: {
+        asOf: "2026-05-14T12:00:00.000Z",
+        stage: "wealth_building",
+        income: { stability: "stable", monthlySurplus: 1200, trailing3moAvg: 1100 },
+        floor: { current: 8000, starterTarget: 1000, fullTarget: 12000, status: "starter_met" },
+        debt: { totalBalance: 800, highestApr: 12.9, hasRevolving: true, methodRecommended: "hybrid", targetDebt: "Card A" },
+        investing: { matchCaptured: true, matchAvailable: true, gate: "match_only", blockReason: "reserve gap" },
+        surplusTarget: "finish reserve",
+        topRisks: ["reserve-gap", "high-apr"],
+        staleStageAfterDays: 7,
+        staleBalancesAfterDays: 14,
+      },
       dashboardCard: [{ category: "Checking", amount: "$5,000.00", status: "OK" }],
       weeklyMoves: ["Pay rent", "Save $500"],
       nextAction: "Do the thing.",
@@ -110,8 +125,93 @@ describe("parseAudit", () => {
     expect(parsed.status).toBe("GREEN");
     expect(parsed.liquidNetWorth).toBe(3200);
     expect(parsed.healthScore.score).toBe(85);
+    expect(parsed.financialStage).toBe("wealth_building");
+    expect(parsed.incomeStability).toBe("stable");
+    expect(parsed.debtMethod).toBe("hybrid");
+    expect(parsed.structured.financialStage).toBe("wealth_building");
+    expect(parsed.compactState.stage).toBe("wealth_building");
+    expect(parsed.structured.compactState.debt.methodRecommended).toBe("hybrid");
     expect(parsed.moveItems).toHaveLength(2);
     expect(parsed.sections.header).toContain("GREEN");
+  });
+
+  it("repairs match_only compactState gates when no match is available", () => {
+    const raw = JSON.stringify({
+      headerCard: { status: "YELLOW", details: ["Test"] },
+      healthScore: { score: 64, grade: "D", trend: "flat", summary: "Debt attack" },
+      financialStage: "debt_attack",
+      incomeStability: "stable",
+      debtMethod: "hybrid",
+      compactState: {
+        asOf: "2026-05-14T12:00:00.000Z",
+        stage: "debt_attack",
+        income: { stability: "stable", monthlySurplus: 700, trailing3moAvg: 700 },
+        floor: { current: 1200, starterTarget: 1000, fullTarget: 12300, status: "starter_met" },
+        debt: { totalBalance: 9600, highestApr: 18, hasRevolving: true, methodRecommended: "hybrid", targetDebt: "Card A" },
+        investing: { matchCaptured: null, matchAvailable: null, gate: "match_only", blockReason: "No match was detected." },
+        surplusTarget: "Card A",
+        topRisks: ["high-apr-debt"],
+        staleStageAfterDays: 7,
+        staleBalancesAfterDays: 14,
+      },
+      dashboardCard: [{ category: "Checking", amount: "$1,200.00", status: "OK" }],
+      weeklyMoves: ["Pay Card A"],
+      nextAction: "Pay Card A.",
+      alertsCard: [],
+      radar: [],
+      longRangeRadar: [],
+      milestones: [],
+      investments: { balance: "$0", asOf: "2026-05-14", gateStatus: "Open" },
+    });
+
+    const parsed = parseAudit(raw);
+    expect(parsed.compactState.investing.matchAvailable).toBeNull();
+    expect(parsed.compactState.investing.gate).toBe("open");
+    expect(parsed.compactState.investing.blockReason).toBeNull();
+  });
+
+  it("scrubs blocked-gate audit text before AskAI receives compactState", () => {
+    const raw = JSON.stringify({
+      headerCard: { status: "YELLOW", details: ["Test"] },
+      healthScore: { score: 58, grade: "D", trend: "flat", summary: "Build floor before investing." },
+      financialStage: "stabilize",
+      incomeStability: "irregular",
+      debtMethod: "none",
+      compactState: {
+        asOf: "2026-05-14T12:00:00.000Z",
+        stage: "stabilize",
+        income: { stability: "irregular", monthlySurplus: 1000, trailing3moAvg: 1000 },
+        floor: { current: 180, starterTarget: 3100, fullTarget: 3100, status: "absent" },
+        debt: { totalBalance: 0, highestApr: null, hasRevolving: false, methodRecommended: "none", targetDebt: null },
+        investing: { matchCaptured: false, matchAvailable: false, gate: "blocked", blockReason: "no floor for investing yet" },
+        surplusTarget: "emergency savings before index funds",
+        topRisks: ["starter-floor-gap"],
+        staleStageAfterDays: 7,
+        staleBalancesAfterDays: 14,
+      },
+      dashboardCard: [{ category: "Checking", amount: "$180.00", status: "Low" }],
+      weeklyMoves: [{ title: "Do not invest", detail: "Build floor before index funds.", amount: "$1,000.00", priority: "required" }],
+      nextAction: { title: "Wait to invest", detail: "Build emergency reserve so you can start Roth later.", amount: "$1,000.00" },
+      alertsCard: [],
+      radar: [],
+      longRangeRadar: [],
+      milestones: [],
+      investments: { balance: "$0", asOf: "2026-05-14", gateStatus: "Investing paused until floor is built" },
+    });
+
+    const parsed = parseAudit(raw);
+    const serialized = JSON.stringify({
+      compactState: parsed.compactState,
+      healthScore: parsed.healthScore,
+      nextAction: parsed.structured.nextAction,
+      weeklyMoves: parsed.structured.weeklyMoves,
+      investments: parsed.investments,
+    });
+
+    expect(parsed.compactState.investing.blockReason).toBe("cash buffer below required floor");
+    expect(parsed.compactState.surplusTarget).toBe("emergency savings");
+    expect(parsed.structured.nextAction.detail).toContain("Build emergency reserve");
+    expect(serialized).not.toMatch(/\b(invest|index[- ]fund|market|401\s*\(?k\)?|roth|brokerage)\b/i);
   });
 
   it("handles markdown-wrapped JSON", () => {
@@ -135,6 +235,34 @@ describe("parseAudit", () => {
     expect(parsed.status).toBe("YELLOW");
   });
 
+  it("repairs missing compactState when financialStage is present", () => {
+    const parsed = parseAudit(JSON.stringify({
+      headerCard: { status: "YELLOW" },
+      financialStage: "stabilize",
+      incomeStability: "irregular",
+      debtMethod: "none",
+      compactState: null,
+      healthScore: { score: 58, grade: "F", trend: "flat", summary: "Floor gap." },
+      dashboardCard: [{ category: "Checking", amount: "$180.00", status: "Low" }],
+      weeklyMoves: ["Build starter floor"],
+      nextAction: "Build starter floor.",
+      alertsCard: [],
+      radar: [],
+      longRangeRadar: [],
+      milestones: [],
+      investments: { balance: "$0", asOf: "2026-05-14", gateStatus: "Blocked" },
+    }));
+
+    expect(parsed.compactState).toMatchObject({
+      stage: "stabilize",
+      income: { stability: "irregular" },
+      debt: { methodRecommended: "none" },
+      investing: { gate: "blocked" },
+    });
+    expect(parsed.structured.compactState.stage).toBe("stabilize");
+  });
+
+
   it("handles snake_case keys from Gemini", () => {
     const raw = JSON.stringify({
       header_card: { status: "RED" },
@@ -151,19 +279,19 @@ describe("parseAudit", () => {
     expect(parsed.healthScore.score).toBe(60);
     expect(parsed.weeklyMoves).toEqual(["Fix budget"]);
     expect(parsed.structured.nextAction).toEqual({
-      title: "Next Action",
+      title: "Next Action.",
       detail: "Cut spending.",
       amount: null,
     });
   });
 
   it("repairs slightly truncated JSON payloads before falling back", () => {
-    const raw = '{"headerCard":{"status":"RED","title":"Cash pressure","subtitle":"Protect cash","confidence":"low"},"healthScore":{"score":55,"grade":"D","trend":"flat","summary":"Urgent"},"dashboardCard":[{"category":"Checking","amount":"$300.00","status":"At risk"},{"category":"Vault","amount":"$2,155.39","status":"Tracked"},{"category":"Pending","amount":"$0.00","status":"Clear"},{"category":"Debts","amount":"$2,462.92","status":"Tracked"},{"category":"Available","amount":"$0.00","status":"Protected"}],"weeklyMoves":[{"title":"Protect near-term obligations","detail":"Hold extra debt paydown until near-term cash obligations are fully covered.","amount":"$1,484.50","priority":"required"}],"moveItems":[],"radar":{"next90Days":[],"longRange":[]},"nextAction":{"title":"Protect near-term obligations","detail":"Hold extra debt paydown until near-term cash obligations are fully covered.","amount":"$1,484.50"},"investments":{"balance":"$6,356.64","asOf":"2026-03-29","gateStatus":"Guarded — safety first","netWorth":"$-753.00","cryptoValue":null},"assumptions":["Deterministic fallback active"],"spendingAnalysis":null,"riskFlags":["transfer-needed","floor-breach-risk"]';
+    const raw = '{"headerCard":{"status":"RED","title":"Cash pressure","subtitle":"Protect cash","confidence":"low"},"healthScore":{"score":55,"grade":"D","trend":"flat","summary":"Urgent"},"dashboardCard":[{"category":"Checking","amount":"$300.00","status":"At risk"},{"category":"Vault","amount":"$2,155.39","status":"Tracked"},{"category":"Pending","amount":"$0.00","status":"Clear"},{"category":"Debts","amount":"$2,462.92","status":"Tracked"},{"category":"Available","amount":"$0.00","status":"Protected"}],"weeklyMoves":[{"title":"Protect near-term obligations","detail":"Hold extra debt paydown until near-term cash obligations are fully covered.","amount":"$1,484.50","priority":"required"}],"moveItems":[],"radar":{"next90Days":[],"longRange":[]},"nextAction":{"title":"Protect near-term obligations","detail":"Hold extra debt paydown until near-term cash obligations are fully covered.","amount":"$1,484.50"},"investments":{"balance":"$6,356.64","asOf":"2026-03-29","gateStatus":"Guarded. Safety first.","netWorth":"$-753.00","cryptoValue":null},"assumptions":["Native cash math active"],"spendingAnalysis":null,"riskFlags":["transfer-needed","floor-breach-risk"]';
 
     const parsed = parseAudit(raw);
     expect(parsed).not.toBeNull();
     expect(parsed.status).toBe("RED");
-    expect(parsed.structured.nextAction.title).toBe("Protect near-term obligations");
+    expect(parsed.structured.nextAction.title).toBe("Protect near-term obligations.");
   });
 
   it("normalizes hostile imported statuses instead of preserving raw markup", () => {
@@ -346,11 +474,11 @@ describe("parseAudit", () => {
 
     const parsed = parseAudit(raw);
     expect(parsed).not.toBeNull();
-    expect(parsed.alertsCard).toEqual(["Critical: Protect liquidity — Checking is close to the floor."]);
+    expect(parsed.alertsCard).toEqual(["Critical: Protect liquidity. Checking is close to the floor."]);
     expect(parsed.sections.nextAction).toContain("Protect checking");
     expect(parsed.structured.radar.next90Days).toHaveLength(1);
     expect(parsed.structured.nextAction).toEqual({
-      title: "Protect checking",
+      title: "Protect checking.",
       detail: "Transfer $250 from savings to checking.",
       amount: "$250.00",
     });
@@ -506,8 +634,11 @@ describe("parseAudit", () => {
       investmentAnchors: { balance: 12500, asOf: "2026-04-20", gateStatus: "Open" },
     });
 
-    expect(parsed.structured.nextAction.title).toContain("Fund Roth IRA");
+    expect(parsed.structured.nextAction.title).toBe("Fund Roth IRA.");
+    expect(parsed.structured.nextAction.detail).toBe("Send $2,175.00 from Checking to Roth IRA.");
     expect(parsed.structured.nextAction.amount).toBe("$2,175.00");
+    expect(parsed.sections.nextAction).toContain("Fund Roth IRA.\nSend $2,175.00 from Checking to Roth IRA.");
+    expect(parsed.sections.nextAction).not.toContain("Fund Roth IRA Send");
     expect(parsed.weeklyMoves[0]).toContain("$2,175.00");
     expect(parsed.consistency.deterministicPlanReanchored).toBe(true);
   });
@@ -743,7 +874,7 @@ describe("parseAudit", () => {
       investmentAnchors: { balance: 5809.31, asOf: "2026-03-29", gateStatus: null, netWorth: 4994.3 },
     });
 
-    expect(parsed.structured.nextAction.title).toBe("Protect near-term obligations");
+    expect(parsed.structured.nextAction.title).toBe("Protect near-term obligations.");
     expect(parsed.structured.nextAction.detail).toContain("San Francisco Trip");
     expect(parsed.investments.gateStatus).toContain("Guarded");
     expect(parsed.weeklyMoves[0]).toContain("San Francisco Trip");
@@ -796,7 +927,7 @@ describe("parseAudit", () => {
         operationalSurplus: 1250,
         debtStrategy: { target: "Delta Gold Business Card", amount: 250 },
       },
-      investmentAnchors: { balance: 5809.31, asOf: "2026-03-29", gateStatus: "Guarded — safety first", netWorth: 4994.3 },
+      investmentAnchors: { balance: 5809.31, asOf: "2026-03-29", gateStatus: "Guarded. Safety first.", netWorth: 4994.3 },
     });
 
     expect(parsed.structured.nextAction.title).toContain("Delta Gold Business");
@@ -856,7 +987,7 @@ describe("parseAudit", () => {
           method: "promo-sprint",
         },
       },
-      investmentAnchors: { balance: 14000, asOf: "2026-04-17", gateStatus: "Guarded — safety first", netWorth: 14000 },
+      investmentAnchors: { balance: 14000, asOf: "2026-04-17", gateStatus: "Guarded. Safety first.", netWorth: 14000 },
     });
 
     const visibleMoves = parsed.structured.weeklyMoves.map((move) => `${move.title} ${move.detail}`).join(" ");
@@ -911,7 +1042,7 @@ describe("parseAudit", () => {
         operationalSurplus: 535,
         debtStrategy: { target: "Chase Freedom Flex", amount: 510, method: "avalanche" },
       },
-      investmentAnchors: { balance: 17600, asOf: "2026-04-17", gateStatus: "Guarded — safety first", netWorth: 17600 },
+      investmentAnchors: { balance: 17600, asOf: "2026-04-17", gateStatus: "Guarded. Safety first.", netWorth: 17600 },
     });
 
     expect(parsed.structured.nextAction.detail.toLowerCase()).toContain("override");
@@ -1151,7 +1282,7 @@ describe("parseAudit", () => {
       weeklyMoves: [
         { title: "Protect obligations", detail: "Cover Acura first.", amount: "$663.78", priority: "required" },
       ],
-      alertsCard: ["Alert: Protect the next bills first."],
+      alertsCard: ["Protect the next bills first."],
       nextAction: {
         title: "Protect obligations",
         detail: "Cover Acura and Geico first.",
@@ -1160,7 +1291,7 @@ describe("parseAudit", () => {
       radar: [],
       longRangeRadar: [],
       milestones: [],
-      investments: { balance: "$6,360.71", asOf: "2026-04-17", gateStatus: "Guarded — safety first", netWorth: "$-10,308.08", cryptoValue: null },
+      investments: { balance: "$6,360.71", asOf: "2026-04-17", gateStatus: "Guarded. Safety first.", netWorth: "$-10,308.08", cryptoValue: null },
     });
 
     const parsed = validateParsedAuditConsistency(parseAudit(raw), {
@@ -1188,7 +1319,7 @@ describe("parseAudit", () => {
     });
 
     expect(parsed.alertsCard.join(" ")).toContain("Transfer Needed");
-    expect(parsed.sections.alerts).toContain("Primary risk flags");
+    expect(parsed.sections.alerts).toContain("Primary risk:");
     expect(parsed.auditFlags.map((flag) => flag.code)).toContain("native-risk-flags-backfilled");
   });
 
@@ -1241,7 +1372,7 @@ describe("parseAudit", () => {
         debtStrategy: { target: "Blue Cash Everyday", amount: 0 },
         auditSignals: { debt: { total: 2418.96 } },
       },
-      investmentAnchors: { balance: 5809.31, asOf: "2026-03-29", gateStatus: "Guarded — safety first", netWorth: 4994.3 },
+      investmentAnchors: { balance: 5809.31, asOf: "2026-03-29", gateStatus: "Guarded. Safety first.", netWorth: 4994.3 },
     });
 
     expect(parsed.structured.nextAction.title).toContain("Blue Cash Everyday");
@@ -1287,7 +1418,7 @@ describe("parseAudit", () => {
       investmentAnchors: { balance: 6356.64, asOf: "2026-03-29", gateStatus: null, netWorth: 0 },
     });
 
-    expect(parsed.structured.nextAction.title).toBe("Protect near-term obligations");
+    expect(parsed.structured.nextAction.title).toBe("Protect near-term obligations.");
     expect(parsed.sections.nextAction).toContain("Protect near-term obligations");
     expect(parsed.moveItems.length).toBeGreaterThan(0);
     expect(parsed.weeklyMoves[0]).toContain("San Francisco Trip");
@@ -1301,7 +1432,7 @@ describe("parseAudit", () => {
     expect(parseAudit("definitely not json")).toBeNull();
 
     const degradedParsed = buildDegradedParsedAudit({
-      reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+      reason: "Model narrative did not return. This briefing uses native cash math.",
       retryAttempted: true,
       computedStrategy: {
         operationalSurplus: 125,
@@ -1342,14 +1473,205 @@ describe("parseAudit", () => {
       })
     );
 
-    expect(markup).toContain("Full AI narrative unavailable");
-    expect(markup).toContain("DEGRADED AUDIT");
+    expect(markup).toContain("Model narrative did not return");
+    expect(markup).toContain("Native cash math");
     expect(markup).toContain("SAFETY STATE");
+  });
+
+  it("derives Findings header severity from structured alert levels", () => {
+    const buildParsed = (alertsCard) => parseAudit(JSON.stringify({
+      headerCard: { title: "Weekly Briefing", subtitle: "Checked", status: "GREEN", confidence: "high" },
+      healthScore: { score: 89, grade: "B+", trend: "up", summary: "Improving." },
+      dashboardCard: [
+        { category: "Checking", amount: "$3,000.00", status: "Tracked" },
+        { category: "Vault", amount: "$4,000.00", status: "Tracked" },
+        { category: "Pending", amount: "$0.00", status: "Clear" },
+        { category: "Debts", amount: "$0.00", status: "Clear" },
+        { category: "Available", amount: "$900.00", status: "Open" },
+      ],
+      weeklyMoves: [{ title: "Keep the floor intact.", detail: "Hold cash above the floor.", amount: "$900.00" }],
+      nextAction: { title: "Keep the floor intact.", detail: "Hold cash above the floor.", amount: "$900.00" },
+      alertsCard,
+    }));
+    const renderAudit = (alertsCard) => renderToStaticMarkup(
+      React.createElement(ResultsView, {
+        audit: {
+          date: "2026-05-17",
+          ts: `2026-05-17T12:00:00.000Z-${JSON.stringify(alertsCard).length}`,
+          form: { date: "2026-05-17" },
+          parsed: buildParsed(alertsCard),
+          isTest: false,
+          moveChecks: {},
+        },
+        moveChecks: {},
+        onToggleMove: () => {},
+      })
+    );
+
+    expect(renderAudit([{ level: "info", title: "Floor covered", detail: "No cash gap." }])).toContain("Healthy signals to keep");
+    expect(renderAudit([{ level: "warn", title: "Reserve below target", detail: "Keep building." }])).toContain("Watch items need review");
+    expect(renderAudit([{ level: "critical", title: "Floor breach", detail: "Cash is below the protected floor." }])).toContain("Critical alerts need review");
+  });
+
+  it("classifies Phase 7 degraded fallback archetypes with doctrine parity", () => {
+    const build = (overrides = {}) => buildDegradedParsedAudit({
+      computedStrategy: {
+        operationalSurplus: 0,
+        timeCriticalAmount: 0,
+        auditSignals: {
+          nativeScore: { score: 70, grade: "C-" },
+          debt: { total: 0 },
+          emergencyFund: { target: 12000 },
+          riskFlags: [],
+        },
+        ...(overrides.computedStrategy || {}),
+      },
+      financialConfig: {
+        emergencyFloor: 1000,
+        incomeSources: [{ name: "Income", amount: 5000, frequency: "monthly", type: "w2" }],
+        ...(overrides.financialConfig || {}),
+      },
+      formData: {
+        date: "2026-05-14",
+        checking: 1000,
+        savings: 0,
+        ...(overrides.formData || {}),
+      },
+      cards: overrides.cards || [],
+      personalRules: overrides.personalRules || "",
+      renewals: [],
+    });
+
+    const gigNoFloor = build({
+      computedStrategy: {
+        operationalSurplus: 1100,
+        timeCriticalAmount: 3100,
+        auditSignals: { nativeScore: { score: 58, grade: "D" }, debt: { total: 0 }, emergencyFund: { target: 37200 }, riskFlags: [] },
+      },
+      financialConfig: {
+        emergencyFloor: 3100,
+        emergencyReserveTarget: 37200,
+        incomeType: "irregular",
+        monthlyVariancePct: 35,
+        incomeSources: [{ name: "Gig", amount: 4200, frequency: "monthly", type: "gig" }],
+      },
+      formData: { checking: 180, savings: 0 },
+    });
+    expect(gigNoFloor).toMatchObject({
+      financialStage: "stabilize",
+      incomeStability: "irregular",
+      debtMethod: "none",
+      compactState: { investing: { gate: "open", matchAvailable: false } },
+    });
+
+    const matchExceptionDebt = build({
+      computedStrategy: {
+        operationalSurplus: 6300,
+        timeCriticalAmount: 5200,
+        auditSignals: { nativeScore: { score: 66, grade: "D" }, debt: { total: 40000 }, emergencyFund: { target: 15600 }, riskFlags: ["high-apr-debt"] },
+      },
+      financialConfig: {
+        emergencyFloor: 1000,
+        emergencyReserveTarget: 15600,
+        track401k: true,
+        k401EmployerMatchPct: 6,
+        incomeSources: [{ name: "W-2", amount: 11500, frequency: "monthly", type: "w2" }],
+      },
+      formData: { checking: 1600, savings: 800 },
+      cards: [{ name: "Visa CC", balance: 40000, apr: 22 }],
+    });
+    expect(matchExceptionDebt).toMatchObject({
+      financialStage: "debt_attack",
+      debtMethod: "avalanche",
+      compactState: { investing: { gate: "open", matchAvailable: true } },
+    });
+
+    const crisis = build({
+      computedStrategy: {
+        operationalSurplus: 200,
+        timeCriticalAmount: 3600,
+        auditSignals: { nativeScore: { score: 32, grade: "F" }, debt: { total: 6000 }, emergencyFund: { target: 21600 }, riskFlags: ["late-rent", "active-collections"] },
+      },
+      financialConfig: {
+        emergencyFloor: 1800,
+        emergencyReserveTarget: 21600,
+        incomeType: "variable",
+        incomeSources: [{ name: "Variable", amount: 3800, frequency: "monthly", type: "variable" }],
+        nonCardDebts: [{ name: "Collections", balance: 1800, apr: 0, category: "collections" }],
+      },
+      formData: { checking: 0, savings: 0, notes: "Rent is 14 days late and collections are active." },
+      cards: [{ name: "Credit Card", balance: 4200, apr: 26 }],
+    });
+    expect(crisis.financialStage).toBe("crisis");
+    expect(crisis.compactState.investing.gate).toBe("open");
+
+    const optimize = build({
+      computedStrategy: {
+        operationalSurplus: 11000,
+        timeCriticalAmount: 7000,
+        auditSignals: { nativeScore: { score: 96, grade: "A" }, debt: { total: 350000 }, emergencyFund: { target: 84000 }, riskFlags: [] },
+      },
+      financialConfig: {
+        emergencyFloor: 1000,
+        emergencyReserveTarget: 84000,
+        k401ContributionPct: 100,
+        k401Balance: 420000,
+        incomeSources: [{ name: "Salary", amount: 18000, frequency: "monthly", type: "w2" }],
+        nonCardDebts: [{ name: "Mortgage", balance: 350000, apr: 3.1, category: "mortgage" }],
+      },
+      formData: { checking: 30000, savings: 54000, notes: "Should I do a backdoor Roth?" },
+    });
+    expect(optimize).toMatchObject({
+      financialStage: "optimize",
+      debtMethod: "none",
+      compactState: { investing: { gate: "open" } },
+    });
+
+    const wealthBuilding = build({
+      computedStrategy: {
+        operationalSurplus: 4500,
+        timeCriticalAmount: 3900,
+        auditSignals: { nativeScore: { score: 91, grade: "A" }, debt: { total: 0 }, emergencyFund: { target: 23400 }, riskFlags: [] },
+      },
+      financialConfig: {
+        emergencyFloor: 1000,
+        emergencyReserveTarget: 23400,
+        k401ContributionPct: 0,
+        incomeSources: [{ name: "Salary", amount: 8400, frequency: "monthly", type: "w2" }],
+      },
+      formData: { checking: 9000, savings: 24000 },
+    });
+    expect(wealthBuilding.financialStage).toBe("wealth_building");
+    expect(wealthBuilding.compactState.investing.gate).toBe("open");
+
+    const hybridDebt = build({
+      computedStrategy: {
+        operationalSurplus: 700,
+        timeCriticalAmount: 4100,
+        auditSignals: { nativeScore: { score: 63, grade: "D" }, debt: { total: 9600 }, emergencyFund: { target: 12300 }, riskFlags: ["high-apr-debt"] },
+      },
+      financialConfig: {
+        emergencyFloor: 1000,
+        emergencyReserveTarget: 12300,
+        incomeSources: [{ name: "Salary", amount: 4800, frequency: "monthly", type: "w2" }],
+      },
+      formData: { checking: 700, savings: 500 },
+      cards: [
+        { name: "Card A", balance: 400, apr: 18 },
+        { name: "Card B", balance: 1200, apr: 16 },
+        { name: "Card C", balance: 8000, apr: 14 },
+      ],
+    });
+    expect(hybridDebt).toMatchObject({
+      financialStage: "debt_attack",
+      debtMethod: "hybrid",
+      compactState: { debt: { targetDebt: "Card A" }, investing: { gate: "open" } },
+    });
   });
 
   it("uses locked rule obligations to guard degraded fallback actions", () => {
     const degradedParsed = buildDegradedParsedAudit({
-      reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+      reason: "Model narrative did not return. This briefing uses native cash math.",
       retryAttempted: true,
       computedStrategy: {
         operationalSurplus: 331.31,
@@ -1381,7 +1703,7 @@ describe("parseAudit", () => {
       `,
     });
 
-    expect(degradedParsed.structured.nextAction.title).toBe("Protect near-term obligations");
+    expect(degradedParsed.structured.nextAction.title).toBe("Protect near-term obligations.");
     expect(degradedParsed.structured.nextAction.detail).toContain("San Francisco Trip");
     expect(degradedParsed.structured.nextAction.detail).toContain("NY Tax Funding Gap");
     expect(degradedParsed.sections.forwardRadar).toContain("Protected cash obligations");
@@ -1389,7 +1711,7 @@ describe("parseAudit", () => {
 
   it("uses note-based debt payoff context in degraded fallback", () => {
     const degradedParsed = buildDegradedParsedAudit({
-      reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+      reason: "Model narrative did not return. This briefing uses native cash math.",
       retryAttempted: true,
       computedStrategy: {
         operationalSurplus: 0,
@@ -1423,7 +1745,7 @@ describe("parseAudit", () => {
 
   it("keeps protected obligations ahead of note-based debt payoff staging in degraded fallback", () => {
     const degradedParsed = buildDegradedParsedAudit({
-      reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+      reason: "Model narrative did not return. This briefing uses native cash math.",
       retryAttempted: true,
       computedStrategy: {
         operationalSurplus: 0,
@@ -1456,7 +1778,7 @@ describe("parseAudit", () => {
       `,
     });
 
-    expect(degradedParsed.structured.nextAction.title).toBe("Protect near-term obligations");
+    expect(degradedParsed.structured.nextAction.title).toBe("Protect near-term obligations.");
     expect(degradedParsed.structured.nextAction.detail).toContain("Dad / EZPass");
     expect(degradedParsed.weeklyMoves[0]).toContain("Dad / EZPass");
     expect(degradedParsed.weeklyMoves.some((move) => move.includes("Blue Cash Everyday"))).toBe(true);
@@ -1502,13 +1824,13 @@ describe("parseAudit", () => {
         operationalSurplus: 2500,
         debtStrategy: { target: "Blue Cash Everyday", amount: 1015.5 },
       },
-      investmentAnchors: { balance: 5809.31, asOf: "2026-03-31", gateStatus: "Guarded — safety first", netWorth: 4994.3 },
+      investmentAnchors: { balance: 5809.31, asOf: "2026-03-31", gateStatus: "Guarded. Safety first.", netWorth: 4994.3 },
       financialConfig: {
         investmentRoth: 5809.31,
       },
     });
 
-    expect(parsed.structured.nextAction.title).toBe("Protect near-term obligations");
+    expect(parsed.structured.nextAction.title).toBe("Protect near-term obligations.");
     expect(parsed.structured.nextAction.amount).toBe("$2,500.00");
     expect(parsed.moveItems.map((item) => item.title)).toEqual(
       expect.arrayContaining([
@@ -1524,7 +1846,7 @@ describe("parseAudit", () => {
 
   it("explicitly says when there is no free cash to deploy while splitting protected obligations", () => {
     const degradedParsed = buildDegradedParsedAudit({
-      reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+      reason: "Model narrative did not return. This briefing uses native cash math.",
       retryAttempted: true,
       computedStrategy: {
         operationalSurplus: 0,
@@ -1553,7 +1875,7 @@ describe("parseAudit", () => {
       personalRules: "",
     });
 
-    expect(degradedParsed.structured.nextAction.title).toBe("Protect near-term obligations");
+    expect(degradedParsed.structured.nextAction.title).toBe("Protect near-term obligations.");
     expect(degradedParsed.structured.nextAction.detail).toContain("Assign the current liquid cash in order");
     expect(degradedParsed.moveItems.map((item) => item.title)).toEqual(
       expect.arrayContaining(["Dad / EZPass", "San Francisco Trip"])
@@ -1600,7 +1922,7 @@ describe("parseAudit", () => {
 
   it("uses NY tax funding gap instead of double-counting full liability plus gap", () => {
     const degradedParsed = buildDegradedParsedAudit({
-      reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+      reason: "Model narrative did not return. This briefing uses native cash math.",
       retryAttempted: true,
       computedStrategy: {
         operationalSurplus: 331.31,
@@ -1639,7 +1961,7 @@ describe("parseAudit", () => {
 
   it("shows enough protected obligations to match the protected-cash amount explanation", () => {
     const degradedParsed = buildDegradedParsedAudit({
-      reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+      reason: "Model narrative did not return. This briefing uses native cash math.",
       retryAttempted: true,
       computedStrategy: {
         operationalSurplus: 0,
@@ -1687,7 +2009,7 @@ describe("parseAudit", () => {
       alertsCard: [],
       nextAction: { title: "Review bills", detail: "Review bills and obligations.", amount: null },
       radar: { next90Days: [], longRange: [] },
-      investments: { balance: "$6,213.19", asOf: "2026-04-12", gateStatus: "Guarded — safety first", netWorth: "$0.00", cryptoValue: null },
+      investments: { balance: "$6,213.19", asOf: "2026-04-12", gateStatus: "Guarded. Safety first.", netWorth: "$0.00", cryptoValue: null },
       assumptions: [],
       spendingAnalysis: null,
     })), {
@@ -1725,7 +2047,7 @@ describe("parseAudit", () => {
 
   it("forces checking-paid obligations to stay in checking when custom rules say so", () => {
     const degradedParsed = buildDegradedParsedAudit({
-      reason: "Full AI narrative unavailable — showing deterministic engine signals only.",
+      reason: "Model narrative did not return. This briefing uses native cash math.",
       retryAttempted: true,
       computedStrategy: {
         operationalSurplus: 0,

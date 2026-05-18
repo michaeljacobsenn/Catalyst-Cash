@@ -2,11 +2,12 @@ import { formatInterval } from "../../constants.js";
 import { validateSignedOtaCatalogEnvelope } from "../../ota.js";
 export {
   getProjectedRenewalNextDue,
+  isRenewalSkipped,
   normalizeRenewalIntervalAmount,
   normalizeRenewalIntervalUnit,
   rolloverRenewalForToday,
 } from "../../renewalSchedule";
-import { getProjectedRenewalNextDue, normalizeRenewalIntervalUnit } from "../../renewalSchedule";
+import { getProjectedRenewalNextDue, isRenewalSkipped, normalizeRenewalIntervalUnit } from "../../renewalSchedule";
 
 import type { Renewal } from "../../../types/index.js";
 
@@ -75,7 +76,8 @@ export function toGroupedRenewalItem(renewal: Renewal, originalIndex: number, no
       normalizeRenewalIntervalUnit(renewal.intervalUnit) === "one-time" &&
         renewal.nextDue &&
         renewal.nextDue < now &&
-        !renewal.isCancelled
+        !renewal.isCancelled &&
+        !isRenewalSkipped(renewal, now)
     ),
   };
   if (nextDue) item.nextDue = nextDue;

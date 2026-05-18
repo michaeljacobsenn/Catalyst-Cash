@@ -12,7 +12,7 @@ import type {
 } from "../../../types/index.js";
 
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
-import { parseCurrency } from "../../utils/formatting.js";
+import { fmtMoney, parseCurrency } from "../../utils/formatting.js";
 
 export interface ActionPreviewRow {
   label: string;
@@ -75,9 +75,8 @@ export interface ResultsOverviewData {
 }
 
 function formatMoveItemAmount(value: unknown) {
-  if (typeof value === "number" && Number.isFinite(value)) return `$${value.toFixed(2)}`;
   const parsed = parseCurrency(value);
-  if (parsed != null) return `$${parsed.toFixed(2)}`;
+  if (parsed != null) return fmtMoney(parsed);
   const text = String(value || "").trim();
   if (!text) return "";
   return text.startsWith("$") ? text : `$${text}`;
@@ -261,7 +260,7 @@ export function describeTacticalPlaybookFallback(
       };
     default:
       return {
-        subtitle: "Execute in this order",
+        subtitle: "Recommended order",
         message: "",
       };
   }
@@ -375,7 +374,7 @@ export function buildResultsInvestmentsSummary(
     parsedInvestments && hasSubmittedInvestmentSnapshot
       ? {
           ...parsedInvestments,
-          balance: `$${visibleInvestmentTotal.toFixed(2)}`,
+          balance: fmtMoney(visibleInvestmentTotal),
           asOf: audit?.form?.date || parsedInvestments?.asOf || "N/A",
           netWorth:
             visibleInvestmentTotal > 0 && Math.abs(parsedInvestmentBalance - visibleInvestmentTotal) > 1
@@ -479,7 +478,7 @@ function buildDashboardOverviewMetrics(dashboardCard: DashboardCardRow[] = [], m
   if (primary) {
     metrics.push({
       label: primary.category,
-      value: primary.amount,
+      value: formatMoveItemAmount(primary.amount),
       tone: primary.category === "Available" ? "green" : "blue",
     });
   }
@@ -487,7 +486,7 @@ function buildDashboardOverviewMetrics(dashboardCard: DashboardCardRow[] = [], m
   if (secondary) {
     metrics.push({
       label: secondary.category,
-      value: secondary.amount,
+      value: formatMoveItemAmount(secondary.amount),
       tone: secondary.category === "Debts" ? "red" : "amber",
     });
   }
@@ -548,9 +547,21 @@ export function buildAnalysisNotes(
 }
 
 function pushUniqueNote(target: string[], value: string | null | undefined) {
-  const cleaned = normalizeMoveLine(String(value || "").replace(/\.$/, "").trim());
+  const cleaned = normalizeMoveLine(
+    String(value || "")
+      .replace(/\s+[—–]\s+/g, ". ")
+      .replace(/\.$/, "")
+      .trim()
+  );
   if (!cleaned) return;
-  if (target.some((entry) => entry.toLowerCase() === cleaned.toLowerCase())) return;
+  const normalized = cleaned.toLowerCase();
+  if (target.some((entry) => {
+    const existing = entry.toLowerCase();
+    return existing === normalized || (
+      /dashboard (totals|summary).*(native cash|native anchors|cash and debt anchors)/i.test(existing) &&
+      /dashboard (totals|summary).*(native cash|native anchors|cash and debt anchors)/i.test(normalized)
+    );
+  })) return;
   target.push(cleaned);
 }
 
@@ -573,7 +584,7 @@ export function buildAuditHandlingNotes({
   const meaningfulAutoUpdates = String(sections?.autoUpdates || "").trim();
 
   if (isDegraded) {
-    pushUniqueNote(notes, degradedReason || "Full AI narrative was unavailable, so Catalyst rendered the native fallback audit.");
+    pushUniqueNote(notes, degradedReason || "Model narrative did not return. This briefing uses native cash math.");
     if (meaningfulQualityScore && !/strict json mode active/i.test(meaningfulQualityScore)) {
       pushUniqueNote(notes, meaningfulQualityScore);
     }
@@ -583,13 +594,13 @@ export function buildAuditHandlingNotes({
   }
 
   if (consistency?.scoreAnchoredToNative || flagCodes.has("health-score-reanchored-to-native")) {
-    pushUniqueNote(notes, "Health score was re-anchored to Catalyst's native math before rendering.");
+    pushUniqueNote(notes, "Health score drifted from native math, so it was re-anchored before display.");
   }
   if (consistency?.statusCorrected || flagCodes.has("status-corrected-to-native-risk")) {
-    pushUniqueNote(notes, "Overall audit status was corrected to match deterministic risk signals.");
+    pushUniqueNote(notes, "Overall audit status was corrected to match native risk signals.");
   }
   if (consistency?.dashboardRepaired || flagCodes.has("dashboard-repaired-to-native-anchors")) {
-    pushUniqueNote(notes, "Dashboard totals were rebuilt from native cash and debt anchors because the model output drifted.");
+    pushUniqueNote(notes, "Dashboard totals were corrected from native cash and debt anchors because the model totals drifted.");
   }
   if (
     consistency?.deterministicPlanReanchored ||
@@ -598,7 +609,7 @@ export function buildAuditHandlingNotes({
     flagCodes.has("weekly-moves-reanchored-to-allocation-plan") ||
     flagCodes.has("next-action-reanchored-to-allocation-plan")
   ) {
-    pushUniqueNote(notes, "The weekly move plan was normalized against Catalyst's deterministic allocation engine before display.");
+    pushUniqueNote(notes, "Weekly moves were rebuilt from the native allocation plan.");
   }
   if (
     consistency?.investmentSummaryRepaired ||

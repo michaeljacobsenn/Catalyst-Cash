@@ -94,6 +94,14 @@ appstoreconnect-*.png
 release-backups/
 tmp/
 
+# ── Local Visual QA Artifacts ──
+.codex-screenshots/
+qa-screenshots/
+phase3*.png
+audit-results-*.png
+renewals-*.png
+audit-state.json
+
 # Private prompt modules
 src/modules/*Prompts*.js
 src/modules/prompts*.js

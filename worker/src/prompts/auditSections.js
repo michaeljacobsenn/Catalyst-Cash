@@ -1,4 +1,5 @@
 import { getCurrency } from "../promptSupport.js";
+import { renderAuditDoctrineSection } from "./financialDoctrine.js";
 
 const isRothTrackingEnabled = config => Boolean(config?.trackRoth === true || config?.trackRothContributions === true);
 const is401kTrackingEnabled = config => config?.track401k === true;
@@ -162,14 +163,13 @@ HSA Tracking:
 }
 
 export function buildWealthBuildingSection(config, _cSym = "$") {
+  const doctrine = renderAuditDoctrineSection({ compact: false });
   return `
 ========================
 WEALTH BUILDING & TAX-ADVANTAGED LADDER
 ========================
-- Default ladder: 401k match → HSA → Roth IRA → 401k → taxable brokerage unless cash-flow risk blocks it.
+${doctrine.wealthLadder}
 - Mention FSA deadlines, backdoor Roth, mega-backdoor Roth, or 529s only when clearly relevant.
-- Keep short-term goals (<3 years) in cash-like vehicles, not equities.
-- Never invest through floor breaches, missed minimums, or promo APR cliffs.
 `;
 }
 

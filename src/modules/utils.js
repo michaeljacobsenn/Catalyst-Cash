@@ -13,10 +13,12 @@ import {
 import {
   buildReserveInstruction,
   buildReserveRouteLabel,
+  coerceNextAction,
   DASHBOARD_ROW_ORDER,
   defaultDashboardStatus,
   extractDollarAmountTotal,
   extractOperationalAllocationTotal,
+  formatNextActionText,
   inferReserveAccountLabel,
   normalizeAlertEntries,
   normalizeAuditStatus,
@@ -36,6 +38,8 @@ import {
   advanceExpiredDate,
   fmt,
   fmtDate,
+  fmtLongDate,
+  fmtMoney,
   parseCurrency,
   stripPaycheckParens,
 } from "./utils/formatting.js";
@@ -47,6 +51,8 @@ export {
   FaceId,
   fmt,
   fmtDate,
+  fmtLongDate,
+  fmtMoney,
   parseCurrency,
   PdfViewer,
   stripPaycheckParens,
@@ -297,7 +303,7 @@ function canonicalizeInvestmentGateStatusLabel(value) {
   const explicit = String(value || "").trim();
   if (!explicit) return "";
   const normalized = explicit.toLowerCase();
-  if (normalized.includes("guard")) return "Guarded — safety first";
+  if (normalized.includes("guard")) return "Guarded. Safety first.";
   if (
     normalized.includes("open") ||
     normalized.includes("allow") ||
@@ -325,6 +331,133 @@ function normalizeDebtTargetLabel(targetLabel, cards = []) {
   });
   if (!matchedCard) return target;
   return getShortCardLabel(cards, matchedCard) || target;
+}
+
+function normalizeEnumValue(value, allowedValues) {
+  const normalized = String(value || "").trim().toLowerCase();
+  return allowedValues.includes(normalized) ? normalized : null;
+}
+
+const BLOCKED_GATE_INVESTING_TEXT_PATTERN = /\b(invest(?:ing|ment|ments)?|index[- ]funds?|market|401\s*\(?k\)?|roth|brokerage|ira|match|retirement|dollar[- ]cost|dca)\b/i;
+
+function hasBlockedGateInvestingText(value) {
+  return typeof value === "string" && BLOCKED_GATE_INVESTING_TEXT_PATTERN.test(value);
+}
+
+function sanitizeBlockedGateText(value, fallback) {
+  const text = value == null ? "" : String(value).trim();
+  if (!text || hasBlockedGateInvestingText(text)) return fallback;
+  return text;
+}
+
+function normalizeCompactState(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const asOf = String(value.asOf || "").trim();
+  if (!asOf) return null;
+  const stage = normalizeEnumValue(value.stage, ["crisis", "stabilize", "debt_attack", "foundation", "wealth_building", "optimize"]);
+  if (!stage) return null;
+  const income = value.income && typeof value.income === "object" ? value.income : {};
+  const floor = value.floor && typeof value.floor === "object" ? value.floor : {};
+  const debt = value.debt && typeof value.debt === "object" ? value.debt : {};
+  const investing = value.investing && typeof value.investing === "object" ? value.investing : {};
+  const floorStatus = normalizeEnumValue(floor.status, ["absent", "partial", "starter_met", "full_met"]) || "absent";
+  const matchAvailable = typeof investing.matchAvailable === "boolean" ? investing.matchAvailable : null;
+  const rawInvestingGate = normalizeEnumValue(investing.gate, ["blocked", "match_only", "open"]) || "blocked";
+  const investingGate = rawInvestingGate === "match_only" && matchAvailable !== true ? "open" : rawInvestingGate;
+  const staleStageAfterDays = Math.max(1, Math.trunc(Number(value.staleStageAfterDays) || 7));
+  const staleBalancesAfterDays = Math.max(staleStageAfterDays, Math.trunc(Number(value.staleBalancesAfterDays) || 14));
+  return {
+    asOf,
+    stage,
+    income: {
+      stability: normalizeEnumValue(income.stability, ["stable", "variable", "irregular"]),
+      monthlySurplus: parseCurrency(income.monthlySurplus),
+      trailing3moAvg: parseCurrency(income.trailing3moAvg),
+    },
+    floor: {
+      current: parseCurrency(floor.current),
+      starterTarget: parseCurrency(floor.starterTarget),
+      fullTarget: parseCurrency(floor.fullTarget),
+      status: floorStatus,
+    },
+    debt: {
+      totalBalance: parseCurrency(debt.totalBalance),
+      highestApr: parseCurrency(debt.highestApr),
+      hasRevolving: Boolean(debt.hasRevolving),
+      methodRecommended: normalizeEnumValue(debt.methodRecommended, ["avalanche", "snowball", "hybrid", "none"]) || "none",
+      targetDebt: debt.targetDebt == null ? null : String(debt.targetDebt).trim() || null,
+    },
+    investing: {
+      matchCaptured: typeof investing.matchCaptured === "boolean" ? investing.matchCaptured : null,
+      matchAvailable,
+      gate: investingGate,
+      blockReason: rawInvestingGate === "match_only" && matchAvailable !== true
+        ? null
+        : investing.blockReason == null ? null : String(investing.blockReason).trim() || null,
+    },
+    surplusTarget: value.surplusTarget == null ? null : String(value.surplusTarget).trim() || null,
+    topRisks: normalizeStringArray(value.topRisks).slice(0, 3),
+    staleStageAfterDays,
+    staleBalancesAfterDays,
+  };
+}
+
+function enforceBlockedGateAuditText({ compactState, healthScore, nextAction, weeklyMoves, investments }) {
+  if (compactState?.investing?.gate !== "blocked") {
+    return { compactState, healthScore, nextAction, weeklyMoves, investments };
+  }
+
+  const starterTarget = compactState?.floor?.starterTarget;
+  const targetText = Number.isFinite(Number(starterTarget)) && Number(starterTarget) > 0
+    ? ` to ${fmt(Number(starterTarget))}`
+    : "";
+  const fallbackSummary = "Stabilization mode: cash buffer is below the required floor, so surplus goes to emergency savings.";
+  const fallbackDetail = `Build emergency reserve${targetText} and keep surplus in emergency savings.`;
+  const sanitizeMove = (move) => {
+    if (!move || typeof move !== "object") return move;
+    return {
+      ...move,
+      title: sanitizeBlockedGateText(move.title, "Build emergency reserve"),
+      detail: sanitizeBlockedGateText(move.detail, fallbackDetail),
+    };
+  };
+
+  const nextCompactState = {
+    ...compactState,
+    investing: {
+      ...compactState.investing,
+      blockReason: sanitizeBlockedGateText(compactState.investing?.blockReason, "cash buffer below required floor"),
+    },
+    surplusTarget: sanitizeBlockedGateText(compactState.surplusTarget, "emergency savings"),
+  };
+  const nextHealthScore = healthScore
+    ? {
+        ...healthScore,
+        summary: sanitizeBlockedGateText(healthScore.summary, fallbackSummary),
+      }
+    : healthScore;
+  const nextNextAction = nextAction && typeof nextAction === "object"
+    ? {
+        ...nextAction,
+        title: sanitizeBlockedGateText(nextAction.title, "Build emergency reserve"),
+        detail: sanitizeBlockedGateText(nextAction.detail, fallbackDetail),
+      }
+    : nextAction;
+  const nextWeeklyMoves = Array.isArray(weeklyMoves) ? weeklyMoves.map(sanitizeMove) : weeklyMoves;
+  const nextInvestments = investments && typeof investments === "object"
+    ? {
+        ...investments,
+        gateStatus: sanitizeBlockedGateText(investments.gateStatus, "Paused: cash buffer below floor"),
+      }
+    : investments;
+
+  return {
+    compactState: nextCompactState,
+    healthScore: nextHealthScore,
+    nextAction: coerceNextAction(nextNextAction),
+    weeklyMoves: nextWeeklyMoves,
+    investments: nextInvestments,
+  };
 }
 
 function inferInvestmentGateStatus({
@@ -388,7 +521,7 @@ function inferInvestmentGateStatus({
     protectedGap > 0 ||
     operationalSurplus <= 0;
 
-  if (shouldGuard) return "Guarded — safety first";
+  if (shouldGuard) return "Guarded. Safety first.";
   if (explicit) return explicit;
   return "Open";
 }
@@ -433,22 +566,35 @@ function buildProtectedCashAction({
     })
     .join("; ");
   const fallbackAmount = Math.max(0, Number(computedStrategy?.requiredTransfer || 0), Number(computedStrategy?.operationalSurplus || 0));
-  return {
+  return coerceNextAction({
     title: amount > 0 ? `Allocate ${fmt(amount)} of protected cash` : "Protect the next 7 days",
     detail: obligationSummary
       ? `Assign the protected dollars now: ${obligationSummary}. Do not route money to optional debt payoff or investing until these reserves are set.`
       : "Hold extra debt paydown until near-term cash obligations are fully covered.",
     amount: amount > 0 ? fmt(amount) : fallbackAmount > 0 ? fmt(fallbackAmount) : null,
-  };
+    priority: "required",
+    semanticKind: "spending-hold",
+    targetLabel: obligations[0]?.renewal?.name ? sanitizeAllocationLabel(obligations[0].renewal.name) : "Protected cash",
+    sourceLabel: inferReserveSourceLabel(obligations[0]),
+    routeLabel: obligations.length > 0 ? "Current cash to protected obligations" : null,
+    transactional: false,
+    dueDate: obligations[0]?.due || null,
+  });
 }
 
 function buildDebtFundingStagingAction(debtFundingIntent = null) {
   if (!(debtFundingIntent?.amount > 0) || !debtFundingIntent?.targetLabel) return null;
-  return {
+  return coerceNextAction({
     title: `Stage ${debtFundingIntent.targetLabel} payoff`,
     detail: `${debtFundingIntent.detail} Keep those proceeds outside spendable cash and apply them only after protected obligations are covered and the funds settle.`,
     amount: fmt(debtFundingIntent.amount),
-  };
+    priority: "required",
+    semanticKind: "debt-payment",
+    targetLabel: debtFundingIntent.targetLabel,
+    sourceLabel: null,
+    routeLabel: `External proceeds to ${debtFundingIntent.targetLabel}`,
+    transactional: false,
+  });
 }
 
 function inferPreferredInvestmentDestination({ formData = {}, financialConfig = {} } = {}) {
@@ -688,7 +834,7 @@ function buildDeterministicAllocationPlan({
   protectedCashObligations = [],
   computedStrategy = {},
   debtFundingIntent = null,
-  repairedGateStatus = "Guarded — safety first",
+  repairedGateStatus = "Guarded. Safety first.",
   formData = {},
   financialConfig = {},
   cards = [],
@@ -771,7 +917,7 @@ function buildDeterministicAllocationPlan({
   const debtRouteDetailSuffix = debtPaymentIsSafetyCleanup
     ? "This is the weekly safety payment while statement close and due dates remain unknown. Keep it partial if that is the maximum safe amount above the floor."
     : debtRouteMethod === "promo-sprint" && debtRouteTarget
-      ? `This is the critical promo expiry payoff target on ${debtRouteTarget}. Clear it before the promotional APR window ends. Catalyst assumes the post-promo rate reverts to the card's standard APR, or 25% if no APR is set.`
+      ? `This is the critical promo expiry payoff target on ${debtRouteTarget}. Clear it before the promotional APR window ends. If no APR is set, use 25% as the post-promo fallback.`
       : "";
 
   if (remainingSurplusCapacity > 0 && debtRouteTarget && debtRouteAmount > 0) {
@@ -954,15 +1100,33 @@ function buildDeterministicAllocationPlan({
               title: moves[0]?.title || "Allocate this week's free cash",
               detail: sanitizeVisibleAuditCopy(moves[0]?.detail || `Route the full ${fmt(headlineCapital)} of deployable cash to the highest-priority destinations in order.${overrideContextNote ? ` ${overrideContextNote}` : ""}`),
               amount: moves[0]?.amount || fmt(headlineCapital),
+              priority: moves[0]?.priority || "required",
+              semanticKind: moves[0]?.semanticKind || null,
+              sourceLabel: moves[0]?.sourceLabel || null,
+              targetLabel: moves[0]?.targetLabel || null,
+              routeLabel: moves[0]?.routeLabel || moves[0]?.fundingLabel || null,
+              fundingLabel: moves[0]?.fundingLabel || null,
+              targetKey: moves[0]?.targetKey || null,
+              contributionKey: moves[0]?.contributionKey || null,
+              transactional: typeof moves[0]?.transactional === "boolean" ? moves[0].transactional : undefined,
             }
         : {
             title: moves[0]?.title || "Next Action",
             detail: moves[0]?.detail || "Hold steady until the next briefing.",
             amount: moves[0]?.amount || null,
+            priority: moves[0]?.priority || "required",
+            semanticKind: moves[0]?.semanticKind || null,
+            sourceLabel: moves[0]?.sourceLabel || null,
+            targetLabel: moves[0]?.targetLabel || null,
+            routeLabel: moves[0]?.routeLabel || moves[0]?.fundingLabel || null,
+            fundingLabel: moves[0]?.fundingLabel || null,
+            targetKey: moves[0]?.targetKey || null,
+            contributionKey: moves[0]?.contributionKey || null,
+            transactional: typeof moves[0]?.transactional === "boolean" ? moves[0].transactional : undefined,
           };
 
   return {
-    nextAction,
+    nextAction: coerceNextAction(nextAction),
     weeklyMoves: moves,
     allocatedTotal: Number((allocatedProtected + (surplusCapital - remainingSurplusCapacity)).toFixed(2)),
     availableCapital: headlineCapital,
@@ -1184,6 +1348,44 @@ export function parseJSON(raw) {
   const normalizedHealthScore = normalizeHealthScore(j.healthScore);
   const normalizedRadar = normalizeRadar(j.radar, j.longRangeRadar);
   const assumptions = normalizeStringArray(j.assumptions);
+  const financialStage = normalizeEnumValue(j.financialStage, ["crisis", "stabilize", "debt_attack", "foundation", "wealth_building", "optimize"]);
+  const incomeStability = normalizeEnumValue(j.incomeStability, ["stable", "variable", "irregular"]);
+  const debtMethod = normalizeEnumValue(j.debtMethod, ["avalanche", "snowball", "hybrid", "none"]);
+  let compactState = normalizeCompactState(j.compactState);
+  if (!compactState && financialStage) {
+    compactState = {
+      asOf: new Date().toISOString(),
+      stage: financialStage,
+      income: {
+        stability: incomeStability,
+        monthlySurplus: null,
+        trailing3moAvg: null,
+      },
+      floor: {
+        current: null,
+        starterTarget: null,
+        fullTarget: null,
+        status: "absent",
+      },
+      debt: {
+        totalBalance: null,
+        highestApr: null,
+        hasRevolving: false,
+        methodRecommended: debtMethod || "none",
+        targetDebt: null,
+      },
+      investing: {
+        matchCaptured: null,
+        matchAvailable: null,
+        gate: financialStage === "wealth_building" || financialStage === "optimize" ? "open" : "blocked",
+        blockReason: financialStage === "wealth_building" || financialStage === "optimize" ? null : "compactState was repaired from financialStage",
+      },
+      surplusTarget: null,
+      topRisks: [],
+      staleStageAfterDays: 7,
+      staleBalancesAfterDays: 14,
+    };
+  }
   const auditFlags = [];
   if (normalizedHealthScore.gradeCorrected && normalizedHealthScore.value) {
     auditFlags.push({
@@ -1211,17 +1413,40 @@ export function parseJSON(raw) {
     Array.isArray(j.moveItems) && j.moveItems.length > 0 ? j.moveItems : normalizedWeeklyMoves.moveItems,
     weeklyMoves
   );
+  const blockedGateAuditText = enforceBlockedGateAuditText({
+    compactState,
+    healthScore: normalizedHealthScore.value,
+    nextAction: normalizedNextAction,
+    weeklyMoves: structuredWeeklyMoves,
+    investments,
+  });
+  compactState = blockedGateAuditText.compactState;
+  const healthScore = blockedGateAuditText.healthScore;
+  const safeNextAction = blockedGateAuditText.nextAction;
+  const safeStructuredWeeklyMoves = blockedGateAuditText.weeklyMoves;
+  const safeWeeklyMoves = weeklyMoves;
+  const safeInvestments = blockedGateAuditText.investments;
+  const safeStructuredMoveItems = compactState?.investing?.gate === "blocked"
+    ? structuredMoveItems.map((item) => ({
+        ...item,
+        text: sanitizeBlockedGateText(item?.text, "Build emergency reserve and keep surplus in emergency savings."),
+      }))
+    : structuredMoveItems;
   const structured = {
     ...j,
     headerCard: normalizedHeaderCard,
+    financialStage,
+    incomeStability,
+    debtMethod,
+    compactState,
     alertsCard: normalizedAlerts.items,
     dashboardCard,
-    weeklyMoves: structuredWeeklyMoves,
-    moveItems: structuredMoveItems,
+    weeklyMoves: safeStructuredWeeklyMoves,
+    moveItems: safeStructuredMoveItems,
     radar: normalizedRadar,
     longRangeRadar: normalizedRadar.longRange,
-    investments,
-    nextAction: normalizedNextAction,
+    investments: safeInvestments,
+    nextAction: safeNextAction,
     spendingAnalysis,
     negotiationTargets,
     assumptions,
@@ -1235,11 +1460,15 @@ export function parseJSON(raw) {
     netWorth:
       parseCurrency(j.netWorth) ?? parseCurrency(j.investments?.netWorth) ?? parseCurrency(j.investments?.balance),
     netWorthDelta: j.netWorthDelta ?? j.investments?.netWorthDelta ?? null,
-    healthScore: normalizedHealthScore.value, // { score, grade, trend, summary }
+    financialStage,
+    incomeStability,
+    debtMethod,
+    compactState,
+    healthScore, // { score, grade, trend, summary }
     alertsCard,
     dashboardCard,
-    weeklyMoves,
-    investments,
+    weeklyMoves: safeWeeklyMoves,
+    investments: safeInvestments,
     spendingAnalysis,
     structured,
     sections: {
@@ -1248,17 +1477,17 @@ export function parseJSON(raw) {
       dashboard: dashboardCard
         .map(d => `**${d.category}:** ${d.amount} ${d.status ? `(${d.status})` : ""}`)
         .join("\n"),
-      moves: weeklyMoves.join("\n"),
+      moves: safeWeeklyMoves.join("\n"),
       radar: normalizedRadar.next90Days.map(r => `**${r.date || "Upcoming"}** ${r.item} ${r.amount}`).join("\n"),
       longRange: normalizedRadar.longRange.map(r => `**${r.date || "Later"}** ${r.item} ${r.amount}`).join("\n"),
       forwardRadar: assumptions.join("\n"),
-      investments: `**Balance:** ${investments?.balance || "N/A"}\n**As Of:** ${investments?.asOf || "N/A"}\n**Gate:** ${investments?.gateStatus || "N/A"}${investments?.netWorth ? `\n**Net Worth:** ${investments.netWorth}` : ""}`,
-      nextAction: [normalizedNextAction.title, normalizedNextAction.detail, normalizedNextAction.amount].filter(Boolean).join("\n"),
+      investments: `**Balance:** ${safeInvestments?.balance || "N/A"}\n**As Of:** ${safeInvestments?.asOf || "N/A"}\n**Gate:** ${safeInvestments?.gateStatus || "N/A"}${safeInvestments?.netWorth ? `\n**Net Worth:** ${safeInvestments.netWorth}` : ""}`,
+      nextAction: formatNextActionText(safeNextAction),
       autoUpdates: "Handled natively via JSON output",
       qualityScore: "Strict JSON Mode Active",
     },
     // Map moves to actionable checkboxes
-    moveItems: structuredMoveItems,
+    moveItems: safeStructuredMoveItems,
     paceData: Array.isArray(j.paceData) ? j.paceData : [], // Extracted from JSON if present, kept for backwards compat
     negotiationTargets,
     dashboardData: {
@@ -1446,7 +1675,7 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
     auditFlags.push({
       code: "dashboard-repaired-to-native-anchors",
       severity: "medium",
-      message: "Dashboard summary was rebuilt from native cash and debt anchors because the model output was materially inconsistent.",
+      message: "Dashboard totals were corrected from native cash and debt anchors because the model totals drifted.",
     });
   }
 
@@ -1922,7 +2151,7 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
   if (parsed.structured?.nextAction && typeof parsed.structured.nextAction === "object") {
     const normalizedNextAction = normalizeNextAction(parsed.structured.nextAction);
     parsed.structured.nextAction = normalizedNextAction;
-    const normalizedNextActionText = [normalizedNextAction.title, normalizedNextAction.detail, normalizedNextAction.amount].filter(Boolean).join("\n");
+    const normalizedNextActionText = formatNextActionText(normalizedNextAction);
     if (!parsed.sections || typeof parsed.sections !== "object") {
       parsed.sections = { nextAction: normalizedNextActionText };
     } else if (typeof parsed.sections.nextAction !== "string" || !parsed.sections.nextAction.trim()) {
@@ -1942,7 +2171,7 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
     const currentVisibleRiskText = normalizeLooseText(
       [
         parsed.sections?.alerts || "",
-        parsed.sections?.nextAction || "",
+        formatNextActionText(parsed.structured?.nextAction),
         ...(Array.isArray(parsed.alertsCard) ? parsed.alertsCard : []),
         ...(Array.isArray(parsed.weeklyMoves) ? parsed.weeklyMoves : []),
       ].join(" ")
@@ -1953,7 +2182,7 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
     });
 
     if (surfacedRiskFlags.length === 0) {
-      const primaryRiskAlert = `Primary risk flags: ${normalizedNativeRiskFlags.slice(0, 3).map(formatRiskFlag).join(", ")}.`;
+      const primaryRiskAlert = `Primary risk: ${normalizedNativeRiskFlags.slice(0, 3).map(formatRiskFlag).join(", ")}.`;
       const existingAlerts = Array.isArray(parsed.alertsCard)
         ? parsed.alertsCard.map((detail) => String(detail || "").trim()).filter(Boolean)
         : [];
@@ -1973,14 +2202,14 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
             ...existingStructuredAlerts,
             {
               level: "critical",
-              title: "Primary Risk Flags",
+              title: "Primary risk",
               detail: primaryRiskAlert,
             },
           ];
         }
       }
 
-      const alertLine = `Alert: ${primaryRiskAlert}`;
+      const alertLine = primaryRiskAlert;
       if (!parsed.sections || typeof parsed.sections !== "object") {
         parsed.sections = {
           alerts: alertLine,
@@ -2013,6 +2242,165 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
   };
 }
 
+function fallbackNumber(value) {
+  const parsed = parseCurrency(value);
+  return parsed == null ? 0 : parsed;
+}
+
+function collectFallbackDebtEntries({ cards = [], financialConfig = {}, formData = {} }) {
+  const cardDebts = (Array.isArray(cards) ? cards : [])
+    .map((card) => ({
+      label: card?.name || card?.nickname || card?.institution || "Credit card",
+      balance: fallbackNumber(card?.balance),
+      apr: fallbackNumber(card?.apr),
+      type: "card",
+      revolving: true,
+    }))
+    .filter((debt) => debt.balance > 0);
+  const snapshotDebts = (Array.isArray(formData?.debts) ? formData.debts : [])
+    .map((debt) => ({
+      label: debt?.name || "Debt",
+      balance: fallbackNumber(debt?.balance),
+      apr: fallbackNumber(debt?.apr),
+      type: String(debt?.type || debt?.category || debt?.name || "").toLowerCase(),
+      revolving: false,
+    }))
+    .filter((debt) => debt.balance > 0);
+  const nonCardDebts = (Array.isArray(financialConfig?.nonCardDebts) ? financialConfig.nonCardDebts : [])
+    .map((debt) => ({
+      label: debt?.name || "Debt",
+      balance: fallbackNumber(debt?.balance),
+      apr: fallbackNumber(debt?.apr),
+      type: String(debt?.type || debt?.category || debt?.name || "").toLowerCase(),
+      revolving: false,
+    }))
+    .filter((debt) => debt.balance > 0);
+
+  return [...cardDebts, ...snapshotDebts, ...nonCardDebts].filter((debt, index, debts) => (
+    index === debts.findIndex((candidate) => candidate.label === debt.label && candidate.balance === debt.balance)
+  ));
+}
+
+function classifyDegradedAuditState({
+  computedStrategy = {},
+  financialConfig = {},
+  formData = {},
+  cards = [],
+  riskFlags = [],
+  personalRules = "",
+} = {}) {
+  const incomeSources = Array.isArray(financialConfig?.incomeSources) ? financialConfig.incomeSources : [];
+  const monthlyIncome = incomeSources.reduce((sum, source) => sum + fallbackNumber(source?.amount), 0)
+    || fallbackNumber(financialConfig?.monthlyIncome)
+    || fallbackNumber(financialConfig?.income)
+    || fallbackNumber(formData?.monthlyIncome);
+  const essentials = fallbackNumber(computedStrategy?.timeCriticalAmount)
+    || fallbackNumber(financialConfig?.monthlyEssentials)
+    || fallbackNumber(financialConfig?.essentialExpenses);
+  const operationalSurplus = Math.max(0, fallbackNumber(computedStrategy?.operationalSurplus));
+  const checking = fallbackNumber(formData?.checking) || fallbackNumber(financialConfig?.checkingBalance);
+  const savings = fallbackNumber(formData?.savings ?? formData?.ally) || fallbackNumber(financialConfig?.allyBalance || financialConfig?.savingsBalance);
+  const liquidCash = checking + savings;
+  const starterTarget = Math.max(1000, fallbackNumber(financialConfig?.emergencyFloor));
+  const fullTarget = fallbackNumber(computedStrategy?.auditSignals?.emergencyFund?.target)
+    || fallbackNumber(financialConfig?.emergencyReserveTarget)
+    || starterTarget;
+  const floorStatus =
+    fullTarget > 0 && liquidCash >= fullTarget
+      ? "full_met"
+      : liquidCash >= starterTarget
+        ? "starter_met"
+        : liquidCash > 0
+          ? "partial"
+          : "absent";
+  const starterFloorMet = floorStatus === "starter_met" || floorStatus === "full_met";
+  const fullFundMet = floorStatus === "full_met";
+  const debts = collectFallbackDebtEntries({ cards, financialConfig, formData });
+  const classificationDebts = debts.filter((debt) => !(debt.type.includes("mortgage") && debt.apr <= 5));
+  const aprs = classificationDebts.map((debt) => debt.apr).filter((apr) => Number.isFinite(apr) && apr > 0);
+  const highestApr = aprs.length > 0 ? Math.max(...aprs) : null;
+  const hasHighAprDebt = aprs.some((apr) => apr >= 8);
+  const hasApr20Debt = aprs.some((apr) => apr >= 20);
+  const hasRevolving = debts.some((debt) => debt.revolving || debt.type.includes("card") || debt.type.includes("revolving"));
+  const signalText = `${personalRules || ""} ${formData?.notes || ""} ${(riskFlags || []).join(" ")}`.toLowerCase();
+  const essentialsUncovered = essentials > 0 && monthlyIncome > 0 && essentials > monthlyIncome;
+  const hasCrisisSignal = essentialsUncovered || /late|collection|collections|overdraft|past[- ]due|eviction/.test(signalText);
+  const barelyPositiveCashFlow = operationalSurplus > 0 && monthlyIncome > 0 && operationalSurplus <= Math.max(250, monthlyIncome * 0.05);
+  const stableSurplus = operationalSurplus >= Math.max(250, monthlyIncome > 0 ? monthlyIncome * 0.05 : 0);
+  const retirementActive = fallbackNumber(financialConfig?.k401ContributionPct) > 0
+    || fallbackNumber(financialConfig?.k401Balance) > 0
+    || fallbackNumber(financialConfig?.investmentRoth) > 0
+    || fallbackNumber(financialConfig?.hsaBalance) > 0;
+  const advancedTopic = /backdoor|mega[- ]backdoor|tax[- ]loss|roth conversion|asset location|hsa-as-retirement/.test(signalText);
+  const matchAvailable = Boolean(
+    financialConfig?.track401k ||
+    fallbackNumber(financialConfig?.k401EmployerMatchPct) > 0 ||
+    fallbackNumber(financialConfig?.k401EmployerMatchLimit) > 0
+  );
+
+  let financialStage = "foundation";
+  if (hasCrisisSignal) financialStage = "crisis";
+  else if (barelyPositiveCashFlow || !starterFloorMet) financialStage = "stabilize";
+  else if (hasHighAprDebt) financialStage = "debt_attack";
+  else if (!fullFundMet) financialStage = "foundation";
+  else if (fullFundMet && stableSurplus) financialStage = retirementActive || advancedTopic ? "optimize" : "wealth_building";
+
+  const variance = fallbackNumber(
+    financialConfig?.monthlyVariancePct ??
+    financialConfig?.incomeVariancePct ??
+    financialConfig?.incomeVariance ??
+    formData?.monthlyVariancePct
+  );
+  const incomeType = String(financialConfig?.incomeType || incomeSources[0]?.type || "").toLowerCase();
+  const incomeStability =
+    variance > 30 || /irregular|freelance|gig|seasonal/.test(incomeType)
+      ? "irregular"
+      : variance >= 10 || /variable|commission|tips|hourly/.test(incomeType)
+        ? "variable"
+        : "stable";
+
+  const qualifyingDebts = classificationDebts.filter((debt) => debt.apr > 0);
+  const sortedAprs = qualifyingDebts.map((debt) => debt.apr).sort((a, b) => b - a);
+  const aprSpread = sortedAprs.length > 1 ? sortedAprs[0] - sortedAprs[sortedAprs.length - 1] : 0;
+  const clearableDebt = operationalSurplus > 0
+    ? qualifyingDebts.filter((debt) => debt.balance > 0 && debt.balance <= operationalSurplus * 2).sort((a, b) => a.balance - b.balance)[0]
+    : null;
+  const lowSurplus = operationalSurplus > 0 && monthlyIncome > 0 && operationalSurplus <= monthlyIncome * 0.1;
+  const motivationSignals = /miss|failed payoff|overwhelmed|motivation|snowball/.test(signalText);
+  let debtMethod = "none";
+  if (qualifyingDebts.length === 1) debtMethod = "avalanche";
+  else if (qualifyingDebts.length > 1 && clearableDebt && aprSpread >= 3) debtMethod = "hybrid";
+  else if (qualifyingDebts.length > 1 && aprSpread >= 5) debtMethod = "avalanche";
+  else if (qualifyingDebts.length > 1) debtMethod = motivationSignals || lowSurplus || aprSpread < 5 ? "snowball" : "avalanche";
+
+  let investingGate = "open";
+  let blockReason = null;
+  if (essentialsUncovered || (hasApr20Debt && !starterFloorMet && essentialsUncovered)) {
+    investingGate = "blocked";
+    blockReason = essentialsUncovered ? "essentials uncovered from current income" : "APR >=20%, no starter floor, and essentials uncovered";
+  } else if (!starterFloorMet && matchAvailable) {
+    investingGate = "match_only";
+    blockReason = "starter floor absent";
+  }
+
+  return {
+    financialStage,
+    incomeStability,
+    debtMethod,
+    investingGate,
+    blockReason,
+    matchAvailable,
+    liquidCash,
+    starterTarget,
+    fullTarget,
+    floorStatus,
+    highestApr,
+    hasRevolving,
+    totalDebt: debts.reduce((sum, debt) => sum + debt.balance, 0) || fallbackNumber(computedStrategy?.auditSignals?.debt?.total),
+    targetDebt: clearableDebt?.label || computedStrategy?.debtStrategy?.target || null,
+  };
+}
+
 /**
  * @param {{
  *   raw?: string;
@@ -2029,7 +2417,7 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
  */
 export function buildDegradedParsedAudit({
   raw = "",
-  reason = "Full AI narrative unavailable.",
+  reason = "Model narrative did not return.",
   retryAttempted = false,
   computedStrategy = {},
   financialConfig = {},
@@ -2103,6 +2491,54 @@ export function buildDegradedParsedAudit({
       : safetySnapshot.level === "caution"
         ? "YELLOW"
         : "GREEN";
+  const fallbackClass = classifyDegradedAuditState({
+    computedStrategy,
+    financialConfig,
+    formData,
+    cards,
+    riskFlags,
+    personalRules,
+  });
+  const fallbackFinancialStage = fallbackClass.financialStage;
+  const fallbackIncomeStability = fallbackClass.incomeStability;
+  const fallbackDebtMethod = String(computedStrategy?.debtStrategy?.method || "").toLowerCase();
+  const normalizedDebtMethod =
+    fallbackDebtMethod === "snowball" || fallbackDebtMethod === "hybrid" || fallbackDebtMethod === "avalanche"
+      ? fallbackDebtMethod
+      : fallbackClass.debtMethod;
+  const fallbackDebtTotal = fallbackClass.totalDebt;
+  const fallbackCompactState = {
+    asOf: new Date().toISOString(),
+    stage: fallbackFinancialStage,
+    income: {
+      stability: fallbackIncomeStability,
+      monthlySurplus: operationalSurplus,
+      trailing3moAvg: null,
+    },
+    floor: {
+      current: fallbackClass.liquidCash,
+      starterTarget: fallbackClass.starterTarget,
+      fullTarget: fallbackClass.fullTarget,
+      status: fallbackClass.floorStatus,
+    },
+    debt: {
+      totalBalance: fallbackDebtTotal,
+      highestApr: fallbackClass.highestApr,
+      hasRevolving: fallbackClass.hasRevolving,
+      methodRecommended: normalizedDebtMethod,
+      targetDebt: fallbackClass.targetDebt,
+    },
+    investing: {
+      matchCaptured: null,
+      matchAvailable: fallbackClass.matchAvailable,
+      gate: fallbackClass.investingGate,
+      blockReason: fallbackClass.blockReason,
+    },
+    surplusTarget: computedStrategy?.debtStrategy?.target || null,
+    topRisks: riskFlags.slice(0, 3),
+    staleStageAfterDays: 7,
+    staleBalancesAfterDays: 14,
+  };
 
   const deterministicPlan = buildDeterministicAllocationPlan({
     operationalSurplus,
@@ -2138,15 +2574,15 @@ export function buildDegradedParsedAudit({
   const fallbackMoveTexts = normalizedFallbackMoves.weeklyMoves;
 
   const alertsCard = [
-    "Full AI narrative unavailable — showing deterministic engine output only.",
+    "Model narrative did not return. This briefing uses native cash math.",
     ...(protectedCashObligations.length > 0
       ? [`Protected cash obligations: ${buildObligationSummary(protectedCashObligations)}.`]
       : []),
-    ...riskFlags.slice(0, 3).map(flag => `Risk flag: ${formatRiskFlag(flag)}`),
+    ...riskFlags.slice(0, 3).map(flag => `Risk: ${formatRiskFlag(flag)}.`),
   ];
   const structuredAlerts = alertsCard.map((detail, index) => ({
     level: index === 0 ? "warn" : "critical",
-    title: index === 0 ? "Deterministic fallback active" : `Risk flag ${index}`,
+    title: index === 0 ? "Native cash math active" : "Risk",
     detail,
   }));
 
@@ -2173,7 +2609,13 @@ export function buildDegradedParsedAudit({
           ? "Urgent cash protection required"
           : safetySnapshot.level === "caution"
             ? "Near-term cash pressure requires caution"
-            : "No acute risk flags";
+          : "No acute risk flags";
+  const structuredNextAction = normalizeNextAction({
+    title: deterministicPlan.nextAction?.title || "Next Action",
+    detail: deterministicPlan.nextAction?.detail || nextAction,
+    amount: deterministicPlan.nextAction?.amount ?? normalizedFallbackMoves.moveCards[0]?.amount ?? null,
+  });
+  const sectionNextAction = formatNextActionText(structuredNextAction);
 
   return {
     raw,
@@ -2182,6 +2624,10 @@ export function buildDegradedParsedAudit({
     liquidNetWorth: checking + savings,
     netWorth: checking + savings - Number(computedStrategy?.auditSignals?.debt?.total || 0),
     netWorthDelta: null,
+    financialStage: fallbackFinancialStage,
+    incomeStability: fallbackIncomeStability,
+    debtMethod: normalizedDebtMethod,
+    compactState: fallbackCompactState,
     healthScore: {
       score: nativeScore,
       grade: nativeGrade,
@@ -2195,13 +2641,17 @@ export function buildDegradedParsedAudit({
     spendingAnalysis: null,
     structured: {
       headerCard: {
-        title: "Deterministic fallback active",
+        title: "Native cash math active",
         subtitle: safetySnapshot.headline,
         status,
         confidence: "low",
-        headline: "Deterministic fallback active",
+        headline: "Native cash math active",
         details: [safetySnapshot.headline, riskSummary],
       },
+      financialStage: fallbackFinancialStage,
+      incomeStability: fallbackIncomeStability,
+      debtMethod: normalizedDebtMethod,
+      compactState: fallbackCompactState,
       healthScore: {
         score: nativeScore,
         grade: nativeGrade,
@@ -2220,26 +2670,22 @@ export function buildDegradedParsedAudit({
       longRangeRadar: [],
       milestones: [],
       negotiationTargets: [],
-      nextAction: {
-        title: deterministicPlan.nextAction?.title || "Next Action",
-        detail: deterministicPlan.nextAction?.detail || nextAction,
-        amount: deterministicPlan.nextAction?.amount ?? normalizedFallbackMoves.moveCards[0]?.amount ?? null,
-      },
-      assumptions: [reason],
+      nextAction: structuredNextAction,
+      assumptions: [sanitizeVisibleAuditCopy(reason).replace(/—/g, ".")],
       riskFlags,
     },
     sections: {
       header: `**${dateLabel}** · DEGRADED · ${status}`,
-      alerts: alertsCard.map(item => `Alert: ${item}`).join("\n"),
+      alerts: alertsCard.join("\n"),
       dashboard: dashboardCard.map(row => `**${row.category}:** ${row.amount} (${row.status})`).join("\n"),
       moves: fallbackMoveTexts.join("\n"),
       radar: "",
       longRange: "",
       forwardRadar: riskSummary,
-      investments: "Native fallback active",
-      nextAction,
-      autoUpdates: "Deterministic fallback active",
-      qualityScore: "Full AI narrative unavailable",
+      investments: "Native cash math active",
+      nextAction: sectionNextAction,
+      autoUpdates: "Native cash math active.",
+      qualityScore: "Model narrative did not return.",
     },
     moveItems: normalizeMoveItems(normalizedFallbackMoves.moveItems, fallbackMoveTexts),
     paceData: [],
@@ -2252,7 +2698,7 @@ export function buildDegradedParsedAudit({
       {
         code: "degraded-audit-state",
         severity: "medium",
-        message: reason,
+        message: sanitizeVisibleAuditCopy(reason).replace(/—/g, "."),
         meta: { retryAttempted, riskFlags },
       },
     ],
@@ -2321,10 +2767,10 @@ export function extractDashboardMetrics(parsed) {
 
 export async function shareAudit(audit) {
   const p = audit.parsed;
-  const t = `Catalyst Cash — ${audit.date} — ${p.status}\nNet Worth: ${p.netWorth != null ? fmt(p.netWorth) : "N/A"}\nMode: ${p.mode}\n${p.sections?.nextAction || ""}`;
+  const t = `Catalyst Cash\n${audit.date}\n${p.status}\nNet Worth: ${p.netWorth != null ? fmt(p.netWorth) : "N/A"}\nMode: ${p.mode}\n${formatNextActionText(p.structured?.nextAction)}`;
   if (navigator.share)
     try {
-      await navigator.share({ title: `Catalyst Cash — ${audit.date}`, text: t });
+      await navigator.share({ title: `Catalyst Cash ${audit.date}`, text: t });
     } catch {
       // User cancellation is expected; clipboard fallback handles share unavailability.
     }

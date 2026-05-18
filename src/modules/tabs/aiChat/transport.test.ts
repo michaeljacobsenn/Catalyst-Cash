@@ -64,6 +64,18 @@ describe("ai chat transport", () => {
           mode: "STANDARD",
           netWorth: 42000,
           healthScore: { score: 84, grade: "B" },
+          compactState: {
+            asOf: "2026-03-26T10:00:00.000Z",
+            stage: "foundation",
+            income: { stability: "stable", monthlySurplus: 2180, trailing3moAvg: 2000 },
+            floor: { current: 11350, starterTarget: 1500, fullTarget: 12000, status: "starter_met" },
+            debt: { totalBalance: 12600, highestApr: 24.99, hasRevolving: true, methodRecommended: "avalanche", targetDebt: "Card 1" },
+            investing: { matchCaptured: null, matchAvailable: true, gate: "match_only", blockReason: "reserve gap" },
+            surplusTarget: "reserve",
+            topRisks: ["reserve-gap"],
+            staleStageAfterDays: 7,
+            staleBalancesAfterDays: 14,
+          },
           dashboardCard: [
             { category: "Checking", amount: "$3,250" },
             { category: "Vault", amount: "$8,100" },
@@ -103,6 +115,7 @@ describe("ai chat transport", () => {
     } as never);
 
     expect(brief.snapshot.netWorth).toBe(42000);
+    expect(brief.compactState?.stage).toBe("foundation");
     expect(brief.profile.preferredName).toBe("Michael");
     expect(brief.income.estimatedMonthly).toBeCloseTo(4766.67, 2);
     expect(brief.income.sources[0]?.name).toBe("Acme Corp");
@@ -223,5 +236,46 @@ describe("ai chat transport", () => {
     } as never);
 
     expect(brief.renewals.monthlyEstimate).toBeCloseTo(330.45, 2);
+  });
+
+  it("excludes skipped renewals from AskAI forecasts and emits compact stack context", () => {
+    const brief = buildCompactFinancialBrief({
+      current: {
+        date: "2026-05-14",
+        parsed: {
+          dashboardCard: [],
+        },
+      },
+      financialConfig: { currencyCode: "USD" },
+      cards: [],
+      renewals: [
+        { name: "iCloud+", amount: 2.99, interval: 1, intervalUnit: "months", nextDue: "2026-05-20", chargedTo: "Apple", stackParentMerchant: "apple" },
+        { name: "Apple Music", amount: 10.99, interval: 1, intervalUnit: "months", nextDue: "2026-05-22", chargedTo: "Apple", stackParentMerchant: "apple" },
+        {
+          name: "Apple TV+",
+          amount: 9.99,
+          interval: 1,
+          intervalUnit: "months",
+          nextDue: "2026-06-20",
+          chargedTo: "Apple",
+          stackParentMerchant: "apple",
+          status: "skipped",
+          originalRenewalDate: "2026-05-20",
+          nextActiveRenewalDate: "2026-06-20",
+        },
+      ],
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.renewals.monthlyEstimate).toBeCloseTo(13.98, 2);
+    expect(brief.renewals.items.find((item) => item.name === "Apple TV+")?.monthlyAmount).toBe(0);
+    expect(brief.renewals.stacks?.[0]).toMatchObject({
+      parentMerchant: "apple",
+      parentName: "Apple",
+      total: 13.98,
+      childCount: 3,
+      flags: ["skipped"],
+    });
   });
 });

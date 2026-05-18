@@ -2,6 +2,7 @@ import { APP_VERSION } from "./constants.js";
 import { log } from "./logger.js";
 import { extractDashboardMetrics } from "./auditExportMetrics.js";
 import { nativeExport } from "./nativeExport.js";
+import { summarizeNextActionForExport } from "./utils/auditModel.js";
 
 function normalizeList(value) {
   if (value == null) return [];
@@ -14,16 +15,16 @@ function summarizeAuditObject(value) {
   if (!value || typeof value !== "object") return "";
   if (typeof value.title === "string" || typeof value.detail === "string") {
     const parts = [value.title, value.detail, value.amount].filter(Boolean);
-    return parts.join(" — ");
+    return parts.join(" | ");
   }
   if (typeof value.level === "string" && (typeof value.title === "string" || typeof value.detail === "string")) {
     return `[${String(value.level).toUpperCase()}] ${[value.title, value.detail].filter(Boolean).join(": ")}`;
   }
   if (typeof value.status === "string" && (typeof value.title === "string" || typeof value.subtitle === "string")) {
-    return [value.title, value.subtitle, value.status].filter(Boolean).join(" — ");
+    return [value.title, value.subtitle, value.status].filter(Boolean).join(" | ");
   }
   if (typeof value.item === "string") {
-    return [value.date, value.item, value.amount].filter(Boolean).join(" — ");
+    return [value.date, value.item, value.amount].filter(Boolean).join(" | ");
   }
   return JSON.stringify(value);
 }
@@ -69,7 +70,7 @@ function buildSingleAuditCsv(audit) {
   pushAuditExportRow(rows, "Cash", "Debts", metrics.debts ?? "");
   pushAuditExportRow(rows, "Cash", "Available", metrics.available ?? "");
   pushAuditExportRow(rows, "Narrative", "Headline", normalizeExportValue(parsed?.structured?.headerCard || ""));
-  pushAuditExportRow(rows, "Narrative", "Next Action", normalizeExportValue(parsed?.structured?.nextAction || parsed?.sections?.nextAction || ""));
+  pushAuditExportRow(rows, "Narrative", "Next Action", summarizeNextActionForExport(parsed?.structured?.nextAction));
   pushAuditExportRow(rows, "Narrative", "Alerts", parsed?.alertsCard || []);
   pushAuditExportRow(rows, "Narrative", "Weekly Moves", parsed?.weeklyMoves || []);
   pushAuditExportRow(rows, "Narrative", "Risk Flags", parsed?.structured?.riskFlags || parsed?.degraded?.riskFlags || []);
@@ -79,7 +80,7 @@ function buildSingleAuditCsv(audit) {
     "Executive Summary",
     [
       parsed?.healthScore?.summary,
-      normalizeExportValue(parsed?.structured?.nextAction || parsed?.sections?.nextAction),
+      summarizeNextActionForExport(parsed?.structured?.nextAction),
       ...normalizeList(parsed?.alertsCard).slice(0, 2),
     ].filter(Boolean).join(" ")
   );

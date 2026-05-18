@@ -1,0 +1,535 @@
+import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
+import { T } from "../constants.js";
+import {
+  getBundledBrandAsset,
+  getCanonicalDomain,
+  normalizeBrandDomain,
+  normalizeBrandIdentifier,
+  type BrandAssetKind,
+} from "../brandAssets/index.js";
+import { getOfficialBrandIcon } from "../brandAssets/officialBrandIcons.js";
+import { getBackendUrl } from "../backendUrl.js";
+import {
+  Baby,
+  BadgeDollarSign,
+  BadgePercent,
+  Bath,
+  BookOpen,
+  Briefcase,
+  BriefcaseMedical,
+  Bus,
+  Cable,
+  Car,
+  Clapperboard,
+  Cloud,
+  Coffee,
+  CreditCard,
+  Dumbbell,
+  Fuel,
+  Gamepad2,
+  Gift,
+  GraduationCap,
+  Headphones,
+  Heart,
+  HeartPulse,
+  Home,
+  Hospital,
+  HousePlug,
+  Layers,
+  Monitor,
+  Music,
+  Newspaper,
+  Package,
+  Paintbrush,
+  Phone,
+  PiggyBank,
+  Pill,
+  Plane,
+  ReceiptText,
+  Shield,
+  Shirt,
+  ShoppingBag,
+  ShoppingBasket,
+  ShoppingCart,
+  Sofa,
+  SprayCan,
+  Store,
+  Ticket,
+  Train,
+  Tv,
+  Utensils,
+  Wallet,
+  WashingMachine,
+  Wifi,
+  Wrench,
+  Zap,
+  type LucideIcon,
+} from "../icons.js";
+import { getRewardCardSurfaceTheme, hexToRgba } from "../RewardCardVisual.js";
+
+type BrandMarkSize = "sm" | "md" | "lg";
+
+export interface BrandMarkProps {
+  identifier: string;
+  kind: BrandAssetKind;
+  size: BrandMarkSize;
+  fallback?: string;
+  domain?: string | null | undefined;
+  allowBrandGlyphs?: boolean;
+  genericFallbackMode?: "category" | "bill";
+  className?: string;
+  style?: CSSProperties;
+}
+
+const SIZE_PX: Record<BrandMarkSize, number> = { sm: 24, md: 40, lg: 64 };
+const HASH_COLORS = [T.accent.primary, T.accent.emerald, T.status.blue, T.status.amber, T.status.purple, T.accent.teal];
+
+type BrandGlyphTheme = {
+  label: string;
+  subLabel?: string;
+  bg: string;
+  fg: string;
+  border: string;
+  shadow?: string;
+  weight?: number;
+};
+
+const BRAND_GLYPHS: Record<string, BrandGlyphTheme> = {
+  chatgpt: { label: "AI", subLabel: "GPT", bg: "linear-gradient(135deg,#0B1411,#12352B)", fg: "#F6FFFA", border: "rgba(16,185,129,0.34)", shadow: "rgba(16,185,129,0.18)" },
+  openai: { label: "AI", bg: "linear-gradient(135deg,#0B1411,#12352B)", fg: "#F6FFFA", border: "rgba(16,185,129,0.34)", shadow: "rgba(16,185,129,0.18)" },
+  google: { label: "G", bg: "linear-gradient(135deg,#FFFFFF,#EDF4FF)", fg: "#4285F4", border: "rgba(66,133,244,0.30)", shadow: "rgba(66,133,244,0.14)", weight: 950 },
+  googleai: { label: "G", subLabel: "AI", bg: "linear-gradient(135deg,#FFFFFF,#EDF4FF)", fg: "#4285F4", border: "rgba(66,133,244,0.30)", shadow: "rgba(66,133,244,0.14)", weight: 950 },
+  gemini: { label: "G", subLabel: "AI", bg: "linear-gradient(135deg,#EAF1FF,#F5EDFF)", fg: "#6C63FF", border: "rgba(108,99,255,0.30)", shadow: "rgba(108,99,255,0.14)", weight: 950 },
+  siriusxm: { label: "SXM", bg: "linear-gradient(135deg,#071B4D,#1463FF)", fg: "#FFFFFF", border: "rgba(20,99,255,0.36)", shadow: "rgba(20,99,255,0.18)", weight: 950 },
+  acura: { label: "A", bg: "linear-gradient(135deg,#F8FAFC,#E7ECF5)", fg: "#253044", border: "rgba(37,48,68,0.22)", shadow: "rgba(37,48,68,0.10)", weight: 950 },
+  honda: { label: "H", bg: "linear-gradient(135deg,#F8FAFC,#EAF0FA)", fg: "#2556A7", border: "rgba(37,86,167,0.28)", shadow: "rgba(37,86,167,0.12)", weight: 950 },
+  toyota: { label: "T", bg: "linear-gradient(135deg,#FFF5F5,#FFE7E8)", fg: "#D71920", border: "rgba(215,25,32,0.28)", shadow: "rgba(215,25,32,0.12)", weight: 950 },
+  ford: { label: "F", bg: "linear-gradient(135deg,#EAF3FF,#CFE5FF)", fg: "#003478", border: "rgba(0,52,120,0.28)", shadow: "rgba(0,52,120,0.12)", weight: 950 },
+  tesla: { label: "T", bg: "linear-gradient(135deg,#FFF1F2,#FFE4E6)", fg: "#E82127", border: "rgba(232,33,39,0.28)", shadow: "rgba(232,33,39,0.12)", weight: 950 },
+  geico: { label: "GE", bg: "linear-gradient(135deg,#F0F7FF,#DCEBFF)", fg: "#1F5DA8", border: "rgba(31,93,168,0.30)", shadow: "rgba(31,93,168,0.14)", weight: 950 },
+  dentalsave: { label: "DS", bg: "linear-gradient(135deg,#F5F3FF,#EEF2FF)", fg: "#6D5DF6", border: "rgba(109,93,246,0.30)", shadow: "rgba(109,93,246,0.14)", weight: 950 },
+  ezpass: { label: "EZ", bg: "linear-gradient(135deg,#EAF4FF,#DCEBFF)", fg: "#2563EB", border: "rgba(37,99,235,0.28)", shadow: "rgba(37,99,235,0.12)", weight: 950 },
+  statefarm: { label: "SF", bg: "linear-gradient(135deg,#FFF1F2,#FFE4E6)", fg: "#D71920", border: "rgba(215,25,32,0.28)", shadow: "rgba(215,25,32,0.12)", weight: 950 },
+  progressive: { label: "P", bg: "linear-gradient(135deg,#EAF4FF,#DDEEFF)", fg: "#1261A6", border: "rgba(18,97,166,0.28)", shadow: "rgba(18,97,166,0.12)", weight: 950 },
+  allstate: { label: "A", bg: "linear-gradient(135deg,#EAF3FF,#DDEBFF)", fg: "#174EA6", border: "rgba(23,78,166,0.28)", shadow: "rgba(23,78,166,0.12)", weight: 950 },
+  activefit: { label: "A&F", bg: "linear-gradient(135deg,#EAF9F3,#DDF2EA)", fg: "#0A7B61", border: "rgba(10,123,97,0.28)", shadow: "rgba(10,123,97,0.12)", weight: 950 },
+  hims: { label: "hims", bg: "linear-gradient(135deg,#E8F7EF,#D7F0E4)", fg: "#0E7A4F", border: "rgba(14,122,79,0.28)", shadow: "rgba(14,122,79,0.12)", weight: 900 },
+  hers: { label: "hers", bg: "linear-gradient(135deg,#FFF0F6,#FFE3EF)", fg: "#B83280", border: "rgba(184,50,128,0.26)", shadow: "rgba(184,50,128,0.12)", weight: 900 },
+  planetfitness: { label: "PF", bg: "linear-gradient(135deg,#FFF7D6,#F3E8FF)", fg: "#5B21B6", border: "rgba(91,33,182,0.26)", shadow: "rgba(91,33,182,0.12)", weight: 950 },
+  lafitness: { label: "LA", bg: "linear-gradient(135deg,#EEF2FF,#E0E7FF)", fg: "#3148B7", border: "rgba(49,72,183,0.26)", shadow: "rgba(49,72,183,0.12)", weight: 950 },
+  equinox: { label: "EQ", bg: "linear-gradient(135deg,#111827,#374151)", fg: "#FFFFFF", border: "rgba(17,24,39,0.35)", shadow: "rgba(17,24,39,0.18)", weight: 950 },
+  orangetheory: { label: "OT", bg: "linear-gradient(135deg,#FFF3E8,#FFE2C7)", fg: "#F05A28", border: "rgba(240,90,40,0.30)", shadow: "rgba(240,90,40,0.14)", weight: 950 },
+  adobe: { label: "A", bg: "linear-gradient(135deg,#FFF1F2,#FFE4E6)", fg: "#FA0F00", border: "rgba(250,15,0,0.28)", shadow: "rgba(250,15,0,0.12)", weight: 950 },
+  microsoft: { label: "MS", bg: "linear-gradient(135deg,#EAF7FF,#F3F8EA)", fg: "#0078D4", border: "rgba(0,120,212,0.26)", shadow: "rgba(0,120,212,0.12)", weight: 950 },
+  canva: { label: "C", bg: "linear-gradient(135deg,#00C4CC,#7D2AE8)", fg: "#FFFFFF", border: "rgba(0,196,204,0.30)", shadow: "rgba(125,42,232,0.16)", weight: 950 },
+  github: { label: "GH", bg: "linear-gradient(135deg,#0D1117,#30363D)", fg: "#FFFFFF", border: "rgba(13,17,23,0.35)", shadow: "rgba(13,17,23,0.18)", weight: 950 },
+  notion: { label: "N", bg: "linear-gradient(135deg,#FFFFFF,#F4F4F5)", fg: "#111111", border: "rgba(17,17,17,0.20)", shadow: "rgba(17,17,17,0.10)", weight: 950 },
+  slack: { label: "S", bg: "linear-gradient(135deg,#E8F7FF,#F5E8FF)", fg: "#611F69", border: "rgba(97,31,105,0.26)", shadow: "rgba(97,31,105,0.12)", weight: 950 },
+  zoom: { label: "Z", bg: "linear-gradient(135deg,#EAF2FF,#DCEAFF)", fg: "#2D8CFF", border: "rgba(45,140,255,0.28)", shadow: "rgba(45,140,255,0.12)", weight: 950 },
+  dropbox: { label: "DB", bg: "linear-gradient(135deg,#EAF2FF,#D9E8FF)", fg: "#0061FF", border: "rgba(0,97,255,0.28)", shadow: "rgba(0,97,255,0.12)", weight: 950 },
+  duolingo: { label: "D", bg: "linear-gradient(135deg,#ECFDF3,#D1FADF)", fg: "#58CC02", border: "rgba(88,204,2,0.28)", shadow: "rgba(88,204,2,0.12)", weight: 950 },
+  grammarly: { label: "G", bg: "linear-gradient(135deg,#E7F8F4,#D4F1EA)", fg: "#15C39A", border: "rgba(21,195,154,0.28)", shadow: "rgba(21,195,154,0.12)", weight: 950 },
+  headspace: { label: "H", bg: "linear-gradient(135deg,#FFF3E8,#FFE2C7)", fg: "#F47D31", border: "rgba(244,125,49,0.28)", shadow: "rgba(244,125,49,0.12)", weight: 950 },
+  fitbit: { label: "FB", bg: "linear-gradient(135deg,#E7FBF7,#D2F5EE)", fg: "#00B0B9", border: "rgba(0,176,185,0.28)", shadow: "rgba(0,176,185,0.12)", weight: 950 },
+  ring: { label: "R", bg: "linear-gradient(135deg,#EAF5FF,#DDEFFF)", fg: "#1E9DFF", border: "rgba(30,157,255,0.28)", shadow: "rgba(30,157,255,0.12)", weight: 950 },
+  nordvpn: { label: "NV", bg: "linear-gradient(135deg,#EAF2FF,#DDEBFF)", fg: "#4687FF", border: "rgba(70,135,255,0.28)", shadow: "rgba(70,135,255,0.12)", weight: 950 },
+  expressvpn: { label: "EV", bg: "linear-gradient(135deg,#FFF1F2,#FFE4E6)", fg: "#DA1E28", border: "rgba(218,30,40,0.28)", shadow: "rgba(218,30,40,0.12)", weight: 950 },
+  surfshark: { label: "SS", bg: "linear-gradient(135deg,#E7F8FF,#D6F4FF)", fg: "#00B8D9", border: "rgba(0,184,217,0.28)", shadow: "rgba(0,184,217,0.12)", weight: 950 },
+};
+
+const GENERIC_CATEGORY_PATTERNS: Array<{ pattern: RegExp; icon: LucideIcon; color: string }> = [
+  { pattern: /\b(internet|wifi|broadband|modem|router)\b/i, icon: Wifi, color: T.status.blue },
+  { pattern: /\b(cable|xfinity|spectrum|comcast|fiber)\b/i, icon: Cable, color: T.status.blue },
+  { pattern: /\b(phone|mobile|wireless|cell|cellular)\b/i, icon: Phone, color: T.accent.teal },
+  { pattern: /\b(gym|fitness|workout|hevy|active|fit|yoga|pilates)\b/i, icon: Dumbbell, color: T.accent.emerald },
+  { pattern: /\b(medical|doctor|hospital|clinic|urgent care)\b/i, icon: Hospital, color: T.status.red },
+  { pattern: /\b(pharmacy|prescription|rx|medicine|medication|pill)\b/i, icon: Pill, color: T.status.red },
+  { pattern: /\b(dental|vision|therapy|health|wellness)\b/i, icon: HeartPulse, color: T.status.red },
+  { pattern: /\b(car insurance|insurance|auto insurance|life insurance|home insurance)\b/i, icon: Shield, color: T.status.amber },
+  { pattern: /\b(electric|power|energy|utility|utilities)\b/i, icon: Zap, color: T.status.amber },
+  { pattern: /\b(gas bill|water|sewer|trash|waste)\b/i, icon: HousePlug, color: T.accent.teal },
+  { pattern: /\b(rent|mortgage|hoa|housing|apartment|home)\b/i, icon: Home, color: T.status.purple },
+  { pattern: /\b(car|auto|vehicle|loan|lease|acura|tesla|ford|toyota|honda)\b/i, icon: Car, color: T.status.blue },
+  { pattern: /\b(gas station|fuel|shell|chevron|exxon|bp)\b/i, icon: Fuel, color: T.status.amber },
+  { pattern: /\b(train|rail|metro|transit)\b/i, icon: Train, color: T.status.blue },
+  { pattern: /\b(bus|parking|toll|ezpass|e-zpass)\b/i, icon: Bus, color: T.status.blue },
+  { pattern: /\b(airline|flight|travel|hotel|plane|uber|lyft)\b/i, icon: Plane, color: T.accent.teal },
+  { pattern: /\b(grocery|groceries|market|supermarket|food)\b/i, icon: ShoppingBasket, color: T.status.green },
+  { pattern: /\b(restaurant|dining|meal|coffee|starbucks|chipotle)\b/i, icon: Utensils, color: T.status.green },
+  { pattern: /\b(coffee|cafe)\b/i, icon: Coffee, color: T.status.amber },
+  { pattern: /\b(shopping|retail|store|target|walmart|costco)\b/i, icon: ShoppingBag, color: T.status.purple },
+  { pattern: /\b(cart|purchase|merchandise)\b/i, icon: ShoppingCart, color: T.status.purple },
+  { pattern: /\b(amazon|subscribe and save|subscribe & save|order)\b/i, icon: Package, color: T.status.amber },
+  { pattern: /\b(delivery|shipping|package)\b/i, icon: Package, color: T.status.amber },
+  { pattern: /\b(clothing|apparel|shirt|laundry|cleaners)\b/i, icon: Shirt, color: T.accent.teal },
+  { pattern: /\b(home goods|furniture|sofa|decor)\b/i, icon: Sofa, color: T.status.purple },
+  { pattern: /\b(streaming|video|tv|hulu|netflix|max|peacock|paramount|disney)\b/i, icon: Tv, color: T.status.purple },
+  { pattern: /\b(movie|cinema|theater|theatre)\b/i, icon: Clapperboard, color: T.status.purple },
+  { pattern: /\b(music|spotify|sirius|podcast|audio)\b/i, icon: Music, color: T.accent.emerald },
+  { pattern: /\b(headphones|audible|audiobook)\b/i, icon: Headphones, color: T.accent.emerald },
+  { pattern: /\b(game|gaming|playstation|xbox|nintendo)\b/i, icon: Gamepad2, color: T.status.purple },
+  { pattern: /\b(news|journal|newspaper|magazine|subscription)\b/i, icon: Newspaper, color: T.status.blue },
+  { pattern: /\b(cloud|storage|icloud|dropbox|drive)\b/i, icon: Cloud, color: T.status.blue },
+  { pattern: /\b(software|app|saas|pro|premium|ai|chatgpt|gemini)\b/i, icon: Monitor, color: T.accent.primary },
+  { pattern: /\b(education|school|student|course|class|learning)\b/i, icon: GraduationCap, color: T.status.blue },
+  { pattern: /\b(book|reading|kindle)\b/i, icon: BookOpen, color: T.status.amber },
+  { pattern: /\b(gift|donation|charity)\b/i, icon: Gift, color: T.status.green },
+  { pattern: /\b(child|kids|baby|daycare)\b/i, icon: Baby, color: T.status.green },
+  { pattern: /\b(pet|vet)\b/i, icon: Heart, color: T.status.red },
+  { pattern: /\b(beauty|skin|skincare|shampoo|conditioner|moisturizer|haircut|salon|barber)\b/i, icon: ReceiptText, color: T.status.purple },
+  { pattern: /\b(cleaning|cleaner|spray)\b/i, icon: SprayCan, color: T.accent.teal },
+  { pattern: /\b(washer|washing|laundry)\b/i, icon: WashingMachine, color: T.status.blue },
+  { pattern: /\b(bath|soap)\b/i, icon: Bath, color: T.accent.teal },
+  { pattern: /\b(repair|maintenance|service|tools)\b/i, icon: Wrench, color: T.status.amber },
+  { pattern: /\b(paint|paintbrush)\b/i, icon: Paintbrush, color: T.status.purple },
+  { pattern: /\b(business|work|office)\b/i, icon: Briefcase, color: T.status.blue },
+  { pattern: /\b(merchant|shop|vendor)\b/i, icon: Store, color: T.status.purple },
+  { pattern: /\b(medical bill|health bill)\b/i, icon: BriefcaseMedical, color: T.status.red },
+  { pattern: /\b(credit card|annual fee|card fee)\b/i, icon: CreditCard, color: T.accent.primary },
+  { pattern: /\b(bank|checking|savings|wallet)\b/i, icon: Wallet, color: T.accent.emerald },
+  { pattern: /\b(sinking|save|savings|emergency fund)\b/i, icon: PiggyBank, color: T.accent.emerald },
+  { pattern: /\b(tax|irs|bill|invoice)\b/i, icon: ReceiptText, color: T.status.amber },
+  { pattern: /\b(discount|coupon|offer|reward)\b/i, icon: BadgePercent, color: T.status.green },
+  { pattern: /\b(ticket|pass|membership)\b/i, icon: Ticket, color: T.status.purple },
+  { pattern: /\b(pay|payment|cash|loan|debt)\b/i, icon: BadgeDollarSign, color: T.status.red },
+  { pattern: /\b(bundle|stack|category|other)\b/i, icon: Layers, color: T.accent.primary },
+];
+
+function getLogoDevToken() {
+  return String((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_LOGO_DEV_TOKEN || "").trim();
+}
+
+export function getLogoDevImageUrl(identifier: string | null | undefined, kind: BrandAssetKind, sizePx: number) {
+  const domain = getCanonicalDomain(identifier, kind);
+  const token = getLogoDevToken();
+  if (!domain || !token) return null;
+  const params = new URLSearchParams({ token, size: String(sizePx * 2), format: "png" });
+  return `https://img.logo.dev/${encodeURIComponent(domain)}?${params.toString()}`;
+}
+
+export function getBackendBrandAssetImageUrl(
+  identifier: string | null | undefined,
+  kind: BrandAssetKind,
+  sizePx: number,
+  domainOverride?: string | null,
+) {
+  if (kind !== "merchant") return null;
+  const domain = normalizeBrandDomain(domainOverride) || getCanonicalDomain(identifier, kind) || normalizeBrandDomain(identifier);
+  if (!domain) return null;
+  const requestedSize = Math.max(96, sizePx * 4);
+  const params = new URLSearchParams({ domain, size: String(requestedSize) });
+  return `${getBackendUrl()}/api/brand-assets/${kind}/${encodeURIComponent(normalizeBrandIdentifier(identifier, kind) || "brand")}?${params.toString()}`;
+}
+
+function getOfficialSiteIconUrl(
+  identifier: string | null | undefined,
+  kind: BrandAssetKind,
+  domainOverride: string | null | undefined,
+  fileName: "apple-touch-icon.png" | "favicon.ico",
+) {
+  if (kind !== "merchant") return null;
+  const domain = normalizeBrandDomain(domainOverride) || getCanonicalDomain(identifier, kind) || normalizeBrandDomain(identifier);
+  if (!domain) return null;
+  return `https://${domain}/${fileName}`;
+}
+
+function hashString(value: string) {
+  let hash = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = (hash * 31 + value.charCodeAt(index)) | 0;
+  }
+  return Math.abs(hash);
+}
+
+function getInitial(value: string) {
+  const clean = String(value || "").replace(/[^a-z0-9]+/gi, " ").trim();
+  return (clean.charAt(0) || "?").toUpperCase();
+}
+
+function getGenericCategoryTheme(identifier: string, fallback?: string) {
+  const text = `${identifier || ""} ${fallback || ""}`.trim();
+  for (const entry of GENERIC_CATEGORY_PATTERNS) {
+    if (entry.pattern.test(text)) return entry;
+  }
+  return {
+    icon: ReceiptText,
+    color: HASH_COLORS[hashString(text || "expense") % HASH_COLORS.length] || T.accent.primary,
+  };
+}
+
+function shouldRenderNeutralCategory(kind: BrandAssetKind, bundledSrc: string | null, logoDevSrc: string | null) {
+  if (kind !== "merchant") return false;
+  return !bundledSrc && !logoDevSrc;
+}
+
+function getBrandGlyphTheme(identifier: string) {
+  return BRAND_GLYPHS[identifier] || null;
+}
+
+function getInstitutionThemeKey(identifier: string, fallback?: string, normalizedIdentifier?: string) {
+  const lookup = `${normalizedIdentifier || ""} ${identifier || ""} ${fallback || ""}`.toLowerCase();
+  if (lookup.includes("capitalone") || lookup.includes("capital one") || /\b360\b/.test(lookup)) return "Capital One";
+  if (lookup.includes("americanexpress") || lookup.includes("american express") || /\bamex\b/.test(lookup)) return "American Express";
+  if (lookup.includes("bankofamerica") || lookup.includes("bank of america")) return "Bank of America";
+  if (lookup.includes("wellsfargo") || lookup.includes("wells fargo")) return "Wells Fargo";
+  if (lookup.includes("usbank") || lookup.includes("u.s. bank") || lookup.includes("us bank")) return "US Bank";
+  if (lookup.includes("tdbank") || lookup.includes("td bank")) return "TD Bank";
+  if (lookup.includes("navyfederal") || lookup.includes("navy federal")) return "Navy Federal";
+  if (lookup.includes("goldmansachs") || lookup.includes("goldman sachs")) return "Goldman Sachs";
+  return fallback || identifier || normalizedIdentifier || "Institution";
+}
+
+export function BrandMark({
+  identifier,
+  kind,
+  size,
+  fallback,
+  domain,
+  allowBrandGlyphs = true,
+  genericFallbackMode = "category",
+  className,
+  style,
+}: BrandMarkProps) {
+  const sizePx = SIZE_PX[size];
+  const normalizedIdentifier = useMemo(() => normalizeBrandIdentifier(identifier, kind), [identifier, kind]);
+  const officialIcon = useMemo(() => kind === "merchant" ? getOfficialBrandIcon(normalizedIdentifier) : null, [kind, normalizedIdentifier]);
+  const bundledSrc = useMemo(() => getBundledBrandAsset(identifier, kind), [identifier, kind]);
+  const backendBrandAssetSrc = useMemo(
+    () => officialIcon || bundledSrc ? null : getBackendBrandAssetImageUrl(identifier, kind, sizePx, domain),
+    [bundledSrc, domain, identifier, kind, officialIcon, sizePx],
+  );
+  const officialSiteTouchIconSrc = useMemo(
+    () => officialIcon || bundledSrc ? null : getOfficialSiteIconUrl(identifier, kind, domain, "apple-touch-icon.png"),
+    [bundledSrc, domain, identifier, kind, officialIcon],
+  );
+  const officialSiteFaviconSrc = useMemo(
+    () => officialIcon || bundledSrc ? null : getOfficialSiteIconUrl(identifier, kind, domain, "favicon.ico"),
+    [bundledSrc, domain, identifier, kind, officialIcon],
+  );
+  const [failedBundled, setFailedBundled] = useState(false);
+  const [failedBackendBrandAsset, setFailedBackendBrandAsset] = useState(false);
+  const [failedOfficialSiteTouchIcon, setFailedOfficialSiteTouchIcon] = useState(false);
+  const [failedOfficialSiteFavicon, setFailedOfficialSiteFavicon] = useState(false);
+
+  useEffect(() => {
+    setFailedBundled(false);
+    setFailedBackendBrandAsset(false);
+    setFailedOfficialSiteTouchIcon(false);
+    setFailedOfficialSiteFavicon(false);
+  }, [bundledSrc, backendBrandAssetSrc, officialSiteTouchIconSrc, officialSiteFaviconSrc, normalizedIdentifier]);
+
+  const src = !officialIcon && bundledSrc && !failedBundled
+    ? bundledSrc
+    : !officialIcon && backendBrandAssetSrc && !failedBackendBrandAsset
+    ? backendBrandAssetSrc
+    : !officialIcon && officialSiteTouchIconSrc && !failedOfficialSiteTouchIcon
+    ? officialSiteTouchIconSrc
+    : !officialIcon && officialSiteFaviconSrc && !failedOfficialSiteFavicon
+    ? officialSiteFaviconSrc
+    : null;
+  const label = fallback || identifier || normalizedIdentifier || "Brand";
+  const hashColor = HASH_COLORS[hashString(`${kind}:${normalizedIdentifier || label}`) % HASH_COLORS.length] || T.accent.primary;
+  const brandGlyph = allowBrandGlyphs && kind === "merchant" && !officialIcon && !src ? getBrandGlyphTheme(normalizedIdentifier) : null;
+  const neutralCategory = !officialIcon && !brandGlyph && shouldRenderNeutralCategory(kind, bundledSrc, backendBrandAssetSrc);
+  const categoryTheme = neutralCategory
+    ? genericFallbackMode === "bill"
+      ? { icon: ReceiptText, color: T.text.secondary }
+      : getGenericCategoryTheme(identifier, fallback)
+    : null;
+  const CategoryIcon = categoryTheme?.icon || null;
+  const categoryColor = categoryTheme?.color || hashColor;
+  const source = officialIcon
+    ? "official-icon"
+    : src
+    ? (src === bundledSrc ? "bundled" : src === backendBrandAssetSrc ? "backend-brand-asset" : "official-site-icon")
+    : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "initial";
+  const isMerchantMark = kind === "merchant";
+  const institutionTheme = kind === "institution"
+    ? getRewardCardSurfaceTheme({
+      institution: getInstitutionThemeKey(identifier, fallback, normalizedIdentifier),
+      name: getInstitutionThemeKey(identifier, fallback, normalizedIdentifier),
+    })
+    : null;
+
+  if (institutionTheme) {
+    return (
+      <span
+        className={className}
+        aria-label={label}
+        title={label}
+        data-brand-kind={kind}
+        data-brand-identifier={normalizedIdentifier || undefined}
+        data-brand-key={normalizedIdentifier ? normalizedIdentifier.replace(/([a-z])([0-9])/gi, "$1-$2").replace(/([0-9])([a-z])/gi, "$1-$2").replace(/one$/i, "-one") : undefined}
+        data-brand-source="issuer-surface"
+        style={{
+          width: sizePx,
+          height: sizePx,
+          minWidth: sizePx,
+          minHeight: sizePx,
+          borderRadius: Math.max(8, Math.round(sizePx * 0.28)),
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          overflow: "hidden",
+          position: "relative",
+          background: institutionTheme.gradient,
+          border: `1px solid ${institutionTheme.border}`,
+          color: institutionTheme.text,
+          boxShadow: `inset 0 1px 0 rgba(255,255,255,0.16), 0 8px 18px ${hexToRgba(institutionTheme.accent, 0.14)}`,
+          flexShrink: 0,
+          boxSizing: "border-box",
+          ...style,
+        }}
+      >
+        <span
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: "linear-gradient(135deg, rgba(255,255,255,0.16), transparent 42%, rgba(255,255,255,0.08))",
+            pointerEvents: "none",
+          }}
+        />
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={className}
+      aria-label={label}
+      title={label}
+      data-brand-kind={kind}
+      data-brand-identifier={normalizedIdentifier || undefined}
+      data-brand-key={normalizedIdentifier ? normalizedIdentifier.replace(/([a-z])([0-9])/gi, "$1-$2").replace(/([0-9])([a-z])/gi, "$1-$2").replace(/one$/i, "-one") : undefined}
+      data-brand-source={source}
+      style={{
+        width: sizePx,
+        height: sizePx,
+        minWidth: sizePx,
+        minHeight: sizePx,
+        borderRadius: isMerchantMark ? 999 : Math.max(8, Math.round(sizePx * 0.28)),
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        overflow: "hidden",
+        background: brandGlyph
+          ? brandGlyph.bg
+          : officialIcon
+          ? officialIcon.background
+          : neutralCategory
+          ? `linear-gradient(135deg, ${hexToRgba(categoryColor, 0.17)}, ${hexToRgba(categoryColor, 0.08)})`
+          : `${hashColor}18`,
+        border: brandGlyph
+          ? `1px solid ${brandGlyph.border}`
+          : officialIcon
+          ? `1px solid ${officialIcon.border || "rgba(148, 163, 184, 0.24)"}`
+          : neutralCategory ? `1px solid ${hexToRgba(categoryColor, 0.26)}` : `1px solid ${hashColor}30`,
+        color: brandGlyph ? brandGlyph.fg : officialIcon ? officialIcon.fill : neutralCategory ? categoryColor : hashColor,
+        boxShadow: brandGlyph
+          ? `inset 0 1px 0 rgba(255,255,255,0.22), 0 8px 18px ${brandGlyph.shadow || "rgba(15,23,42,0.10)"}`
+          : officialIcon ? "inset 0 1px 0 rgba(255,255,255,0.28), 0 8px 18px rgba(15,23,42,0.08)"
+          : neutralCategory ? `inset 0 1px 0 rgba(255,255,255,0.18), 0 8px 18px ${hexToRgba(categoryColor, 0.08)}` : undefined,
+        flexShrink: 0,
+        boxSizing: "border-box",
+        ...style,
+      }}
+    >
+      {officialIcon ? (
+        <svg
+          aria-hidden="true"
+          viewBox={officialIcon.viewBox}
+          focusable="false"
+          style={{
+            width: `${Math.round(officialIcon.scale * 100)}%`,
+            height: `${Math.round(officialIcon.scale * 100)}%`,
+            display: "block",
+            color: officialIcon.fill,
+            overflow: "visible",
+            transform: "translateZ(0)",
+          }}
+        >
+          {officialIcon.path ? (
+            <path d={officialIcon.path} fill={officialIcon.fill || "currentColor"} />
+          ) : officialIcon.body ? (
+            <g
+              fill={officialIcon.fill || "currentColor"}
+              dangerouslySetInnerHTML={{ __html: officialIcon.body }}
+            />
+          ) : null}
+        </svg>
+      ) : src ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          width={sizePx}
+          height={sizePx}
+          onError={() => {
+            if (src === bundledSrc) setFailedBundled(true);
+            else if (src === backendBrandAssetSrc) setFailedBackendBrandAsset(true);
+            else if (src === officialSiteTouchIconSrc) setFailedOfficialSiteTouchIcon(true);
+            else setFailedOfficialSiteFavicon(true);
+          }}
+          style={{
+            width: "100%",
+            height: "100%",
+            display: "block",
+            objectFit: "cover",
+            objectPosition: "center",
+            padding: 0,
+            boxSizing: "border-box",
+          }}
+        />
+      ) : brandGlyph ? (
+        <span
+          aria-hidden="true"
+          style={{
+            display: "grid",
+            placeItems: "center",
+            lineHeight: 1,
+            fontFamily: T.font.sans,
+            fontSize: Math.max(8, Math.round(sizePx * (brandGlyph.label.length > 2 ? 0.22 : 0.38))),
+            fontWeight: brandGlyph.weight || 950,
+            letterSpacing: brandGlyph.label.length > 2 ? "-0.05em" : 0,
+            textAlign: "center",
+            transform: "translateY(0.5px)",
+          }}
+        >
+          <span>{brandGlyph.label}</span>
+          {brandGlyph.subLabel && sizePx >= 32 ? (
+            <span
+              style={{
+                marginTop: 1,
+                fontSize: Math.max(6, Math.round(sizePx * 0.16)),
+                fontWeight: 950,
+                letterSpacing: "0.04em",
+                opacity: 0.82,
+              }}
+            >
+              {brandGlyph.subLabel}
+            </span>
+          ) : null}
+        </span>
+      ) : CategoryIcon ? (
+        <CategoryIcon aria-hidden="true" size={Math.max(13, Math.round(sizePx * 0.48))} color={categoryColor} strokeWidth={2} />
+      ) : (
+        <span
+          aria-hidden="true"
+          style={{
+            fontFamily: T.font.sans,
+            fontSize: Math.max(10, Math.round(sizePx * 0.42)),
+            fontWeight: 900,
+            lineHeight: 1,
+          }}
+        >
+          {getInitial(label)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export default BrandMark;

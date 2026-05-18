@@ -1,12 +1,11 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 
 import { T } from "../constants.js";
-import { ReceiptText, RefreshCw, Zap } from "../icons";
+import { RefreshCw, Zap } from "../icons";
 import { buildPromoLine } from "../planCatalog.js";
 import { isGatingEnforced } from "../subscription.js";
-import { Card as UICard } from "../ui.js";
-import ProBanner from "../tabs/ProBanner.js";
 import { fmt } from "../utils.js";
+import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 
 interface FireProjection {
   savingsRatePct?: number | null;
@@ -35,7 +34,6 @@ interface DashboardOverviewProps {
   isSmallPhone: boolean;
   isCompactWidth: boolean;
   privacyMode: boolean;
-  netWorth: number;
   spendableCash: number;
   ccDebt: number;
   safetySnapshot: SafetySnapshotSummary;
@@ -44,7 +42,6 @@ interface DashboardOverviewProps {
   syncing: boolean;
   syncState: SyncState;
   proEnabled: boolean;
-  onOpenPortfolio: () => void;
   onOpenAudit: () => void;
   onSync: () => void;
   onViewTransactions: () => void;
@@ -57,22 +54,13 @@ interface CompactMetric {
   color: string;
 }
 
-const Card = UICard as unknown as (props: {
-  children?: ReactNode;
-  animate?: boolean;
-  className?: string;
-  onClick?: () => void;
-  style?: CSSProperties;
-}) => ReactNode;
-
 export default function DashboardOverview({
   grade,
   score,
   scoreColor,
   isSmallPhone,
   isCompactWidth,
-  privacyMode,
-  netWorth,
+  privacyMode: privacyModeProp,
   spendableCash,
   ccDebt,
   safetySnapshot,
@@ -81,12 +69,13 @@ export default function DashboardOverview({
   syncing,
   syncState,
   proEnabled,
-  onOpenPortfolio,
   onOpenAudit,
   onSync,
   onViewTransactions,
   onUpgrade,
 }: DashboardOverviewProps) {
+  const privacyMode = usePrivacyMode();
+  void privacyModeProp;
   const safeColor =
     safetySnapshot.level === "urgent"
       ? T.status.red
@@ -103,26 +92,27 @@ export default function DashboardOverview({
   const showFreeBanner = shouldShowFreeBanner(proEnabled);
   const runwayPct = Math.max(0, Math.min(100, Number.isFinite(score) ? score : 0));
   const runwayMarkerPct = Math.max(2, Math.min(98, runwayPct));
+  const formatPrivateCurrency = (value: number) => {
+    const formatted = fmt(value);
+    return privacyMode ? maskCurrencyText(formatted) : formatted;
+  };
 
   return (
     <>
-      <Card
-        animate
-        className="hover-card a11y-hit-target money-runway-card"
-        onClick={onOpenPortfolio}
+      <section
+        className="money-runway-detail"
         style={{
-          padding: isSmallPhone ? "18px 16px" : "22px 20px",
-          marginBottom: 14,
-          background: `linear-gradient(155deg, ${T.bg.card} 0%, ${T.bg.elevated} 54%, ${T.bg.surface} 100%)`,
-          border: `1px solid ${T.accent.primary}30`,
-          cursor: "pointer",
-          position: "relative",
+          padding: isSmallPhone ? "16px 0" : "18px 0",
+          marginBottom: 12,
+          background: "transparent",
+          border: "none",
+          borderTop: `1px solid ${T.border.subtle}`,
+          boxShadow: "none",
           overflow: "hidden",
-          boxShadow: `0 20px 48px rgba(0,0,0,0.30), inset 0 1px 0 rgba(114,215,255,0.07)`,
         }}
       >
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
-          <span style={{ fontSize: 10, fontWeight: 850, color: T.accent.primary, letterSpacing: "0.14em", fontFamily: T.font.mono, textTransform: "uppercase" }}>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+          <span style={{ fontSize: 10, fontWeight: 850, color: T.accent.primary, letterSpacing: "0.08em", fontFamily: T.font.mono, textTransform: "uppercase" }}>
             Money Runway
           </span>
           <button type="button"
@@ -136,11 +126,12 @@ export default function DashboardOverview({
               gap: score > 0 ? 6 : 5,
               padding: "6px 10px",
               borderRadius: 99,
-              background: score > 0 ? `${scoreColor}12` : `rgba(114,215,255,0.055)`,
-              border: `1px solid ${score > 0 ? `${scoreColor}28` : T.border.default}`,
+              background: "transparent",
+              border: "none",
+              borderBottom: `1px solid ${score > 0 ? `${scoreColor}40` : T.border.default}`,
               cursor: "pointer",
-              backdropFilter: "blur(16px)",
-              WebkitBackdropFilter: "blur(16px)",
+              borderBottomLeftRadius: 0,
+              borderBottomRightRadius: 0,
             }}
           >
             {score > 0 ? (
@@ -159,95 +150,53 @@ export default function DashboardOverview({
           </button>
         </div>
 
+        <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>
+          Portfolio view: accounts, debt, ledger detail · {safetySnapshot.level === "urgent" ? "Action needed" : safetySnapshot.level === "caution" ? "Watch" : "Clear"}
+        </div>
+        <div
+          className="runway-rail"
+          aria-label={`Money runway score ${Math.round(runwayPct)} percent`}
+          role="img"
+          style={{ marginTop: 10 }}
+        >
+          <div
+            className="runway-fill"
+            style={{ width: `${runwayPct}%`, background: `linear-gradient(90deg, ${safeColor}, ${scoreColor})` }}
+          />
+          <div
+            className="runway-marker"
+            style={{ left: `${runwayMarkerPct}%`, borderColor: scoreColor, boxShadow: `0 0 0 4px ${scoreColor}12` }}
+          />
+        </div>
         <div
           style={{
             display: "flex",
-            flexDirection: "column",
-            gap: 16,
-            background: `linear-gradient(180deg, rgba(114,215,255,0.055) 0%, rgba(155,108,255,0.025) 100%)`,
-            border: `1px solid rgba(114,215,255,0.12)`,
-            borderRadius: T.radius.lg,
-            padding: isSmallPhone ? "16px 14px 18px" : "20px 18px 22px",
-            boxShadow: `inset 0 1px 0 rgba(114,215,255,0.06)`,
-            marginBottom: 8,
-            position: "relative",
+            alignItems: "baseline",
+            flexWrap: "wrap",
+            gap: "8px 18px",
+            marginTop: 10,
           }}
         >
-          <div>
-            <h2 style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.10em", marginBottom: 7, fontFamily: T.font.mono }}>
-              Capital Position
-            </h2>
+          {metrics.map((metric) => (
             <div
+              key={metric.label}
               style={{
-                fontSize: isCompactWidth ? "clamp(28px, 8.2vw, 34px)" : "clamp(30px, 9vw, 36px)",
-                fontWeight: 900,
-                color: privacyMode ? T.text.dim : T.text.primary,
-                letterSpacing: "-0.04em",
-                overflowWrap: "anywhere",
-                lineHeight: 1.02,
-                fontFamily: T.font.display,
+                display: "flex",
+                alignItems: "baseline",
+                gap: 7,
+                minWidth: isCompactWidth ? "calc(50% - 12px)" : undefined,
               }}
             >
-              {privacyMode ? "••••••" : fmt(netWorth)}
+              <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, letterSpacing: 0, textTransform: "none", fontFamily: T.font.sans }}>
+                {metric.label}
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 900, color: privacyMode ? T.text.dim : metric.color, fontFamily: T.font.mono, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums", fontFeatureSettings: '"tnum" 1' }}>
+                {formatPrivateCurrency(metric.value)}
+              </div>
             </div>
-          </div>
-          <div
-            className="runway-rail"
-            aria-label={`Money runway score ${Math.round(runwayPct)} percent`}
-            role="img"
-          >
-            <div
-              className="runway-fill"
-              style={{ width: `${runwayPct}%`, background: `linear-gradient(90deg, ${safeColor}, ${scoreColor})` }}
-            />
-            <div
-              className="runway-marker"
-              style={{ left: `${runwayMarkerPct}%`, borderColor: scoreColor, boxShadow: `0 0 0 4px ${scoreColor}18, 0 0 18px ${scoreColor}5c` }}
-            />
-          </div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-            <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>
-              Portfolio view: accounts, debt, and ledger detail.
-            </div>
-            <div className="radar-chip" style={{ padding: "6px 9px", borderRadius: 999, border: `1px solid ${safeColor}24`, color: safeColor, background: `${safeColor}10`, fontSize: 10, fontWeight: 850, fontFamily: T.font.mono, letterSpacing: "0.05em" }}>
-              {safetySnapshot.level === "urgent" ? "ACTION" : safetySnapshot.level === "caution" ? "WATCH" : "CLEAR"}
-            </div>
-          </div>
+          ))}
         </div>
-      </Card>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: isCompactWidth
-            ? "repeat(2, minmax(0, 1fr))"
-            : `repeat(${Math.min(metrics.length, 4)}, minmax(0, 1fr))`,
-          gap: 8,
-          marginBottom: 12,
-        }}
-      >
-        {metrics.map((metric, index) => (
-          <div
-            key={metric.label}
-            style={{
-              padding: "13px 11px 12px",
-              background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-              border: `1px solid ${index === 0 ? `${metric.color}30` : T.border.default}`,
-              borderRadius: T.radius.lg,
-              textAlign: "center",
-              boxShadow: `inset 0 1px 0 rgba(114,215,255,0.045)`,
-              gridColumn: isCompactWidth && metrics.length % 2 === 1 && index === metrics.length - 1 ? "1 / -1" : "auto",
-            }}
-          >
-            <div style={{ fontSize: 9, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 5, fontFamily: T.font.mono }}>
-              {metric.label}
-            </div>
-            <div style={{ fontSize: 14, fontWeight: 900, color: privacyMode ? T.text.dim : metric.color, fontFamily: index === 0 ? T.font.display : T.font.mono, letterSpacing: "-0.02em" }}>
-              {privacyMode ? "••••" : fmt(metric.value)}
-            </div>
-          </div>
-        ))}
-      </div>
+      </section>
 
       {showSavingsRate && (
         <SavingsRateCard pct={fireProjection?.savingsRatePct as number} />
@@ -268,15 +217,18 @@ export default function DashboardOverview({
         <button type="button"
           onClick={onViewTransactions}
           className="hover-btn"
-          style={{ ...actionButtonStyle("pointer"), flex: "1 1 160px", position: "relative" }}
+          style={{
+            ...actionButtonStyle("pointer"),
+            flex: "1 1 160px",
+            position: "relative",
+            borderRadius: T.radius.md,
+            border: `1px solid ${T.border.default}`,
+            background: T.bg.surface,
+            color: T.text.primary,
+            boxShadow: "none",
+          }}
         >
-          {!proEnabled && (
-            <div style={{ position: "absolute", top: 6, right: 6, fontSize: 7, fontWeight: 800, background: T.accent.primary, color: "#fff", padding: "1px 4px", borderRadius: 4, fontFamily: T.font.mono }}>
-              PRO
-            </div>
-          )}
-          <ReceiptText size={12} strokeWidth={2} />
-          LEDGER
+          Ledger{!proEnabled ? " · Pro" : ""}
         </button>
       </div>
 
@@ -338,12 +290,27 @@ export default function DashboardOverview({
       )}
 
       {showFreeBanner && (
-        <ProBanner
-          compact
-          onUpgrade={onUpgrade}
-          label="Unlock Catalyst Cash Pro"
-          sublabel={buildPromoLine(["chats", "plaid", "ledger"])}
-        />
+        <button type="button"
+          onClick={onUpgrade}
+          style={{
+            display: "inline-flex",
+            alignItems: "baseline",
+            flexWrap: "wrap",
+            gap: "0 4px",
+            padding: 0,
+            marginBottom: 12,
+            border: "none",
+            background: "transparent",
+            color: T.accent.primary,
+            fontSize: 11,
+            fontWeight: 700,
+            cursor: "pointer",
+            textAlign: "left",
+            lineHeight: 1.45,
+          }}
+        >
+          Unlock Catalyst Cash Pro · <span style={{ whiteSpace: "nowrap" }}>{buildPromoLine(["chats", "plaid", "ledger"])} →</span>
+        </button>
       )}
     </>
   );
@@ -353,60 +320,22 @@ function SavingsRateCard({ pct }: { pct: number }) {
   const clampedPct = Math.max(0, Math.min(100, pct));
   const rateColor =
     pct >= 20 ? T.status.green : pct >= 10 ? T.status.blue : pct >= 0 ? T.status.amber : T.status.red;
-  const circumference = 2 * Math.PI * 22;
-  const strokeDashoffset = circumference - (clampedPct / 100) * circumference;
   const rateLabel = pct >= 20 ? "Excellent" : pct >= 10 ? "Good" : pct >= 0 ? "Low" : "Negative";
 
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 14,
-        padding: "14px 16px",
-        borderRadius: T.radius.lg,
-        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-        border: `1px solid ${T.border.default}`,
-        marginBottom: 12,
-        boxShadow: `inset 0 1px 0 rgba(255,255,255,0.04)`,
-      }}
-    >
-      <div style={{ position: "relative", width: 52, height: 52, flexShrink: 0 }}>
-        <svg width="52" height="52" style={{ transform: "rotate(-90deg)" }}>
-          <circle cx="26" cy="26" r="22" fill="none" stroke={`${T.border.subtle}`} strokeWidth="4" />
-          <circle
-            cx="26"
-            cy="26"
-            r="22"
-            fill="none"
-            stroke={rateColor}
-            strokeWidth="4"
-            strokeDasharray={circumference}
-            strokeDashoffset={strokeDashoffset}
-            strokeLinecap="round"
-            style={{ transition: "stroke-dashoffset .6s ease" }}
-          />
-        </svg>
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 12,
-            fontWeight: 900,
-            color: rateColor,
-            fontFamily: T.font.mono,
-          }}
-        >
+    <div style={{ display: "grid", gap: 6, marginBottom: 12 }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+        <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, letterSpacing: 0, textTransform: "uppercase", fontFamily: T.font.mono }}>
+          SAVINGS RATE
+        </div>
+        <div style={{ fontSize: 16, fontWeight: 900, color: rateColor, fontFamily: T.font.mono }}>
           {pct.toFixed(0)}%
         </div>
       </div>
+      <div style={{ height: 5, borderRadius: 999, background: T.bg.surface, overflow: "hidden", border: `1px solid ${T.border.subtle}` }}>
+        <div style={{ width: `${clampedPct}%`, height: "100%", background: rateColor, transition: "width .6s ease" }} />
+      </div>
       <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ fontSize: 9, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em", textTransform: "uppercase", fontFamily: T.font.mono, marginBottom: 3 }}>
-          SAVINGS RATE
-        </div>
         <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.3 }}>
           {rateLabel}
         </div>
@@ -434,15 +363,15 @@ function actionButtonStyle(cursor: "pointer" | "wait"): CSSProperties {
     padding: "12px 14px",
     borderRadius: T.radius.lg,
     border: `1px solid ${T.border.default}`,
-    background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
+    background: T.bg.card,
     color: T.text.primary,
     cursor,
     transition: "transform .2s, opacity .2s, background-color .2s, border-color .2s, color .2s, box-shadow .2s",
     opacity: cursor === "wait" ? 0.7 : 1,
     fontSize: 11,
     fontWeight: 700,
-    fontFamily: T.font.mono,
-    letterSpacing: "0.06em",
+    fontFamily: T.font.sans,
+    letterSpacing: 0,
   };
 }
 

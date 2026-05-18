@@ -1,5 +1,8 @@
 import { T } from "../../constants.js";
-import { Sparkles } from "../../icons";
+import BrandMark from "../../components/BrandMark.js";
+import FinancialRow from "../../components/FinancialRow.js";
+import { BadgePercent } from "../../icons";
+import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
 import {
   formatMoney,
   formatTransactionTime,
@@ -69,6 +72,7 @@ export function TransactionRow({
   isReviewing,
   onToggleReview,
 }: TransactionRowProps) {
+  const privacyMode = usePrivacyMode();
   const meta = getCategoryMeta(txn.category, categoryIconMap, txn.description);
   const categoryLabel = getCategoryLabel(txn.category, txn.description);
   const matchTone = getMatchBadgeTone(txn.rewardComparison?.usedCardMatchConfidence);
@@ -76,101 +80,124 @@ export function TransactionRow({
   const shouldShowRewardCallout = !txn.isCredit && shouldHighlightRewardMiss(txn.rewardComparison);
   const deltaRewardText = txn.rewardComparison?.incrementalRewardValue.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-  return (
-    <div
-      className="txn-row"
-      style={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap: 12,
-        padding: "14px 16px",
-        borderBottom: `1px solid ${T.border.subtle}`,
-        animationDelay,
-      }}
-    >
-      <div
+  const visual = (
+    <BrandMark
+      identifier={txn.merchantBrand || title}
+      kind="merchant"
+      size="md"
+      fallback={title}
+      domain={txn.merchantWebsite}
+      genericFallbackMode="bill"
+      style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, borderRadius: 999, marginTop: 3, background: meta.bg, color: meta.color }}
+    />
+  );
+
+  const titleNode = (
+    <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+      <span
         style={{
-          width: 36,
-          height: 36,
-          borderRadius: 11,
-          background: meta.bg,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-          marginTop: 3,
+          fontSize: 13,
+          fontWeight: 700,
+          color: T.text.primary,
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
         }}
       >
-        {meta.icon && <meta.icon size={18} color={meta.color} strokeWidth={2} />}
-      </div>
-
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
+        {title}
+      </span>
+      {txn.pending && (
+        <span
+          className="txn-pending-badge"
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
+            fontSize: 9,
+            fontWeight: 800,
+            color: T.status.amber,
+            background: T.status.amberDim,
+            padding: "2px 6px",
+            borderRadius: 6,
+            letterSpacing: "0.04em",
+            textTransform: "uppercase",
+            flexShrink: 0,
           }}
         >
+          PENDING
+        </span>
+      )}
+    </div>
+  );
+
+  const metaNode = (
+    <div
+      style={{
+        fontSize: 11,
+        color: T.text.dim,
+        marginTop: 2,
+        display: "flex",
+        alignItems: "center",
+        gap: 4,
+        minWidth: 0,
+      }}
+    >
+      <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {txn.accountName || txn.institution}
+      </span>
+      {txn.category && (
+        <>
+          <span style={{ opacity: 0.4 }}>·</span>
           <span
             style={{
-              fontSize: 13,
-              fontWeight: 700,
-              color: T.text.primary,
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
             }}
           >
-            {title}
+            {categoryLabel}
           </span>
-          {txn.pending && (
-            <span
-              className="txn-pending-badge"
-              style={{
-                fontSize: 9,
-                fontWeight: 800,
-                color: T.status.amber,
-                background: T.status.amberDim,
-                padding: "2px 6px",
-                borderRadius: 6,
-                letterSpacing: "0.04em",
-                textTransform: "uppercase",
-                flexShrink: 0,
-              }}
-            >
-              PENDING
-            </span>
-          )}
-        </div>
-        <div
-          style={{
-            fontSize: 11,
-            color: T.text.dim,
-            marginTop: 2,
-            display: "flex",
-            alignItems: "center",
-            gap: 4,
-          }}
-        >
-          <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {txn.accountName || txn.institution}
-          </span>
-          {txn.category && (
-            <>
-              <span style={{ opacity: 0.4 }}>·</span>
-              <span
-                style={{
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {categoryLabel}
-              </span>
-            </>
-          )}
-        </div>
+        </>
+      )}
+    </div>
+  );
+
+  const value = (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0, minWidth: 74, marginTop: 4 }}>
+      <span
+        style={{
+          fontSize: 13.5,
+          fontWeight: 800,
+          fontVariantNumeric: "tabular-nums",
+          color: txn.isCredit ? T.status.green : T.text.primary,
+        }}
+      >
+        {privacyMode ? maskCurrencyText(formatMoney(txn.amount, !!txn.isCredit)) : formatMoney(txn.amount, !!txn.isCredit)}
+      </span>
+      {formatTransactionTime(txn.date) && (
+        <span style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>
+          {formatTransactionTime(txn.date)}
+        </span>
+      )}
+    </div>
+  );
+
+  return (
+    <FinancialRow
+      className="txn-row"
+      visual={visual}
+      title={titleNode}
+      meta={metaNode}
+      value={value}
+      gridStyle={{ gridTemplateColumns: "36px minmax(0, 1fr) auto", columnGap: 12 }}
+      style={{
+        padding: "14px 16px",
+        border: 0,
+        borderRadius: 0,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        background: "transparent",
+        boxShadow: "none",
+        transform: "none",
+        animationDelay,
+      }}
+    >
         {txn.optimalCard && txn.rewardComparison && !txn.isCredit && (
           <div style={{ marginTop: shouldShowRewardCallout ? 6 : 2, display: "flex", flexDirection: "column", alignItems: "stretch", gap: 7 }}>
             {shouldShowRewardCallout ? (
@@ -199,7 +226,7 @@ export function TransactionRow({
                     flex: "1 1 145px",
                   }}
                 >
-                  <Sparkles size={10} />
+                  <BadgePercent size={10} />
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {truncateCardName(txn.optimalCard.name)} +{deltaRewardText}
                   </span>
@@ -244,25 +271,6 @@ export function TransactionRow({
             ) : null}
           </div>
         )}
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0, minWidth: 74, marginTop: 4 }}>
-        <span
-          style={{
-            fontSize: 13.5,
-            fontWeight: 800,
-            fontVariantNumeric: "tabular-nums",
-            color: txn.isCredit ? T.status.green : T.text.primary,
-          }}
-        >
-          {formatMoney(txn.amount, !!txn.isCredit)}
-        </span>
-        {formatTransactionTime(txn.date) && (
-          <span style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>
-            {formatTransactionTime(txn.date)}
-          </span>
-        )}
-      </div>
-    </div>
+    </FinancialRow>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getAuditJsonSchema } from "./auditOutputContract.js";
+import { getAuditJsonSchema, getJsonWrapper } from "./auditOutputContract.js";
 
 function collectStrictObjectViolations(schema, path = "root", violations = []) {
   if (!schema || typeof schema !== "object") return violations;
@@ -36,5 +36,29 @@ describe("auditOutputContract", () => {
     const schema = getAuditJsonSchema();
     const violations = collectStrictObjectViolations(schema);
     expect(violations).toEqual([]);
+  });
+
+  it("includes nullable strategic doctrine classification fields", () => {
+    const schema = getAuditJsonSchema();
+
+    expect(schema.properties.financialStage.enum).toEqual(["crisis", "stabilize", "debt_attack", "foundation", "wealth_building", "optimize", null]);
+    expect(schema.properties.incomeStability.enum).toEqual(["stable", "variable", "irregular", null]);
+    expect(schema.properties.debtMethod.enum).toEqual(["avalanche", "snowball", "hybrid", "none", null]);
+    expect(schema.required).toContain("financialStage");
+    expect(schema.required).toContain("incomeStability");
+    expect(schema.required).toContain("debtMethod");
+    expect(schema.required).toContain("compactState");
+    expect(schema.properties.compactState.type).toEqual(["object", "null"]);
+    expect(schema.properties.compactState.properties.staleStageAfterDays.default).toBe(7);
+    expect(schema.properties.compactState.properties.staleBalancesAfterDays.default).toBe(14);
+  });
+
+  it("anchors compactState as non-null whenever financialStage is classified", () => {
+    const wrapper = getJsonWrapper("openai", "$");
+
+    expect(wrapper).toContain("Populate compactState whenever financialStage is non-null");
+    expect(wrapper).toContain("use null only when stage classification is impossible");
+    expect(wrapper).toContain("If compactState.investing.gate is \"blocked\"");
+    expect(wrapper).toContain("do not mention investing, index funds, market, 401k, Roth, brokerage, IRA, match, retirement, or future investing");
   });
 });

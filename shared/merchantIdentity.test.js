@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+
+import { inferMerchantIdentity, normalizeMerchantName } from "./merchantIdentity.js";
+
+describe("shared merchant identity", () => {
+  it.each([
+    ["NETFLIX.COM", "netflix"],
+    ["Netflix Inc", "netflix"],
+    ["NFLX*SUBSCRIPTION", "netflix"],
+    ["SPOT*PREMIUM", "spotify"],
+    ["Spotify USA", "spotify"],
+    ["SPOTIFY.COM", "spotify"],
+    ["APPLE.COM/BILL", "apple"],
+    ["APL*ITUNES", "apple"],
+    ["Apple Inc", "apple"],
+    ["AMZN*PRIME", "amazon prime"],
+    ["Amazon Prime*123", "amazon prime"],
+    ["AMAZON PRIME US", "amazon prime"],
+    ["POS Debit Card Planet Fitness Inc. 1234", "planetfitness"],
+    ["GEICO AUTO PAYMENT", "geico"],
+    ["OPENAI CHATGPT SUBSCRIPTION", "chatgpt"],
+    ["Active & Fit Direct", "activefit"],
+    ["Hevy Pro", "hevy"],
+    ["HIMS SUBSCRIPTION", "hims"],
+    ["DentalSave Plan", "dentalsave"],
+    ["Dad / EZPass", "ezpass"],
+    ["HCTRA EZ TAG", "eztag"],
+    ["XFINITY INTERNET AUTOPAY", "xfinity internet"],
+    ["AMZN Mktp US*123456", "amazon"],
+  ])("normalizes %s to %s", (input, expected) => {
+    expect(normalizeMerchantName(input)).toBe(expected);
+  });
+
+  it("keeps YouTube billing variants distinct where product identity matters", () => {
+    expect(normalizeMerchantName("GOOGL*YOUTUBE")).toBe("youtube");
+    expect(normalizeMerchantName("YOUTUBE PREMIUM")).toBe("youtube premium");
+    expect(normalizeMerchantName("YouTube TV")).toBe("youtube tv");
+  });
+
+  it("does not duplicate the merchant when raw name and context carry the same value", () => {
+    expect(normalizeMerchantName("Internet", { merchantName: "Internet" })).toBe("internet");
+    expect(normalizeMerchantName("Phone Plan", { merchantName: "Phone Plan", name: "Phone Plan" })).toBe("phone plan");
+  });
+
+  it("preserves the rich identity shape while using canonical merchant aliases internally", () => {
+    expect(inferMerchantIdentity({ merchantName: "NFLX*SUBSCRIPTION" })).toMatchObject({
+      merchantName: "NFLX*SUBSCRIPTION",
+      normalizedName: "nflx subscription",
+      merchantKey: "brand:netflix",
+      merchantBrand: "netflix",
+      rewardCategory: "streaming",
+      confidence: "medium",
+    });
+  });
+});

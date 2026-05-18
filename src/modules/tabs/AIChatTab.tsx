@@ -65,6 +65,7 @@ import {
 import { buildCompactFinancialBrief, prepareScrubbedChatTransport } from "./aiChat/transport";
 import { useAIChatPersistence } from "./aiChat/useAIChatPersistence";
 const LazyProPaywall = React.lazy(() => import("./ProPaywall.js"));
+const PENDING_CHAT_PROMPT_KEY = "catalyst:pending-ai-prompt";
 
   import type {
     AskAiNegotiationPayload,
@@ -75,8 +76,8 @@ const LazyProPaywall = React.lazy(() => import("./ProPaywall.js"));
   } from "../../types/index.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
-  import { useSecurity } from "../contexts/SecurityContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
+  import { usePrivacyMode } from "../privacyDisplay.js";
 
 // ═══════════════════════════════════════════════════════════════
 // AI CHAT TAB — Conversational Financial AI
@@ -97,16 +98,13 @@ interface AIChatTabProps {
 
 interface NavigationState {
   negotiateBill?: AskAiNegotiationPayload | null;
+  initialPrompt?: string | null;
 }
 
 interface NavigationApi {
   navState?: NavigationState | null;
   clearNavState?: (() => void) | undefined;
   registerChatStreamAbort?: ((handler: (() => void) | null) => void) | undefined;
-}
-
-interface SecurityApi {
-  privacyMode: boolean;
 }
 
 interface ProPaywallProps {
@@ -244,7 +242,7 @@ export default memo(function AIChatTab({
   const online = useOnlineStatus();
   const { apiKey, aiProvider, aiModel, financialConfig, persona, personalRules, aiConsent, setShowAiConsent, setAiModel } = useSettings();
   const { cards, renewals, bankAccounts } = usePortfolio();
-  const { privacyMode } = useSecurity() as SecurityApi;
+  const privacyMode = usePrivacyMode();
   const { navState, clearNavState, registerChatStreamAbort } = useNavigation() as NavigationApi;
 
   const [input, setInput] = useState<string>("");
@@ -257,6 +255,10 @@ export default memo(function AIChatTab({
   const [messageFeedback, setMessageFeedback] = useState<ChatFeedbackStore>({});
   const [assistantPhase, setAssistantPhase] = useState<AssistantPhase | null>(null);
   const [liveAssistantPreview, setLiveAssistantPreview] = useState<string>("");
+  const [pendingBridgePrompt, setPendingBridgePrompt] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return window.sessionStorage?.getItem(PENDING_CHAT_PROMPT_KEY) || null;
+  });
   const [viewport, setViewport] = useState<ViewportSize>(() => ({
     width: typeof window === "undefined" ? 390 : window.innerWidth,
     height: typeof window === "undefined" ? 844 : window.innerHeight,
@@ -274,7 +276,7 @@ export default memo(function AIChatTab({
     };
   }, []);
   const effectiveChatModel = getEffectiveChatModel(aiModel);
-  const showChatQuotaStatus = !privacyMode && chatQuota.limit !== Infinity;
+  const showChatQuotaStatus = chatQuota.limit !== Infinity;
   const chatQuotaTone =
     chatQuota.remaining <= 3
       ? T.status.red
@@ -341,6 +343,20 @@ export default memo(function AIChatTab({
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const syncPendingPrompt = (event?: Event) => {
+      const eventPrompt =
+        event instanceof CustomEvent && typeof event.detail === "string"
+          ? event.detail
+          : null;
+      setPendingBridgePrompt(eventPrompt || window.sessionStorage?.getItem(PENDING_CHAT_PROMPT_KEY) || null);
+    };
+    window.addEventListener("catalyst:ask-ai-prompt", syncPendingPrompt);
+    syncPendingPrompt();
+    return () => window.removeEventListener("catalyst:ask-ai-prompt", syncPendingPrompt);
   }, []);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -421,6 +437,12 @@ export default memo(function AIChatTab({
   useEffect(() => {
     if (messages.length > 0) scrollToBottom();
   }, [messages.length, scrollToBottom]);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("catalyst:ai-chat-state", {
+      detail: { hasMessages: messages.length > 0 },
+    }));
+  }, [messages.length]);
 
   // ── Scroll detection for "scroll down" button ──
   const handleScroll = useCallback((): void => {
@@ -971,18 +993,30 @@ export default memo(function AIChatTab({
   };
 
   // ── Auto-send initial prompt from "Discuss with CFO" bridge ──
+  const bridgedInitialPrompt =
+    initialPrompt ||
+    (typeof navState?.initialPrompt === "string" ? navState.initialPrompt : null) ||
+    pendingBridgePrompt;
   useEffect(() => {
-    if (initialPrompt && !initialPromptSent.current && !isStreamingRef.current) {
+    if (bridgedInitialPrompt && !initialPromptSent.current && !isStreamingRef.current) {
       initialPromptSent.current = true;
+      let fired = false;
       // Small delay to ensure component is mounted and ready
       const timer = setTimeout(() => {
-        void sendMessage(initialPrompt);
+        fired = true;
+        void sendMessage(bridgedInitialPrompt);
         clearInitialPrompt?.();
+        clearNavState?.();
+        window.sessionStorage?.removeItem(PENDING_CHAT_PROMPT_KEY);
+        setPendingBridgePrompt(null);
         initialPromptSent.current = false;
       }, 300);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        if (!fired) initialPromptSent.current = false;
+      };
     }
-  }, [initialPrompt, sendMessage, clearInitialPrompt]);
+  }, [bridgedInitialPrompt, sendMessage, clearInitialPrompt, clearNavState]);
 
   // ── Auto-send Bill Negotiation prompt ──
   useEffect(() => {
@@ -1150,11 +1184,11 @@ export default memo(function AIChatTab({
                   color: T.status.green,
                   fontWeight: 800,
                   fontFamily: T.font.mono,
-                  letterSpacing: "0.04em",
+                  letterSpacing: "0.06em",
                   textTransform: "uppercase",
                 }}
               >
-                Privacy-first
+                PRIVACY-FIRST
               </span>
             </div>
 
@@ -1799,18 +1833,13 @@ export default memo(function AIChatTab({
             marginTop: 5,
             fontSize: 9.5,
             color: T.text.dim,
-            fontFamily: T.font.mono,
+            fontFamily: T.font.sans,
             lineHeight: 1.45,
             textAlign: "center",
             gap: 2,
           }}
         >
-          {privacyMode ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, opacity: 0.8 }}>
-              <UiGlyph glyph="🔒" size={12} color={T.text.dim} />
-              Privacy mode · chats are not saved
-            </span>
-          ) : chatQuota.limit !== Infinity ? (
+          {chatQuota.limit !== Infinity ? (
             <span style={{ opacity: 0.8 }}>
               {chatQuota.modelId === "gpt-5-mini"
                 ? "Catalyst AI CFO"

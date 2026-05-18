@@ -7,7 +7,7 @@
  * Categories: dining, groceries, gas, travel, transit, online_shopping, home_improvement, wholesale_clubs, streaming, drugstores, utilities, shipping, catch-all
  */
 
-import { inferMerchantIdentity } from "./merchantIdentity.js";
+import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
 import { getBestRewardOfferBoost } from "./rewardOffers.js";
 
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
@@ -81,7 +81,11 @@ export let VALUATIONS_METADATA = Object.fromEntries(
 
 function matchesBonusRule(rule, category, merchantProfile) {
   if (!rule) return false;
-  if (Array.isArray(rule.categories) && rule.categories.length > 0 && !rule.categories.includes(category)) {
+  const categoryForRule =
+    merchantProfile?.merchantBrand && merchantProfile?.rewardCategory
+      ? merchantProfile.rewardCategory
+      : category;
+  if (Array.isArray(rule.categories) && rule.categories.length > 0 && !rule.categories.includes(categoryForRule)) {
     return false;
   }
   if (
@@ -126,6 +130,43 @@ function matchesBonusRule(rule, category, merchantProfile) {
     return false;
   }
   return true;
+}
+
+const MERCHANT_DISPLAY_NAMES = {
+  amazon: "Amazon",
+  "amazon prime": "Amazon Prime",
+  netflix: "Netflix",
+  apple: "Apple",
+  spotify: "Spotify",
+  youtube: "YouTube",
+  youtubepremium: "YouTube Premium",
+  youtubetv: "YouTube TV",
+};
+
+function displayMerchantName(merchantProfile, fallbackCategory) {
+  const brand = merchantProfile?.merchantBrand || "";
+  if (MERCHANT_DISPLAY_NAMES[brand]) return MERCHANT_DISPLAY_NAMES[brand];
+  const name = String(merchantProfile?.merchantName || "").trim();
+  if (name && !/[*_]/.test(name) && name === name.toLowerCase()) {
+    return name.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  }
+  if (name && !/[*_]/.test(name)) return name;
+  return fallbackCategory || "this purchase";
+}
+
+function buildRewardReasoning(card, rewardInfo, category, spendAmount = 0) {
+  const cardName = card?.name || card?.cardName || "This card";
+  const rate = Number(rewardInfo?.effectiveYield ?? rewardInfo?.multiplier ?? 0);
+  const categoryLabel = rewardInfo?.merchantDisplayName || category || "this purchase";
+  const annualEstimate = spendAmount > 0 ? ` On a ${spendAmount.toLocaleString("en-US", { style: "currency", currency: "USD" })} purchase, that is about ${(spendAmount * rate / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} in rewards.` : "";
+  const qualifier = rewardInfo?.rewardOffer
+    ? " including an activated offer"
+    : rewardInfo?.rotating
+      ? " while the rotating category is active"
+      : rewardInfo?.cap
+        ? " subject to tracked category caps"
+        : "";
+  return `${cardName} earns about ${rate}% on ${categoryLabel}${qualifier}.${annualEstimate}`.trim();
 }
 
 function resolveCapDetails(cardRules, capKey) {
@@ -1794,6 +1835,17 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
     if (offerBoost.yieldBoost > 0) {
       finalYield = parseFloat((finalYield + offerBoost.yieldBoost).toFixed(2));
     }
+    const rewardReasoning = buildRewardReasoning(
+      card,
+      {
+        ...rewardInfo,
+        effectiveYield: finalYield,
+        rewardOffer: offerBoost.offer,
+        merchantDisplayName: displayMerchantName(options?.merchantIdentity || rewardInfo, category),
+      },
+      options?.merchantIdentity?.rewardCategory || category,
+      spendAmount
+    );
 
     return {
       ...card,
@@ -1807,6 +1859,7 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
       rewardOffer: offerBoost.offer,
       rewardOfferValue: offerBoost.value,
       rewardOfferYieldBoost: offerBoost.yieldBoost,
+      rewardReasoning,
       rewardCap: rewardInfo.cap,
       capPeriod: rewardInfo.capPeriod,
       capKey: rewardInfo.capKey,

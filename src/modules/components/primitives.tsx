@@ -5,7 +5,7 @@ import { T } from "../constants.js";
 import { haptic } from "../haptics.js";
 import { CheckCircle, ChevronDown, ChevronUp } from "../icons";
 import { Badge, Card } from "../ui.js";
-import { fmt } from "../utils.js";
+import { fmt, fmtMoney, parseCurrency } from "../utils.js";
 import MarkdownContent from "./MarkdownContent.js";
 
 interface CountUpProps {
@@ -209,10 +209,10 @@ export const Mono = ({ children, color, size = 14, weight = 600, style }: MonoPr
 
 export const StatusDot = ({ status, size = "sm" }: StatusDotProps) => {
   const color = getStatusColor(status);
-  const dimension = size === "lg" ? 14 : size === "md" ? 10 : 8;
+  const dimension = size === "lg" ? T.spacing.md + T.spacing.xs / 2 : size === "md" ? T.spacing.sm + T.spacing.xs / 2 : T.spacing.sm;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: T.spacing.sm - T.spacing.xs / 2 }}>
       <div
         style={{
           width: dimension,
@@ -224,7 +224,7 @@ export const StatusDot = ({ status, size = "sm" }: StatusDotProps) => {
           animation: status === "RED" ? "pulse 1.2s ease-in-out infinite" : "none",
         }}
       />
-      <Badge variant={getStatusVariant(status)} style={size === "lg" ? { fontSize: 12, padding: "4px 12px" } : {}}>
+      <Badge variant={getStatusVariant(status)} style={size === "lg" ? { fontSize: T.type.sm.fontSize, padding: `${T.spacing.xs}px ${T.spacing.md}px` } : {}}>
         {status}
       </Badge>
     </div>
@@ -236,7 +236,7 @@ export const Divider = () => (
     style={{
       height: 1,
       background: `linear-gradient(90deg,transparent,${T.border.default},transparent)`,
-      margin: "14px 0",
+      margin: `${T.spacing.md + T.spacing.xs / 2}px 0`,
     }}
   />
 );
@@ -246,10 +246,10 @@ export const PaceBar = ({ name, saved, target, deadline, onPace, weeklyPace, cat
   const color = percent >= 90 ? T.status.green : percent >= 50 ? T.status.amber : T.status.red;
 
   return (
-    <div style={{ marginBottom: compact ? 10 : 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: compact ? 12 : 13, fontWeight: 600, color: T.text.primary }}>{name}</span>
+    <div style={{ marginBottom: compact ? T.spacing.sm + T.spacing.xs / 2 : T.spacing.lg }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: T.spacing.sm - T.spacing.xs / 2 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: T.spacing.sm - T.spacing.xs / 2 }}>
+          <span style={{ fontSize: compact ? T.type.sm.fontSize : T.type.sm.fontSize + 1, fontWeight: 600, color: T.text.primary }}>{name}</span>
           {onPace !== undefined && !compact && (
             <Badge variant={onPace ? "green" : "amber"}>{onPace ? "ON PACE" : "OFF PACE"}</Badge>
           )}
@@ -266,20 +266,20 @@ export const PaceBar = ({ name, saved, target, deadline, onPace, weeklyPace, cat
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={`${name}: ${Math.round(percent)}% of goal`}
-        style={{ height: compact ? 6 : 8, background: T.bg.elevated, borderRadius: 6, overflow: "hidden" }}
+        style={{ height: compact ? T.spacing.sm - T.spacing.xs / 2 : T.spacing.sm, background: T.bg.elevated, borderRadius: T.spacing.sm - T.spacing.xs / 2, overflow: "hidden" }}
       >
         <div
           style={{
             height: "100%",
             width: `${percent}%`,
             background: `linear-gradient(90deg,${color}BB,${color})`,
-            borderRadius: 6,
+            borderRadius: T.spacing.sm - T.spacing.xs / 2,
             transition: "width .8s cubic-bezier(.16,1,.3,1)",
             animation: "progressFill 1s ease-out",
           }}
         />
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 5 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginTop: T.spacing.xs + 1 }}>
         <Mono size={10} color={T.text.dim}>
           {percent.toFixed(0)}% · {fmt(saved)}/{fmt(target)}
         </Mono>
@@ -290,7 +290,7 @@ export const PaceBar = ({ name, saved, target, deadline, onPace, weeklyPace, cat
         )}
       </div>
       {catchUp != null && !compact && (
-        <Mono size={10} color={T.status.amber} style={{ display: "block", marginTop: 2 }}>
+        <Mono size={10} color={T.status.amber} style={{ display: "block", marginTop: T.spacing.xs / 2 }}>
           Catch-up: {fmt(catchUp)}/wk
         </Mono>
       )}
@@ -328,18 +328,18 @@ export const Section = ({ title, icon: Icon, content, accentColor, defaultOpen =
           alignItems: "center",
           justifyContent: "space-between",
           cursor: "pointer",
-          minHeight: 28,
-          marginBottom: open ? 12 : 0,
+          minHeight: T.radius.xl,
+          marginBottom: open ? T.spacing.md : 0,
           transition: "margin .2s",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: T.spacing.sm, flex: 1 }}>
           {Icon && (
             <div
               style={{
-                width: 28,
-                height: 28,
-                borderRadius: 8,
+                width: T.radius.xl,
+                height: T.radius.xl,
+                borderRadius: T.spacing.sm,
                 background: `${accentColor || T.text.dim}10`,
                 display: "flex",
                 alignItems: "center",
@@ -350,7 +350,7 @@ export const Section = ({ title, icon: Icon, content, accentColor, defaultOpen =
               <Icon size={14} color={accentColor || T.text.dim} strokeWidth={2.5} />
             </div>
           )}
-          <span style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>{title}</span>
+          <span style={{ fontSize: T.type.sm.fontSize + 1, fontWeight: 700, color: T.text.primary }}>{title}</span>
           {badge}
         </div>
         {open ? <ChevronUp size={14} color={T.text.dim} /> : <ChevronDown size={14} color={T.text.dim} />}
@@ -387,8 +387,8 @@ export const MoveRow = ({ item, checked, onToggle, index, detail = null }: MoveR
       style={{
         display: "flex",
         alignItems: "flex-start",
-        gap: 12,
-        padding: "16px 16px",
+        gap: T.spacing.md,
+        padding: `${T.spacing.lg}px ${T.spacing.lg}px`,
         borderRadius: 18,
         border: `1px solid ${checked ? `${T.accent.primary}18` : T.border.subtle}`,
         background: checked ? `${T.accent.primary}08` : `${T.bg.card}88`,
@@ -404,7 +404,7 @@ export const MoveRow = ({ item, checked, onToggle, index, detail = null }: MoveR
           height: 22,
           borderRadius: 7,
           flexShrink: 0,
-          marginTop: 1,
+          marginTop: T.spacing.xs / 4,
           border: `2px solid ${checked ? "transparent" : T.text.dim}`,
           background: checked ? T.accent.primary : "transparent",
           display: "flex",
@@ -417,11 +417,11 @@ export const MoveRow = ({ item, checked, onToggle, index, detail = null }: MoveR
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         {item.tag && (
-          <div style={{ marginBottom: 6 }}>
+          <div style={{ marginBottom: T.spacing.sm - T.spacing.xs / 2 }}>
             <Badge variant={MOVE_TAG_VARIANTS[item.tag] || "gray"}>{item.tag}</Badge>
           </div>
         )}
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: subline ? 8 : 0 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: T.spacing.md, marginBottom: subline ? T.spacing.sm : 0 }}>
           <div
             style={{
               fontSize: 13.5,
@@ -439,7 +439,7 @@ export const MoveRow = ({ item, checked, onToggle, index, detail = null }: MoveR
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                padding: "5px 9px",
+                padding: `${T.spacing.xs + 1}px ${T.spacing.sm + 1}px`,
                 borderRadius: 999,
                 background: `${T.accent.primary}12`,
                 border: `1px solid ${T.accent.primary}18`,
@@ -451,14 +451,14 @@ export const MoveRow = ({ item, checked, onToggle, index, detail = null }: MoveR
                 flexShrink: 0,
               }}
             >
-              {typeof item.amount === "number" ? `$${item.amount.toFixed(2)}` : item.amount}
+              {parseCurrency(item.amount) == null ? item.amount : fmtMoney(item.amount)}
             </div>
           ) : null}
         </div>
         {routeLine ? (
           <div
             style={{
-              marginBottom: subline ? 6 : 0,
+              marginBottom: subline ? T.spacing.sm - T.spacing.xs / 2 : 0,
               fontSize: 10.5,
               fontWeight: 800,
               color: T.accent.primary,
@@ -483,7 +483,7 @@ export const MoveRow = ({ item, checked, onToggle, index, detail = null }: MoveR
             {subline}
           </p>
         ) : null}
-        {detail ? <div style={{ marginTop: 8 }}>{detail}</div> : null}
+        {detail ? <div style={{ marginTop: T.spacing.sm }}>{detail}</div> : null}
       </div>
     </div>
   );

@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 
 import { EmptyState } from "../components.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
+import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -13,6 +14,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Baby,
+  BadgePercent,
   Banknote,
   Briefcase,
   Building2,
@@ -39,13 +41,11 @@ import {
   RefreshCw,
   Search,
   ShoppingCart,
-  Sparkles,
   Stethoscope,
   TrendingDown,
   TrendingUp,
   Utensils,
   Wifi,
-  Wallet,
   Wrench,
   X,
   Zap,
@@ -82,6 +82,7 @@ import {
   getCategoryMeta,
 } from "./transactionFeed/helpers";
 import { TransactionRow } from "./transactionFeed/TransactionRow";
+import RewardCardVisual from "../RewardCardVisual.js";
 import type {
   IconComponent,
   LegacyTransactionResult,
@@ -106,6 +107,70 @@ const TIMEFRAME_OPTIONS = [
 type TimeframeKey = (typeof TIMEFRAME_OPTIONS)[number]["key"];
 type FilterPickerKind = "category" | "account";
 type PickerGroup<T> = { label: string; items: T[] };
+
+function dateKeyDaysAgo(daysAgo: number, referenceDate = new Date()) {
+  const date = new Date(referenceDate);
+  date.setDate(date.getDate() - daysAgo);
+  return date.toISOString().slice(0, 10);
+}
+
+function isDemoFinancialConfig(financialConfig: unknown) {
+  return Boolean((financialConfig as { isDemoConfig?: boolean } | null | undefined)?.isDemoConfig);
+}
+
+function buildDemoLedgerTransactions(referenceDate = new Date(), financialConfig?: unknown): TransactionRecord[] {
+  const demoStage = String((financialConfig as { _demoStage?: string } | null)?._demoStage || "everyday_momentum");
+  type DemoLedgerStageAmounts = { groceries: number; dining: number; target: number; gas: number; savings: number; cardPaydown: number; roth: number };
+  const stageAmounts: Record<string, DemoLedgerStageAmounts> = {
+    everyday_momentum: { groceries: 154.2, dining: 61.35, target: 58.25, gas: 44.7, savings: 125, cardPaydown: 422, roth: 0 },
+    debt_reset: { groceries: 142.4, dining: 48.1, target: 36.25, gas: 41.9, savings: 175, cardPaydown: 967, roth: 0 },
+    steady_builder: { groceries: 136.85, dining: 41.2, target: 29.75, gas: 38.1, savings: 250, cardPaydown: 1621, roth: 0 },
+    wealth_builder: { groceries: 132.7, dining: 36.4, target: 24.2, gas: 35.8, savings: 325, cardPaydown: 0, roth: 500 },
+  };
+  const amounts = (stageAmounts[demoStage] || stageAmounts.everyday_momentum) as DemoLedgerStageAmounts;
+  const diningMerchant = demoStage === "wealth_builder"
+    ? {}
+    : { merchantBrand: "chipotle", merchantKey: "chipotle" };
+  const transactions: TransactionRecord[] = [
+    { id: "demo-ledger-payroll", date: dateKeyDaysAgo(2, referenceDate), description: "Product Manager Payroll", amount: 2600, category: "income", isCredit: true, institution: "Capital One", accountName: "360 Checking" },
+    { id: "demo-ledger-netflix", date: dateKeyDaysAgo(3, referenceDate), description: "Netflix Standard", amount: 15.49, category: "subscriptions", institution: "Chase", accountName: "Freedom Unlimited", merchantBrand: "netflix", merchantKey: "netflix" },
+    { id: "demo-ledger-trader-joes", date: dateKeyDaysAgo(5, referenceDate), description: "Trader Joe's", amount: amounts.groceries, category: "groceries", institution: "Chase", accountName: "Freedom Unlimited" },
+    { id: "demo-ledger-verizon", date: dateKeyDaysAgo(6, referenceDate), description: "Verizon Mobile", amount: 84, category: "utilities", institution: "Capital One", accountName: "360 Checking" },
+    { id: "demo-ledger-dining", date: dateKeyDaysAgo(7, referenceDate), description: demoStage === "wealth_builder" ? "Sweetgreen" : "Chipotle", amount: amounts.dining, category: "food and drink", institution: "Capital One", accountName: "SavorOne Rewards", ...diningMerchant },
+    { id: "demo-ledger-shell", date: dateKeyDaysAgo(8, referenceDate), description: "Shell", amount: amounts.gas, category: "gas and transportation", institution: "Chase", accountName: "Freedom Unlimited", merchantBrand: "shell", merchantKey: "shell" },
+    { id: "demo-ledger-transfer-savings", date: dateKeyDaysAgo(10, referenceDate), description: "Transfer to Emergency Fund", amount: amounts.savings, category: "transfer", institution: "Ally", accountName: "Emergency Fund" },
+    { id: "demo-ledger-gym", date: dateKeyDaysAgo(12, referenceDate), description: "Planet Fitness", amount: 24.99, category: "health", institution: "Capital One", accountName: "SavorOne Rewards" },
+    { id: "demo-ledger-xfinity", date: dateKeyDaysAgo(14, referenceDate), description: "Xfinity Internet", amount: 72, category: "utilities", institution: "Capital One", accountName: "360 Checking" },
+    { id: "demo-ledger-target", date: dateKeyDaysAgo(16, referenceDate), description: "Target", amount: amounts.target, category: "shopping", institution: "Chase", accountName: "Freedom Unlimited", merchantBrand: "target", merchantKey: "target" },
+    { id: "demo-ledger-auto-insurance", date: dateKeyDaysAgo(18, referenceDate), description: "GEICO Auto Insurance", amount: 138, category: "insurance", institution: "Capital One", accountName: "360 Checking" },
+    { id: "demo-ledger-home-goal", date: dateKeyDaysAgo(23, referenceDate), description: "Transfer to Home Down Payment", amount: Math.max(50, Math.round(amounts.savings * 0.45)), category: "transfer", institution: "Ally", accountName: "Home Down Payment" },
+  ];
+
+  if (amounts.cardPaydown > 0) {
+    transactions.push({
+      id: "demo-ledger-savorone-paydown",
+      date: dateKeyDaysAgo(4, referenceDate),
+      description: "Extra payment to SavorOne",
+      amount: amounts.cardPaydown,
+      category: "credit card payment",
+      institution: "Capital One",
+      accountName: "SavorOne Rewards",
+    });
+  }
+  if (amounts.roth > 0) {
+    transactions.push({
+      id: "demo-ledger-roth-contribution",
+      date: dateKeyDaysAgo(4, referenceDate),
+      description: "Roth IRA Contribution",
+      amount: amounts.roth,
+      category: "investment",
+      institution: "Fidelity",
+      accountName: "Roth IRA",
+    });
+  }
+
+  return transactions;
+}
 
 function normalizeTransactionDateKey(value: string | null | undefined) {
   const raw = String(value || "").trim();
@@ -358,24 +423,31 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const hasPlaidConnections = plaidConnections.length > 0;
   const needsReconnectOnly = hasPlaidConnections && plaidConnections.every(connection => connection._needsReconnect);
   const isFreeLedgerPreview = !proEnabled;
+  const isDemoConfig = isDemoFinancialConfig(financialConfig);
+  const demoLedgerTransactions = useMemo(() => buildDemoLedgerTransactions(new Date(), financialConfig), [financialConfig]);
+  const demoFetchedAt = useMemo(() => new Date().toISOString(), []);
+  const isDemoLedger = isDemoConfig && !hasPlaidConnections && transactions.length === 0;
+  const visibleTransactions = isDemoLedger ? demoLedgerTransactions : transactions;
+  const visibleFetchedAt = isDemoLedger ? demoFetchedAt : fetchedAt;
   useEffect(() => {
     if (loading || !isFreeLedgerPreview) return;
-    if (!hasPlaidConnections && transactions.length === 0) return;
+    if (isDemoLedger) return;
+    if (!hasPlaidConnections && visibleTransactions.length === 0) return;
     const dedupeKey = [
       embedded ? "embedded" : "modal",
       hasPlaidConnections ? "plaid" : "cached",
-      bucketLedgerTransactionCount(transactions.length),
-      bucketLedgerCachedAge(fetchedAt || undefined) || "unknown",
+      bucketLedgerTransactionCount(visibleTransactions.length),
+      bucketLedgerCachedAge(visibleFetchedAt || undefined) || "unknown",
     ].join(":");
     if (ledgerPreviewTelemetryKeyRef.current === dedupeKey) return;
     ledgerPreviewTelemetryKeyRef.current = dedupeKey;
     void trackLedgerPreviewOpened({
       surface: embedded ? "portfolio_ledger" : "transaction_feed",
       hasPlaid: hasPlaidConnections,
-      transactionCount: transactions.length,
-      fetchedAt,
+      transactionCount: visibleTransactions.length,
+      fetchedAt: visibleFetchedAt,
     });
-  }, [embedded, fetchedAt, hasPlaidConnections, isFreeLedgerPreview, loading, transactions.length]);
+  }, [embedded, hasPlaidConnections, isDemoLedger, isFreeLedgerPreview, loading, visibleFetchedAt, visibleTransactions.length]);
   const emptyStateTitle = needsReconnectOnly
     ? "Reconnect Required"
     : hasPlaidConnections
@@ -396,8 +468,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       );
 
   const hydratedTransactions = useMemo(
-    () => hydrateTransactionAccounts(transactions, cards, bankAccounts),
-    [bankAccounts, cards, transactions]
+    () => hydrateTransactionAccounts(visibleTransactions, cards, bankAccounts),
+    [bankAccounts, cards, visibleTransactions]
   );
   const categories = useMemo(() => buildTransactionCategories(hydratedTransactions), [hydratedTransactions]);
   const accounts = useMemo(() => buildTransactionAccounts(hydratedTransactions), [hydratedTransactions]);
@@ -482,8 +554,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   );
   const displayTransactions = rewardAnalysis.transactions;
   const grouped = useMemo(
-    () => groupTransactionsByDate(displayTransactions, { proEnabled, visibleCount }),
-    [displayTransactions, proEnabled, visibleCount]
+    () => groupTransactionsByDate(displayTransactions, { proEnabled: proEnabled || isDemoLedger, visibleCount }),
+    [displayTransactions, isDemoLedger, proEnabled, visibleCount]
   );
   const stats = useMemo(() => buildTransactionStats(displayTransactions), [displayTransactions]);
   const categoryBreakdown = useMemo(
@@ -1007,7 +1079,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
               {proEnabled ? "Full ledger" : "Ledger preview"}
             </div>
             <div style={{ marginTop: 2, fontSize: 11.5, color: T.text.secondary, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {proEnabled ? "Search, review, and export synced transactions." : "Free includes 5 synced transactions from one linked institution."}
+              {isDemoLedger ? "Sample transactions from the demo household." : proEnabled ? "Search, review, and export synced transactions." : "Free includes 5 synced transactions from one linked institution."}
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
@@ -1142,7 +1214,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         }}
       >
         {/* ─── SUMMARY BAR ─── */}
-        {!loading && transactions.length > 0 && proEnabled && (
+        {!loading && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
           <div
             style={{
               display: "grid",
@@ -1224,7 +1296,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         )}
 
         {/* ─── SPENDING BREAKDOWN ─── */}
-        {!loading && proEnabled && transactions.length > 0 && categoryBreakdown.length > 0 && (
+        {!loading && (proEnabled || isDemoLedger) && visibleTransactions.length > 0 && categoryBreakdown.length > 0 && (
           <div
             style={{
               borderBottom: `1px solid ${T.border.subtle}`,
@@ -1352,7 +1424,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         )}
 
         {/* ─── SEARCH BAR ─── */}
-        {!loading && transactions.length > 0 && proEnabled && (
+        {!loading && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
           <div
             style={{
               padding: "12px 16px",
@@ -1461,7 +1533,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         )}
 
         {/* ─── FILTER PILLS ─── */}
-        {proEnabled && showFilters && (
+        {(proEnabled || isDemoLedger) && showFilters && (
           <div
             style={{
               padding: "0 16px 14px",
@@ -1601,13 +1673,14 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
               />
             ))}
           </div>
-        ) : transactions.length === 0 ? (
+        ) : visibleTransactions.length === 0 ? (
           /* Empty State */
           <div style={{ minHeight: 400, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <EmptyState
               icon={CreditCard}
               title={emptyStateTitle}
               message={emptyStateMessage}
+              accent={false}
               action={
                 <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
                   {hasPlaidConnections && !needsReconnectOnly && (
@@ -1643,9 +1716,13 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                         borderRadius: T.radius.md,
                         fontSize: 13,
                         fontWeight: 800,
+                        border: "none",
+                        background: T.accent.gradient,
+                        color: "#fff",
+                        boxShadow: T.shadow.card,
                       }}
                     >
-                      {hasPlaidConnections ? "Connect Another Bank" : "Connect with Plaid"}
+                      {hasPlaidConnections ? "Connect Another Bank" : "Connect a bank"}
                     </button>
                   )}
                 </div>
@@ -1757,7 +1834,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             ))}
 
             {/* Pro Teaser Banner */}
-            {!proEnabled && transactions.length > 0 && (
+            {!proEnabled && !isDemoLedger && visibleTransactions.length > 0 && (
               <div style={{ padding: "8px 16px 24px" }}>
                 <Card
                   style={{
@@ -2005,7 +2082,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                             closeFilterPicker();
                           }}
                         >
-                          <CreditCard size={18} />
+                          <BrandMark identifier={group.label || account.raw} kind="institution" size="sm" fallback={account.name} />
                           <span>
                             <strong>{account.name}</strong>
                             <small>Account filter</small>
@@ -2106,7 +2183,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                   })
                 }
               >
-                <Wallet size={18} />
+                <BrandMark identifier={reviewingTransaction.institution || reviewingTransaction.accountName || "Bank Account"} kind="institution" size="sm" fallback={reviewingTransaction.accountName || "Bank Account"} />
                 <span>
                   <strong>Use Bank Account</strong>
                   <small>{reviewingTransaction.accountName || "Debit or cash transaction"}</small>
@@ -2124,7 +2201,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                   })
                 }
               >
-                <Sparkles size={18} />
+                <BadgePercent size={18} />
                 <span>
                   <strong>Auto Match</strong>
                   <small>Let Catalyst use the linked account</small>
@@ -2154,7 +2231,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                             })
                           }
                         >
-                          <CreditCard size={18} />
+                          <RewardCardVisual card={cardOption} size="mini" subtitle={cardOption.last4 || cardOption.mask ? `•••• ${cardOption.last4 || cardOption.mask}` : "Tracked"} style={{ width: 48, height: 30, borderRadius: 7, boxShadow: "none", flexShrink: 0 }} />
                           <span>
                             <strong>{getShortCardLabel(activeCreditCards, cardOption) || cardOption.nickname || cardOption.name}</strong>
                             <small>{cardOption.last4 || cardOption.mask ? `•••• ${cardOption.last4 || cardOption.mask}` : "Tracked card"}</small>

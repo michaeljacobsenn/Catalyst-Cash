@@ -6,12 +6,12 @@ import { useSettings } from "../contexts/SettingsContext.js";
 import { haptic } from "../haptics.js";
 import {
   AlertCircle,
+  BadgePercent,
   CheckCircle2,
   ChevronRight,
   MapPin,
   Navigation,
   RefreshCw,
-  Sparkles,
   Store,
   X,
 } from "../icons";
@@ -923,7 +923,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
                 </div>
                 <ChevronRight size={16} color={T.text.dim} style={{ justifySelf: "center" }} />
                 <div style={{ gridColumn: "2 / 3", display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                  <Sparkles size={13} color={T.accent.emerald} style={{ flexShrink: 0 }} />
+                  <BadgePercent size={13} color={T.accent.emerald} style={{ flexShrink: 0 }} />
                   <span style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.35, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {choice.bestCard ? `Use ${choice.bestCard.name} · ${choice.intelligence?.reason || "best wallet match"}` : "Open rewards ranking"}
                   </span>

@@ -8,21 +8,17 @@
   import {
     Activity,
     CheckCircle,
-    ChevronRight,
-    Download,
     Filter,
     Plus,
-    Trash2,
     Zap
   } from "../icons";
   import { useOnlineStatus } from "../onlineStatus.js";
   import { shouldShowGating } from "../subscription.js";
-  import UiGlyph from "../UiGlyph.js";
   import { Badge,Card } from "../ui.js";
-  import { fmt,fmtDate } from "../utils.js";
+  import { fmt,fmtLongDate } from "../utils.js";
+  import { usePrivacyMode } from "../privacyDisplay.js";
   import "./DashboardTab.css";
   import AuditExportSheet from "./AuditExportSheet.js";
-  import ProBanner from "./ProBanner.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 
@@ -95,8 +91,10 @@ const colorFor = c =>
 // AuditTab
 // ═══════════════════════════════════════════════════════════════
 export default memo(function AuditTab({ proEnabled = false, privacyMode: _privacyModeTick = false, themeTick: _themeTick = 0, toast, onDemoAudit }: AuditTabProps) {
+  const privacyMode = usePrivacyMode();
   void _privacyModeTick;
   void _themeTick;
+  void privacyMode;
   const online = useOnlineStatus();
   const { current, history: audits, deleteHistoryItem: onDelete, quota } = useAudit();
   const { navTo, setResultsBackTarget } = useNavigation();
@@ -158,7 +156,6 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
   };
 
   const p = current?.parsed;
-  const demoActive = !!current?.isTest;
   const score = p?.healthScore?.score;
   const grade = getGradeLetter(score);
   const statusColor = getAuditColor(current || {});
@@ -170,6 +167,16 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
   const quotaState = (quota ?? {}) as { remaining?: number | null; limit?: number | null };
   const remaining = quotaState.remaining ?? null;
   const limit = quotaState.limit ?? null;
+  const auditStatusCounts = {
+    green: audits.filter((audit) => getAuditColor(audit) === "GREEN").length,
+    yellow: audits.filter((audit) => getAuditColor(audit) === "YELLOW").length,
+    red: audits.filter((audit) => getAuditColor(audit) === "RED").length,
+  };
+  const pendingDeleteAudit = confirmDelete
+    ? filteredAudits.find((audit, index) => getAuditKey(audit, index) === confirmDelete)
+      || audits.find((audit, index) => getAuditKey(audit, index) === confirmDelete)
+      || null
+    : null;
 
   return (
     <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
@@ -184,33 +191,6 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
           <AuditExportSheet audit={exportAuditRecord} onClose={() => setExportAuditRecord(null)} toast={toast} />
         )}
 
-        {/* demo warning banner */}
-        {demoActive && (
-          <Card
-            style={{
-              marginBottom: 12,
-              padding: "12px 14px",
-              borderLeft: `3px solid ${T.status.amber}`,
-              background: `${T.status.amber}10`,
-              borderColor: `${T.status.amber}35`,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-              <div>
-                <div style={{ fontSize: 10, fontWeight: 800, color: T.status.amber, fontFamily: T.font.mono, letterSpacing: "0.06em", marginBottom: 4 }}>
-                  DEMO MODE ACTIVE
-                </div>
-                <p style={{ margin: 0, fontSize: 11, color: T.text.secondary, lineHeight: 1.5 }}>
-                  You are viewing sample finances. Reset demo data from Dashboard or Settings to return to your real numbers.
-                </p>
-              </div>
-              <Badge variant="outline" style={{ color: T.status.amber, borderColor: `${T.status.amber}40`, flexShrink: 0 }}>
-                Sample data
-              </Badge>
-            </div>
-          </Card>
-        )}
-
         {/* ═══ 1. PRIMARY CTA ═══ */}
         <button type="button"
           onClick={onRunAudit}
@@ -220,7 +200,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
             padding: "16px",
             borderRadius: T.radius.lg,
             border: `1px solid ${T.accent.primary}40`,
-            background: `linear-gradient(135deg, ${T.accent.primary}, #6C60FF)`,
+            background: T.accent.primary,
             color: "#fff",
             fontSize: 15,
             fontWeight: 800,
@@ -246,11 +226,27 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
 
         {/* quota + demo — contextual, directly below CTA */}
         {(remaining != null && limit != null) || typeof onDemoAudit === "function" ? (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, marginTop: 8, marginBottom: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, marginTop: 8, marginBottom: 8, flexWrap: "wrap" }}>
             {remaining != null && limit != null && (
               <span style={{ fontSize: 10, fontWeight: 600, color: T.text.dim, fontFamily: T.font.mono }}>
                 {remaining} of {limit} audits remaining
               </span>
+            )}
+            {shouldShowGating() && !proEnabled && (
+              <button type="button"
+                onClick={() => { haptic.light(); setShowPaywall(true); }}
+                style={{
+                  padding: 0,
+                  border: "none",
+                  background: "transparent",
+                  color: T.accent.primary,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Upgrade to Pro for 20 audits/month →
+              </button>
             )}
             {typeof onDemoAudit === "function" && (
               <button type="button"
@@ -276,32 +272,21 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
           </div>
         ) : null}
 
-        {/* ═══ 2. PRO UPGRADE NUDGE (gated) ═══ */}
-        {shouldShowGating() && !proEnabled && (
-          <ProBanner
-            onUpgrade={() => setShowPaywall(true)}
-            label="Upgrade to Pro"
-            sublabel="20 audits/month, full audit archive, multi-model AI, and advanced card rewards ranking."
-          />
-        )}
-
         {/* ═══ 3. LATEST AUDIT CARD ═══ */}
         {p ? (
-          <Card
-            animate
+          <section
             onClick={() => onViewResult(current)}
             style={{
               position: "relative",
-              overflow: "hidden",
               cursor: "pointer",
-              padding: "20px",
-              marginTop: 10,
-              borderColor: `${cHex}30`,
+              padding: "18px 0",
+              marginTop: 14,
+              borderTop: `1px solid ${T.border.subtle}`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              background: "transparent",
+              boxShadow: "none",
             }}
           >
-            <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, background: cHex, opacity: 0.9 }} />
-            <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 80, background: `linear-gradient(90deg, ${cHex}12, transparent)`, pointerEvents: "none" }} />
-
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <Zap size={13} color={cHex} strokeWidth={2.5} />
@@ -338,7 +323,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                   }}>
                     {statusColor}
                   </span>
-                  <span style={{ fontSize: 10, color: T.text.dim }}>{fmtDate(current?.date)}</span>
+                  <span style={{ fontSize: 10, color: T.text.dim }}>{fmtLongDate(current?.date)}</span>
                 </div>
                 {p?.netWorth != null && (
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
@@ -364,7 +349,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                 )}
               </div>
             </div>
-          </Card>
+          </section>
         ) : (
           <Card style={{ padding: "32px 20px", textAlign: "center", marginTop: 10 }}>
             <div style={{
@@ -405,161 +390,69 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
           Audit History
         </button>
 
-        {/* inline upgrade nudge for free users who have a score */}
-        {shouldShowGating() && !proEnabled && score != null && !demoActive && (
-          <button type="button"
-            onClick={() => { haptic.light(); setShowPaywall(true); }}
-            style={{
-              width: "100%",
-              marginTop: 10,
-              padding: "12px 14px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.accent.primary}20`,
-              background: `linear-gradient(160deg, ${T.bg.card}, ${T.accent.primary}08)`,
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              textAlign: "left" as const,
-              transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
-            }}
-          >
-            <div style={{
-              width: 30, height: 30, borderRadius: 10,
-              background: `${T.accent.primary}14`, border: `1px solid ${T.accent.primary}20`,
-              display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 14, flexShrink: 0,
-            }}><UiGlyph glyph="⚡" size={14} color={T.accent.primary} /></div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: T.text.primary, lineHeight: 1.4 }}>
-                {score >= 75 ? "Keep this momentum going" : "Unlock deeper financial insights"}
-              </div>
-              <div style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.35, marginTop: 2 }}>
-                {score >= 75
-                  ? "Pro gives you 20 audits per month and the archive to prove your progress."
-                  : "Pro unlocks deeper AI, more audits, and the tools to improve your score faster."}
-              </div>
-            </div>
-            <ChevronRight size={14} color={T.text.muted} />
-          </button>
-        )}
-
         {/* ═══ 5. HISTORY ARCHIVE ═══ */}
         {audits.length > 0 && (
-        <div style={{ marginTop: 26, display: "grid", gap: 12 }}>
-          <Card
+        <div style={{ marginTop: 26, display: "grid", gap: 12, paddingTop: 12, borderTop: `1px solid ${T.border.subtle}` }}>
+          <div
             style={{
-              padding: "18px",
-              background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-              borderColor: T.border.default,
-              position: "relative",
-              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
             }}
           >
-            <div
-              style={{
-                position: "absolute",
-                right: -20,
-                top: -20,
-                width: 80,
-                height: 80,
-                background: T.accent.primary,
-                filter: "blur(50px)",
-                opacity: 0.06,
-                borderRadius: "50%",
-                pointerEvents: "none",
-              }}
-            />
-
-            {/* Header */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <div
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 9,
-                    background: `${T.accent.primary}15`,
-                    border: `1px solid ${T.accent.primary}25`,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Activity size={13} color={T.accent.primary} strokeWidth={2.5} />
-                </div>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
                     Audit Archive
                   </div>
-                  <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, marginTop: 1 }}>
-                    {audits.length} total · {audits.filter(a => !a.isTest).length} live · {audits.filter(a => a.isTest).length} test
+                  <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, marginTop: 3, lineHeight: 1.5 }}>
+                    {audits.length} audits · {audits.filter(a => !a.isTest).length} live · {audits.filter(a => a.isTest).length} test · {auditStatusCounts.yellow} warnings · {auditStatusCounts.red} failures
                   </div>
                 </div>
-              </div>
 
-              {/* Compact export toolbar */}
-              <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 {selMode && sel.size > 0 && (
                   <button type="button"
                     onClick={() => void doExportSel()}
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 3,
-                      padding: "0 10px",
-                      height: 30,
-                      borderRadius: 8,
-                      border: `1px solid ${T.accent.primary}40`,
-                      background: T.accent.primaryDim,
+                      padding: 0,
+                      border: "none",
+                      background: "transparent",
                       color: T.accent.primary,
-                      fontSize: 9,
-                      fontWeight: 800,
+                      fontSize: 11,
+                      fontWeight: 700,
                       cursor: "pointer",
-                      fontFamily: T.font.mono,
                     }}
                   >
-                    <Download size={9} /> {sel.size}
+                    Export {sel.size}
                   </button>
                 )}
                 <button type="button"
                   onClick={() => { setSelMode(!selMode); setSel(new Set()); setConfirmDelete(null); }}
                   title="Select audits"
                   style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 8,
-                    border: `1px solid ${selMode ? T.accent.primary + "40" : T.border.default}`,
-                    background: selMode ? `${T.accent.primary}12` : T.bg.elevated,
+                    padding: 0,
+                    border: "none",
+                    background: "transparent",
                     color: selMode ? T.accent.primary : T.text.dim,
                     cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 8,
-                    fontWeight: 800,
-                    fontFamily: T.font.mono,
+                    fontSize: 11,
+                    fontWeight: 700,
                   }}
                 >
-                  {selMode ? <UiGlyph glyph="✕" size={12} color={T.accent.primary} /> : <CheckCircle size={12} />}
+                  {selMode ? "Cancel selection" : "Select"}
                 </button>
                 <button type="button"
                   onClick={() => void handleExportCsv()}
                   title="Export CSV"
                   style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 8,
-                    border: `1px solid ${T.border.default}`,
-                    background: T.bg.elevated,
+                    padding: 0,
+                    border: "none",
+                    background: "transparent",
                     color: T.text.dim,
                     cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 7,
-                    fontWeight: 800,
-                    fontFamily: T.font.mono,
+                    fontSize: 11,
+                    fontWeight: 700,
                   }}
                 >
                   CSV
@@ -568,19 +461,13 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                   onClick={() => void handleExportJson()}
                   title="Export JSON"
                   style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 8,
-                    border: `1px solid ${T.border.default}`,
-                    background: T.bg.elevated,
+                    padding: 0,
+                    border: "none",
+                    background: "transparent",
                     color: T.text.dim,
                     cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 7,
-                    fontWeight: 800,
-                    fontFamily: T.font.mono,
+                    fontSize: 11,
+                    fontWeight: 700,
                   }}
                 >
                   JSON
@@ -630,11 +517,10 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
               </div>
             )}
 
-            {/* Filter pills — inline, no wrapping */}
-            <div style={{ display: "flex", gap: 6 }}>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               {[null, "GREEN", "YELLOW", "RED"].map((f) => {
                 const active = statusFilter === f;
-                const label = f || "All";
+                const label = f === "YELLOW" ? "Warnings" : f === "RED" ? "Failures" : f === "GREEN" ? "Green" : "All";
                 const c = colorFor(f);
                 const count = f ? audits.filter((a) => getAuditColor(a) === f).length : audits.length;
                 return (
@@ -646,31 +532,26 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                       setConfirmDelete(null);
                     }}
                     style={{
-                      flex: 1,
-                      padding: "6px 0",
-                      borderRadius: 8,
+                      padding: 0,
                       fontSize: 10,
                       fontWeight: 800,
-                      border: `1px solid ${active ? `${c}50` : T.border.subtle}`,
-                      background: active ? `${c}14` : "transparent",
+                      border: "none",
+                      background: "transparent",
                       color: active ? c : T.text.dim,
                       cursor: "pointer",
                       fontFamily: T.font.mono,
                       letterSpacing: "0.02em",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 4,
+                      textDecoration: active ? "underline" : "none",
+                      textUnderlineOffset: 3,
                       transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
                     }}
                   >
-                    {f && <div style={{ width: 5, height: 5, borderRadius: "50%", background: c }} />}
-                    {count}
+                    {label} {count}
                   </button>
                 );
               })}
             </div>
-          </Card>
+          </div>
 
           {filteredAudits.length === 0 && audits.length > 0 ? (
             <EmptyState icon={Filter} title={`No ${statusFilter} Audits`} message="Try a different filter or run a new audit." />
@@ -683,7 +564,6 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                   const showMonthHeader = monthKey !== lastMonth;
                   lastMonth = monthKey;
                   const auditKey = getAuditKey(a, i);
-                  const isConfirming = confirmDelete === auditKey;
                   const auditColor = getAuditColor(a);
                   const cardHex = colorFor(auditColor);
                   const scoreValue = a.parsed?.healthScore?.score;
@@ -710,122 +590,20 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                           <div style={{ flex: 1, height: 1, background: T.border.subtle }} />
                         </div>
                       )}
-                      <Card
-                        {...(isConfirming
-                          ? {}
-                          : { onClick: selMode ? () => toggle(auditKey) : () => onViewResult(a) })}
+                      <div
+                        onClick={selMode ? () => toggle(auditKey) : () => onViewResult(a)}
                         style={{
-                          padding: "14px 16px",
-                          position: "relative",
-                          overflow: "hidden",
-                          cursor: isConfirming ? "default" : "pointer",
-                          borderColor: sel.has(auditKey) ? `${T.accent.primary}35` : `${cardHex}20`,
-                          background: isConfirming
-                            ? `${T.status.red}06`
-                            : sel.has(auditKey)
-                              ? `${T.accent.primary}08`
-                              : T.bg.card,
+                          padding: "12px 0",
+                          cursor: "pointer",
+                          borderBottom: `1px solid ${T.border.subtle}`,
+                          background: sel.has(auditKey) ? `${T.accent.primary}08` : "transparent",
                           transition: "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
                         }}
                       >
-                        {/* Color accent strip */}
-                        <div
-                          style={{
-                            position: "absolute",
-                            left: 0,
-                            top: 0,
-                            bottom: 0,
-                            width: 3,
-                            background: cardHex,
-                            opacity: 0.9,
-                          }}
-                        />
-
-                        {isConfirming ? (
-                          <div style={{ display: "grid", gap: 12 }}>
-                            <div style={{ fontSize: 13, fontWeight: 800, color: T.status.red }}>
-                              Delete the {fmtDate(a.date)} audit?
-                            </div>
-                            <div style={{ display: "flex", gap: 8 }}>
-                              <button type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onDelete(a);
-                                  setConfirmDelete(null);
-                                }}
-                                style={{
-                                  flex: 1,
-                                  height: 38,
-                                  borderRadius: 10,
-                                  border: "none",
-                                  background: T.status.red,
-                                  color: "white",
-                                  fontSize: 12,
-                                  fontWeight: 800,
-                                  cursor: "pointer",
-                                }}
-                              >
-                                Delete
-                              </button>
-                              <button type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setConfirmDelete(null);
-                                }}
-                                className="btn-secondary"
-                                style={{ flex: 1, height: 38 }}
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div style={{ position: "relative", display: "grid", gap: 10 }}>
-                            {/* Row 1: Score pill + Date + Actions */}
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                          <div style={{ display: "grid", gap: 6 }}>
+                            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
                               <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                                {/* Score/Status pill */}
-                                <div
-                                  style={{
-                                    minWidth: 44,
-                                    height: 26,
-                                    padding: "0 9px",
-                                    borderRadius: 7,
-                                    background: `${cardHex}14`,
-                                    border: `1px solid ${cardHex}30`,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    gap: 4,
-                                    color: cardHex,
-                                    fontSize: 11,
-                                    fontWeight: 800,
-                                    fontFamily: T.font.mono,
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  <div style={{ width: 5, height: 5, borderRadius: "50%", background: cardHex }} />
-                                  {scoreValue != null ? `${gradeLabel}` : auditColor.slice(0, 3)}
-                                </div>
-
-                                {/* Date + relative time */}
-                                <div style={{ minWidth: 0 }}>
-                                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
-                                    <span style={{ fontSize: 15, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
-                                      {fmtDate(a.date)}
-                                    </span>
-                                    {a.isTest && <Badge variant="amber">TEST</Badge>}
-                                  </div>
-                                  <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, marginTop: 1 }}>
-                                    {relativeTime(a.date || a.ts)}
-                                    {scoreValue != null && ` · ${scoreValue} pts`}
-                                  </div>
-                                </div>
-                              </div>
-
-                              {/* Actions */}
-                              <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-                                {selMode ? (
+                                {selMode && (
                                   <div
                                     style={{
                                       width: 18,
@@ -836,56 +614,68 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                                       display: "flex",
                                       alignItems: "center",
                                       justifyContent: "center",
+                                      flexShrink: 0,
                                     }}
                                   >
                                     {sel.has(auditKey) && <CheckCircle size={11} color={T.bg.base} strokeWidth={3} />}
                                   </div>
-                                ) : (
-                                  <>
-                                    <button type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setExportAuditRecord(a);
-                                      }}
-                                      style={{
-                                        width: 30,
-                                        height: 30,
-                                        borderRadius: 8,
-                                        border: `1px solid ${T.border.subtle}`,
-                                        background: T.bg.elevated,
-                                        color: T.text.dim,
-                                        cursor: "pointer",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                      }}
-                                    >
-                                      <Download size={12} />
-                                    </button>
-                                    <button type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setConfirmDelete(auditKey);
-                                        haptic.warning();
-                                      }}
-                                      style={{
-                                        width: 30,
-                                        height: 30,
-                                        borderRadius: 8,
-                                        border: `1px solid ${T.status.red}20`,
-                                        background: `${T.status.red}08`,
-                                        color: T.status.red,
-                                        cursor: "pointer",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                      }}
-                                    >
-                                      <Trash2 size={12} />
-                                    </button>
-                                  </>
                                 )}
+                                <span style={{ color: cardHex, fontSize: 13, fontWeight: 900, fontFamily: T.font.mono, flexShrink: 0 }}>
+                                  {scoreValue != null ? `${gradeLabel}` : auditColor.slice(0, 3)}
+                                </span>
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+                                    <span style={{ fontSize: 15, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
+                                      {fmtLongDate(a.date)}
+                                    </span>
+                                    {a.isTest && <Badge variant="amber">TEST</Badge>}
+                                  </div>
+                                  <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, marginTop: 1 }}>
+                                    {relativeTime(a.date || a.ts)}
+                                    {scoreValue != null && ` · ${scoreValue} pts`}
+                                  </div>
+                                </div>
                               </div>
+
+                              {!selMode && (
+                                <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
+                                  <button type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setExportAuditRecord(a);
+                                    }}
+                                    style={{
+                                      padding: 0,
+                                      border: "none",
+                                      background: "transparent",
+                                      color: T.accent.primary,
+                                      cursor: "pointer",
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    Export
+                                  </button>
+                                  <button type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setConfirmDelete(auditKey);
+                                      haptic.warning();
+                                    }}
+                                    style={{
+                                      padding: 0,
+                                      border: "none",
+                                      background: "transparent",
+                                      color: T.status.red,
+                                      cursor: "pointer",
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              )}
                             </div>
 
                             {/* Row 2: Inline metrics */}
@@ -895,8 +685,6 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                                   display: "flex",
                                   alignItems: "center",
                                   gap: 12,
-                                  paddingTop: 8,
-                                  borderTop: `1px solid ${T.border.subtle}`,
                                   fontSize: 11,
                                   fontFamily: T.font.mono,
                                   fontWeight: 700,
@@ -925,8 +713,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
 
                             {/* subtitle omitted — noisy at list density */}
                           </div>
-                        )}
-                      </Card>
+                      </div>
                     </div>
                   );
                 });
@@ -934,6 +721,72 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
             </div>
           )}
         </div>
+        )}
+
+        {pendingDeleteAudit && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-audit-title"
+            onClick={() => setConfirmDelete(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 80,
+              background: "rgba(0,0,0,0.42)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 20,
+            }}
+          >
+            <div
+              onClick={(event) => event.stopPropagation()}
+              style={{
+                width: "min(420px, 100%)",
+                borderRadius: T.radius.lg,
+                border: `1px solid ${T.border.default}`,
+                background: T.bg.elevated,
+                padding: 18,
+                boxShadow: T.shadow.lg,
+              }}
+            >
+              <div id="delete-audit-title" style={{ fontSize: 17, fontWeight: 850, color: T.text.primary, letterSpacing: "-0.02em" }}>
+                Delete audit?
+              </div>
+              <p style={{ margin: "8px 0 16px", fontSize: 13, color: T.text.secondary, lineHeight: 1.55 }}>
+                Delete the {fmtLongDate(pendingDeleteAudit.date)} audit from history? This cannot be undone.
+              </p>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <button type="button"
+                  onClick={() => setConfirmDelete(null)}
+                  className="btn-secondary"
+                  style={{ minWidth: 96 }}
+                >
+                  Cancel
+                </button>
+                <button type="button"
+                  onClick={() => {
+                    onDelete(pendingDeleteAudit);
+                    setConfirmDelete(null);
+                  }}
+                  style={{
+                    minWidth: 96,
+                    padding: "10px 14px",
+                    borderRadius: T.radius.md,
+                    border: "none",
+                    background: T.status.red,
+                    color: "white",
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* AI Disclaimer */}

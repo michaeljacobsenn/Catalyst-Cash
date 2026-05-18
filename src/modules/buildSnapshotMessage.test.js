@@ -90,6 +90,40 @@ describe("buildSnapshotMessage", () => {
     expect(msg).toContain("Netflix");
   });
 
+  it("caps tracked obligation rows while preserving high-impact obligations and hidden summary totals", () => {
+    const params = baseParams();
+    const lowImpactSubscriptions = Array.from({ length: 17 }, (_, index) => ({
+      name: `Subscription ${index + 1}`,
+      amount: 10 + index,
+      category: "subs",
+      interval: 1,
+      intervalUnit: "months",
+      nextDue: `2026-06-${String(index + 1).padStart(2, "0")}`,
+    }));
+    params.renewals = [
+      { name: "Rent", amount: 2100, category: "housing", interval: 1, intervalUnit: "months", nextDue: "2026-04-20" },
+      { name: "Car Insurance", amount: 240, category: "insurance", interval: 1, intervalUnit: "months", nextDue: "2026-05-01" },
+      { name: "Auto Minimum Payment", amount: 350, category: "minimum debt payments", interval: 1, intervalUnit: "months", nextDue: "2026-05-02" },
+      ...lowImpactSubscriptions,
+    ];
+
+    const msg = buildSnapshotMessage(params);
+    const obligationsBlock = msg.slice(
+      msg.indexOf("Tracked Obligations (Next 12 Months)"),
+      msg.indexOf("Funding Source Drain Summary")
+    );
+    const obligationRows = obligationsBlock
+      .split("\n")
+      .filter((line) => /^  (?!Hidden obligations:).+: \$/.test(line));
+
+    expect(obligationsBlock).toContain("Tracked Obligations (Next 12 Months): ~20 items | annualized ~$35952.00");
+    expect(obligationRows).toHaveLength(16);
+    expect(obligationsBlock).toContain("Hidden obligations: 4 | monthly ~$90.00 | high-impact hidden: no");
+    expect(obligationsBlock).toContain("Rent: $2100.00 via Unassigned next 2026-04-20");
+    expect(obligationsBlock).toContain("Car Insurance: $240.00 via Unassigned next 2026-05-01");
+    expect(obligationsBlock).toContain("Auto Minimum Payment: $350.00 via Unassigned next 2026-05-02");
+  });
+
   it("includes user notes", () => {
     const msg = buildSnapshotMessage(baseParams());
     expect(msg).toContain("Paid rent already");

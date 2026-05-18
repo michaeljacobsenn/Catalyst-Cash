@@ -1,10 +1,12 @@
 import { stripPaycheckParens } from "../utils.js";
+import type { StructuredNextAction } from "../../types/index.js";
 
 export interface DashboardNextAction {
   clean: string;
   headline: string;
   detail: string;
   amountMatch: string | null;
+  amount: string | null;
   label: string;
 }
 
@@ -17,15 +19,14 @@ export function splitDashboardSentences(text: string | null | undefined): string
     .filter(Boolean);
 }
 
-export function buildDashboardNextAction(text: string | null | undefined): DashboardNextAction | null {
-  const clean = stripPaycheckParens(String(text || "")).replace(/\s+/g, " ").trim();
-  if (!clean) return null;
+export function buildDashboardNextAction(action: StructuredNextAction | null | undefined): DashboardNextAction | null {
+  if (!action || typeof action !== "object") return null;
 
-  const sentences = splitDashboardSentences(clean);
-  const headline = sentences[0] || clean;
-  const detail = sentences.slice(1).join(" ");
-  const amountMatch =
-    (headline.match(/\$[\d,]+(?:\.\d{1,2})?/) || detail.match(/\$[\d,]+(?:\.\d{1,2})?/))?.[0] || null;
+  const headline = stripPaycheckParens(action.title || "").replace(/\s+/g, " ").trim();
+  const detail = stripPaycheckParens(action.detail || "").replace(/\s+/g, " ").trim();
+  const amount = action.amount || null;
+  const clean = [headline, detail, amount].filter(Boolean).join(" ").trim();
+  if (!clean || (!headline && !detail)) return null;
 
   const label = /^route\b/i.test(headline)
     ? "Route now"
@@ -35,7 +36,7 @@ export function buildDashboardNextAction(text: string | null | undefined): Dashb
         ? "Pause move"
         : "Best next move";
 
-  return { clean, headline, detail, amountMatch, label };
+  return { clean, headline: headline || detail, detail: headline ? detail : "", amountMatch: amount, amount, label };
 }
 
 export function normalizeDashboardStatus(status: string | null | undefined): "GREEN" | "YELLOW" | "RED" | "UNKNOWN" {

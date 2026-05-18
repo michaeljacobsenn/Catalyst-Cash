@@ -38,6 +38,7 @@ interface TabRendererProps {
   navTo: (newTab: AppTab, viewState?: NavViewState | null) => void;
   handleRefreshDashboard: () => Promise<void>;
   handleDemoAudit: () => Promise<void>;
+  handleConnectAccount: () => Promise<void>;
   setTransactionFeedTab: (tab: AppTab | null) => void;
   chatInitialPrompt: string | null;
   setChatInitialPrompt: (prompt: string | null) => void;
@@ -54,6 +55,7 @@ export default function TabRenderer({
   navTo,
   handleRefreshDashboard,
   handleDemoAudit,
+  handleConnectAccount,
   setTransactionFeedTab,
   chatInitialPrompt,
   setChatInitialPrompt,
@@ -138,8 +140,12 @@ export default function TabRenderer({
                     onDemoAudit={handleDemoAudit}
                     onViewTransactions={() => setTransactionFeedTab(t)}
                     onDiscussWithCFO={(prompt: string) => {
+                      window.sessionStorage?.setItem("catalyst:pending-ai-prompt", prompt);
                       setChatInitialPrompt(prompt);
-                      navTo("chat");
+                      navTo("chat", { initialPrompt: prompt } as NavViewState);
+                      window.setTimeout(() => {
+                        window.dispatchEvent(new CustomEvent("catalyst:ask-ai-prompt", { detail: prompt }));
+                      }, 0);
                     }}
                   />
                 )}
@@ -175,7 +181,7 @@ export default function TabRenderer({
             <ErrorBoundary name="Portfolio">
               <Suspense fallback={<TabFallback />}>
                 {t === "portfolio" && shouldMount && (
-                  <PortfolioTab themeTick={themeTick} onViewTransactions={() => setTransactionFeedTab(t)} proEnabled={proEnabled} privacyMode={privacyMode} />
+                  <PortfolioTab themeTick={themeTick} onViewTransactions={() => setTransactionFeedTab(t)} onConnectPlaid={handleConnectAccount} proEnabled={proEnabled} privacyMode={privacyMode} />
                 )}
               </Suspense>
             </ErrorBoundary>

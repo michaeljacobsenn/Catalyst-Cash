@@ -67,4 +67,32 @@ describe("SearchableSelect", () => {
     expect(document.body.querySelector('[role="listbox"]')).toBeNull();
     expect(trigger?.getAttribute("aria-expanded")).toBe("false");
   });
+
+  it("emits an empty value when the standalone option is selected", () => {
+    const onChange = vi.fn();
+    render(
+      <SearchableSelect
+        options={[
+          { value: "", label: "No stack (standalone)", group: "Assignment" },
+          { value: "apple", label: "Apple stack", group: "Billing merchants" },
+        ]}
+        value="apple"
+        onChange={onChange}
+        placeholder="Choose stack"
+      />
+    );
+
+    const trigger = container?.querySelector("button");
+    act(() => {
+      trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const standaloneOption = Array.from(document.body.querySelectorAll("[role='option']")).find((option) =>
+      option.textContent?.includes("No stack")
+    );
+    act(() => {
+      standaloneOption?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(onChange).toHaveBeenCalledWith("");
+  });
 });

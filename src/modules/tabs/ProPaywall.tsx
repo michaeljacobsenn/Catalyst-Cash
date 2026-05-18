@@ -987,7 +987,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                 ? `linear-gradient(135deg, ${T.accent.emerald}, ${T.accent.emerald}D0)`
                 : plan === "lifetime"
                   ? `linear-gradient(135deg, ${T.status.amber}, ${T.status.amber}D0)`
-                  : `linear-gradient(135deg, ${T.accent.primary}, #6C60FF)`,
+                  : T.accent.primary,
               color: plan === "yearly" || plan === "lifetime" ? "rgba(0,0,0,0.8)" : "#fff",
               fontSize: 15,
               fontWeight: 850,

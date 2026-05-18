@@ -22,6 +22,7 @@
   import { useToast } from "../Toast.js";
   import { db } from "../utils.js";
   import { PageWelcome } from "./setupWizard/PageWelcome.js";
+  import { WizardContent, WizardPageHeader, WizardShell, WizardTopBar } from "./setupWizard/primitives.js";
 
 interface ToastApi {
   success?: (message: string) => void;
@@ -145,90 +146,6 @@ const PAGES: WizardPageMeta[] = [
   { id: "done", title: "All Set!", subtitle: "" },
 ];
 const TOTAL = PAGES.length;
-
-function ProgressBar({ step, total = TOTAL }: { step: number; total?: number }) {
-  return (
-    <div style={{ display: "flex", gap: 5, marginBottom: 10 }} aria-hidden="true">
-      {Array.from({ length: total }, (_, i) => (
-        <div
-          key={i}
-          style={{
-            flex: 1,
-            height: i === step ? 5 : 4,
-            borderRadius: 999,
-            background: i < step ? T.accent.primary : i === step ? T.accent.primarySoft : T.bg.surface,
-            transition: "background .35s",
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
-function StepHeader({
-  step,
-  total = TOTAL,
-  pageOverride = null,
-}: {
-  step: number;
-  total?: number;
-  pageOverride?: WizardPageMeta | null;
-}) {
-  const page = pageOverride || PAGES[step];
-  if (!page || step === TOTAL - 1) return null;
-  return (
-    <div style={{ marginBottom: 22 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-          <div
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: 999,
-              background: T.accent.primary,
-              flexShrink: 0,
-            }}
-          />
-          <div>
-            <div style={{ fontSize: 11, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.06em", textTransform: "uppercase" }}>
-              Step {step + 1} of {total}
-            </div>
-            {page.optional && <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2 }}>Optional now. Easy to refine later.</div>}
-          </div>
-        </div>
-        {page.effort && (
-          <div
-            style={{
-              flexShrink: 0,
-              padding: "6px 10px",
-              borderRadius: 999,
-              background: page.optional ? T.bg.elevated : `${T.accent.emerald}10`,
-              border: `1px solid ${page.optional ? T.border.subtle : `${T.accent.emerald}22`}`,
-              color: page.optional ? T.accent.primary : T.accent.emerald,
-              fontSize: 10,
-              fontWeight: 800,
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
-              fontFamily: T.font.mono,
-            }}
-          >
-            {page.effort}
-          </div>
-        )}
-      </div>
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
-        <div style={{ fontSize: 22, fontWeight: 900, color: T.text.primary, lineHeight: 1.1, letterSpacing: "-0.03em" }}>{page.title}</div>
-        {page.subtitle && <div style={{ fontSize: 13, color: T.text.dim, lineHeight: 1.55, maxWidth: 400 }}>{page.subtitle}</div>}
-      </div>
-    </div>
-  );
-}
 
 import { trackFunnel } from "../funnelAnalytics.js";
 
@@ -631,6 +548,15 @@ export default function SetupWizard() {
   const headerStep = fastTrack ? 0 : step;
   const headerTotal = fastTrack ? 1 : TOTAL;
   const headerPage = fastTrack ? fastTrackMeta : null;
+  const activeHeaderPage = headerPage || PAGES[headerStep];
+  const headerBadgeTone = fastTrack
+    ? "quick"
+    : pageId === "done"
+      ? "complete"
+      : activeHeaderPage?.optional
+        ? "optional"
+        : "required";
+  const headerBadge = fastTrack ? "Quick" : pageId === "done" ? "Complete" : activeHeaderPage?.optional ? "Optional" : "Required";
   const handlePass1Next = (): void => {
     if (fastTrack) {
       void saveAndFinish({ goToDashboard: true });
@@ -657,97 +583,19 @@ export default function SetupWizard() {
   };
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 200,
-        background: T.bg.base,
-        display: "flex",
-        flexDirection: "column",
-        fontFamily: T.font.sans,
-        overflow: "hidden",
-        transition: "opacity 0.3s ease-in-out",
-        opacity: 1,
-      }}
-    >
-      <div
-        style={{
-          flexShrink: 0,
-          width: "100%",
-          paddingTop: "calc(env(safe-area-inset-top, 0px) + 6px)",
-          paddingLeft: 20,
-          paddingRight: 20,
-          paddingBottom: 10,
-          background: T.bg.navGlass,
-          backdropFilter: "blur(20px) saturate(1.3)",
-          WebkitBackdropFilter: "blur(20px) saturate(1.3)",
-          borderBottom: `1px solid ${T.border.subtle}`,
-        }}
-      >
-        <div
-          style={{
-            maxWidth: fastTrack ? 456 : 420,
-            margin: "0 auto",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-          }}
-        >
-          <div style={{ minWidth: 0 }}>
-            <div
-              style={{
-                fontSize: 9,
-                fontWeight: 800,
-                color: T.text.dim,
-                letterSpacing: "0.12em",
-                textTransform: "uppercase",
-                fontFamily: T.font.mono,
-                lineHeight: 1.1,
-                marginBottom: 2,
-              }}
-            >
-              Catalyst Cash Setup
-            </div>
-            <div
-              style={{
-                fontSize: 17,
-                fontWeight: 850,
-                color: T.text.primary,
-                letterSpacing: "-0.02em",
-                lineHeight: 1.1,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {fastTrack ? "Quick Start" : pageId === "done" ? "Ready to Launch" : "Setup Wizard"}
-            </div>
-          </div>
-          <div
-            style={{
-              flexShrink: 0,
-              padding: "6px 10px",
-              borderRadius: 999,
-              background: fastTrack ? `${T.accent.emerald}10` : T.bg.elevated,
-              border: `1px solid ${fastTrack ? `${T.accent.emerald}22` : T.border.subtle}`,
-              color: fastTrack ? T.accent.emerald : T.text.secondary,
-              fontSize: 10,
-              fontWeight: 800,
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
-              fontFamily: T.font.mono,
-            }}
-          >
-            {fastTrack ? "Quick" : pageId === "done" ? "Complete" : `Step ${Math.min(step + 1, TOTAL)} / ${TOTAL}`}
-          </div>
-        </div>
-      </div>
-      <div
-        ref={scrollRef}
-        style={{ flex: 1, overflowY: "auto", padding: "12px 20px 48px" }}
-      >
+    <WizardShell>
+      <WizardTopBar>
+        <WizardPageHeader
+          title={activeHeaderPage?.title || "Setup Wizard"}
+          subtitle={activeHeaderPage?.subtitle}
+          stepLabel={`Step ${Math.min(headerStep + 1, headerTotal)} of ${headerTotal}`}
+          badge={headerBadge}
+          badgeTone={headerBadgeTone}
+          currentStep={headerStep}
+          totalSteps={headerTotal}
+        />
+      </WizardTopBar>
+      <WizardContent scrollRef={scrollRef}>
         <style>{`
           @keyframes slideFadeIn {
             from { opacity: 0; transform: translateY(20px) scale(0.98); }
@@ -767,28 +615,6 @@ export default function SetupWizard() {
             }
           }
         `}</style>
-        <div style={{ maxWidth: fastTrack ? 456 : 420, margin: "0 auto" }}>
-          <div
-            style={{
-              marginBottom: 18,
-              padding: "12px 14px",
-              borderRadius: T.radius.lg,
-              background: T.bg.card,
-              border: `1px solid ${T.border.subtle}`,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10, flexWrap: "wrap" }}>
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 8, color: T.text.secondary, fontSize: 11, fontWeight: 700 }}>
-                <span style={{ color: T.accent.emerald }}>●</span>
-                {fastTrack ? "About 45 seconds" : "About 2 minutes"}
-              </div>
-              <div style={{ fontSize: 11, color: T.text.dim, fontFamily: T.font.mono }}>
-                {fastTrack ? "Minimum setup. Faster first audit." : "Clear setup. Better first audit."}
-              </div>
-            </div>
-            <ProgressBar step={headerStep} total={headerTotal} />
-          </div>
-          <StepHeader step={headerStep} total={headerTotal} pageOverride={headerPage} />
           <div
             key={pageId}
             className="wiz-page-enter"
@@ -839,9 +665,7 @@ export default function SetupWizard() {
               </Suspense>
             )}
           </div>
-        </div>
-      </div>
-      <div style={{ height: "env(safe-area-inset-bottom, 16px)", flexShrink: 0 }} />
-    </div>
+      </WizardContent>
+    </WizardShell>
   );
 }

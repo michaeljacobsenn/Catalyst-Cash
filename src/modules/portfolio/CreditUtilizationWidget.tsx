@@ -29,8 +29,6 @@ export default function CreditUtilizationWidget() {
       ? Math.round(draftScoreNumber)
       : null;
   const creditScoreStatus = getCreditScoreStatus(draftScore ?? creditScore);
-  const creditScoreColumns = creditScoreStatus ? "104px 1px minmax(104px, 1fr)" : "128px";
-  const creditScoreWidth = creditScoreStatus ? 226 : 128;
 
     const creditCards = useMemo(() => cards.filter(c => c.cardType !== "charge"), [cards]);
 
@@ -167,22 +165,7 @@ export default function CreditUtilizationWidget() {
                             >
                                 Credit score
                             </span>
-                            <div
-                                style={{
-                display: "inline-grid",
-                gridTemplateColumns: creditScoreColumns,
-                alignItems: "center",
-                height: 28,
-                width: creditScoreWidth,
-                borderRadius: 999,
-                border: `1px solid ${T.border.default}`,
-                background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.elevated})`,
-                                    padding: 0,
-                                    boxSizing: "border-box",
-                                    overflow: "hidden",
-                                    flexShrink: 0,
-                                }}
-                            >
+                            <div style={{ display: "inline-flex", alignItems: "center", gap: 7, flexWrap: "wrap", minWidth: 0 }}>
                                 <input
                                     aria-label="Manual credit score"
                                     type="text"
@@ -198,12 +181,12 @@ export default function CreditUtilizationWidget() {
                                     }}
                                     placeholder="Add"
                   style={{
-                    width: "100%",
-                    height: "100%",
+                    width: 44,
+                    height: 24,
                     minHeight: 26,
                     padding: 0,
                                         border: "none",
-                                        borderRadius: 999,
+                                        borderRadius: 0,
                                         background: "transparent",
                                         color: scoreDraft ? T.text.primary : T.text.dim,
                                         caretColor: T.text.primary,
@@ -217,33 +200,20 @@ export default function CreditUtilizationWidget() {
                                         boxSizing: "border-box",
                                         display: "block",
                                         margin: 0,
-                                        transform: creditScoreStatus ? "translateX(2px)" : undefined,
                                         appearance: "textfield",
                                         WebkitAppearance: "none",
                                     }}
                                 />
                                 {creditScoreStatus && (
-                                    <>
-                                    <span
-                                        aria-hidden="true"
-                                        style={{
-                                            width: 1,
-                                            alignSelf: "stretch",
-                                            background: T.border.subtle,
-                                        }}
-                                    />
                                     <span
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    alignSelf: "stretch",
-                    padding: "0 10px",
+                    display: "inline",
+                    padding: 0,
                                             border: "none",
                                             borderRadius: 0,
-                                            background: `${creditScoreStatus.color}14`,
+                                            background: "transparent",
                                             color: creditScoreStatus.color,
-                                            fontSize: 10,
+                                            fontSize: 11,
                                             fontWeight: 850,
                                             whiteSpace: "nowrap",
                                         }}
@@ -251,7 +221,6 @@ export default function CreditUtilizationWidget() {
                                     >
                                         {creditScoreStatus.label}
                                     </span>
-                                    </>
                                 )}
                             </div>
                         </div>
@@ -304,20 +273,20 @@ export default function CreditUtilizationWidget() {
                     </div>
                 </div>
                 {totalCreditLimit > 0 && (
-                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16, paddingTop: 16, borderTop: `1px solid ${T.border.subtle}`, gap: 12, minWidth: 0 }}>
-                        <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14, paddingTop: 12, borderTop: `1px solid ${T.border.subtle}`, gap: 16, minWidth: 0, flexWrap: "wrap" }}>
+                        <div style={{ display: "flex", alignItems: "baseline", gap: 7 }}>
                             <p style={{ margin: 0, fontSize: 10, color: T.text.dim, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em" }}>
                                 Total Balances
                             </p>
-                            <Mono size={15} weight={800} color={T.text.primary} style={{ marginTop: 4 }}>
+                            <Mono size={15} weight={800} color={T.text.primary}>
                                 {totalCreditBalance > 0 ? fmt(totalCreditBalance) : "$0"}
                             </Mono>
                         </div>
-                        <div style={{ textAlign: "right" }}>
+                        <div style={{ display: "flex", alignItems: "baseline", gap: 7 }}>
                             <p style={{ margin: 0, fontSize: 10, color: T.text.dim, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em" }}>
                                 Total Credit
                             </p>
-                            <Mono size={15} weight={800} color={T.text.primary} style={{ marginTop: 4 }}>
+                            <Mono size={15} weight={800} color={T.text.primary}>
                                 {fmt(totalCreditLimit)}
                             </Mono>
                         </div>

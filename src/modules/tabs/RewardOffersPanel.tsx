@@ -3,15 +3,22 @@ import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard } from "../../types/index.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
+import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
-import { Calendar, CreditCard, DollarSign, Edit3, Store, Target, Trash2 } from "../icons";
+import { Calendar, CreditCard, DollarSign, Edit3, Target, Trash2 } from "../icons";
 import { normalizeRewardOffers } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import SearchableSelect from "../SearchableSelect.js";
 import { Card } from "../ui.js";
+import {
+  rewardsEyebrowStyle,
+  rewardsIconTileStyle,
+  rewardsInsetStyle,
+  rewardsSectionFrameStyle,
+} from "./rewardsSectionFrame.js";
 
 const OFFER_CATEGORIES = [
   { id: "dining", label: "Dining" },
@@ -169,39 +176,39 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
 
   return (
     <Card
-      variant="glass"
       className="fade-in"
       style={{
-        padding: isNarrowPhone ? "14px 12px" : "16px",
-        borderRadius: 22,
+        ...rewardsSectionFrameStyle({ accent: T.status.green, padding: isNarrowPhone ? "16px 14px" : "18px" }),
         display: "grid",
         gap: 12,
-        border: `1px solid ${activeOfferCount > 0 ? `${T.status.green}24` : T.border.subtle}`,
-        background: `radial-gradient(circle at 92% 12%, ${T.status.green}10, transparent 30%), linear-gradient(160deg, ${T.bg.card}, ${T.bg.elevated} 58%, ${T.bg.surface})`,
-        boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.035)`,
       }}
     >
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 5 }}>
-            <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
-              Activated offers
+        <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 10 }}>
+          <span style={rewardsIconTileStyle(T.status.green, 34)}>
+            <Target size={16} />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 5 }}>
+              <div style={rewardsEyebrowStyle()}>
+                Activated offers
+              </div>
+              <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.green}24`, background: `${T.status.green}10`, color: T.status.green, fontSize: 9.5, fontWeight: 900 }}>
+                Included
+              </span>
             </div>
-            <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.green}24`, background: `${T.status.green}10`, color: T.status.green, fontSize: 9.5, fontWeight: 900 }}>
-              Included
-            </span>
-          </div>
-          <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
-            {activeOfferCount > 0 ? `${activeOfferCount} active ${activeOfferCount === 1 ? "offer" : "offers"}` : "Track activated offers"}
-          </div>
-          <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 5, maxWidth: 520 }}>
-            Manual offer tracking is free. Add only activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit.
-          </div>
-          {activeOfferCount === 0 && (
-            <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.35, marginTop: 4, fontStyle: "italic" }}>
-              Activate in your card app first, then add the terms here.
+            <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
+              {activeOfferCount > 0 ? `${activeOfferCount} active ${activeOfferCount === 1 ? "offer" : "offers"}` : "Track activated offers"}
             </div>
-          )}
+            <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 5, maxWidth: 520 }}>
+              Manual offer tracking is free. Add only activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit.
+            </div>
+            {activeOfferCount === 0 && (
+              <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.35, marginTop: 4, fontStyle: "italic" }}>
+                Activate in your card app first, then add the terms here.
+              </div>
+            )}
+          </div>
         </div>
         <button
           type="button"
@@ -233,8 +240,8 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
           { label: "Direct matches", value: `${merchantOfferCount}`, detail: activeOfferCount ? "merchant-specific" : "none yet", tone: merchantOfferCount > 0 ? T.accent.primary : T.text.dim },
           { label: "Next expiry", value: nextExpiringOffer ? formatDate(nextExpiringOffer.expiresAt) : "None", detail: nextExpiringOffer ? nextExpiringOffer.merchantName || formatCategoryLabel(nextExpiringOffer.category) : "no active expiry", tone: nextExpiringOffer ? T.status.amber : T.text.dim },
         ].map((metric) => (
-          <div key={metric.label} style={{ minWidth: 0, padding: "11px 10px", borderRadius: 16, border: `1px solid ${metric.tone}20`, background: `linear-gradient(180deg, ${metric.tone}0F, rgba(255,255,255,0.012))`, display: "grid", gap: 5 }}>
-            <div style={{ fontSize: 9.5, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>{metric.label}</div>
+          <div key={metric.label} style={{ ...rewardsInsetStyle({ accent: metric.tone }), minWidth: 0, padding: "11px 10px", display: "grid", gap: 5 }}>
+            <div style={rewardsEyebrowStyle()}>{metric.label}</div>
             <div style={{ fontSize: 16, fontWeight: 950, color: metric.tone, lineHeight: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{metric.value}</div>
             <div style={{ fontSize: 10.5, fontWeight: 750, color: T.text.secondary, lineHeight: 1.25, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{metric.detail}</div>
           </div>
@@ -415,7 +422,7 @@ function SavedOfferCard({
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
         <div style={{ minWidth: 0, display: "grid", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <span style={iconBubbleStyle}><Store size={14} color={T.status.green} /></span>
+            <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 10 }} />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>{target}</div>
               <div style={{ fontSize: 11, fontWeight: 800, color: T.status.green, marginTop: 2 }}>{formatOfferBenefit(offer)}</div>
@@ -440,7 +447,7 @@ function SavedOfferCard({
 
 function OfferMeta({ icon, label }: { icon: ReactNode; label: string }) {
   return (
-    <div style={{ minHeight: 30, display: "flex", alignItems: "center", gap: 6, padding: "0 8px", borderRadius: 10, border: `1px solid ${T.border.subtle}`, background: `${T.bg.surface}99`, color: T.text.secondary, fontSize: 10, fontWeight: 800, minWidth: 0 }}>
+    <div style={{ minHeight: 30, display: "flex", alignItems: "center", gap: 6, padding: "0 8px", borderRadius: 10, border: `1px solid ${T.border.subtle}`, background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`, color: T.text.secondary, fontSize: 10, fontWeight: 800, minWidth: 0, boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)" }}>
       <span style={{ display: "flex", color: T.text.dim, flexShrink: 0 }}>{icon}</span>
       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
     </div>
@@ -459,9 +466,10 @@ const formShellStyle = {
   display: "grid",
   gap: 10,
   padding: 10,
-  borderRadius: 18,
+  borderRadius: 16,
   border: `1px solid ${T.border.subtle}`,
-  background: `${T.bg.surface}55`,
+  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
 } as const;
 
 const formHeaderStyle = {
@@ -476,7 +484,7 @@ const stepTabsStyle = {
   padding: 3,
   borderRadius: 999,
   border: `1px solid ${T.border.subtle}`,
-  background: `${T.bg.card}80`,
+  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
   display: "flex",
   alignItems: "center",
   gap: 3,
@@ -507,23 +515,12 @@ const smallSecondaryButtonStyle = {
 
 const savedCardStyle = {
   padding: 12,
-  borderRadius: 18,
-  border: `1px solid ${T.status.green}24`,
-  background: `linear-gradient(135deg, ${T.status.green}12, ${T.bg.card} 58%)`,
+  borderRadius: 16,
+  border: `1px solid ${T.border.subtle}`,
+  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
   display: "grid",
   gap: 10,
-  boxShadow: "0 10px 30px rgba(0,0,0,0.12)",
-} as const;
-
-const iconBubbleStyle = {
-  width: 32,
-  height: 32,
-  borderRadius: 12,
-  display: "grid",
-  placeItems: "center",
-  background: `${T.status.green}14`,
-  border: `1px solid ${T.status.green}24`,
-  flexShrink: 0,
+  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
 } as const;
 
 const inputStyle = {

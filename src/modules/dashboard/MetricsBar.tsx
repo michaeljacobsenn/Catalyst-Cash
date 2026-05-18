@@ -1,6 +1,7 @@
   import { Mono } from "../components.js";
   import { T } from "../constants.js";
   import { InlineTooltip } from "../ui.js";
+  import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 
   import { getActiveCurrencyCode,getCurrency } from "../currency.js";
 
@@ -25,7 +26,9 @@ function fmtCompact(v) {
  * MetricsBar — Horizontal scrollable pill strip inside the command header card.
  * Props: quickMetrics — array of { l, v, c, icon }
  */
-export default function MetricsBar({ quickMetrics, privacyMode }) {
+export default function MetricsBar({ quickMetrics, privacyMode: privacyModeProp }) {
+  const privacyMode = usePrivacyMode();
+  void privacyModeProp;
   if (!quickMetrics || quickMetrics.length === 0) return null;
 
   return (
@@ -80,11 +83,7 @@ export default function MetricsBar({ quickMetrics, privacyMode }) {
               {l === "Available" ? <InlineTooltip>{l}</InlineTooltip> : l}
             </div>
             <Mono size={12} weight={800} color={c} style={{ whiteSpace: "nowrap" }}>
-              {privacyMode ? (
-                <span style={{ letterSpacing: "2px" }}>$• • •</span>
-              ) : (
-                fmtCompact(v)
-              )}
+              {privacyMode ? maskCurrencyText(fmtCompact(v)) : fmtCompact(v)}
             </Mono>
           </div>
         ))}

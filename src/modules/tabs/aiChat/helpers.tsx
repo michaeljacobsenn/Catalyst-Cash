@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { T } from "../../constants.js";
+import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
 
 import type { ChatHistoryMessage } from "../../../types/index.js";
 
@@ -102,7 +103,9 @@ export function renderInline(text: string): ReactNode[] {
 
 export function ChatMarkdown({ text, isStreaming: live }: { text: string; isStreaming: boolean }) {
   if (!text) return null;
-  const lines = text.trim().split("\n");
+  const privacyMode = usePrivacyMode();
+  const displayText = privacyMode ? maskCurrencyText(text) : text;
+  const lines = displayText.trim().split("\n");
   return (
     <div>
       {lines.map((line, i) => {

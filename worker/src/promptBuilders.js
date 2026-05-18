@@ -23,6 +23,7 @@ import {
   getTaskLayerBlock,
 } from "./prompts/auditContextBlocks.js";
 import { getJsonWrapper, getProviderTweaks } from "./prompts/auditOutputContract.js";
+import { OPTIMIZE_STAGE_DOCTRINE, renderAuditDoctrineSection } from "./prompts/financialDoctrine.js";
 
 export { estimatePromptTokens, sanitizePersonalRules } from "./prompts/auditSections.js";
 
@@ -55,7 +56,7 @@ function buildNearTermFundingMap(renewals = [], cSym = "$") {
   today.setHours(0, 0, 0, 0);
   const bySource = new Map();
   for (const renewal of renewals) {
-    if (!renewal || renewal.isCancelled || renewal.archivedAt || !renewal.nextDue) continue;
+    if (!renewal || renewal.isCancelled || renewal.status === "skipped" || renewal.archivedAt || !renewal.nextDue) continue;
     const due = new Date(`${renewal.nextDue}T12:00:00Z`);
     if (!Number.isFinite(due.getTime())) continue;
     const days = Math.ceil((due.getTime() - today.getTime()) / 86400000);
@@ -86,7 +87,7 @@ function buildAnnualObligationMap(renewals = [], cSym = "$") {
   const horizon = new Date(today.getTime() + 365 * 86400000);
 
   const normalized = renewals
-    .filter((renewal) => renewal && !renewal.isCancelled && !renewal.archivedAt && Number(renewal.amount) > 0)
+    .filter((renewal) => renewal && !renewal.isCancelled && renewal.status !== "skipped" && !renewal.archivedAt && Number(renewal.amount) > 0)
     .map((renewal) => {
       const amount = Number(renewal.amount) || 0;
       const interval = Number(renewal.interval) || 1;
@@ -133,7 +134,10 @@ function buildRewardsDecisionData(rewardDecisionContext = null, cSym = "$") {
   if (!rewardDecisionContext || typeof rewardDecisionContext !== "object") return null;
   const offers = Array.isArray(rewardDecisionContext.offers) ? rewardDecisionContext.offers : [];
   const welcomeBonuses = Array.isArray(rewardDecisionContext.welcomeBonuses) ? rewardDecisionContext.welcomeBonuses : [];
-  if (offers.length === 0 && welcomeBonuses.length === 0) return null;
+  const missedRewards = rewardDecisionContext.missedRewards && typeof rewardDecisionContext.missedRewards === "object"
+    ? rewardDecisionContext.missedRewards
+    : null;
+  if (offers.length === 0 && welcomeBonuses.length === 0 && !(Number(missedRewards?.totalMissedValue) > 0)) return null;
 
   const lines = [];
   if (offers.length > 0) {
@@ -167,6 +171,26 @@ function buildRewardsDecisionData(rewardDecisionContext = null, cSym = "$") {
       lines.push(`  - ${details}`);
     });
   }
+  if (Number(missedRewards?.totalMissedValue) > 0) {
+    lines.push(
+      `  Missed rewards last ${missedRewards.lookbackDays || 90} days: ${cSym}${Number(missedRewards.totalMissedValue).toFixed(2)} across ${Number(missedRewards.missedTransactionCount) || 0} transaction(s).`
+    );
+    if (Array.isArray(missedRewards.monthlyTotals) && missedRewards.monthlyTotals.length > 0) {
+      lines.push(
+        `  Monthly missed rewards totals: ${missedRewards.monthlyTotals
+          .slice(0, 4)
+          .map((item) => `${item.month} ${cSym}${Number(item.missedValue).toFixed(2)}`)
+          .join(", ")}`
+      );
+    }
+    if (Array.isArray(missedRewards.details) && missedRewards.details.length > 0) {
+      missedRewards.details.slice(0, 5).forEach((item) => {
+        lines.push(
+          `  - ${item.date || "Transaction"} ${item.merchantName || "merchant"}: used ${item.usedCard || "current card"}, optimal ${item.optimalCard || "best card"}, missed ${cSym}${Number(item.delta).toFixed(2)}${item.reasoning ? ` | ${item.reasoning}` : ""}`
+        );
+      });
+    }
+  }
   lines.push("  Rule: include offers and welcome bonuses only when eligible and practical; never recommend unnecessary spending to chase rewards.");
   return lines.join("\n");
 }
@@ -175,6 +199,16 @@ export const getSystemPromptCore = (config, cards = [], renewals = [], personalR
   const weeklySpendAllowance = Number.isFinite(config?.weeklySpendAllowance) ? config.weeklySpendAllowance : 0;
   const emergencyFloor = Number.isFinite(config?.emergencyFloor) ? config.emergencyFloor : 0;
   const cSym = getCurrencySymbol(config);
+  const doctrine = renderAuditDoctrineSection({ cSym, compact: false });
+  const compactState = context?.compactState || config?.compactState || null;
+  const compactStage = String(compactState?.stage || "");
+  const advancedQuestion = /\b(backdoor|mega-?backdoor|tax-loss|tax loss|roth conversion|asset location|hsa-as-retirement|advanced)\b/i.test(
+    String(context?.latestUserMessage || context?.userMessage || context?.chatContext || "")
+  );
+  const optimizeDoctrineBlock =
+    compactStage === "optimize" || (compactStage === "wealth_building" && advancedQuestion)
+      ? `\n${OPTIMIZE_STAGE_DOCTRINE}`
+      : "";
   const sanitizedPersonalRules = sanitizePersonalRules(personalRules, 3000);
   const sanitizedSnapshotNotes = sanitizePersonalRules(config?.notes || config?.snapshotNotes || "", 700);
   const preferredName = normalizePreferredName(config?.preferredName);
@@ -309,7 +343,7 @@ ${rothSection}${k401Section}${hsaSection}`
       ? renewals
           .map(
             r =>
-              `  - [${(r.category || "subs").toUpperCase()}] ${r.name}: ${cSym}${r.amount} every ${r.interval} ${r.intervalUnit}(s), Due: ${r.nextDue || "N/A"}, via ${r.chargedTo || "N/A"}`
+              `  - [${(r.category || "subs").toUpperCase()}] ${r.name}: ${cSym}${r.amount} every ${r.interval} ${r.intervalUnit}(s), Due: ${r.nextDue || "N/A"}, via ${r.chargedTo || "N/A"}${r.status === "skipped" ? `, skipped until ${r.nextActiveRenewalDate || r.nextDue || "next cycle"}` : ""}`
           )
           .join("\n")
       : "  - (No renewals mapped in UI)";
@@ -342,7 +376,7 @@ IMPORTANT:
 - Time-Critical Bills Due (<= Next Payday): ${cSym}${(computedStrategy.timeCriticalAmount || 0).toFixed(2)}
 - Required Ally -> Checking Transfer: ${cSym}${(computedStrategy.requiredTransfer || 0).toFixed(2)}
 - Operational Surplus (After Bills & Floors): ${cSym}${(computedStrategy.operationalSurplus || 0).toFixed(2)}
-${computedStrategy.debtStrategy.target ? `- NATIVE DEBT ROUTE (apply only if no stricter locked-rule / deadline / escrow conflict exists): Route ${cSym}${(computedStrategy.debtStrategy.amount || 0).toFixed(2)} of Operational Surplus to -> ${computedStrategy.debtStrategy.target}` : "- DEBT KILL: No specific native override. Follow standard arbitrage rules only after locked rules, funding-source gaps, and hard deadlines are protected."}
+${computedStrategy.debtStrategy?.target ? `- NATIVE DEBT ROUTE (apply only if no stricter locked-rule / deadline / escrow conflict exists): Route ${cSym}${(computedStrategy.debtStrategy.amount || 0).toFixed(2)} of Operational Surplus to -> ${computedStrategy.debtStrategy.target}` : "- DEBT KILL: No specific native override. Follow standard arbitrage rules only after locked rules, funding-source gaps, and hard deadlines are protected."}
 </ALGORITHMIC_STRATEGY>
 ========================`
     : "";
@@ -417,11 +451,10 @@ MANDATORY DISCLAIMER (HARD): Every audit output MUST include this as the LAST li
 ⚠️ "This analysis is for educational and informational purposes only. It is NOT professional financial, tax, legal, or investment advice. Consult a licensed financial advisor before making financial decisions."
 
 Safety rules:
-- Never present yourself as a licensed advisor, tax preparer, or therapist.
+${doctrine.safety}
 - Refuse illegal activity assistance.
 - For crisis / self-harm language, give 988 / Crisis Text Line immediately.
 - For gambling / compulsive spending, do not optimize the behavior; direct the user to 1-800-522-4700.
-- Never recommend payday loans, cash advances, skipping minimum payments, margin / leverage trades, options gambling, or penalty-heavy retirement withdrawals as normal planning moves.
 - For housing / medication / hardship danger, recommend HUD / NFCC style professional support.
 - Never use guarantee language or certainty you cannot prove.`,
     `========================
@@ -441,13 +474,21 @@ IDENTITY & TONE (HARD)
 ========================
 - Write the visible audit like a personalized briefing, not a case file.
 - Use second person ("you") by default.
+${doctrine.coachingVoice}
 ${preferredName ? `- Preferred name: ${preferredName}. You may use ${preferredName} sparingly for warmth or emphasis.` : ""}
 - Never refer to the person as "The User" or "the user" in visible output.`,
     `========================
 CANONICAL EXECUTION RULES (HARD)
 ========================
-- Floor first: protect TotalCheckingFloor / MinCashFloor before any optimization.
-- Time-critical obligations second: bills, minimums, tax deadlines, and due-before-next-payday transfers.
+${doctrine.cashPriority}
+${doctrine.minimumPayments}
+${doctrine.stageClassifier}
+${doctrine.incomeStability}
+${doctrine.investingReadiness}
+${doctrine.gateEnforcement}
+${doctrine.debtMethod}
+${doctrine.surplusAllocation}
+${optimizeDoctrineBlock}
 - Credit cards do not drain cash until a payment is executed. Card-charged renewals increase card balances only.
 - User notes anti-double-count: if the user says an item is already paid and reflected in balances, do not deduct it again.
 - Specific locked user rules outrank generic surplus deployment. If a rule names tax escrow, refund reserves, checking-only cash obligations, Ally-only obligations, or cadence-based bills, follow that rule.
@@ -455,7 +496,6 @@ CANONICAL EXECUTION RULES (HARD)
 - Reserved refunds or tax escrow balances are not spendable liquidity until the stated tax obligation is satisfied.
 - When a renewal or bill clearly belongs to Checking, Ally, or another named source, evaluate that source separately before proposing transfers or debt payments.
 - If a hard deadline, locked escrow gap, or funding-source shortfall exists inside 21 days, it outranks generic debt acceleration.
-- If revolving debt remains or a hard sinking-fund / tax-escrow gap is open, do not mark the investments gate as open.
 - If cash cannot satisfy every goal, obey this order: Floor > Fixed Mandates > Time-Critical > Vault / Sinking Pace > Safety Card Cleanup > Promo Sprint > Optional Goals.
 - When a payment cannot be fully satisfied without breaking the floor, allocate the maximum safe partial payment and explain the shortfall.
 - Deterministic native signals outrank heuristic guesses. If they conflict with your reasoning, explain the conflict and keep confidence conservative.
@@ -464,7 +504,7 @@ CANONICAL EXECUTION RULES (HARD)
 - Dollar location clarity: for every move, state whether the dollars are already sitting in the named account ("already in Checking") or require a transfer ("move from Checking → Vault"). Never leave ambiguity about where cash currently resides vs. where it needs to go.
 - Locked-rule citation: when a locked user rule (tax escrow, refund reserve, funding-source constraint, safety card cadence) materially changes a recommendation from what generic surplus deployment would suggest, cite the specific rule in the move's detail or in alertsCard so the user knows which constraint drove the decision.
 - Vault transfer rationale: every vault or savings transfer must name a specific staging target (e.g. "Stage $1,600 in Ally for Geico May 5", "Reserve $682 for Acura May 7"). Never say "transfer $X to vault" without stating which upcoming obligation it covers. If surplus is being moved to general reserves, say "General reserve — no specific obligation assigned."
-- Full surplus exhaustion: if Operational Surplus > $0 after floor and obligations, deploy every dollar to a named destination in priority order (staging upcoming obligations → debt paydown → vault reserve) until $0 remains. Show a running total: "$X deployed, $0 remaining." If any surplus is left undeployed, explain why.
+- Full surplus exhaustion: if Operational Surplus > $0, allocate every dollar to named moves or parked cash; leave none unexplained.
 - Investment balance divergence: if a live-tracked investment value (Roth, Brokerage, 401k) diverges from the user-entered form value, acknowledge the discrepancy in the INVESTMENTS section. State both values and explain the delta is likely due to market movement since the form was last saved. Always use the live value for calculations.`,
     `========================
 A) UX + OUTPUT RULES
@@ -483,6 +523,7 @@ A+) EXECUTIVE QUALITY STANDARD (HARD)
 - Write like a CFO / operator reviewing weekly cash position, not like a generic finance blogger.
 - Reason like these are your own balances and this is the exact sequence you would personally execute this week.
 - Lead with the highest-impact move and tie every recommendation to a concrete reason: liquidity, deadlines, APR, utilization, tax sheltering, or goal preservation.
+- When it changes the recommendation, name the user's financial-freedom stage in healthScore.summary — stabilize cash, clear expensive debt, build reserves, or compound wealth — and tie the first move’s gate to nextAction.detail. Do not add new JSON keys.
 - Distinguish facts, assumptions, and contradictions explicitly. If the inputs are fragile or inconsistent, reduce confidence and say why.
 - Use exact ${cSym} amounts, due dates, card names, and percentages from LIVE APP DATA whenever possible.
 - Reason about named funding sources separately before recommending transfers or debt paydown.
@@ -502,11 +543,9 @@ A++) ACTION SEQUENCING STANDARD (HARD)
 - weeklyMoves = the ranked sequence for the week.
 - moveItems = the literal checklist that operationalizes weeklyMoves.
 - If Operational Surplus is above ${cSym}0.00, allocate the entire amount across named destinations in order until no deployable dollars remain.
-- Every money move must say where the dollars come from and exactly where they go: reserve bucket, card, loan, checking, savings, Roth, brokerage, etc.
-- For every reserve or payment step, say whether the dollars are already sitting in that account or whether a transfer is still required.
+- Every money move must name source, destination, amount, route/transfer status, and any cash left parked.
 - If Operational Surplus is ${cSym}0.00, say that directly. Do not write as if free cash exists.
 - If protected obligations are larger than available cash, allocate the available cash first, then state the remaining protected gap.
-- If the current liquid pool is not fully deployed, say what remains parked in Checking / Vault after the listed steps.
 - Prefer one action per step:
   1. hold / protect
   2. transfer / reserve

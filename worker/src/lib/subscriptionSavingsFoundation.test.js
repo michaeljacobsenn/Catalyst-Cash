@@ -15,6 +15,27 @@ import {
 } from "./subscriptionSavingsFoundation.js";
 
 describe("subscription savings foundation", () => {
+  function runPriceHikeScenario({ latestAmount, threshold = 0.1, transactions = null }) {
+    return runSubscriptionSavingsEngineV1(
+      {
+        referenceDate: "2026-06-15",
+        transactions: transactions || [
+          { transaction_id: "price-1", date: "2026-03-01", amount: 100, name: "PriceEdge Premium", category: "streaming" },
+          { transaction_id: "price-2", date: "2026-04-01", amount: 100, name: "PriceEdge Premium", category: "streaming" },
+          { transaction_id: "price-3", date: "2026-05-01", amount: latestAmount, name: "PriceEdge Premium", category: "streaming" },
+        ],
+      },
+      {
+        enabled: true,
+        config: buildSubscriptionSavingsConfig({
+          SUBSCRIPTION_SAVINGS_CONFIG_JSON: JSON.stringify({
+            thresholds: { priceHikePct: threshold },
+          }),
+        }),
+      }
+    );
+  }
+
   it("defines strict v1 schemas and validates bundled examples", () => {
     expect(getAuditSavingsSectionJsonSchema()).toMatchObject({
       type: "object",
@@ -113,7 +134,7 @@ describe("subscription savings foundation", () => {
     });
   });
 
-  it("builds inert OTA/config shape with sanitized version and action overrides", () => {
+  it("builds default-on OTA/config shape with sanitized version and action overrides", () => {
     const config = buildSubscriptionSavingsConfig({
       SUBSCRIPTION_SAVINGS_CONFIG_JSON: JSON.stringify({
         versions: {
@@ -136,7 +157,7 @@ describe("subscription savings foundation", () => {
 
     expect(config).toMatchObject({
       schemaVersion: 1,
-      state: "foundation_only",
+      state: "backend_canonical",
       rulesVersion: "subscription-savings-rules-v1.1",
       copyVersion: "subscription-savings-copy-v1",
       catalogVersion: SUBSCRIPTION_SAVINGS_CATALOG_VERSION,
@@ -150,11 +171,12 @@ describe("subscription savings foundation", () => {
         auditSavingsSection: true,
         detector: true,
         shadowMode: false,
-        rulesEngine: false,
+        rulesEngine: true,
         autoCancel: false,
       },
       killSwitches: {
-        allSubscriptionSavings: true,
+        allSubscriptionSavings: false,
+        backendEngine: false,
         shadowMode: true,
         autoCancel: true,
         plaidCalls: true,
@@ -167,17 +189,26 @@ describe("subscription savings foundation", () => {
     });
     expect(config.actionPolicy.perActionFlags.cancel).toBe(true);
     expect(config.actionPolicy.perActionFlags.auto_cancel).toBeUndefined();
-    expect(buildSubscriptionSavingsConfig({}).featureFlags.engine).toBe(false);
+    expect(buildSubscriptionSavingsConfig({}).featureFlags.engine).toBe(true);
     expect(buildSubscriptionSavingsConfig({}).featureFlags.shadowMode).toBe(false);
   });
 
-  it("keeps engine output disabled unless explicitly enabled", () => {
-    const section = runSubscriptionSavingsEngineV1({
-      transactions: [
-        { transaction_id: "t1", date: "2026-01-01", amount: 12.99, name: "Video Membership" },
-        { transaction_id: "t2", date: "2026-02-01", amount: 12.99, name: "Video Membership" },
-      ],
-    });
+  it("keeps the backend kill switch able to disable default-on output", () => {
+    const section = runSubscriptionSavingsEngineV1(
+      {
+        transactions: [
+          { transaction_id: "t1", date: "2026-01-01", amount: 12.99, name: "Video Membership" },
+          { transaction_id: "t2", date: "2026-02-01", amount: 12.99, name: "Video Membership" },
+        ],
+      },
+      {
+        config: buildSubscriptionSavingsConfig({
+          SUBSCRIPTION_SAVINGS_CONFIG_JSON: JSON.stringify({
+            killSwitches: { backendEngine: true },
+          }),
+        }),
+      }
+    );
 
     expect(section.status).toBe("disabled");
     expect(section.items).toEqual([]);
@@ -393,6 +424,207 @@ describe("subscription savings foundation", () => {
     });
   });
 
+  it("uses backend detections as canonical and lets client detections fill unprocessed gaps", () => {
+    const section = runSubscriptionSavingsEngineV1(
+      {
+        transactions: [
+          { transaction_id: "stream-1", date: "2026-01-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+          { transaction_id: "stream-2", date: "2026-02-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+          { transaction_id: "stream-3", date: "2026-03-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
+        ],
+        clientDetectedSubscriptions: [
+          { name: "StreamBox Premium", monthlyAmount: 19.99, cadence: "annual", category: "streaming" },
+          { name: "NewsBox", monthlyAmount: 7.99, cadence: "monthly", category: "news" },
+        ],
+      },
+      { enabled: true }
+    );
+
+    expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true, status: "ready", itemCount: 2 });
+    expect(section.items.map((item) => item.providerName)).toEqual(["StreamBox Premium", "NewsBox"]);
+    expect(section.items.find((item) => item.providerName === "StreamBox Premium")).toMatchObject({
+      source: "existing_app_record",
+      monthlyAmount: 14.99,
+      cadence: "monthly",
+    });
+    expect(section.items.find((item) => item.providerName === "NewsBox")).toMatchObject({
+      source: "client_detector",
+      monthlyAmount: 7.99,
+    });
+    expect(section.signals.mergeConflicts).toHaveLength(1);
+    expect(section.signals.mergeConflicts[0]).toMatchObject({
+      canonicalMerchantKey: "streambox_premium",
+      resolution: "backend_wins",
+      conflicts: expect.arrayContaining(["cadence", "monthly_amount"]),
+    });
+  });
+
+  it("surfaces price hikes, zombie candidates, and trial conversions separately from subscription items", () => {
+    const section = runSubscriptionSavingsEngineV1(
+      {
+        referenceDate: "2026-05-16",
+        transactions: [
+          { transaction_id: "price-1", date: "2026-01-05", amount: 10, name: "PriceBox Premium", category: "streaming" },
+          { transaction_id: "price-2", date: "2026-02-05", amount: 10, name: "PriceBox Premium", category: "streaming" },
+          { transaction_id: "price-3", date: "2026-03-05", amount: 10, name: "PriceBox Premium", category: "streaming" },
+          { transaction_id: "price-4", date: "2026-04-05", amount: 12, name: "PriceBox Premium", category: "streaming" },
+          { transaction_id: "trial-1", date: "2026-04-12", amount: 0.99, name: "TrialBox", category: "software" },
+          { transaction_id: "trial-2", date: "2026-05-12", amount: 9.99, name: "TrialBox", category: "software" },
+          { transaction_id: "trial-3", date: "2026-06-12", amount: 9.99, name: "TrialBox", category: "software" },
+        ],
+      },
+      { enabled: true, referenceDate: "2026-05-16" }
+    );
+
+    expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true });
+    expect(section.signals.priceHikes[0]).toMatchObject({
+      providerName: "PriceBox Premium",
+      currentAmount: 12,
+      previousMedianAmount: 10,
+      confidence: "high",
+    });
+    expect(section.signals.trialConversions[0]).toMatchObject({
+      providerName: "TrialBox",
+      trialAmount: 0.99,
+      paidAmount: 9.99,
+      confidence: "high",
+    });
+    expect(section.signals.zombieCandidates.length).toBeGreaterThan(0);
+    expect(section.signals.zombieCandidates[0]).toMatchObject({
+      lastActivityDate: null,
+    });
+  });
+
+  it("surfaces known service bundle opportunities as advisory signals", () => {
+    const section = runSubscriptionSavingsEngineV1(
+      {
+        referenceDate: "2026-05-16",
+        renewals: [
+          { id: "icloud", name: "iCloud+", amount: 12.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
+          { id: "music", name: "Apple Music", amount: 16.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
+          { id: "tv", name: "Apple TV+", amount: 12.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
+        ],
+      },
+      { enabled: true, referenceDate: "2026-05-16" }
+    );
+
+    expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true });
+    expect(section.signals.bundleOpportunities[0]).toMatchObject({
+      bundleName: "Apple One",
+      serviceCount: 3,
+      bundleMonthlyAmount: 37.95,
+      confidence: "high",
+    });
+  });
+
+  it("treats the price-hike threshold as exclusive and respects custom overrides", () => {
+    expect(runPriceHikeScenario({ latestAmount: 110 }).signals.priceHikes).toEqual([]);
+    expect(runPriceHikeScenario({ latestAmount: 109.99 }).signals.priceHikes).toEqual([]);
+
+    const flagged = runPriceHikeScenario({ latestAmount: 110.01 }).signals.priceHikes;
+    expect(flagged).toHaveLength(1);
+    expect(flagged[0]).toMatchObject({
+      providerName: "PriceEdge Premium",
+      previousMedianAmount: 100,
+      currentAmount: 110.01,
+    });
+
+    const customThreshold = runPriceHikeScenario({ latestAmount: 105.01, threshold: 0.05 }).signals.priceHikes;
+    expect(customThreshold).toHaveLength(1);
+  });
+
+  it("uses only the trailing six-month median window for price-hike detection", () => {
+    const section = runPriceHikeScenario({
+      latestAmount: 110.01,
+      transactions: [
+        { transaction_id: "old", date: "2025-12-01", amount: 200, name: "WindowBox Premium", category: "streaming" },
+        { transaction_id: "five-month", date: "2026-01-15", amount: 100, name: "WindowBox Premium", category: "streaming" },
+        { transaction_id: "recent", date: "2026-04-15", amount: 100, name: "WindowBox Premium", category: "streaming" },
+        { transaction_id: "latest", date: "2026-06-15", amount: 110.01, name: "WindowBox Premium", category: "streaming" },
+      ],
+    });
+
+    expect(section.signals.priceHikes).toHaveLength(1);
+    expect(section.signals.priceHikes[0]).toMatchObject({
+      previousMedianAmount: 100,
+      currentAmount: 110.01,
+      evidence: expect.objectContaining({
+        priorChargeCount: 2,
+      }),
+    });
+    expect(section.signals.priceHikes[0].evidence.transactionIds).not.toContain("old");
+  });
+
+  it("does not flag a price hike with fewer than two prior charges in the trailing window", () => {
+    const section = runPriceHikeScenario({
+      latestAmount: 150,
+      transactions: [
+        { transaction_id: "only-prior", date: "2026-04-15", amount: 100, name: "SparseBox Premium", category: "streaming" },
+        { transaction_id: "latest", date: "2026-06-15", amount: 150, name: "SparseBox Premium", category: "streaming" },
+      ],
+    });
+
+    expect(section.signals.priceHikes).toEqual([]);
+  });
+
+  it("suppresses zombie candidates when recent merchant activity exists", () => {
+    const nonBillingActivity = runSubscriptionSavingsEngineV1(
+      {
+        referenceDate: "2026-06-15",
+        renewals: [{ name: "ActivityBox", amount: 12, interval: 1, intervalUnit: "months", nextDue: "2026-06-20", category: "subscription" }],
+        transactions: [
+          { transaction_id: "activity-1", date: "2026-06-01", amount: 4, name: "ActivityBox", category: "dining" },
+        ],
+      },
+      { enabled: true, referenceDate: "2026-06-15" }
+    );
+    expect(nonBillingActivity.signals.zombieCandidates).toEqual([]);
+
+    const explicitActivity = runSubscriptionSavingsEngineV1(
+      {
+        referenceDate: "2026-06-15",
+        renewals: [{ name: "LoginBox", amount: 12, interval: 1, intervalUnit: "months", nextDue: "2026-06-20", category: "subscription" }],
+        activitySignals: [{ id: "login-1", date: "2026-06-01", merchantName: "LoginBox", type: "login" }],
+      },
+      { enabled: true, referenceDate: "2026-06-15" }
+    );
+    expect(explicitActivity.signals.zombieCandidates).toEqual([]);
+  });
+
+  it("assigns zombie confidence from available activity signal strength", () => {
+    const low = runSubscriptionSavingsEngineV1(
+      {
+        referenceDate: "2026-06-15",
+        renewals: [{ name: "LowBox", amount: 12, interval: 1, intervalUnit: "months", nextDue: "2026-06-20", category: "subscription" }],
+      },
+      { enabled: true, referenceDate: "2026-06-15" }
+    );
+    expect(low.signals.zombieCandidates[0]).toMatchObject({ providerName: "LowBox", confidence: "low" });
+
+    const medium = runSubscriptionSavingsEngineV1(
+      {
+        referenceDate: "2026-06-15",
+        transactions: [
+          { transaction_id: "med-1", date: "2026-03-01", amount: 12, name: "MediumBox", category: "streaming" },
+          { transaction_id: "med-2", date: "2026-04-01", amount: 12, name: "MediumBox", category: "streaming" },
+          { transaction_id: "med-3", date: "2026-05-01", amount: 12, name: "MediumBox", category: "streaming" },
+        ],
+      },
+      { enabled: true, referenceDate: "2026-06-15" }
+    );
+    expect(medium.signals.zombieCandidates[0]).toMatchObject({ providerName: "MediumBox", confidence: "medium" });
+
+    const high = runSubscriptionSavingsEngineV1(
+      {
+        referenceDate: "2026-06-15",
+        renewals: [{ name: "HighBox", amount: 12, interval: 1, intervalUnit: "months", nextDue: "2026-06-20", category: "subscription" }],
+        activitySignals: [{ id: "other-login", date: "2026-06-01", merchantName: "OtherBox", type: "login" }],
+      },
+      { enabled: true, referenceDate: "2026-06-15" }
+    );
+    expect(high.signals.zombieCandidates[0]).toMatchObject({ providerName: "HighBox", confidence: "high" });
+  });
+
   it("builds aggregate-only shadow telemetry from generated recommendations", () => {
     const section = runSubscriptionSavingsEngineV1(
       {
@@ -424,5 +656,71 @@ describe("subscription savings foundation", () => {
     });
     expect(JSON.stringify(telemetry)).not.toContain("StreamBox");
     expect(JSON.stringify(telemetry)).not.toContain("stream-1");
+  });
+
+  it("surfaces skipped renewals as advisory signals without cancelling them", () => {
+    const section = runSubscriptionSavingsEngineV1(
+      {
+        renewals: [
+          {
+            name: "Netflix",
+            amount: 15,
+            interval: 1,
+            intervalUnit: "months",
+            nextDue: "2026-06-20",
+            category: "subscription",
+            status: "skipped",
+            skipDate: "2026-05-14",
+            originalRenewalDate: "2026-05-20",
+            nextActiveRenewalDate: "2026-06-20",
+          },
+        ],
+      },
+      { enabled: true }
+    );
+
+    expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true });
+    expect(section.items[0]).toMatchObject({
+      providerName: "Netflix",
+      status: "skipped",
+      monthlyAmount: 0,
+      skipDate: "2026-05-14",
+      originalRenewalDate: "2026-05-20",
+      nextActiveRenewalDate: "2026-06-20",
+    });
+    expect(section.totals.monthlyKnownSpend).toBe(0);
+    expect(section.signals.skippedRenewals[0]).toMatchObject({
+      providerName: "Netflix",
+      canonicalMerchantKey: "netflix",
+    });
+  });
+
+  it("groups known parent billing merchants into subscription stacks with unidentified fallback", () => {
+    const section = runSubscriptionSavingsEngineV1(
+      {
+        transactions: [
+          { transaction_id: "apple-1", date: "2026-01-01", amount: 2.99, name: "APPLE.COM/BILL ICLOUD", category: "subscription" },
+          { transaction_id: "apple-2", date: "2026-02-01", amount: 2.99, name: "APPLE.COM/BILL ICLOUD", category: "subscription" },
+          { transaction_id: "mystery-1", date: "2026-01-05", amount: 4.99, name: "APPLE.COM/BILL", category: "subscription" },
+          { transaction_id: "mystery-2", date: "2026-02-05", amount: 4.99, name: "APPLE.COM/BILL", category: "subscription" },
+          { transaction_id: "google-1", date: "2026-01-08", amount: 13.99, name: "GOOGL*YOUTUBE PREMIUM", category: "subscription" },
+          { transaction_id: "google-2", date: "2026-02-08", amount: 13.99, name: "GOOGL*YOUTUBE PREMIUM", category: "subscription" },
+          { transaction_id: "amazon-1", date: "2026-01-09", amount: 14.99, name: "AMZN*PRIME", category: "subscription" },
+          { transaction_id: "amazon-2", date: "2026-02-09", amount: 14.99, name: "AMZN*PRIME", category: "subscription" },
+        ],
+      },
+      { enabled: true }
+    );
+
+    expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true });
+    expect(section.stacks.map((stack) => stack.parentMerchant)).toEqual(expect.arrayContaining(["apple", "google", "amazon"]));
+    const appleStack = section.stacks.find((stack) => stack.parentMerchant === "apple");
+    expect(appleStack).toMatchObject({
+      parentName: "Apple",
+      childCount: 2,
+      flags: ["review"],
+    });
+    expect(appleStack.children.map((child) => child.providerName)).toEqual(expect.arrayContaining(["iCloud+", "APPLE.COM BILL"]));
+    expect(appleStack.children.find((child) => child.providerName === "APPLE.COM BILL")?.flags).toContain("review");
   });
 });

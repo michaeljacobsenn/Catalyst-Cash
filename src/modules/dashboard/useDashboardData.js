@@ -43,6 +43,101 @@ export function computeCashTotalsFromBankAccounts(bankAccounts = []) {
   );
 }
 
+export function getInvestmentHoldingValue(holding = {}, marketPrices = {}) {
+  const manualValue = Number(holding?.manualValue ?? holding?.value);
+  if (Number.isFinite(manualValue) && manualValue >= 0) return manualValue;
+  const price = marketPrices?.[holding?.symbol]?.price ?? holding?.lastKnownPrice ?? 0;
+  return (parseFloat(holding?.shares) || 0) * price;
+}
+
+export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {}) {
+  const holdings = financialConfig?.holdings || {};
+  const excludedSourceIds = financialConfig?.excludedInvestmentSourceIds || [];
+  const emptyBucketTotals = {
+    k401: 0,
+    roth: 0,
+    brokerage: 0,
+    hsa: 0,
+    crypto: 0,
+  };
+  const plaidBucketTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
+    const bucket = account?.bucket;
+    if (!bucket || !(bucket in totals)) return totals;
+    if (isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(account))) return totals;
+    totals[bucket] += Number(account?._plaidBalance || 0);
+    return totals;
+  }, { ...emptyBucketTotals });
+  const plaidBucketDisplayTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
+    const bucket = account?.bucket;
+    if (!bucket || !(bucket in totals)) return totals;
+    totals[bucket] += Number(account?._plaidBalance || 0);
+    return totals;
+  }, { ...emptyBucketTotals });
+  const sections = [
+    {
+      key: "k401",
+      label: "401(k)",
+      enabled: !!financialConfig?.track401k && ((holdings.k401?.length || 0) > 0 || plaidBucketDisplayTotals.k401 > 0),
+      color: T.status.blue,
+    },
+    {
+      key: "roth",
+      label: "Roth IRA",
+      enabled: !!financialConfig?.trackRothContributions && ((holdings.roth?.length || 0) > 0 || plaidBucketDisplayTotals.roth > 0),
+      color: T.status.purple,
+    },
+    {
+      key: "brokerage",
+      label: "Brokerage",
+      enabled: !!financialConfig?.trackBrokerage && ((holdings.brokerage?.length || 0) > 0 || plaidBucketDisplayTotals.brokerage > 0),
+      color: T.accent.emerald,
+    },
+    {
+      key: "hsa",
+      label: "HSA",
+      enabled: !!financialConfig?.trackHSA && ((holdings.hsa?.length || 0) > 0 || plaidBucketDisplayTotals.hsa > 0),
+      color: T.accent.emerald,
+    },
+    {
+      key: "crypto",
+      label: "Crypto",
+      enabled: !!financialConfig?.trackCrypto && holdings.crypto?.length > 0,
+      color: T.status.amber,
+    },
+  ];
+  const result = [];
+  let grandTotal = 0;
+  let displayGrandTotal = 0;
+  for (const s of sections) {
+    const items = holdings[s.key] || [];
+    if (items.length === 0 && !s.enabled) continue;
+    let total = 0;
+    let displayTotal = 0;
+    let manualIncludedCount = 0;
+    for (const h of items) {
+      const value = getInvestmentHoldingValue(h, marketPrices);
+      displayTotal += value;
+      if (!isManualHoldingExcluded(excludedSourceIds, s.key, h)) {
+        total += value;
+        manualIncludedCount += 1;
+      }
+    }
+    const combinedTotal = total + (plaidBucketTotals[s.key] || 0);
+    const combinedDisplayTotal = displayTotal + (plaidBucketDisplayTotals[s.key] || 0);
+    const combinedCount =
+      manualIncludedCount +
+      ((financialConfig?.plaidInvestments || []).filter((pi) =>
+        pi?.bucket === s.key && !isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(pi))
+      ).length);
+    if (combinedDisplayTotal > 0 || s.enabled) {
+      result.push({ ...s, total: combinedTotal, displayTotal: combinedDisplayTotal, count: combinedCount });
+    }
+    grandTotal += combinedTotal;
+    displayGrandTotal += combinedDisplayTotal;
+  }
+  return { accounts: result, total: grandTotal, displayTotal: displayGrandTotal };
+}
+
 function summarizeTrend(data, key, formatter) {
   if (!Array.isArray(data) || data.length < 2) {
     return { direction: "flat", change: "insufficient data", start: null, end: null };
@@ -82,92 +177,7 @@ export default function useDashboardData() {
 
   // Investment snapshot computation
   const investmentSnapshot = useMemo(() => {
-    const holdings = financialConfig?.holdings || {};
-    const excludedSourceIds = financialConfig?.excludedInvestmentSourceIds || [];
-    const emptyBucketTotals = {
-      k401: 0,
-      roth: 0,
-      brokerage: 0,
-      hsa: 0,
-      crypto: 0,
-    };
-    const plaidBucketTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
-      const bucket = account?.bucket;
-      if (!bucket || !(bucket in totals)) return totals;
-      if (isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(account))) return totals;
-      totals[bucket] += Number(account?._plaidBalance || 0);
-      return totals;
-    }, { ...emptyBucketTotals });
-    const plaidBucketDisplayTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
-      const bucket = account?.bucket;
-      if (!bucket || !(bucket in totals)) return totals;
-      totals[bucket] += Number(account?._plaidBalance || 0);
-      return totals;
-    }, { ...emptyBucketTotals });
-    const sections = [
-      {
-        key: "k401",
-        label: "401(k)",
-        enabled: !!financialConfig?.track401k && ((holdings.k401?.length || 0) > 0 || plaidBucketDisplayTotals.k401 > 0),
-        color: T.status.blue,
-      },
-      {
-        key: "roth",
-        label: "Roth IRA",
-        enabled: !!financialConfig?.trackRothContributions && ((holdings.roth?.length || 0) > 0 || plaidBucketDisplayTotals.roth > 0),
-        color: T.status.purple,
-      },
-      {
-        key: "brokerage",
-        label: "Brokerage",
-        enabled: !!financialConfig?.trackBrokerage && ((holdings.brokerage?.length || 0) > 0 || plaidBucketDisplayTotals.brokerage > 0),
-        color: T.accent.emerald,
-      },
-      {
-        key: "hsa",
-        label: "HSA",
-        enabled: !!financialConfig?.trackHSA && ((holdings.hsa?.length || 0) > 0 || plaidBucketDisplayTotals.hsa > 0),
-        color: T.accent.emerald,
-      },
-      {
-        key: "crypto",
-        label: "Crypto",
-        enabled: !!financialConfig?.trackCrypto && holdings.crypto?.length > 0,
-        color: T.status.amber,
-      },
-    ];
-    const result = [];
-    let grandTotal = 0;
-    let displayGrandTotal = 0;
-    for (const s of sections) {
-      const items = holdings[s.key] || [];
-      if (items.length === 0 && !s.enabled) continue;
-      let total = 0;
-      let displayTotal = 0;
-      let manualIncludedCount = 0;
-      for (const h of items) {
-        const price = marketPrices?.[h.symbol]?.price ?? h.lastKnownPrice ?? 0;
-        const value = (parseFloat(h.shares) || 0) * price;
-        displayTotal += value;
-        if (!isManualHoldingExcluded(excludedSourceIds, s.key, h)) {
-          total += value;
-          manualIncludedCount += 1;
-        }
-      }
-      const combinedTotal = total + (plaidBucketTotals[s.key] || 0);
-      const combinedDisplayTotal = displayTotal + (plaidBucketDisplayTotals[s.key] || 0);
-      const combinedCount =
-        manualIncludedCount +
-        ((financialConfig?.plaidInvestments || []).filter((pi) =>
-          pi?.bucket === s.key && !isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(pi))
-        ).length);
-      if (combinedDisplayTotal > 0 || s.enabled) {
-        result.push({ ...s, total: combinedTotal, displayTotal: combinedDisplayTotal, count: combinedCount });
-      }
-      grandTotal += combinedTotal;
-      displayGrandTotal += combinedDisplayTotal;
-    }
-    return { accounts: result, total: grandTotal, displayTotal: displayGrandTotal };
+    return buildInvestmentSnapshot(financialConfig, marketPrices);
   }, [financialConfig, marketPrices]);
 
   // ── Unified Master Portfolio Metrics ──

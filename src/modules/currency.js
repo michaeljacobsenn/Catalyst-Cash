@@ -50,6 +50,7 @@ for (const c of CURRENCIES) _currencyMap[c.code] = c;
  * Falls back to "USD" if not set.
  */
 export function getActiveCurrencyCode() {
+  if (typeof window === "undefined") return "USD";
   return window.__currencyCode || "USD";
 }
 
@@ -57,6 +58,7 @@ export function getActiveCurrencyCode() {
  * Set the active currency code globally (called from SettingsContext).
  */
 export function setActiveCurrencyCode(code) {
+  if (typeof window === "undefined") return;
   window.__currencyCode = code || "USD";
 }
 
@@ -77,7 +79,7 @@ export function getCurrency(code) {
  */
 export function formatCurrency(n, options = {}) {
   if (n == null || isNaN(n)) return "—";
-  if (window.__privacyMode) return "$••••••";
+  if (typeof window !== "undefined" && window.__privacyMode) return "$••••••";
 
   const code = options.code || getActiveCurrencyCode();
   const currency = getCurrency(code);

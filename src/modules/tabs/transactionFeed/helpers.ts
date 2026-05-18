@@ -3,7 +3,7 @@ import type { Card as PortfolioCard, CustomValuations } from "../../../types/ind
 
 import { T } from "../../constants.js";
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
-import { inferMerchantIdentity } from "../../merchantIdentity.js";
+import { inferMerchantIdentity } from "../../../../shared/merchantIdentity.js";
 import { getCardMultiplier, getOptimalCard } from "../../rewardsCatalog.js";
 import type { RewardOffer } from "../../rewardOffers.js";
 import type { CategoryMeta } from "./types";
@@ -367,6 +367,7 @@ export function buildRewardComparison(
     usedCard,
     usedDisplayName,
     bestCardNotes: bestCard.rewardNotes || null,
+    recommendationReasoning: bestCard.rewardReasoning || null,
     actualYield,
     optimalYield,
     actualRewardValue,

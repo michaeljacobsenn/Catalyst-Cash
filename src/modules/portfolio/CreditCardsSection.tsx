@@ -1,30 +1,24 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useEffect,useMemo,useState } from "react";
   import type { Card as CardRecord } from "../../types/index.js";
+  import FinancialRow from "../components/FinancialRow.js";
   import SearchableSelect from "../SearchableSelect.js";
-  import { INSTITUTIONS,ISSUER_COLORS,T } from "../constants.js";
+  import { INSTITUTIONS,T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import DatePickerField from "../DatePickerField.js";
   import { haptic } from "../haptics.js";
-  import { Check,CheckCircle2,ChevronDown,CreditCard,Edit3 } from "../icons";
+  import { Check,CheckCircle2,CreditCard,Edit3 } from "../icons";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
   import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
   import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
-  import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
   import { fmt } from "../utils.js";
+  import RewardCardVisual from "../RewardCardVisual.js";
   import type { PortfolioCollapsedSections } from "./types.js";
+  import { CategoryRow } from "./CategoryRow.js";
   import {
-    vaultHeaderActionsStyle,
-    vaultHeaderChevronStyle,
-    vaultHeaderRowStyle,
-    vaultIconTileStyle,
-    vaultMetricPillStyle,
-    vaultMetricRailStyle,
+    vaultDebtHeaderAccent,
     vaultSectionFrameStyle,
-    vaultTitleStackStyle,
-    vaultTitleStyle,
-    vaultValuePillColumnStyle,
   } from "./vaultHeaderStyles.js";
 
 interface EditCardForm {
@@ -157,7 +151,6 @@ export default function CreditCardsSection({
         () => sortedCards.reduce((sum, card) => sum + getVisibleBalance(card), 0),
         [sortedCards, reconnectConnectionIds]
     );
-    const creditCardBalanceTone = creditCardBalanceTotal > 0 ? T.status.red : T.accent.emerald;
 
     useEffect(() => {
         let active = true;
@@ -264,72 +257,6 @@ export default function CreditCardsSection({
         setCards(cards.filter(c => c.id !== cardId));
     };
 
-    const ic = (inst: string) =>
-        ISSUER_COLORS[inst as keyof typeof ISSUER_COLORS] || {
-            bg: "rgba(110,118,129,0.08)",
-            border: "rgba(110,118,129,0.15)",
-            text: T.text.secondary,
-            accent: T.text.dim,
-        };
-
-    const getInstitutionBadgeLabel = (institution: string) => {
-        const normalized = String(institution || "").trim().toLowerCase();
-        const abbrevMap: Record<string, string> = {
-            "american express": "Amex",
-            "bank of america": "BofA",
-            "capital one": "Cap One",
-            "citibank online": "Citi",
-            "citibank": "Citi",
-            "citi": "Citi",
-            "wells fargo": "Wells",
-            "us bank": "US Bank",
-            "u.s. bank": "US Bank",
-            "usaa": "USAA",
-            "pnc bank": "PNC",
-            "pnc": "PNC",
-            "td bank": "TD",
-            "goldman sachs": "Goldman",
-            "barclays": "Barclays",
-            "synchrony": "Sync",
-            "synchrony bank": "Sync",
-            "discover": "Discover",
-            "navy federal": "Navy FCU",
-            "navy federal credit union": "Navy FCU",
-            "pentagon federal credit union": "PenFed",
-            "penfed": "PenFed",
-            "ally bank": "Ally",
-            "ally": "Ally",
-            "first national bank": "First Natl",
-            "fnb": "FNB",
-            "regions bank": "Regions",
-            "regions": "Regions",
-            "suntrust": "SunTrust",
-            "truist": "Truist",
-            "bmo": "BMO",
-            "bmo harris": "BMO",
-            "citizens bank": "Citizens",
-            "citizens": "Citizens",
-            "fifth third bank": "5/3",
-            "fifth third": "5/3",
-            "key bank": "Key",
-            "keybank": "Key",
-            "m&t bank": "M&T",
-            "huntington bank": "Hunt",
-            "huntington": "Hunt",
-            "sofi": "SoFi",
-            "marcus": "Marcus",
-            "marcus by goldman sachs": "Marcus",
-            "apple": "Apple",
-            "apple card": "Apple",
-            "chase": "Chase",
-        };
-        if (abbrevMap[normalized]) return abbrevMap[normalized];
-        // Fallback: use first word, capped at 7 chars
-        const raw = String(institution || "").trim();
-        const firstWord = raw.split(/\s+/)[0] || "";
-        return firstWord.length > 7 ? firstWord.slice(0, 6) + "." : firstWord || "?";
-    };
-
     const getCardDisplayName = (card: CardRecord) => {
         const nickname = (card.nickname || "").trim();
         if (nickname) return nickname;
@@ -396,6 +323,7 @@ export default function CreditCardsSection({
     );
 
     if (cards.length === 0) return null;
+    const debtHeaderAccent = vaultDebtHeaderAccent();
 
     return (
         <div
@@ -404,29 +332,16 @@ export default function CreditCardsSection({
                 ...vaultSectionFrameStyle(),
             }}
         >
-            <div
-                onClick={() => setCollapsedSections(p => ({ ...p, creditCards: !p.creditCards }))}
-                className="hover-card"
-                style={vaultHeaderRowStyle(T.accent.primary, Boolean(collapsedSections.creditCards))}
-            >
-                <div style={vaultIconTileStyle(T.accent.primary)}>
-                        <CreditCard size={14} color={T.accent.primary} />
-                </div>
-                <div style={vaultTitleStackStyle()}>
-                    <h2 style={vaultTitleStyle()}>Credit Cards</h2>
-                    <div style={vaultMetricRailStyle()}>
-                        <span style={vaultMetricPillStyle(T.accent.primary)}>
-                            {sortedCards.length} {sortedCards.length === 1 ? "card" : "cards"}
-                        </span>
-                    </div>
-                </div>
-                <div style={vaultHeaderActionsStyle()}>
-                    <span style={vaultValuePillColumnStyle(creditCardBalanceTone)}>
-                        {fmt(creditCardBalanceTotal)}
-                    </span>
-                    <ChevronDown size={16} color={T.text.muted} className="chevron-animated" data-open={String(!collapsedSections.creditCards)} style={vaultHeaderChevronStyle} />
-                </div>
-            </div>
+            <CategoryRow
+                title="Credit Cards"
+                icon={<CreditCard size={14} color={debtHeaderAccent} />}
+                color={debtHeaderAccent}
+                count={`${sortedCards.length} ${sortedCards.length === 1 ? "card" : "cards"}`}
+                balance={fmt(creditCardBalanceTotal)}
+                balanceTone={debtHeaderAccent}
+                expanded={!collapsedSections.creditCards}
+                onToggle={() => setCollapsedSections(p => ({ ...p, creditCards: !p.creditCards }))}
+            />
 
             <div className="collapse-section" data-collapsed={String(collapsedSections.creditCards)}>
                 {sortedCards.length === 0 ? (
@@ -436,31 +351,18 @@ export default function CreditCardsSection({
                 ) : (
                     <div className="stagger-container" style={{ padding: "0", display: "flex", flexDirection: "column", gap: 0 }}>
                         {sortedCards.map((card) => {
-                            const colors = ic(card.institution);
                             const needsReconnect = !!(card._plaidConnectionId && reconnectConnectionIds.has(card._plaidConnectionId));
                             const usesManualFallback = !!card._plaidManualFallback || needsReconnect;
                             const visibleBalance = !usesManualFallback && card._plaidBalance != null
                                 ? card._plaidBalance
                                 : Number(card.balance || 0);
                             const plannedState = plannedCardBalances[card.id];
-                            const annualFee = typeof card.annualFee === "number" ? card.annualFee : Number(card.annualFee || 0);
-                            const apr = card.apr ?? 0;
                             const limit = card.limit ?? 0;
-                            const plaidSyncDate = formatPlaidSyncDateShort((card as CardRecord & { _plaidLastSync?: string | number | null })._plaidLastSync);
                             const utilization = limit > 0 ? Math.max(0, (visibleBalance / limit) * 100) : null;
                             const statusChips = [
                                 needsReconnect ? { label: "Reconnect required", tone: "warning" } : null,
-                                usesManualFallback ? { label: "Manual", tone: "muted" } : null,
                             ].filter(Boolean) as Array<{ label: string; tone: "warning" | "muted" | "good" | "danger" }>;
-                            const metaTokens = [
-                                !usesManualFallback && card._plaidBalance != null ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
-                                card.paymentDueDay ? `Due ${card.paymentDueDay}` : null,
-                                apr > 0 ? `${apr}% APR` : null,
-                                annualFee > 0 ? (card.annualFeeWaived ? "AF waived" : `${fmt(annualFee)} fee`) : null,
-                                !usesManualFallback && card._plaidBalance != null ? `•••${(card.notes || "").match(/···(\d+)/)?.[1] || "Plaid"}` : null,
-                            ].filter(Boolean) as string[];
                             const isZeroBalance = Math.abs(visibleBalance) < 0.01;
-                            const accentColor = colors.text || T.accent.primary;
                             const balanceColor = visibleBalance > 0.009 ? T.status.red : visibleBalance < -0.009 ? T.accent.emerald : isZeroBalance ? T.text.muted : T.text.primary;
                             const utilizationColor =
                                 utilization == null
@@ -470,7 +372,153 @@ export default function CreditCardsSection({
                                         : utilization >= 30
                                             ? T.status.amber
                                             : T.accent.emerald;
-                            const issuerLabel = getInstitutionBadgeLabel(card.institution);
+                            if (editingCard !== card.id) {
+                                const cardVisual = (
+                                    <RewardCardVisual card={card} size="mini" subtitle={card.last4 || card.mask ? `•••• ${card.last4 || card.mask}` : "Tracked"} style={{ width: 56, height: 35, borderRadius: 8 }} />
+                                );
+                                const cardTitle = (
+                                    <div
+                                        style={{
+                                            fontSize: 13,
+                                            fontWeight: 750,
+                                            color: isZeroBalance ? T.text.secondary : T.text.primary,
+                                            letterSpacing: "-0.01em",
+                                            lineHeight: 1.16,
+                                            overflowWrap: "break-word",
+                                        }}
+                                    >
+                                        {getCardDisplayName(card)}
+                                    </div>
+                                );
+                                const cardValue = (
+                                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                                        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3, minWidth: 90 }}>
+                                            <div style={{ textAlign: "right", minWidth: 90 }}>
+                                                <div style={{ fontSize: 13.5, fontWeight: 850, color: balanceColor, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.08 }}>
+                                                    {fmt(visibleBalance)}
+                                                </div>
+                                                {limit > 0 && (
+                                                    <div style={{ fontSize: 8.25, color: T.text.muted, fontFamily: T.font.mono, marginTop: 1, lineHeight: 1.05 }}>
+                                                        / {fmt(limit)}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            {utilization != null && limit > 0 && (
+                                                <div
+                                                    style={{
+                                                        display: "grid",
+                                                        gridTemplateColumns: "1fr auto",
+                                                        gap: 5,
+                                                        alignItems: "center",
+                                                        width: "100%",
+                                                    }}
+                                                >
+                                                    <span
+                                                        style={{
+                                                            display: "block",
+                                                            width: "100%",
+                                                            height: 4,
+                                                            borderRadius: 99,
+                                                            background: `${utilizationColor}14`,
+                                                            overflow: "hidden",
+                                                            boxShadow: `inset 0 0 0 1px ${T.border.subtle}`,
+                                                        }}
+                                                    >
+                                                        <span
+                                                            style={{
+                                                                display: "block",
+                                                                width: `${Math.min(100, utilization)}%`,
+                                                                height: "100%",
+                                                                borderRadius: 99,
+                                                                background: utilizationColor,
+                                                                transition: "width 0.4s ease",
+                                                            }}
+                                                        />
+                                                    </span>
+                                                    <span
+                                                        style={{
+                                                            fontSize: 7.75,
+                                                            fontFamily: T.font.mono,
+                                                            color: utilizationColor,
+                                                            fontWeight: 800,
+                                                            letterSpacing: "-0.01em",
+                                                        }}
+                                                    >
+                                                        {Math.round(utilization)}%
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                                const cardMeta = (
+                                    <div
+                                        style={{
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "space-between",
+                                            gap: 8,
+                                            flexWrap: "wrap",
+                                            minWidth: 0,
+                                            marginTop: 0,
+                                        }}
+                                    >
+                                        {statusChips.map((chip) => (
+                                            <span
+                                                key={`${card.id}-${chip.label}`}
+                                                style={{
+                                                    padding: "1px 6px",
+                                                    borderRadius: 999,
+                                                    fontSize: 8,
+                                                    fontWeight: 800,
+                                                    fontFamily: T.font.mono,
+                                                    letterSpacing: "0.02em",
+                                                    border: chip.tone === "warning" ? `1px solid ${T.status.amber}28` : chip.tone === "good" ? `1px solid ${T.accent.emerald}22` : chip.tone === "danger" ? `1px solid ${T.status.red}24` : `1px solid ${T.border.subtle}`,
+                                                    background: chip.tone === "warning" ? `${T.status.amber}12` : chip.tone === "good" ? `${T.accent.emerald}12` : chip.tone === "danger" ? `${T.status.red}10` : T.bg.surface,
+                                                    color: chip.tone === "warning" ? T.status.amber : chip.tone === "good" ? T.accent.emerald : chip.tone === "danger" ? T.status.red : T.text.dim,
+                                                }}
+                                            >
+                                                {chip.label}
+                                            </span>
+                                        ))}
+                                        {plannedState?.remainingAmount && (
+                                            <span style={{ padding: "1px 6px", borderRadius: 999, background: `${T.accent.emerald}12`, border: `1px solid ${T.accent.emerald}1f`, fontSize: 8, fontWeight: 800, fontFamily: T.font.mono, color: T.accent.emerald }}>
+                                                Planned {fmt(plannedState.projectedBalance || 0)}
+                                            </span>
+                                        )}
+                                        <button type="button"
+                                            onClick={() => startEdit(card)}
+                                            style={{ minHeight: 24, padding: "3px 8px", borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, flexShrink: 0, fontSize: 9, fontWeight: 750 }}
+                                        >
+                                            <Edit3 size={10} /> Edit
+                                        </button>
+                                    </div>
+                                );
+
+                                return (
+                                    <FinancialRow
+                                        key={card.id}
+                                        variant="flat"
+                                        density="compact"
+                                        visual={cardVisual}
+                                        title={cardTitle}
+                                        meta={cardMeta}
+                                        value={cardValue}
+                                        style={{
+                                            borderBottom: `1px solid ${T.border.subtle}40`,
+                                            transition: "opacity 0.2s",
+                                            padding: "8px 10px 8px 16px",
+                                        }}
+                                        gridStyle={{
+                                            gridTemplateColumns: "56px minmax(0, 1fr) minmax(92px, auto)",
+                                            columnGap: 8,
+                                            rowGap: 2,
+                                            alignItems: "center",
+                                        }}
+                                        metaStyle={{ gridColumn: "2 / 4" }}
+                                    />
+                                );
+                            }
                             return (
                                 <div
                                     key={card.id}
@@ -480,15 +528,12 @@ export default function CreditCardsSection({
                                         position: "relative",
                                     }}
                                 >
-                                    {/* Left accent strip */}
-                                    <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 2, background: accentColor, opacity: isZeroBalance ? 0.18 : 0.5, borderRadius: "0 0 0 0" }} />
                                     <div
                                         style={{
-                                            padding: "8px 10px 7px 16px",
-                                            background: `linear-gradient(90deg, ${accentColor}08 0%, transparent 32%)`,
+                                            padding: "8px 10px 8px 16px",
                                         }}
                                     >
-                                    {editingCard === card.id ? (
+                                    {(
                                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                                             {(() => {
                                                 const tabs = [
@@ -662,173 +707,6 @@ export default function CreditCardsSection({
                                             </div>
                                             <div style={{ textAlign: "center", paddingTop: 2 }}>
                                                 <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeCard(card.id); }} style={{ background: "none", border: "none", color: T.status.red, fontSize: 10, cursor: "pointer", fontWeight: 600, opacity: 0.6, padding: "2px 8px" }}>Delete card</button>
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                                            <div
-                                                style={{
-                                                    display: "grid",
-                                                    gridTemplateColumns: "42px minmax(0, 1fr) auto",
-                                                    columnGap: 7,
-                                                    rowGap: 3,
-                                                    alignItems: "center",
-                                                }}
-                                            >
-                                                <span
-                                                    style={{
-                                                        display: "inline-flex",
-                                                        alignItems: "center",
-                                                        justifyContent: "center",
-                                                        minHeight: 17,
-                                                        padding: "0 5px",
-                                                        borderRadius: 999,
-                                                        border: `1px solid ${colors.border}`,
-                                                        background: colors.bg,
-                                                        fontSize: 7,
-                                                        fontWeight: 900,
-                                                        color: colors.text,
-                                                        fontFamily: T.font.mono,
-                                                        letterSpacing: "0.08em",
-                                                        textTransform: "uppercase",
-                                                        lineHeight: 1,
-                                                        whiteSpace: "nowrap",
-                                                        boxShadow: `0 0 14px ${colors.accent}1a, inset 0 1px 0 rgba(255,255,255,0.05)`,
-                                                        textShadow: `0 0 8px ${colors.accent}14`,
-                                                    }}
-                                                >
-                                                    {issuerLabel}
-                                                </span>
-                                                <div
-                                                    style={{
-                                                        fontSize: 12.25,
-                                                        fontWeight: 750,
-                                                        color: isZeroBalance ? T.text.secondary : T.text.primary,
-                                                        letterSpacing: "-0.01em",
-                                                        lineHeight: 1.12,
-                                                        display: "-webkit-box",
-                                                        WebkitLineClamp: 2,
-                                                        WebkitBoxOrient: "vertical",
-                                                        overflow: "hidden",
-                                                    }}
-                                                >
-                                                    {getCardDisplayName(card)}
-                                                </div>
-                                                <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                                                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3, minWidth: 90 }}>
-                                                        <div style={{ textAlign: "right", minWidth: 90 }}>
-                                                            <div style={{ fontSize: 13.5, fontWeight: 850, color: balanceColor, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.08 }}>
-                                                                {fmt(visibleBalance)}
-                                                            </div>
-                                                            {limit > 0 && (
-                                                                <div style={{ fontSize: 8.25, color: T.text.muted, fontFamily: T.font.mono, marginTop: 1, lineHeight: 1.05 }}>
-                                                                    / {fmt(limit)}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                        {utilization != null && limit > 0 && (
-                                                            <div
-                                                                style={{
-                                                                    display: "grid",
-                                                                    gridTemplateColumns: "1fr auto",
-                                                                    gap: 5,
-                                                                    alignItems: "center",
-                                                                    width: "100%",
-                                                                }}
-                                                            >
-                                                                <span
-                                                                    style={{
-                                                                        display: "block",
-                                                                        width: "100%",
-                                                                        height: 4,
-                                                                        borderRadius: 99,
-                                                                        background: `${utilizationColor}14`,
-                                                                        overflow: "hidden",
-                                                                        boxShadow: `inset 0 0 0 1px ${T.border.subtle}`,
-                                                                    }}
-                                                                >
-                                                                    <span
-                                                                        style={{
-                                                                            display: "block",
-                                                                            width: `${Math.min(100, utilization)}%`,
-                                                                            height: "100%",
-                                                                            borderRadius: 99,
-                                                                            background: utilizationColor,
-                                                                            transition: "width 0.4s ease",
-                                                                        }}
-                                                                    />
-                                                                </span>
-                                                                <span
-                                                                    style={{
-                                                                        fontSize: 7.75,
-                                                                        fontFamily: T.font.mono,
-                                                                        color: utilizationColor,
-                                                                        fontWeight: 800,
-                                                                        letterSpacing: "-0.01em",
-                                                                    }}
-                                                                >
-                                                                    {Math.round(utilization)}%
-                                                                </span>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                    <button type="button"
-                                                        onClick={() => startEdit(card)}
-                                                        style={{ width: 22, height: 22, borderRadius: 7, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
-                                                    >
-                                                        <Edit3 size={10} />
-                                                    </button>
-                                                </div>
-                                                <div
-                                                    style={{
-                                                        gridColumn: "2 / 4",
-                                                        display: "flex",
-                                                        alignItems: "center",
-                                                        gap: 4,
-                                                        flexWrap: "wrap",
-                                                        minWidth: 0,
-                                                        marginTop: 1,
-                                                    }}
-                                                >
-                                                    {statusChips.map((chip) => (
-                                                        <span
-                                                            key={`${card.id}-${chip.label}`}
-                                                            style={{
-                                                                padding: "1px 6px",
-                                                                borderRadius: 999,
-                                                                fontSize: 8,
-                                                                fontWeight: 800,
-                                                                fontFamily: T.font.mono,
-                                                                letterSpacing: "0.02em",
-                                                                border: chip.tone === "warning" ? `1px solid ${T.status.amber}28` : chip.tone === "good" ? `1px solid ${T.accent.emerald}22` : chip.tone === "danger" ? `1px solid ${T.status.red}24` : `1px solid ${T.border.subtle}`,
-                                                                background: chip.tone === "warning" ? `${T.status.amber}12` : chip.tone === "good" ? `${T.accent.emerald}12` : chip.tone === "danger" ? `${T.status.red}10` : T.bg.surface,
-                                                                color: chip.tone === "warning" ? T.status.amber : chip.tone === "good" ? T.accent.emerald : chip.tone === "danger" ? T.status.red : T.text.dim,
-                                                            }}
-                                                        >
-                                                            {chip.label}
-                                                        </span>
-                                                    ))}
-                                                    {metaTokens.map((token) => (
-                                                        <span
-                                                            key={`${card.id}-${token}`}
-                                                            style={{
-                                                                fontSize: 8.25,
-                                                                color: token.startsWith("Sync ") ? accentColor : T.text.muted,
-                                                                fontFamily: T.font.mono,
-                                                                opacity: token.startsWith("Sync ") ? 0.92 : 0.82,
-                                                                whiteSpace: "nowrap",
-                                                                lineHeight: 1,
-                                                            }}
-                                                        >
-                                                            {token}
-                                                        </span>
-                                                    ))}
-                                                    {plannedState?.remainingAmount && (
-                                                        <span style={{ padding: "1px 6px", borderRadius: 999, background: `${T.accent.emerald}12`, border: `1px solid ${T.accent.emerald}1f`, fontSize: 8, fontWeight: 800, fontFamily: T.font.mono, color: T.accent.emerald }}>
-                                                            Planned {fmt(plannedState.projectedBalance || 0)}
-                                                        </span>
-                                                    )}
-                                                </div>
                                             </div>
                                         </div>
                                     )}

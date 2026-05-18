@@ -1,6 +1,7 @@
 import { APP_VERSION } from "./constants.js";
 import { extractDashboardMetrics } from "./auditExportMetrics.js";
 import { SimplePdfDocument } from "./simplePdf.js";
+import { summarizeNextActionForExport } from "./utils/auditModel.js";
 import { fmt } from "./utils/formatting.js";
 
 const PDF_PAGE = {
@@ -220,7 +221,7 @@ export function buildAuditPdfBase64(audit, dateStr) {
   addWrappedText(
     [
       parsed?.healthScore?.summary,
-      normalizeExportValue(parsed?.structured?.nextAction || parsed?.sections?.nextAction),
+      summarizeNextActionForExport(parsed?.structured?.nextAction),
       ...normalizeList(parsed?.alertsCard).slice(0, 2),
     ].filter(Boolean).join(" "),
     {

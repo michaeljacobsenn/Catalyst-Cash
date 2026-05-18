@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   buildGroupedRenewalItems,
   buildRenewalGroups,
+  buildRenewalStackGroups,
   calculateMonthlyRenewalTotal,
   countActiveRenewalItems,
   countInactiveRenewalItems,
   createEmptyRenewalFormState,
   isInactiveRenewal,
+  assignRenewalToCustomStack,
+  assignRenewalToStack,
+  ungroupRenewalFromStack,
 } from "./model";
 
 const categoryMeta = {
@@ -345,6 +349,145 @@ describe("renewals model", () => {
     ];
 
     expect(calculateMonthlyRenewalTotal(items as never[])).toBeCloseTo(10 * 4.33 + (20 / 2) * 4.33 + 30 + 10, 1);
+  });
+
+  it("excludes skipped renewals from active counts and monthly projections", () => {
+    const items = [
+      { name: "Netflix", amount: 15, interval: 1, intervalUnit: "months" },
+      {
+        name: "Spotify",
+        amount: 12,
+        interval: 1,
+        intervalUnit: "months",
+        status: "skipped",
+        originalRenewalDate: "2026-05-20",
+        nextActiveRenewalDate: "2026-06-20",
+      },
+    ];
+
+    expect(countActiveRenewalItems(items as never[])).toBe(1);
+    expect(calculateMonthlyRenewalTotal(items as never[])).toBe(15);
+  });
+
+  it("builds parent subscription stacks and recomputes totals from children", () => {
+    const items = buildGroupedRenewalItems(
+      [
+        { name: "iCloud+", amount: 2.99, interval: 1, intervalUnit: "months", chargedTo: "Apple", stackParentMerchant: "apple" },
+        { name: "Apple Music", amount: 10.99, interval: 1, intervalUnit: "months", chargedTo: "Apple", stackParentMerchant: "apple" },
+        { name: "Mystery Apple", amount: 4.99, interval: 1, intervalUnit: "months", chargedTo: "Apple", stackParentMerchant: "apple", stackChildStatus: "unidentified", stackReviewRequired: true },
+        { name: "Amazon Prime", amount: 14.99, interval: 1, intervalUnit: "months", chargedTo: "Amazon", stackParentMerchant: "amazon", status: "skipped" },
+      ] as never[],
+      [],
+      "2026-05-14"
+    );
+
+    const stacks = buildRenewalStackGroups(items);
+    expect(stacks.find((stack) => stack.parentMerchant === "apple")).toMatchObject({
+      parentName: "Apple",
+      total: 18.97,
+      childCount: 3,
+      flags: ["review"],
+    });
+    expect(stacks.find((stack) => stack.parentMerchant === "amazon")).toMatchObject({
+      total: 0,
+      childCount: 1,
+      flags: ["skipped"],
+    });
+  });
+
+  it("does not infer stack membership from a renewal name or payment merchant", () => {
+    const items = buildGroupedRenewalItems(
+      [
+        { name: "Apple", amount: 9.99, interval: 1, intervalUnit: "months", chargedTo: "Apple Card" },
+        { name: "Amazon", amount: 14.99, interval: 1, intervalUnit: "months", source: "Amazon" },
+      ] as never[],
+      [],
+      "2026-05-14"
+    );
+
+    expect(buildRenewalStackGroups(items)).toEqual([]);
+  });
+
+  it("keeps explicit stack membership unchanged when only the renewal name changes", () => {
+    const renamed = {
+      id: "icloud",
+      name: "Google",
+      amount: 2.99,
+      interval: 1,
+      intervalUnit: "months",
+      stackParentMerchant: "apple",
+      stackParentName: "Apple",
+    };
+
+    const stacks = buildRenewalStackGroups(buildGroupedRenewalItems([renamed] as never[], [], "2026-05-14"));
+    expect(stacks).toHaveLength(1);
+    expect(stacks[0]).toMatchObject({
+      parentMerchant: "apple",
+      parentName: "Apple",
+      childCount: 1,
+    });
+  });
+
+  it("sorts subscriptions inside a stack using the active renewal sort mode", () => {
+    const items = buildGroupedRenewalItems(
+      [
+        { name: "Later Amazon item", amount: 5, interval: 1, intervalUnit: "months", nextDue: "2026-06-20", stackParentMerchant: "amazon" },
+        { name: "Expensive Amazon item", amount: 25, interval: 1, intervalUnit: "months", nextDue: "2026-06-15", stackParentMerchant: "amazon" },
+        { name: "Early Amazon item", amount: 10, interval: 1, intervalUnit: "months", nextDue: "2026-06-01", stackParentMerchant: "amazon" },
+      ] as never[],
+      [],
+      "2026-05-14"
+    );
+
+    expect(buildRenewalStackGroups(items, "date")[0]?.children.map((child) => child.name)).toEqual([
+      "Early Amazon item",
+      "Expensive Amazon item",
+      "Later Amazon item",
+    ]);
+    expect(buildRenewalStackGroups(items, "amount")[0]?.children.map((child) => child.name)).toEqual([
+      "Expensive Amazon item",
+      "Early Amazon item",
+      "Later Amazon item",
+    ]);
+  });
+
+  it("supports manual grouping and ungrouping of a child subscription", () => {
+    const grouped = assignRenewalToStack(
+      { name: "YouTube Premium", amount: 13.99, interval: 1, intervalUnit: "months" },
+      "google"
+    );
+    expect(grouped).toMatchObject({
+      stackParentMerchant: "google",
+      stackParentName: "Google",
+      stackChildStatus: "identified",
+    });
+
+    const ungrouped = ungroupRenewalFromStack(grouped);
+    expect(ungrouped.stackParentMerchant).toBeUndefined();
+    expect(ungrouped.stackParentName).toBeUndefined();
+  });
+
+  it("persists custom stack metadata on child renewals and derives parent totals", () => {
+    const custom = assignRenewalToCustomStack(
+      { id: "netflix", name: "Netflix", amount: 19, interval: 1, intervalUnit: "months" },
+      { id: "custom-stack-household", name: "Household streaming", createdAt: "2026-05-14T12:00:00.000Z", color: "#7c3aed" }
+    );
+
+    expect(custom).toMatchObject({
+      customStackId: "custom-stack-household",
+      customStackName: "Household streaming",
+      stackParentName: "Household streaming",
+    });
+
+    const stacks = buildRenewalStackGroups(buildGroupedRenewalItems([custom], [], "2026-05-14"));
+    expect(stacks[0]).toMatchObject({
+      id: "custom-stack-household",
+      parentName: "Household streaming",
+      parentType: "custom",
+      total: 19,
+      childCount: 1,
+    });
+    expect(ungroupRenewalFromStack(custom).customStackId).toBeUndefined();
   });
 
   it("renders legacy demo categories that still count as active", () => {

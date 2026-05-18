@@ -8,6 +8,7 @@ export interface TransactionRewardComparison {
   actualRewardValue: number;
   optimalRewardValue: number;
   incrementalRewardValue: number;
+  recommendationReasoning?: string | null;
   usedCardMatched: boolean;
   usedCardMatchConfidence?: "high" | "medium" | "low" | "none" | "bank";
   usedCardMatchSource?: string;
@@ -33,8 +34,9 @@ export interface TransactionRecord {
   merchantKey?: string | null;
   merchantBrand?: string | null;
   merchantConfidence?: string | null;
+  merchantWebsite?: string | null;
   isCredit?: boolean;
-  optimalCard?: { name?: string; effectiveYield?: number; rewardNotes?: string | null } | null;
+  optimalCard?: { name?: string; effectiveYield?: number; rewardNotes?: string | null; rewardReasoning?: string | null } | null;
   usedOptimal?: boolean;
   rewardComparison?: TransactionRewardComparison | null;
 }

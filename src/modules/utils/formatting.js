@@ -3,6 +3,11 @@ import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 
 export const fmt = (value) => formatCurrency(value);
 
+export const fmtMoney = (value) => {
+  const numeric = parseCurrency(value);
+  return numeric == null ? "—" : formatCurrency(numeric);
+};
+
 export const fmtDate = (value) => {
   if (!value) return "—";
 
@@ -11,6 +16,23 @@ export const fmtDate = (value) => {
   } catch {
     return String(value);
   }
+};
+
+export const fmtLongDate = (value) => {
+  if (!value) return "—";
+
+  const text = String(value || "").trim();
+  if (!text) return "—";
+
+  const isoMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const date = isoMatch ? new Date(`${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}T12:00:00`) : new Date(text);
+  if (Number.isNaN(date.getTime())) return text;
+
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
 };
 
 export const stripPaycheckParens = (text) => {

@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { MerchantCategory } from "../types/index.js";
+import { inferMerchantIdentity, normalizeMerchantName } from "../../shared/merchantIdentity.js";
 import { extractCategoryByKeywords, MERCHANT_DATABASE } from "./merchantDatabase.js";
-import { inferMerchantIdentity, normalizeMerchantString } from "./merchantIdentity.js";
 
 export interface NearbyMerchantCandidate {
   id: string;
@@ -187,7 +187,7 @@ const SKIP_NAME_PATTERNS = [
 ];
 
 function compactKey(value: string) {
-  return normalizeMerchantString(value).replace(/\s+/g, "");
+  return normalizeMerchantName(value).replace(/\s+/g, "");
 }
 
 function clamp(value: number, minimum: number, maximum: number) {
@@ -323,14 +323,14 @@ function nativeCategoryTags(hint: string | null | undefined): Record<string, str
 }
 
 function findMerchantDatabaseMatch(name: string) {
-  const normalizedName = normalizeMerchantString(name);
+  const normalizedName = normalizeMerchantName(name);
   const compactName = compactKey(name);
   let bestMatch: (typeof MERCHANT_DATABASE)[number] | null = null;
   let bestScore = 0;
 
   for (const merchant of MERCHANT_DATABASE) {
-    const merchantName = normalizeMerchantString(merchant.name);
-    const merchantId = normalizeMerchantString(String(merchant.id).replace(/_/g, " "));
+    const merchantName = normalizeMerchantName(merchant.name);
+    const merchantId = normalizeMerchantName(String(merchant.id).replace(/_/g, " "));
     const compactMerchantName = compactKey(merchant.name);
     const compactMerchantId = compactKey(String(merchant.id).replace(/_/g, " "));
 

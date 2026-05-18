@@ -2,23 +2,24 @@ import React, { memo, useMemo, useState, type ReactNode } from "react";
 import { buildAuditMovePlan } from "../auditMovePlan.js";
 import { getMoveAssignmentOptions } from "../moveSemantics.js";
 import { Md as UIMd, Mono as UIMono, MoveRow as UIMoveRow } from "../components.js";
+import { Button } from "../components/Button.js";
+import EmptyState from "../components/EmptyState.js";
 import { T } from "../constants.js";
 import {
-  Activity,
   AlertTriangle,
   ArrowLeft,
   CheckCircle,
   CheckSquare,
   Clock,
+  FileText,
   Share2,
   Target,
   TrendingUp,
   Zap,
   type LucideIcon,
 } from "../icons";
-import UiGlyph from "../UiGlyph.js";
-import { Badge as UIBadge, Card as UICard, InlineTooltip as UIInlineTooltip } from "../ui.js";
-import { fmtDate, stripPaycheckParens } from "../utils.js";
+import { InlineTooltip as UIInlineTooltip } from "../ui.js";
+import { fmtLongDate, fmtMoney, stripPaycheckParens } from "../utils.js";
 import AuditExportSheet from "./AuditExportSheet.js";
 import {
   buildActionPreviewRows,
@@ -51,18 +52,6 @@ interface ResultsViewProps {
 
 interface NavigationApi {
   navTo: (tab: string, viewState?: AuditRecord | null) => void;
-}
-
-interface CardProps {
-  children?: ReactNode;
-  className?: string;
-  style?: React.CSSProperties;
-}
-
-interface BadgeProps {
-  children?: ReactNode;
-  variant?: string;
-  style?: React.CSSProperties;
 }
 
 interface MonoProps {
@@ -108,8 +97,14 @@ interface TimelineSectionProps {
   isLast?: boolean;
 }
 
-const Card = UICard as unknown as (props: CardProps) => ReactNode;
-const Badge = UIBadge as unknown as (props: BadgeProps) => ReactNode;
+type AlertFindingLevel = "info" | "warn" | "critical";
+type FindingSeverity = "info" | "warning" | "critical";
+
+interface NormalizedAlertFinding {
+  level: AlertFindingLevel;
+  text: string;
+}
+
 const Mono = UIMono as unknown as (props: MonoProps) => ReactNode;
 const MoveRow = UIMoveRow as unknown as React.ComponentType<MoveRowProps>;
 const Md = UIMd as unknown as (props: MdProps) => ReactNode;
@@ -150,38 +145,132 @@ function getOverviewToneStyles(tone: "green" | "amber" | "red" | "blue" | "neutr
   }
 }
 
+function formatCurrencyMatches(text: string) {
+  return text.replace(/\$-?\d[\d,]*(?:\.\d+)?/g, (token) => {
+    const hasCents = /\.\d+/.test(token);
+    const numeric = Number(token.replace(/[$,]/g, ""));
+    if (!Number.isFinite(numeric)) return token;
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: hasCents ? 2 : 0,
+      maximumFractionDigits: hasCents ? 2 : 0,
+    }).format(numeric);
+  });
+}
+
+function formatDateMatches(text: string) {
+  return text
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, (token) => fmtLongDate(token))
+    .replace(/\b\d{2}-\d{2}-\d{4}\b/g, (token) => {
+      const [month, day, year] = token.split("-");
+      return fmtLongDate(`${year}-${month}-${day}`);
+    });
+}
+
+function formatAuditDisplayText(text: string | null | undefined) {
+  return formatDateMatches(formatCurrencyMatches(String(text || "")));
+}
+
+function cleanReportText(text: string | null | undefined) {
+  const clean = String(text || "")
+    .replace(/[#*_`>-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return formatAuditDisplayText(clean);
+}
+
+function parseAlertLines(text: string | null | undefined) {
+  return String(text || "")
+    .replace(/\r/g, "")
+    .split(/\n+|(?=\b(?:Alert|Critical|Info):)/i)
+    .map((line) => line.replace(/^\s*[-*•]?\s*/u, "").replace(/^(?:Alert|Critical|Info):\s*/i, "").trim())
+    .filter(Boolean)
+    .map(formatAuditDisplayText);
+}
+
+function normalizeAlertLevel(level: unknown): AlertFindingLevel {
+  const normalized = String(level || "").trim().toLowerCase();
+  if (normalized === "critical") return "critical";
+  if (normalized === "warn" || normalized === "warning") return "warn";
+  return "info";
+}
+
+function normalizeStructuredAlertFindings(alertsCard: unknown): NormalizedAlertFinding[] {
+  if (!Array.isArray(alertsCard)) return [];
+  return alertsCard
+    .map((entry) => {
+      if (!entry || typeof entry !== "object") return null;
+      const alert = entry as { level?: unknown; title?: unknown; detail?: unknown };
+      const title = String(alert.title || "").trim();
+      const detail = String(alert.detail || "").trim();
+      const text = title && detail && title !== detail ? `${title}. ${detail}` : title || detail;
+      if (!text) return null;
+      return {
+        level: normalizeAlertLevel(alert.level),
+        text: formatAuditDisplayText(text),
+      };
+    })
+    .filter((entry): entry is NormalizedAlertFinding => Boolean(entry));
+}
+
+function getWorstAlertLevel(findings: NormalizedAlertFinding[]): AlertFindingLevel | null {
+  if (findings.some((finding) => finding.level === "critical")) return "critical";
+  if (findings.some((finding) => finding.level === "warn")) return "warn";
+  if (findings.length > 0) return "info";
+  return null;
+}
+
+function getAlertFindingPresentation(level: AlertFindingLevel | null): { severity: FindingSeverity; title: string } {
+  switch (level) {
+    case "critical":
+      return { severity: "critical", title: "Critical alerts need review" };
+    case "warn":
+      return { severity: "warning", title: "Watch items need review" };
+    case "info":
+      return { severity: "info", title: "Healthy signals to keep" };
+    default:
+      return { severity: "info", title: "No urgent audit findings." };
+  }
+}
+
+function formatAuditDateLabel(value: string) {
+  return fmtLongDate(value);
+}
+
+function parseScoreValue(score: string) {
+  const value = Number(score);
+  return Number.isFinite(value) ? value : null;
+}
+
+function buildMetricSparkline(label: string, history: AuditRecord[]) {
+  const normalized = label.toLowerCase();
+  const realAudits = history.filter((item) => !item.isTest && item.parsed).slice(0, 6).reverse();
+  if (realAudits.length < 2) return undefined;
+  if (normalized.includes("score")) {
+    const values = realAudits
+      .map((item) => Number(item.parsed?.healthScore?.score))
+      .filter((value) => Number.isFinite(value));
+    return values.length >= 2 ? values : undefined;
+  }
+  if (normalized.includes("worth")) {
+    const values = realAudits
+      .map((item) => Number(item.parsed?.netWorth))
+      .filter((value) => Number.isFinite(value));
+    return values.length >= 2 ? values : undefined;
+  }
+  return undefined;
+}
+
 const ReportSection = ({ title, icon: Icon, content, accentColor, badge, isLast = false }: ReportSectionProps) => {
   if (!content || !content.trim()) return null;
   return (
     <section
-      aria-labelledby={`report-section-${title.replace(/\s+/g, "-").toLowerCase()}`}
+      aria-label={title}
       style={{ padding: "18px 0", borderBottom: isLast ? "none" : `1px solid ${T.border.subtle}` }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-        {Icon && (
-          <div
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 9,
-              background: `${accentColor}15`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon size={15} color={accentColor} strokeWidth={2.5} />
-          </div>
-        )}
-        <h2
-          id={`report-section-${title.replace(/\s+/g, "-").toLowerCase()}`}
-          style={{ fontSize: "clamp(16px, 4.5vw, 19px)", fontWeight: 800, color: T.text.primary, letterSpacing: "-0.02em", margin: 0 }}
-        >
-          {title}
-        </h2>
-        {badge}
-      </div>
-      <Md text={content} />
+      <PlainSectionHeading title={title} color={accentColor} meta={badge} icon={Icon} />
+      <Md text={formatAuditDisplayText(content)} />
     </section>
   );
 };
@@ -190,42 +279,17 @@ const TimelineSection = ({ title, icon: Icon, rows, accentColor, badge, isLast =
   if (!rows.length) return null;
   return (
     <section
-      aria-labelledby={`report-section-${title.replace(/\s+/g, "-").toLowerCase()}`}
+      aria-label={title}
       style={{ padding: "18px 0", borderBottom: isLast ? "none" : `1px solid ${T.border.subtle}` }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-        {Icon && (
-          <div
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 9,
-              background: `${accentColor}15`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon size={15} color={accentColor} strokeWidth={2.5} />
-          </div>
-        )}
-        <h2
-          id={`report-section-${title.replace(/\s+/g, "-").toLowerCase()}`}
-          style={{ fontSize: "clamp(16px, 4.5vw, 19px)", fontWeight: 800, color: T.text.primary, letterSpacing: "-0.02em", margin: 0 }}
-        >
-          {title}
-        </h2>
-        {badge}
-      </div>
-      <div style={{ display: "grid", gap: 10 }}>
+      <PlainSectionHeading title={title} color={accentColor} meta={badge || `${rows.length} item${rows.length === 1 ? "" : "s"}`} icon={Icon} />
+      <div style={{ display: "grid", gap: 0 }}>
         {rows.map((row) => (
           <div
             key={`${title}-${row.date}-${row.label}-${row.amount}`}
             style={{
-              padding: "12px 14px",
-              borderRadius: 16,
-              background: `${T.bg.elevated}`,
-              border: `1px solid ${T.border.subtle}`,
+              padding: "12px 0",
+              borderBottom: `1px solid ${T.border.subtle}`,
               display: "grid",
               gridTemplateColumns: "minmax(0, 1fr) auto",
               gap: 12,
@@ -238,31 +302,23 @@ const TimelineSection = ({ title, icon: Icon, rows, accentColor, badge, isLast =
                   display: "inline-flex",
                   alignItems: "center",
                   width: "fit-content",
-                  padding: "4px 8px",
-                  borderRadius: 999,
-                  background: `${accentColor}12`,
-                  border: `1px solid ${accentColor}18`,
                   color: accentColor,
                   fontSize: 10,
                   fontWeight: 900,
-                  fontFamily: T.font.mono,
-                  letterSpacing: "0.04em",
+                  fontFamily: T.font.sans,
+                  letterSpacing: 0,
                   fontVariantNumeric: "tabular-nums",
                 }}
               >
-                {row.date}
+                {formatAuditDateLabel(row.date)}
               </div>
               <div style={{ fontSize: 14, fontWeight: 700, color: T.text.primary, lineHeight: 1.45, minWidth: 0 }}>
-                {row.label}
+                {formatAuditDisplayText(row.label)}
               </div>
             </div>
             {row.amount ? (
               <div
                 style={{
-                  padding: "6px 10px",
-                  borderRadius: 999,
-                  background: `${T.bg.card}92`,
-                  border: `1px solid ${T.border.subtle}`,
                   color: T.text.primary,
                   fontSize: 11,
                   fontWeight: 900,
@@ -271,7 +327,7 @@ const TimelineSection = ({ title, icon: Icon, rows, accentColor, badge, isLast =
                   fontVariantNumeric: "tabular-nums",
                 }}
               >
-                {row.amount}
+                {formatAuditDisplayText(row.amount)}
               </div>
             ) : null}
           </div>
@@ -280,6 +336,89 @@ const TimelineSection = ({ title, icon: Icon, rows, accentColor, badge, isLast =
     </section>
   );
 };
+
+const PlainSectionHeading = ({
+  title,
+  color,
+  meta,
+  icon: Icon,
+}: {
+  title: ReactNode;
+  color: string;
+  meta?: ReactNode | undefined;
+  icon?: LucideIcon | undefined;
+}) => (
+  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
+    <div style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0 }}>
+      {Icon ? <Icon size={14} color={color} strokeWidth={2.4} style={{ flexShrink: 0, transform: "translateY(1px)" }} /> : null}
+      <h2 style={{ margin: 0, color: T.text.primary, fontSize: "clamp(16px, 4.4vw, 19px)", lineHeight: 1.15, fontWeight: 850, letterSpacing: 0 }}>
+        {title}
+      </h2>
+    </div>
+    {meta ? (
+      <div style={{ color, fontFamily: T.font.mono, fontSize: 10.5, fontWeight: 850, whiteSpace: "nowrap" }}>
+        {meta}
+      </div>
+    ) : null}
+  </div>
+);
+
+function AlertFindingsContent({
+  lines,
+  expanded,
+  onToggle,
+}: {
+  lines: string[];
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const visibleLines = expanded ? lines : lines.slice(0, 3);
+  return (
+    <div style={{ display: "grid", gap: T.spacing.sm }}>
+      <ul
+        style={{
+          display: "grid",
+          gap: T.spacing.xs,
+          margin: 0,
+          paddingLeft: 18,
+          listStylePosition: "outside",
+        }}
+      >
+      {visibleLines.map((line, index) => (
+        <li
+          key={`${index}-${line}`}
+          style={{
+            paddingLeft: 2,
+            lineHeight: 1.5,
+          }}
+        >
+          {line}
+        </li>
+      ))}
+      </ul>
+      {lines.length > 3 ? (
+        <button
+          type="button"
+          onClick={onToggle}
+          style={{
+            width: "fit-content",
+            padding: "5px 9px",
+            borderRadius: 999,
+            border: `1px solid ${T.border.subtle}`,
+            background: T.bg.card,
+            color: T.text.secondary,
+            fontSize: 10.5,
+            fontWeight: 800,
+            fontFamily: T.font.sans,
+            cursor: "pointer",
+          }}
+        >
+          {expanded ? "Show less" : `+${lines.length - 3} more`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 export default memo(function ResultsView({
   audit,
@@ -298,6 +437,8 @@ export default memo(function ResultsView({
   const { navTo } = useNavigation() as NavigationApi;
 
   const [showExportSheet, setShowExportSheet] = useState<boolean>(false);
+  const [expandedFindings, setExpandedFindings] = useState<Record<string, boolean>>({});
+  const [showMathDetails, setShowMathDetails] = useState<boolean>(false);
   const isSmallPhone = typeof window !== "undefined" ? window.innerWidth <= 390 : false;
   const isNarrowResultsLayout = typeof window !== "undefined" ? window.innerWidth <= 520 : false;
   if (!audit)
@@ -314,23 +455,22 @@ export default memo(function ResultsView({
           textAlign: "center",
         }}
       >
-        <Card
+        <div
           style={{
             width: "100%",
-            maxWidth: 420,
-            padding: "22px 18px",
-            border: `1px solid ${T.border.default}`,
-            background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
+            maxWidth: 520,
+            padding: isSmallPhone ? 12 : 18,
           }}
         >
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
-            <UiGlyph glyph="⚡" size={26} color={T.accent.primary} />
-          </div>
-          <p style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, margin: "0 0 6px" }}>No audit results yet</p>
-          <p style={{ fontSize: 13, lineHeight: 1.55, color: T.text.secondary, margin: 0 }}>
-            Run an audit first and this screen will turn into your readable weekly game plan.
-          </p>
-        </Card>
+          <EmptyState
+            variant="firstUse"
+            icon={FileText}
+            title="Run your first audit"
+            description="Your weekly briefing will show the score, findings, key metrics, and next moves once the audit is complete."
+            primaryAction={{ label: "Run your first audit", onClick: () => navTo("audit") }}
+            teachingHint="Tip: Catalyst turns your latest balances, bills, and goals into a readable financial briefing."
+          />
+        </div>
       </div>
     );
   const parsed = audit.parsed;
@@ -344,10 +484,8 @@ export default memo(function ResultsView({
       ? parsed.structured.nextAction
       : null;
   const baseNextActionNarrative = useMemo(() => {
-    const sectionText = typeof sections?.nextAction === "string" ? sections.nextAction.trim() : "";
-    if (sectionText) return sectionText;
     return [nextActionCard?.title, nextActionCard?.detail].filter((value): value is string => Boolean(value && value.trim())).join("\n");
-  }, [nextActionCard?.detail, nextActionCard?.title, sections?.nextAction]);
+  }, [nextActionCard?.detail, nextActionCard?.title]);
   const tacticalPlaybook = useMemo(
     () =>
       buildTacticalPlaybookData({
@@ -439,11 +577,75 @@ export default memo(function ResultsView({
     [auditHandlingNotes.badgeLabel, degradedInfo?.safetyState, displayMoveItems.length, headerCard, isDegraded, parsed.dashboardCard, parsed.healthScore, parsed.status]
   );
   const scoreToneStyles = getOverviewToneStyles(resultsOverview.scoreTone);
-  const statusToneStyles = getOverviewToneStyles(resultsOverview.statusTone);
   const freedomJourneyMetrics = useMemo(() => buildFreedomJourneyMetrics(history), [history]);
   const radarRows = useMemo(() => buildTimelineRows(sections.radar), [sections.radar]);
   const longRangeRows = useMemo(() => buildTimelineRows(sections.longRange), [sections.longRange]);
   const forwardRadarRows = useMemo(() => buildTimelineRows(sections.forwardRadar), [sections.forwardRadar]);
+  const scoreValue = parseScoreValue(resultsOverview.score);
+  const structuredAlertFindings = useMemo(() => normalizeStructuredAlertFindings(parsed.structured?.alertsCard), [parsed.structured?.alertsCard]);
+  const fallbackAlertLines = useMemo(() => parseAlertLines(sections.alerts), [sections.alerts]);
+  const hasFallbackAlerts = structuredAlertFindings.length === 0 && Boolean(sections.alerts && !/^\s*(no\s*alerts|omit|none|\[\])\s*$/i.test(sections.alerts) && sections.alerts.length > 5);
+  const alertFindings = useMemo(
+    () => structuredAlertFindings.length > 0
+      ? structuredAlertFindings
+      : hasFallbackAlerts
+        ? fallbackAlertLines.map((line) => ({ level: "warn" as const, text: line }))
+        : [],
+    [fallbackAlertLines, hasFallbackAlerts, structuredAlertFindings]
+  );
+  const worstAlertLevel = useMemo(() => getWorstAlertLevel(alertFindings), [alertFindings]);
+  const alertFindingPresentation = useMemo(() => getAlertFindingPresentation(worstAlertLevel), [worstAlertLevel]);
+  const findings = useMemo(() => {
+    const cards: Array<{ key: string; severity: FindingSeverity; title: string; description?: ReactNode; actionLabel?: string; onAction?: () => void }> = [];
+    if (isDegraded) {
+      cards.push({
+        key: "degraded",
+        severity: "warning",
+        title: "Model narrative did not return.",
+        description: formatAuditDisplayText(degradedInfo?.reason || "This briefing uses native cash math."),
+      });
+    }
+    if (alertFindings.length > 0) {
+      const expanded = Boolean(expandedFindings.alerts);
+      cards.push({
+        key: "alerts",
+        severity: alertFindingPresentation.severity,
+        title: alertFindingPresentation.title,
+        description: (
+          <AlertFindingsContent
+            lines={alertFindings.map((finding) => finding.text)}
+            expanded={expanded}
+            onToggle={() => setExpandedFindings((currentValue) => ({ ...currentValue, alerts: !currentValue.alerts }))}
+          />
+        ),
+      });
+    }
+    if (auditHandlingNotes.content) {
+      cards.push({
+        key: "handling",
+        severity: isDegraded ? "warning" : "info",
+        title: isDegraded ? "Native cash math notes." : "Audit math corrected against native math.",
+        description: cleanReportText(auditHandlingNotes.content),
+      });
+    }
+    if (cards.length === 0) {
+      cards.push({
+        key: "clear",
+        severity: alertFindingPresentation.severity,
+        title: alertFindingPresentation.title,
+        description: "No critical warning surfaced in this audit.",
+      });
+    }
+    return cards;
+  }, [alertFindingPresentation.severity, alertFindingPresentation.title, alertFindings, auditHandlingNotes.content, degradedInfo?.reason, expandedFindings.alerts, isDegraded]);
+  const keyMetricCards = useMemo(
+    () =>
+      resultsOverview.metrics.map((metric) => ({
+        ...metric,
+        sparkline: buildMetricSparkline(metric.label, history),
+      })),
+    [history, resultsOverview.metrics]
+  );
 
   const handleExitResults = (): void => {
     if (onBack) return onBack();
@@ -469,7 +671,7 @@ export default memo(function ResultsView({
           top: 0,
           zIndex: 18,
           width: "100%",
-          maxWidth: 768,
+          maxWidth: 1120,
           paddingTop: "calc(env(safe-area-inset-top, 0px) + 6px)",
           paddingLeft: 16,
           paddingRight: 16,
@@ -527,14 +729,15 @@ export default memo(function ResultsView({
               lineHeight: 1.1,
             }}
           >
-            Audit Results
+            AUDIT RESULTS
           </div>
           <h1
             style={{
               fontSize: 17,
               fontWeight: 850,
               color: T.text.primary,
-              letterSpacing: "-0.02em",
+              letterSpacing: 0,
+              fontFamily: T.font.display,
               lineHeight: 1.1,
               whiteSpace: "nowrap",
               overflow: "hidden",
@@ -568,7 +771,7 @@ export default memo(function ResultsView({
         </button>
       </header>
 
-      <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column", gap: 12, paddingTop: 12 }}>
+      <div style={{ width: "100%", maxWidth: 1120, display: "flex", flexDirection: "column", gap: 14, paddingTop: 12, paddingLeft: 16, paddingRight: 16 }}>
 
       <div
         style={{
@@ -580,200 +783,95 @@ export default memo(function ResultsView({
         }}
       >
         <Mono size={11} color={T.text.dim}>
-          {fmtDate(audit.date)}
+          {fmtLongDate(audit.date)}
         </Mono>
-        {audit.isTest && <Badge variant="amber">TEST · NOT SAVED</Badge>}
-        {!isDegraded && auditHandlingNotes.badgeLabel && <Badge variant="teal">{auditHandlingNotes.badgeLabel}</Badge>}
+        {audit.isTest && <Mono size={11} color={T.status.amber}>test · not saved</Mono>}
+        {!isDegraded && auditHandlingNotes.badgeLabel && <Mono size={11} color={T.accent.primary}>{auditHandlingNotes.badgeLabel}</Mono>}
       </div>
 
       {showExportSheet && audit && (
         <AuditExportSheet audit={audit} onClose={() => setShowExportSheet(false)} />
       )}
 
-      <Card
+      <section
+        aria-label="Audit summary"
         style={{
-          padding: isSmallPhone ? "16px" : "20px 22px",
-          background: `radial-gradient(circle at 92% 8%, ${scoreToneStyles.color}14, transparent 32%), linear-gradient(150deg, ${T.bg.card} 0%, ${T.bg.elevated} 58%, ${T.bg.surface} 100%)`,
-          border: `1px solid ${scoreToneStyles.color}24`,
-          boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.035)`,
-          overflow: "hidden",
-          position: "relative",
+          padding: isSmallPhone ? "12px 0 18px" : "16px 0 22px",
+          borderBottom: `1px solid ${T.border.subtle}`,
         }}
       >
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: isNarrowResultsLayout ? "1fr" : "minmax(0, 1.15fr) minmax(250px, 0.95fr)",
-            gap: 16,
-            alignItems: isNarrowResultsLayout ? "stretch" : "start",
-            position: "relative",
-            zIndex: 1,
-          }}
-        >
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.08em", fontFamily: T.font.mono }}>
-              FIRST READ
+        <PlainSectionHeading
+          title="Audit Summary"
+          color={scoreToneStyles.color}
+          icon={FileText}
+          meta={`Grade ${resultsOverview.grade}`}
+        />
+        <div style={{ display: "grid", gridTemplateColumns: isNarrowResultsLayout ? "1fr" : "minmax(0, 0.72fr) minmax(0, 1fr)", gap: 18, alignItems: "end" }}>
+          <div>
+            <div style={{ color: scoreToneStyles.color, fontFamily: T.font.display, fontSize: "clamp(54px, 18vw, 88px)", lineHeight: 0.9, fontWeight: 950, letterSpacing: 0 }}>
+              {scoreValue ?? resultsOverview.score}
             </div>
-            <div style={{ display: "flex", alignItems: "flex-end", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
-              <div style={{ fontSize: "clamp(42px, 11vw, 58px)", lineHeight: 0.9, fontWeight: 950, letterSpacing: 0, color: scoreToneStyles.color, fontVariantNumeric: "tabular-nums" }}>
-                {resultsOverview.score}
-              </div>
-              <div style={{ paddingBottom: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <div
-                  style={{
-                    padding: "6px 10px",
-                    borderRadius: 999,
-                    background: scoreToneStyles.background,
-                    border: scoreToneStyles.border,
-                    color: scoreToneStyles.color,
-                    fontSize: 11,
-                    fontWeight: 900,
-                    fontFamily: T.font.mono,
-                    letterSpacing: "0.04em",
-                  }}
-                >
-                  GRADE {resultsOverview.grade}
-                </div>
-              </div>
+            <div style={{ marginTop: 8, color: T.text.secondary, fontSize: 12, lineHeight: 1.45 }}>
+              Financial readiness · {resultsOverview.statusLabel}
             </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-              <div
-                style={{
-                  padding: "6px 10px",
-                  borderRadius: 999,
-                  background: statusToneStyles.background,
-                  border: statusToneStyles.border,
-                  color: statusToneStyles.color,
-                  fontSize: 11,
-                  fontWeight: 900,
-                  fontFamily: T.font.mono,
-                  letterSpacing: "0.04em",
-                }}
-              >
-                {resultsOverview.statusLabel}
-              </div>
-              <div
-                style={{
-                  padding: "6px 10px",
-                  borderRadius: 999,
-                  background: `${T.accent.primary}12`,
-                  border: `1px solid ${T.accent.primary}18`,
-                  color: T.accent.primary,
-                  fontSize: 11,
-                  fontWeight: 900,
-                  fontFamily: T.font.mono,
-                  letterSpacing: "0.04em",
-                }}
-              >
-                {resultsOverview.modeLabel}
-              </div>
-              {resultsOverview.confidenceLabel ? (
-                <div
-                  style={{
-                    padding: "6px 10px",
-                    borderRadius: 999,
-                    background: `${T.bg.card}88`,
-                    border: `1px solid ${T.border.subtle}`,
-                    color: T.text.secondary,
-                    fontSize: 11,
-                    fontWeight: 800,
-                    fontFamily: T.font.mono,
-                    letterSpacing: "0.03em",
-                  }}
-                >
-                  {resultsOverview.confidenceLabel}
-                </div>
-              ) : null}
-            </div>
-            <p style={{ margin: "12px 0 0", fontSize: 13, lineHeight: 1.7, color: T.text.secondary, maxWidth: isNarrowResultsLayout ? "100%" : 480 }}>
-              {resultsOverview.summary}
-            </p>
           </div>
-
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: isNarrowResultsLayout ? "repeat(2, minmax(0, 1fr))" : "repeat(auto-fit, minmax(118px, 1fr))",
-              gap: 10,
-              alignSelf: "stretch",
-            }}
-          >
-            {resultsOverview.metrics.map((metric, index) => {
-              const toneStyles = getOverviewToneStyles(metric.tone);
-              return (
-                <div
-                  key={metric.label}
-                  style={{
-                    padding: "13px 12px 12px",
-                    borderRadius: 16,
-                    background: `linear-gradient(180deg, ${toneStyles.background}, ${T.bg.surface}72)`,
-                    border: toneStyles.border,
-                    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.026)",
-                    minWidth: 0,
-                    gridColumn:
-                      isNarrowResultsLayout && resultsOverview.metrics.length % 2 === 1 && index === resultsOverview.metrics.length - 1
-                        ? "1 / -1"
-                        : undefined,
-                  }}
-                >
-                  <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em", textTransform: "uppercase" }}>
-                    {metric.label}
-                  </div>
-                  <div style={{ marginTop: 8, fontSize: 17, fontWeight: 950, color: toneStyles.color, lineHeight: 1.15, letterSpacing: 0, fontVariantNumeric: "tabular-nums" }}>
-                    {metric.value}
-                  </div>
-                </div>
-              );
-            })}
+          <div style={{ color: T.text.secondary, fontSize: 14, lineHeight: 1.6 }}>
+            <p style={{ margin: 0 }}>{resultsOverview.summary}</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 12, color: T.text.dim, fontFamily: T.font.mono, fontSize: 10.5, fontWeight: 800 }}>
+              <span>{resultsOverview.modeLabel}</span>
+              {resultsOverview.confidenceLabel ? <span>{resultsOverview.confidenceLabel}</span> : null}
+              <span>{resultsOverview.statusLabel}</span>
+            </div>
           </div>
         </div>
-      </Card>
+      </section>
 
-      {isDegraded && (
-        <Card
-          style={{
-            marginBottom: 14,
-            padding: 16,
-            border: `1px solid ${T.status.amber}22`,
-            background: T.bg.card,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: T.status.amber, fontFamily: T.font.mono, letterSpacing: "0.06em" }}>
-                DEGRADED AUDIT
+      <section aria-label="Findings" style={{ padding: "18px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
+        <PlainSectionHeading title="Findings" color={T.status.amber} icon={AlertTriangle} meta={`${findings.length} signal${findings.length === 1 ? "" : "s"}`} />
+        <div style={{ display: "grid", gap: 0 }}>
+          {findings.map((finding) => (
+            <div
+              key={finding.key}
+              style={{
+                display: "grid",
+                gridTemplateColumns: isSmallPhone ? "1fr" : "minmax(0, 0.36fr) minmax(0, 0.64fr)",
+                gap: isSmallPhone ? 4 : 16,
+                padding: "12px 0",
+                borderBottom: `1px solid ${T.border.subtle}`,
+              }}
+            >
+              <div style={{ color: finding.severity === "critical" ? T.status.red : finding.severity === "warning" ? T.status.amber : T.status.blue, fontSize: 11, fontWeight: 850, fontFamily: T.font.mono }}>
+                {finding.title}
               </div>
-              <h2 style={{ margin: "6px 0 0", fontSize: 18, fontWeight: 800, color: T.text.primary }}>
-                Full AI narrative unavailable
-              </h2>
+              <div style={{ color: T.text.secondary, fontSize: 12.5, lineHeight: 1.55 }}>{finding.description}</div>
+              {finding.actionLabel && finding.onAction ? (
+                <button type="button" onClick={finding.onAction} style={{ justifySelf: "start", border: "none", borderBottom: `1px solid ${T.border.subtle}`, background: "transparent", color: T.accent.primary, fontSize: 11, fontWeight: 800, padding: "3px 0", cursor: "pointer" }}>
+                  {finding.actionLabel}
+                </button>
+              ) : null}
             </div>
-            <Badge variant="amber">NATIVE FALLBACK</Badge>
-          </div>
-          <p style={{ margin: 0, fontSize: 13, color: T.text.secondary, lineHeight: 1.6 }}>
-            {degradedInfo.reason}
-          </p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 10, marginTop: 14 }}>
-            <div style={{ padding: "12px 12px 10px", borderRadius: T.radius.lg, background: T.bg.elevated, border: `1px solid ${T.border.subtle}` }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em" }}>NATIVE SCORE</div>
-              <div style={{ marginTop: 5, fontSize: 20, fontWeight: 900, color: T.text.primary }}>
-                {parsed.healthScore?.score ?? "—"}
-              </div>
+          ))}
+        </div>
+      </section>
+
+      <section aria-label="Key Metrics" style={{ padding: "18px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
+        <PlainSectionHeading title="Key Metrics" color={T.accent.primary} icon={TrendingUp} meta={`${keyMetricCards.length + (isDegraded ? 3 : 0)} metrics`} />
+        <div style={{ display: "grid", gap: 0 }}>
+          {keyMetricCards.map((metric) => (
+            <div key={metric.label} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 14, padding: "10px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
+              <span style={{ color: T.text.secondary, fontSize: 12 }}>{metric.label}</span>
+              <span style={{ color: metric.tone === "red" ? T.status.red : metric.tone === "green" ? T.status.green : T.text.primary, fontFamily: T.font.mono, fontSize: 14, fontWeight: 850, textAlign: "right" }}>{formatAuditDisplayText(metric.value)}</span>
             </div>
-            <div style={{ padding: "12px 12px 10px", borderRadius: T.radius.lg, background: T.bg.elevated, border: `1px solid ${T.border.subtle}` }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em" }}>SAFETY STATE</div>
-              <div style={{ marginTop: 5, fontSize: 16, fontWeight: 800, color: T.text.primary, textTransform: "capitalize" }}>
-                {degradedInfo.safetyState.level}
-              </div>
-            </div>
-            <div style={{ padding: "12px 12px 10px", borderRadius: T.radius.lg, background: T.bg.elevated, border: `1px solid ${T.border.subtle}` }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em" }}>TOP RISK FLAGS</div>
-              <div style={{ marginTop: 5, fontSize: 12, fontWeight: 700, color: T.text.primary, lineHeight: 1.45 }}>
-                {degradedInfo.riskFlags.length > 0 ? degradedInfo.riskFlags.slice(0, 2).join(", ") : "None"}
-              </div>
-            </div>
-          </div>
-        </Card>
-      )}
+          ))}
+          {isDegraded ? (
+            <>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 14, padding: "10px 0", borderBottom: `1px solid ${T.border.subtle}` }}><span style={{ color: T.text.secondary, fontSize: 12 }}>NATIVE SCORE</span><span style={{ color: T.text.primary, fontFamily: T.font.mono, fontSize: 14, fontWeight: 850 }}>{parsed.healthScore?.score ?? "—"}</span></div>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 14, padding: "10px 0", borderBottom: `1px solid ${T.border.subtle}` }}><span style={{ color: T.text.secondary, fontSize: 12 }}>SAFETY STATE</span><span style={{ color: T.text.primary, fontFamily: T.font.mono, fontSize: 14, fontWeight: 850 }}>{degradedInfo?.safetyState.level ?? "—"}</span></div>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 14, padding: "10px 0", borderBottom: `1px solid ${T.border.subtle}` }}><span style={{ color: T.text.secondary, fontSize: 12 }}>TOP RISK FLAGS</span><span style={{ color: T.text.primary, fontFamily: T.font.mono, fontSize: 12, fontWeight: 850, textAlign: "right" }}>{degradedInfo?.riskFlags.length ? degradedInfo.riskFlags.slice(0, 2).join(", ") : "None"}</span></div>
+            </>
+          ) : null}
+        </div>
+      </section>
 
       {displayMoveItems.length > 0 &&
         (() => {
@@ -783,87 +881,57 @@ export default memo(function ResultsView({
           const pctColor =
             pct >= 100 ? T.status.green : pct >= 80 ? T.status.green : pct >= 40 ? T.status.amber : T.text.dim;
           const allDone = pct >= 100;
-          const circumference = 2 * Math.PI * 16;
-          const strokeOffset = circumference - (circumference * pct) / 100;
           return (
             <div
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 14,
-                padding: isSmallPhone ? "14px 16px" : "15px 18px",
-                background: `linear-gradient(135deg, ${T.bg.card}, ${T.bg.elevated})`,
-                border: `1px solid ${allDone ? T.status.green : pctColor}22`,
-                borderRadius: T.radius.xl,
+                display: "grid",
+                gap: 8,
+                padding: isSmallPhone ? "12px 0" : "14px 0",
+                borderBottom: `1px solid ${T.border.subtle}`,
                 marginBottom: 6,
                 position: "relative",
                 overflow: "hidden",
-                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.026)",
+                boxShadow: "none",
               }}
             >
-              <svg width="44" height="44" viewBox="0 0 40 40" style={{ flexShrink: 0, transform: "rotate(-90deg)" }}>
-                <circle cx="20" cy="20" r="16" fill="none" stroke={T.border.default} strokeWidth="3.5" />
-                <circle
-                  cx="20"
-                  cy="20"
-                  r="16"
-                  fill="none"
-                  stroke={pctColor}
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={strokeOffset}
-                  style={{ transition: "stroke-dashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.4s ease" }}
-                />
-              </svg>
-              <div
-                style={{
-                  position: "absolute",
-                  left: 16,
-                  width: 44,
-                  height: 44,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <span style={{ fontSize: 11, fontWeight: 900, color: pctColor, fontFamily: T.font.mono }}>{pct}%</span>
-              </div>
-              <div style={{ marginLeft: 4 }}>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
                 <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary }}>
                   {done}/{total} Moves Complete
                 </div>
-                <div
-                  style={{
-                    fontSize: 11,
-                    color: allDone ? T.status.green : T.text.dim,
-                    fontWeight: allDone ? 700 : 500,
-                  }}
-                >
-                  {allDone ? "All moves are logged and ready to reconcile against live balances." : `${total - done} still need attention before the week is fully posted.`}
-                </div>
+                <div style={{ fontSize: 11, color: pctColor, fontFamily: T.font.mono, fontWeight: 850 }}>{pct}%</div>
               </div>
+              <div style={{ height: 5, borderRadius: 999, background: T.border.subtle, overflow: "hidden" }}>
+                <div style={{ width: `${pct}%`, height: "100%", borderRadius: 999, background: pctColor }} />
+              </div>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: allDone ? T.status.green : T.text.dim,
+                  fontWeight: allDone ? 700 : 500,
+                }}
+              >
+                {allDone ? "All moves are logged and ready to reconcile against live balances." : `${total - done} still need attention before the week is fully posted.`}
+                </div>
             </div>
           );
         })()}
 
       {isLiveCurrentAudit && movePlan.activeCount > 0 && (
-        <Card
+        <section
+          aria-label="Live move preview"
           style={{
-            padding: isSmallPhone ? "12px 14px" : "14px 16px",
+            padding: isSmallPhone ? "12px 0" : "14px 0",
             marginTop: 8,
             marginBottom: 8,
-            background: T.bg.card,
-            border: `1px solid ${T.accent.emerald}18`,
+            borderTop: `1px solid ${T.border.subtle}`,
+            borderBottom: `1px solid ${T.border.subtle}`,
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8, flexWrap: "wrap" }}>
             <div style={{ fontSize: 12, fontWeight: 800, color: T.text.primary }}>
               Checked moves are previewing in Portfolio until balances confirm them
             </div>
-            {movePlan.reconciledCount > 0 && (
-              <Badge variant="teal">{movePlan.reconciledCount} reflected</Badge>
-            )}
+            {movePlan.reconciledCount > 0 && <span style={{ color: T.accent.emerald, fontFamily: T.font.mono, fontSize: 10.5, fontWeight: 850 }}>{movePlan.reconciledCount} reflected</span>}
           </div>
           <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5, marginBottom: movePlan.highlights.length ? 10 : 0 }}>
             Actual balances remain the source of truth. The preview layer only fills the gap between your completed moves and the next real sync or manual edit.
@@ -874,92 +942,39 @@ export default memo(function ResultsView({
                 <div
                   key={`${highlight.label}-${highlight.delta}`}
                   style={{
-                    padding: "6px 10px",
-                    borderRadius: 999,
-                    background: `${highlight.delta < 0 ? T.status.red : T.accent.emerald}10`,
-                    border: `1px solid ${highlight.delta < 0 ? T.status.red : T.accent.emerald}18`,
                     color: highlight.delta < 0 ? T.status.red : T.accent.emerald,
                     fontSize: 10,
                     fontWeight: 800,
                     fontFamily: T.font.mono,
                   }}
                 >
-                  {highlight.label} {highlight.delta < 0 ? "" : "+"}{Number(highlight.delta || 0).toLocaleString(undefined, { style: "currency", currency: "USD" })}
+                  {highlight.label} {highlight.delta < 0 ? "" : "+"}{fmtMoney(highlight.delta || 0)}
                 </div>
               ))}
             </div>
           )}
-        </Card>
+        </section>
       )}
 
-      <Card
+      <section
         className="slide-up"
+        aria-label="Briefing"
         style={{
-          padding: isSmallPhone ? "14px 16px 18px" : "18px 22px 22px",
+          padding: isSmallPhone ? "12px 0 18px" : "16px 0 22px",
           marginTop: 6,
-          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
-          border: `1px solid ${T.border.default}`,
-          boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,0.03)`,
         }}
       >
-        {sections.alerts && !/^\s*(no\s*alerts|omit|none|\[\])\s*$/i.test(sections.alerts) && sections.alerts.length > 5 && (
-          <div
-            style={{
-              padding: isSmallPhone ? "16px 16px" : "20px 24px",
-              margin: isSmallPhone ? "18px -2px" : "24px -4px",
-              borderRadius: T.radius.lg,
-              background: `linear-gradient(145deg, ${T.status.amber}10, ${T.bg.elevated} 46%, ${T.bg.card})`,
-              border: `1px solid ${T.status.amber}24`,
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.026)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-              <div
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 8,
-                  background: `${T.status.amber}20`,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <AlertTriangle size={16} color={T.status.amber} strokeWidth={2.5} />
-              </div>
-              <span style={{ fontSize: "clamp(15px, 4.5vw, 16px)", fontWeight: 800, color: T.text.primary }}>Critical Alerts</span>
-            </div>
-            <Md text={sections.alerts} />
-          </div>
-        )}
+        <PlainSectionHeading title="Briefing" icon={FileText} color={T.accent.primary} meta={fmtLongDate(audit.date)} />
 
         {(nextActionCard || nextActionNarrative) && (
-          <section aria-labelledby="results-next-action" style={{ padding: "4px 0 22px", borderBottom: `1px solid ${T.border.subtle}` }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
-              <div
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 10,
-                  background: T.accent.primaryDim,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Zap size={16} color={T.accent.primary} strokeWidth={2.5} />
-              </div>
-                <h2 id="results-next-action" style={{ fontSize: "clamp(16px, 4.6vw, 18px)", fontWeight: 800, color: T.text.primary, margin: 0, letterSpacing: "-0.01em" }}>Immediate Next Action</h2>
-              </div>
+          <section aria-label="Next Moves" style={{ padding: "4px 0 22px", borderBottom: `1px solid ${T.border.subtle}` }}>
+            <PlainSectionHeading title="Next Moves" icon={Zap} color={T.accent.primary} meta={nextActionAmount ? formatAuditDisplayText(nextActionAmount) : displayMoveItems.length || undefined} />
             <div
               style={{
-                padding: isSmallPhone ? "16px" : "18px 20px",
-                borderRadius: T.radius.lg,
-                background: T.bg.elevated,
-                border: `1px solid ${T.border.subtle}`,
                 display: "flex",
                 flexDirection: "column",
                 gap: 12,
+                boxShadow: "none",
               }}
             >
               {nextActionTitle || nextActionAmount ? (
@@ -970,52 +985,41 @@ export default memo(function ResultsView({
                     </div>
                   ) : <div />}
                   {nextActionAmount ? (
-                    <div
-                      style={{
-                        padding: "6px 10px",
-                        borderRadius: 999,
-                        background: `${T.accent.primary}14`,
-                        border: `1px solid ${T.accent.primary}24`,
-                        color: T.accent.primary,
-                        fontSize: 11,
-                        fontWeight: 900,
-                        fontFamily: T.font.mono,
-                        letterSpacing: "0.03em",
-                      }}
-                    >
-                      {nextActionAmount}
+                    <div style={{ color: T.accent.primary, fontSize: 11, fontWeight: 900, fontFamily: T.font.mono }}>
+                      {formatAuditDisplayText(nextActionAmount)}
                     </div>
                   ) : null}
                 </div>
               ) : null}
               {nextActionLead ? (
                 <p style={{ fontSize: 13, lineHeight: 1.65, color: T.text.secondary, margin: 0 }}>
-                  {stripPaycheckParens(nextActionLead)}
+                  {formatAuditDisplayText(stripPaycheckParens(nextActionLead))}
                 </p>
               ) : null}
               {allocationLedger.length > 0 ? (
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: isSmallPhone ? "1fr 1fr" : "repeat(auto-fit, minmax(120px, 1fr))",
-                    gap: 8,
+                    gap: 0,
                   }}
                 >
                   {allocationLedger.map((entry) => (
                     <div
                       key={entry.label}
                       style={{
-                        padding: "10px 12px",
-                        borderRadius: 14,
-                        background: `${T.bg.card}92`,
-                        border: `1px solid ${T.border.subtle}`,
+                        padding: "8px 0",
+                        borderBottom: `1px solid ${T.border.subtle}`,
                         minWidth: 0,
+                        display: "flex",
+                        alignItems: "baseline",
+                        justifyContent: "space-between",
+                        gap: 12,
                       }}
                     >
-                      <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em", textTransform: "uppercase" }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, letterSpacing: 0, textTransform: "none" }}>
                         {entry.label}
                       </div>
-                      <div style={{ marginTop: 6, fontSize: 14, fontWeight: 800, color: T.text.primary, fontFamily: T.font.mono }}>
+                      <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary, fontFamily: T.font.mono }}>
                         {entry.value}
                       </div>
                     </div>
@@ -1035,8 +1039,8 @@ export default memo(function ResultsView({
                       fontSize: 10,
                       fontWeight: 800,
                       color: T.text.dim,
-                      letterSpacing: "0.06em",
-                      textTransform: "uppercase",
+                      letterSpacing: 0,
+                      textTransform: "none",
                     }}
                   >
                     {(nextActionCard?.amount && nextActionCard.amount !== "$0.00") ? "This Week's Allocation" : "Protected Need Queue"}
@@ -1049,10 +1053,8 @@ export default memo(function ResultsView({
                         gridTemplateColumns: isSmallPhone ? "1fr auto" : "minmax(0, 1fr) auto",
                         gap: 10,
                         alignItems: "start",
-                        padding: isSmallPhone ? "10px 12px" : "11px 14px",
-                        borderRadius: 14,
-                        background: `${T.bg.card}88`,
-                        border: `1px solid ${T.border.subtle}`,
+                        padding: "10px 0",
+                        borderBottom: `1px solid ${T.border.subtle}`,
                       }}
                     >
                       <div style={{ minWidth: 0 }}>
@@ -1073,16 +1075,12 @@ export default memo(function ResultsView({
                             </div>
                           ) : null}
                           <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>
-                            {row.date ? `Due ${row.date}` : row.detail}
+                            {row.date ? `Due ${formatAuditDateLabel(row.date)}` : formatAuditDisplayText(row.detail)}
                           </div>
                         </div>
                       </div>
                       <div
                         style={{
-                          padding: "5px 9px",
-                          borderRadius: 999,
-                          background: `${T.accent.primary}12`,
-                          border: `1px solid ${T.accent.primary}20`,
                           color: T.accent.primary,
                           fontSize: 10.5,
                           fontWeight: 900,
@@ -1090,63 +1088,52 @@ export default memo(function ResultsView({
                           whiteSpace: "nowrap",
                         }}
                       >
-                        {row.amount}
+                        {formatAuditDisplayText(row.amount)}
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
                 <div style={{ fontSize: 13, lineHeight: 1.65, color: T.text.secondary }}>
-                  {nextActionCard?.detail ? stripPaycheckParens(nextActionCard.detail) : <Md text={stripPaycheckParens(nextActionNarrative)} />}
+                  {nextActionCard?.detail ? formatAuditDisplayText(stripPaycheckParens(nextActionCard.detail)) : <Md text={formatAuditDisplayText(stripPaycheckParens(nextActionNarrative))} />}
                 </div>
               )}
+              {displayMoveItems[0] && !moveChecks[0] ? (
+                <div style={{ display: "flex", justifyContent: "flex-start", paddingTop: T.spacing.xs }}>
+                  <Button variant="primary" icon={<CheckSquare size={16} />} onClick={() => onToggleMove(0)}>
+                    Mark top move done
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </section>
         )}
 
+        {alertFindings.length > 0 ? (
+          <ReportSection
+            title="Alert Detail"
+            icon={AlertTriangle}
+            content={sections.alerts}
+            accentColor={T.status.amber}
+            badge="review"
+          />
+        ) : null}
+
         <ReportSection
           title="Executive Summary"
-          icon={Activity}
+          icon={FileText}
           content={sections.dashboard}
           accentColor={T.accent.primary}
-          badge={<Badge variant="teal">STATE OF THE UNION</Badge>}
+          badge="where you stand"
         />
         {displayMoveItems.length > 0 && (
-          <section aria-labelledby="results-playbook" style={{ padding: "22px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 10, flexWrap: "wrap" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <div
-                  style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 10,
-                    background: T.accent.primaryDim,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <CheckSquare size={16} color={T.accent.primary} strokeWidth={2.5} />
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                  <h2 id="results-playbook" style={{ fontSize: "clamp(17px, 4.8vw, 20px)", fontWeight: 800, margin: 0, letterSpacing: "-0.02em" }}>Tactical Playbook</h2>
-                  <div style={{ fontSize: 11, color: T.text.dim, fontWeight: 700, letterSpacing: "0.02em" }}>
-                    {tacticalPlaybookFallback.subtitle}
-                  </div>
-                </div>
-              </div>
-              <Mono size={12} color={T.text.dim}>
-                {Object.values(moveChecks).filter(Boolean).length}/{displayMoveItems.length} Complete
-              </Mono>
-            </div>
+          <section aria-label="Tactical Playbook" style={{ padding: "22px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
+            <PlainSectionHeading title="Recommended Steps" icon={CheckSquare} color={T.accent.primary} meta={`${Object.values(moveChecks).filter(Boolean).length}/${displayMoveItems.length} complete`} />
             {tacticalPlaybook.fallbackSource && (
               <div
                 style={{
                   marginBottom: 12,
-                  padding: "10px 12px",
-                  borderRadius: 14,
-                  background: T.bg.elevated,
-                  border: `1px solid ${T.border.subtle}`,
+                  padding: "0 0 10px",
                   fontSize: 11.5,
                   color: T.text.secondary,
                   lineHeight: 1.55,
@@ -1201,8 +1188,8 @@ export default memo(function ResultsView({
                         >
                           {hasSourceChoice ? (
                             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                              <span style={{ fontSize: 10, color: T.text.dim, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase" }}>
-                                Funds From
+                              <span style={{ fontSize: 10, color: T.text.dim, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>
+                                Funds from
                               </span>
                               <select
                                 disabled={alreadyApplied}
@@ -1219,8 +1206,8 @@ export default memo(function ResultsView({
                           ) : null}
                           {hasTargetChoice ? (
                             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                              <span style={{ fontSize: 10, color: T.text.dim, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase" }}>
-                                Apply To
+                              <span style={{ fontSize: 10, color: T.text.dim, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>
+                                Apply to
                               </span>
                               <select
                                 disabled={alreadyApplied}
@@ -1251,132 +1238,50 @@ export default memo(function ResultsView({
         )}
 
         {radarRows.length > 0 ? (
-          <TimelineSection title="Radar — 90 Days" icon={Target} rows={radarRows} accentColor={T.status.amber} />
+          <TimelineSection title="RADAR: 90 DAYS" icon={Target} rows={radarRows} accentColor={T.status.amber} />
         ) : (
-          <ReportSection title="Radar — 90 Days" icon={Target} content={sections.radar} accentColor={T.status.amber} />
+          <ReportSection title="RADAR: 90 DAYS" icon={Target} content={sections.radar} accentColor={T.status.amber} />
         )}
         {longRangeRows.length > 0 ? (
-          <TimelineSection title="Long-Range Radar" icon={Clock} rows={longRangeRows} accentColor={T.text.secondary} />
+          <TimelineSection title="LONG-RANGE RADAR" icon={Clock} rows={longRangeRows} accentColor={T.text.secondary} />
         ) : (
-          <ReportSection title="Long-Range Radar" icon={Clock} content={sections.longRange} accentColor={T.text.secondary} />
+          <ReportSection title="LONG-RANGE RADAR" icon={Clock} content={sections.longRange} accentColor={T.text.secondary} />
         )}
         {forwardRadarRows.length > 0 ? (
-          <TimelineSection title="Forward Radar" icon={TrendingUp} rows={forwardRadarRows} accentColor={T.status.blue} />
+          <TimelineSection title="FORWARD RADAR" icon={TrendingUp} rows={forwardRadarRows} accentColor={T.status.blue} />
         ) : (
-          <ReportSection title="Forward Radar" icon={TrendingUp} content={sections.forwardRadar} accentColor={T.status.blue} />
+          <ReportSection title="FORWARD RADAR" icon={TrendingUp} content={sections.forwardRadar} accentColor={T.status.blue} />
         )}
         {investmentsSummary ? (
-          <section aria-labelledby="results-investments" style={{ padding: "22px 0 0" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
-              <div
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 10,
-                  background: `${T.accent.primary}15`,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <TrendingUp size={16} color={T.accent.primary} strokeWidth={2.5} />
-              </div>
-              <h2 id="results-investments" style={{ fontSize: "clamp(17px, 4.8vw, 20px)", fontWeight: 800, margin: 0, letterSpacing: "-0.02em" }}>
-                Investments & Roth
-              </h2>
-            </div>
+          <section aria-label="Investments & Roth" style={{ padding: "22px 0 0" }}>
+            <PlainSectionHeading title="Investments & Roth" icon={TrendingUp} color={T.accent.primary} meta={investmentsSummary.gateStatus || undefined} />
             <div
               style={{
-                padding: isSmallPhone ? "16px" : "18px 20px",
-                borderRadius: T.radius.lg,
-                background: /guard|hold|closed/i.test(investmentsSummary.gateStatus || "")
-                  ? `linear-gradient(180deg, ${T.status.amber}10, ${T.bg.card})`
-                  : /open/i.test(investmentsSummary.gateStatus || "")
-                    ? `linear-gradient(180deg, ${T.status.green}10, ${T.bg.card})`
-                    : `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
-                border: `1px solid ${
-                  /guard|hold|closed/i.test(investmentsSummary.gateStatus || "")
-                    ? `${T.status.amber}22`
-                    : /open/i.test(investmentsSummary.gateStatus || "")
-                      ? `${T.status.green}20`
-                      : T.border.default
-                }`,
                 display: "grid",
                 gap: 14,
               }}
             >
               <div style={{ display: "grid", gap: 6 }}>
-                <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, letterSpacing: 0, textTransform: "none" }}>
                   Balance
                 </div>
                 <div style={{ fontSize: "clamp(24px, 7vw, 30px)", fontWeight: 900, letterSpacing: "-0.03em", color: T.text.primary }}>
-                  {investmentsSummary.balance || "N/A"}
+                  {formatAuditDisplayText(investmentsSummary.balance || "N/A")}
                 </div>
                 {showInvestmentNetWorthAnchor ? (
                   <div style={{ fontSize: 11, color: T.text.secondary }}>
-                    Net worth anchor {investmentsSummary.netWorth}
+                    Net worth anchor {formatAuditDisplayText(investmentsSummary.netWorth)}
                   </div>
                 ) : null}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: isSmallPhone ? "1fr" : "minmax(0,1fr) minmax(0,1fr)", gap: 10 }}>
-                <div
-                  style={{
-                    padding: "12px 14px",
-                    borderRadius: 14,
-                    background: `${T.bg.card}88`,
-                    border: `1px solid ${T.border.subtle}`,
-                  }}
-                >
-                  <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 6 }}>
-                    As Of
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 10 }}>
+                <div style={{ paddingTop: 2 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, letterSpacing: 0, textTransform: "none", marginBottom: 6 }}>
+                    As of
                   </div>
                   <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary }}>
-                    {investmentsSummary.asOf || "N/A"}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    padding: "12px 14px",
-                    borderRadius: 14,
-                    background: `${T.bg.card}88`,
-                    border: `1px solid ${T.border.subtle}`,
-                  }}
-                >
-                  <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 8 }}>
-                    Gate
-                  </div>
-                  <div
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 6,
-                      padding: "7px 10px",
-                      borderRadius: 999,
-                      background: /open/i.test(investmentsSummary.gateStatus || "")
-                        ? `${T.status.green}12`
-                        : /guard|hold|closed/i.test(investmentsSummary.gateStatus || "")
-                          ? `${T.status.amber}14`
-                          : `${T.accent.primary}12`,
-                      border: `1px solid ${
-                        /open/i.test(investmentsSummary.gateStatus || "")
-                          ? `${T.status.green}22`
-                          : /guard|hold|closed/i.test(investmentsSummary.gateStatus || "")
-                            ? `${T.status.amber}24`
-                            : `${T.accent.primary}18`
-                      }`,
-                      color: /open/i.test(investmentsSummary.gateStatus || "")
-                        ? T.status.green
-                        : /guard|hold|closed/i.test(investmentsSummary.gateStatus || "")
-                          ? T.status.amber
-                          : T.accent.primary,
-                      fontSize: 11,
-                      fontWeight: 900,
-                      fontFamily: T.font.mono,
-                      letterSpacing: "0.03em",
-                    }}
-                  >
-                    {investmentsSummary.gateStatus || "N/A"}
+                    {formatAuditDateLabel(investmentsSummary.asOf || "") || "N/A"}
                   </div>
                 </div>
               </div>
@@ -1394,40 +1299,24 @@ export default memo(function ResultsView({
           </section>
         ) : (
           <ReportSection
-            title="Investments & Roth"
+            title="INVESTMENTS & ROTH"
             icon={TrendingUp}
             content={sections.investments}
             accentColor={T.accent.primary}
             isLast={true}
           />
         )}
-      </Card>
+      </section>
 
-      <Card
+      <section
         className="slide-up"
         style={{
           animationDelay: "0.35s",
-          background: T.bg.card,
-          borderColor: T.border.subtle,
-          padding: isSmallPhone ? "14px 14px 12px" : "16px 16px 14px",
+          padding: isSmallPhone ? "16px 0 12px" : "18px 0 14px",
+          borderBottom: `1px solid ${T.border.subtle}`,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-          <div
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
-              background: `${T.status.green}15`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Target size={14} color={T.status.green} strokeWidth={2.5} />
-          </div>
-          <span style={{ fontSize: 12, fontWeight: 800, color: T.text.primary, letterSpacing: "0.03em", textTransform: "uppercase" }}>Freedom Journey</span>
-        </div>
+        <PlainSectionHeading title="Freedom Journey" icon={Target} color={T.status.green} />
 
         {freedomJourneyMetrics.length === 0 ? (
           history.filter((item: AuditRecord) => !item.isTest && item.form).length < 2 ? (
@@ -1460,86 +1349,105 @@ export default memo(function ResultsView({
             </div>
           ))
         )}
-      </Card>
+      </section>
 
-      <Card className="slide-up" style={{ animationDelay: "0.38s", background: T.bg.elevated, padding: isSmallPhone ? "14px" : undefined }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-          <div
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
-              background: `${T.status.blue}15`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Activity size={14} color={T.status.blue} strokeWidth={2.5} />
-          </div>
-          <span style={{ fontSize: 12, fontWeight: 800, color: T.text.primary, letterSpacing: "0.03em", textTransform: "uppercase" }}>How the Math Works</span>
-        </div>
-        <div
+      <section className="slide-up" style={{ animationDelay: "0.38s", padding: "16px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
+        <button
+          type="button"
+          onClick={() => setShowMathDetails((value) => !value)}
+          aria-expanded={showMathDetails}
           style={{
+            border: "none",
+            background: "transparent",
+            color: T.status.blue,
             fontSize: 11,
-            color: T.text.secondary,
-            lineHeight: 1.55,
-            display: "flex",
-            flexDirection: "column",
-            gap: 6,
+            fontWeight: 850,
+            fontFamily: T.font.mono,
+            padding: 0,
+            cursor: "pointer",
           }}
         >
-          <p>
-            <strong>
-              1. <InlineTooltip>Floor</InlineTooltip> Protection:
-            </strong>{" "}
-            We subtract your global floor and buffers from your checking balance to find your <em><InlineTooltip term="Available">Available Capital</InlineTooltip></em>.
-          </p>
-          <p>
-            <strong>2. Time-Critical Bills:</strong> We scan radar for bills due before your next payday and reserve those funds immediately.
-          </p>
-          <p>
-            <strong>3. Minimums & Transfers:</strong> Minimum debt payments and active savings goals (vaults/<InlineTooltip term="Sinking fund">sinking funds</InlineTooltip>) are funded next.
-          </p>
-          <p>
-            <strong>4. Debt Target Selection:</strong> If you have <em>Surplus Capital</em> left over, we analyze ALL your card APRs and balances to find the mathematically perfect target (highest APR avalanche, or lowest balance snowball if configured).
-          </p>
-          <p>
-            <strong>5. Surplus Allocation:</strong> We apply the surplus to the selected target debt to accelerate payoff, dynamically calculating the updated timeline. If configured, we can optimize for a <em><InlineTooltip>Promo sprint</InlineTooltip></em>.
-          </p>
-        </div>
-      </Card>
+          {showMathDetails ? "Hide calculation notes" : "Show calculation notes"}
+        </button>
+        {showMathDetails ? (
+          <div
+            style={{
+              paddingTop: 12,
+              fontSize: 11,
+              color: T.text.secondary,
+              lineHeight: 1.55,
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            <p>
+              <strong>
+                1. <InlineTooltip>Floor</InlineTooltip> Protection:
+              </strong>{" "}
+              We subtract your global floor and buffers from your checking balance to find your <em><InlineTooltip term="Available">Available Capital</InlineTooltip></em>.
+            </p>
+            <p>
+              <strong>2. Time-Critical Bills:</strong> We scan radar for bills due before your next payday and reserve those funds immediately.
+            </p>
+            <p>
+              <strong>3. Minimums & Transfers:</strong> Minimum debt payments and active savings goals (vaults/<InlineTooltip term="Sinking fund">sinking funds</InlineTooltip>) are funded next.
+            </p>
+            <p>
+              <strong>4. Debt Target Selection:</strong> If you have <em>Surplus Capital</em> left over, we analyze ALL your card APRs and balances to find the mathematically perfect target (highest APR avalanche, or lowest balance snowball if configured).
+            </p>
+            <p>
+              <strong>5. Surplus Allocation:</strong> We apply the surplus to the selected target debt to accelerate payoff, dynamically calculating the updated timeline. If configured, we can optimize for a <em><InlineTooltip>Promo sprint</InlineTooltip></em>.
+            </p>
+          </div>
+        ) : null}
+      </section>
 
       {auditHandlingNotes.content && (
-        <Card style={{ marginTop: 14, background: T.bg.elevated }}>
+        <section style={{ marginTop: 14 }}>
           <ReportSection
             title={isDegraded ? "Audit Notes" : "Audit Handling"}
             icon={CheckCircle}
             content={auditHandlingNotes.content}
             accentColor={isDegraded ? T.status.amber : T.accent.primary}
             isLast={true}
-            badge={
-              auditHandlingNotes.badgeLabel ? (
-                <Badge variant={auditHandlingNotes.accentColor === "amber" ? "amber" : "teal"}>{auditHandlingNotes.badgeLabel}</Badge>
-              ) : undefined
-            }
+            badge={auditHandlingNotes.badgeLabel}
           />
-        </Card>
+        </section>
       )}
+
+      <section
+        className="slide-up"
+        style={{
+          animationDelay: "0.4s",
+          padding: isSmallPhone ? "14px 0" : "16px 0",
+          borderBottom: `1px solid ${T.border.subtle}`,
+        }}
+      >
+        <PlainSectionHeading title="Audit Metadata" icon={CheckCircle} color={T.text.dim} meta={parsed.mode} />
+        <div style={{ display: "grid", gap: 0 }}>
+          {[
+            ["Audit date", fmtLongDate(audit.date)],
+            ["Generated", audit.ts ? fmtLongDate(audit.ts) : "—"],
+            ["Data mode", audit.isTest ? "Test, not saved" : parsed.mode],
+          ].map(([label, value]) => (
+            <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
+              <span style={{ color: T.text.secondary, fontSize: 12 }}>{label}</span>
+              <span style={{ color: T.text.primary, fontFamily: T.font.mono, fontSize: 11, fontWeight: 800, textAlign: "right" }}>{value}</span>
+            </div>
+          ))}
+        </div>
+      </section>
 
       <div
         style={{
           marginTop: 10,
           padding: isSmallPhone ? "12px 14px" : "14px 16px",
-          borderRadius: T.radius.md,
-          background: `${T.bg.elevated}80`,
-          border: `1px solid ${T.border.subtle}`,
           display: "flex",
           alignItems: "flex-start",
           gap: 10,
         }}
       >
-        <UiGlyph glyph="⚖️" size={14} color={T.text.muted} style={{ flexShrink: 0, marginTop: 1 }} />
         <p style={{ fontSize: 10, color: T.text.muted, lineHeight: 1.6, margin: 0 }}>
           <strong style={{ color: T.text.dim }}>AI Disclaimer:</strong> This analysis is educational and informational. It is <strong>not</strong> financial, tax, legal, or investment advice. Use it to frame decisions, then confirm major moves with a licensed professional.
         </p>

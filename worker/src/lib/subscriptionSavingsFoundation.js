@@ -1,3 +1,5 @@
+import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
+
 const VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z)?$/;
@@ -36,28 +38,36 @@ export const DEFAULT_SUBSCRIPTION_SAVINGS_ACTION_FLAGS = Object.freeze({
 });
 
 export const DEFAULT_SUBSCRIPTION_SAVINGS_KILL_SWITCHES = Object.freeze({
-  allSubscriptionSavings: true,
-  auditSavingsSection: true,
+  allSubscriptionSavings: false,
+  backendEngine: false,
+  auditSavingsSection: false,
   providerCatalog: false,
   providerClaims: true,
   savingsEstimates: true,
   shadowMode: true,
-  askAi: true,
+  askAi: false,
   plaidCalls: true,
   autoCancel: true,
 });
 
 export const DEFAULT_SUBSCRIPTION_SAVINGS_FEATURE_FLAGS = Object.freeze({
-  auditSavingsSection: false,
+  auditSavingsSection: true,
   providerCatalog: true,
-  engine: false,
-  detector: false,
-  rulesEngine: false,
+  engine: true,
+  detector: true,
+  rulesEngine: true,
   shadowMode: false,
-  askAiSubscriptionSavings: false,
+  askAiSubscriptionSavings: true,
   plaidEnrichment: false,
   autoCancel: false,
   guaranteedSavingsCopy: false,
+});
+
+export const DEFAULT_SUBSCRIPTION_SAVINGS_THRESHOLDS = Object.freeze({
+  priceHikePct: 0.1,
+  zombieLookbackDays: 90,
+  trialConversionWindowDays: 7,
+  trialConversionPct: 0.5,
 });
 
 export const SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_SEED = Object.freeze({
@@ -121,6 +131,16 @@ function coerceBooleanObject(value, defaults) {
       key,
       typeof value[key] === "boolean" ? value[key] : fallback,
     ])
+  );
+}
+
+function coerceThresholdObject(value, defaults) {
+  if (!isPlainObject(value)) return { ...defaults };
+  return Object.fromEntries(
+    Object.entries(defaults).map(([key, fallback]) => {
+      const next = Number(value[key]);
+      return [key, Number.isFinite(next) && next >= 0 ? next : fallback];
+    })
   );
 }
 
@@ -195,7 +215,9 @@ export function getAuditSavingsSectionJsonSchema() {
             providerId: nullableString,
             providerName: { type: "string" },
             category: { type: "string" },
-            source: { type: "string", enum: ["user_entered", "existing_app_record", "backend_catalog", "unknown"] },
+            canonicalMerchantKey: nullableString,
+            cadence: nullableString,
+            source: { type: "string", enum: ["user_entered", "existing_app_record", "backend_catalog", "client_detector", "unknown"] },
             confidence: { type: "string", enum: ["low", "medium", "high"] },
             monthlyAmount: nullableNumber,
             annualAmount: nullableNumber,
@@ -255,6 +277,14 @@ export function getAuditSavingsSectionJsonSchema() {
               },
             },
             warnings: { type: "array", items: { type: "string" } },
+            status: { type: "string", enum: ["active", "skipped", "cancelled"] },
+            skipDate: nullableString,
+            originalRenewalDate: nullableString,
+            nextActiveRenewalDate: nullableString,
+            stackParentMerchant: nullableString,
+            stackParentName: nullableString,
+            stackChildStatus: { type: ["string", "null"], enum: ["identified", "unidentified", null] },
+            stackReviewRequired: { type: "boolean" },
           },
           required: [
             "id",
@@ -270,8 +300,33 @@ export function getAuditSavingsSectionJsonSchema() {
             "savings",
             "actions",
             "warnings",
+            "status",
+            "skipDate",
+            "originalRenewalDate",
+            "nextActiveRenewalDate",
+            "stackParentMerchant",
+            "stackParentName",
+            "stackChildStatus",
+            "stackReviewRequired",
           ],
         },
+      },
+      stacks: {
+        type: "array",
+        items: { type: "object" },
+      },
+      signals: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          priceHikes: { type: "array", items: { type: "object" } },
+          zombieCandidates: { type: "array", items: { type: "object" } },
+          trialConversions: { type: "array", items: { type: "object" } },
+          skippedRenewals: { type: "array", items: { type: "object" } },
+          bundleOpportunities: { type: "array", items: { type: "object" } },
+          mergeConflicts: { type: "array", items: { type: "object" } },
+        },
+        required: ["priceHikes", "zombieCandidates", "trialConversions", "skippedRenewals", "bundleOpportunities", "mergeConflicts"],
       },
       emptyState: {
         type: "object",
@@ -308,6 +363,7 @@ export function getAuditSavingsSectionJsonSchema() {
       "disclaimer",
       "totals",
       "items",
+      "stacks",
       "emptyState",
       "actionPolicy",
     ],
@@ -442,7 +498,7 @@ export function validateAuditSavingsSection(section) {
     if (!isSafeId(item.id)) return validationFailure("invalid_item_id");
     if (item.providerId != null && !isSafeId(item.providerId)) return validationFailure("invalid_item_provider_id");
     if (!isSafeText(item.providerName, 120)) return validationFailure("invalid_item_provider_name");
-    if (!["user_entered", "existing_app_record", "backend_catalog", "unknown"].includes(item.source)) return validationFailure("invalid_item_source");
+    if (!["user_entered", "existing_app_record", "backend_catalog", "client_detector", "unknown"].includes(item.source)) return validationFailure("invalid_item_source");
     if (!["low", "medium", "high"].includes(item.confidence)) return validationFailure("invalid_item_confidence");
     if (item.renewalDate != null && !isIsoDateLike(item.renewalDate)) return validationFailure("invalid_item_renewal_date");
     if (!isPlainObject(item.savings)) return validationFailure("item_savings_not_object");
@@ -461,6 +517,10 @@ export function validateAuditSavingsSection(section) {
       return validationFailure("invalid_savings_claim_source_url");
     }
     if (!Array.isArray(item.actions)) return validationFailure("item_actions_not_array");
+    if (item.status != null && !["active", "skipped", "cancelled"].includes(item.status)) return validationFailure("invalid_item_status");
+    for (const field of ["skipDate", "originalRenewalDate", "nextActiveRenewalDate"]) {
+      if (!isIsoDateLike(item[field])) return validationFailure(`invalid_item_${field}`);
+    }
     for (const action of item.actions) {
       if (!isPlainObject(action)) return validationFailure("item_action_not_object");
       if (!ALLOWED_ACTION_SET.has(action.action)) return validationFailure("item_action_not_allowed");
@@ -471,6 +531,19 @@ export function validateAuditSavingsSection(section) {
       if (!Array.isArray(action.blocked_reasons)) return validationFailure("item_action_blocked_reasons_not_array");
       if (action.enabled === false && action.blocked_reasons.length === 0) return validationFailure("item_action_missing_blocked_reasons");
       if (!action.blocked_reasons.every((reason) => isSafeId(reason))) return validationFailure("invalid_item_action_blocked_reason");
+    }
+  }
+  if (section.signals != null) {
+    if (!isPlainObject(section.signals)) return validationFailure("signals_not_object");
+    for (const field of ["priceHikes", "zombieCandidates", "trialConversions", "skippedRenewals", "bundleOpportunities", "mergeConflicts"]) {
+      if (!Array.isArray(section.signals[field])) return validationFailure(`invalid_signals_${field}`);
+      for (const signal of section.signals[field]) {
+        if (!isPlainObject(signal)) return validationFailure("signal_not_object");
+        if (signal.id != null && !isSafeId(signal.id)) return validationFailure("invalid_signal_id");
+        if (signal.providerName != null && !isSafeText(signal.providerName, 120)) return validationFailure("invalid_signal_provider_name");
+        if (signal.canonicalMerchantKey != null && !isSafeId(signal.canonicalMerchantKey)) return validationFailure("invalid_signal_merchant_key");
+        if (signal.confidence != null && !["low", "medium", "high"].includes(signal.confidence)) return validationFailure("invalid_signal_confidence");
+      }
     }
   }
 
@@ -504,6 +577,7 @@ export const AUDIT_SAVINGS_SECTION_EXAMPLES = Object.freeze({
       savingsGuarantee: false,
     }),
     items: Object.freeze([]),
+    stacks: Object.freeze([]),
     emptyState: Object.freeze({
       title: "No subscription savings review yet",
       body: "Provider review cards can be rendered after backend rules and user-visible app surfaces are enabled.",
@@ -573,8 +647,17 @@ export const AUDIT_SAVINGS_SECTION_EXAMPLES = Object.freeze({
           }),
         ]),
         warnings: Object.freeze(["Do not auto-cancel or submit provider forms."]),
+        status: "active",
+        skipDate: null,
+        originalRenewalDate: null,
+        nextActiveRenewalDate: null,
+        stackParentMerchant: null,
+        stackParentName: null,
+        stackChildStatus: null,
+        stackReviewRequired: false,
       }),
     ]),
+    stacks: Object.freeze([]),
     emptyState: Object.freeze({
       title: "No subscriptions to review",
       body: "Nothing is shown unless backend-owned data passes validation.",
@@ -591,6 +674,7 @@ const BILL_CATEGORY_PATTERN = /\b(utility|utilities|electric|power|water|gas|int
 const SUBSCRIPTION_CATEGORY_PATTERN = /\b(subscription|streaming|software|cloud|membership|fitness|news|media|music|storage|gaming|app|premium|plus|pro)\b/i;
 const NON_SUBSCRIPTION_PATTERN = /\b(payroll|salary|deposit|transfer|atm|venmo|zelle|cash app|check payment|credit card payment|loan payment|mortgage|rent)\b/i;
 const ENGINE_ENABLED_FLAG = "engine";
+const STACK_PARENT_MERCHANTS = new Set(["apple", "amazon", "google", "microsoft"]);
 
 function cloneAuditSavingsExample(name = "disabledEmpty") {
   return structuredClone(AUDIT_SAVINGS_SECTION_EXAMPLES[name]);
@@ -620,7 +704,13 @@ function addDays(dateKey, days) {
   return new Date(time + Math.max(1, Math.round(days)) * 86_400_000).toISOString().slice(0, 10);
 }
 
-function normalizeMerchantName(value) {
+function shiftDays(dateKey, days) {
+  const time = Date.parse(`${dateKey}T12:00:00Z`);
+  if (!Number.isFinite(time)) return null;
+  return new Date(time + Math.round(days) * 86_400_000).toISOString().slice(0, 10);
+}
+
+function cleanMerchantDisplayName(value) {
   return String(value || "")
     .replace(/\b(pos|debit|card|purchase|recurring|payment|autopay|visa|mastercard)\b/gi, " ")
     .replace(/[*#\d]+/g, " ")
@@ -629,17 +719,71 @@ function normalizeMerchantName(value) {
     .trim();
 }
 
-function merchantKey(value) {
+function safeProviderId(value) {
   return normalizeMerchantName(value)
-    .toLowerCase()
-    .replace(/\b(inc|llc|ltd|co|company)\b/g, " ")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .slice(0, 80);
 }
 
+function displayStackParentName(parentMerchant) {
+  if (parentMerchant === "apple") return "Apple";
+  if (parentMerchant === "amazon") return "Amazon";
+  if (parentMerchant === "google") return "Google";
+  if (parentMerchant === "microsoft") return "Microsoft";
+  return String(parentMerchant || "").replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function inferStackChildName(parentMerchant, label = "") {
+  const text = String(label || "").toLowerCase();
+  if (parentMerchant === "apple") {
+    if (/\bicloud|\bcloud\b/.test(text)) return "iCloud+";
+    if (/music/.test(text)) return "Apple Music";
+    if (/tv\+|tv\b/.test(text)) return "Apple TV+";
+    if (/arcade/.test(text)) return "Apple Arcade";
+    if (/one/.test(text)) return "Apple One";
+    if (/fitness/.test(text)) return "Apple Fitness+";
+  }
+  if (parentMerchant === "amazon") {
+    if (/prime/.test(text)) return "Amazon Prime";
+    if (/audible/.test(text)) return "Audible";
+    if (/kindle/.test(text)) return "Kindle Unlimited";
+    if (/music/.test(text)) return "Amazon Music";
+  }
+  if (parentMerchant === "google") {
+    if (/youtube.*tv|tv.*youtube/.test(text)) return "YouTube TV";
+    if (/youtube/.test(text)) return "YouTube Premium";
+    if (/google\s*one|storage/.test(text)) return "Google One";
+    if (/workspace/.test(text)) return "Google Workspace";
+  }
+  if (parentMerchant === "microsoft") {
+    if (/365|office/.test(text)) return "Microsoft 365";
+    if (/xbox|game\s*pass/.test(text)) return "Xbox Game Pass";
+  }
+  return null;
+}
+
+function stackInfoForLabel(label = "", fallbackName = "") {
+  const canonical = normalizeMerchantName(label);
+  const raw = String(label || "").toLowerCase();
+  let parentMerchant = STACK_PARENT_MERCHANTS.has(canonical) ? canonical : null;
+  if (!parentMerchant && /apple\.com\/bill|\bapl\*|\bitunes\b/.test(raw)) parentMerchant = "apple";
+  if (!parentMerchant && /\bamzn\b|\bamzn\*|\bamazon\b/.test(raw)) parentMerchant = "amazon";
+  if (!parentMerchant && /\bgoogl\b|\bgoogl\*|\bgoogle\b/.test(raw)) parentMerchant = "google";
+  if (!parentMerchant && /\bmsft\b|\bmsft\*|\bmicrosoft\b/.test(raw)) parentMerchant = "microsoft";
+  if (!parentMerchant) return null;
+  const childName = inferStackChildName(parentMerchant, `${label} ${fallbackName}`);
+  return {
+    parentMerchant,
+    parentName: displayStackParentName(parentMerchant),
+    childName,
+    childStatus: childName ? "identified" : "unidentified",
+    reviewRequired: !childName,
+  };
+}
+
 function getTransactionLabel(transaction) {
-  return normalizeMerchantName(
+  return cleanMerchantDisplayName(
     transaction?.merchant_name ||
       transaction?.merchantName ||
       transaction?.description ||
@@ -657,25 +801,69 @@ function getTransactionAmount(transaction) {
   return roundMoney(Math.abs(raw));
 }
 
-function normalizeTransaction(transaction) {
+function normalizeTransaction(transaction, options = {}) {
   if (!isPlainObject(transaction) || transaction.pending === true) return null;
+  const minAmount = Number.isFinite(options.minAmount) ? options.minAmount : 2;
   const date = normalizeDateKey(transaction.date || transaction.authorized_date || transaction.datetime);
   const amount = getTransactionAmount(transaction);
   const label = getTransactionLabel(transaction);
-  const key = merchantKey(label);
-  if (!date || !amount || amount < 2 || !key || NON_SUBSCRIPTION_PATTERN.test(label)) return null;
+  const stackInfo = stackInfoForLabel(label);
+  const effectiveLabel = stackInfo?.childName || label;
+  const key = safeProviderId(effectiveLabel);
+  if (!date || amount == null || amount < minAmount || !key || NON_SUBSCRIPTION_PATTERN.test(label)) return null;
   return {
     id: String(transaction.transaction_id || transaction.id || transaction.transactionId || `${key}_${date}_${amount}`),
     date,
     amount,
-    label,
+    label: effectiveLabel,
+    billingLabel: label,
     key,
+    stackInfo,
     category: String(
       transaction.category ||
         transaction.personal_finance_category?.primary ||
         transaction.subcategory ||
         ""
     ),
+  };
+}
+
+function normalizeClientSubscription(candidate) {
+  if (!isPlainObject(candidate)) return null;
+  const providerName = cleanMerchantDisplayName(
+    candidate.providerName ||
+      candidate.merchantName ||
+      candidate.name ||
+      candidate.title ||
+      candidate.description ||
+      "Recurring charge"
+  ) || "Recurring charge";
+  const key = safeProviderId(providerName);
+  const amount = roundMoney(
+    Number(candidate.monthlyAmount ?? candidate.amount ?? candidate.estimatedMonthlyAmount ?? candidate.averageAmount) || 0
+  );
+  if (!key || amount <= 0) return null;
+  const renewalDate = normalizeDateKey(candidate.renewalDate || candidate.nextDue || candidate.nextDate);
+  const cadence = String(candidate.cadence || candidate.intervalUnit || candidate.interval || "unknown").toLowerCase();
+  return {
+    id: [key, "client"].join("_").slice(0, 80),
+    providerId: candidate.providerId || null,
+    providerName,
+    category: String(candidate.category || "subscription"),
+    canonicalMerchantKey: key,
+    source: "client_detector",
+    cadence,
+    cadenceDays: cadence.includes("year") || cadence === "annual" ? 365 : cadence.includes("week") ? 7 : 30,
+    monthlyAmount: amount,
+    annualAmount: roundMoney(amount * 12),
+    renewalDate,
+    occurrenceCount: Math.max(1, Number(candidate.occurrenceCount || candidate.count) || 1),
+    amountStable: candidate.amountStable !== false,
+    transactionIds: Array.isArray(candidate.transactionIds) ? candidate.transactionIds.map(String).slice(-6) : [],
+    stackParentMerchant: candidate.stackParentMerchant || null,
+    stackParentName: candidate.stackParentName || null,
+    stackChildStatus: candidate.stackChildStatus || null,
+    stackReviewRequired: Boolean(candidate.stackReviewRequired),
   };
 }
 
@@ -705,6 +893,222 @@ function amountVarianceIsStable(transactions) {
   return maxDelta <= Math.max(2, average * 0.15);
 }
 
+function median(values) {
+  const sorted = values.filter((value) => Number.isFinite(value)).sort((left, right) => left - right);
+  if (!sorted.length) return null;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
+}
+
+function signalId(prefix, key, suffix = "") {
+  return [prefix, key, suffix]
+    .filter(Boolean)
+    .join("_")
+    .replace(/[^a-z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 80);
+}
+
+function groupNormalizedTransactions(transactions = [], options = {}) {
+  const groups = new Map();
+  for (const transaction of (Array.isArray(transactions) ? transactions : []).map((entry) => normalizeTransaction(entry, options)).filter(Boolean)) {
+    const current = groups.get(transaction.key) || [];
+    current.push(transaction);
+    groups.set(transaction.key, current);
+  }
+  return groups;
+}
+
+function normalizeActivitySignal(signal) {
+  if (!isPlainObject(signal)) return null;
+  const date = normalizeDateKey(signal.date || signal.occurredAt || signal.createdAt || signal.lastUsedAt);
+  const label = signal.merchantName || signal.providerName || signal.name || signal.description;
+  const key = safeProviderId(label || "");
+  if (!date || !key) return null;
+  return {
+    id: String(signal.id || `${key}_${date}`),
+    date,
+    key,
+    source: String(signal.source || signal.type || "activity").slice(0, 60),
+  };
+}
+
+function detectSubscriptionSignals({ transactions = [], candidates = [], activitySignals = [], thresholds = {}, referenceDate = null } = {}) {
+  const config = coerceThresholdObject(thresholds, DEFAULT_SUBSCRIPTION_SAVINGS_THRESHOLDS);
+  const referenceDateKey = normalizeDateKey(referenceDate) || new Date().toISOString().slice(0, 10);
+  const groups = groupNormalizedTransactions(transactions, { minAmount: 0 });
+  const recurringIds = new Set(candidates.flatMap((candidate) => candidate.transactionIds || []).map(String));
+  const candidateKeys = new Set(candidates.map((candidate) => safeProviderId(candidate.providerName)).filter(Boolean));
+  const explicitActivity = (Array.isArray(activitySignals) ? activitySignals : []).map(normalizeActivitySignal).filter(Boolean);
+  const priceHikes = [];
+  const zombieCandidates = [];
+  const trialConversions = [];
+
+  for (const [key, rawGroup] of groups.entries()) {
+    const sorted = rawGroup.sort((left, right) => left.date.localeCompare(right.date));
+    if (sorted.length < 2) continue;
+    const latest = sorted[sorted.length - 1];
+    const priorSixMonths = sorted
+      .slice(0, -1)
+      .filter((transaction) => {
+        const age = daysBetween(transaction.date, latest.date);
+        return Number.isFinite(age) && age > 0 && age <= 183;
+      });
+    const baseline = median(priorSixMonths.map((transaction) => transaction.amount));
+    if (priorSixMonths.length >= 2 && baseline && latest.amount > baseline * (1 + config.priceHikePct)) {
+      const pctIncrease = roundMoney((latest.amount - baseline) / baseline);
+      priceHikes.push({
+        id: signalId("price_hike", key, latest.date),
+        providerName: latest.label,
+        canonicalMerchantKey: key,
+        previousMedianAmount: roundMoney(baseline),
+        currentAmount: latest.amount,
+        pctIncrease,
+        detectedAt: latest.date,
+        confidence: priorSixMonths.length >= 3 ? "high" : priorSixMonths.length >= 2 ? "medium" : "low",
+        evidence: {
+          trailingMonths: 6,
+          priorChargeCount: priorSixMonths.length,
+          transactionIds: [latest.id, ...priorSixMonths.map((transaction) => transaction.id).slice(-3)],
+        },
+      });
+    }
+
+    const first = sorted[0];
+    const second = sorted[1];
+    const daysSinceSecond = daysBetween(second.date, referenceDateKey);
+    const materiallyConverted =
+      first.amount <= 1 ||
+      (second.amount > 0 && first.amount < second.amount * Math.max(0, 1 - config.trialConversionPct));
+    if (
+      materiallyConverted &&
+      Number.isFinite(daysSinceSecond) &&
+      daysSinceSecond >= 0 &&
+      daysSinceSecond <= config.trialConversionWindowDays
+    ) {
+      trialConversions.push({
+        id: signalId("trial_conversion", key, second.date),
+        providerName: second.label,
+        canonicalMerchantKey: key,
+        trialAmount: first.amount,
+        paidAmount: second.amount,
+        conversionDate: second.date,
+        daysSinceConversion: daysSinceSecond,
+        confidence: first.amount <= 1 ? "high" : first.amount <= second.amount * 0.5 ? "medium" : "low",
+        evidence: {
+          transactionIds: [first.id, second.id],
+        },
+      });
+    }
+  }
+
+  for (const candidate of candidates) {
+    const key = safeProviderId(candidate.providerName);
+    if (!key || !candidateKeys.has(key)) continue;
+    const renewalOrChargeDate = normalizeDateKey(candidate.renewalDate) || referenceDateKey;
+    const activitySince = shiftDays(referenceDateKey, -config.zombieLookbackDays);
+    const hasExplicitActivity = explicitActivity.some((signal) => {
+      const age = daysBetween(signal.date, referenceDateKey);
+      return signal.key === key && Number.isFinite(age) && age >= 0 && age <= config.zombieLookbackDays;
+    });
+    const nonBillingActivity = (groups.get(key) || []).some((transaction) => {
+      const age = daysBetween(transaction.date, referenceDateKey);
+      return Number.isFinite(age) && age >= 0 && age <= config.zombieLookbackDays && !recurringIds.has(String(transaction.id));
+    });
+    if (hasExplicitActivity || nonBillingActivity) continue;
+    zombieCandidates.push({
+      id: signalId("zombie", key, renewalOrChargeDate),
+      providerName: candidate.providerName,
+      canonicalMerchantKey: key,
+      lastChargeDate: normalizeDateKey(candidate.renewalDate) || null,
+      lastActivityDate: null,
+      lookbackDays: config.zombieLookbackDays,
+      confidence: explicitActivity.length > 0 ? "high" : candidate.occurrenceCount >= 3 ? "medium" : "low",
+      evidence: {
+        activitySignalSourcesChecked: explicitActivity.length > 0 ? ["explicit_activity"] : ["transaction_fallback"],
+        billingTransactionIds: Array.isArray(candidate.transactionIds) ? candidate.transactionIds.slice(-6) : [],
+        activitySince,
+      },
+    });
+  }
+
+  return { priceHikes, zombieCandidates, trialConversions };
+}
+
+const BUNDLE_DEFINITIONS = [
+  {
+    id: "apple_one",
+    bundleName: "Apple One",
+    providerName: "Apple",
+    bundleMonthlyAmount: 37.95,
+    servicePatterns: [
+      { key: "icloud", label: "iCloud+", pattern: /\bicloud\b|\bcloud\b/i },
+      { key: "music", label: "Apple Music", pattern: /\bapple\s*music\b|\bmusic\b/i },
+      { key: "tv", label: "Apple TV+", pattern: /\btv\+\b|\bapple\s*tv\b/i },
+      { key: "arcade", label: "Apple Arcade", pattern: /\barcade\b/i },
+      { key: "news", label: "Apple News+", pattern: /\bnews\+?\b/i },
+      { key: "fitness", label: "Apple Fitness+", pattern: /\bfitness\+?\b/i },
+    ],
+  },
+  {
+    id: "disney_bundle",
+    bundleName: "Disney Bundle",
+    providerName: "Disney",
+    bundleMonthlyAmount: 16.99,
+    servicePatterns: [
+      { key: "disney", label: "Disney+", pattern: /\bdisney\+?\b/i },
+      { key: "hulu", label: "Hulu", pattern: /\bhulu\b/i },
+      { key: "espn", label: "ESPN+", pattern: /\bespn\+?\b/i },
+    ],
+  },
+];
+
+function detectServiceBundleOpportunities(candidates = [], referenceDate = null) {
+  const referenceDateKey = normalizeDateKey(referenceDate) || new Date().toISOString().slice(0, 10);
+  const opportunities = [];
+  for (const bundle of BUNDLE_DEFINITIONS) {
+    const services = new Map();
+    for (const candidate of candidates) {
+      const text = `${candidate.providerName || ""} ${candidate.category || ""} ${candidate.stackParentName || ""}`;
+      for (const service of bundle.servicePatterns) {
+        if (!service.pattern.test(text)) continue;
+        const monthlyAmount = Number(candidate.monthlyAmount ?? candidate.amount ?? 0) || 0;
+        const existing = services.get(service.key);
+        if (!existing || monthlyAmount > existing.monthlyAmount) {
+          services.set(service.key, {
+            key: service.key,
+            label: service.label,
+            monthlyAmount,
+            providerName: candidate.providerName,
+          });
+        }
+      }
+    }
+    const matched = [...services.values()];
+    if (matched.length < 2) continue;
+    const currentMonthlyAmount = roundMoney(matched.reduce((sum, service) => sum + service.monthlyAmount, 0));
+    const savingsMonthlyAmount = roundMoney(currentMonthlyAmount - bundle.bundleMonthlyAmount);
+    if (savingsMonthlyAmount <= 0) continue;
+    opportunities.push({
+      id: signalId("bundle", bundle.id, referenceDateKey),
+      providerName: bundle.providerName,
+      bundleName: bundle.bundleName,
+      canonicalMerchantKey: bundle.id,
+      serviceCount: matched.length,
+      services: matched.map((service) => service.label),
+      currentMonthlyAmount,
+      bundleMonthlyAmount: bundle.bundleMonthlyAmount,
+      savingsMonthlyAmount,
+      detectedAt: referenceDateKey,
+      confidence: matched.length >= 3 ? "high" : "medium",
+      evidence: {
+        matchedServices: matched.map((service) => service.label),
+      },
+    });
+  }
+  return opportunities;
+}
+
 function classifyCandidate(candidate) {
   const text = `${candidate.providerName} ${candidate.category || ""}`;
   if (BILL_CATEGORY_PATTERN.test(text)) return "bill";
@@ -731,15 +1135,8 @@ function monthlyAmountForRenewal(renewal) {
 }
 
 function detectRecurringFromTransactions(transactions = []) {
-  const groups = new Map();
-  for (const transaction of (Array.isArray(transactions) ? transactions : []).map(normalizeTransaction).filter(Boolean)) {
-    const current = groups.get(transaction.key) || [];
-    current.push(transaction);
-    groups.set(transaction.key, current);
-  }
-
   const candidates = [];
-  for (const [key, group] of groups.entries()) {
+  for (const [key, group] of groupNormalizedTransactions(transactions).entries()) {
     const sorted = group.sort((left, right) => left.date.localeCompare(right.date));
     if (sorted.length < 2 || !amountVarianceIsStable(sorted)) continue;
     const cadence = inferCadence(sorted);
@@ -752,6 +1149,7 @@ function detectRecurringFromTransactions(transactions = []) {
       providerId: null,
       providerName: latest.label,
       category: latest.category || "unknown",
+      canonicalMerchantKey: key,
       source: "existing_app_record",
       cadence: cadence.cadence,
       cadenceDays: cadence.days,
@@ -761,6 +1159,10 @@ function detectRecurringFromTransactions(transactions = []) {
       occurrenceCount: sorted.length,
       amountStable: true,
       transactionIds: sorted.map((transaction) => transaction.id).slice(-6),
+      stackParentMerchant: latest.stackInfo?.parentMerchant || null,
+      stackParentName: latest.stackInfo?.parentName || null,
+      stackChildStatus: latest.stackInfo?.childStatus || null,
+      stackReviewRequired: Boolean(latest.stackInfo?.reviewRequired),
     });
   }
   return candidates;
@@ -770,14 +1172,29 @@ function detectRecurringFromManualRenewals(renewals = []) {
   return (Array.isArray(renewals) ? renewals : [])
     .filter((renewal) => renewal && renewal.isCancelled !== true && !renewal.archivedAt)
     .map((renewal) => {
-      const providerName = normalizeMerchantName(renewal.name || renewal.title || "Recurring charge") || "Recurring charge";
-      const monthlyAmount = roundMoney(monthlyAmountForRenewal(renewal));
-      if (monthlyAmount <= 0) return null;
+      const providerName = cleanMerchantDisplayName(renewal.name || renewal.title || "Recurring charge") || "Recurring charge";
+      const isSkipped = renewal.status === "skipped";
+      const activeMonthlyAmount = roundMoney(monthlyAmountForRenewal(renewal));
+      if (activeMonthlyAmount <= 0 && !isSkipped) return null;
+      const monthlyAmount = isSkipped ? 0 : activeMonthlyAmount;
+      const explicitParent = normalizeMerchantName(renewal.stackParentMerchant || renewal.stackParentName || "");
+      const chargedToParent = normalizeMerchantName(renewal.chargedTo || renewal.source || "");
+      const stackParentMerchant = explicitParent || (STACK_PARENT_MERCHANTS.has(chargedToParent) ? chargedToParent : null);
+      const stackInfo = stackParentMerchant
+        ? {
+            parentMerchant: stackParentMerchant,
+            parentName: displayStackParentName(stackParentMerchant),
+            childName: providerName,
+            childStatus: renewal.stackChildStatus || "identified",
+            reviewRequired: Boolean(renewal.stackReviewRequired),
+          }
+        : null;
       return {
-        id: merchantKey(`${providerName}_${renewal.nextDue || "manual"}`),
+        id: [safeProviderId(providerName), normalizeDateKey(renewal.nextDue) || "manual"].filter(Boolean).join("_").replace(/[^a-z0-9_-]+/g, "_").slice(0, 80),
         providerId: null,
         providerName,
         category: String(renewal.category || "subscription"),
+        canonicalMerchantKey: safeProviderId(providerName),
         source: "user_entered",
         cadence: String(renewal.intervalUnit || "months"),
         cadenceDays: 30,
@@ -787,6 +1204,14 @@ function detectRecurringFromManualRenewals(renewals = []) {
         occurrenceCount: 1,
         amountStable: true,
         transactionIds: [],
+        status: renewal.status || "active",
+        skipDate: normalizeDateKey(renewal.skipDate || renewal.skippedAt),
+        originalRenewalDate: normalizeDateKey(renewal.originalRenewalDate),
+        nextActiveRenewalDate: normalizeDateKey(renewal.nextActiveRenewalDate),
+        stackParentMerchant: stackInfo?.parentMerchant || null,
+        stackParentName: stackInfo?.parentName || null,
+        stackChildStatus: stackInfo?.childStatus || null,
+        stackReviewRequired: Boolean(stackInfo?.reviewRequired),
       };
     })
     .filter(Boolean);
@@ -798,12 +1223,12 @@ function getCatalogProviders(providerCatalog) {
 }
 
 function findCatalogProvider(candidate, providers = []) {
-  const candidateKey = merchantKey(candidate.providerName);
+  const candidateKey = safeProviderId(candidate.providerName);
   return providers.find((provider) => {
     if (provider.providerId === candidate.providerId) return true;
     const names = [provider.displayName, ...(provider.aliases || [])];
     return names.some((name) => {
-      const key = merchantKey(name);
+      const key = safeProviderId(name);
       return key && (candidateKey === key || candidateKey.includes(key) || key.includes(candidateKey));
     });
   }) || null;
@@ -912,6 +1337,8 @@ function itemFromCandidate(candidate, providerCatalog, actionFlags) {
     providerId: catalogProvider?.providerId || candidate.providerId || null,
     providerName: catalogProvider?.displayName || candidate.providerName,
     category: classification,
+    canonicalMerchantKey: candidate.canonicalMerchantKey || safeProviderId(candidate.providerName),
+    cadence: candidate.cadence || null,
     source: candidate.source,
     confidence,
     monthlyAmount: candidate.monthlyAmount,
@@ -929,18 +1356,116 @@ function itemFromCandidate(candidate, providerCatalog, actionFlags) {
       "No auto-cancel, provider contact, Plaid fetch, or guaranteed savings is performed.",
       ...(catalogProvider ? [] : ["Merchant-specific claims suppressed because no catalog-backed provider match was found."]),
     ],
+    status: candidate.status || "active",
+    skipDate: candidate.skipDate || null,
+    originalRenewalDate: candidate.originalRenewalDate || null,
+    nextActiveRenewalDate: candidate.nextActiveRenewalDate || null,
+    stackParentMerchant: candidate.stackParentMerchant || null,
+    stackParentName: candidate.stackParentName || null,
+    stackChildStatus: candidate.stackChildStatus || null,
+    stackReviewRequired: Boolean(candidate.stackReviewRequired),
   };
+}
+
+function buildSkippedRenewalSignals(candidates = []) {
+  return candidates
+    .filter((candidate) => candidate?.status === "skipped")
+    .map((candidate) => ({
+      id: signalId("skipped", candidate.canonicalMerchantKey || safeProviderId(candidate.providerName), candidate.skipDate || candidate.originalRenewalDate || "renewal"),
+      providerName: candidate.providerName,
+      canonicalMerchantKey: candidate.canonicalMerchantKey || safeProviderId(candidate.providerName),
+      skipDate: candidate.skipDate || null,
+      originalRenewalDate: candidate.originalRenewalDate || candidate.renewalDate || null,
+      nextActiveRenewalDate: candidate.nextActiveRenewalDate || null,
+      confidence: "high",
+    }));
+}
+
+function buildSubscriptionStacks(items = []) {
+  const groups = new Map();
+  for (const item of items) {
+    const parentMerchant = normalizeMerchantName(item.stackParentMerchant || item.stackParentName || "");
+    if (!parentMerchant) continue;
+    const group = groups.get(parentMerchant) || {
+      id: `stack_${safeProviderId(parentMerchant)}`,
+      parentMerchant,
+      parentName: item.stackParentName || displayStackParentName(parentMerchant),
+      totalMonthlyAmount: 0,
+      childCount: 0,
+      flags: [],
+      children: [],
+    };
+    group.childCount += 1;
+    if (item.status !== "skipped") group.totalMonthlyAmount = roundMoney(group.totalMonthlyAmount + (Number(item.monthlyAmount) || 0));
+    if (item.status === "skipped") group.flags.push("skipped");
+    if (item.stackReviewRequired || item.stackChildStatus === "unidentified") group.flags.push("review");
+    group.children.push({
+      id: item.id,
+      providerName: item.providerName,
+      monthlyAmount: item.monthlyAmount,
+      cadence: item.cadence,
+      renewalDate: item.renewalDate,
+      status: item.status || "active",
+      confidence: item.confidence || "low",
+      flags: [
+        ...(item.status === "skipped" ? ["skipped"] : []),
+        ...(item.stackReviewRequired || item.stackChildStatus === "unidentified" ? ["review"] : []),
+      ],
+    });
+    groups.set(parentMerchant, group);
+  }
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      flags: [...new Set(group.flags)],
+      children: group.children.slice(0, 12),
+    }))
+    .sort((left, right) => right.totalMonthlyAmount - left.totalMonthlyAmount);
 }
 
 function isEngineEnabled(config, explicitEnabled) {
   if (explicitEnabled === true) return true;
   if (!config) return false;
   return Boolean(
-    config.featureFlags?.[ENGINE_ENABLED_FLAG] === true &&
+      config.featureFlags?.[ENGINE_ENABLED_FLAG] === true &&
       config.featureFlags?.detector === true &&
       config.featureFlags?.rulesEngine === true &&
-      config.killSwitches?.allSubscriptionSavings !== true
+      config.killSwitches?.allSubscriptionSavings !== true &&
+      config.killSwitches?.backendEngine !== true
   );
+}
+
+function buildMergeConflict(backendCandidate, clientCandidate) {
+  const backendKey = backendCandidate?.canonicalMerchantKey || safeProviderId(backendCandidate?.providerName);
+  const clientKey = clientCandidate?.canonicalMerchantKey || safeProviderId(clientCandidate?.providerName);
+  const cadenceDiffers = Boolean(backendCandidate?.cadence && clientCandidate?.cadence && backendCandidate.cadence !== clientCandidate.cadence);
+  const keyDiffers = Boolean(backendKey && clientKey && backendKey !== clientKey);
+  const amountDiffers = Math.abs((Number(backendCandidate?.monthlyAmount) || 0) - (Number(clientCandidate?.monthlyAmount) || 0)) > 1;
+  if (!cadenceDiffers && !keyDiffers && !amountDiffers) return null;
+  return {
+    id: signalId("merge_conflict", backendKey || clientKey || "subscription"),
+    providerName: backendCandidate?.providerName || clientCandidate?.providerName || "Recurring charge",
+    canonicalMerchantKey: backendKey || clientKey || "unknown",
+    debugOnly: true,
+    backend: {
+      source: backendCandidate?.source || "backend",
+      cadence: backendCandidate?.cadence || "unknown",
+      canonicalMerchantKey: backendKey || null,
+      monthlyAmount: backendCandidate?.monthlyAmount ?? null,
+    },
+    client: {
+      source: clientCandidate?.source || "client_detector",
+      cadence: clientCandidate?.cadence || "unknown",
+      canonicalMerchantKey: clientKey || null,
+      monthlyAmount: clientCandidate?.monthlyAmount ?? null,
+    },
+    conflicts: [
+      ...(keyDiffers ? ["canonical_merchant_key"] : []),
+      ...(cadenceDiffers ? ["cadence"] : []),
+      ...(amountDiffers ? ["monthly_amount"] : []),
+    ],
+    resolution: "backend_wins",
+  };
 }
 
 export function runSubscriptionSavingsEngineV1(input = {}, options = {}) {
@@ -960,14 +1485,51 @@ export function runSubscriptionSavingsEngineV1(input = {}, options = {}) {
     ...(Array.isArray(input.manualTransactions) ? input.manualTransactions : []),
   ]);
   const manualCandidates = detectRecurringFromManualRenewals(input.renewals || input.manualRenewals || []);
-  const candidatesById = new Map();
-  for (const candidate of [...transactionCandidates, ...manualCandidates]) {
-    if (!candidate?.id || candidatesById.has(candidate.id)) continue;
-    candidatesById.set(candidate.id, candidate);
+  const clientCandidates = [
+    ...(Array.isArray(input.clientDetectedSubscriptions) ? input.clientDetectedSubscriptions : []),
+    ...(Array.isArray(input.clientDetectedRenewals) ? input.clientDetectedRenewals : []),
+    ...(Array.isArray(input.detectedSubscriptions) ? input.detectedSubscriptions : []),
+  ].map(normalizeClientSubscription).filter(Boolean);
+  const backendCandidates = [...transactionCandidates, ...manualCandidates];
+  const candidatesByKey = new Map();
+  for (const candidate of backendCandidates) {
+    const key = candidate?.canonicalMerchantKey || safeProviderId(candidate?.providerName);
+    if (!key || candidatesByKey.has(key)) continue;
+    candidatesByKey.set(key, candidate);
   }
-  const items = [...candidatesById.values()]
+  const mergeConflicts = [];
+  for (const candidate of clientCandidates) {
+    const key = candidate?.canonicalMerchantKey || safeProviderId(candidate?.providerName);
+    if (!key) continue;
+    const backendCandidate = candidatesByKey.get(key);
+    if (backendCandidate) {
+      const conflict = buildMergeConflict(backendCandidate, candidate);
+      if (conflict) mergeConflicts.push(conflict);
+      continue;
+    }
+    candidatesByKey.set(key, candidate);
+  }
+  const allTransactions = [
+    ...(Array.isArray(input.transactions) ? input.transactions : []),
+    ...(Array.isArray(input.plaidTransactions) ? input.plaidTransactions : []),
+    ...(Array.isArray(input.manualTransactions) ? input.manualTransactions : []),
+  ];
+  const signals = {
+    ...detectSubscriptionSignals({
+      transactions: allTransactions,
+      candidates: [...candidatesByKey.values()],
+      activitySignals: input.activitySignals || input.usageSignals || [],
+      thresholds: config.thresholds,
+      referenceDate: input.referenceDate || options.referenceDate,
+    }),
+    bundleOpportunities: detectServiceBundleOpportunities([...candidatesByKey.values()], input.referenceDate || options.referenceDate),
+    mergeConflicts,
+  };
+  signals.skippedRenewals = buildSkippedRenewalSignals([...candidatesByKey.values()]);
+  const items = [...candidatesByKey.values()]
     .map((candidate) => itemFromCandidate(candidate, providerCatalog, actionFlags))
     .sort((left, right) => (right.monthlyAmount || 0) - (left.monthlyAmount || 0));
+  const stacks = buildSubscriptionStacks(items);
 
   const monthlyKnownSpend = roundMoney(items.reduce((sum, item) => sum + (Number(item.monthlyAmount) || 0), 0));
   const monthlySavingsHigh = roundMoney(items.reduce((sum, item) => sum + (Number(item.savings.monthlyEstimateHigh) || 0), 0));
@@ -996,6 +1558,8 @@ export function runSubscriptionSavingsEngineV1(input = {}, options = {}) {
       savingsGuarantee: false,
     },
     items,
+    signals,
+    stacks,
     emptyState: {
       title: "No recurring subscriptions found",
       body: "The backend engine only reviews existing transaction and manual renewal data.",
@@ -1065,6 +1629,7 @@ export function buildSubscriptionSavingsConfig(env = {}) {
     autoCancel: true,
   };
   const actionFlags = coerceBooleanObject(override.actionFlags, DEFAULT_SUBSCRIPTION_SAVINGS_ACTION_FLAGS);
+  const thresholds = coerceThresholdObject(override.thresholds, DEFAULT_SUBSCRIPTION_SAVINGS_THRESHOLDS);
   const providerCatalogUrl =
     isSafeUrl(override.providerCatalogUrl) ? override.providerCatalogUrl :
       isSafeUrl(env.SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_URL) ? env.SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_URL :
@@ -1072,7 +1637,7 @@ export function buildSubscriptionSavingsConfig(env = {}) {
 
   return {
     schemaVersion: SUBSCRIPTION_SAVINGS_SCHEMA_VERSION,
-    state: "foundation_only",
+    state: "backend_canonical",
     rulesVersion: isSafeVersion(env.SUBSCRIPTION_SAVINGS_RULES_VERSION)
       ? env.SUBSCRIPTION_SAVINGS_RULES_VERSION
       : isSafeVersion(versions.rulesVersion) ? versions.rulesVersion : SUBSCRIPTION_SAVINGS_RULES_VERSION,
@@ -1089,6 +1654,7 @@ export function buildSubscriptionSavingsConfig(env = {}) {
     },
     featureFlags,
     killSwitches,
+    thresholds,
     actionPolicy: {
       allowedActions: [...SUBSCRIPTION_SAVINGS_ALLOWED_ACTIONS],
       prohibitedActions: [...SUBSCRIPTION_SAVINGS_PROHIBITED_ACTIONS],

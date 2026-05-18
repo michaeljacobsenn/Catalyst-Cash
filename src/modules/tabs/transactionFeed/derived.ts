@@ -255,7 +255,8 @@ export function analyzeTransactionRewards(
   transactions: TransactionRecord[] = [],
   cards: PortfolioCard[] = [],
   customValuations?: CustomValuations,
-  activeOffers: RewardOffer[] = []
+  activeOffers: RewardOffer[] = [],
+  options: { lookbackDays?: number; referenceDate?: string | Date } = {}
 ): {
   transactions: TransactionRecord[];
   summary: MissedOpportunitySummary;
@@ -280,12 +281,14 @@ export function analyzeTransactionRewards(
     };
   }
 
-  const analyzableTransactions = resetTransactions.filter(
-    (transaction) =>
-      isExpenseTransaction(transaction) &&
-      Boolean(transaction.category) &&
-      isTransactionInSameMonth(transaction.date)
-  );
+  const referenceTime = options.referenceDate ? new Date(options.referenceDate).getTime() : Date.now();
+  const lookbackMs = Number(options.lookbackDays) > 0 ? Number(options.lookbackDays) * 24 * 60 * 60 * 1000 : null;
+  const analyzableTransactions = resetTransactions.filter((transaction) => {
+    if (!isExpenseTransaction(transaction) || !transaction.category) return false;
+    if (!lookbackMs) return isTransactionInSameMonth(transaction.date);
+    const time = new Date(transaction.date).getTime();
+    return Number.isFinite(time) && Number.isFinite(referenceTime) && time <= referenceTime && referenceTime - time <= lookbackMs;
+  });
   const rewardCapUsage = estimateRewardCapUsage(cards, analyzableTransactions);
 
   let totalMissedValue = 0;
@@ -308,6 +311,7 @@ export function analyzeTransactionRewards(
       actualRewardValue: comparison.actualRewardValue,
       optimalRewardValue: comparison.optimalRewardValue,
       incrementalRewardValue: comparison.incrementalRewardValue,
+      recommendationReasoning: comparison.recommendationReasoning,
       usedCardMatched: comparison.usedCardMatched,
       usedCardMatchConfidence: comparison.usedCardMatchConfidence,
       usedCardMatchSource: comparison.usedCardMatchSource,

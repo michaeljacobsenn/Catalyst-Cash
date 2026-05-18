@@ -335,6 +335,35 @@ describe("Plaid matching", () => {
     ]);
   });
 
+  it("keeps Capital One 360 account names under the Capital One institution", () => {
+    const connection = {
+      id: "item_capital_one_360",
+      institutionName: "Capital One 360",
+      accounts: [
+        {
+          plaidAccountId: "acct_360_checking",
+          name: "360 Checking",
+          officialName: "360 Checking",
+          type: "depository",
+          subtype: "checking",
+          mask: "1234",
+          linkedCardId: null,
+          linkedBankAccountId: null,
+          balance: { current: 1200, available: 1180 },
+        },
+      ],
+    };
+
+    const { newBankAccounts } = autoMatchAccounts(connection, [], [], null);
+
+    expect(newBankAccounts).toHaveLength(1);
+    expect(newBankAccounts[0]).toMatchObject({
+      bank: "Capital One",
+      name: "360 Checking",
+      accountType: "checking",
+    });
+  });
+
   it("classifies Merrill CMA brokerage-style accounts as investments instead of checking", () => {
     const connection = {
       id: "item_merrill",

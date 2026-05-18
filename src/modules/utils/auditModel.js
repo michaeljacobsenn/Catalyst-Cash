@@ -119,7 +119,7 @@ export function normalizeAlertEntries(value) {
     items,
     lines: items.map((item) => {
       const prefix = item.level === "critical" ? "Critical:" : item.level === "info" ? "Info:" : "Alert:";
-      return `${prefix} ${item.title}${item.detail && item.detail !== item.title ? ` — ${item.detail}` : ""}`;
+      return `${prefix} ${item.title}${item.detail && item.detail !== item.title ? `. ${item.detail}` : ""}`;
     }),
   };
 }
@@ -320,17 +320,38 @@ export function normalizeRadar(radarValue, longRangeRadarValue) {
   };
 }
 
-export function normalizeNextAction(value) {
+function ensureSentenceTermination(value) {
+  const text = sanitizeVisibleAuditCopy(value);
+  if (!text) return "";
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+function normalizeNextActionAmount(value) {
+  if (typeof value === "string") return value.trim() || null;
+  if (value != null && parseCurrency(value) != null) return fmt(parseCurrency(value));
+  return null;
+}
+
+function normalizeOptionalNextActionString(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {import("../../types/index.js").StructuredNextAction}
+ */
+export function coerceNextAction(value) {
   if (typeof value === "string") {
-    const detail = sanitizeVisibleAuditCopy(value);
+    const detail = ensureSentenceTermination(value);
     return {
-      title: detail ? "Next Action" : "",
+      title: detail ? "Next Action." : "",
       detail,
       amount: null,
     };
   }
 
-  if (!value || typeof value !== "object") {
+  const action = value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  if (!action) {
     return {
       title: "",
       detail: "",
@@ -338,21 +359,56 @@ export function normalizeNextAction(value) {
     };
   }
 
-  return {
-    title: typeof value.title === "string" ? sanitizeVisibleAuditCopy(value.title) : "Next Action",
+  const next = {
+    title: typeof action.title === "string" ? ensureSentenceTermination(action.title) : "Next Action.",
     detail:
-      typeof value.detail === "string"
-        ? sanitizeVisibleAuditCopy(value.detail)
-        : typeof value.summary === "string"
-          ? sanitizeVisibleAuditCopy(value.summary)
+      typeof action.detail === "string"
+        ? ensureSentenceTermination(action.detail)
+        : typeof action.summary === "string"
+          ? ensureSentenceTermination(action.summary)
           : "",
-    amount:
-      typeof value.amount === "string"
-        ? value.amount.trim()
-        : value.amount != null && parseCurrency(value.amount) != null
-          ? fmt(parseCurrency(value.amount))
-          : null,
+    amount: normalizeNextActionAmount(action.amount),
   };
+
+  const stringFields = [
+    "priority",
+    "semanticKind",
+    "sourceLabel",
+    "targetLabel",
+    "routeLabel",
+    "fundingLabel",
+    "targetKey",
+    "contributionKey",
+    "dueDate",
+  ];
+  for (const field of stringFields) {
+    const normalized = normalizeOptionalNextActionString(action[field]);
+    if (normalized) next[field] = normalized;
+  }
+  if (typeof action.transactional === "boolean") next.transactional = action.transactional;
+  return next;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function formatNextActionText(value) {
+  const action = coerceNextAction(value);
+  return [action.title, action.detail, action.amount].filter(Boolean).join("\n");
+}
+
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function summarizeNextActionForExport(value) {
+  const action = coerceNextAction(value);
+  return [action.title, action.detail, action.amount].filter(Boolean).join(" | ");
+}
+
+export function normalizeNextAction(value) {
+  return coerceNextAction(value);
 }
 
 export const DASHBOARD_ROW_ORDER = ["Checking", "Vault", "Pending", "Debts", "Available"];

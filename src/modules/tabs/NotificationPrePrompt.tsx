@@ -67,7 +67,7 @@ export default function NotificationPrePrompt({ onAllow, onSkip }: NotificationP
             style={{
               width: "100%", padding: "16px 0",
               borderRadius: 16, border: "none",
-              background: `linear-gradient(135deg, ${T.accent.primary}, #6C60FF)`,
+              background: T.accent.primary,
               color: "white", fontSize: 16, fontWeight: 800,
               cursor: "pointer", letterSpacing: "-0.01em",
             }}

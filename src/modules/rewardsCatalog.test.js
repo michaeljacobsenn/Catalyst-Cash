@@ -161,6 +161,43 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(getCardMultiplier("Chase Amazon Prime Visa", "shopping", {}, { merchantName: "Amazon" }).multiplier).toBe(5);
     expect(getCardMultiplier("Chase Amazon Visa", "shopping", {}, { merchantName: "Amazon" }).multiplier).toBe(3);
   });
+
+  it("lets high-confidence merchant identity override conflicting category labels, then ranks by effective yield", () => {
+    const groceryTaggedAmazon = getCardMultiplier("Prime Visa", "groceries", {}, { merchantName: "AMZN*PRIME" });
+    expect(groceryTaggedAmazon.multiplier).toBe(5);
+    expect(groceryTaggedAmazon.merchantBrand).toBe("amazon");
+
+    const ranked = rankOptimalCards(
+      [
+        { id: "prime", name: "Prime Visa" },
+        { id: "flat", name: "Citi Double Cash Credit Card" },
+      ],
+      "groceries",
+      {},
+      { merchantName: "AMZN*PRIME", spendAmount: 100 }
+    );
+
+    expect(ranked?.[0]).toMatchObject({
+      id: "prime",
+      effectiveYield: 5,
+    });
+    expect(ranked?.[0]?.rewardReasoning).toContain("5% on Amazon");
+  });
+
+  it("uses display-cased merchant names in recommendation reasoning", () => {
+    expect(
+      rankOptimalCards([{ id: "prime", name: "Prime Visa" }], "groceries", {}, { merchantName: "AMZN*PRIME", spendAmount: 100 })?.[0]
+        ?.rewardReasoning
+    ).toContain("Amazon");
+    expect(
+      rankOptimalCards([{ id: "prime", name: "Prime Visa" }], "streaming", {}, { merchantName: "NFLX*SUBSCRIPTION", spendAmount: 20 })?.[0]
+        ?.rewardReasoning
+    ).toContain("Netflix");
+    expect(
+      rankOptimalCards([{ id: "prime", name: "Prime Visa" }], "streaming", {}, { merchantName: "APPLE.COM/BILL", spendAmount: 10 })?.[0]
+        ?.rewardReasoning
+    ).toContain("Apple");
+  });
 });
 
 describe("rewards catalog metadata", () => {

@@ -440,3 +440,5 @@ export const useSecurity = (): SecurityContextValue => {
   if (!context) throw new Error("useSecurity must be used within a SecurityProvider");
   return context;
 };
+
+export const useOptionalSecurity = (): SecurityContextValue | null => useContext(SecurityContext);

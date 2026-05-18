@@ -1,6 +1,8 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useEffect,useState } from "react";
   import { Mono } from "../components.js";
+  import BrandMark from "../components/BrandMark.js";
+  import FinancialRow from "../components/FinancialRow.js";
   import { T } from "../constants.js";
   import { ChevronDown,DollarSign } from "../icons";
   import { getHydratedStoredTransactions } from "../storedTransactions.js";
@@ -25,6 +27,8 @@ interface StoredTransaction {
     name?: string;
     date: string;
     category?: string;
+    merchantBrand?: string | null;
+    merchantWebsite?: string | null;
 }
 
 interface StoredTransactionsPayload {
@@ -94,47 +98,22 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
                         const merchant = txn.description || txn.name || "Unknown";
                         const amountColor = isPositive ? T.status.green : T.status.red;
                         return (
-                            <div
+                            <FinancialRow
                                 key={i}
-                                style={{
-                                    display: "flex",
-                                    alignItems: "flex-start",
-                                    justifyContent: "space-between",
-                                    gap: 12,
-                                    padding: "12px 14px",
-                                    borderBottom: i < plaidTxns.length - 1 ? `1px solid ${T.border.subtle}` : "none",
-                                    background: i % 2 === 0 ? "transparent" : `${T.bg.surface}55`,
-                                }}
-                            >
-                                <div
-                                    style={{
-                                        width: 32,
-                                        height: 32,
-                                        borderRadius: 11,
-                                        background: `${amountColor}12`,
-                                        border: `1px solid ${amountColor}20`,
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                        flexShrink: 0,
-                                        marginTop: 1,
-                                    }}
-                                >
-                                    <DollarSign size={14} color={amountColor} />
-                                </div>
-                                <div style={{ flex: 1, minWidth: 0 }}>
+                                visual={<BrandMark identifier={txn.merchantBrand || merchant} kind="merchant" size="sm" fallback={merchant} domain={txn.merchantWebsite} genericFallbackMode="bill" style={{ width: 32, height: 32, minWidth: 32, minHeight: 32, borderRadius: 999, marginTop: 1 }} />}
+                                title={
                                     <div
                                         style={{
                                             fontSize: 13,
                                             fontWeight: 750,
                                             color: T.text.primary,
-                                            overflow: "hidden",
-                                            textOverflow: "ellipsis",
-                                            whiteSpace: "nowrap",
+                                            overflowWrap: "anywhere",
                                         }}
                                     >
                                         {merchant}
                                     </div>
+                                }
+                                meta={
                                     <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
                                         <span style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>{txn.date}</span>
                                         {txn.category && (
@@ -152,22 +131,34 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
                                             </span>
                                         )}
                                     </div>
-                                </div>
-                                <Mono
-                                    size={12}
-                                    weight={800}
-                                    color={amountColor}
-                                    style={{
-                                        padding: "5px 8px",
-                                        borderRadius: 999,
-                                        background: `${amountColor}10`,
-                                        border: `1px solid ${amountColor}20`,
-                                        marginTop: 1,
-                                    }}
-                                >
-                                    {isPositive ? "+" : "-"}${Math.abs(txn.amount).toFixed(2)}
-                                </Mono>
-                            </div>
+                                }
+                                value={
+                                    <Mono
+                                        size={12}
+                                        weight={800}
+                                        color={amountColor}
+                                        style={{
+                                            padding: "5px 8px",
+                                            borderRadius: 999,
+                                            background: `${amountColor}10`,
+                                            border: `1px solid ${amountColor}20`,
+                                            marginTop: 1,
+                                        }}
+                                    >
+                                        {isPositive ? "+" : "-"}${Math.abs(txn.amount).toFixed(2)}
+                                    </Mono>
+                                }
+                                gridStyle={{ gridTemplateColumns: "32px minmax(0, 1fr) auto", columnGap: 12 }}
+                                style={{
+                                    padding: "12px 14px",
+                                    border: 0,
+                                    borderRadius: 0,
+                                    borderBottom: i < plaidTxns.length - 1 ? `1px solid ${T.border.subtle}` : "none",
+                                    background: i % 2 === 0 ? "transparent" : `${T.bg.surface}55`,
+                                    boxShadow: "none",
+                                    transform: "none",
+                                }}
+                            />
                         );
                     })}
                 </Card>

@@ -77,6 +77,28 @@ describe("rewards and bills intelligence", () => {
     expect(recommendation.currentCard?.id).toBe("flat");
     expect(recommendation.valueEstimate).toBeGreaterThan(0);
     expect(recommendation.headline).toContain("Chase Freedom Flex");
+    expect(recommendation.detail).toContain("Switch to Chase Freedom Flex");
+    expect(recommendation.detail).not.toContain("chase_ur");
+  });
+
+  it("uses coaching language and user-facing card names for recurring bill confirmations", () => {
+    localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
+    const recommendation = buildBillRewardRecommendation({
+      bill: {
+        name: "AMZN*PRIME",
+        amount: 80,
+        category: "subs",
+        chargedToId: "prime",
+      },
+      cards: [
+        { id: "prime", institution: "Chase", name: "Prime Visa" },
+        { id: "flat", institution: "Citi", name: "Citi Double Cash Credit Card" },
+      ],
+      referenceDate: new Date("2026-05-01T12:00:00.000Z"),
+    });
+
+    expect(recommendation.detail).toBe("Earning 5% cash back with Prime Visa on online shopping.");
+    expect(recommendation.detail).not.toContain("chase_ur");
   });
 
   it("includes activated merchant offers when ranking recurring bills", () => {
@@ -176,6 +198,68 @@ describe("rewards and bills intelligence", () => {
     // just verify the ranker received a defensible category and produced
     // one of the two reasonable winners.
     expect(["flat", "venture"]).toContain(recommendation.bestCard?.id);
+  });
+
+  it("does not infer shipping from Gym Membership wording", () => {
+    localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
+    const recommendation = buildBillRewardRecommendation({
+      bill: {
+        name: "Gym Membership",
+        amount: 49,
+        category: "health",
+        chargedToId: "savor",
+      },
+      cards: [
+        { id: "freedom", institution: "Chase", name: "Chase Freedom Unlimited" },
+        { id: "savor", institution: "Capital One", name: "SavorOne Rewards" },
+      ],
+      referenceDate: new Date("2026-05-01T12:00:00.000Z"),
+    });
+
+    expect(recommendation.rewardCategory).toBe("catch-all");
+    expect(recommendation.detail).toBe("");
+    expect(recommendation.detail).not.toContain("shipping");
+  });
+
+  it("suppresses reasoning when a subscription category has no clear rewards category", () => {
+    localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
+    const recommendation = buildBillRewardRecommendation({
+      bill: {
+        name: "Neighborhood Club",
+        amount: 35,
+        category: "fitness",
+        chargedToId: "flat",
+      },
+      cards: [
+        { id: "flat", institution: "Citi", name: "Citi Double Cash Credit Card" },
+        { id: "freedom", institution: "Chase", name: "Chase Freedom Unlimited" },
+      ],
+      referenceDate: new Date("2026-05-01T12:00:00.000Z"),
+    });
+
+    expect(recommendation.rewardCategory).toBe("catch-all");
+    expect(recommendation.detail).toBe("");
+  });
+
+  it("does not fall back to an arbitrary category when uncertain", () => {
+    localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
+    const recommendation = buildBillRewardRecommendation({
+      bill: {
+        name: "Member Services",
+        amount: 20,
+        category: "membership",
+        chargedToId: "flat",
+      },
+      cards: [
+        { id: "flat", institution: "Citi", name: "Citi Double Cash Credit Card" },
+        { id: "freedom", institution: "Chase", name: "Chase Freedom Unlimited" },
+      ],
+      referenceDate: new Date("2026-05-01T12:00:00.000Z"),
+    });
+
+    expect(recommendation.rewardCategory).toBe("catch-all");
+    expect(recommendation.detail).toBe("");
+    expect(recommendation.detail).not.toContain("shipping");
   });
 
   it("includes active welcome bonus yield when ranking recurring bills", () => {

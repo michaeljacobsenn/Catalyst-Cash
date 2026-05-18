@@ -1,6 +1,7 @@
 import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { T } from "../../constants.js";
 import { haptic } from "../../haptics.js";
+import { vaultColorAlpha, vaultHeaderSurfaceBackground, vaultSectionFrameStyle } from "../../portfolio/vaultHeaderStyles.js";
 import { Card, Label } from "../../ui.js";
 
 interface InputFormConfigSectionState {
@@ -145,7 +146,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
   };
 
   return (
-    <div style={{ margin: 0 }}>
+    <div style={{ margin: 0, ...vaultSectionFrameStyle() }}>
       <button type="button"
         onClick={() => {
           haptic.medium();
@@ -158,10 +159,12 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
           gridTemplateColumns: "auto minmax(0, 1fr) auto",
           alignItems: "center",
           gap: 12,
-          padding: "13px 14px",
-          borderRadius: T.radius.lg,
-          border: `1px solid ${showConfig ? T.border.default : T.border.subtle}`,
-          background: showConfig ? T.bg.elevated : T.bg.card,
+          minHeight: 76,
+          padding: "14px 12px",
+          borderRadius: 0,
+          border: "none",
+          borderBottom: showConfig ? `1px solid ${T.border.subtle}` : "none",
+          background: vaultHeaderSurfaceBackground(T.accent.primary),
           color: showConfig ? T.text.primary : T.text.secondary,
           transition: "border-color 0.24s ease, background 0.24s ease, color 0.24s ease",
         }}
@@ -172,8 +175,8 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
             height: 26,
             padding: "0 10px",
             borderRadius: 999,
-            background: showConfig ? `${T.accent.primary}14` : T.bg.elevated,
-            border: `1px solid ${showConfig ? `${T.accent.primary}24` : T.border.subtle}`,
+            background: showConfig ? vaultColorAlpha(T.accent.primary, "18") : T.bg.elevated,
+            border: `1px solid ${showConfig ? vaultColorAlpha(T.accent.primary, "28") : T.border.subtle}`,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -212,8 +215,8 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
             width: 32,
             height: 32,
             borderRadius: 999,
-            background: showConfig ? `${T.accent.primary}12` : T.bg.elevated,
-            border: `1px solid ${showConfig ? `${T.accent.primary}24` : T.border.subtle}`,
+            background: showConfig ? vaultColorAlpha(T.accent.primary, "12") : T.bg.elevated,
+            border: `1px solid ${showConfig ? vaultColorAlpha(T.accent.primary, "28") : T.border.subtle}`,
             color: showConfig ? T.accent.primary : T.text.muted,
             flexShrink: 0,
           }}
@@ -235,8 +238,8 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
       </button>
 
       {showConfig && (
-        <div style={{ animation: "fadeInUp 0.32s ease-out both", marginTop: 10 }}>
-          <Card style={{ marginBottom: 10, background: T.bg.card }}>
+        <div style={{ animation: "fadeInUp 0.32s ease-out both", padding: 12 }}>
+          <Card style={{ marginBottom: 10, background: T.bg.card, border: `1px solid ${T.border.subtle}`, boxShadow: "none" }}>
             <Label>Income & Cash Flow</Label>
             <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
               {(["salary", "hourly", "variable", "commission"] as const).map((type) => (
@@ -557,7 +560,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
           </Card>
 
           {showAuditNotes && (
-            <Card style={{ marginBottom: 10, background: T.bg.card }}>
+            <Card style={{ marginBottom: 10, background: T.bg.card, border: `1px solid ${T.border.subtle}`, boxShadow: "none" }}>
               <Label>Notes for this week</Label>
               <p style={{ fontSize: 11, color: T.text.muted, marginBottom: 10, lineHeight: 1.4 }}>
                 Use this for week-specific facts the audit must respect, like bills already paid or reimbursements on the way.
@@ -587,7 +590,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
             </Card>
           )}
 
-          <Card style={{ marginBottom: children ? 10 : 0, background: T.bg.card }}>
+          <Card style={{ marginBottom: children ? 10 : 0, background: T.bg.card, border: `1px solid ${T.border.subtle}`, boxShadow: "none" }}>
             <Label>Custom AI Rules & Persona</Label>
             <p style={{ fontSize: 11, color: T.text.muted, marginBottom: 10, lineHeight: 1.4 }}>
               Use this for durable preferences and tone. Keep week-specific facts in Audit Notes above.

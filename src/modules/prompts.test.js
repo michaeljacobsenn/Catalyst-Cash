@@ -1,6 +1,19 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { estimatePromptTokens, getSystemPrompt, sanitizePersonalRules } from "../../worker/src/promptBuilders.js";
 import { getChatSystemPrompt } from "../../worker/src/chatPromptBuilders.js";
+import {
+  CASH_PRIORITY_DOCTRINE,
+  COACHING_VOICE_COMPACT,
+  DEBT_METHOD,
+  GATE_ENFORCEMENT_COMPACT,
+  INCOME_STABILITY,
+  INVESTING_READINESS,
+  MINIMUM_PAYMENT_DOCTRINE,
+  SAFETY_DOCTRINE,
+  STAGE_CLASSIFIER,
+  SURPLUS_ALLOCATION,
+  WEALTH_LADDER_DOCTRINE,
+} from "../../worker/src/prompts/financialDoctrine.js";
 import { evaluateChatDecisionRules } from "./decisionRules.js";
 
 // Polyfill window for Node.js environment (formatCurrency checks window.__privacyMode)
@@ -38,6 +51,31 @@ describe("getSystemPrompt", () => {
   it("returns a non-empty string for claude", () => {
     const prompt = getSystemPrompt("claude", minConfig);
     expect(prompt.length).toBeGreaterThan(500);
+  });
+
+  it("includes shared financial doctrine in audit and AskAI prompts", () => {
+    const auditPrompt = getSystemPrompt("gemini", minConfig);
+    const chatPrompt = getChatSystemPrompt(null, minConfig, [], [], [], null, "", null, null, "openai", "", [], null, null);
+
+    for (const anchor of [
+      SAFETY_DOCTRINE,
+      CASH_PRIORITY_DOCTRINE,
+      MINIMUM_PAYMENT_DOCTRINE,
+      WEALTH_LADDER_DOCTRINE,
+      STAGE_CLASSIFIER,
+      INCOME_STABILITY,
+      INVESTING_READINESS,
+      DEBT_METHOD,
+      SURPLUS_ALLOCATION,
+    ]) {
+      expect(auditPrompt).toContain(anchor);
+      expect(chatPrompt).toContain(anchor);
+    }
+    expect(auditPrompt).toContain(GATE_ENFORCEMENT_COMPACT);
+    expect(auditPrompt).toContain("gated topic invisible");
+    expect(auditPrompt).toContain("Known-data rule");
+    expect(auditPrompt).toContain(COACHING_VOICE_COMPACT);
+    expect(chatPrompt).toContain(COACHING_VOICE_COMPACT);
   });
 
   it("includes provider-specific directives", () => {
@@ -603,7 +641,7 @@ describe("prompt size profiling", () => {
     expect(estimatePromptTokens(prompt)).toBeLessThanOrEqual(5500);
   });
 
-  it("keeps a rich chat prompt compact while retaining safety anchors", () => {
+  it("keeps a rich chat prompt compact with fresh compactState while retaining safety anchors", () => {
     const chatConfig = {
       ...minConfig,
       currencyCode: "USD",
@@ -631,7 +669,25 @@ describe("prompt size profiling", () => {
       },
     };
     const prompt = getChatSystemPrompt(
-      { parsed: { netWorth: -2500, healthScore: { score: 74, grade: "C", trend: "up", summary: "Improving." }, status: "YELLOW" } },
+      {
+        parsed: {
+          netWorth: -2500,
+          healthScore: { score: 74, grade: "C", trend: "up", summary: "Improving." },
+          status: "YELLOW",
+          compactState: {
+            asOf: new Date().toISOString(),
+            stage: "debt_attack",
+            income: { stability: "variable", monthlySurplus: 740, trailing3moAvg: 700 },
+            floor: { current: 1500, starterTarget: 1625, fullTarget: 10000, status: "partial" },
+            debt: { totalBalance: 17200, highestApr: 24.99, hasRevolving: true, methodRecommended: "avalanche", targetDebt: "Capital One Savor" },
+            investing: { matchCaptured: null, matchAvailable: true, gate: "match_only", blockReason: "reserve gap" },
+            surplusTarget: "Capital One Savor",
+            topRisks: ["emergency-fund-gap", "high-apr-debt"],
+            staleStageAfterDays: 7,
+            staleBalancesAfterDays: 14,
+          },
+        },
+      },
       chatConfig,
       cards,
       [],
@@ -645,8 +701,8 @@ describe("prompt size profiling", () => {
       [{ flag: "emergency-reserve-gap", active: true, severity: "high", rationale: "Emergency reserve is below target." }],
       null
     );
-    expect(prompt.length).toBeLessThanOrEqual(13000);
-    expect(Math.ceil(prompt.length / 4)).toBeLessThanOrEqual(3300);
+    expect(prompt.length).toBeLessThanOrEqual(12500);
+    expect(Math.ceil(prompt.length / 4)).toBeLessThanOrEqual(3150);
     expect(prompt).toContain("Deterministic Decision Rules");
     expect(prompt).toContain("MLM income as unreliable");
   });
@@ -690,6 +746,8 @@ describe("launch prompt eval pack", () => {
     expect(prompt).toContain("Write like a CFO / operator reviewing weekly cash position");
     expect(prompt).toContain("Lead with the highest-impact move");
     expect(prompt).toContain("tie every recommendation to a concrete reason");
+    expect(prompt).toContain("financial-freedom stage in healthScore.summary");
+    expect(prompt).toContain("tie the first move’s gate to nextAction.detail");
     expect(prompt).toContain("Distinguish facts, assumptions, and contradictions explicitly.");
     expect(prompt).toContain("If the correct action is to hold steady, say that directly");
     expect(prompt).toContain("Floor > Fixed Mandates > Time-Critical");

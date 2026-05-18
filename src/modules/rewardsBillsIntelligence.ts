@@ -1,6 +1,6 @@
 import type { Card, CustomValuations, MerchantCategory } from "../types/index.js";
 
-import { inferMerchantIdentity } from "./merchantIdentity.js";
+import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
 import type { NearbyMerchantCandidate } from "./nearbyMerchants.js";
 import { getRewardsCatalogMetadata, rankOptimalCards } from "./rewardsCatalog.js";
 import type { RewardOffer } from "./rewardOffers.js";
@@ -79,9 +79,72 @@ function formatCategoryLabel(category: string) {
   return String(category || "catch-all").replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+function formatCategoryPhrase(category: string) {
+  return formatCategoryLabel(category).toLowerCase();
+}
+
+const REWARD_CATEGORY_ALIASES: Record<string, MerchantCategory> = {
+  "food and drink": "dining",
+  "food drink": "dining",
+  restaurants: "dining",
+  restaurant: "dining",
+  coffee: "dining",
+  groceries: "groceries",
+  grocery: "groceries",
+  supermarkets: "groceries",
+  pharmacy: "drugstores",
+  pharmacies: "drugstores",
+  drugstore: "drugstores",
+  "gas stations": "gas",
+  fuel: "gas",
+  transportation: "transit",
+  rideshare: "transit",
+  "ride share": "transit",
+  "public transportation": "transit",
+  "online shopping": "online_shopping",
+  online: "online_shopping",
+  "home improvement": "home_improvement",
+  hardware: "home_improvement",
+  "wholesale clubs": "wholesale_clubs",
+  subscription: "streaming",
+  subscriptions: "streaming",
+  streaming: "streaming",
+  utilities: "utilities",
+  utility: "utilities",
+  shipping: "shipping",
+};
+
+const VALID_REWARD_CATEGORIES = new Set<MerchantCategory>([
+  "dining",
+  "groceries",
+  "gas",
+  "travel",
+  "transit",
+  "online_shopping",
+  "home_improvement",
+  "wholesale_clubs",
+  "streaming",
+  "drugstores",
+  "utilities",
+  "shipping",
+  "catch-all",
+]);
+
 function normalizeCategory(value: unknown): MerchantCategory {
-  const key = String(value || "catch-all").trim() as MerchantCategory;
-  return key || "catch-all";
+  const raw = String(value || "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (!raw) return "catch-all";
+  const direct = raw.replace(/\s+/g, "_") as MerchantCategory;
+  const alias = REWARD_CATEGORY_ALIASES[raw] || REWARD_CATEGORY_ALIASES[direct];
+  if (alias && VALID_REWARD_CATEGORIES.has(alias)) return alias;
+  if (VALID_REWARD_CATEGORIES.has(direct)) return direct;
+  return "catch-all";
+}
+
+function hasSpecificRewardContext(merchantCategory: unknown, rawCategory: unknown, rewardCategory: MerchantCategory) {
+  if (rewardCategory !== "catch-all") return true;
+  if (normalizeCategory(merchantCategory) !== "catch-all") return true;
+  const normalizedRaw = normalizeCategory(rawCategory);
+  return normalizedRaw !== "catch-all";
 }
 
 function normalizeConfidence(value: unknown): "high" | "medium" | "low" {
@@ -92,7 +155,12 @@ function formatReward(card: RankedRewardCard | null) {
   if (!card) return "best available return";
   const multiplier = Number(card.multiplier || 0);
   if (card.currency === "CASH") return `${multiplier}% cash back`;
-  return `${multiplier}x ${String(card.currency || "points").toLowerCase()}`;
+  return `${multiplier}x`;
+}
+
+function getCardDisplayName(card?: (RankedRewardCard | Card | null)) {
+  const ranked = card as RankedRewardCard | null | undefined;
+  return String(card?.nickname || card?.name || ranked?.cardName || "this card").trim() || "this card";
 }
 
 function getYieldEdgeLabel(best: RankedRewardCard | null, runnerUp: RankedRewardCard | null) {
@@ -315,6 +383,7 @@ export function buildBillRewardRecommendation({
     category: bill?.category,
   });
   const rewardCategory = normalizeCategory(merchantIdentity.rewardCategory || bill?.category);
+  const hasCategoryReasoningContext = hasSpecificRewardContext(merchantIdentity.rewardCategory, bill?.category, rewardCategory);
   const ranked = includeSignupBonusYield((rankOptimalCards(cards, rewardCategory, customValuations, {
     activeOffers,
     capMode: "conservative",
@@ -345,19 +414,23 @@ export function buildBillRewardRecommendation({
     !bestCard ? "review" : !currentCard ? "choose" : sameCard || yieldEdge < 0.25 ? "keep" : "move";
   const headline =
     action === "move"
-      ? `Move to ${bestCard?.name}`
+      ? `Move to ${getCardDisplayName(bestCard)}`
       : action === "keep"
-        ? `Keep on ${bestCard?.name || "current card"}`
+        ? `Keep on ${getCardDisplayName(bestCard || currentCard)}`
         : action === "choose"
-          ? `Use ${bestCard?.name}`
+          ? `Use ${getCardDisplayName(bestCard)}`
           : "Review before paying";
-  const detail =
-    action === "move"
-      ? `${formatCategoryLabel(rewardCategory)} rewards are stronger here${valueEstimate > 0 ? `, about ${formatBillValue(valueEstimate)} more on this bill` : ""}.`
+  const bestCardName = getCardDisplayName(bestCard);
+  const rewardLabel = formatReward(bestCard);
+  const categoryLabel = formatCategoryPhrase(rewardCategory);
+  const detail = !hasCategoryReasoningContext
+    ? ""
+    : action === "move"
+      ? `Switch to ${bestCardName} to earn ${rewardLabel} on ${categoryLabel}${valueEstimate > 0 ? `, about ${formatBillValue(valueEstimate)} more on this bill` : ""}.`
       : action === "keep"
-        ? `${formatCategoryLabel(rewardCategory)} rewards already look competitive for this bill.`
+        ? `Earning ${rewardLabel} with ${bestCardName} on ${categoryLabel}.`
         : action === "choose"
-          ? `${formatCategoryLabel(rewardCategory)} match at ${formatReward(bestCard)}.`
+          ? `Use ${bestCardName} to earn ${rewardLabel} on ${categoryLabel}.`
           : "No eligible rewards card was found for this bill.";
   const categoryConfidence = normalizeConfidence(merchantIdentity.confidence);
   const confidenceReasons = [

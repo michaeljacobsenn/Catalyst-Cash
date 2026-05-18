@@ -656,7 +656,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
             hitDegradedFallback = true;
             parsed = buildDegradedParsedAudit({
               raw,
-              reason: "Full AI narrative unavailable. Showing deterministic engine signals only.",
+              reason: "Model narrative did not return. This briefing uses native cash math.",
               retryAttempted: true,
               computedStrategy: deterministicComputedStrategy,
               financialConfig,
@@ -678,7 +678,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
           hitDegradedFallback = true;
           parsed = buildDegradedParsedAudit({
             raw,
-            reason: "Full AI narrative unavailable. Showing deterministic engine signals only.",
+            reason: "Model narrative did not return. This briefing uses native cash math.",
             retryAttempted: true,
             computedStrategy: deterministicComputedStrategy,
             financialConfig,
@@ -751,7 +751,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
           parsed = validateParsedAuditConsistency(
             buildDegradedParsedAudit({
               raw,
-              reason: "Full AI narrative unavailable. Showing deterministic engine signals only.",
+              reason: "Model narrative did not return. This briefing uses native cash math.",
               retryAttempted: true,
               computedStrategy: deterministicComputedStrategy,
               financialConfig,

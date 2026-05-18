@@ -33,6 +33,29 @@ function formatMoney(value) {
   return `$${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function copyNextActionMetadata(nextAction = {}) {
+  const metadata = {};
+  for (const field of [
+    "priority",
+    "semanticKind",
+    "sourceLabel",
+    "targetLabel",
+    "routeLabel",
+    "fundingLabel",
+    "targetKey",
+    "contributionKey",
+    "dueDate",
+  ]) {
+    if (typeof nextAction[field] === "string" && nextAction[field].trim()) {
+      metadata[field] = nextAction[field].trim();
+    } else if (nextAction[field] === null) {
+      metadata[field] = null;
+    }
+  }
+  if (typeof nextAction.transactional === "boolean") metadata.transactional = nextAction.transactional;
+  return metadata;
+}
+
 function parseMoney(value) {
   if (value == null || value === "") return null;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -118,6 +141,7 @@ function normalizeIncomingNextAction(rawAudit) {
       title: String(nextAction.title || "Next Action").trim(),
       amount: typeof nextAction.amount === "string" ? nextAction.amount : formatMoney(nextAction.amount),
       detail: String(nextAction.detail || nextAction.summary || "").trim(),
+      ...copyNextActionMetadata(nextAction),
     };
   }
   const detail = String(nextAction || "").trim();
@@ -144,6 +168,12 @@ function buildMissingNextActionDecision({ computedStrategy } = {}) {
       title: "No free cash to deploy",
       detail: "Every current dollar above your floor is already spoken for. Protect the floor and avoid optional outflows until more cash lands.",
       amount: formatMoney(0),
+      priority: "required",
+      semanticKind: "spending-hold",
+      targetLabel: "Protected cash",
+      sourceLabel: null,
+      routeLabel: null,
+      transactional: false,
     },
     flags: ["next-action-backfilled"],
     consistency: {
@@ -171,6 +201,12 @@ function buildProtectedAllocationDecision({ operationalSurplus, renewals, formDa
       title: "Protect near-term obligations",
       amount: formatMoney(amount),
       detail: `Assign the current liquid cash in order: ${obligationNames.join(", ")}. Protect each item below before routing anything to debt payoff or savings.`,
+      priority: "required",
+      semanticKind: "spending-hold",
+      targetLabel: obligationNames[0] || "Protected cash",
+      sourceLabel: null,
+      routeLabel: "Current cash to protected obligations",
+      transactional: false,
     },
     weeklyMoves: moveTitles.map((title) => ({
       title,
@@ -230,7 +266,7 @@ export function mirrorClientAuditPolicyDecision({ rawAudit = {}, options = {} } 
   }
 
   if (nativeRiskFlags.length > 0) {
-    alertText = `Primary risk flags: ${nativeRiskFlags.slice(0, 3).map(formatRiskFlag).join(", ")}.`;
+    alertText = `Primary risk: ${nativeRiskFlags.slice(0, 3).map(formatRiskFlag).join(", ")}.`;
     consistency.nativeRiskFlagsBackfilled = true;
     addFlag(flags, "native-risk-flags-backfilled");
   }
@@ -279,7 +315,7 @@ export function applyRiskStatusCorrectionToAuditPayload(rawAudit = {}, options =
     return { audit: rawAudit, changed: false, decision: { status: correctedStatus, nativeRiskFlags } };
   }
 
-  const primaryRiskAlert = `Primary risk flags: ${nativeRiskFlags.slice(0, 3).map(formatRiskFlag).join(", ")}.`;
+  const primaryRiskAlert = `Primary risk: ${nativeRiskFlags.slice(0, 3).map(formatRiskFlag).join(", ")}.`;
   const existingAlerts = Array.isArray(rawAudit.alertsCard) ? rawAudit.alertsCard : [];
   const nextAlerts = existingAlerts.some((entry) => {
     const detail = typeof entry === "string" ? entry : entry?.detail;
@@ -290,7 +326,7 @@ export function applyRiskStatusCorrectionToAuditPayload(rawAudit = {}, options =
         ...existingAlerts,
         {
           level: "critical",
-          title: "Primary Risk Flags",
+          title: "Primary risk",
           detail: primaryRiskAlert,
         },
       ];
@@ -299,13 +335,13 @@ export function applyRiskStatusCorrectionToAuditPayload(rawAudit = {}, options =
   nextAuditFlags.push({
     code: "status-corrected-to-native-risk",
     severity: "medium",
-    message: `Audit status was corrected to ${correctedStatus} to stay aligned with deterministic risk signals.`,
+    message: `Audit status was corrected to ${correctedStatus} to match native risk signals.`,
     meta: { nativeRiskFlags },
   });
   nextAuditFlags.push({
     code: "native-risk-flags-backfilled",
     severity: "low",
-    message: "Primary native risk flags were appended to the visible alert copy.",
+    message: "Primary native risk flags were added to the visible alert copy.",
   });
 
   const existingRiskFlags = normalizeRiskFlags(rawAudit.riskFlags);
@@ -569,6 +605,12 @@ export function mirrorClientDegradedAuditDecision(input = {}) {
       title: obligationNames.length > 0 ? "Protect near-term obligations" : "Preserve cash buffer",
       amount: null,
       detail,
+      priority: "required",
+      semanticKind: "spending-hold",
+      targetLabel: obligationNames[0] || "Protected cash",
+      sourceLabel: null,
+      routeLabel: obligationNames.length > 0 ? "Current cash to protected obligations" : null,
+      transactional: false,
     },
     moveTitles: obligationNames,
     flags: ["degraded-audit-state"],

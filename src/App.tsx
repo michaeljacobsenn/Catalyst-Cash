@@ -232,7 +232,7 @@ function CatalystCashShell() {
     SWIPE_TAB_ORDER,
   } = useNavigation();
 
-  const topBarRef = useRef<HTMLElement | null>(null);
+  const topBarRef = useRef<HTMLDivElement | null>(null);
   const [headerHidden, setHeaderHidden] = useState(false);
   const lastScrollY = useRef(0);
   const [transactionFeedTab, setTransactionFeedTab] = useState<AppTab | null>(null);
@@ -856,6 +856,8 @@ function CatalystCashShell() {
           privacyMode={privacyMode}
           setPrivacyMode={setPrivacyMode}
           navTo={navTo}
+          demoActive={Boolean(current?.isTest)}
+          onResetDemo={handleRefreshDashboard}
         />
       )}
       {!online && <OfflineBanner />}
@@ -880,6 +882,7 @@ function CatalystCashShell() {
           navTo={navTo}
           handleRefreshDashboard={handleRefreshDashboard}
           handleDemoAudit={handleDemoAudit}
+          handleConnectAccount={handleConnectAccount}
           setTransactionFeedTab={setTransactionFeedTab}
           chatInitialPrompt={chatInitialPrompt}
           setChatInitialPrompt={setChatInitialPrompt}

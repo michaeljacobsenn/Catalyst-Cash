@@ -398,6 +398,8 @@ describe("Subscription State", () => {
   });
 
   it("resets the monthly audit window when a user re-enters Pro on a new billing anchor", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-14T12:00:00.000Z"));
     mockStore["subscription-state"] = {
       tier: "free",
       productId: null,

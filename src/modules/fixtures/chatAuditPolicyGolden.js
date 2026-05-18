@@ -105,7 +105,7 @@ export const chatAuditPolicyGoldenFixtures = {
     expected: {
       status: "YELLOW",
       nextAction: {
-        title: "Protect near-term obligations",
+        title: "Protect near-term obligations.",
         amount: "$2,500.00",
         detailIncludes: ["Dad / EZPass", "San Francisco Trip", "Acura Payment"],
       },
@@ -159,7 +159,7 @@ export const chatAuditPolicyGoldenFixtures = {
       score: 82,
       grade: "B-",
       nextAction: {
-        title: "No free cash to deploy",
+        title: "No free cash to deploy.",
         amount: "$0.00",
         detailIncludes: ["Every current dollar above your floor", "avoid optional outflows"],
       },
@@ -171,7 +171,7 @@ export const chatAuditPolicyGoldenFixtures = {
   },
   degradedNextAction: {
     input: {
-      reason: "Full AI narrative unavailable - showing deterministic engine signals only.",
+      reason: "Model narrative did not return. This briefing uses native cash math.",
       retryAttempted: true,
       computedStrategy: {
         operationalSurplus: 0,
@@ -204,7 +204,7 @@ export const chatAuditPolicyGoldenFixtures = {
       status: "RED",
       score: 74,
       nextAction: {
-        title: "Protect near-term obligations",
+        title: "Protect near-term obligations.",
         detailIncludes: ["Assign the current liquid cash in order", "Dad / EZPass", "San Francisco Trip"],
       },
       moveTitles: ["Dad / EZPass", "San Francisco Trip"],

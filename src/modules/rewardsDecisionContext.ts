@@ -10,6 +10,7 @@ import {
 } from "./signupBonuses.js";
 import type { SignupBonusProgress } from "./signupBonuses.js";
 import { getHydratedStoredTransactions } from "./storedTransactions.js";
+import { analyzeTransactionRewards } from "./tabs/transactionFeed/derived";
 import { db } from "./utils.js";
 
 export const ACTIVE_OFFERS_KEY = "cw-active-offers";
@@ -52,19 +53,63 @@ export async function loadRewardDecisionContext({
     customValuations: customValuations || {},
     progressCache: normalizeSignupBonusProgressCache(storedProgressCache),
   }).filter((item) => item.status !== "completed" && item.status !== "expired");
+  const rewardAnalysis = analyzeTransactionRewards(
+    transactions as never[],
+    Array.isArray(cards) ? cards : [],
+    customValuations || {},
+    activeOffers,
+    { lookbackDays: 90 }
+  );
+  const missedTransactions = rewardAnalysis.transactions
+    .filter((transaction: any) => Number(transaction?.rewardComparison?.incrementalRewardValue) > 0)
+    .map((transaction: any) => ({
+      id: transaction.id || null,
+      date: transaction.date,
+      merchantName: transaction.merchantName || transaction.description || transaction.name || "Transaction",
+      amount: money(transaction.amount),
+      usedCard: transaction.rewardComparison?.usedDisplayName || transaction.accountName || null,
+      actualRewardValue: money(transaction.rewardComparison?.actualRewardValue),
+      optimalCard: transaction.optimalCard?.name || transaction.optimalCard?.cardName || null,
+      optimalRewardValue: money(transaction.rewardComparison?.optimalRewardValue),
+      delta: money(transaction.rewardComparison?.incrementalRewardValue),
+      reasoning: transaction.rewardComparison?.recommendationReasoning || transaction.optimalCard?.rewardReasoning || null,
+    }));
+  const missedRewardsByMonth = new Map<string, number>();
+  for (const transaction of missedTransactions) {
+    const month = String(transaction.date || "").slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(month)) continue;
+    missedRewardsByMonth.set(month, money((missedRewardsByMonth.get(month) || 0) + transaction.delta));
+  }
 
   return {
     activeOffers,
     signupBonusProgress,
+    missedRewards: {
+      lookbackDays: 90,
+      totalMissedValue: money(rewardAnalysis.summary.totalMissedValue),
+      totalTransactionsEvaluated: rewardAnalysis.summary.totalTxns,
+      missedTransactionCount: rewardAnalysis.summary.badTxns,
+      monthlyTotals: [...missedRewardsByMonth.entries()].map(([month, missedValue]) => ({ month, missedValue })),
+      details: missedTransactions.slice(0, 50),
+    },
   };
 }
 
 export function buildRewardDecisionPromptContext({
   activeOffers,
   signupBonusProgress,
+  missedRewards,
 }: {
   activeOffers?: RewardOffer[] | null;
   signupBonusProgress?: SignupBonusProgress[] | null;
+  missedRewards?: {
+    lookbackDays?: number;
+    totalMissedValue?: number;
+    totalTransactionsEvaluated?: number;
+    missedTransactionCount?: number;
+    monthlyTotals?: Array<{ month: string; missedValue: number }>;
+    details?: unknown[];
+  } | null;
 }) {
   const offers = (Array.isArray(activeOffers) ? activeOffers : []).slice(0, 12).map((offer) => ({
     cardId: offer.cardId || null,
@@ -94,7 +139,8 @@ export function buildRewardDecisionPromptContext({
     deadline: progress.bonus.endDate || null,
   }));
 
-  if (offers.length === 0 && welcomeBonuses.length === 0) return null;
+  const hasMissedRewards = Number(missedRewards?.totalMissedValue || 0) > 0;
+  if (offers.length === 0 && welcomeBonuses.length === 0 && !hasMissedRewards) return null;
   return {
     activeOfferCount: offers.length,
     activeWelcomeBonusCount: welcomeBonuses.length,
@@ -102,5 +148,15 @@ export function buildRewardDecisionPromptContext({
       "When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending.",
     offers,
     welcomeBonuses,
+    missedRewards: hasMissedRewards
+      ? {
+          lookbackDays: missedRewards?.lookbackDays || 90,
+          totalMissedValue: money(missedRewards?.totalMissedValue),
+          totalTransactionsEvaluated: Number(missedRewards?.totalTransactionsEvaluated) || 0,
+          missedTransactionCount: Number(missedRewards?.missedTransactionCount) || 0,
+          monthlyTotals: Array.isArray(missedRewards?.monthlyTotals) ? missedRewards.monthlyTotals : [],
+          details: Array.isArray(missedRewards?.details) ? missedRewards.details.slice(0, 25) : [],
+        }
+      : null,
   };
 }

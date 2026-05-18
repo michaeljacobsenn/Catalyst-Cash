@@ -1,17 +1,21 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useMemo,useState } from "react";
   import type { NonCardDebt,OtherAsset,SavingsGoal } from "../../types/index.js";
+  import FinancialRow from "../components/FinancialRow.js";
   import { Mono } from "../components.js";
   import { T } from "../constants.js";
   import { useSettings } from "../contexts/SettingsContext.js";
   import DatePickerField from "../DatePickerField.js";
-  import { AlertTriangle,Check,ChevronDown,Edit3,Link2,Plus,Target,Trash2,TrendingDown,TrendingUp,Wallet } from "../icons";
+  import { Check,ChevronDown,Edit3,Link2,Plus,ReceiptText,Target,Trash2,TrendingDown,TrendingUp,Wallet } from "../icons";
   import UiGlyph from "../UiGlyph.js";
   import { Badge,Card } from "../ui.js";
   import { fmt } from "../utils.js";
   import { getOtherAssetSourceId } from "../assetSourceIds.js";
+  import { CategoryRow } from "./CategoryRow.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import {
+    vaultAssetHeaderAccent,
+    vaultDebtHeaderAccent,
     vaultHeaderActionsStyle,
     vaultHeaderChevronStyle,
     vaultHeaderRowStyle,
@@ -41,6 +45,8 @@ interface EditDebtForm {
 
 export default function OtherAssetsSection({ collapsedSections, setCollapsedSections, openSheet }: OtherAssetsSectionProps) {
     const { financialConfig, setFinancialConfig } = useSettings();
+    const assetHeaderAccent = vaultAssetHeaderAccent();
+    const debtHeaderAccent = vaultDebtHeaderAccent();
 
     // ── DEBTS ──
     const nonCardDebts: NonCardDebt[] = financialConfig?.nonCardDebts || [];
@@ -179,17 +185,17 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                     <div
                         onClick={() => setCollapsedSections(s => ({ ...s, savingsGoals: !s.savingsGoals }))}
                         className="hover-card"
-                        style={vaultHeaderRowStyle(T.accent.primary, Boolean(collapsedSections.savingsGoals))}
+                        style={vaultHeaderRowStyle(assetHeaderAccent, Boolean(collapsedSections.savingsGoals))}
                     >
-                        <div style={vaultIconTileStyle(T.accent.primary)}>
-                            <Target size={14} color={T.accent.primary} />
+                        <div style={vaultIconTileStyle(assetHeaderAccent)}>
+                            <Target size={14} color={assetHeaderAccent} />
                         </div>
                         <div style={vaultTitleStackStyle()}>
                             <h2 style={vaultTitleStyle()}>
                                 Savings Goals
                             </h2>
                             <div style={vaultMetricRailStyle()}>
-                                <span style={vaultMetricPillStyle(T.accent.primary, { maxWidth: 104 })}>
+                                <span style={vaultMetricPillStyle(assetHeaderAccent, { maxWidth: 104 })}>
                                     {savingsGoals.length} {savingsGoals.length === 1 ? "goal" : "goals"}
                                 </span>
                             </div>
@@ -478,50 +484,110 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                     style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}
                 >
                     <div
-                        onClick={() => setCollapsedSections(s => ({ ...s, otherAssets: !s.otherAssets }))}
-                        className="hover-card"
-                        style={vaultHeaderRowStyle(T.accent.copper, Boolean(collapsedSections.otherAssets))}
+                        title="Excluded from the Portfolio Snapshot total. Values still show in Other Assets."
                     >
-                        <div style={vaultIconTileStyle(T.accent.copper)}>
-                            <Wallet size={14} color={T.accent.copper} />
-                        </div>
-                        <div style={vaultTitleStackStyle()}>
-                            <h2 style={vaultTitleStyle()}>
-                                Other Assets
-                            </h2>
-                            <div style={vaultMetricRailStyle()}>
-                                <span style={vaultMetricPillStyle(T.accent.copper, { maxWidth: 112 })}>
-                                    {otherAssets.length} {otherAssets.length === 1 ? "asset" : "assets"}
-                                </span>
-                                {excludedOtherAssetCount > 0 && (
-                                    <span
-                                        title="Excluded from the Portfolio Snapshot total. Values still show in Other Assets."
-                                        style={vaultMetricPillStyle(T.status.amber, { maxWidth: 112 })}
-                                    >
-                                        {excludedOtherAssetCount} excluded
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                        <div style={vaultHeaderActionsStyle()}>
-                            <span style={vaultValuePillColumnStyle(T.accent.copper)}>
-                                {totalOtherAssets > 0 ? fmt(totalOtherAssets) : "None"}
-                            </span>
-                            <ChevronDown 
-                                size={16} 
-                                color={T.text.muted} 
-                                className="chevron-animated"
-                                data-open={String(!collapsedSections.otherAssets)} 
-                                style={vaultHeaderChevronStyle}
-                            />
-                        </div>
+                        <CategoryRow
+                            title="Other Assets"
+                            icon={<Wallet size={14} color={assetHeaderAccent} />}
+                            color={assetHeaderAccent}
+                            count={
+                                excludedOtherAssetCount > 0
+                                    ? `${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"} / ${excludedOtherAssetCount} excluded`
+                                    : `${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"}`
+                            }
+                            balance={totalOtherAssets > 0 ? fmt(totalOtherAssets) : "None"}
+                            expanded={!collapsedSections.otherAssets}
+                            onToggle={() => setCollapsedSections(s => ({ ...s, otherAssets: !s.otherAssets }))}
+                            balanceTone={assetHeaderAccent}
+                        />
                     </div>
 
                     {!collapsedSections.otherAssets && (
                         <>
                             {otherAssets.length > 0 && (
                                 <div style={{ display: "flex", flexDirection: "column" }}>
-                                    {otherAssets.map((asset, i) => (
+                                    {otherAssets.map((asset, i) => {
+                                        const isExcluded = excludedOtherAssetIdSet.has(getOtherAssetSourceId(asset, i));
+                                        const linkedDebt = asset.linkedDebtId
+                                            ? nonCardDebts.find(d => (d.id || d.name) === asset.linkedDebtId)
+                                            : null;
+                                        const equity = linkedDebt ? (asset.value || 0) - (linkedDebt.balance || 0) : null;
+                                        if (!editingAssets) {
+                                            const assetTitle = (
+                                                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                                    <span style={{ fontSize: 13, fontWeight: 600, color: T.text.primary }}>
+                                                        {asset.name || "Unnamed"}
+                                                    </span>
+                                                    <Badge
+                                                        variant="outline"
+                                                        style={{
+                                                            fontSize: 8,
+                                                            padding: "1px 5px",
+                                                            color: asset.liquid ? T.accent.emerald : T.text.dim,
+                                                            borderColor: asset.liquid ? `${T.accent.emerald}40` : T.border.default,
+                                                        }}
+                                                    >
+                                                        {asset.liquid ? "LIQUID" : "ILLIQUID"}
+                                                    </Badge>
+                                                    {linkedDebt && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            style={{ fontSize: 8, padding: "1px 5px", color: T.status.amber, borderColor: `${T.status.amber}40`, display: "flex", alignItems: "center", gap: 3 }}
+                                                        >
+                                                            <Link2 size={7} /> {linkedDebt.name}
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                            );
+                                            const assetValue = (
+                                                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                                    <div style={{ textAlign: "right" }}>
+                                                        <Mono size={13} weight={700} color={T.accent.copper}>
+                                                            {fmt(asset.value || 0)}
+                                                        </Mono>
+                                                        {equity !== null && (
+                                                            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, marginTop: 2 }}>
+                                                                {equity >= 0
+                                                                    ? <TrendingUp size={9} color={T.status.green} />
+                                                                    : <TrendingDown size={9} color={T.status.red} />
+                                                                }
+                                                                <span style={{ fontSize: 9, fontWeight: 700, color: equity >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
+                                                                    {equity >= 0 ? "+" : ""}{fmt(equity)} equity
+                                                                </span>
+                                                            </div>
+                                                        )}
+                                                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, marginTop: 5 }}>
+                                                            <span style={assetInclusionChipStyle(isExcluded)}>
+                                                                {isExcluded ? "Excluded" : "Counted"}
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.preventDefault();
+                                                                    e.stopPropagation();
+                                                                    setOtherAssetExcluded(asset, i, !isExcluded);
+                                                                }}
+                                                                title="Controls whether this asset is included in the Portfolio Snapshot total. The value still shows here."
+                                                                style={assetInclusionButtonStyle(isExcluded)}
+                                                            >
+                                                                {isExcluded ? "Include" : "Exclude"}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                            return (
+                                                <FinancialRow
+                                                    key={i}
+                                                    variant="flat"
+                                                    title={assetTitle}
+                                                    value={assetValue}
+                                                    style={{ borderBottom: i < otherAssets.length - 1 ? `1px solid ${T.border.subtle}` : "none", padding: "14px 16px" }}
+                                                    gridStyle={{ gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center" }}
+                                                />
+                                            );
+                                        }
+                                        return (
                                         <div
                                             key={i}
                                             style={{ borderBottom: i < otherAssets.length - 1 ? `1px solid ${T.border.subtle}` : "none" }}
@@ -647,81 +713,11 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                             </div>
                                                         )}
                                                     </div>
-                                                ) : (() => {
-                                                    const isExcluded = excludedOtherAssetIdSet.has(getOtherAssetSourceId(asset, i));
-                                                    const linkedDebt = asset.linkedDebtId
-                                                        ? nonCardDebts.find(d => (d.id || d.name) === asset.linkedDebtId)
-                                                        : null;
-                                                    const equity = linkedDebt ? (asset.value || 0) - (linkedDebt.balance || 0) : null;
-                                                    return (
-                                                    <div>
-                                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                                                                <span style={{ fontSize: 13, fontWeight: 600, color: T.text.primary }}>
-                                                                    {asset.name || "Unnamed"}
-                                                                </span>
-                                                                <Badge
-                                                                    variant="outline"
-                                                                    style={{
-                                                                        fontSize: 8,
-                                                                        padding: "1px 5px",
-                                                                        color: asset.liquid ? T.accent.emerald : T.text.dim,
-                                                                        borderColor: asset.liquid ? `${T.accent.emerald}40` : T.border.default,
-                                                                    }}
-                                                                >
-                                                                    {asset.liquid ? "LIQUID" : "ILLIQUID"}
-                                                                </Badge>
-                                                                {linkedDebt && (
-                                                                    <Badge
-                                                                        variant="outline"
-                                                                        style={{ fontSize: 8, padding: "1px 5px", color: T.status.amber, borderColor: `${T.status.amber}40`, display: "flex", alignItems: "center", gap: 3 }}
-                                                                    >
-                                                                        <Link2 size={7} /> {linkedDebt.name}
-                                                                    </Badge>
-                                                                )}
-                                                            </div>
-                                                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                                                <div style={{ textAlign: "right" }}>
-                                                                    <Mono size={13} weight={700} color={T.accent.copper}>
-                                                                        {fmt(asset.value || 0)}
-                                                                    </Mono>
-                                                                    {equity !== null && (
-                                                                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, marginTop: 2 }}>
-                                                                            {equity >= 0
-                                                                                ? <TrendingUp size={9} color={T.status.green} />
-                                                                                : <TrendingDown size={9} color={T.status.red} />
-                                                                            }
-                                                                            <span style={{ fontSize: 9, fontWeight: 700, color: equity >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
-                                                                                {equity >= 0 ? "+" : ""}{fmt(equity)} equity
-                                                                            </span>
-                                                                        </div>
-                                                                    )}
-                                                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, marginTop: 5 }}>
-                                                                        <span style={assetInclusionChipStyle(isExcluded)}>
-                                                                            {isExcluded ? "Excluded" : "Counted"}
-                                                                        </span>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={(e) => {
-                                                                                e.preventDefault();
-                                                                                e.stopPropagation();
-                                                                                setOtherAssetExcluded(asset, i, !isExcluded);
-                                                                            }}
-                                                                            title="Controls whether this asset is included in the Portfolio Snapshot total. The value still shows here."
-                                                                            style={assetInclusionButtonStyle(isExcluded)}
-                                                                        >
-                                                                            {isExcluded ? "Include" : "Exclude"}
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    );
-                                                })()}
+                                                ) : null}
                                             </div>
                                         </div>
-                                    ))}
+                                    );
+                                    })}
                                 </div>
                             )}
 
@@ -777,23 +773,23 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                     <div
                         onClick={() => setCollapsedSections(p => ({ ...p, debts: !p.debts }))}
                         className="hover-card"
-                        style={vaultHeaderRowStyle(T.status.amber, Boolean(collapsedSections.debts))}
+                        style={vaultHeaderRowStyle(debtHeaderAccent, Boolean(collapsedSections.debts))}
                     >
-                        <div style={vaultIconTileStyle(T.status.amber)}>
-                            <AlertTriangle size={14} color={T.status.amber} />
+                        <div style={vaultIconTileStyle(debtHeaderAccent)}>
+                            <ReceiptText size={14} color={debtHeaderAccent} />
                         </div>
                         <div style={vaultTitleStackStyle()}>
                             <h2 style={vaultTitleStyle()}>
                                 Debts & Loans
                             </h2>
                             <div style={vaultMetricRailStyle()}>
-                                <span style={vaultMetricPillStyle(T.status.amber, { maxWidth: 112 })}>
+                                <span style={vaultMetricPillStyle(debtHeaderAccent, { maxWidth: 112 })}>
                                     {nonCardDebts.length} {nonCardDebts.length === 1 ? "debt" : "debts"}
                                 </span>
                             </div>
                         </div>
                         <div style={vaultHeaderActionsStyle()}>
-                            <span style={vaultValuePillColumnStyle(totalDebtBalance > 0 ? T.status.amber : T.text.muted)}>
+                            <span style={vaultValuePillColumnStyle(totalDebtBalance > 0 ? debtHeaderAccent : T.text.muted)}>
                                 {totalDebtBalance === 0 ? "0 Balance" : fmt(Math.round(totalDebtBalance))}
                             </span>
                             <ChevronDown
@@ -812,7 +808,107 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                 <div style={{ display: "flex", flexDirection: "column" }}>
                                     {nonCardDebts
                                         .sort((a, b) => (b.balance || 0) - (a.balance || 0))
-                                        .map((debt, i) => (
+                                        .map((debt, i) => {
+                                            const linkedAsset = debt.linkedAssetId
+                                                ? otherAssets.find(a => (a.id || a.name) === debt.linkedAssetId)
+                                                : null;
+                                            const equity = linkedAsset ? (linkedAsset.value || 0) - (debt.balance || 0) : null;
+                                            if (editingDebt !== i) {
+                                                const debtTitle = (
+                                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                                        <span style={{ fontSize: 12, fontWeight: 600, color: T.text.primary }}>
+                                                            {debt.name || "Unnamed Debt"}
+                                                        </span>
+                                                        <div style={{ display: "flex", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
+                                                            {debt.type && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{
+                                                                        fontSize: 8,
+                                                                        padding: "1px 5px",
+                                                                        color: T.status.amber,
+                                                                        borderColor: `${T.status.amber}40`,
+                                                                    }}
+                                                                >
+                                                                    {debt.type.toUpperCase()}
+                                                                </Badge>
+                                                            )}
+                                                            {debt.apr > 0 && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{ fontSize: 8, padding: "1px 5px", color: T.text.secondary }}
+                                                                >
+                                                                    {debt.apr}% APR
+                                                                </Badge>
+                                                            )}
+                                                            {debt.minPayment > 0 && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{ fontSize: 8, padding: "1px 5px", color: T.text.dim }}
+                                                                >
+                                                                    Min {fmt(debt.minPayment)}
+                                                                </Badge>
+                                                            )}
+                                                            {linkedAsset && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{ fontSize: 8, padding: "1px 5px", color: T.accent.emerald, borderColor: `${T.accent.emerald}40`, display: "flex", alignItems: "center", gap: 3 }}
+                                                                >
+                                                                    <Link2 size={7} /> {linkedAsset.name}
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                );
+                                                const debtValue = (
+                                                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                                                        <div style={{ textAlign: "right" }}>
+                                                            <Mono size={13} weight={700} color={T.status.amber}>
+                                                                {fmt(debt.balance)}
+                                                            </Mono>
+                                                            {equity !== null && (
+                                                                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, marginTop: 2 }}>
+                                                                    {equity >= 0
+                                                                        ? <TrendingUp size={9} color={T.status.green} />
+                                                                        : <TrendingDown size={9} color={T.status.red} />
+                                                                    }
+                                                                    <span style={{ fontSize: 9, fontWeight: 700, color: equity >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
+                                                                        {equity >= 0 ? "+" : ""}{fmt(equity)} equity
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <button type="button"
+                                                            onClick={() => startEditDebt(debt, i)}
+                                                            style={{
+                                                                width: 36,
+                                                                height: 36,
+                                                                borderRadius: T.radius.md,
+                                                                border: `1px solid ${T.border.default}`,
+                                                                background: T.bg.elevated,
+                                                                color: T.text.dim,
+                                                                cursor: "pointer",
+                                                                display: "flex",
+                                                                alignItems: "center",
+                                                                justifyContent: "center",
+                                                            }}
+                                                        >
+                                                            <Edit3 size={11} />
+                                                        </button>
+                                                    </div>
+                                                );
+                                                return (
+                                                    <FinancialRow
+                                                        key={debt.id || i}
+                                                        variant="flat"
+                                                        title={debtTitle}
+                                                        value={debtValue}
+                                                        style={{ borderBottom: i === nonCardDebts.length - 1 ? "none" : `1px solid ${T.border.subtle}`, padding: "12px 18px" }}
+                                                        gridStyle={{ gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center" }}
+                                                    />
+                                                );
+                                            }
+                                            return (
                                             <div
                                                 key={debt.id || i}
                                                 style={{ borderBottom: i === nonCardDebts.length - 1 ? "none" : `1px solid ${T.border.subtle}` }}
@@ -1058,100 +1154,11 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 </button>
                                                             </div>
                                                         </div>
-                                                    ) : (() => {
-                                                        const linkedAsset = debt.linkedAssetId
-                                                            ? otherAssets.find(a => (a.id || a.name) === debt.linkedAssetId)
-                                                            : null;
-                                                        const equity = linkedAsset ? (linkedAsset.value || 0) - (debt.balance || 0) : null;
-                                                        return (
-                                                        <div>
-                                                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                                                <div style={{ flex: 1, minWidth: 0 }}>
-                                                                    <span style={{ fontSize: 12, fontWeight: 600, color: T.text.primary }}>
-                                                                        {debt.name || "Unnamed Debt"}
-                                                                    </span>
-                                                                    <div style={{ display: "flex", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
-                                                                        {debt.type && (
-                                                                            <Badge
-                                                                                variant="outline"
-                                                                                style={{
-                                                                                    fontSize: 8,
-                                                                                    padding: "1px 5px",
-                                                                                    color: T.status.amber,
-                                                                                    borderColor: `${T.status.amber}40`,
-                                                                                }}
-                                                                            >
-                                                                                {debt.type.toUpperCase()}
-                                                                            </Badge>
-                                                                        )}
-                                                                        {debt.apr > 0 && (
-                                                                            <Badge
-                                                                                variant="outline"
-                                                                                style={{ fontSize: 8, padding: "1px 5px", color: T.text.secondary }}
-                                                                            >
-                                                                                {debt.apr}% APR
-                                                                            </Badge>
-                                                                        )}
-                                                                        {debt.minPayment > 0 && (
-                                                                            <Badge
-                                                                                variant="outline"
-                                                                                style={{ fontSize: 8, padding: "1px 5px", color: T.text.dim }}
-                                                                            >
-                                                                                Min {fmt(debt.minPayment)}
-                                                                            </Badge>
-                                                                        )}
-                                                                        {linkedAsset && (
-                                                                            <Badge
-                                                                                variant="outline"
-                                                                                style={{ fontSize: 8, padding: "1px 5px", color: T.accent.emerald, borderColor: `${T.accent.emerald}40`, display: "flex", alignItems: "center", gap: 3 }}
-                                                                            >
-                                                                                <Link2 size={7} /> {linkedAsset.name}
-                                                                            </Badge>
-                                                                        )}
-                                                                    </div>
-                                                                </div>
-                                                                <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                                                                    <div style={{ textAlign: "right" }}>
-                                                                        <Mono size={13} weight={700} color={T.status.amber}>
-                                                                            {fmt(debt.balance)}
-                                                                        </Mono>
-                                                                        {equity !== null && (
-                                                                            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, marginTop: 2 }}>
-                                                                                {equity >= 0
-                                                                                    ? <TrendingUp size={9} color={T.status.green} />
-                                                                                    : <TrendingDown size={9} color={T.status.red} />
-                                                                                }
-                                                                                <span style={{ fontSize: 9, fontWeight: 700, color: equity >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
-                                                                                    {equity >= 0 ? "+" : ""}{fmt(equity)} equity
-                                                                                </span>
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
-                                                                    <button type="button"
-                                                                        onClick={() => startEditDebt(debt, i)}
-                                                                        style={{
-                                                                            width: 36,
-                                                                            height: 36,
-                                                                            borderRadius: T.radius.md,
-                                                                            border: `1px solid ${T.border.default}`,
-                                                                            background: T.bg.elevated,
-                                                                            color: T.text.dim,
-                                                                            cursor: "pointer",
-                                                                            display: "flex",
-                                                                            alignItems: "center",
-                                                                            justifyContent: "center",
-                                                                        }}
-                                                                    >
-                                                                        <Edit3 size={11} />
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                        );
-                                                    })()}
+                                                    ) : null}
                                                 </div>
                                             </div>
-                                    ))}
+                                    );
+                                    })}
                                 </div>
                             )}
 

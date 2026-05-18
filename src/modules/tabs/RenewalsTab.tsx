@@ -12,7 +12,15 @@ import { createPortal } from "react-dom";
 
 import type { CatalystCashConfig, Renewal } from "../../types/index.js";
 
+import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import { EmptyState as UIEmptyState, Mono as UIMono } from "../components.js";
+import { Button } from "../components/Button.js";
+import { SignalCard, type SignalCardProps, type SignalSeverity } from "../components/SignalCard.js";
+import { StatusPanel, type StatusPanelAction } from "../components/StatusPanel.js";
+import { SubscriptionRow } from "../components/SubscriptionRow.js";
+import { cleanPaymentMethodLabel } from "../components/PaymentMethodMeta.js";
+import SearchableSelect from "../SearchableSelect.js";
+import { computeCycleIncome, paychecksPerMonth } from "../budgetEngine.js";
 import { buildCardSelectionGroups } from "../cards.js";
 import { formatInterval, T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
@@ -21,17 +29,13 @@ import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { haptic } from "../haptics.js";
-import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
+import { usePrivacyMode } from "../privacyDisplay.js";
 import {
-  AlertTriangle,
   Bot,
-  Calendar,
   Check,
   CheckCircle2,
-  ChevronDown,
-  CreditCard,
-  ExternalLink,
   Plus,
+  ReceiptText,
   X,
   Zap,
 } from "../icons";
@@ -39,17 +43,14 @@ import { getNegotiableMerchant } from "../negotiation.js";
 import {
   getBankAccountLabel,
   getRenewalPaymentOptionValue,
-  parseRenewalPaymentOptionValue,
   resolveRenewalPaymentState,
 } from "../renewalPaymentSources.js";
 import { shouldShowGating } from "../subscription.js";
-import UiGlyph from "../UiGlyph.js";
 import { Badge as UIBadge, Card as UICard } from "../ui.js";
 import { useSubscriptions } from "../useSubscriptions.js";
 import { fmt } from "../utils.js";
 import { clearDeletedRenewal,recordDeletedRenewal } from "../renewalTombstones.js";
 import { buildBillRewardRecommendation } from "../rewardsBillsIntelligence.js";
-import CatalogFreshnessPill from "../rewards/CatalogFreshnessPill.js";
 import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
 import type { RewardOffer } from "../rewardOffers.js";
@@ -65,17 +66,22 @@ import {
 import {
   buildGroupedRenewalItems,
   buildRenewalGroups,
+  buildRenewalStackGroups,
   calculateMonthlyRenewalTotal,
   countActiveRenewalItems,
   countInactiveRenewalItems,
   createEmptyRenewalFormState,
   isInactiveRenewal,
+  isSkippedRenewal,
   RENEWAL_CATEGORY_OPTIONS,
-  RENEWAL_SORT_LABELS,
+  assignRenewalToCustomStack,
+  assignRenewalToStack,
+  ungroupRenewalFromStack,
   type GroupedRenewalItem,
   type RenewalDraftState,
   type SortMode,
 } from "./renewals/model";
+import { buildSkippedRenewal, buildSkippedRenewalFromVisibleDue } from "../renewalSchedule";
 import {
   RenewalDetailsFields,
   RenewalPaymentFields,
@@ -104,6 +110,29 @@ interface NegotiationFlowPayload {
   amount: number;
   tactic: string;
   financialContext?: Partial<CatalystCashConfig> | null;
+}
+
+interface StackAssignmentState {
+  renewalIndex: number;
+  itemName: string;
+  currentValue: string;
+  stagedValue: string;
+}
+
+interface NewStackState {
+  renewalIndex: number;
+  name: string;
+  color: string;
+}
+
+interface AddToStackTarget {
+  id: string;
+  parentName: string;
+  parentType?: "billing" | "custom";
+  parentMerchant: string;
+  parentColor?: string | undefined;
+  parentIcon?: string | undefined;
+  createdAt?: string | undefined;
 }
 
 type EditRenewalState = RenewalDraftState;
@@ -172,9 +201,14 @@ interface MonoProps {
 }
 
 interface EmptyStateProps {
-  icon?: React.ComponentType<{ size?: number; color?: string }>;
+  icon?: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number; style?: CSSProperties }>;
   title?: ReactNode;
   message?: ReactNode;
+  description?: string;
+  variant?: "firstUse" | "noResults" | "completedTask" | "error";
+  primaryAction?: { label: string; onClick: () => void };
+  secondaryAction?: { label: string; onClick: () => void };
+  teachingHint?: ReactNode;
 }
 
 const Card = UICard as unknown as (props: CardProps) => ReactNode;
@@ -189,23 +223,181 @@ function formatRenewalDueDate(dateValue?: string) {
   return formatIsoDateMmDdYyyy(dateValue, dateValue);
 }
 
+function formatShortRenewalDate(dateValue?: string) {
+  if (!dateValue) return "";
+  const parsed = new Date(`${dateValue}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) return dateValue;
+  return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function formatLongRenewalDate(dateValue?: string) {
+  if (!dateValue) return "";
+  const parsed = new Date(`${dateValue}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) return formatRenewalDueDate(dateValue);
+  return parsed.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+}
+
 function getCompactRenewalCadence(item: GroupedRenewalItem) {
   return item.cadence || formatInterval(item.interval, item.intervalUnit);
 }
 
-function getCompactRenewalActionLabel(label?: string | null) {
-  const normalized = String(label || "").toLowerCase();
-  if (normalized.includes("manage")) return "Manage";
-  if (normalized.includes("review") || normalized.includes("plan")) return "Manage";
-  return "Open";
+function cleanRenewalPaymentLabel(label?: string | null) {
+  return cleanPaymentMethodLabel(label);
 }
 
-function cleanRenewalPaymentLabel(label?: string | null) {
-  return String(label || "")
-    .replace(/\s*\([^)]*\)\s*/g, " ")
-    .replace(/^(American Express|Barclays|Capital One|Chase|Citi|Discover)\s+/i, "")
-    .replace(/\s+/g, " ")
-    .trim();
+function getVisibleStackName(merchantName?: string | null, stackName?: string | null) {
+  const display = String(stackName || "").trim();
+  if (!display) return null;
+  const merchantKey = normalizeMerchantName(String(merchantName || ""), { merchantName: String(merchantName || "") });
+  const stackKey = normalizeMerchantName(display, { merchantName: display });
+  return merchantKey && stackKey && merchantKey === stackKey ? null : display;
+}
+
+function getStackChildrenSummary(children: GroupedRenewalItem[] = []) {
+  const names = children
+    .map((child) => String(child.name || "").trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  if (names.length === 0) return "No active subscriptions";
+  const suffix = children.length > names.length ? ` +${children.length - names.length} more` : "";
+  return `${names.join(", ")}${suffix}`;
+}
+
+function getStackScheduleSummary(children: GroupedRenewalItem[] = []) {
+  const upcoming = children
+    .filter((child) => child.nextDue)
+    .map((child) => ({ child, time: new Date(String(child.nextDue)).getTime() }))
+    .filter((entry) => Number.isFinite(entry.time))
+    .sort((left, right) => left.time - right.time)[0];
+  if (!upcoming) return getStackChildrenSummary(children);
+  return `Next: ${upcoming.child.name} · ${formatShortRenewalDate(String(upcoming.child.nextDue))}`;
+}
+
+function getRenewalRecommendationReasoning(
+  recommendation: ReturnType<typeof buildBillRewardRecommendation> | null,
+  cardCount: number
+) {
+  if (!recommendation?.bestCard) return "";
+  if (recommendation.action === "keep" && cardCount <= 1) return "";
+  if (recommendation.action === "move" && Number(recommendation.valueEstimate || 0) <= 0) return "";
+  return recommendation.detail || "";
+}
+
+function reasoningMentionsCard(reasoning: string, cardName?: string | null) {
+  const normalizedReasoning = reasoning.toLowerCase();
+  const normalizedCardName = String(cardName || "").trim().toLowerCase();
+  if (!normalizedReasoning || !normalizedCardName) return false;
+  if (normalizedReasoning.includes(normalizedCardName)) return true;
+  return normalizedCardName
+    .split(/\s+/)
+    .filter((word) => word.length >= 4)
+    .some((word) => normalizedReasoning.includes(word));
+}
+
+function getRecommendationTone(recommendation: ReturnType<typeof buildBillRewardRecommendation> | null) {
+  return recommendation?.action === "move" || recommendation?.action === "choose" ? "success" : "neutral";
+}
+
+function getRenewalExpansionKey(item: Pick<GroupedRenewalItem, "name" | "nextDue" | "amount">) {
+  return `${item.name || "item"}-${item.nextDue || ""}-${item.amount || 0}`;
+}
+
+function daysUntil(dateValue?: string | null) {
+  if (!dateValue) return null;
+  const due = new Date(dateValue);
+  if (Number.isNaN(due.getTime())) return null;
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dueStart = new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime();
+  return Math.round((dueStart - start) / 86400000);
+}
+
+interface AuditSavingsSignal {
+  id?: string;
+  providerName?: string;
+  canonicalMerchantKey?: string;
+  confidence?: "high" | "medium" | "low" | string;
+  detectedAt?: string;
+  currentAmount?: number;
+  previousMedianAmount?: number;
+  pctIncrease?: number;
+  conversionDate?: string;
+  trialAmount?: number;
+  paidAmount?: number;
+  daysSinceConversion?: number;
+  lookbackDays?: number;
+  lastActivityDate?: string | null;
+  lastChargeDate?: string | null;
+  nextActiveRenewalDate?: string;
+  originalRenewalDate?: string;
+  bundleName?: string;
+  serviceCount?: number;
+  currentMonthlyAmount?: number;
+  bundleMonthlyAmount?: number;
+  savingsMonthlyAmount?: number;
+}
+
+interface AuditSavingsSectionLike {
+  signals?: {
+    priceHikes?: AuditSavingsSignal[];
+    zombieCandidates?: AuditSavingsSignal[];
+    trialConversions?: AuditSavingsSignal[];
+    skippedRenewals?: AuditSavingsSignal[];
+  };
+}
+
+interface RowSignal {
+  kind: "priceHike" | "zombie" | "trialConversion" | "skipped";
+  severity: SignalSeverity;
+  title: string;
+  description: string;
+  detectedAt?: string;
+}
+
+function getAuditSavingsSection(currentAudit: unknown): AuditSavingsSectionLike | null {
+  const audit = currentAudit as any;
+  const candidates = [
+    audit?.parsed?.structured?.auditSavingsSection,
+    audit?.parsed?.structured?.audit_savings_section,
+    audit?.parsed?.auditSavingsSection,
+    audit?.parsed?.compactState?.auditSavingsSection,
+    audit?.auditSavingsSection,
+  ];
+  return candidates.find((candidate) => candidate && typeof candidate === "object" && candidate.signals) || null;
+}
+
+function normalizeSignalMerchantKey(value?: string | null) {
+  return normalizeMerchantName(String(value || "")).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+function signalKey(signal: AuditSavingsSignal) {
+  return normalizeSignalMerchantKey(signal.canonicalMerchantKey || signal.providerName || "");
+}
+
+function itemSignalKeys(item: Pick<GroupedRenewalItem, "name" | "chargedTo" | "source" | "stackParentMerchant" | "stackParentName">) {
+  return [
+    item.name,
+    item.chargedTo,
+    item.source,
+    item.stackParentMerchant,
+    item.stackParentName,
+  ]
+    .map((value) => normalizeSignalMerchantKey(value))
+    .filter(Boolean);
+}
+
+function signalRecencyValue(signal: AuditSavingsSignal) {
+  return String(signal.detectedAt || signal.conversionDate || signal.lastChargeDate || signal.originalRenewalDate || "");
+}
+
+function formatPercentIncrease(value?: number) {
+  const number = Number(value);
+  return Number.isFinite(number) ? `${Math.round(number * 1000) / 10}%` : "";
+}
+
+function buildSkippedLabel(item: GroupedRenewalItem) {
+  const resumeDate = item.nextActiveRenewalDate || item.nextDue;
+  return resumeDate ? `Skipped — resumes ${formatRenewalDueDate(resumeDate)}` : "Skipped renewal";
 }
 
 export default memo(function RenewalsTab({
@@ -214,19 +406,24 @@ export default memo(function RenewalsTab({
   privacyMode: _privacyModeTick = false,
   themeTick = 0,
 }: RenewalsTabProps) {
+  const privacyMode = usePrivacyMode();
   void _privacyModeTick;
+  void privacyMode;
   const { current } = useAudit();
   const portfolioContext = usePortfolio();
   const { navTo } = useNavigation();
   const { financialConfig } = useSettings();
-  const { isNarrowPhone } = useResponsiveLayout();
-
   const [negotiateSheet, setNegotiateSheet] = useState<NegotiationSheetState | null>(null);
   const [rewardContextTick, setRewardContextTick] = useState(0);
   const [rewardDecisionContext, setRewardDecisionContext] = useState<{
     activeOffers: RewardOffer[];
     signupBonusProgress: SignupBonusProgress[];
-  }>({ activeOffers: [], signupBonusProgress: [] });
+    missedRewards: {
+      totalMissedValue: number;
+      monthlyTotals: Array<{ month: string; missedValue: number }>;
+      details: Array<{ merchantName?: string; optimalCard?: string; delta?: number; reasoning?: string | null }>;
+    } | null;
+  }>({ activeOffers: [], signupBonusProgress: [], missedRewards: null });
 
   const isDemo = !!current?.isTest;
 
@@ -255,6 +452,23 @@ export default memo(function RenewalsTab({
   const [sortBy, setSortBy] = useState<SortMode>("date");
   const [addStep, setAddStep] = useState<number>(0);
   const [editStep, setEditStep] = useState<number>(0);
+  const [expandedStacks, setExpandedStacks] = useState<Record<string, boolean>>({});
+  const [expandedSignalRows, setExpandedSignalRows] = useState<Record<string, boolean>>({});
+  const [dismissedSignalIds, setDismissedSignalIds] = useState<Record<string, boolean>>({});
+  const [stackAssignment, setStackAssignment] = useState<StackAssignmentState | null>(null);
+  const [newStack, setNewStack] = useState<NewStackState | null>(null);
+  const [addToStackTarget, setAddToStackTarget] = useState<AddToStackTarget | null>(null);
+
+  useEffect(() => {
+    if (!stackAssignment && !newStack) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setStackAssignment(null);
+      setNewStack(null);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [newStack, stackAssignment]);
 
   // Best-card chip visibility on each cash-flow row.
   // Default OFF — the chip is dense, and most users only want it when
@@ -318,11 +532,12 @@ export default memo(function RenewalsTab({
         setRewardDecisionContext({
           activeOffers: context.activeOffers,
           signupBonusProgress: context.signupBonusProgress,
+          missedRewards: context.missedRewards,
         });
       })
       .catch(() => {
         if (cancelled) return;
-        setRewardDecisionContext({ activeOffers: [], signupBonusProgress: [] });
+        setRewardDecisionContext({ activeOffers: [], signupBonusProgress: [], missedRewards: null });
       });
 
     return () => {
@@ -391,6 +606,37 @@ export default memo(function RenewalsTab({
       }),
     [allItems, renewalCategoryMeta, showInactive, sortBy]
   );
+  const stackGroups = useMemo(() => buildRenewalStackGroups(allItems, sortBy), [allItems, sortBy]);
+  const stackedRenewalKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const stack of stackGroups) {
+      for (const child of stack.children) {
+        keys.add(String(child.originalIndex ?? `${child.name}-${child.nextDue || ""}-${child.amount || 0}`));
+      }
+    }
+    return keys;
+  }, [stackGroups]);
+  const stackOptions = useMemo(() => {
+    const existingCustom = stackGroups
+      .filter((stack) => stack.parentType === "custom")
+      .map((stack) => ({
+        value: stack.id,
+        label: `${stack.parentName} · ${getStackScheduleSummary(stack.children)}`,
+        group: "Custom stacks",
+      }));
+    const known = [
+      { value: "apple", label: "Apple stack", group: "Billing merchants" },
+      { value: "amazon", label: "Amazon stack", group: "Billing merchants" },
+      { value: "google", label: "Google stack", group: "Billing merchants" },
+      { value: "microsoft", label: "Microsoft stack", group: "Billing merchants" },
+    ];
+    return [
+      { value: "", label: "No stack (standalone)", group: "Assignment" },
+      ...known,
+      ...existingCustom,
+      { value: "__create_stack__", label: "Create new stack...", group: "Custom stacks" },
+    ];
+  }, [stackGroups]);
   const monthlyTotal = useMemo(() => calculateMonthlyRenewalTotal(allItems), [allItems]);
   const nextDueItem = useMemo(
     () =>
@@ -402,6 +648,61 @@ export default memo(function RenewalsTab({
   const weeklyRunRate = monthlyTotal / 4.33;
   const annualRunRate = monthlyTotal * 12;
   const averageActiveItemMonthly = activeItemCount > 0 ? monthlyTotal / activeItemCount : 0;
+  const monthlyIncome = useMemo(() => {
+    const cycleIncome = computeCycleIncome(financialConfig);
+    const frequency = paychecksPerMonth(financialConfig?.payFrequency);
+    return cycleIncome > 0 && frequency > 0 ? cycleIncome * frequency : 0;
+  }, [financialConfig]);
+  const monthlySpendPct = monthlyIncome > 0 ? Math.round((monthlyTotal / monthlyIncome) * 100) : null;
+  const auditSavingsSection = useMemo(() => getAuditSavingsSection(current), [current]);
+  const subscriptionSignals = useMemo(() => {
+    const signals = auditSavingsSection?.signals || {};
+    return {
+    priceHikes: Array.isArray(signals.priceHikes) ? signals.priceHikes : [],
+    zombieCandidates: Array.isArray(signals.zombieCandidates) ? signals.zombieCandidates : [],
+    trialConversions: Array.isArray(signals.trialConversions) ? signals.trialConversions : [],
+    skippedRenewals: Array.isArray(signals.skippedRenewals) ? signals.skippedRenewals : [],
+    bundleOpportunities: Array.isArray((signals as any).bundleOpportunities) ? (signals as any).bundleOpportunities : [],
+  };
+}, [auditSavingsSection]);
+  const rowSignalsByKey = useMemo(() => {
+    const map = new Map<string, RowSignal[]>();
+    const push = (key: string, signal: RowSignal) => {
+      if (!key) return;
+      const currentSignals = map.get(key) || [];
+      currentSignals.push(signal);
+      map.set(key, currentSignals);
+    };
+    for (const signal of subscriptionSignals.priceHikes) {
+      const pct = formatPercentIncrease(signal.pctIncrease);
+      const title = pct ? `Price up ${pct}` : "Price increased";
+      const description = signal.previousMedianAmount != null
+        ? `Was ${fmt(signal.previousMedianAmount)}${signal.currentAmount != null ? `, now ${fmt(signal.currentAmount)}` : ""}`
+        : "Review the latest charge.";
+      push(signalKey(signal), { kind: "priceHike", severity: "warning", title, description, detectedAt: signalRecencyValue(signal) });
+    }
+    for (const signal of subscriptionSignals.trialConversions) {
+      const days = Number(signal.daysSinceConversion);
+      const happened = Number.isFinite(days) && days >= 0;
+      push(signalKey(signal), {
+        kind: "trialConversion",
+        severity: happened ? "critical" : "warning",
+        title: happened ? "Trial converted" : "Trial conversion pending",
+        description: signal.paidAmount != null ? `${fmt(signal.trialAmount || 0)} trial, now ${fmt(signal.paidAmount)}` : "Review trial billing.",
+        detectedAt: signalRecencyValue(signal),
+      });
+    }
+    for (const signal of subscriptionSignals.zombieCandidates.filter((candidate) => candidate.confidence === "high")) {
+      push(signalKey(signal), {
+        kind: "zombie",
+        severity: "info",
+        title: "No recent activity",
+        description: `No use signal in ${signal.lookbackDays || 90} days`,
+        detectedAt: signalRecencyValue(signal),
+      });
+    }
+    return map;
+  }, [privacyMode, subscriptionSignals]);
 
   const paymentOptionGroups = useMemo<PaymentOptionGroup[]>(() => {
     const bankGroupsByName = (bankAccounts || []).reduce<Record<string, PaymentOption[]>>((groups, account) => {
@@ -474,25 +775,167 @@ export default memo(function RenewalsTab({
     },
     [bankAccounts, cards, editVal, setRenewals]
   );
-  const updatePaymentMethod = useCallback(
-    (renewalIndex: number | null | undefined, nextValue: string) => {
-      if (renewalIndex == null || renewalIndex < 0) return;
-      const paymentState = parseRenewalPaymentOptionValue(nextValue, cards || [], bankAccounts || []);
-      setRenewals((prev) =>
-        (prev || []).map((renewal, idx) =>
-          idx === renewalIndex
-            ? {
-                ...renewal,
-                chargedTo: paymentState.chargedTo,
-                chargedToId: paymentState.chargedToId,
-                chargedToType: paymentState.chargedToType,
-              }
-            : renewal
-        )
+  const renderRenewalEditForm = useCallback(
+    (renewalIndex: number | null | undefined, fallbackName: string | undefined) => {
+      const tabs = [
+        { label: "Details", filled: !!(editVal.name || editVal.amount || editVal.category) },
+        { label: "Schedule", filled: !!(editVal.intervalUnit || editVal.nextDue) },
+        { label: "Payment", filled: !!(editVal.chargedTo || editVal.chargedToId) },
+      ];
+      return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div
+            style={{
+              display: "flex",
+              borderRadius: T.radius.md,
+              background: `${T.bg.elevated}`,
+              border: `1px solid ${T.border.default}`,
+              padding: 2,
+              position: "relative",
+            }}
+          >
+            <div
+              style={{
+                position: "absolute",
+                top: 2,
+                left: `calc(${editStep * 33.33}% + 2px)`,
+                width: "calc(33.33% - 4px)",
+                height: "calc(100% - 4px)",
+                borderRadius: T.radius.sm,
+                background: T.accent.primaryDim,
+                transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
+                zIndex: 0,
+              }}
+            />
+            {tabs.map((tab, idx) => (
+              <button
+                type="button"
+                key={idx}
+                onClick={() => {
+                  haptic.selection();
+                  setEditStep(idx);
+                }}
+                style={{
+                  flex: 1,
+                  padding: "7px 0",
+                  border: "none",
+                  background: "transparent",
+                  color: editStep === idx ? T.accent.primary : T.text.dim,
+                  fontSize: 10,
+                  fontWeight: editStep === idx ? 800 : 600,
+                  cursor: "pointer",
+                  fontFamily: T.font.mono,
+                  position: "relative",
+                  zIndex: 1,
+                  transition: "color 0.2s",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 4,
+                }}
+              >
+                {tab.filled && editStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {editStep === 0 && (
+            <RenewalDetailsFields
+              value={editVal}
+              onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
+              formInputStyle={formInputStyle}
+              categorySelectOptions={categorySelectOptions}
+            />
+          )}
+          {editStep === 1 && (
+            <RenewalScheduleFields
+              value={editVal}
+              onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
+              formInputStyle={formInputStyle}
+            />
+          )}
+          {editStep === 2 && (
+            <RenewalPaymentFields
+              value={editVal}
+              onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
+              cards={cards || []}
+              bankAccounts={bankAccounts || []}
+              formInputStyle={formInputStyle}
+            />
+          )}
+
+          <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
+            {editStep > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic.selection();
+                  setEditStep((step) => step - 1);
+                }}
+                aria-label="Previous page"
+                className="btn-secondary"
+                style={{ flex: 0.6, padding: 10, fontSize: 11 }}
+              >
+                ← Back
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                saveEdit(renewalIndex, fallbackName);
+                setEditStep(0);
+              }}
+              className="hover-lift"
+              style={{
+                flex: 1,
+                padding: 10,
+                borderRadius: T.radius.sm,
+                border: "none",
+                background: T.accent.primaryDim,
+                color: T.accent.primary,
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+              }}
+            >
+              <Check size={12} />
+              Save
+            </button>
+            {editStep < 2 && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic.selection();
+                  setEditStep((step) => step + 1);
+                }}
+                aria-label="Next page"
+                className="btn-secondary"
+                style={{ flex: 0.6, padding: 10, fontSize: 11 }}
+              >
+                Next →
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(null);
+                setEditStep(0);
+              }}
+              className="btn-secondary"
+              style={{ flex: 0.5, padding: 10, fontSize: 11 }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
       );
-      haptic.selection();
     },
-    [bankAccounts, cards, setRenewals]
+    [bankAccounts, cards, categorySelectOptions, editStep, editVal, formInputStyle, saveEdit]
   );
   const removeItem = useCallback(
     async (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
@@ -512,15 +955,159 @@ export default memo(function RenewalsTab({
     [renewals, setRenewals]
   );
 
+  const skipRenewal = useCallback(
+    (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
+      if (renewalIndex == null || renewalIndex < 0 || !item.nextDue) return;
+      const today = new Date().toISOString().slice(0, 10);
+      const skipped = buildSkippedRenewal(item, today);
+      const nextDate = skipped.nextActiveRenewalDate || skipped.nextDue || item.nextDue;
+      if (!window.confirm(`Skip "${item.name}" on ${formatRenewalDueDate(item.nextDue)}? It resumes on ${formatRenewalDueDate(nextDate)}.`)) return;
+      setRenewals((prev) =>
+        (prev || []).map((renewal, idx) =>
+          idx === renewalIndex ? buildSkippedRenewalFromVisibleDue(renewal, item.nextDue, today) : renewal
+        )
+      );
+      haptic.success();
+    },
+    [setRenewals]
+  );
+
+  const resumeRenewal = useCallback(
+    (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
+      if (renewalIndex == null || renewalIndex < 0) return;
+      const nextDue = item.nextActiveRenewalDate || item.originalRenewalDate || item.nextDue || "";
+      setRenewals((prev) =>
+        (prev || []).map((renewal, idx) => {
+          if (idx !== renewalIndex) return renewal;
+          const next = { ...renewal, status: "active" as const, isCancelled: false, nextDue };
+          delete (next as Partial<Renewal>).skipDate;
+          delete (next as Partial<Renewal>).skippedAt;
+          delete (next as Partial<Renewal>).originalRenewalDate;
+          delete (next as Partial<Renewal>).nextActiveRenewalDate;
+          return next;
+        })
+      );
+      haptic.success();
+    },
+    [setRenewals]
+  );
+
+  const cancelRenewal = useCallback(
+    (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
+      if (renewalIndex == null || renewalIndex < 0) return;
+      if (!window.confirm(`Mark "${item.name}" cancelled?`)) return;
+      const today = new Date().toISOString().slice(0, 10);
+      setRenewals((prev) =>
+        (prev || []).map((renewal, idx) =>
+          idx === renewalIndex
+            ? { ...renewal, status: "cancelled", isCancelled: true, cancelledAt: today }
+            : renewal
+        )
+      );
+      haptic.success();
+    },
+    [setRenewals]
+  );
+
+  const updateStackParent = useCallback(
+    (renewalIndex: number | null | undefined, parentMerchant: string) => {
+      if (renewalIndex == null || renewalIndex < 0) return;
+      const existingCustomStack = stackGroups.find((stack) => stack.id === parentMerchant && stack.parentType === "custom");
+      setRenewals((prev) =>
+        (prev || []).map((renewal, idx) => {
+          if (idx !== renewalIndex) return renewal;
+          if (existingCustomStack) {
+            return assignRenewalToCustomStack(renewal, {
+              id: existingCustomStack.id,
+              name: existingCustomStack.parentName,
+              createdAt: existingCustomStack.createdAt,
+              icon: existingCustomStack.parentIcon,
+              color: existingCustomStack.parentColor,
+            });
+          }
+          return parentMerchant ? assignRenewalToStack(renewal, parentMerchant) : ungroupRenewalFromStack(renewal);
+        })
+      );
+      haptic.selection();
+    },
+    [setRenewals, stackGroups]
+  );
+
+  const openStackAssignment = useCallback((item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
+    if (renewalIndex == null || renewalIndex < 0) return;
+    const currentValue = item.customStackId || item.stackParentMerchant || "";
+    setStackAssignment({
+      renewalIndex,
+      itemName: item.name,
+      currentValue,
+      stagedValue: currentValue,
+    });
+  }, []);
+
+  const removeFromStack = useCallback((renewalIndex: number | null | undefined) => {
+    if (renewalIndex == null || renewalIndex < 0) return;
+    setRenewals((prev) => (prev || []).map((renewal, idx) => (idx === renewalIndex ? ungroupRenewalFromStack(renewal) : renewal)));
+    haptic.selection();
+  }, [setRenewals]);
+
+  const saveStackAssignment = useCallback(() => {
+    if (!stackAssignment) return;
+    updateStackParent(stackAssignment.renewalIndex, stackAssignment.stagedValue);
+    setStackAssignment(null);
+  }, [stackAssignment, updateStackParent]);
+
+  const createCustomStack = useCallback(() => {
+    if (!newStack || !newStack.name.trim()) return;
+    const normalizedName = newStack.name.trim();
+    const id = `custom-stack-${Date.now()}-${normalizeMerchantName(normalizedName).replace(/[^a-z0-9]+/g, "-")}`;
+    setRenewals((prev) =>
+      (prev || []).map((renewal, idx) =>
+        idx === newStack.renewalIndex
+          ? assignRenewalToCustomStack(renewal, {
+              id,
+              name: normalizedName,
+              createdAt: new Date().toISOString(),
+              icon: "stack",
+              color: newStack.color,
+            })
+          : renewal
+      )
+    );
+    setExpandedStacks((currentValue) => ({ ...currentValue, [id]: true }));
+    setNewStack(null);
+    setStackAssignment(null);
+    haptic.success();
+  }, [newStack, setRenewals]);
+
+  const openAddSubscription = useCallback((targetStack?: AddToStackTarget | null) => {
+    setEditing(null);
+    setAddStep(0);
+    setAddToStackTarget(targetStack || null);
+    setShowAdd(true);
+    haptic.selection();
+  }, []);
 
   const addItem = (): void => {
     if (!addForm.name.trim() || !addForm.amount) return;
     const paymentState = resolveRenewalPaymentState(addForm, cards || [], bankAccounts || []);
     const label = paymentState.chargedTo;
-    const newItem = buildNewRenewal({ ...addForm, ...paymentState }, label);
+    let newItem = buildNewRenewal({ ...addForm, ...paymentState }, label);
+    if (addToStackTarget?.parentType === "custom") {
+      newItem = assignRenewalToCustomStack(newItem, {
+        id: addToStackTarget.id,
+        name: addToStackTarget.parentName,
+        createdAt: addToStackTarget.createdAt,
+        icon: addToStackTarget.parentIcon,
+        color: addToStackTarget.parentColor,
+      });
+    } else if (addToStackTarget?.parentMerchant) {
+      newItem = assignRenewalToStack(newItem, addToStackTarget.parentMerchant);
+    }
     void clearDeletedRenewal(newItem);
     setRenewals((prev) => [...(prev || []), newItem]);
+    if (addToStackTarget) setExpandedStacks((currentValue) => ({ ...currentValue, [addToStackTarget.id]: true }));
     setAddForm(createEmptyRenewalFormState());
+    setAddToStackTarget(null);
     setAddStep(0);
     setShowAdd(false);
   };
@@ -529,6 +1116,518 @@ export default memo(function RenewalsTab({
     detected: SubscriptionSuggestion[];
     dismissSuggestion: (suggestionId: string) => void;
   };
+  const missedRewards = rewardDecisionContext.missedRewards;
+  const missedRewardsMonthlyTotal = useMemo(() => {
+    const totals = Array.isArray(missedRewards?.monthlyTotals) ? missedRewards.monthlyTotals : [];
+    if (totals.length > 0) return Number(totals[totals.length - 1]?.missedValue || 0);
+    return Number(missedRewards?.totalMissedValue || 0);
+  }, [missedRewards]);
+  const topMissedRewardDetail = useMemo(() => {
+    const details = Array.isArray(missedRewards?.details) ? missedRewards.details : [];
+    return [...details].sort((left, right) => Number(right.delta || 0) - Number(left.delta || 0))[0] || null;
+  }, [missedRewards]);
+  const topRenewalSignals = useMemo<SignalCardProps[]>(() => {
+    const cards: Array<SignalCardProps & { sort: number; date: string; id: string }> = [];
+    const addCard = (signal: AuditSavingsSignal, props: SignalCardProps, sort: number) => {
+      const id = String(signal.id || `${props.title}-${signalKey(signal)}-${signalRecencyValue(signal)}`);
+      if (dismissedSignalIds[id]) return;
+      cards.push({ ...props, id, sort, date: signalRecencyValue(signal) });
+    };
+
+    for (const signal of subscriptionSignals.trialConversions) {
+      const days = Number(signal.daysSinceConversion);
+      const happened = Number.isFinite(days) && days >= 0;
+      addCard(
+        signal,
+        {
+          severity: happened ? "critical" : "warning",
+          title: `${signal.providerName || "Trial"} ${happened ? "converted" : "conversion pending"}`,
+          description: `${signal.paidAmount != null ? `${fmt(signal.trialAmount || 0)} trial, now ${fmt(signal.paidAmount)} monthly` : "Trial billing changed"}${happened && Number.isFinite(days) ? ` · ${days} days ago` : ""}`,
+          actionLabel: "Review",
+          onAction: () => setExpandedSignalRows((currentValue) => ({ ...currentValue, [signalKey(signal)]: true })),
+          onDismiss: () => setDismissedSignalIds((currentValue) => ({ ...currentValue, [String(signal.id || `${signalKey(signal)}-trial`)]: true })),
+        },
+        happened ? 0 : 2
+      );
+    }
+    for (const signal of subscriptionSignals.priceHikes) {
+      const pct = formatPercentIncrease(signal.pctIncrease);
+      addCard(
+        signal,
+        {
+          severity: "warning",
+          title: `${signal.providerName || "Subscription"} price increased`,
+          description: `${pct ? `${pct} higher` : "Higher charge"}${signal.previousMedianAmount != null && signal.currentAmount != null ? ` · ${fmt(signal.previousMedianAmount)} -> ${fmt(signal.currentAmount)}` : ""}`,
+          actionLabel: "Review",
+          onAction: () => setExpandedSignalRows((currentValue) => ({ ...currentValue, [signalKey(signal)]: true })),
+          onDismiss: () => setDismissedSignalIds((currentValue) => ({ ...currentValue, [String(signal.id || `${signalKey(signal)}-price`)]: true })),
+        },
+        1
+      );
+    }
+    for (const signal of subscriptionSignals.zombieCandidates.filter((candidate) => candidate.confidence === "high")) {
+      addCard(
+        signal,
+        {
+          severity: "info",
+          title: `${signal.providerName || "Subscription"} may be unused`,
+          description: `Billing continues with no activity signal in ${signal.lookbackDays || 90} days.`,
+          actionLabel: "Review",
+          onAction: () => setExpandedSignalRows((currentValue) => ({ ...currentValue, [signalKey(signal)]: true })),
+          onDismiss: () => setDismissedSignalIds((currentValue) => ({ ...currentValue, [String(signal.id || `${signalKey(signal)}-zombie`)]: true })),
+        },
+        3
+      );
+    }
+    for (const signal of subscriptionSignals.bundleOpportunities || []) {
+      cards.push({
+        id: String(signal.id || `bundle-${signal.bundleName || signal.providerName || "opportunity"}`),
+        sort: 4,
+        date: signal.detectedAt || "",
+        severity: "info",
+        title: `Bundle opportunity: ${signal.bundleName || signal.providerName || "Service bundle"}`,
+        description:
+          signal.currentMonthlyAmount != null && signal.serviceCount != null && signal.bundleMonthlyAmount != null && signal.savingsMonthlyAmount != null
+            ? `You're paying ${fmt(signal.currentMonthlyAmount)} across ${signal.serviceCount} services. Bundle is about ${fmt(signal.bundleMonthlyAmount)} — save ${fmt(signal.savingsMonthlyAmount)}/mo.`
+            : "Review whether a bundle would lower monthly subscription spend.",
+        actionLabel: "Review bundle",
+        onAction: () => {
+          if (signal.bundleName?.toLowerCase().includes("apple")) window.open("https://www.apple.com/apple-one/", "_blank", "noopener,noreferrer");
+          else if (signal.bundleName?.toLowerCase().includes("disney")) window.open("https://www.disneyplus.com/welcome/disney-bundle", "_blank", "noopener,noreferrer");
+        },
+      });
+    }
+    if (missedRewardsMonthlyTotal > 1) {
+      cards.push({
+        id: "missed-rewards",
+        sort: 4,
+        date: "",
+        severity: "info",
+        title: `${fmt(missedRewardsMonthlyTotal)} missed rewards this month`,
+        description: topMissedRewardDetail?.merchantName && topMissedRewardDetail?.optimalCard
+          ? `Top opportunity: use ${topMissedRewardDetail.optimalCard} at ${topMissedRewardDetail.merchantName}.`
+          : "Review card choices on recurring charges.",
+        actionLabel: "Best Card",
+        onAction: () => setShowBestCardChip(true),
+      });
+    }
+
+    return cards
+      .sort((left, right) => left.sort - right.sort || right.date.localeCompare(left.date))
+      .map(({ sort: _sort, date: _date, id: _id, ...props }) => props);
+  }, [dismissedSignalIds, missedRewardsMonthlyTotal, privacyMode, subscriptionSignals, topMissedRewardDetail]);
+  const statusLine = `${fmt(monthlyTotal)}/mo across ${activeItemCount} subscription${activeItemCount === 1 ? "" : "s"}${monthlySpendPct != null ? ` · ${monthlySpendPct}% of income` : ""}`;
+  const hasRenewalContent = stackGroups.length > 0 || grouped.some((cat) => cat.items.some((item) => !stackedRenewalKeys.has(String(item.originalIndex ?? `${item.name}-${item.nextDue || ""}-${item.amount || 0}`))));
+  const showProUpsell = shouldShowGating() && !proEnabled && hasRenewalContent;
+  const proUpsell = showProUpsell ? (
+    <div style={{ marginBottom: T.spacing.sm }}>
+      <ProBanner
+        compact
+        onUpgrade={() => setShowPaywall(true)}
+        label="Find bills you forgot to track"
+        sublabel="Auto-detect subscriptions, export clean records, and keep the cash-flow audit complete."
+      />
+    </div>
+  ) : null;
+  const statusSummary = useMemo(() => {
+    const incomeThreshold = monthlyIncome > 0 ? monthlyIncome * 0.2 : 500;
+    const progressPct = incomeThreshold > 0 ? (monthlyTotal / incomeThreshold) * 100 : 0;
+    const nextDueWindow = daysUntil(nextDueItem?.nextDue);
+    const nextDue = nextDueItem && nextDueWindow != null && nextDueWindow >= 0 && nextDueWindow <= 30
+      ? {
+          merchantName: nextDueItem.name,
+          date: formatLongRenewalDate(nextDueItem.nextDue),
+          amount: fmt(nextDueItem.amount || 0),
+          onClick: () => {
+            setSortBy("date");
+            setExpandedSignalRows((currentValue) => ({ ...currentValue, [getRenewalExpansionKey(nextDueItem)]: true }));
+          },
+        }
+      : null;
+    return {
+      label: "RECURRING SPEND",
+      primaryMetric: `${fmt(monthlyTotal)}/mo`,
+      supportingText: `across ${activeItemCount} subscription${activeItemCount === 1 ? "" : "s"}${monthlySpendPct != null ? ` · ${monthlySpendPct}% of income` : ""}`,
+      pills: [
+        { label: `${activeItemCount} active`, variant: "success" as const },
+        ...(inactiveItemCount > 0 ? [{ label: `${inactiveItemCount} inactive`, variant: "outline" as const }] : []),
+      ],
+      progressPct,
+      progressLabel: monthlySpendPct != null ? `${monthlySpendPct}% of income toward recurring load` : "Recurring load against a $500 monthly guardrail",
+      stats: [
+        { label: "Weekly", value: fmt(weeklyRunRate), descriptor: "per week", tone: "primary" as const },
+        { label: "Annual", value: fmt(annualRunRate), descriptor: "per year", tone: "neutral" as const },
+        { label: "Average", value: fmt(averageActiveItemMonthly), descriptor: "per month", tone: "success" as const },
+      ],
+      nextDue,
+    };
+  }, [activeItemCount, annualRunRate, averageActiveItemMonthly, inactiveItemCount, monthlyIncome, monthlySpendPct, monthlyTotal, nextDueItem, privacyMode, weeklyRunRate]);
+  const statusActions = useMemo<StatusPanelAction[]>(() => {
+    const hasPriceHikes = subscriptionSignals.priceHikes.length > 0;
+    const primaryAction: StatusPanelAction = {
+      label: showAdd ? "Close add form" : "Add subscription",
+      variant: "primary",
+      onClick: () => {
+        if (showAdd) {
+          setAddToStackTarget(null);
+          setShowAdd(false);
+          return;
+        }
+        openAddSubscription();
+      },
+    };
+    if (hasPriceHikes) {
+      return [
+        primaryAction,
+        {
+          label: "Review price hikes",
+          variant: "secondary",
+          onClick: () => {
+            const first = subscriptionSignals.priceHikes[0];
+            if (first) setExpandedSignalRows((currentValue) => ({ ...currentValue, [signalKey(first)]: true }));
+          },
+        },
+      ];
+    }
+    if (!hasRenewalContent || (cards || []).length === 0) return [primaryAction];
+    return [
+      primaryAction,
+      {
+        label: showBestCardChip ? "Hide best cards" : "Show best cards",
+        variant: "secondary",
+        onClick: toggleBestCardChip,
+      },
+    ];
+  }, [cards, hasRenewalContent, openAddSubscription, showAdd, showBestCardChip, subscriptionSignals.priceHikes, toggleBestCardChip]);
+  const addSubscriptionForm = showAdd ? (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {addToStackTarget ? (
+        <div
+          style={{
+            minHeight: 30,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: T.spacing.sm,
+            borderRadius: T.radius.sm,
+            border: `1px solid ${T.accent.primarySoft}`,
+            background: T.accent.primaryDim,
+            color: T.text.secondary,
+            padding: `0 ${T.spacing.sm}px`,
+            fontFamily: T.font.sans,
+            fontSize: T.type.xs.fontSize,
+            fontWeight: 800,
+          }}
+        >
+          <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            Adding to {addToStackTarget.parentName}
+          </span>
+          <button
+            type="button"
+            onClick={() => setAddToStackTarget(null)}
+            style={{
+              border: 0,
+              background: "transparent",
+              color: T.accent.primary,
+              font: "inherit",
+              fontWeight: 900,
+              cursor: "pointer",
+              padding: 0,
+              whiteSpace: "nowrap",
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      ) : null}
+      {(() => {
+        const tabs = [
+          { label: "Details", filled: !!(addForm.name || addForm.amount || addForm.category) },
+          { label: "Schedule", filled: !!(addForm.intervalUnit || addForm.nextDue) },
+          { label: "Payment", filled: !!(addForm.chargedTo || addForm.chargedToId || addForm.source) },
+        ];
+        return (
+          <div
+            style={{
+              display: "flex",
+              borderRadius: T.radius.md,
+              background: `${T.bg.elevated}`,
+              border: `1px solid ${T.border.default}`,
+              padding: 2,
+              position: "relative",
+            }}
+          >
+            <div
+              style={{
+                position: "absolute",
+                top: 2,
+                left: `calc(${addStep * 33.33}% + 2px)`,
+                width: "calc(33.33% - 4px)",
+                height: "calc(100% - 4px)",
+                borderRadius: T.radius.sm,
+                background: T.accent.primaryDim,
+                transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
+                zIndex: 0,
+              }}
+            />
+            {tabs.map((tab, idx) => (
+              <button
+                type="button"
+                key={tab.label}
+                onClick={() => {
+                  haptic.selection();
+                  setAddStep(idx);
+                }}
+                style={{
+                  flex: 1,
+                  padding: "7px 0",
+                  border: "none",
+                  background: "transparent",
+                  color: addStep === idx ? T.accent.primary : T.text.dim,
+                  fontSize: 10,
+                  fontWeight: addStep === idx ? 800 : 600,
+                  cursor: "pointer",
+                  fontFamily: T.font.mono,
+                  position: "relative",
+                  zIndex: 1,
+                  transition: "color 0.2s",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 4,
+                }}
+              >
+                {tab.filled && addStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+
+      {addStep === 0 && (
+        <RenewalDetailsFields
+          value={addForm}
+          onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
+          formInputStyle={formInputStyle}
+          categorySelectOptions={categorySelectOptions}
+        />
+      )}
+      {addStep === 1 && (
+        <RenewalScheduleFields
+          value={addForm}
+          onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
+          formInputStyle={formInputStyle}
+        />
+      )}
+      {addStep === 2 && (
+        <RenewalPaymentFields
+          value={addForm}
+          onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
+          cards={cards || []}
+          bankAccounts={bankAccounts || []}
+          formInputStyle={formInputStyle}
+        />
+      )}
+
+      <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+        {addStep > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic.selection();
+              setAddStep((currentValue) => currentValue - 1);
+            }}
+            aria-label="Previous page"
+            className="btn-secondary"
+            style={{
+              flex: 0.6,
+              padding: 12,
+              fontSize: 11,
+            }}
+          >
+            ← Back
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (addStep < 2) {
+              haptic.selection();
+              setAddStep((currentValue) => currentValue + 1);
+              return;
+            }
+            addItem();
+          }}
+          disabled={addStep === 2 && (!addForm.name.trim() || !addForm.amount)}
+          className="hover-lift"
+          style={{
+            flex: 1,
+            padding: 12,
+            borderRadius: T.radius.sm,
+            border: "none",
+            background:
+              addStep < 2 || (addForm.name.trim() && addForm.amount)
+                ? T.accent.primary
+                : T.bg.card,
+            color:
+              addStep < 2 || (addForm.name.trim() && addForm.amount)
+                ? T.bg.base
+                : T.text.muted,
+            fontSize: 11,
+            fontWeight: 800,
+            cursor:
+              addStep < 2 || (addForm.name.trim() && addForm.amount)
+                ? "pointer"
+                : "not-allowed",
+          }}
+        >
+          {addStep < 2 ? "Next →" : addToStackTarget ? "Add to Stack" : "Add Expense"}
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  const stackAssignmentOverlay =
+    stackAssignment && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Change stack for ${stackAssignment.itemName}`}
+            data-stack-assignment-sheet="true"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setStackAssignment(null);
+            }}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 99998,
+              background: "rgba(0,0,0,0.46)",
+              backdropFilter: "blur(8px)",
+              WebkitBackdropFilter: "blur(8px)",
+              display: "flex",
+              alignItems: "flex-end",
+              justifyContent: "center",
+              padding: T.spacing.md,
+            }}
+          >
+            <div
+              style={{
+                width: "min(100%, 520px)",
+                borderRadius: T.radius.xl,
+                border: `1px solid ${T.border.default}`,
+                background: T.bg.card,
+                boxShadow: T.shadow.elevated,
+                padding: T.spacing.lg,
+                display: "grid",
+                gap: T.spacing.md,
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.md }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize, fontFamily: T.font.sans, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>
+                    Stack assignment
+                  </div>
+                  <div style={{ color: T.text.primary, fontSize: T.type.lg.fontSize, fontWeight: 900, marginTop: T.spacing.xs }}>
+                    {stackAssignment.itemName}
+                  </div>
+                  {stackAssignment.currentValue ? (
+                    <div style={{ color: T.text.secondary, fontSize: T.type.sm.fontSize, marginTop: T.spacing.xs }}>
+                      Current: {stackOptions.find((option) => option.value === stackAssignment.currentValue)?.label || stackAssignment.currentValue}
+                    </div>
+                  ) : null}
+                </div>
+                <Button variant="icon" aria-label="Close stack assignment" icon={<X size={16} />} onClick={() => setStackAssignment(null)} />
+              </div>
+              <SearchableSelect
+                value={stackAssignment.stagedValue}
+                displayValue={stackOptions.find((option) => option.value === stackAssignment.stagedValue)?.label || "No stack (standalone)"}
+                options={stackOptions}
+                placeholder="Choose stack"
+                searchPlaceholder="Search stacks"
+                onChange={(value) => {
+                  if (value === "__create_stack__") {
+                    setNewStack({ renewalIndex: stackAssignment.renewalIndex, name: "", color: T.accent.primary });
+                    setStackAssignment(null);
+                    return;
+                  }
+                  setStackAssignment((currentValue) => currentValue ? { ...currentValue, stagedValue: value } : currentValue);
+                }}
+              />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.spacing.sm }}>
+                <Button variant="secondary" onClick={() => setStackAssignment(null)}>Cancel</Button>
+                <Button variant="primary" onClick={saveStackAssignment}>Save stack</Button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  const newStackOverlay =
+    newStack && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Create new stack"
+            data-create-stack-modal="true"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setNewStack(null);
+            }}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 99999,
+              background: "rgba(0,0,0,0.52)",
+              backdropFilter: "blur(8px)",
+              WebkitBackdropFilter: "blur(8px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: T.spacing.lg,
+            }}
+          >
+            <div style={{ width: "min(100%, 440px)", borderRadius: T.radius.xl, border: `1px solid ${T.border.default}`, background: T.bg.card, boxShadow: T.shadow.card, padding: T.spacing.lg, display: "grid", gap: T.spacing.md }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: T.spacing.md, alignItems: "center" }}>
+                <div>
+                  <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize, fontFamily: T.font.sans, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>
+                    Custom stack
+                  </div>
+                  <div style={{ color: T.text.primary, fontSize: T.type.lg.fontSize, fontWeight: 900, marginTop: T.spacing.xs }}>
+                    Create new stack
+                  </div>
+                </div>
+                <Button variant="icon" aria-label="Close create stack" icon={<X size={16} />} onClick={() => setNewStack(null)} />
+              </div>
+              <label style={{ display: "grid", gap: T.spacing.xs, color: T.text.secondary, fontSize: T.type.sm.fontSize, fontWeight: 800 }}>
+                Stack name
+                <input
+                  value={newStack.name}
+                  onChange={(event) => setNewStack((currentValue) => currentValue ? { ...currentValue, name: event.target.value } : currentValue)}
+                  placeholder="Household streaming"
+                  autoFocus
+                  style={{
+                    minHeight: T.buttonHeight.md,
+                    borderRadius: T.radius.md,
+                    border: `1px solid ${T.border.default}`,
+                    background: T.bg.surface,
+                    color: T.text.primary,
+                    padding: `0 ${T.spacing.md}px`,
+                    fontSize: T.type.base.fontSize,
+                  }}
+                />
+              </label>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.spacing.sm }}>
+                <Button variant="secondary" onClick={() => setNewStack(null)}>Cancel</Button>
+                <Button variant="primary" disabled={!newStack.name.trim()} onClick={createCustomStack}>Create stack</Button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
 
   const negotiateSheetOverlay =
     negotiateSheet && typeof document !== "undefined"
@@ -582,11 +1681,11 @@ export default memo(function RenewalsTab({
                       {negotiateSheet.merchant}
                     </span>
                     <span style={{
-                      fontSize: 9, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase",
+                      fontSize: 10, fontWeight: 700, letterSpacing: 0, textTransform: "none",
                       color: T.accent.primary, background: T.accent.primaryDim,
                       border: `1px solid ${T.accent.primary}30`,
                       padding: "2px 7px", borderRadius: 99,
-                      fontFamily: T.font.mono,
+                      fontFamily: T.font.sans,
                     }}>{ negotiateSheet.type }</span>
                   </div>
                   <div style={{ fontSize: 12, color: T.text.dim, marginTop: 3 }}>
@@ -615,8 +1714,8 @@ export default memo(function RenewalsTab({
                   marginBottom: 16,
                 }}>
                   <div style={{
-                    fontSize: 9, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase",
-                    color: T.status.green, fontFamily: T.font.mono, marginBottom: 10,
+                    fontSize: 11, fontWeight: 800, letterSpacing: 0, textTransform: "none",
+                    color: T.status.green, fontFamily: T.font.sans, marginBottom: 10,
                     display: "flex", alignItems: "center", gap: 6,
                   }}>
                     <span style={{ display: "inline-block", width: 14, height: 1, background: T.status.green }} />
@@ -657,7 +1756,7 @@ export default memo(function RenewalsTab({
                     style={{
                       width: "100%", padding: "14px",
                       borderRadius: T.radius.md, border: "none",
-                      background: `linear-gradient(135deg, ${T.accent.primary}, #6C60FF)`,
+                      background: T.accent.primary,
                       color: "#fff", fontSize: 14, fontWeight: 800,
                       cursor: "pointer", display: "flex",
                       alignItems: "center", justifyContent: "center", gap: 8,
@@ -691,173 +1790,44 @@ export default memo(function RenewalsTab({
   return (
     <>
       <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-        <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column" }}>
+        <div style={{ width: "100%", maxWidth: 1120, display: "flex", flexDirection: "column" }}>
           <div style={{ height: embedded ? 10 : 16 }} />
 
-        {/* Recurring commitments */}
-        <Card
-          animate
+        <div
           style={{
-            padding: isNarrowPhone ? "16px" : "18px",
-            background: `radial-gradient(circle at 92% 12%, ${T.accent.primary}18, transparent 30%), radial-gradient(circle at 8% 92%, ${T.status.green}10, transparent 34%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-            borderColor: `${T.border.default}`,
-            boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.045), 0 0 0 1px ${T.accent.primary}08`,
-            marginBottom: 16,
             display: "grid",
-            gap: 14,
-            overflow: "hidden",
+            gridTemplateColumns: "1fr",
+            gap: T.spacing.lg,
+            alignItems: "start",
           }}
         >
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, minWidth: 0 }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 7 }}>
-                <div style={{ fontSize: 11, fontWeight: 850, color: T.text.secondary, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
-                  Recurring commitments
-                </div>
-                <CatalogFreshnessPill cards={cards} compact />
-              </div>
-              <Mono size={isNarrowPhone ? 36 : 42} weight={900} color={T.text.primary} style={{ lineHeight: 0.98, letterSpacing: 0 }}>
-                {fmt(monthlyTotal)}
-              </Mono>
-              <div style={{ marginTop: 9, color: T.text.secondary, fontSize: 13, lineHeight: 1.45 }}>
-                Monthly load across {activeItemCount || 0} active item{activeItemCount === 1 ? "" : "s"}.
-              </div>
-              <div style={{ marginTop: 12, width: "100%", maxWidth: 360, height: 4, borderRadius: 999, background: T.bg.surface, overflow: "hidden" }}>
-                <div
-                  style={{
-                    width: `${Math.min(100, Math.max(8, activeItemCount * 4))}%`,
-                    height: "100%",
-                    borderRadius: 999,
-                    background: `linear-gradient(90deg, ${T.accent.primary}, ${T.status.green})`,
-                  }}
-                />
-              </div>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 7, alignItems: "flex-end", flexShrink: 0 }}>
-              <Badge
-                variant="outline"
-                style={{
-                  color: T.accent.primary,
-                  borderColor: `${T.accent.primary}35`,
-                  background: `${T.accent.primary}12`,
-                  fontSize: 10,
-                }}
-              >
-                {activeItemCount} active
-              </Badge>
-              {inactiveItemCount > 0 && (
-                <Badge
-                  variant="outline"
-                  style={{
-                    color: T.text.secondary,
-                    borderColor: T.border.subtle,
-                    background: T.bg.surface,
-                    fontSize: 10,
-                  }}
-                >
-                  {inactiveItemCount} inactive
-                </Badge>
-              )}
-            </div>
-          </div>
-
-          <div
+          <aside
             style={{
+              order: 1,
+              position: "static",
+              top: T.spacing.lg,
               display: "grid",
-              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-              gap: 8,
+              gap: T.spacing.md,
+              minWidth: 0,
             }}
           >
-            {[
-              { label: "Weekly", value: fmt(weeklyRunRate), sub: "per week", color: T.accent.primary },
-              { label: "Annual", value: fmt(annualRunRate), sub: "per year", color: T.text.primary },
-              { label: "Avg item", value: fmt(averageActiveItemMonthly), sub: "per month", color: T.status.green },
-            ].map((metric) => (
-              <div
-                key={metric.label}
-                style={{
-                  minWidth: 0,
-                  minHeight: 72,
-                  padding: "11px 10px",
-                  borderRadius: 16,
-                  border: `1px solid ${metric.color}18`,
-                  background: `linear-gradient(180deg, ${metric.color}0D, rgba(255,255,255,0.012))`,
-                  display: "grid",
-                  alignContent: "space-between",
-                  gap: 6,
-                }}
-              >
-                <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0 }}>
-                  {metric.label}
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <Mono size={isNarrowPhone ? 13 : 15} weight={850} color={metric.color} style={{ lineHeight: 1.05, letterSpacing: 0 }}>
-                    {metric.value}
-                  </Mono>
-                  <div style={{ color: T.text.dim, fontSize: 10.5, fontWeight: 750, lineHeight: 1.15, marginTop: 3 }}>
-                    {metric.sub}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
+            <StatusPanel
+              status={statusLine}
+              summary={statusSummary}
+              fallbackStatus="No recurring subscription load yet"
+              signals={topRenewalSignals}
+              actions={statusActions}
+            />
+            {addSubscriptionForm}
+          </aside>
           <div
             style={{
-              display: "grid",
-              gridTemplateColumns: "minmax(0, 1fr) auto",
-              alignItems: "center",
-              gap: 12,
-              minHeight: 68,
-              padding: "13px 14px",
-              borderRadius: 18,
-              border: `1px solid ${nextDueItem ? `${T.accent.primary}24` : T.border.subtle}`,
-              background: nextDueItem
-                ? `linear-gradient(135deg, ${T.accent.primaryDim}, ${T.bg.surface} 58%, ${T.bg.card})`
-                : `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+              order: 2,
+              display: "flex",
+              flexDirection: "column",
+              minWidth: 0,
             }}
           >
-            <div style={{ minWidth: 0 }}>
-              <div style={{ color: T.text.dim, fontSize: 10, fontWeight: 850, textTransform: "uppercase", letterSpacing: 0, marginBottom: 5 }}>
-                Next due
-              </div>
-              <div style={{ color: T.text.primary, fontSize: 15, fontWeight: 850, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {nextDueItem ? nextDueItem.name : "No upcoming due date"}
-              </div>
-              <div style={{ marginTop: 4, color: T.text.secondary, fontSize: 11.5, lineHeight: 1.25 }}>
-                {nextDueItem ? formatRenewalDueDate(nextDueItem.nextDue) : "Add a due date to improve cash-flow timing."}
-              </div>
-            </div>
-            <div
-              style={{
-                minHeight: 34,
-                padding: "0 12px",
-                borderRadius: 999,
-                border: `1px solid ${nextDueItem ? `${T.accent.primary}32` : T.border.subtle}`,
-                background: nextDueItem ? `${T.accent.primary}14` : T.bg.elevated,
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                minWidth: 82,
-                flexShrink: 0,
-              }}
-            >
-              <Mono size={12} weight={850} color={nextDueItem ? T.accent.primary : T.text.dim} style={{ letterSpacing: 0 }}>
-                {nextDueItem ? fmt(nextDueItem.amount || 0) : "--"}
-              </Mono>
-            </div>
-          </div>
-        </Card>
-
-        {/* Pro upsell for non-Pro users */}
-        {shouldShowGating() && !proEnabled && (
-          <ProBanner
-            compact
-            onUpgrade={() => setShowPaywall(true)}
-            label="Find bills you forgot to track"
-            sublabel="Auto-detect subscriptions, export clean records, and keep the cash-flow audit complete."
-          />
-        )}
         {showPaywall && (
           <Suspense fallback={null}>
             <LazyProPaywall onClose={() => setShowPaywall(false)} source="renewals" />
@@ -873,14 +1843,14 @@ export default memo(function RenewalsTab({
               marginBottom: 16,
               padding: 0,
               overflow: "hidden",
-              border: `1px solid ${T.accent.primary}40`,
-              boxShadow: `0 0 12px ${T.accent.primary}20`
+              border: `1px solid ${T.border.default}`,
+              boxShadow: T.shadow.card
             }}
           >
             <div
               style={{
                 padding: "12px 14px",
-                background: `linear-gradient(90deg, ${T.accent.primary}15, transparent)`,
+                background: T.bg.elevated,
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
@@ -982,124 +1952,59 @@ export default memo(function RenewalsTab({
           </Card>
         )}
 
-        {/* Info */}
-        <Card animate delay={50} style={{ padding: "12px 16px", borderLeft: `3px solid ${T.status.green}30`, marginBottom: 16 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Check size={12} color={T.status.green} />
-            <span style={{ fontSize: 11, fontWeight: 600, color: T.text.secondary }}>
-              Changes here are included in your audit snapshot
-            </span>
+        {!hasRenewalContent ? (
+          <div style={{ marginTop: -T.spacing.lg, marginBottom: -T.spacing.xl }}>
+            <EmptyState
+              icon={ReceiptText}
+              variant="firstUse"
+              title="Track every dollar"
+              description="Add your recurring bills and subscriptions to see a clear monthly forecast across all accounts."
+              primaryAction={{
+                label: "Add your first subscription",
+                onClick: () => {
+                  setAddStep(0);
+                  setShowAdd(true);
+                },
+              }}
+              teachingHint="Tip: Catalyst auto-detects most bills if you connect your bank."
+            />
           </div>
-        </Card>
+        ) : null}
 
+        {proUpsell}
+
+        {hasRenewalContent && (
         <div
           style={{
-            paddingBottom: showAdd ? 12 : 16,
             display: "flex",
-            justifyContent: "space-between",
             alignItems: "center",
-            gap: 12,
+            justifyContent: "space-between",
+            gap: T.spacing.md,
+            marginBottom: T.spacing.md,
             flexWrap: "wrap",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Badge variant="outline" style={{ fontSize: 11, background: T.bg.elevated }}>
-              {activeItemCount} Active
-            </Badge>
+          <div style={{ color: T.text.primary, fontSize: T.type.base.fontSize, fontWeight: 900 }}>
+            Active Renewals
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap", flex: "1 1 320px", minWidth: 0 }}>
-            <button
-              type="button"
-              onClick={toggleBestCardChip}
-              aria-label={showBestCardChip ? "Hide best-card suggestions on each row" : "Show best-card suggestions on each row"}
-              aria-pressed={showBestCardChip}
-              title={showBestCardChip ? "Hide best-card chips" : "Show best-card chips"}
-              style={{
-                margin: 0,
-                padding: "0 12px",
-                borderRadius: 100,
-                background: showBestCardChip ? `${T.status.green}14` : T.bg.elevated,
-                border: `1px solid ${showBestCardChip ? `${T.status.green}40` : T.border.default}`,
-                color: showBestCardChip ? T.status.green : T.text.dim,
-                cursor: "pointer",
-                height: 32,
-                width: isNarrowPhone ? 105 : 118,
-                minWidth: isNarrowPhone ? 105 : 118,
-                maxWidth: isNarrowPhone ? 105 : 118,
-                minHeight: 32,
-                maxHeight: 32,
-                flexShrink: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 5,
-                boxSizing: "border-box",
-                outline: "none",
-                WebkitAppearance: "none",
-                fontSize: 12,
-                fontWeight: 700,
-                fontFamily: T.font.sans,
-                lineHeight: 1,
-                whiteSpace: "nowrap",
-                transition: "background-color 0.2s, border-color 0.2s, color 0.2s",
-              }}
-            >
-              <CreditCard size={14} style={{ flexShrink: 0 }} />
-              <span style={{ transform: "translateY(1px)" }}>Best Card</span>
-            </button>
-            <div
-              onClick={() => {
-                setAddStep(0);
-                setShowAdd((currentValue) => !currentValue);
-              }}
-              style={{
-                margin: 0,
-                padding: 0,
-                borderRadius: 100,
-                background: showAdd ? T.status.amberDim : T.bg.elevated,
-                border: `1px solid ${showAdd ? T.status.amber + "40" : T.border.default}`,
-                color: showAdd ? T.status.amber : T.text.primary,
-                fontSize: 12,
-                fontWeight: 700,
-                fontFamily: T.font.sans,
-                cursor: "pointer",
-                height: 32,
-                width: 105,
-                minWidth: 105,
-                maxWidth: 105,
-                flexShrink: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 4,
-                boxSizing: "border-box",
-                outline: "none",
-                WebkitAppearance: "none",
-                transition: "transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
-              }}
-            >
-              {showAdd ? <X size={14} style={{ flexShrink: 0 }} /> : <Plus size={14} style={{ flexShrink: 0 }} />}
-              <span style={{ transform: "translateY(1px)" }}>{showAdd ? "Cancel" : "Add"}</span>
-            </div>
-            <div style={{ position: "relative", width: 105, minWidth: 105, maxWidth: 105, height: 32, flexShrink: 0, margin: 0, padding: 0, boxSizing: "border-box" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: T.spacing.sm, flexWrap: "wrap" }}>
+            <div style={{ position: "relative", minWidth: 124, height: T.buttonHeight.sm }}>
               <select
                 value={sortBy}
                 onChange={e => setSortBy(e.target.value as SortMode)}
                 aria-label="Sort order"
                 style={{
-                  position: "absolute",
-                  inset: 0,
-                  opacity: 0,
                   width: "100%",
                   height: "100%",
-                  margin: 0,
-                  padding: 0,
-                  border: "none",
-                  outline: "none",
-                  boxSizing: "border-box",
-                  cursor: "pointer",
-                  zIndex: 2,
-                  WebkitAppearance: "none",
+                  borderRadius: T.radius.sm,
+                  border: `1px solid ${T.border.default}`,
+                  background: T.bg.elevated,
+                  color: T.text.primary,
+                  fontSize: T.type.sm.fontSize,
+                  fontWeight: 800,
+                  padding: `0 ${T.spacing.sm}px`,
+                  textAlign: "center",
+                  textAlignLast: "center",
                 }}
               >
                 <option value="type">Sort: Type</option>
@@ -1107,230 +2012,147 @@ export default memo(function RenewalsTab({
                 <option value="amount">Sort: Amt</option>
                 <option value="name">Sort: A-Z</option>
               </select>
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  background: T.bg.elevated,
-                  border: `1px solid ${T.border.default}`,
-                  borderRadius: 100,
-                  boxSizing: "border-box",
-                  pointerEvents: "none",
-                  zIndex: 1,
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", position: "relative" }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, fontFamily: T.font.sans, color: T.text.primary, transform: "translate(-2px, 1px)" }}>
-                    {RENEWAL_SORT_LABELS[sortBy]}
-                  </span>
-                  <ChevronDown size={14} color={T.text.muted} style={{ position: "absolute", right: 12 }} />
-                </div>
-              </div>
             </div>
           </div>
         </div>
+        )}
 
-        {/* Add Subscription Form */}
-        {showAdd && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
-            {(() => {
-              const tabs = [
-                { label: "Details", filled: !!(addForm.name || addForm.amount || addForm.category) },
-                { label: "Schedule", filled: !!(addForm.intervalUnit || addForm.nextDue) },
-                { label: "Payment", filled: !!(addForm.chargedTo || addForm.chargedToId || addForm.source) },
-              ];
+        {hasRenewalContent && stackGroups.length > 0 && (
+          <div style={{ display: "grid", gap: T.spacing.sm, marginBottom: T.spacing.md }}>
+            {stackGroups.map((stack) => {
+              const expanded = Boolean(expandedStacks[stack.id]);
+              const stackSignalSummary = stack.flags.length
+                ? `${stack.childCount} child${stack.childCount === 1 ? "" : "ren"}, ${stack.flags.join(", ")}`
+                : `${stack.childCount} child${stack.childCount === 1 ? "" : "ren"}`;
+              const toggleStack = () => setExpandedStacks((currentValue) => ({ ...currentValue, [stack.id]: !expanded }));
+              const stackAddTarget: AddToStackTarget = {
+                id: stack.id,
+                parentName: stack.parentName,
+                parentMerchant: stack.parentMerchant,
+              };
+              if (stack.parentType) stackAddTarget.parentType = stack.parentType;
+              if (stack.parentColor) stackAddTarget.parentColor = stack.parentColor;
+              if (stack.parentIcon) stackAddTarget.parentIcon = stack.parentIcon;
+              if (stack.createdAt) stackAddTarget.createdAt = stack.createdAt;
               return (
-                <div
-                  style={{
-                    display: "flex",
-                    borderRadius: T.radius.md,
-                    background: `${T.bg.elevated}`,
-                    border: `1px solid ${T.border.default}`,
-                    padding: 2,
-                    position: "relative",
-                  }}
-                >
-                  <div
-                    style={{
-                      position: "absolute",
-                      top: 2,
-                      left: `calc(${addStep * 33.33}% + 2px)`,
-                      width: "calc(33.33% - 4px)",
-                      height: "calc(100% - 4px)",
-                      borderRadius: T.radius.sm,
-                      background: T.accent.primaryDim,
-                      transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-                      zIndex: 0,
-                    }}
-                  />
-                  {tabs.map((tab, idx) => (
-                    <button
-                      type="button"
-                      key={tab.label}
-                      onClick={() => {
-                        haptic.selection();
-                        setAddStep(idx);
-                      }}
-                      style={{
-                        flex: 1,
-                        padding: "7px 0",
-                        border: "none",
-                        background: "transparent",
-                        color: addStep === idx ? T.accent.primary : T.text.dim,
-                        fontSize: 10,
-                        fontWeight: addStep === idx ? 800 : 600,
-                        cursor: "pointer",
-                        fontFamily: T.font.mono,
-                        position: "relative",
-                        zIndex: 1,
-                        transition: "color 0.2s",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 4,
-                      }}
-                    >
-                      {tab.filled && addStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
+                <SubscriptionRow
+                  key={stack.id}
+                  merchantName={stack.parentName}
+                  amount={stack.total}
+                  cadence={`${stack.childCount} ${stack.childCount === 1 ? "subscription" : "subscriptions"}`}
+	                  nextRenewalDate={getStackScheduleSummary(stack.children)}
+	                  variant="flat"
+	                  collapsible
+	                  expanded={expanded}
+                  onToggleExpanded={toggleStack}
+                  showEditAction={false}
+                  onEdit={() => {}}
+                  {...(!expanded ? { onAddToStack: () => openAddSubscription(stackAddTarget) } : {})}
+	                  overflowLabels={{ addToStack: "Add subscription" }}
+	                  stackName={stack.parentType === "custom" ? "Stack" : null}
+	                >
+                  <div style={{ paddingTop: expanded ? T.spacing.xs : 0, display: "grid", gap: T.spacing.xs }}>
+                    {stack.flags.length ? (
+                      <SignalCard compact severity="info" title={stackSignalSummary} description="Review child subscriptions in this billing stack." />
+                    ) : null}
+                  {expanded ? (
+                    <div style={{ display: "grid", gap: T.spacing.xs }}>
+                      {stack.children.length === 0 ? (
+                        <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize }}>No active subscriptions</div>
+                      ) : (
+                        stack.children.map((child) => {
+                          const childIndex = child.originalIndex;
+                          const childIsUserRenewal = childIndex != null && childIndex >= 0;
+                          const childSkipped = isSkippedRenewal(child);
+                          const childPaymentState = resolveRenewalPaymentState(child, cards || [], bankAccounts || []);
+                          const childPaymentValue = getRenewalPaymentOptionValue(childPaymentState);
+                          const childPaymentOption = paymentOptions.find((option) => option.value === childPaymentValue) || null;
+                          const childPaymentLabel = cleanRenewalPaymentLabel(childPaymentOption?.label || childPaymentState.chargedTo || "");
+                          return (
+                          <div
+                            key={`${stack.id}-${child.originalIndex ?? child.name}`}
+                            style={{ minWidth: 0 }}
+                          >
+                          {editing === childIndex ? (
+                            renderRenewalEditForm(childIndex, child.name)
+                          ) : (
+                          <SubscriptionRow
+	                            variant="flat-child"
+                            merchantName={child.name}
+                            amount={child.amount || 0}
+                            cadence={child.stackReviewRequired ? `${getCompactRenewalCadence(child)} · review` : getCompactRenewalCadence(child)}
+                            paymentMethod={childPaymentLabel || "No payment method"}
+                            nextRenewalDate={child.nextDue ? formatRenewalDueDate(child.nextDue) : "No date"}
+                            {...(childSkipped ? { signal: { severity: "warning" as SignalSeverity, title: "Skipped renewal", description: buildSkippedLabel(child) } } : {})}
+                            onEdit={() => startEdit(child, childIndex)}
+                            {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onSkip: () => {
+                              if (childSkipped) resumeRenewal(child, childIndex);
+                              else skipRenewal(child, childIndex);
+                            } } : {})}
+                            {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onChangeStack: () => removeFromStack(childIndex) } : {})}
+                            {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onCancel: () => cancelRenewal(child, childIndex) } : {})}
+                            {...(childIsUserRenewal && !child.isCardAF ? { onDelete: () => { void removeItem(child, childIndex); } } : {})}
+                            overflowLabels={{
+                              skip: childSkipped ? "Resume now" : "Skip this renewal",
+                              changeStack: "Remove from stack",
+                              cancel: "Cancel subscription",
+                              delete: "Delete subscription",
+                            }}
+	                          />
+                          )}
+                          </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  ) : null}
+                  </div>
+                </SubscriptionRow>
               );
-            })()}
-
-            {addStep === 0 && (
-              <RenewalDetailsFields
-                value={addForm}
-                onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
-                formInputStyle={formInputStyle}
-                categorySelectOptions={categorySelectOptions}
-              />
-            )}
-            {addStep === 1 && (
-              <RenewalScheduleFields
-                value={addForm}
-                onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
-                formInputStyle={formInputStyle}
-              />
-            )}
-            {addStep === 2 && (
-              <RenewalPaymentFields
-                value={addForm}
-                onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
-                cards={cards || []}
-                bankAccounts={bankAccounts || []}
-                formInputStyle={formInputStyle}
-              />
-            )}
-
-            <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-              {addStep > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic.selection();
-                    setAddStep((currentValue) => currentValue - 1);
-                  }}
-                  aria-label="Previous page"
-                  className="btn-secondary"
-                  style={{
-                    flex: 0.6,
-                    padding: 12,
-                    fontSize: 11,
-                  }}
-                >
-                  ← Back
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  if (addStep < 2) {
-                    haptic.selection();
-                    setAddStep((currentValue) => currentValue + 1);
-                    return;
-                  }
-                  addItem();
-                }}
-                disabled={addStep === 2 && (!addForm.name.trim() || !addForm.amount)}
-                className="hover-lift"
-                style={{
-                  flex: 1,
-                  padding: 12,
-                  borderRadius: T.radius.sm,
-                  border: "none",
-                  background:
-                    addStep < 2 || (addForm.name.trim() && addForm.amount)
-                      ? `linear-gradient(135deg,${T.accent.primary},#6C60FF)`
-                      : T.bg.card,
-                  color:
-                    addStep < 2 || (addForm.name.trim() && addForm.amount)
-                      ? T.bg.base
-                      : T.text.muted,
-                  fontSize: 11,
-                  fontWeight: 800,
-                  cursor:
-                    addStep < 2 || (addForm.name.trim() && addForm.amount)
-                      ? "pointer"
-                      : "not-allowed",
-                }}
-              >
-                {addStep < 2 ? "Next →" : "Add Expense"}
-              </button>
-            </div>
+            })}
           </div>
         )}
 
         {/* Categories */}
-        {grouped.length === 0 ? (
-          <EmptyState
-            icon={AlertTriangle}
-            title={inactiveItemCount > 0 && !showInactive ? "No Active Renewals" : "Track Every Dollar"}
-            message={
-              inactiveItemCount > 0 && !showInactive
-                ? "All tracked renewals are inactive or archived right now. Show inactive items to review the history."
-                : "Add your recurring bills and subscriptions to see a clear monthly forecast across all accounts."
-            }
-          />
-        ) : (
-          grouped.map((cat) => (
+        {hasRenewalContent ? (
+          grouped.map((cat) => {
+            const visibleItems = cat.items.filter((item) => !stackedRenewalKeys.has(String(item.originalIndex ?? `${item.name}-${item.nextDue || ""}-${item.amount || 0}`)));
+            if (!visibleItems.length) return null;
+            return (
             <div
               key={cat.id}
-              style={{ marginBottom: 16, padding: 0, overflow: "hidden", background: "transparent" }}
+              style={{ marginBottom: 10, padding: 0, overflow: "visible", background: "transparent" }}
             >
-              <div
-                style={{
-                  padding: "10px 14px 6px",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <span
+              {cat.id !== "sorted" ? (
+                <div
                   style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    color: cat.color,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.1em",
+                    padding: "8px 10px 5px",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
                   }}
                 >
-                  {cat.label}
-                </span>
-                <Mono size={9} color={T.text.dim}>
-                  {cat.items.length}
-                </Mono>
-              </div>
-              <div style={{ background: T.bg.card, borderRadius: T.radius.lg, overflow: "hidden", borderLeft: `3px solid ${cat.color}30` }}>
-                {cat.items.map((item, i) => {
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      color: cat.color,
+                      textTransform: "none",
+                      letterSpacing: 0,
+                    }}
+                  >
+                    {cat.label}
+                  </span>
+                </div>
+              ) : null}
+              <div style={{ background: "transparent", borderRadius: 0, overflow: "visible", borderLeft: "none" }}>
+                {visibleItems.map((item, i) => {
                   const renewalIndex = item.originalIndex;
                   const isUserRenewal = renewalIndex != null && renewalIndex >= 0;
-                  const itemKey = item.linkedCardId
+                  const itemKey = item.isCardAF && item.linkedCardId
                     ? `card-af-${item.linkedCardId}`
                     : `${item.name || "item"}-${item.nextDue || ""}-${item.amount || 0}-${i}`;
+                  const itemExpansionKey = getRenewalExpansionKey(item);
 
                   const cancelUrl = item.isCancelled || item.isExpired ? null : getCancelUrl(item.name);
                   const negotiableMerchant = item.isCancelled || item.isExpired || item.isCardAF ? null : getNegotiableMerchant(item.name);
@@ -1349,9 +2171,6 @@ export default memo(function RenewalsTab({
                   const itemPaymentOption = paymentOptions.find((option) => option.value === itemPaymentValue) || null;
                   const itemPaymentDisplayLabel = itemPaymentOption?.label || "";
                   const compactPaymentDisplayLabel = cleanRenewalPaymentLabel(itemPaymentDisplayLabel);
-                  const selectedPaymentValue = itemPaymentOption ? itemPaymentValue : "";
-                  const canQuickChangePayment =
-                    isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && paymentOptions.length > 0;
                   const billRewardRecommendation = !item.isCardAF && !item.isCancelled && !item.isExpired && (cards || []).length > 0
                     ? buildBillRewardRecommendation({
                         bill: {
@@ -1369,51 +2188,90 @@ export default memo(function RenewalsTab({
                       })
                     : null;
                   const showSubscriptionAction = Boolean(primaryAction?.kind === "cancel-flow" && cancelUrl);
-                  const showBestCardAction = Boolean(
-                    showBestCardChip &&
-                    billRewardRecommendation?.bestCard &&
-                    billRewardRecommendation.action !== "keep"
-                  );
-                  const compactSubscriptionActionLabel = getCompactRenewalActionLabel(primaryAction?.label);
-                  const isBestCardActionable = billRewardRecommendation?.action === "move" || billRewardRecommendation?.action === "choose";
-                  const hasLowerSmartAction = showBestCardAction;
-                  const inlineManageActionStyle: CSSProperties = {
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 4,
-                    height: 18,
-                    minHeight: 18,
-                    maxHeight: 18,
-                    padding: "0 7px",
-                    borderRadius: 999,
-                    border: `1px solid ${T.status.red}28`,
-                    background: `${T.status.red}0B`,
-                    color: T.status.red,
-                    fontSize: 8.5,
-                    fontWeight: 850,
-                    lineHeight: 1,
-                    letterSpacing: "0.02em",
-                    textDecoration: "none",
-                    whiteSpace: "nowrap",
-                    cursor: "pointer",
-                    boxSizing: "border-box",
-                    appearance: "none",
-                    WebkitAppearance: "none",
-                    margin: 0,
+                  const rowSignalKeys = itemSignalKeys(item);
+                  const rowSignals = rowSignalKeys.flatMap((key) => rowSignalsByKey.get(key) || []);
+                  const skipped = isSkippedRenewal(item);
+                  const rowSignal = skipped
+                    ? {
+                        severity: "warning" as SignalSeverity,
+                        title: "Skipped renewal",
+                        description: buildSkippedLabel(item),
+                        kind: "skipped",
+                      }
+                    : rowSignals[0]
+                      ? {
+                          severity: rowSignals[0].severity,
+                          title: rowSignals[0].title,
+                          description: rowSignals[0].description,
+                          kind: rowSignals[0].kind,
+                        }
+                      : undefined;
+                  const rowExpanded = rowSignalKeys.some((key) => expandedSignalRows[key]) || Boolean(expandedSignalRows[itemKey] || expandedSignalRows[itemExpansionKey]);
+                  const recommendationReasoning = getRenewalRecommendationReasoning(billRewardRecommendation, (cards || []).length);
+                  const visibleRecommendationReasoning = showBestCardChip && recommendationReasoning ? recommendationReasoning : "";
+                  const bestCardName = billRewardRecommendation?.bestCard?.name || "";
+                  const bestCardCallout = visibleRecommendationReasoning && bestCardName && !reasoningMentionsCard(visibleRecommendationReasoning, bestCardName)
+                    ? `Best card: ${bestCardName}`
+                    : "";
+                  const openManageAction = () => {
+                    if (!primaryAction || primaryAction.kind !== "cancel-flow" || !cancelUrl) return;
+                    if (subscriptionActionLocked) {
+                      setShowPaywall(true);
+                      return;
+                    }
+                    window.open(cancelUrl, "_blank", "noopener,noreferrer");
                   };
+                  const showStackControls = rowExpanded && isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired;
+                  const rowDetail = (
+                    <div style={{ display: "grid", gap: T.spacing.sm }}>
+                      {skipped ? (
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.sm, flexWrap: "wrap" }}>
+                          <span style={{ color: T.status.amber, fontSize: T.type.sm.fontSize, fontWeight: 850 }}>
+                            {buildSkippedLabel(item)}
+                          </span>
+                          <Button variant="tertiary" size="small" onClick={() => resumeRenewal(item, renewalIndex)}>
+                            Resume now
+                          </Button>
+                        </div>
+                      ) : null}
+                      {rowExpanded && rowSignals.length > 1 ? (
+                        <div style={{ display: "grid", gap: T.spacing.xs }}>
+                          {rowSignals.slice(1).map((signal) => (
+                            <SignalCard
+                              key={`${signal.kind}-${signal.title}`}
+                              compact
+                              severity={signal.severity}
+                              title={signal.title}
+                              description={signal.description}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                      {showStackControls ? (
+                        <div style={{ display: "grid", gap: T.spacing.xs }}>
+                          <label style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850 }}>
+                            Stack grouping
+                          </label>
+                          <Button variant="secondary" size="small" onClick={() => openStackAssignment(item, renewalIndex)}>
+                            {item.stackParentName ? `Current: ${item.stackParentName}` : "Choose stack"}
+                          </Button>
+                        </div>
+                      ) : null}
+                      {rowExpanded && item.source ? (
+                        <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: T.type.xs.lineHeight }}>
+                          {item.source}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
 
                   return (
                     <div
                       key={itemKey}
                       style={{
+                        padding: T.spacing.sm,
                         borderTop: i === 0 ? "none" : `1px solid ${T.border.subtle}`,
-                        borderBottom: i === cat.items.length - 1 ? "none" : `1px solid rgba(255,255,255,0.018)`,
-                        padding: hasLowerSmartAction ? "15px 14px 17px" : "9px 14px",
-                        background:
-                          i % 2 === 0
-                            ? "linear-gradient(90deg, rgba(255,255,255,0.018), transparent 70%)"
-                            : `${T.bg.elevated}24`,
+                        opacity: skipped ? 0.72 : 1,
                         animation: `fadeInUp .25s ease-out ${Math.min(i * 0.03, 0.3)}s both`,
                       }}
                     >
@@ -1437,7 +2295,6 @@ export default memo(function RenewalsTab({
                                   position: "relative",
                                 }}
                               >
-                                {/* Sliding pill */}
                                 <div
                                   style={{
                                     position: "absolute",
@@ -1485,7 +2342,6 @@ export default memo(function RenewalsTab({
                             );
                           })()}
 
-                          {/* ── Page 0: Details ── */}
                           {editStep === 0 && (
                             <RenewalDetailsFields
                               value={editVal}
@@ -1494,8 +2350,6 @@ export default memo(function RenewalsTab({
                               categorySelectOptions={categorySelectOptions}
                             />
                           )}
-
-                          {/* ── Page 1: Schedule ── */}
                           {editStep === 1 && (
                             <RenewalScheduleFields
                               value={editVal}
@@ -1503,8 +2357,6 @@ export default memo(function RenewalsTab({
                               formInputStyle={formInputStyle}
                             />
                           )}
-
-                          {/* ── Page 2: Payment ── */}
                           {editStep === 2 && (
                             <RenewalPaymentFields
                               value={editVal}
@@ -1515,7 +2367,6 @@ export default memo(function RenewalsTab({
                             />
                           )}
 
-                          {/* ── Actions — always visible ── */}
                           <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
                             {editStep > 0 && (
                               <button type="button"
@@ -1525,11 +2376,7 @@ export default memo(function RenewalsTab({
                                 }}
                                 aria-label="Previous page"
                                 className="btn-secondary"
-                                style={{
-                                  flex: 0.6,
-                                  padding: 10,
-                                  fontSize: 11,
-                                }}
+                                style={{ flex: 0.6, padding: 10, fontSize: 11 }}
                               >
                                 ← Back
                               </button>
@@ -1567,11 +2414,7 @@ export default memo(function RenewalsTab({
                                 }}
                                 aria-label="Next page"
                                 className="btn-secondary"
-                                style={{
-                                  flex: 0.6,
-                                  padding: 10,
-                                  fontSize: 11,
-                                }}
+                                style={{ flex: 0.6, padding: 10, fontSize: 11 }}
                               >
                                 Next →
                               </button>
@@ -1582,440 +2425,59 @@ export default memo(function RenewalsTab({
                                 setEditStep(0);
                               }}
                               className="btn-secondary"
-                              style={{
-                                flex: 0.5,
-                                padding: 10,
-                                fontSize: 11,
-                              }}
+                              style={{ flex: 0.5, padding: 10, fontSize: 11 }}
                             >
                               Cancel
                             </button>
                           </div>
                         </div>
                       ) : (
-                        <div style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: hasLowerSmartAction ? "flex-start" : "center",
-                          minHeight: 0,
-                          padding: hasLowerSmartAction ? "4px 0" : "2px 0",
-                        }}>
-                          <div
-                            style={{
-                              flex: 1,
-                              minWidth: 0,
-                              paddingRight: 10,
-                              display: "flex",
-                              flexDirection: "column",
-                              justifyContent: "center",
-                              transform: hasLowerSmartAction ? "none" : "translateY(1px)",
-                            }}
-                          >
-                            {/* Top Row: Title, Cadence & Badges */}
-                            <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 5, flexWrap: "wrap", minWidth: 0 }}>
-                              <span
-                                style={{
-                                  fontSize: 13.5,
-                                  fontWeight: 700,
-                                  color: item.isCancelled || item.isExpired ? T.text.muted : T.text.primary,
-                                  textDecoration: item.isCancelled ? "line-through" : "none",
-                                  minWidth: 0,
-                                  maxWidth: "100%",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                {item.name}
-                              </span>
-                              <Mono
-                                size={9.5}
-                                color={T.text.dim}
-                                style={{
-                                  flexShrink: 0,
-                                  lineHeight: 1,
-                                  whiteSpace: "nowrap",
-                                  transform: "translateY(-1px)",
-                                }}
-                              >
-                                {getCompactRenewalCadence(item)}
-                              </Mono>
-                              {showSubscriptionAction && primaryAction?.kind === "cancel-flow" && cancelUrl ? (
-                                <>
-                                  <div
-                                    aria-hidden="true"
-                                    style={{
-                                      width: 1,
-                                      height: 11,
-                                      backgroundColor: T.text.dim,
-                                      opacity: 0.32,
-                                      flexShrink: 0,
-                                    }}
-                                  />
-                                  {subscriptionActionLocked ? (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        haptic.selection();
-                                        setShowPaywall(true);
-                                      }}
-                                      className="hover-btn"
-                                      style={inlineManageActionStyle}
-                                      aria-label={primaryAction.label}
-                                      title={primaryAction.label}
-                                    >
-                                      <ExternalLink size={9.5} style={{ flexShrink: 0, display: "block" }} />
-                                      {compactSubscriptionActionLabel}
-                                    </button>
-                                  ) : (
-                                    <a
-                                      href={cancelUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="hover-btn"
-                                      style={inlineManageActionStyle}
-                                      aria-label={primaryAction.label}
-                                      title={primaryAction.label}
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      <ExternalLink size={9.5} style={{ flexShrink: 0, display: "block" }} />
-                                      {compactSubscriptionActionLabel}
-                                    </a>
-                                  )}
-                                </>
-                              ) : null}
-                              {item.isCardAF && <Badge variant="gold" style={{ fontSize: 8, padding: "1px 5px" }}>AUTO</Badge>}
-                              {item.isWaived && <Badge variant="outline" style={{ fontSize: 8, padding: "1px 5px", color: T.status.green, borderColor: `${T.status.green}40` }}>WAIVED</Badge>}
-                              {item.isCancelled && <Badge variant="outline" style={{ fontSize: 8, padding: "1px 5px", color: T.text.muted, borderColor: T.border.default }}>CANCELLED</Badge>}
-                              {item.isExpired && <Badge variant="outline" style={{ fontSize: 8, padding: "1px 5px", color: T.text.muted, borderColor: T.border.default }}>EXPIRED</Badge>}
-                            </div>
-
-                            {/* Metadata Container */}
-                            <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0, width: "100%" }}>
-                              <div
-                                style={{
-                                  display: "grid",
-                                  gridTemplateColumns: "auto 1px minmax(0, 1fr)",
-                                  alignItems: "center",
-                                  columnGap: 8,
-                                  width: "100%",
-                                  maxWidth: 318,
-                                  minHeight: 22,
-                                }}
-                              >
-                                <div
-                                  style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: 4,
-                                    minWidth: 0,
-                                    maxWidth: 86,
-                                  }}
-                                >
-                                  <Calendar size={10.5} color={T.text.dim} style={{ flexShrink: 0 }} />
-                                  <span
-                                    style={{
-                                      fontSize: 9.5,
-                                      fontWeight: 850,
-                                      color: T.text.secondary,
-                                      textTransform: "uppercase",
-                                      letterSpacing: "0.04em",
-                                      whiteSpace: "nowrap",
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                    }}
-                                  >
-                                    {item.nextDue ? formatRenewalDueDate(item.nextDue) : "No date"}
-                                  </span>
-                                </div>
-                                <div
-                                  aria-hidden="true"
-                                  style={{
-                                    width: 1,
-                                    height: 12,
-                                    backgroundColor: T.text.dim,
-                                    opacity: 0.35,
-                                  }}
-                                />
-                                <div style={{ minWidth: 0, display: "flex", alignItems: "center" }}>
-                                  {canQuickChangePayment ? (
-                                    <div
-                                      style={{
-                                        position: "relative",
-                                        display: "inline-flex",
-                                        alignItems: "center",
-                                        width: "100%",
-                                        maxWidth: 182,
-                                        height: 22,
-                                        minHeight: 22,
-                                        verticalAlign: "middle",
-                                      }}
-                                    >
-                                      <div
-                                        aria-hidden="true"
-                                        style={{
-                                          display: "inline-flex",
-                                          alignItems: "center",
-                                          justifyContent: "flex-start",
-                                          gap: 4,
-                                          width: "100%",
-                                          height: 22,
-                                          minHeight: 22,
-                                          borderRadius: 999,
-                                          border: `1px solid ${T.border.subtle}`,
-                                          background: "linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.012))",
-                                          color: T.text.secondary,
-                                          padding: "0 20px 0 7px",
-                                          boxSizing: "border-box",
-                                          overflow: "hidden",
-                                          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
-                                        }}
-                                      >
-                                        <CreditCard size={9.5} color={T.accent.primary} style={{ flexShrink: 0, display: "block" }} />
-                                        <span
-                                          style={{
-                                            minWidth: 0,
-                                            overflow: "hidden",
-                                            textOverflow: "ellipsis",
-                                            whiteSpace: "nowrap",
-                                            fontSize: 8.75,
-                                            fontWeight: 800,
-                                            lineHeight: 1,
-                                            letterSpacing: 0,
-                                          }}
-                                        >
-                                          {compactPaymentDisplayLabel || "Set Account"}
-                                        </span>
-                                      </div>
-                                      <select
-                                        aria-label={`Payment method for ${item.name}`}
-                                        value={selectedPaymentValue}
-                                        onClick={(event) => event.stopPropagation()}
-                                        onChange={(event) => {
-                                          event.stopPropagation();
-                                          updatePaymentMethod(renewalIndex, event.target.value);
-                                        }}
-                                        style={{
-                                          position: "absolute",
-                                          inset: 0,
-                                          width: "100%",
-                                          height: 22,
-                                          minHeight: 22,
-                                          border: "none",
-                                          background: "transparent",
-                                          color: "transparent",
-                                          fontSize: 16,
-                                          padding: 0,
-                                          opacity: 0,
-                                          outline: "none",
-                                          appearance: "none",
-                                          WebkitAppearance: "none",
-                                          cursor: "pointer",
-                                        }}
-                                      >
-                                        {!selectedPaymentValue && <option value="">Set Account</option>}
-                                        {paymentOptionGroups.map((group) => (
-                                          <optgroup key={group.label} label={group.label}>
-                                            {group.options.map((option) => (
-                                              <option key={option.value} value={option.value}>
-                                                {option.label}
-                                              </option>
-                                            ))}
-                                          </optgroup>
-                                        ))}
-                                      </select>
-                                      <ChevronDown
-                                        size={9}
-                                        color={T.text.dim}
-                                        style={{
-                                          position: "absolute",
-                                          right: 6,
-                                          top: "50%",
-                                          transform: "translateY(-50%)",
-                                          pointerEvents: "none",
-                                          display: "block",
-                                        }}
-                                      />
-                                    </div>
-                                  ) : itemPaymentDisplayLabel ? (
-                                    <div style={{ display: "flex", alignItems: "center", gap: 4, maxWidth: "100%", minWidth: 0 }}>
-                                      <CreditCard size={11} color={T.accent.primary} style={{ flexShrink: 0 }} />
-                                      <span style={{ fontSize: 11, color: T.text.secondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                        {compactPaymentDisplayLabel}
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    <span style={{ fontSize: 10, color: T.text.muted, fontWeight: 700 }}>No payment method</span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Notes / Source — single-line truncated */}
-                              {item.source && (
-                                <div style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", marginTop: 2 }}>
-                                  <span style={{ fontSize: 11, color: T.text.muted, fontStyle: "italic", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                    {item.source}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Smart actions — compact, stacked row recommendations */}
-                            {!item.isCardAF && !item.archivedAt && hasLowerSmartAction && (
-                              <div
-                                style={{
-                                  display: "flex",
-                                  flexDirection: "row",
-                                  alignItems: "center",
-                                  gap: 6,
-                                  marginTop: 7,
-                                  width: "100%",
-                                  maxWidth: 430,
-                                  minWidth: 0,
-                                  flexWrap: "nowrap",
-                                }}
-                              >
-                                {showBestCardAction && billRewardRecommendation?.bestCard && (
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      alignItems: "center",
-                                      gap: 7,
-                                      flex: "1 1 auto",
-                                      minHeight: 32,
-                                      height: 32,
-                                      minWidth: 0,
-                                      width: "100%",
-                                      maxWidth: 430,
-                                      boxSizing: "border-box",
-                                      padding: "0 10px",
-                                      borderRadius: 10,
-                                      color: isBestCardActionable ? T.status.green : T.text.secondary,
-                                      background:
-                                        isBestCardActionable
-                                          ? `${T.status.green}0D`
-                                          : `${T.bg.surface}88`,
-                                      border: `1px solid ${
-                                        isBestCardActionable
-                                          ? `${T.status.green}24`
-                                          : T.border.subtle
-                                      }`,
-                                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
-                                      cursor: "default",
-                                    }}
-                                    title={billRewardRecommendation.detail}
-                                    aria-label={`Best Card: ${billRewardRecommendation.bestCard.name}`}
-                                  >
-                                    <CreditCard size={12} style={{ flexShrink: 0, display: "block" }} />
-                                    <span
-                                      style={{
-                                        flexShrink: 0,
-                                        display: "inline-flex",
-                                        alignItems: "center",
-                                        fontSize: 11,
-                                        fontWeight: 850,
-                                        letterSpacing: 0,
-                                        color: isBestCardActionable ? T.status.green : T.text.dim,
-                                        lineHeight: "32px",
-                                        whiteSpace: "nowrap",
-                                      }}
-                                    >
-                                      Best Card:
-                                    </span>
-                                    <span
-                                      style={{
-                                        display: "inline-flex",
-                                        alignItems: "center",
-                                        color: isBestCardActionable ? T.status.green : T.text.secondary,
-                                        fontSize: 11,
-                                        fontWeight: 800,
-                                        lineHeight: "32px",
-                                        minWidth: 0,
-                                        overflow: "hidden",
-                                        textOverflow: "ellipsis",
-                                        whiteSpace: "nowrap",
-                                      }}
-                                    >
-                                      {billRewardRecommendation.bestCard.name}
-                                    </span>
-                                    {billRewardRecommendation.valueEstimate > 0 ? (
-                                      <span
-                                        style={{
-                                          marginLeft: "auto",
-                                          flexShrink: 0,
-                                          display: "inline-flex",
-                                          alignItems: "center",
-                                          color: T.status.green,
-                                          fontSize: 10.5,
-                                          fontWeight: 850,
-                                          lineHeight: "32px",
-                                          whiteSpace: "nowrap",
-                                        }}
-                                      >
-                                        +${billRewardRecommendation.valueEstimate.toFixed(2)}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Right Column: Amount & Actions */}
-                          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flexShrink: 0, gap: hasLowerSmartAction ? 6 : 4 }}>
-                            <span style={{
-                              fontSize: 14,
-                              fontWeight: 800,
-                              color: item.isCancelled || item.isExpired ? T.text.muted : T.text.primary,
-                              fontFamily: T.font.mono,
-                              letterSpacing: "-0.02em",
-                            }}>
-                              ${(item.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </span>
-
-                            {!item.isCardAF && isUserRenewal && editing !== renewalIndex && (
-                              <div style={{ display: "flex", gap: 5 }}>
-                                <button type="button"
-                                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); startEdit(item, renewalIndex); }}
-                                  className="hover-btn"
-                                  style={{
-                                    width: hasLowerSmartAction ? 26 : 24,
-                                    height: hasLowerSmartAction ? 26 : 24,
-                                    borderRadius: T.radius.sm,
-                                    background: T.bg.base, color: T.text.secondary, border: `1px solid ${T.border.subtle}`,
-                                    display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: 12,
-                                  }}
-                                >
-                                  <UiGlyph glyph="✎" size={hasLowerSmartAction ? 12 : 11} color={T.text.secondary} />
-                                </button>
-                                <button type="button"
-                                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeItem(item, renewalIndex); }}
-                                  className="hover-btn"
-                                  style={{
-                                    width: hasLowerSmartAction ? 26 : 24,
-                                    height: hasLowerSmartAction ? 26 : 24,
-                                    borderRadius: T.radius.sm,
-                                    border: "none",
-                                    background: T.status.redDim, color: T.status.red,
-                                    display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
-                                  }}
-                                >
-                                  <X size={hasLowerSmartAction ? 12 : 11} />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                        <SubscriptionRow
+                          merchantName={item.name}
+                          amount={item.amount || 0}
+                          cadence={getCompactRenewalCadence(item)}
+                          paymentMethod={compactPaymentDisplayLabel || itemPaymentDisplayLabel || "No payment method"}
+                          nextRenewalDate={item.nextDue ? formatRenewalDueDate(item.nextDue) : "No date"}
+                          stackName={getVisibleStackName(item.name, item.stackParentName)}
+                          {...(rowSignal ? { signal: rowSignal } : {})}
+                          {...(visibleRecommendationReasoning ? { recommendationReasoning: visibleRecommendationReasoning } : {})}
+                          {...(showBestCardChip && billRewardRecommendation?.bestCard ? { recommendationTone: getRecommendationTone(billRewardRecommendation) } : {})}
+                          {...(bestCardCallout ? { bestCardCallout } : {})}
+	                          variant="flat"
+	                          divider="none"
+	                          inset="flush"
+                          onEdit={() => startEdit(item, renewalIndex)}
+                          overflowLabels={{
+                            skip: skipped ? "Resume now" : "Skip this renewal",
+                            manage: "Manage subscription",
+                            changeStack: "Change stack",
+                            cancel: "Cancel subscription",
+                            delete: "Delete subscription",
+                          }}
+                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired ? { onSkip: () => {
+                            if (skipped) {
+                              resumeRenewal(item, renewalIndex);
+                            } else {
+                              skipRenewal(item, renewalIndex);
+                            }
+                          } } : {})}
+                          {...(showSubscriptionAction ? { onManage: openManageAction } : {})}
+                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired ? { onChangeStack: () => openStackAssignment(item, renewalIndex) } : {})}
+                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired ? { onCancel: () => cancelRenewal(item, renewalIndex) } : {})}
+                          {...(isUserRenewal && !item.isCardAF ? { onDelete: () => { void removeItem(item, renewalIndex); } } : {})}
+	                          {...(skipped ? { style: { opacity: 0.8 } } : {})}
+	                        >
+                          {rowDetail}
+                        </SubscriptionRow>
                       )}
                     </div>
                   );
                 })}
               </div>
             </div>
-          ))
-        )}
+            );
+          })
+        ) : null}
 
         {/* Show/Hide Inactive Button below the entire list if there are inactive items */}
         {inactiveItemCount > 0 && (
@@ -2043,9 +2505,22 @@ export default memo(function RenewalsTab({
           </div>
         )}
 
+        <Card animate delay={50} style={{ padding: "12px 16px", borderLeft: `3px solid ${T.status.green}30`, marginTop: T.spacing.md }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Check size={12} color={T.status.green} />
+            <span style={{ fontSize: 11, fontWeight: 600, color: T.text.secondary }}>
+              Changes here are included in your audit snapshot
+            </span>
+          </div>
+        </Card>
+
+          </div>
+        </div>
         </div>
       </div>
 
+      {stackAssignmentOverlay}
+      {newStackOverlay}
       {negotiateSheetOverlay}
     </>
   );

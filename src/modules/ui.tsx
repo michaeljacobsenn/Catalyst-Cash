@@ -1,5 +1,5 @@
   import type { CSSProperties,KeyboardEvent as ReactKeyboardEvent,MouseEvent as ReactMouseEvent,ReactNode } from "react";
-  import React,{ useEffect } from "react";
+  import React,{ useEffect, useState } from "react";
   import { T } from "./constants.js";
   import { useTheme } from "./contexts/ThemeContext.js";
 
@@ -254,7 +254,7 @@ export const GlobalStyles = () => {
     @keyframes paneSlideToRight{from{transform:translateX(0);opacity:1}to{transform:translateX(100%);opacity:0.6}}
     @keyframes modalSlideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
     @keyframes modalSlideDown{from{transform:translateY(0)}to{transform:translateY(100%);opacity:0}}
-    @keyframes audit-btn-glow{0%,100%{box-shadow:0 6px 24px rgba(99,102,241,0.4)}50%{box-shadow:0 8px 32px rgba(99,102,241,0.55), 0 0 16px rgba(99,102,241,0.2)}}
+    @keyframes audit-btn-glow{0%,100%{box-shadow:0 6px 18px rgba(136,112,217,0.18)}50%{box-shadow:0 8px 22px rgba(136,112,217,0.24)}}
     @keyframes fadeSlideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 
     /* ── Native iOS-style horizontal swipe transitions ── */
@@ -276,8 +276,8 @@ export const GlobalStyles = () => {
     /* REMOVED: .tab-slide-right and .tab-slide-left replaced by native scroll-snap */
     .slide-pane{animation:paneSlideFromRight .4s var(--spring-elastic) both;will-change:transform,opacity;transform:translateZ(0);}
     .slide-pane-dismiss{animation:paneSlideToRight .35s cubic-bezier(.4,0,1,1) both;will-change:transform,opacity;transform:translateZ(0);}
-    .modal-pane{animation:modalSlideUp .45s var(--spring-elastic) both;will-change:transform;background:var(--bg-base);z-index:200;transform:translateZ(0);}
-    .modal-pane-dismiss{animation:modalSlideDown .35s cubic-bezier(.4,0,1,1) both;will-change:transform,opacity;z-index:200;transform:translateZ(0);}
+    .modal-pane{animation:modalSlideUp .45s var(--spring-elastic) both;will-change:transform;background:var(--bg-base);z-index:${T.zIndex.overlay};transform:translateZ(0);}
+    .modal-pane-dismiss{animation:modalSlideDown .35s cubic-bezier(.4,0,1,1) both;will-change:transform,opacity;z-index:${T.zIndex.overlay};transform:translateZ(0);}
     
     /* ── Staggered Waterfall Transitions ── */
     /* Add this class to a parent to cascade its children's entrance */
@@ -340,7 +340,7 @@ export const GlobalStyles = () => {
         transform: translateY(-1px) translateZ(0) !important;
         box-shadow: 0 14px 26px rgba(0,0,0,0.22), 0 4px 10px rgba(0,0,0,0.12) !important;
         border-color: ${T.border.default} !important;
-        z-index: 10;
+      z-index: ${T.zIndex.dropdown / 10};
       }
     }
     .hover-card:active {
@@ -440,8 +440,8 @@ export const GlobalStyles = () => {
       padding-top:env(safe-area-inset-top,0px);
     }
     .page-body{
-      padding-inline:clamp(14px,3.6vw,24px);
-      padding-top:clamp(10px,1.8vh,16px);
+      padding-inline:clamp(${T.spacing.md + 2}px,3.6vw,${T.spacing.xl}px);
+      padding-top:clamp(${T.spacing.sm + 2}px,1.8vh,${T.spacing.lg}px);
       padding-bottom:var(--page-bottom-clearance, var(--page-bottom-padding));
     }
 
@@ -477,8 +477,8 @@ export const GlobalStyles = () => {
 
     /* ── WCAG 2.4.7: Focus Visible — high-contrast keyboard focus ring ── */
     :focus-visible:not(input):not(textarea):not(select){
-      outline:3px solid ${T.accent.primary};
-      outline-offset:2px;
+      outline:${T.focusRing.width}px solid ${T.accent.primary};
+      outline-offset:${T.focusRing.offset}px;
       border-radius:4px;
     }
     input:focus-visible,textarea:focus-visible,select:focus-visible{
@@ -528,30 +528,28 @@ export const GlobalStyles = () => {
 };
 
 export const Card = ({ children, style, animate, delay = 0, onClick, variant = "default", className = "" }: CardProps) => {
-  const isLightMode = T._mode === "light";
-  const insetHighlight = isLightMode ? "inset 0 1px 0 rgba(255,255,255,0.94)" : "inset 0 1px 0 rgba(255,255,255,0.04)";
   const variants = {
     default: {
-      background: `linear-gradient(180deg, ${T.bg.card}, ${isLightMode ? T.bg.surface : T.bg.elevated})`,
+      background: T.bg.card,
       border: `1px solid ${T.border.default}`,
-      boxShadow: `${insetHighlight}, ${T.shadow.card}`,
+      boxShadow: T.shadow.card,
     },
     elevated: {
-      background: `linear-gradient(180deg, ${isLightMode ? T.bg.surface : T.bg.elevated}, ${T.bg.card})`,
+      background: T.bg.elevated,
       border: `1px solid ${T.border.default}`,
-      boxShadow: `${insetHighlight}, ${T.shadow.elevated}`,
+      boxShadow: T.shadow.elevated,
     },
     glass: {
-      background: `linear-gradient(180deg, ${T.bg.glass}, ${isLightMode ? "rgba(255,255,255,0.98)" : T.bg.card})`,
+      background: T.bg.glass,
       border: `1px solid ${T.border.default}`,
       backdropFilter: "blur(20px) saturate(1.08)",
       WebkitBackdropFilter: "blur(20px) saturate(1.08)",
-      boxShadow: `${insetHighlight}, ${T.shadow.card}`,
+      boxShadow: T.shadow.card,
     },
     accent: {
-      background: `linear-gradient(165deg, ${T.accent.primaryDim}, ${T.bg.card} 58%, ${T.bg.elevated})`,
+      background: T.bg.card,
       border: `1px solid ${T.accent.primarySoft}`,
-      boxShadow: `${isLightMode ? "inset 0 1px 0 rgba(255,255,255,0.96)" : "inset 0 1px 0 rgba(255,255,255,0.05)"}, ${T.shadow.card}`,
+      boxShadow: T.shadow.card,
     },
   };
   const v = variants[variant] || variants.default;
@@ -580,7 +578,7 @@ export const Card = ({ children, style, animate, delay = 0, onClick, variant = "
         ...v,
         borderRadius: T.radius.lg,
         padding: "clamp(15px, 2.4vw, 18px)",
-        marginBottom: 12,
+        marginBottom: T.spacing.md,
         ...style,
         ...(onClick ? { cursor: "pointer", position: "relative" } : {}),
         ...(animate ? { animationDelay: `${delay}ms` } : {}),
@@ -600,7 +598,7 @@ export const Label = ({ children, style }: LabelProps) => (
       color: T.text.secondary,
       textTransform: "uppercase",
       letterSpacing: "0.14em",
-      marginBottom: 8,
+      marginBottom: T.spacing.sm,
       fontFamily: T.font.mono,
       ...style,
     }}
@@ -620,7 +618,7 @@ export const Badge = ({ variant = "gray", children, style, size = "md" }: BadgeP
     blue: { bg: T.status.blueDim, c: T.status.blue },
     purple: { bg: T.status.purpleDim, c: T.status.purple },
     gray: { bg: "rgba(110,118,129,0.08)", c: T.text.secondary },
-    teal: { bg: T.accent.primaryDim, c: T.accent.primary },
+    teal: { bg: T.accent.tealDim, c: T.accent.teal },
     gold: { bg: T.accent.copperDim, c: T.accent.copper },
     outline: { bg: "transparent", c: T.text.secondary },
     success: { bg: T.status.greenDim, c: T.status.green },
@@ -633,7 +631,7 @@ export const Badge = ({ variant = "gray", children, style, size = "md" }: BadgeP
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: 3,
+        gap: T.spacing.xs - 1,
         padding,
         borderRadius: 999,
         fontSize,
@@ -664,7 +662,7 @@ export const NoticeBanner = ({ tone = "info", title, message, action, compact = 
   return (
     <div
       style={{
-        padding: compact ? "10px 12px" : "12px 14px",
+        padding: compact ? `${T.spacing.sm + 2}px ${T.spacing.md}px` : `${T.spacing.md}px ${T.spacing.md + 2}px`,
         borderRadius: T.radius.md,
         border: `1px solid ${palette.border}`,
         background: `linear-gradient(180deg, ${palette.bg}, ${T.bg.card})`,
@@ -672,17 +670,17 @@ export const NoticeBanner = ({ tone = "info", title, message, action, compact = 
         ...style,
       }}
     >
-      <div style={{ display: "flex", alignItems: action ? "flex-start" : "center", justifyContent: "space-between", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: action ? "flex-start" : "center", justifyContent: "space-between", gap: T.spacing.md }}>
         <div style={{ minWidth: 0 }}>
           {title ? (
             <div
               style={{
-                fontSize: compact ? 11 : 12,
+                fontSize: compact ? T.type.xs.fontSize : T.type.sm.fontSize,
                 fontWeight: 800,
                 color: palette.accent,
                 letterSpacing: "0.05em",
                 textTransform: "uppercase",
-                marginBottom: message ? 4 : 0,
+                marginBottom: message ? T.spacing.xs : 0,
                 fontFamily: T.font.mono,
               }}
             >
@@ -690,7 +688,7 @@ export const NoticeBanner = ({ tone = "info", title, message, action, compact = 
             </div>
           ) : null}
           {message ? (
-            <div style={{ fontSize: compact ? 11 : 12, lineHeight: 1.55, color: T.text.secondary }}>
+            <div style={{ fontSize: compact ? T.type.xs.fontSize : T.type.sm.fontSize, lineHeight: 1.55, color: T.text.secondary }}>
               {message}
             </div>
           ) : null}
@@ -717,21 +715,24 @@ export const ListSection = ({ children, style }: ListSectionProps) => (
 );
 
 export const ListRow = ({ icon, title, description, value, action, onClick, style, isLast = false }: ListRowProps) => {
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const [focused, setFocused] = useState(false);
   const content = (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0, flex: 1 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: T.spacing.md + 2, minWidth: 0, flex: 1 }}>
         {icon ? <div style={{ flexShrink: 0 }}>{icon}</div> : null}
         <div style={{ minWidth: 0, flex: 1 }}>
-          {title ? <div style={{ fontSize: 14, fontWeight: 750, color: T.text.primary, lineHeight: 1.25 }}>{title}</div> : null}
+          {title ? <div style={{ fontSize: T.type.base.fontSize, fontWeight: 750, color: T.text.primary, lineHeight: 1.25 }}>{title}</div> : null}
           {description ? (
-            <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45, marginTop: title ? 3 : 0 }}>
+            <div style={{ fontSize: T.type.xs.fontSize, color: T.text.secondary, lineHeight: T.type.base.lineHeight, marginTop: title ? T.spacing.xs - 1 : 0 }}>
               {description}
             </div>
           ) : null}
         </div>
       </div>
       {value ? (
-        <div style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: T.text.secondary, fontFamily: T.font.mono }}>
+        <div style={{ flexShrink: 0, fontSize: T.type.sm.fontSize, fontWeight: 700, color: T.text.secondary, fontFamily: T.font.mono }}>
           {value}
         </div>
       ) : null}
@@ -741,23 +742,46 @@ export const ListRow = ({ icon, title, description, value, action, onClick, styl
 
   const rowStyle: CSSProperties = {
     width: "100%",
-    minHeight: 68,
-    padding: "14px 16px",
+    minHeight: T.buttonHeight.md + T.spacing.xl,
+    padding: `${T.spacing.md + 2}px ${T.spacing.lg}px`,
     display: "flex",
     alignItems: "center",
-    gap: 12,
+    gap: T.spacing.md,
     justifyContent: "space-between",
-    background: "transparent",
+    background: hovered && onClick ? T.bg.hover : "transparent",
     border: "none",
     borderBottom: isLast ? "none" : `1px solid ${T.border.subtle}`,
     textAlign: "left",
     cursor: onClick ? "pointer" : "default",
+    transform: pressed ? "translateY(1px)" : hovered && onClick ? "translateY(-1px)" : "translateY(0)",
+    boxShadow: hovered && onClick ? T.shadow.sm : "none",
+    transition: `transform ${T.motion.baseMs}ms ${T.motion.easeOut}, background ${T.motion.baseMs}ms ${T.motion.easeOut}, box-shadow ${T.motion.baseMs}ms ${T.motion.easeOut}`,
+    outline: focused ? `${T.focusRing.width}px solid ${T.border.focus}` : "none",
+    outlineOffset: T.focusRing.offset,
     ...style,
   };
 
   if (onClick) {
     return (
-      <button type="button" className="settings-row hover-btn" onClick={onClick} style={rowStyle}>
+      <button
+        type="button"
+        className="settings-row hover-btn"
+        onClick={onClick}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => {
+          setHovered(false);
+          setPressed(false);
+        }}
+        onMouseDown={() => setPressed(true)}
+        onMouseUp={() => setPressed(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          setPressed(false);
+        }}
+        data-row-interaction="true"
+        style={rowStyle}
+      >
         {content}
       </button>
     );

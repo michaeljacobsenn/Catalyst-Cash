@@ -1,4 +1,5 @@
 import { extractDashboardMetrics } from "./auditExportMetrics.js";
+import { summarizeNextActionForExport } from "./utils/auditModel.js";
 import { fmt } from "./utils/formatting.js";
 
 function normalizeExportValue(value) {
@@ -6,16 +7,16 @@ function normalizeExportValue(value) {
   if (Array.isArray(value)) return value.map((entry) => normalizeExportValue(entry)).filter(Boolean).join(" | ");
   if (typeof value === "object") {
     if (typeof value.title === "string" || typeof value.detail === "string") {
-      return [value.title, value.detail, value.amount].filter(Boolean).join(" — ");
+      return [value.title, value.detail, value.amount].filter(Boolean).join(" | ");
     }
     if (typeof value.level === "string") {
       return `[${String(value.level).toUpperCase()}] ${[value.title, value.detail].filter(Boolean).join(": ")}`;
     }
     if (typeof value.status === "string") {
-      return [value.title, value.subtitle, value.status].filter(Boolean).join(" — ");
+      return [value.title, value.subtitle, value.status].filter(Boolean).join(" | ");
     }
     if (typeof value.item === "string") {
-      return [value.date, value.item, value.amount].filter(Boolean).join(" — ");
+      return [value.date, value.item, value.amount].filter(Boolean).join(" | ");
     }
     return JSON.stringify(value);
   }
@@ -49,7 +50,7 @@ export function buildAuditHtmlDocument(audit, dateStr) {
   const header = `
     <div style="display: flex; justify-content: space-between; border-bottom: 2px solid #E5E7EB; padding-bottom: 20px; margin-bottom: 30px;">
       <div>
-        <h1 style="font-size: 28px; font-weight: 800; color: #111827; margin: 0 0 4px 0;">Catalyst Cash — Financial Audit</h1>
+        <h1 style="font-size: 28px; font-weight: 800; color: #111827; margin: 0 0 4px 0;">Catalyst Cash Financial Audit</h1>
         <p style="font-size: 14px; color: #6B7280; font-weight: 500; margin: 0;">PREPARED FOR CPA / ADVISORY REVIEW</p>
       </div>
       <div style="text-align: right;">
@@ -112,7 +113,7 @@ export function buildAuditHtmlDocument(audit, dateStr) {
       <p style="white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: #374151; margin: 0;">${htmlEscape(
         [
           parsed?.healthScore?.summary,
-          normalizeExportValue(parsed?.structured?.nextAction || parsed?.sections?.nextAction),
+          summarizeNextActionForExport(parsed?.structured?.nextAction),
           ...normalizeList(parsed?.alertsCard).slice(0, 2),
         ].filter(Boolean).join(" ")
       )}</p>

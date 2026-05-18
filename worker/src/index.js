@@ -80,6 +80,7 @@ import {
 import { getSafeClientError, redactForWorkerLogs, workerLog } from "./lib/observability.js";
 import { handleHouseholdRoute } from "./routes/householdRoutes.js";
 import { handleMarketRoute } from "./routes/marketRoutes.js";
+import { handleBrandAssetRoute } from "./routes/brandAssetRoutes.js";
 import { handleSystemRoute } from "./routes/systemRoutes.js";
 import { handleTelemetryRoute, loadTelemetrySummary } from "./routes/telemetryRoutes.js";
 import { handleReferralRoute } from "./routes/referralRoutes.js";
@@ -792,17 +793,171 @@ function inferFallbackMove({ operationalSurplus = 0, riskFlags = [], debtTotal =
   };
 }
 
+function toFallbackNumber(value) {
+  const num = Number(String(value ?? "").replace(/[$,]/g, ""));
+  return Number.isFinite(num) ? num : 0;
+}
+
+function fallbackDebtEntries({ cards = [], financialConfig = {}, formData = {} }) {
+  const cardDebts = (Array.isArray(cards) ? cards : [])
+    .map((card) => ({
+      label: card?.name || card?.nickname || card?.institution || "Credit card",
+      balance: toFallbackNumber(card?.balance),
+      apr: toFallbackNumber(card?.apr),
+      type: "card",
+      revolving: true,
+    }))
+    .filter((debt) => debt.balance > 0);
+  const snapshotDebts = (Array.isArray(formData?.debts) ? formData.debts : [])
+    .map((debt) => ({
+      label: debt?.name || "Debt",
+      balance: toFallbackNumber(debt?.balance),
+      apr: toFallbackNumber(debt?.apr),
+      type: String(debt?.type || debt?.category || debt?.name || "").toLowerCase(),
+      revolving: false,
+    }))
+    .filter((debt) => debt.balance > 0);
+  const nonCardDebts = (Array.isArray(financialConfig?.nonCardDebts) ? financialConfig.nonCardDebts : [])
+    .map((debt) => ({
+      label: debt?.name || "Debt",
+      balance: toFallbackNumber(debt?.balance),
+      apr: toFallbackNumber(debt?.apr),
+      type: String(debt?.type || debt?.category || debt?.name || "").toLowerCase(),
+      revolving: false,
+    }))
+    .filter((debt) => debt.balance > 0);
+
+  return [...cardDebts, ...snapshotDebts, ...nonCardDebts].filter((debt, index, debts) => (
+    index === debts.findIndex((candidate) => candidate.label === debt.label && candidate.balance === debt.balance)
+  ));
+}
+
+function classifyFallbackAuditState({ computedStrategy = {}, financialConfig = {}, formData = {}, cards = [], riskFlags = [], personalRules = "" }) {
+  const incomeSources = Array.isArray(financialConfig?.incomeSources) ? financialConfig.incomeSources : [];
+  const monthlyIncome = incomeSources.reduce((sum, source) => sum + toFallbackNumber(source?.amount), 0)
+    || toFallbackNumber(financialConfig?.monthlyIncome)
+    || toFallbackNumber(financialConfig?.income)
+    || toFallbackNumber(formData?.monthlyIncome);
+  const essentials = toFallbackNumber(computedStrategy?.timeCriticalAmount)
+    || toFallbackNumber(financialConfig?.monthlyEssentials)
+    || toFallbackNumber(financialConfig?.essentialExpenses);
+  const operationalSurplus = Math.max(0, toFallbackNumber(computedStrategy?.operationalSurplus));
+  const checking = toFallbackNumber(formData?.checking) || toFallbackNumber(financialConfig?.checkingBalance);
+  const savings = toFallbackNumber(formData?.savings ?? formData?.ally) || toFallbackNumber(financialConfig?.allyBalance || financialConfig?.savingsBalance);
+  const liquidCash = checking + savings;
+  const starterTarget = Math.max(1000, toFallbackNumber(financialConfig?.emergencyFloor));
+  const fullTarget = toFallbackNumber(computedStrategy?.auditSignals?.emergencyFund?.target)
+    || toFallbackNumber(financialConfig?.emergencyReserveTarget)
+    || starterTarget;
+  const floorStatus =
+    fullTarget > 0 && liquidCash >= fullTarget
+      ? "full_met"
+      : liquidCash >= starterTarget
+        ? "starter_met"
+        : liquidCash > 0
+          ? "partial"
+          : "absent";
+  const starterFloorMet = floorStatus === "starter_met" || floorStatus === "full_met";
+  const fullFundMet = floorStatus === "full_met";
+  const debts = fallbackDebtEntries({ cards, financialConfig, formData });
+  const classificationDebts = debts.filter((debt) => !(debt.type.includes("mortgage") && debt.apr <= 5));
+  const aprs = classificationDebts.map((debt) => debt.apr).filter((apr) => Number.isFinite(apr) && apr > 0);
+  const highestApr = aprs.length > 0 ? Math.max(...aprs) : null;
+  const hasHighAprDebt = aprs.some((apr) => apr >= 8);
+  const hasApr20Debt = aprs.some((apr) => apr >= 20);
+  const hasRevolving = debts.some((debt) => debt.revolving || debt.type.includes("card") || debt.type.includes("revolving"));
+  const textSignals = `${personalRules || ""} ${formData?.notes || ""} ${(riskFlags || []).join(" ")}`.toLowerCase();
+  const essentialsUncovered = essentials > 0 && monthlyIncome > 0 && essentials > monthlyIncome;
+  const hasCrisisSignal = essentialsUncovered || /late|collection|collections|overdraft|past[- ]due|eviction/.test(textSignals);
+  const barelyPositiveCashFlow = operationalSurplus > 0 && monthlyIncome > 0 && operationalSurplus <= Math.max(250, monthlyIncome * 0.05);
+  const stableSurplus = operationalSurplus >= Math.max(250, monthlyIncome > 0 ? monthlyIncome * 0.05 : 0);
+  const retirementActive = toFallbackNumber(financialConfig?.k401ContributionPct) > 0
+    || toFallbackNumber(financialConfig?.k401Balance) > 0
+    || toFallbackNumber(financialConfig?.investmentRoth) > 0
+    || toFallbackNumber(financialConfig?.hsaBalance) > 0;
+  const advancedTopic = /backdoor|mega[- ]backdoor|tax[- ]loss|roth conversion|asset location|hsa-as-retirement/.test(textSignals);
+  const matchAvailable = Boolean(
+    financialConfig?.track401k ||
+    toFallbackNumber(financialConfig?.k401EmployerMatchPct) > 0 ||
+    toFallbackNumber(financialConfig?.k401EmployerMatchLimit) > 0
+  );
+
+  let financialStage = "foundation";
+  if (hasCrisisSignal) financialStage = "crisis";
+  else if (barelyPositiveCashFlow || !starterFloorMet) financialStage = "stabilize";
+  else if (hasHighAprDebt) financialStage = "debt_attack";
+  else if (!fullFundMet) financialStage = "foundation";
+  else if (fullFundMet && stableSurplus) financialStage = retirementActive || advancedTopic ? "optimize" : "wealth_building";
+
+  const variance = toFallbackNumber(
+    financialConfig?.monthlyVariancePct ??
+    financialConfig?.incomeVariancePct ??
+    financialConfig?.incomeVariance ??
+    formData?.monthlyVariancePct
+  );
+  const incomeType = String(financialConfig?.incomeType || incomeSources[0]?.type || "").toLowerCase();
+  const incomeStability =
+    variance > 30 || /irregular|freelance|gig|seasonal/.test(incomeType)
+      ? "irregular"
+      : variance >= 10 || /variable|commission|tips|hourly/.test(incomeType)
+        ? "variable"
+        : "stable";
+
+  const qualifyingDebts = classificationDebts.filter((debt) => debt.apr > 0);
+  const sortedAprs = qualifyingDebts.map((debt) => debt.apr).sort((a, b) => b - a);
+  const aprSpread = sortedAprs.length > 1 ? sortedAprs[0] - sortedAprs[sortedAprs.length - 1] : 0;
+  const clearableDebt = operationalSurplus > 0
+    ? qualifyingDebts.filter((debt) => debt.balance > 0 && debt.balance <= operationalSurplus * 2).sort((a, b) => a.balance - b.balance)[0]
+    : null;
+  const lowSurplus = operationalSurplus > 0 && monthlyIncome > 0 && operationalSurplus <= monthlyIncome * 0.1;
+  const motivationSignals = /miss|failed payoff|overwhelmed|motivation|snowball/.test(textSignals);
+  let debtMethod = "none";
+  if (qualifyingDebts.length === 1) debtMethod = "avalanche";
+  else if (qualifyingDebts.length > 1 && clearableDebt && aprSpread >= 3) debtMethod = "hybrid";
+  else if (qualifyingDebts.length > 1 && aprSpread >= 5) debtMethod = "avalanche";
+  else if (qualifyingDebts.length > 1) debtMethod = motivationSignals || lowSurplus || aprSpread < 5 ? "snowball" : "avalanche";
+
+  let investingGate = "open";
+  let blockReason = null;
+  if (essentialsUncovered || (hasApr20Debt && !starterFloorMet && essentialsUncovered)) {
+    investingGate = "blocked";
+    blockReason = essentialsUncovered ? "essentials uncovered from current income" : "APR >=20%, no starter floor, and essentials uncovered";
+  } else if (!starterFloorMet && matchAvailable) {
+    investingGate = "match_only";
+    blockReason = "starter floor absent";
+  }
+
+  return {
+    financialStage,
+    incomeStability,
+    debtMethod,
+    investingGate,
+    blockReason,
+    matchAvailable,
+    liquidCash,
+    starterTarget,
+    fullTarget,
+    floorStatus,
+    highestApr,
+    hasRevolving,
+    totalDebt: debts.reduce((sum, debt) => sum + debt.balance, 0) || toFallbackNumber(computedStrategy?.auditSignals?.debt?.total),
+    targetDebt: clearableDebt?.label || computedStrategy?.debtStrategy?.target || null,
+  };
+}
+
 function buildStructuredAuditFallback(context = {}, snapshot = "") {
   const computedStrategy = context?.computedStrategy || {};
   const financialConfig = context?.financialConfig || {};
+  const formData = context?.formData || {};
+  const cards = Array.isArray(context?.cards) ? context.cards : [];
   const riskFlags = Array.isArray(computedStrategy?.auditSignals?.riskFlags)
     ? computedStrategy.auditSignals.riskFlags.filter(Boolean)
     : [];
   const nativeScore = Number(computedStrategy?.auditSignals?.nativeScore?.score);
   const score = Number.isFinite(nativeScore) ? Math.max(0, Math.min(100, Math.round(nativeScore))) : 68;
   const dashboard = {
-    checking: Number(financialConfig?.checkingBalance || 0),
-    vault: Number(financialConfig?.allyBalance || financialConfig?.savingsBalance || 0),
+    checking: toFallbackNumber(formData?.checking) || toFallbackNumber(financialConfig?.checkingBalance),
+    vault: toFallbackNumber(formData?.savings ?? formData?.ally) || toFallbackNumber(financialConfig?.allyBalance || financialConfig?.savingsBalance),
     pending: Number(computedStrategy?.timeCriticalAmount || 0),
     debts: Number(computedStrategy?.auditSignals?.debt?.total || 0),
     available: Math.max(0, Number(computedStrategy?.operationalSurplus || 0)),
@@ -812,17 +967,70 @@ function buildStructuredAuditFallback(context = {}, snapshot = "") {
     riskFlags,
     debtTotal: dashboard.debts,
   });
+  const fallbackClass = classifyFallbackAuditState({
+    computedStrategy,
+    financialConfig,
+    formData,
+    cards,
+    riskFlags,
+    personalRules: context?.personalRules || "",
+  });
+  const incomeStability = fallbackClass.incomeStability;
+  const financialStage = fallbackClass.financialStage;
+  const debtMethod = fallbackClass.debtMethod;
+  const fullEmergencyTarget = fallbackClass.fullTarget;
+  const liquidCash = fallbackClass.liquidCash;
+  const starterTarget = fallbackClass.starterTarget;
+  const compactState = financialStage
+    ? {
+        asOf: new Date().toISOString(),
+        stage: financialStage,
+        income: {
+          stability: incomeStability,
+          monthlySurplus: dashboard.available,
+          trailing3moAvg: null,
+        },
+        floor: {
+          current: liquidCash,
+          starterTarget,
+          fullTarget: fullEmergencyTarget || starterTarget,
+          status: fallbackClass.floorStatus,
+        },
+        debt: {
+          totalBalance: fallbackClass.totalDebt,
+          highestApr: fallbackClass.highestApr,
+          hasRevolving: fallbackClass.hasRevolving,
+          methodRecommended: debtMethod,
+          targetDebt: fallbackClass.targetDebt,
+        },
+        investing: {
+          matchCaptured: null,
+          matchAvailable: fallbackClass.matchAvailable,
+          gate: fallbackClass.investingGate,
+          blockReason: fallbackClass.blockReason,
+        },
+        surplusTarget: move.title,
+        topRisks: riskFlags.slice(0, 3),
+        staleStageAfterDays: 7,
+        staleBalancesAfterDays: 14,
+      }
+    : null;
   const fallback = {
+    degradedFallback: true,
     headerCard: {
       title: "Weekly Financial Audit",
-      subtitle: "Deterministic fallback briefing generated because the full model response was unavailable.",
+      subtitle: "Model narrative did not return. This briefing uses native cash math.",
       status: summarizeRiskLevel(riskFlags),
       confidence: "low",
     },
+    financialStage,
+    incomeStability,
+    debtMethod,
+    compactState,
     alertsCard: riskFlags.slice(0, 3).map((flag) => ({
       level: flag.includes("risk") || flag.includes("transfer") ? "critical" : "warn",
       title: String(flag).replace(/-/g, " "),
-      detail: "Native audit safeguards flagged this category for attention.",
+      detail: "Check this before moving extra cash.",
     })),
     dashboardCard: [
       { category: "Checking", amount: formatMoney(dashboard.checking), status: dashboard.checking > 0 ? "ok" : "low" },
@@ -835,7 +1043,7 @@ function buildStructuredAuditFallback(context = {}, snapshot = "") {
       score,
       grade: score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 60 ? "D" : "F",
       trend: "flat",
-      summary: "Catalyst used deterministic strategy signals to keep the briefing available.",
+      summary: "Model narrative did not return. Native cash math rebuilt the weekly move.",
     },
     weeklyMoves: [move],
     moveItems: [],
@@ -844,6 +1052,16 @@ function buildStructuredAuditFallback(context = {}, snapshot = "") {
       title: move.title,
       detail: move.detail,
       amount: move.amount,
+      priority: move.priority || "required",
+      semanticKind: move.semanticKind || "spending-hold",
+      sourceLabel: move.sourceLabel || null,
+      targetLabel: move.targetLabel || null,
+      routeLabel: move.routeLabel || null,
+      fundingLabel: move.fundingLabel || null,
+      targetKey: move.targetKey || null,
+      contributionKey: move.contributionKey || null,
+      transactional: typeof move.transactional === "boolean" ? move.transactional : false,
+      dueDate: move.dueDate || null,
     },
     investments: {
       balance: formatMoney(
@@ -853,25 +1071,31 @@ function buildStructuredAuditFallback(context = {}, snapshot = "") {
         Number(financialConfig?.hsaBalance || 0)
       ),
       asOf: context?.formData?.date || new Date().toISOString().split("T")[0],
-      gateStatus: dashboard.debts > 0 || riskFlags.length > 0 ? "Guarded — safety first" : "Open",
+      gateStatus: dashboard.debts > 0 || riskFlags.length > 0 ? "Guarded. Safety first." : "Open",
       netWorth: null,
       cryptoValue: null,
     },
     assumptions: [
-      "Structured fallback mode was used because the provider response was malformed.",
-      "Rerun the audit if you want a fresh full-model narrative.",
+      "Model narrative did not return.",
+      "Run the audit again for a full narrative.",
     ],
     spendingAnalysis: null,
     riskFlags,
     negotiationTargets: [],
     longRangeRadar: [],
+    milestones: [],
+    paceData: [],
+    rotatingCategories: [],
+    netWorth: null,
+    netWorthDelta: null,
+    liquidNetWorth: liquidCash,
   };
 
   if (!fallback.alertsCard.length && snapshot) {
     fallback.alertsCard.push({
       level: "warn",
-      title: "model response unavailable",
-      detail: "Catalyst returned a deterministic fallback briefing instead of a full narrative.",
+      title: "Model narrative did not return",
+      detail: "This briefing uses native cash math.",
     });
   }
 
@@ -979,6 +1203,7 @@ function isSubscriptionSavingsIntegrationEnabled(config, surface) {
       config.featureFlags.shadowMode !== true &&
       config.featureFlags[surfaceFlag] === true &&
       config.killSwitches.allSubscriptionSavings !== true &&
+      config.killSwitches.backendEngine !== true &&
       config.killSwitches[surfaceKill] !== true &&
       config.killSwitches.plaidCalls === true &&
       config.killSwitches.autoCancel === true
@@ -993,6 +1218,7 @@ function isSubscriptionSavingsShadowEnabled(config) {
       config.featureFlags.rulesEngine === true &&
       config.featureFlags.shadowMode === true &&
       config.killSwitches.allSubscriptionSavings !== true &&
+      config.killSwitches.backendEngine !== true &&
       config.killSwitches.shadowMode !== true &&
       config.killSwitches.plaidCalls === true &&
       config.killSwitches.autoCancel === true
@@ -1023,10 +1249,38 @@ function extractSubscriptionSavingsRenewals(context = {}) {
   ];
 }
 
+function extractClientDetectedSubscriptions(context = {}) {
+  const brief = context?.financialBrief || {};
+  const candidates = [
+    context.clientDetectedSubscriptions,
+    context.detectedSubscriptions,
+    brief.clientDetectedSubscriptions,
+    brief.detectedSubscriptions,
+    brief.subscriptions,
+    brief.renewals?.detectedSubscriptions,
+  ];
+  return candidates.flatMap((source) => Array.isArray(source) ? source : []);
+}
+
+function extractSubscriptionActivitySignals(context = {}) {
+  const brief = context?.financialBrief || {};
+  const signals = [
+    context.activitySignals,
+    context.usageSignals,
+    context.subscriptionActivitySignals,
+    brief.activitySignals,
+    brief.usageSignals,
+    brief.subscriptionActivitySignals,
+  ];
+  return signals.flatMap((source) => Array.isArray(source) ? source : []);
+}
+
 function runSubscriptionSavingsForContext(context = {}, config = null) {
   const section = runSubscriptionSavingsEngineV1({
     transactions: extractSubscriptionSavingsTransactions(context),
     renewals: extractSubscriptionSavingsRenewals(context),
+    clientDetectedSubscriptions: extractClientDetectedSubscriptions(context),
+    activitySignals: extractSubscriptionActivitySignals(context),
     providerCatalog: context.subscriptionSavingsProviderCatalog,
   }, { config });
   return validateAuditSavingsSection(section).valid ? section : null;
@@ -1034,7 +1288,13 @@ function runSubscriptionSavingsForContext(context = {}, config = null) {
 
 function buildAuditSavingsSectionForContext(context = {}, config = null, surface = "audit") {
   if (!isSubscriptionSavingsIntegrationEnabled(config, surface)) return null;
-  return runSubscriptionSavingsForContext(context, config);
+  const section = runSubscriptionSavingsForContext(context, config);
+  if (!section) return null;
+  const hasItems = Array.isArray(section.items) && section.items.length > 0;
+  const hasSignals = ["priceHikes", "zombieCandidates", "trialConversions"].some(
+    (field) => Array.isArray(section.signals?.[field]) && section.signals[field].length > 0
+  );
+  return hasItems || hasSignals ? section : null;
 }
 
 function buildSubscriptionSavingsShadowSectionForContext(context = {}, config = null) {
@@ -1063,6 +1323,49 @@ function emitSubscriptionSavingsShadowTelemetry(ctx, env, request, section = nul
     });
   });
 
+  if (ctx?.waitUntil) ctx.waitUntil(task);
+  else void task;
+}
+
+function emitSubscriptionSavingsMergeConflictTelemetry(ctx, env, request, section = null) {
+  const conflicts = Array.isArray(section?.signals?.mergeConflicts) ? section.signals.mergeConflicts : [];
+  if (!conflicts.length) return;
+  workerLog(env, "debug", "subscription-savings", "Backend/client subscription merge conflicts detected", {
+    count: conflicts.length,
+    conflicts: conflicts.map((conflict) => ({
+      canonicalMerchantKey: conflict.canonicalMerchantKey,
+      conflicts: conflict.conflicts,
+      resolution: conflict.resolution,
+    })),
+  });
+  if (!env?.DB) return;
+  const task = (async () => {
+    const deviceId = String(request.headers.get("X-Device-ID") || "unknown").slice(0, 100);
+    await env.DB.prepare(
+      `INSERT INTO telemetry_events (event_name, event_type, device_id, created_at, context_json)
+       VALUES (?, ?, ?, ?, ?)`
+    ).bind(
+      "subscription_savings_merge_conflict",
+      "debug",
+      deviceId,
+      new Date().toISOString(),
+      JSON.stringify({
+        schemaVersion: section.schemaVersion || 1,
+        count: conflicts.length,
+        conflicts: conflicts.map((conflict) => ({
+          canonicalMerchantKey: conflict.canonicalMerchantKey,
+          conflicts: conflict.conflicts,
+          backend: conflict.backend,
+          client: conflict.client,
+          resolution: conflict.resolution,
+        })),
+      })
+    ).run();
+  })().catch((error) => {
+    workerLog(env, "warn", "subscription-savings", "Merge-conflict telemetry write failed", {
+      error: redactForWorkerLogs(error),
+    });
+  });
   if (ctx?.waitUntil) ctx.waitUntil(task);
   else void task;
 }
@@ -1523,6 +1826,142 @@ function replaceUnsafeChatOutput(env, provider, model, resultText, effectiveCont
   return buildServerTopicRiskRefusal(outputRisk, effectiveContext);
 }
 
+const BLOCKED_GATE_CHAT_BANNED_PATTERN =
+  /\b(invest(?:ing|ment|ments)?|index[- ]funds?|market|401\s*\(?k\)?|roth|brokerage|ira|retirement\s+accounts?|mutual\s+funds?|etfs?|stock\s+market|stocks?)\b/i;
+
+const BLOCKED_GATE_REWRITE_INSTRUCTION = `PREVIOUS DRAFT VIOLATED GATE.
+Rewrite without ANY of these words or their family: investing, invest, index fund, market, 401k, Roth, brokerage, IRA, retirement, mutual fund, ETF, stock.
+Answer what the user NEEDS based on their current financial priority. The topic they asked about is invisible in your response.`;
+
+function extractBlockedGateCompactState(effectiveContext = {}) {
+  const candidates = [
+    effectiveContext?.financialBrief?.compactState,
+    effectiveContext?.current?.parsed?.compactState,
+    effectiveContext?.current?.parsed?.structured?.compactState,
+    effectiveContext?.parsed?.compactState,
+    effectiveContext?.compactState,
+  ];
+  return candidates.find((candidate) => candidate && typeof candidate === "object") || null;
+}
+
+function isBlockedInvestingGate(effectiveContext = {}) {
+  return String(extractBlockedGateCompactState(effectiveContext)?.investing?.gate || "") === "blocked";
+}
+
+function hasBlockedGateChatLeak(text) {
+  return BLOCKED_GATE_CHAT_BANNED_PATTERN.test(String(text || ""));
+}
+
+function formatCompactDollars(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return null;
+  return `$${Math.max(0, numeric).toLocaleString("en-US", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  })}`;
+}
+
+function buildBlockedGateHardFallback(effectiveContext = {}) {
+  const compactState = extractBlockedGateCompactState(effectiveContext) || {};
+  const floor = compactState.floor || {};
+  const income = compactState.income || {};
+  const current = Number(floor.current);
+  const target = Number(floor.starterTarget || floor.fullTarget);
+  const monthlySurplus = Number(income.monthlySurplus);
+  const targetText = formatCompactDollars(target) || "your emergency floor";
+  const gap = Number.isFinite(target) && Number.isFinite(current) ? Math.max(0, target - current) : null;
+  const surplusText = formatCompactDollars(monthlySurplus) || "your surplus";
+  const timelineMonths =
+    gap != null && Number.isFinite(monthlySurplus) && monthlySurplus > 0
+      ? Math.max(1, Math.ceil(gap / monthlySurplus))
+      : null;
+  const timelineText = timelineMonths
+    ? `You're about ${timelineMonths} month${timelineMonths === 1 ? "" : "s"} from that milestone.`
+    : "That is the next checkpoint.";
+  const destination = String(compactState.surplusTarget || "emergency savings")
+    .replace(BLOCKED_GATE_CHAT_BANNED_PATTERN, "emergency savings")
+    .trim() || "emergency savings";
+
+  return `Your ${surplusText}/month surplus has one job right now: getting your emergency cushion to ${targetText}. ${timelineText} Automate ${surplusText}/month into a high-yield savings account labeled "Emergency" and protect it. With irregular or tight cash flow, that cushion is what keeps a slow month from turning into a crisis. Use ${destination} as the destination, hit ${targetText}, hold it for 30 days, and we'll re-audit your full picture from there.
+
+Educational only — not professional financial, tax, or legal advice. Consult a licensed advisor before decisions.`;
+}
+
+function mergeProviderUsage(left, right) {
+  const leftUsage = typeof left === "string" ? buildUsage() : buildUsage(left?.usage?.promptTokens, left?.usage?.completionTokens);
+  const rightUsage = typeof right === "string" ? buildUsage() : buildUsage(right?.usage?.promptTokens, right?.usage?.completionTokens);
+  return {
+    usage: buildUsage(
+      leftUsage.promptTokens + rightUsage.promptTokens,
+      leftUsage.completionTokens + rightUsage.completionTokens
+    ),
+  };
+}
+
+async function enforceBlockedGateChatOutput({
+  env,
+  handler,
+  apiKey,
+  effectiveSnapshot,
+  resolvedSystemPrompt,
+  effectiveHistory,
+  resolvedModel,
+  providerTimeoutMs,
+  selectedProvider,
+  effectiveContext,
+  result,
+  resultText,
+}) {
+  if (!isBlockedInvestingGate(effectiveContext)) {
+    return { result, resultText, gateGuardStatus: "not-applicable" };
+  }
+  if (!hasBlockedGateChatLeak(resultText)) {
+    workerLog(env, "debug", "blocked-gate-chat-output", "Blocked-gate AskAI response passed without rewrite.", {
+      provider: selectedProvider,
+      model: resolvedModel,
+      status: "original_clean",
+    });
+    return { result, resultText, gateGuardStatus: "original_clean" };
+  }
+
+  workerLog(env, "warn", "blocked-gate-chat-output", "Blocked-gate AskAI response leaked gated topic. Regenerating once.", {
+    provider: selectedProvider,
+    model: resolvedModel,
+    status: "regenerate_fired",
+  });
+
+  const retryResult = await handler(apiKey, {
+    snapshot: effectiveSnapshot,
+    systemPrompt: `${resolvedSystemPrompt}\n\n## Blocked Gate Rewrite\n${BLOCKED_GATE_REWRITE_INSTRUCTION}`,
+    history: effectiveHistory,
+    model: resolvedModel,
+    stream: false,
+    responseFormat: "text",
+    timeoutMs: Math.min(providerTimeoutMs, 18_000),
+  });
+  const retryText = stripThoughtProcess(typeof retryResult === "string" ? retryResult : retryResult?.text || "");
+  const combinedResult = mergeProviderUsage(result, retryResult);
+  if (retryText.trim() && !hasBlockedGateChatLeak(retryText)) {
+    workerLog(env, "warn", "blocked-gate-chat-output", "Blocked-gate AskAI rewrite succeeded.", {
+      provider: selectedProvider,
+      model: resolvedModel,
+      status: "regenerate_clean",
+    });
+    return { result: combinedResult, resultText: retryText, gateGuardStatus: "regenerate_clean" };
+  }
+
+  workerLog(env, "error", "blocked-gate-chat-output", "Blocked-gate AskAI rewrite still leaked gated topic. Emitting deterministic hard fallback.", {
+    provider: selectedProvider,
+    model: resolvedModel,
+    status: "hard_fallback",
+  });
+  return {
+    result: combinedResult,
+    resultText: buildBlockedGateHardFallback(effectiveContext),
+    gateGuardStatus: "hard_fallback",
+  };
+}
+
 function logPromptProfile(env, type, provider, prompt) {
   const chars = String(prompt || "").length;
   const estimatedTokens = estimatePromptTokens(prompt);
@@ -1625,6 +2064,11 @@ function getDefaultModelForTier(provider, tier) {
   if (provider === "gemini") return FREE_MODEL_ID;
   if (provider === "anthropic" || provider === "claude") return tier === "pro" ? "claude-haiku-4-5" : FREE_MODEL_ID;
   return DEFAULTS[provider] || FREE_MODEL_ID;
+}
+
+function getAuditStructuredModel(env, tier) {
+  if (tier !== "pro") return FREE_MODEL_ID;
+  return canonicalizeModelId(env?.AUDIT_MODEL || PRO_BOARDROOM_MODEL_ID);
 }
 
 function isModelAllowedForTier(model, tier) {
@@ -3142,6 +3586,16 @@ export default {
     });
     if (marketResponse) return marketResponse;
 
+    const brandAssetResponse = await handleBrandAssetRoute({
+      request,
+      url,
+      env,
+      cors,
+      buildHeaders,
+      fetchWithTimeout,
+    });
+    if (brandAssetResponse) return brandAssetResponse;
+
     // Only accept POST for /audit
     if (request.method !== "POST") {
       return new Response(JSON.stringify({ error: "Method not allowed" }), {
@@ -3233,9 +3687,12 @@ export default {
     }
 
     const requestedProviderForQuota = body.provider || "openai";
+    const isStructuredAuditForQuota = !isChat && (body.responseFormat || "json") !== "text";
     const requestedModelForQuota =
       subscriptionTier === "pro"
-        ? canonicalizeModelId(body.model || getDefaultModelForTier(requestedProviderForQuota, subscriptionTier))
+        ? (isStructuredAuditForQuota
+            ? getAuditStructuredModel(env, subscriptionTier)
+            : canonicalizeModelId(body.model || getDefaultModelForTier(requestedProviderForQuota, subscriptionTier)))
         : FREE_MODEL_ID;
 
     // ─── Per-Model Rate Limit (Pro only) ──────────────────
@@ -3314,8 +3771,28 @@ export default {
         headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
       });
     }
+    const isStructuredAuditRequest = resolvedType !== "chat" && (responseFormat || "json") !== "text";
     let selectedProvider = requestedProvider;
-    let resolvedModel = canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier));
+    const explicitlyRequestedModel = model ? canonicalizeModelId(model) : null;
+    if (subscriptionTier === "pro" && explicitlyRequestedModel && !isModelAllowedForTier(explicitlyRequestedModel, subscriptionTier)) {
+      return new Response(
+        JSON.stringify({
+          error: `Model ${explicitlyRequestedModel} is not currently available.`,
+        }),
+        {
+          status: 403,
+          headers: buildHeaders(cors, {
+            "Content-Type": "application/json",
+            "X-RateLimit-Remaining": String(rateResult.remaining),
+            "X-RateLimit-Limit": String(rateResult.limit),
+            ...tierHeaders,
+          }),
+        }
+      );
+    }
+    let resolvedModel = isStructuredAuditRequest
+      ? getAuditStructuredModel(env, subscriptionTier)
+      : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier));
     if (resolvedModel.startsWith("gpt") || resolvedModel.startsWith("o")) {
       selectedProvider = "openai";
     }
@@ -3368,6 +3845,7 @@ export default {
       resolvedType === "chat"
         ? buildAuditSavingsSectionForContext(effectiveContext, subscriptionSavingsConfig, "chat")
         : buildAuditSavingsSectionForContext(effectiveContext, subscriptionSavingsConfig, "audit");
+    emitSubscriptionSavingsMergeConflictTelemetry(ctx, env, request, auditSavingsSection);
     if (resolvedType === "chat" && auditSavingsSection) {
       effectiveContext = attachAuditSavingsSectionToChatContext(effectiveContext, auditSavingsSection);
     }
@@ -3584,6 +4062,20 @@ export default {
         resultText = stripThoughtProcess(typeof retryResult === "string" ? retryResult : retryResult?.text || "");
       }
       if ((responseFormat || "json") !== "text") {
+        const structuredInputIdentifier =
+          effectiveContext?.archetypeId ||
+          effectiveContext?.inputIdentifier ||
+          effectiveContext?.scenarioId ||
+          effectiveContext?.formData?.id ||
+          auditLogId;
+        const firstStructuredOutputEmpty = !resultText.trim();
+        if (firstStructuredOutputEmpty) {
+          workerLog(env, "warn", "structured-json-empty", "Structured audit provider response was empty. Retrying once before fallback.", {
+            provider: selectedProvider,
+            model: resolvedModel,
+            inputIdentifier: structuredInputIdentifier,
+          });
+        }
         const coercedStructuredJson = coerceStructuredJsonResult(resultText);
         if (coercedStructuredJson) {
           resultText = coercedStructuredJson;
@@ -3617,6 +4109,13 @@ export default {
               timeoutMs: Math.min(retryBudgetMs, 10_000),
             });
             const retryText = stripThoughtProcess(typeof retryResult === "string" ? retryResult : retryResult?.text || "");
+            if (firstStructuredOutputEmpty && !retryText.trim()) {
+              workerLog(env, "warn", "structured-json-empty", "Structured audit provider response was empty twice. Emitting deterministic fallback.", {
+                provider: selectedProvider,
+                model: resolvedModel,
+                inputIdentifier: structuredInputIdentifier,
+              });
+            }
             const coercedRetryJson = coerceStructuredJsonResult(retryText);
             if (coercedRetryJson) {
               resultText = coercedRetryJson;
@@ -3646,6 +4145,22 @@ export default {
       }
       if (resolvedType === "chat") {
         resultText = replaceUnsafeChatOutput(env, selectedProvider, resolvedModel, resultText, effectiveContext);
+        const blockedGateChatGuard = await enforceBlockedGateChatOutput({
+          env,
+          handler,
+          apiKey,
+          effectiveSnapshot,
+          resolvedSystemPrompt,
+          effectiveHistory,
+          resolvedModel,
+          providerTimeoutMs,
+          selectedProvider,
+          effectiveContext,
+          result,
+          resultText,
+        });
+        result = blockedGateChatGuard.result;
+        resultText = blockedGateChatGuard.resultText;
         const subscriptionSavingsGuardrailResult = enforceSubscriptionSavingsAskAiOutput(resultText, auditSavingsSection);
         resultText = subscriptionSavingsGuardrailResult.text;
         emitSubscriptionSavingsAskAiGuardrailTelemetry(

@@ -21,6 +21,12 @@ import {
 import { shouldShowGating } from "../subscription.js";
 import { Card } from "../ui.js";
 import { db } from "../utils.js";
+import {
+  rewardsEyebrowStyle,
+  rewardsIconTileStyle,
+  rewardsInsetStyle,
+  rewardsSectionFrameStyle,
+} from "./rewardsSectionFrame.js";
 
 interface SignupBonusPanelProps {
   activeCreditCards: PortfolioCard[];
@@ -333,22 +339,27 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   if (trackerLocked) {
     return (
       <Card
-        variant="glass"
         className="fade-in"
         style={{
-          padding: isNarrowPhone ? "16px 14px" : "18px",
-          borderRadius: 24,
+          ...rewardsSectionFrameStyle({ accent: T.status.purple, padding: isNarrowPhone ? "16px 14px" : "18px" }),
           display: "grid",
           gap: 14,
-          border: `1px solid ${T.status.purple}24`,
-          background: `radial-gradient(circle at 94% 10%, ${T.status.purple}16, transparent 30%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
-          boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,0.03)`,
         }}
       >
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 10, fontWeight: 850, color: T.status.purple, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 6 }}>
-              Pro automation
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+              <span style={rewardsIconTileStyle(T.status.purple, 34)}>
+                <CreditCard size={16} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ ...rewardsEyebrowStyle(), color: T.status.purple }}>
+                  Pro automation
+                </div>
+                <div style={{ fontSize: 12, color: T.text.secondary, marginTop: 2 }}>
+                  Welcome offer monitor
+                </div>
+              </div>
             </div>
             <div style={{ fontSize: isNarrowPhone ? 18 : 20, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
               Welcome bonus tracking
@@ -370,9 +381,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                 display: "flex",
                 alignItems: "center",
                 padding: "9px 10px",
-                borderRadius: 14,
-                border: `1px solid ${T.status.purple}18`,
-                background: `${T.status.purple}0D`,
+                ...rewardsInsetStyle({ accent: T.status.purple }),
                 color: T.text.secondary,
                 fontSize: 11,
                 fontWeight: 850,
@@ -388,22 +397,27 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
 
   return (
     <Card
-      variant="glass"
       className="fade-in"
       style={{
-        padding: isNarrowPhone ? "16px 14px" : "18px",
-        borderRadius: 20,
+        ...rewardsSectionFrameStyle({ accent: T.status.purple, padding: isNarrowPhone ? "16px 14px" : "18px" }),
         display: "grid",
         gap: 14,
-        border: `1px solid ${activeCount > 0 ? `${T.status.purple}24` : T.border.subtle}`,
-        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
-        boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,0.035)`,
       }}
     >
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 6 }}>
-            Rewards
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+            <span style={rewardsIconTileStyle(T.status.purple, 34)}>
+              <CreditCard size={16} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={rewardsEyebrowStyle()}>
+                Rewards
+              </div>
+              <div style={{ fontSize: 12, color: T.text.secondary, marginTop: 2 }}>
+                Welcome offer tracker
+              </div>
+            </div>
           </div>
           <div style={{ fontSize: isNarrowPhone ? 21 : 24, fontWeight: 950, color: T.text.primary, lineHeight: 1.05, letterSpacing: 0 }}>
             Welcome bonuses
@@ -449,8 +463,8 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
           },
           { label: "Next deadline", value: nextDeadline ? formatDate(nextDeadline.bonus.endDate) : "None", detail: nextDeadline?.daysLeft != null ? `${nextDeadline.daysLeft} days left` : "no deadline", tone: nextDeadline ? T.status.amber : T.text.dim },
         ].map((metric) => (
-          <div key={metric.label} style={{ minWidth: 0, padding: "12px 11px", borderRadius: 14, border: `1px solid ${T.border.subtle}`, background: `${T.bg.surface}78`, display: "grid", gap: 6 }}>
-            <div style={{ fontSize: 9.5, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>{metric.label}</div>
+          <div key={metric.label} style={{ minWidth: 0, padding: "12px 11px", ...rewardsInsetStyle(), display: "grid", gap: 6 }}>
+            <div style={rewardsEyebrowStyle()}>{metric.label}</div>
             <div style={{ fontSize: 18, fontWeight: 950, color: metric.tone, lineHeight: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{metric.value}</div>
             <div style={{ fontSize: 10.5, fontWeight: 800, color: T.text.secondary, lineHeight: 1.25 }}>{metric.detail}</div>
           </div>
@@ -553,7 +567,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                 : item.status === "completed" ? "Goal hit" : item.status === "expired" ? "Expired" : item.status === "behind" ? "Needs more spend" : "On track";
             const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Pending" : formatMoney(item.totalSpend);
             return (
-              <div key={item.bonus.id} style={{ padding: isNarrowPhone ? 12 : 14, borderRadius: 16, border: `1px solid ${T.border.subtle}`, background: `${T.bg.card}E8`, display: "grid", gap: 11, boxShadow: "0 14px 34px rgba(0,0,0,0.16)" }}>
+              <div key={item.bonus.id} style={{ padding: isNarrowPhone ? 12 : 14, ...rewardsInsetStyle({ accent: tone }), display: "grid", gap: 11 }}>
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.2 }}>
@@ -576,7 +590,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                     <span>{Math.round(item.progressPct)}% complete</span>
                     <span>{formatMoney(item.remainingSpend)} left</span>
                   </div>
-                  <div style={{ height: 8, borderRadius: 999, background: `${T.bg.surface}CC`, overflow: "hidden", border: `1px solid ${T.border.subtle}` }}>
+                  <div style={{ height: 8, borderRadius: 999, background: T.bg.surface, overflow: "hidden", border: `1px solid ${T.border.subtle}` }}>
                     <div style={{ width: `${item.progressPct}%`, height: "100%", borderRadius: 999, background: `linear-gradient(90deg, ${tone}, ${T.accent.primary})` }} />
                   </div>
                 </div>
@@ -675,9 +689,10 @@ const formShellStyle = {
   display: "grid",
   gap: 10,
   padding: 10,
-  borderRadius: 18,
+  borderRadius: 16,
   border: `1px solid ${T.border.subtle}`,
-  background: `${T.bg.surface}55`,
+  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
 } as const;
 
 const formHeaderStyle = {
@@ -692,7 +707,7 @@ const stepTabsStyle = {
   padding: 3,
   borderRadius: 999,
   border: `1px solid ${T.border.subtle}`,
-  background: `${T.bg.card}80`,
+  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
   display: "flex",
   alignItems: "center",
   gap: 3,
@@ -736,9 +751,9 @@ const linkButtonStyle = {
 
 const detectedCurrencyStyle = {
   minHeight: 44,
-  borderRadius: 14,
+  borderRadius: 12,
   border: `1px solid ${T.border.default}`,
-  background: `${T.bg.surface}88`,
+  background: T.bg.surface,
   color: T.text.primary,
   padding: "8px 12px",
   display: "grid",

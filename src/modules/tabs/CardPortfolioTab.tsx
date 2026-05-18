@@ -42,13 +42,15 @@ import {
 } from "../portfolio/plaidStatus.js";
 import { formatPlaidSyncDateShort,usePlaidSync } from "../usePlaidSync.js";
 import { fmt } from "../utils.js";
+import { appendOtherAssetToConfig, appendSavingsGoalToConfig } from "../portfolio/addTrackedEntity.js";
 const InvestmentsSection = lazy(() => import("../portfolio/InvestmentsSection.js"));
 const OtherAssetsSection = lazy(() => import("../portfolio/OtherAssetsSection.js"));
 const TransactionsSection = lazy(() => import("../portfolio/TransactionsSection.js"));
 const AddAccountSheet = lazy(() => import("./AddAccountSheet.js"));
 
 const ENABLE_PLAID = true;
-const BREAKDOWN_LABEL_STYLE = { fontSize: 8, fontWeight: 700, color: T.text.dim, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 3 };
+const VAULT_SYNC_CONTROL_HEIGHT = T.buttonHeight.sm - T.spacing.xs / 2;
+const BREAKDOWN_LABEL_STYLE = { fontSize: 10, fontWeight: 750, color: T.text.dim, letterSpacing: "0.08em", textTransform: "uppercase" as const, marginBottom: 3, fontFamily: T.font.mono };
 // One-time cleanup flag — runs once per app session
 let _purgeDone = false;
 
@@ -116,6 +118,7 @@ import { PortfolioContext,usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import useDashboardData from "../dashboard/useDashboardData.js";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
+import { usePrivacyMode } from "../privacyDisplay.js";
 import type { PortfolioCollapsedSections } from "../portfolio/types.js";
 
 type AddSheetStep = "goal" | "asset" | "debt" | null;
@@ -157,8 +160,10 @@ function getSyncIssueBadge(message = "") {
 }
 
 export default memo(function CardPortfolioTab({ proEnabled = false, embedded = false, privacyMode: _privacyModeTick = false, themeTick: _themeTick = 0 }: CardPortfolioTabProps) {
+  const privacyMode = usePrivacyMode();
   void _privacyModeTick;
   void _themeTick;
+  void privacyMode;
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
   const { current } = useAudit();
   const portfolioContext = usePortfolio();
@@ -663,7 +668,6 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   const totalCash = portfolioMetrics?.liquidCash || 0;
   const totalDebtBalance = (portfolioMetrics?.totalDebtBalance || 0) + (portfolioMetrics?.ccDebt || 0);
   const investTotalValue = portfolioMetrics?.totalInvestmentsDisplay ?? portfolioMetrics?.totalInvestments ?? 0;
-  const totalOtherAssets = portfolioMetrics?.totalOtherAssetsDisplay ?? portfolioMetrics?.totalOtherAssets ?? 0;
   const breakdownValueStyle = {
     fontSize: embedded ? 15 : isNarrowPhone ? 14 : 16,
     fontWeight: 800,
@@ -682,11 +686,11 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       {/* ─── Premium Wealth Dashboard Hero ─── */}
       <div style={{
         display: "flex", flexDirection: "column", gap: embedded ? 10 : 12,
-        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
+        background: T.bg.card,
         border: `1px solid ${T.border.default}`,
         borderRadius: T.radius.lg,
         padding: embedded ? "12px 12px 14px" : "16px 14px 18px",
-        boxShadow: `inset 0 1px 0 rgba(255,255,255,0.04)`,
+        boxShadow: T.shadow.card,
       }}>
         <div
           style={{
@@ -698,10 +702,10 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
           }}
         >
           <div style={{ minWidth: 0 }}>
-            <h1 style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: T.font.mono, marginBottom: 6 }}>
-              Portfolio Snapshot
+            <h1 style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: T.font.mono, marginBottom: 6 }}>
+              PORTFOLIO SNAPSHOT
             </h1>
-            <div style={{ fontSize: embedded ? 28 : 32, fontWeight: 850, color: T.text.primary, letterSpacing: "-0.04em", lineHeight: 1.02 }}>
+            <div style={{ fontSize: embedded ? 30 : 36, fontWeight: 950, color: T.text.primary, letterSpacing: 0, lineHeight: 1, fontFamily: T.font.display, fontVariantNumeric: "tabular-nums", fontFeatureSettings: '"tnum" 1' }}>
               {fmt(netWorth)}
             </div>
           </div>
@@ -733,19 +737,17 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
         </div>
 
         {/* Wealth Breakdown */}
-        <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, 1fr)", gap: embedded ? 5 : 6 }}>
-          <div style={{ background: T.bg.card, border: `1px solid ${T.border.subtle}`, borderRadius: T.radius.md, padding: isNarrowPhone ? "9px 7px" : embedded ? "8px 6px" : "10px 8px", textAlign: "center" }}>
-            <div style={BREAKDOWN_LABEL_STYLE}>Liquid Cash</div>
-            <span style={{ ...breakdownValueStyle, color: T.accent.emerald }}>{fmt(totalCash)}</span>
-          </div>
-          <div style={{ background: T.bg.card, border: `1px solid ${T.border.subtle}`, borderRadius: T.radius.md, padding: isNarrowPhone ? "9px 7px" : embedded ? "8px 6px" : "10px 8px", textAlign: "center" }}>
-            <div style={BREAKDOWN_LABEL_STYLE}>Investments</div>
-            <span style={{ ...breakdownValueStyle, color: T.status.blue }}>{fmt(investTotalValue + totalOtherAssets)}</span>
-          </div>
-          <div style={{ background: T.bg.card, border: `1px solid ${T.border.subtle}`, borderRadius: T.radius.md, padding: isNarrowPhone ? "9px 7px" : embedded ? "8px 6px" : "10px 8px", textAlign: "center", gridColumn: isNarrowPhone ? "1 / -1" : undefined }}>
-            <div style={BREAKDOWN_LABEL_STYLE}>Liabilities</div>
-            <span style={{ ...breakdownValueStyle, color: T.status.red }}>{fmt(Math.abs(totalDebtBalance))}</span>
-          </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: embedded ? "6px 16px" : "8px 20px", paddingTop: 2 }}>
+          {[
+            { label: "LIQUID CASH", value: fmt(totalCash), color: T.accent.emerald },
+            { label: "INVESTMENTS", value: fmt(investTotalValue), color: T.status.blue },
+            { label: "LIABILITIES", value: fmt(Math.abs(totalDebtBalance)), color: T.status.red },
+          ].map((item) => (
+            <div key={item.label} style={{ display: "flex", alignItems: "baseline", gap: 7, minWidth: isNarrowPhone ? "calc(50% - 12px)" : undefined }}>
+              <span style={{ ...BREAKDOWN_LABEL_STYLE, marginBottom: 0 }}>{item.label}</span>
+              <span style={{ ...breakdownValueStyle, color: item.color }}>{item.value}</span>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -758,11 +760,36 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
           justifyContent: "flex-end",
           alignItems: "center",
           gap: 7,
+          flexWrap: "wrap",
           marginTop: embedded ? 10 : 12,
           marginBottom: embedded ? 12 : 14,
           padding: "0 4px",
         }}
       >
+        {hasPlaidLinkedItems && lastPlaidSyncLabel && syncState.phase === "idle" && (
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 5,
+              height: VAULT_SYNC_CONTROL_HEIGHT,
+              minHeight: VAULT_SYNC_CONTROL_HEIGHT,
+              padding: "0 11px",
+              borderRadius: 16,
+              border: `1px solid ${T.border.subtle}`,
+              background: T.bg.elevated,
+              color: T.text.secondary,
+              fontSize: 10,
+              fontWeight: 800,
+              fontFamily: T.font.mono,
+              letterSpacing: "0.03em",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Latest <span style={{ color: T.text.primary }}>{lastPlaidSyncDateShort || lastPlaidSyncLabel}</span>
+          </div>
+        )}
         {ENABLE_PLAID && hasPlaidLinkedItems && (
           <button type="button"
             onClick={handleRefreshPlaid}
@@ -775,7 +802,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
               alignItems: "center",
               justifyContent: "center",
               gap: 6,
-              height: 34,
+              height: VAULT_SYNC_CONTROL_HEIGHT,
+              minHeight: VAULT_SYNC_CONTROL_HEIGHT,
               padding: "0 11px",
               borderRadius: 16,
               border: `1px solid ${T.border.subtle}`,
@@ -805,7 +833,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            height: 34,
+            height: VAULT_SYNC_CONTROL_HEIGHT,
+            minHeight: VAULT_SYNC_CONTROL_HEIGHT,
             padding: "0 12px",
             borderRadius: 16,
             border: `1px solid ${T.border.subtle}`,
@@ -985,7 +1014,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
         })()
       )}
 
-      {hasPlaidLinkedItems && lastPlaidSyncLabel && syncState.phase === "idle" && (
+      {hasPlaidLinkedItems && lastPlaidSyncLabel && syncState.phase === "idle" && (staleConnectedNameSummary || reconnectRequiredSummary) && (
         <div
           style={{
             marginTop: 4,
@@ -999,9 +1028,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             lineHeight: 1.55,
           }}
         >
-          Latest live refresh: <span style={{ color: T.text.primary, fontWeight: 700 }}>{lastPlaidSyncDateShort || lastPlaidSyncLabel}</span>.
           {staleConnectedNameSummary ? (
-            <div style={{ marginTop: 6, color: T.status.amber }}>
+            <div style={{ color: T.status.amber }}>
               Some linked institutions are still showing their most recent cached balances while Plaid waits for the next live sync.
               {" "}
               <span style={{ color: T.text.primary, fontWeight: 700 }}>
@@ -1413,10 +1441,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
               setCollapsedSections(p => ({ ...p, investments: false }));
             }}
             onAddGoal={goal => {
-              setFinancialConfig((prev: CatalystCashConfig) => ({
-                ...prev,
-                savingsGoals: [...(prev?.savingsGoals || []), goal],
-              }));
+              setFinancialConfig((prev: CatalystCashConfig) => appendSavingsGoalToConfig(prev, goal));
               setCollapsedSections(p => ({ ...p, savingsGoals: false }));
             }}
             onAddDebt={debt => {
@@ -1427,10 +1452,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
               setCollapsedSections(p => ({ ...p, debts: false }));
             }}
             onAddAsset={asset => {
-              setFinancialConfig((prev: CatalystCashConfig) => ({
-                ...prev,
-                otherAssets: [...(prev?.otherAssets || []), { id: "asset_" + Date.now(), ...asset }],
-              }));
+              setFinancialConfig((prev: CatalystCashConfig) => appendOtherAssetToConfig(prev, asset));
               setCollapsedSections(p => ({ ...p, otherAssets: false }));
             }}
             onPlaidConnect={() => {

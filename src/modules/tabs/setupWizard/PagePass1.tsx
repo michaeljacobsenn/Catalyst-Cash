@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { IncomeType, Payday, PayFrequency, PaycheckDepositAccount } from "../../../types/index.js";
 import { T } from "../../constants.js";
 import type { SetupWizardCombinedData, SetupWizardUpdate } from "../SetupWizard.js";
-import { NavRow, WizField, WizInput, WizSelect } from "./primitives.js";
+import { NavRow, WizardCallout, WizardChoiceTile, WizardPageLead, WizardSection, WizField, WizInput, WizSelect } from "./primitives.js";
 
 interface PagePassSharedProps {
   data: SetupWizardCombinedData;
@@ -36,33 +36,26 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
 
   return (
     <div>
-      <div
-        style={{
-          marginBottom: 14,
-          padding: "11px 13px",
-          background: `${T.accent.emerald}10`,
-          border: `1px solid ${T.accent.emerald}22`,
-          borderRadius: T.radius.md,
-        }}
-      >
-        <div style={{ fontSize: 12, fontWeight: 800, color: T.accent.emerald, marginBottom: 4 }}>Most important step</div>
+      <WizardCallout tone="success">
+        <div style={{ fontSize: 12, fontWeight: 850, color: T.accent.emerald, marginBottom: 4 }}>Most important step</div>
         <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
           {quickStart
             ? "Quick Start only asks for the numbers needed to make the first audit credible. Deposit account, tax detail, and advanced setup can wait."
             : "These numbers drive paycheck timing, weekly runway, and whether the app says you are safe or stretched."}
         </div>
-      </div>
+      </WizardCallout>
 
-      <div style={{ marginBottom: 18 }}>
-        <h3 style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, margin: "0 0 6px 0", letterSpacing: "-0.01em" }}>
-          Your Income Story
-        </h3>
-        <p style={{ fontSize: 13, color: T.text.secondary, margin: 0, lineHeight: 1.5 }}>
-          Start with the minimum needed for a reliable first audit: when money lands, how much usually arrives, and
-          what you tend to spend each week.
-        </p>
-      </div>
+      <WizardPageLead title="Your Income Story">
+        Start with the minimum needed for a reliable first audit: when money lands, how much usually arrives, and
+        what you tend to spend each week.
+      </WizardPageLead>
 
+      <WizardSection
+        nested
+        style={{
+          marginBottom: 18,
+        }}
+      >
       <WizField label="How often do you get paid?">
         <WizSelect
           value={data.payFrequency}
@@ -85,34 +78,24 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
           />
         </WizField>
         {showQuickStartDepositNote ? (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              marginBottom: 18,
-              padding: "12px 14px",
-              borderRadius: T.radius.md,
-              background: `${T.accent.primary}08`,
-              border: `1px solid ${T.accent.primary}18`,
-            }}
-          >
-            <div
-              style={{
-                width: 30,
-                height: 30,
-                borderRadius: 999,
-                display: "grid",
-                placeItems: "center",
-                background: `${T.accent.primary}14`,
-                color: T.accent.primary,
-                fontSize: 14,
-                fontWeight: 800,
-                flexShrink: 0,
-              }}
-            >
-              $
-            </div>
+          <WizardCallout>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 999,
+                  display: "grid",
+                  placeItems: "center",
+                  background: T.accent.primaryDim,
+                  color: T.accent.primary,
+                  fontSize: 14,
+                  fontWeight: 800,
+                  flexShrink: 0,
+                }}
+              >
+                $
+              </div>
             <div>
               <div style={{ fontSize: 11, color: T.text.dim, marginBottom: 3, textTransform: "uppercase", letterSpacing: "0.06em" }}>
                 Deposit Target
@@ -122,7 +105,8 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
                 Quick Start assumes your paycheck lands in checking. You can change that later in advanced setup.
               </div>
             </div>
-          </div>
+            </div>
+          </WizardCallout>
         ) : (
           <WizField label="Deposit Into" hint="Where the funds land">
             <WizSelect
@@ -149,32 +133,16 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
               placeholder="e.g. 2400"
             />
           </WizField>
-          <button
-            type="button"
+          <WizardChoiceTile
             onClick={() => {
               onChange("incomeType", isAdvancedIncomeType ? data.incomeType : "salary");
               setShowAdvancedIncome(true);
             }}
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              margin: "-2px 0 14px",
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
-              color: T.text.secondary,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
+            style={{ margin: "-2px 0 14px", justifyContent: "space-between" }}
           >
             <span>Paid hourly, commission, variable, or to savings instead?</span>
             <span style={{ color: T.text.dim, fontSize: 11 }}>Use advanced income setup</span>
-          </button>
+          </WizardChoiceTile>
         </>
       ) : (
         <WizField label="Income Type" hint="Determines how we calculate your runway">
@@ -203,31 +171,15 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
               placeholder="e.g. 2400"
             />
           </WizField>
-          <button
-            type="button"
+          <WizardChoiceTile
             onClick={() => setShowUnevenPaycheck((current) => !current)}
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              margin: "-2px 0 14px",
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
-              color: T.text.secondary,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
+            style={{ margin: "-2px 0 14px", justifyContent: "space-between" }}
           >
             <span>Bonus paycheck?</span>
             <span style={{ color: T.text.dim, fontSize: 11 }}>
               {showUnevenPaycheck ? "Hide" : "Add optional total"}
             </span>
-          </button>
+          </WizardChoiceTile>
           {showUnevenPaycheck && (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
               <WizField label="Bonus Paycheck Total ($)" hint="Full amount for a predictable bonus check.">
@@ -274,29 +226,13 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
               placeholder="e.g. 80"
             />
           </WizField>
-          <button
-            type="button"
+          <WizardChoiceTile
             onClick={() => setShowUnevenPaycheck((current) => !current)}
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              margin: "-2px 0 14px",
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
-              color: T.text.secondary,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
+            style={{ margin: "-2px 0 14px", justifyContent: "space-between" }}
           >
             <span>Monthly bonus check?</span>
             <span style={{ color: T.text.dim, fontSize: 11 }}>{showUnevenPaycheck ? "Hide" : "Add optional total"}</span>
-          </button>
+          </WizardChoiceTile>
           {showUnevenPaycheck ? (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
               <WizField label="Bonus Check Total ($)" hint="Use only predictable monthly bonus checks.">
@@ -351,33 +287,17 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
             </WizField>
           </div>
           {data.incomeType === "commission" ? (
-            <p style={{ color: T.text.secondary, fontSize: 12, lineHeight: 1.45, margin: "-6px 0 14px" }}>
+            <WizardCallout>
               Catalyst plans from base plus floor. Strong months become acceleration money after the buffer clears.
-            </p>
+            </WizardCallout>
           ) : null}
-          <button
-            type="button"
+          <WizardChoiceTile
             onClick={() => setShowUnevenPaycheck((current) => !current)}
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              margin: "-2px 0 14px",
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
-              color: T.text.secondary,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
+            style={{ margin: "10px 0 14px", justifyContent: "space-between" }}
           >
             <span>Monthly bonus check?</span>
             <span style={{ color: T.text.dim, fontSize: 11 }}>{showUnevenPaycheck ? "Hide" : "Add optional total"}</span>
-          </button>
+          </WizardChoiceTile>
           {showUnevenPaycheck ? (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
               <WizField label="Bonus Paycheck Total ($)" hint="Use only predictable monthly bonus checks.">
@@ -402,54 +322,36 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
         </>
       )}
 
-      <div style={{ margin: "24px 0 14px", borderTop: `1px solid ${T.border.subtle}`, paddingTop: 18 }}>
-        <h3 style={{ fontSize: 14, fontWeight: 700, color: T.text.primary, margin: "0 0 6px 0" }}>
-          Fun Money & Spending
-        </h3>
-        <p style={{ fontSize: 12, color: T.text.muted, margin: "0 0 16px 0", lineHeight: 1.5 }}>
-          This is your weekly variable spending cap for groceries, dining, gas, and day-to-day life. It should{" "}
-          <strong>not</strong> include rent, debt minimums, or subscriptions.
-        </p>
-      </div>
+      </WizardSection>
 
-      <WizField label="Weekly Spend Allowance ($)" hint="The maximum you allow yourself to spend per week on everyday fun/needs.">
-        <WizInput
-          type="number"
-          inputMode="decimal"
-          pattern="[0-9]*[.,]?[0-9]*"
-          value={data.weeklySpendAllowance}
-          onChange={v => onChange("weeklySpendAllowance", v)}
-          placeholder="e.g. 300"
-        />
-      </WizField>
-      <p style={{ fontSize: 11, color: T.text.muted, fontStyle: "italic", marginTop: -6, marginBottom: 16 }}>
-        Use your real number, not your aspirational one. The app can only protect cash flow with honest inputs.
-      </p>
+      <WizardSection
+        nested
+        title="Fun Money & Spending"
+        description={<>This is your weekly variable spending cap for groceries, dining, gas, and day-to-day life. It should <strong>not</strong> include rent, debt minimums, or subscriptions.</>}
+      >
+        <WizField label="Weekly Spend Allowance ($)" hint="The maximum you allow yourself to spend per week on everyday fun/needs.">
+          <WizInput
+            type="number"
+            inputMode="decimal"
+            pattern="[0-9]*[.,]?[0-9]*"
+            value={data.weeklySpendAllowance}
+            onChange={v => onChange("weeklySpendAllowance", v)}
+            placeholder="e.g. 300"
+          />
+        </WizField>
+        <WizardCallout>
+          Use your real number, not your aspirational one. The app can only protect cash flow with honest inputs.
+        </WizardCallout>
+      </WizardSection>
 
       {quickStart && showAdvancedIncome ? (
-        <button
-          type="button"
+        <WizardChoiceTile
           onClick={() => setShowAdvancedIncome(false)}
-          style={{
-            width: "100%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            margin: "-2px 0 14px",
-            padding: "10px 12px",
-            borderRadius: T.radius.md,
-            border: `1px solid ${T.border.subtle}`,
-            background: T.bg.elevated,
-            color: T.text.secondary,
-            fontSize: 12,
-            fontWeight: 700,
-            cursor: "pointer",
-          }}
+          style={{ margin: "14px 0", justifyContent: "space-between" }}
         >
           <span>Collapse advanced income setup</span>
           <span style={{ color: T.text.dim, fontSize: 11 }}>Back to Quick Start</span>
-        </button>
+        </WizardChoiceTile>
       ) : null}
 
       <NavRow

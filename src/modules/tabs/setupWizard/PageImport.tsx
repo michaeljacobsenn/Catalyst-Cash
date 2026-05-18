@@ -20,7 +20,7 @@ import {
 import { restoreSanitizedPlaidConnections } from "../../backup.js";
 import UiGlyph from "../../UiGlyph.js";
 import { db } from "../../utils.js";
-import { NavRow, WizBtn, WizField, WizInput } from "./primitives.js";
+import { NavRow, WizardActionRow, WizardCallout, WizardChoiceTile, WizardSection, WizBtn, WizField, WizInput } from "./primitives.js";
 import type { BackupPayload, ToastApi } from "./types.js";
 
 const loadWorkbookClientModule = () => import("../../excelWorkbookClient.js");
@@ -495,42 +495,44 @@ export default function PageImport({
   if (needsPass) {
     return (
       <div>
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
-          <UiGlyph glyph="🔑" size={28} color={T.accent.primary} />
-        </div>
-        <p style={{ fontSize: 14, color: T.text.secondary, textAlign: "center", marginBottom: 20 }}>
-          This backup is encrypted. Enter your passphrase to unlock it.
-        </p>
-        <form onSubmit={(event) => {
-          event.preventDefault();
-          void handlePassphraseSubmit();
-        }}>
-          <WizField label="Passphrase">
-            <WizInput
-              type="password"
-              autoComplete="current-password"
-              value={passphrase}
-              onChange={setPassphrase}
-              placeholder="Enter backup passphrase"
-            />
-          </WizField>
-          <div style={{ display: "flex", gap: 10 }}>
-            <WizBtn
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setNeedsPass(false);
-                setPendingParsed(null);
-              }}
-              style={{ flex: 1 }}
-            >
-              Cancel
-            </WizBtn>
-            <WizBtn type="submit" disabled={!passphrase || importing} style={{ flex: 1 }}>
-              {importing ? "Decrypting…" : "Unlock & Import"}
-            </WizBtn>
+        <WizardSection>
+          <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
+            <UiGlyph glyph="🔑" size={28} color={T.accent.primary} />
           </div>
-        </form>
+          <p style={{ fontSize: 14, color: T.text.secondary, textAlign: "center", marginBottom: 20 }}>
+            This backup is encrypted. Enter your passphrase to unlock it.
+          </p>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            void handlePassphraseSubmit();
+          }}>
+            <WizField label="Passphrase">
+              <WizInput
+                type="password"
+                autoComplete="current-password"
+                value={passphrase}
+                onChange={setPassphrase}
+                placeholder="Enter backup passphrase"
+              />
+            </WizField>
+            <WizardActionRow style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+              <WizBtn
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setNeedsPass(false);
+                  setPendingParsed(null);
+                }}
+                style={{ width: "100%" }}
+              >
+                Cancel
+              </WizBtn>
+              <WizBtn type="submit" disabled={!passphrase || importing} style={{ width: "100%" }}>
+                {importing ? "Decrypting…" : "Unlock & Import"}
+              </WizBtn>
+            </WizardActionRow>
+          </form>
+        </WizardSection>
       </div>
     );
   }
@@ -560,26 +562,18 @@ export default function PageImport({
         }}
       />
 
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          gap: 8,
-          background: `${T.accent.primary}12`,
-          border: `1px solid ${T.accent.primary}30`,
-          borderRadius: T.radius.md,
-          padding: "10px 13px",
-          marginBottom: 14,
-        }}
-      >
-        <UiGlyph glyph="ℹ️" size={14} color={T.accent.primary} style={{ flexShrink: 0, marginTop: 1 }} />
-        <p style={{ fontSize: 12, color: T.text.secondary, margin: 0, lineHeight: 1.5 }}>
-          Importing <strong style={{ color: T.text.primary }}>overwrites</strong> any existing data for the same fields.
-          Your PIN and encrypted chats are never touched.
-        </p>
-      </div>
+      <WizardCallout>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+          <UiGlyph glyph="ℹ️" size={14} color={T.accent.primary} style={{ flexShrink: 0, marginTop: 1 }} />
+          <p style={{ fontSize: 12, color: T.text.secondary, margin: 0, lineHeight: 1.5 }}>
+            Importing <strong style={{ color: T.text.primary }}>overwrites</strong> any existing data for the same fields.
+            Your PIN and encrypted chats are never touched.
+          </p>
+        </div>
+      </WizardCallout>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 9, marginBottom: 14 }}>
+      <WizardSection nested style={{ marginBottom: 14 }}>
+        <div style={{ display: "grid", gap: 9 }}>
         {[
           {
             icon: "📦",
@@ -594,94 +588,42 @@ export default function PageImport({
             onClick: () => csvRef.current?.click(),
           },
         ].map((item) => (
-          <button type="button"
+          <WizardChoiceTile
             key={item.title}
             onClick={item.onClick}
             disabled={importing}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 14,
-              background: T.bg.elevated,
-              border: `1px solid ${T.border.default}`,
-              borderRadius: T.radius.lg,
-              padding: "14px 16px",
-              cursor: "pointer",
-              textAlign: "left",
-              opacity: importing ? 0.5 : 1,
-            }}
+            style={{ alignItems: "center", gap: 14, opacity: importing ? 0.5 : 1 }}
           >
             <UiGlyph glyph={item.icon} size={22} color={T.accent.primary} style={{ flexShrink: 0 }} />
             <div>
               <div style={{ fontSize: 14, fontWeight: 700, color: T.text.primary }}>{item.title}</div>
               <div style={{ fontSize: 12, color: T.text.dim, marginTop: 2 }}>{item.sub}</div>
             </div>
-          </button>
+          </WizardChoiceTile>
         ))}
-      </div>
-
-      <div
-        style={{
-          marginBottom: 14,
-          padding: "14px 16px",
-          background: T.bg.elevated,
-          borderRadius: T.radius.md,
-          border: `1px solid ${T.border.default}`,
-        }}
-      >
-        <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary, marginBottom: 4 }}>
-          Restore from Recovery Vault
         </div>
-        <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5, margin: "0 0 12px 0" }}>
-          Paste your Recovery Kit or enter the Recovery ID and Recovery Key you saved when you enabled encrypted cross-device recovery.
-        </p>
+      </WizardSection>
+
+      <WizardSection
+        nested
+        title="Restore from Recovery Vault"
+        description="Paste your Recovery Kit or enter the Recovery ID and Recovery Key you saved when you enabled encrypted cross-device recovery."
+        style={{ marginBottom: 14 }}
+      >
         {detectedLinkedRecoveryId && recoveryVaultId === detectedLinkedRecoveryId ? (
-          <div
-            style={{
-              marginBottom: 12,
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.status.green}30`,
-              background: `${T.status.green}10`,
-              fontSize: 11,
-              color: T.status.green,
-              lineHeight: 1.5,
-            }}
-          >
+          <WizardCallout tone="success">
             Linked Recovery Vault ID found for this protected device identity. Enter only your Recovery Key to continue restoring.
-          </div>
+          </WizardCallout>
         ) : null}
         {hasContinuityEscrow && !hasTrustedContinuityEscrow ? (
-          <div
-            style={{
-              marginBottom: 12,
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.accent.emerald}30`,
-              background: `${T.accent.emerald}10`,
-              fontSize: 11,
-              color: T.accent.emerald,
-              lineHeight: 1.5,
-            }}
-          >
+          <WizardCallout tone="success">
             Account-backed continuity is available for this identity. Enter your account sync passphrase to restore without the Recovery Key.
-          </div>
+          </WizardCallout>
         ) : null}
         {hasTrustedContinuityEscrow ? (
-          <div
-            style={{
-              marginBottom: 12,
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.status.amber}30`,
-              background: `${T.status.amber}10`,
-              fontSize: 11,
-              color: T.status.amber,
-              lineHeight: 1.5,
-            }}
-          >
+          <WizardCallout tone="warning">
             Seamless account restore is available for this identity. After protected sign-in, use that first. Manual Recovery Vault restore remains available below if you prefer recovery material.
-          </div>
+          </WizardCallout>
         ) : null}
         <div style={{ display: "grid", gap: 10 }}>
           <WizField label="Recovery Kit" hint="Paste the full Recovery Kit to fill both fields automatically.">
@@ -710,43 +652,21 @@ export default function PageImport({
               }}
             />
           </WizField>
-          <button type="button"
+          <WizardChoiceTile
             onClick={() => void handlePasteRecoveryKit()}
             disabled={importing}
-            style={{
-              width: "100%",
-              padding: "11px 14px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.default}`,
-              background: T.bg.surface,
-              color: T.text.primary,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: "pointer",
-              opacity: importing ? 0.55 : 1,
-            }}
+            style={{ justifyContent: "center", fontSize: 12, fontWeight: 700, opacity: importing ? 0.55 : 1 }}
           >
             Paste Recovery Kit
-          </button>
+          </WizardChoiceTile>
           {Capacitor.getPlatform() !== "web" && (
-            <button type="button"
+            <WizardChoiceTile
               onClick={() => void handleUseLinkedRecoveryId()}
               disabled={importing || loadingLinkedRecoveryId}
-              style={{
-                width: "100%",
-                padding: "11px 14px",
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.default}`,
-                background: T.bg.surface,
-                color: T.text.primary,
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: "pointer",
-                opacity: importing || loadingLinkedRecoveryId ? 0.55 : 1,
-              }}
+              style={{ justifyContent: "center", fontSize: 12, fontWeight: 700, opacity: importing || loadingLinkedRecoveryId ? 0.55 : 1 }}
             >
               {loadingLinkedRecoveryId ? "Checking linked identity…" : detectedLinkedRecoveryId ? "Refresh Linked Recovery ID" : "Use Linked Recovery ID"}
-            </button>
+            </WizardChoiceTile>
           )}
           {hasContinuityEscrow && !hasTrustedContinuityEscrow ? (
             <>
@@ -796,24 +716,15 @@ export default function PageImport({
             {importing ? "Checking Vault…" : "Restore from Vault"}
           </WizBtn>
         </div>
-      </div>
+      </WizardSection>
 
       {Capacitor.getPlatform() !== "web" && (
-        <div
-          style={{
-            marginBottom: 14,
-            padding: "14px 16px",
-            background: T.bg.elevated,
-            borderRadius: T.radius.md,
-            border: `1px solid ${T.border.default}`,
-          }}
-          >
-          <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary, marginBottom: 4 }}>
-            Restore from iCloud
-          </div>
-          <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5, margin: "0 0 10px 0" }}>
-            Restore a backup from this iPhone's iCloud account. Apple Sign-In is not required.
-          </p>
+        <WizardSection
+          nested
+          title="Restore from iCloud"
+          description="Restore a backup from this iPhone's iCloud account. Apple Sign-In is not required."
+          style={{ marginBottom: 14 }}
+        >
           {icloudPasscodeRequired && (
             <WizField label="Previous App Passcode">
               <WizInput
@@ -825,61 +736,31 @@ export default function PageImport({
               />
             </WizField>
           )}
-          <button type="button"
+          <WizBtn
+            type="button"
             onClick={() => void handleICloudRestore(icloudPasscodeRequired ? icloudPasscode.trim() : null)}
             disabled={icloudRestoring || (icloudPasscodeRequired && !icloudPasscode.trim())}
-            style={{
-              width: "100%",
-              padding: "12px 14px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.default}`,
-              background: T.bg.base,
-              color: T.text.primary,
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: icloudRestoring ? "not-allowed" : "pointer",
-              opacity: icloudRestoring ? 0.7 : 1,
-            }}
+            style={{ width: "100%", opacity: icloudRestoring ? 0.7 : 1 }}
           >
             {icloudRestoring ? "Checking iCloud…" : icloudPasscodeRequired ? "Restore Encrypted Backup" : "Check iCloud Backup"}
-          </button>
-        </div>
+          </WizBtn>
+        </WizardSection>
       )}
 
       {Capacitor.getPlatform() === "web" && (
-        <div
-          style={{
-            marginBottom: 14,
-            padding: "14px 16px",
-            background: `${T.status.amber}10`,
-            borderRadius: T.radius.md,
-            border: `1px solid ${T.status.amber}28`,
-          }}
-        >
+        <WizardCallout tone="warning">
           <div style={{ fontSize: 13, fontWeight: 700, color: T.status.amber, marginBottom: 4 }}>
             Native-only cloud restore
           </div>
           <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5, margin: 0 }}>
             iCloud restore is available in the native iPhone app. On web, restore from an encrypted export file instead.
           </p>
-        </div>
+        </WizardCallout>
       )}
 
-      <div style={{ marginBottom: 14 }}>
-        <div
-          style={{
-            fontSize: 11,
-            fontWeight: 700,
-            color: T.text.secondary,
-            textTransform: "uppercase",
-            letterSpacing: "0.08em",
-            marginBottom: 8,
-          }}
-        >
-          Download a blank template
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button type="button"
+      <WizardSection nested title="Download a blank template" style={{ marginBottom: 14 }}>
+        <WizardActionRow style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+          <WizardChoiceTile
             onClick={() =>
               void downloadTemplate(
                 "/CatalystCash-Setup-Template.xlsx",
@@ -888,76 +769,45 @@ export default function PageImport({
               )
             }
             disabled={importing}
-            style={{
-              flex: 1,
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              background: T.bg.elevated,
-              border: `1px solid ${T.border.default}`,
-              borderRadius: T.radius.md,
-              padding: "12px 14px",
-              cursor: "pointer",
-              opacity: importing ? 0.5 : 1,
-            }}
+            style={{ alignItems: "center", gap: 10, opacity: importing ? 0.5 : 1 }}
           >
             <UiGlyph glyph="📗" size={20} color={T.accent.primary} />
             <div style={{ textAlign: "left" }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>Excel (.xlsx)</div>
               <div style={{ fontSize: 11, color: T.text.dim }}>Dropdowns included</div>
             </div>
-          </button>
-          <button type="button"
+          </WizardChoiceTile>
+          <WizardChoiceTile
             onClick={() =>
               void downloadTemplate("/CatalystCash-Setup-Template.csv", "CatalystCash-Setup-Template.csv", "text/csv")
             }
             disabled={importing}
-            style={{
-              flex: 1,
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              background: T.bg.elevated,
-              border: `1px solid ${T.border.default}`,
-              borderRadius: T.radius.md,
-              padding: "12px 14px",
-              cursor: "pointer",
-              opacity: importing ? 0.5 : 1,
-            }}
+            style={{ alignItems: "center", gap: 10, opacity: importing ? 0.5 : 1 }}
           >
             <UiGlyph glyph="📄" size={20} color={T.accent.primary} />
             <div style={{ textAlign: "left" }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>CSV (.csv)</div>
               <div style={{ fontSize: 11, color: T.text.dim }}>Any spreadsheet app</div>
             </div>
-          </button>
-        </div>
-      </div>
+          </WizardChoiceTile>
+        </WizardActionRow>
+      </WizardSection>
 
       {imported && (
-        <div
-          style={{
-            background: `${T.status.green}12`,
-            border: `1px solid ${T.status.green}2A`,
-            color: T.text.secondary,
-            borderRadius: T.radius.lg,
-            padding: "16px",
-            marginBottom: 20,
-          }}
-        >
+        <WizardCallout tone="success" style={{ marginBottom: 20 }}>
           <div style={{ fontSize: 13, fontWeight: 800, color: T.status.green, marginBottom: 4 }}>Import complete</div>
           <div style={{ fontSize: 12, lineHeight: 1.6 }}>
             Your saved data has been applied. Continue setup to review and finish, or jump straight into the app.
           </div>
-          <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+          <WizardActionRow style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", marginTop: 12 }}>
             <WizBtn variant="ghost" onClick={onNext} style={{ flex: 1, fontSize: 12 }}>
               Continue Setup
             </WizBtn>
             <WizBtn onClick={() => onComplete && onComplete()} style={{ flex: 1, fontSize: 12 }}>
               Save & Finish
             </WizBtn>
-          </div>
-        </div>
+          </WizardActionRow>
+        </WizardCallout>
       )}
 
       {!imported && <NavRow showBack={false} onNext={onNext} onSkip={onNext} nextLabel="Skip for Now →" />}

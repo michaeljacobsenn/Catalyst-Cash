@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useState, type CSSProperties, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useState, type ReactNode } from "react";
 
 import { performCloudBackup } from "../backup.js";
 import { uploadToICloud } from "../cloudSync.js";
@@ -6,6 +6,7 @@ import AlertStrip from "../dashboard/AlertStrip.js";
 import DailyBriefCard from "../dashboard/DailyBriefCard.js";
 import DashboardOverview from "../dashboard/DashboardOverview.js";
 import FreedomScoreCard from "../dashboard/FreedomScoreCard.js";
+import { DynamicFitText } from "../components/DynamicFitText.js";
 import { BackupNudgeCard, DashboardTopChrome } from "../dashboard/DashboardTopChrome.js";
 import EmptyDashboard from "../dashboard/EmptyDashboard.js";
 import { deriveEmptyDashboardSetupState } from "../dashboard/emptyDashboardModel.js";
@@ -29,15 +30,15 @@ import {
   AlertTriangle,
   Building2,
   CalendarClock,
-  RefreshCw,
   Settings,
   Shield,
 } from "../icons";
-import { Card as UICard } from "../ui.js";
 import { usePlaidSync } from "../usePlaidSync.js";
+import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
+import { fmt } from "../utils.js";
 import "./DashboardTab.css";
 
-import type { CatalystCashConfig, HealthScore } from "../../types/index.js";
+import type { CatalystCashConfig, HealthScore, StructuredNextAction } from "../../types/index.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const LazyConfetti = lazy(() => import("react-confetti"));
@@ -57,25 +58,25 @@ interface DashboardTabProps {
   onDiscussWithCFO?: (prompt: string) => void;
 }
 
-interface DashboardCardProps {
-  children?: ReactNode;
-  style?: CSSProperties;
-  animate?: boolean;
-  delay?: number;
-  onClick?: () => void;
-  variant?: string;
-  className?: string;
-}
-
-const Card = UICard as unknown as (props: DashboardCardProps) => ReactNode;
-
 const DashboardSection = ({ children, marginTop = 12 }: DashboardSectionProps) => (
-  <section style={{ marginTop, marginBottom: 12 }}>
+  <section style={{ marginTop, marginBottom: 14 }}>
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {children}
     </div>
   </section>
 );
+
+function buildFreedomVerdict(label?: string | null, score?: number | null) {
+  const cleanLabel = label || "Learning";
+  const detail =
+    typeof score !== "number" ? "profile still forming"
+    : score >= 85 ? "exceptionally strong position"
+    : score >= 70 ? "solid foundation"
+    : score >= 50 ? "progress building"
+    : score >= 30 ? "needs focused repair"
+    : "start with the basics";
+  return `${cleanLabel} — ${detail}`;
+}
 
 export default memo(function DashboardTab({
   proEnabled = false,
@@ -87,13 +88,14 @@ export default memo(function DashboardTab({
   onRestore,
 }: DashboardTabProps) {
   void _themeTick;
+  void onRefreshDashboard;
   const { current } = useAudit();
   const { financialConfig, setFinancialConfig, autoBackupInterval, personalRules } = useSettings();
   const { cards, setCards, bankAccounts, setBankAccounts, renewals, cardCatalog, isPortfolioReady } = usePortfolio();
-  const { navTo, setSetupReturnTab } = useNavigation();
-  const { appPasscode, privacyMode } = useSecurity();
+  const { navTo, setSetupReturnTab, setResultsBackTarget } = useNavigation();
+  const { appPasscode } = useSecurity();
+  const privacyMode = usePrivacyMode();
   const [showPaywall, setShowPaywall] = useState(false);
-  const [nextActionExpanded, setNextActionExpanded] = useState(false);
   const typedFinancialConfig = financialConfig as CatalystCashConfig;
 
   // ── Plaid Balance Sync (shared hook) ──
@@ -216,12 +218,16 @@ export default memo(function DashboardTab({
 
   // ── ACTIVE DASHBOARD ──
   const hs: HealthScore | null = p?.healthScore ?? null;
+  const structuredNextAction =
+    p?.structured?.nextAction && typeof p.structured.nextAction === "object"
+      ? (p.structured.nextAction as StructuredNextAction)
+      : null;
   const score = typeof hs?.score === "number" ? hs.score : 0;
   const grade = hs?.grade || "?";
   const summary = hs?.summary || "";
   const isSmallPhone = typeof window !== "undefined" ? window.innerWidth <= 390 : false;
   const isCompactWidth = typeof window !== "undefined" ? window.innerWidth <= 430 : false;
-  const hasAuditInsights = Boolean(summary || hs?.narrative || p?.sections?.nextAction);
+  const hasAuditInsights = Boolean(summary || hs?.narrative || structuredNextAction);
   const showEmptyDashboard = !p && !hasAuditInsights;
   const scoreColor = score >= 80 ? T.status.green : score >= 60 ? T.status.amber : T.status.red;
   const safetyColor =
@@ -244,29 +250,36 @@ export default memo(function DashboardTab({
     : safetySnapshot.primaryRisk === "card-minimums" ? "Card minimums are driving the pressure"
     : safetySnapshot.primaryRisk === "score" ? "Overall audit health needs attention"
     : "No major near-term issue detected";
-  const nextActionBrief = buildDashboardNextAction(p?.sections?.nextAction);
+  const nextActionBrief = buildDashboardNextAction(structuredNextAction);
   const insightSentences = splitDashboardSentences(hs?.narrative)
     .filter((sentence) => !summary || sentence.toLowerCase() !== summary.toLowerCase())
     .slice(0, 2);
 
   const canSyncPlaid = !current?.isTest && (cards.some((card) => card._plaidAccountId) || bankAccounts.some((account) => account._plaidAccountId));
-  const showInsightsBoard = !privacyMode && Boolean(summary || insightSentences.length > 0 || nextActionBrief);
-
-  const handleDemoAuditClick = useCallback(() => {
-    if (!onDemoAudit) return;
-    haptic.light();
-    onDemoAudit();
-  }, [onDemoAudit]);
-
-  const handleOpenPortfolio = useCallback(() => {
-    haptic.selection();
-    navTo("portfolio");
-  }, [navTo]);
+  const showInsightsBoard = Boolean(summary || insightSentences.length > 0 || nextActionBrief);
+  const capitalPosition = fmt(portfolioMetrics?.netWorth || 0);
+  const displayCapitalPosition = privacyMode ? maskCurrencyText(capitalPosition) : capitalPosition;
+  const freedomVerdict = buildFreedomVerdict(freedomScore?.label, freedomScore?.score);
+  const nextActionLabel = nextActionBrief?.label || "Next action";
+  const nextActionHeadline = nextActionBrief?.headline || primaryRiskLabel;
+  const nextActionDetail = nextActionBrief?.detail || "Review the latest audit before changing today's plan.";
+  const nextActionAmount = nextActionBrief?.amount || null;
+  const showNextActionDetail =
+    Boolean(nextActionDetail) &&
+    nextActionDetail.trim() !== nextActionBrief?.amountMatch &&
+    nextActionDetail.trim() !== nextActionHeadline.trim();
 
   const handleOpenAudit = useCallback(() => {
     haptic.selection();
     navTo("audit");
   }, [navTo]);
+
+  const handleViewLatestAudit = useCallback(() => {
+    if (!current) return;
+    haptic.selection();
+    setResultsBackTarget("dashboard");
+    navTo("results", current);
+  }, [current, navTo, setResultsBackTarget]);
 
   const handleViewTransactionsClick = useCallback(() => {
     haptic.light();
@@ -278,16 +291,10 @@ export default memo(function DashboardTab({
     haptic.light();
     const status = p.status || "unknown";
     const hsScore = p.healthScore?.score;
-    const nextAction = p.sections?.nextAction || "";
+    const nextAction = nextActionBrief?.clean || "";
     const prompt = `I just reviewed my latest audit (Status: ${status}${hsScore != null ? `, Health Score: ${hsScore}/100` : ""}). ${nextAction ? `My next action says: "${nextAction.slice(0, 200)}"` : ""} Walk me through what I should focus on right now and explain why.`;
     onDiscussWithCFO(prompt);
-  }, [onDiscussWithCFO, p]);
-
-  const handleDailyBriefAskAI = useCallback((prompt: string) => {
-    if (!p || !onDiscussWithCFO) return;
-    haptic.light();
-    onDiscussWithCFO(prompt);
-  }, [onDiscussWithCFO, p]);
+  }, [nextActionBrief?.clean, onDiscussWithCFO, p]);
 
   if (showEmptyDashboard) {
     return (
@@ -349,86 +356,6 @@ export default memo(function DashboardTab({
 
       {/* ═══ COMMAND CENTER ═══ */}
       <>
-          {/* Demo Banner */}
-          {current?.isTest && (
-            <Card
-              style={{
-                border: `1px solid ${T.status.amber}24`,
-                background: T.bg.card,
-                padding: "10px 14px",
-                marginBottom: 10,
-              }}
-            >
-              <div
-                data-no-swipe="true"
-                style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}
-              >
-                <div style={{ flex: 1 }}>
-                  <div
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 800,
-                      color: T.status.amber,
-                      fontFamily: T.font.mono,
-                      letterSpacing: "0.06em",
-                    }}
-                  >
-                    DEMO DATA
-                  </div>
-                  <p style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.4, margin: 0 }}>
-                    {current?.demoScenarioName || "Demo scenario"} active. Demo mode clears on full app relaunch.
-                  </p>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                  {typeof onDemoAudit === "function" && (
-                    <button type="button"
-                      className="a11y-hit-target"
-                      onClick={handleDemoAuditClick}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 5,
-                        padding: "6px 12px",
-                        borderRadius: T.radius.md,
-                        border: `1px solid ${T.border.default}`,
-                        background: T.bg.elevated,
-                        color: T.text.primary,
-                        fontSize: 10,
-                        fontWeight: 800,
-                        cursor: "pointer",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      <RefreshCw size={11} strokeWidth={2.5} />
-                      Load next demo
-                    </button>
-                  )}
-                  <button type="button"
-                    className="a11y-hit-target"
-                    onClick={onRefreshDashboard}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 5,
-                      padding: "6px 12px",
-                      borderRadius: T.radius.md,
-                      border: `1px solid ${T.border.default}`,
-                      background: T.bg.elevated,
-                      color: T.text.primary,
-                      fontSize: 10,
-                      fontWeight: 800,
-                      cursor: "pointer",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    <RefreshCw size={11} strokeWidth={2.5} />
-                    Reset
-                  </button>
-                </div>
-              </div>
-            </Card>
-          )}
-
            {/* Pro Upgrade Banner — slim strip, placed after hero so data leads */}
            {showPaywall && (
              <Suspense fallback={null}>
@@ -436,25 +363,66 @@ export default memo(function DashboardTab({
              </Suspense>
            )}
 
-           {!privacyMode && (
-             <DailyBriefCard
-               visible={Boolean(p)}
-               dailyBrief={dailyBrief}
-               safetyColor={safetyColor}
-               isSmallPhone={isSmallPhone}
-               isCompactWidth={isCompactWidth}
-               privacyMode={privacyMode}
-               {...(p && onDiscussWithCFO ? { onAskAI: handleDailyBriefAskAI } : {})}
-             />
-           )}
+           <section
+             aria-labelledby="money-snapshot-capital-position"
+             style={{
+               padding: isSmallPhone ? "8px 0 18px" : "10px 0 20px",
+               borderBottom: `1px solid ${T.border.subtle}`,
+               marginBottom: 16,
+             }}
+           >
+             <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, marginBottom: 7, fontFamily: T.font.mono }}>
+               Capital Position
+             </div>
+             <DynamicFitText
+               dataRole="money-snapshot-hero"
+               steps={isCompactWidth ? [T.type.heroMd, T.type.heroSm, T.type["3xl"]] : [T.type.heroLg, T.type.heroMd, T.type.heroSm]}
+               style={{
+                 fontWeight: 950,
+                 color: privacyMode ? T.text.dim : T.text.primary,
+                 letterSpacing: 0,
+                 fontFamily: T.font.display,
+               }}
+             >
+               {displayCapitalPosition}
+             </DynamicFitText>
+             <div id="money-snapshot-capital-position" style={{ fontSize: 14, color: T.text.secondary, lineHeight: 1.45, marginTop: 8, fontWeight: 650 }}>
+               {freedomVerdict}
+             </div>
+           </section>
 
-           {!privacyMode && (
-             <FreedomScoreCard
-               data={freedomScore}
-               proEnabled={proEnabled}
-               onUpgrade={() => setShowPaywall(true)}
-             />
-           )}
+           <section
+             aria-label="Money Snapshot next action"
+             style={{
+               padding: "0 0 20px",
+               borderBottom: `1px solid ${T.border.subtle}`,
+               marginBottom: 16,
+             }}
+           >
+             <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 7, flexWrap: "wrap" }}>
+               <div style={{ fontSize: 10, fontWeight: 850, color: T.accent.primary, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase" }}>
+                 {nextActionLabel}
+               </div>
+             </div>
+             <div style={{ fontSize: isSmallPhone ? 20 : 22, fontWeight: 900, color: T.text.primary, lineHeight: 1.18, letterSpacing: "-0.03em", fontFamily: T.font.display }}>
+               {nextActionHeadline}
+             </div>
+             {showNextActionDetail && (
+               <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 8 }}>
+                 {nextActionDetail}
+               </div>
+             )}
+             {nextActionAmount ? (
+               <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+                 <span style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase" }}>
+                   Amount
+                 </span>
+                 <span style={{ fontSize: 12, fontWeight: 850, color: T.accent.primary, fontFamily: T.font.mono }}>
+                   {nextActionAmount}
+                 </span>
+               </div>
+             ) : null}
+           </section>
 
            {/* 📋 SETUP CHECKLIST — keep data quality near the top when incomplete */}
            {completedSteps < steps.length && (
@@ -468,31 +436,68 @@ export default memo(function DashboardTab({
              </DashboardSection>
            )}
 
-           {!privacyMode && (
-             <SafetySnapshotCard
-               visible={Boolean(p)}
-               safetyColor={safetyColor}
-               safetyLabel={safetyLabel}
-               safetyIcon={safetyIcon}
-               headline={safetySnapshot.headline}
-               summary={safetySnapshot.summary}
-               safeToSpend={Math.max(0, safetySnapshot.safeToSpend)}
-               protectedNeed={safetySnapshot.protectedNeed}
-               runwayWeeks={safetySnapshot.runwayWeeks}
-               pendingCharges={safetySnapshot.pendingCharges}
-               upcomingBills30d={safetySnapshot.upcomingBills30d}
-               primaryRiskLabel={primaryRiskLabel}
-               grade={grade}
-               score={score}
-               scoreColor={scoreColor}
-               isSmallPhone={isSmallPhone}
-               isCompactWidth={isCompactWidth}
-               privacyMode={privacyMode}
-             />
-           )}
+           <SafetySnapshotCard
+             visible={Boolean(p)}
+             safetyColor={safetyColor}
+             safetyLabel={safetyLabel}
+             safetyIcon={safetyIcon}
+             headline={safetySnapshot.headline}
+             summary={safetySnapshot.summary}
+             safeToSpend={Math.max(0, safetySnapshot.safeToSpend)}
+             protectedNeed={safetySnapshot.protectedNeed}
+             runwayWeeks={safetySnapshot.runwayWeeks}
+             pendingCharges={safetySnapshot.pendingCharges}
+             upcomingBills30d={safetySnapshot.upcomingBills30d}
+             primaryRiskLabel={primaryRiskLabel}
+             grade={grade}
+             score={score}
+             scoreColor={scoreColor}
+             isSmallPhone={isSmallPhone}
+             isCompactWidth={isCompactWidth}
+             privacyMode={privacyMode}
+           />
 
            {/* ═══ SIGNAL STRIP — supporting wins/flags after the core safety read ═══ */}
-           {!privacyMode && <AlertStrip alerts={alerts} />}
+           <DailyBriefCard
+             visible={Boolean(p)}
+             dailyBrief={dailyBrief}
+             safetyColor={safetyColor}
+             isSmallPhone={isSmallPhone}
+             isCompactWidth={isCompactWidth}
+             privacyMode={privacyMode}
+           />
+
+           <DashboardOverview
+             grade={grade}
+             score={score}
+             scoreColor={scoreColor}
+             isSmallPhone={isSmallPhone}
+             isCompactWidth={isCompactWidth}
+             privacyMode={privacyMode}
+             spendableCash={portfolioMetrics?.spendableCash ?? 0}
+             ccDebt={portfolioMetrics?.ccDebt ?? 0}
+             safetySnapshot={safetySnapshot}
+             fireProjection={fireProjection}
+             canSync={canSyncPlaid}
+             syncing={syncing}
+             syncState={syncState}
+             proEnabled={proEnabled}
+             onOpenAudit={handleOpenAudit}
+             onSync={() => {
+               haptic.medium();
+               handleSyncBalances();
+             }}
+             onViewTransactions={handleViewTransactionsClick}
+             onUpgrade={() => setShowPaywall(true)}
+           />
+
+           <FreedomScoreCard
+             data={freedomScore}
+             proEnabled={proEnabled}
+             onUpgrade={() => setShowPaywall(true)}
+           />
+
+           <AlertStrip alerts={alerts} />
 
            {showInsightsBoard && (
              <DashboardSection marginTop={4}>
@@ -501,48 +506,14 @@ export default memo(function DashboardTab({
                  summary={summary}
                  fallbackSummary={safetySnapshot.summary}
                  insightSentences={insightSentences}
-                 nextActionBrief={nextActionBrief}
-                 nextActionExpanded={nextActionExpanded}
                  safetyColor={safetyColor}
                  safetyLabel={safetyLabel}
-                 safetyIcon={safetyIcon}
                  primaryRiskLabel={primaryRiskLabel}
                  isSmallPhone={isSmallPhone}
-                 onToggleNextAction={() => {
-                   haptic.light();
-                   setNextActionExpanded((expanded) => !expanded);
-                 }}
+                 onViewFullAudit={handleViewLatestAudit}
                  {...(p && onDiscussWithCFO ? { onDiscussWithCFO: handleDiscussWithCFO } : {})}
                />
              </DashboardSection>
-           )}
-
-           {!privacyMode && (
-             <DashboardOverview
-               grade={grade}
-               score={score}
-               scoreColor={scoreColor}
-               isSmallPhone={isSmallPhone}
-               isCompactWidth={isCompactWidth}
-               privacyMode={privacyMode}
-               netWorth={portfolioMetrics?.netWorth || 0}
-               spendableCash={portfolioMetrics?.spendableCash ?? 0}
-               ccDebt={portfolioMetrics?.ccDebt ?? 0}
-               safetySnapshot={safetySnapshot}
-               fireProjection={fireProjection}
-               canSync={canSyncPlaid}
-               syncing={syncing}
-               syncState={syncState}
-               proEnabled={proEnabled}
-               onOpenPortfolio={handleOpenPortfolio}
-               onOpenAudit={handleOpenAudit}
-               onSync={() => {
-                 haptic.medium();
-                 handleSyncBalances();
-               }}
-               onViewTransactions={handleViewTransactionsClick}
-               onUpgrade={() => setShowPaywall(true)}
-             />
            )}
 
           {showBackupNudge && (

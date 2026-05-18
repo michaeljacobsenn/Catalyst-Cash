@@ -1,203 +1,114 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { T } from "../../constants.js";
 import { Check } from "../../icons.js";
-import { WizBtn } from "./primitives.js";
+import {
+  WizBtn,
+  WizardActionRow,
+  WizardCallout,
+  WizardPageLead,
+  WizardSection,
+} from "./primitives.js";
+
+const frameStyle: CSSProperties = {
+  background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
+  border: `1px solid ${T.border.subtle}`,
+  borderRadius: 20,
+  boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,${T._mode === "light" ? "0.7" : "0.04"})`,
+};
+
+const iconTileStyle: CSSProperties = {
+  width: 34,
+  height: 34,
+  borderRadius: 12,
+  flexShrink: 0,
+  background: T.accent.primaryDim,
+  border: `1px solid ${T.accent.primary}24`,
+  color: T.accent.primary,
+  display: "grid",
+  placeItems: "center",
+  fontSize: 11,
+  fontWeight: 900,
+  fontFamily: T.font.mono,
+};
 
 export function PageWelcome({ onNext, onStartFast }: { onNext: () => void; onStartFast: () => void }) {
   const [accepted, setAccepted] = useState(false);
   return (
-    <div style={{ textAlign: "center" }}>
-      <div
-        style={{
-          position: "relative",
-          width: 72,
-          height: 72,
-          margin: "0 auto 14px",
-          borderRadius: 18,
-          overflow: "visible",
-        }}
-      >
-        <div
-          style={{
-            position: "absolute",
-            inset: -4,
-            borderRadius: 22,
-            background: `conic-gradient(from 180deg, ${T.accent.primary}40, ${T.accent.emerald}40, ${T.accent.primary}40)`,
-            filter: "blur(14px)",
-            opacity: 0.65,
-          }}
-        />
-        <img
-          src="./icon-512.png"
-          alt="Catalyst Cash"
-          style={{
-            width: 72,
-            height: 72,
-            borderRadius: 18,
-            position: "relative",
-            boxShadow: `0 8px 32px ${T.accent.primary}30`,
-          }}
-        />
-      </div>
-
-      <div
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "7px 12px",
-          borderRadius: 999,
-          background: `${T.accent.emerald}10`,
-          border: `1px solid ${T.accent.emerald}20`,
-          color: T.accent.emerald,
-          fontSize: 11,
-          fontWeight: 800,
-          letterSpacing: "0.06em",
-          textTransform: "uppercase",
-          marginBottom: 12,
-        }}
-      >
-        Built for weekly money clarity
-      </div>
-
-      <h2
-        style={{
-          fontSize: 26,
-          fontWeight: 900,
-          color: T.text.primary,
-          margin: "0 0 8px",
-          letterSpacing: "-0.03em",
-          lineHeight: 1.05,
-        }}
-      >
-        Get set up once.
-        <br />
-        Let the app think every week.
-      </h2>
-
-      <p
-        style={{
-          fontSize: 13,
-          color: T.text.secondary,
-          lineHeight: 1.55,
-          maxWidth: 300,
-          margin: "0 auto 16px",
-        }}
-      >
+    <div>
+      <WizardPageLead eyebrow="Built for weekly money clarity" title={<>Get set up once.<br />Let the app think every week.</>}>
         We’ll get your first audit ready in a few short steps. Optional setup can wait until later.
-      </p>
+      </WizardPageLead>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr",
-          gap: 10,
-          marginBottom: 16,
-          textAlign: "left",
-        }}
-      >
-        {[
-          ["1", "Tell us your basics", "Pay frequency, spending, and your safety floor."],
-          ["2", "Choose your setup", "Optionally link banks, enable security, and pick preferences."],
-          ["3", "Land on a clean home base", "Run your first audit when you’re ready."],
-        ].map(([icon, title, sub]) => (
-          <div
-            key={title}
+      <WizardSection style={{ ...frameStyle, marginBottom: 16 }}>
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
+          <img
+            src="./icon-512.png"
+            alt="Catalyst Cash"
             style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              background: `linear-gradient(135deg, ${T.bg.elevated}, ${T.bg.base})`,
-              borderRadius: T.radius.md,
-              padding: "10px 12px",
+              width: 58,
+              height: 58,
+              borderRadius: 16,
               border: `1px solid ${T.border.subtle}`,
-              boxShadow: `inset 0 1px 0 rgba(255,255,255,0.04)`,
+              boxShadow: T.shadow.sm,
             }}
-          >
+          />
+        </div>
+
+        <div style={{ display: "grid", gap: 10 }}>
+          {[
+            ["1", "Tell us your basics", "Pay frequency, spending, and your safety floor."],
+            ["2", "Choose your setup", "Optionally link banks, enable security, and pick preferences."],
+            ["3", "Land on a clean home base", "Run your first audit when you’re ready."],
+          ].map(([icon, title, sub]) => (
             <div
+              key={title}
               style={{
-                width: 28,
-                height: 28,
-                borderRadius: 14,
-                flexShrink: 0,
-                background: `${T.accent.primary}14`,
-                border: `1px solid ${T.accent.primary}24`,
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "center",
-                fontSize: 11,
-                fontWeight: 900,
-                fontFamily: T.font.mono,
+                gap: 12,
+                padding: "11px 0",
+                borderTop: `1px solid ${T.border.subtle}`,
               }}
             >
-              {icon}
+              <div style={iconTileStyle}>{icon}</div>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.2 }}>{title}</div>
+                <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2, lineHeight: 1.35 }}>{sub}</div>
+              </div>
             </div>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary, lineHeight: 1.2 }}>{title}</div>
-              <div style={{ fontSize: 10, color: T.text.dim, marginTop: 1, lineHeight: 1.3 }}>{sub}</div>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      </WizardSection>
 
-      <div
-        style={{
-          marginBottom: 16,
-          textAlign: "left",
-          padding: "13px 14px",
-          background: `linear-gradient(160deg, ${T.accent.primary}05, ${T.accent.emerald}05)`,
-          borderRadius: T.radius.md,
-          border: `1px solid ${T.accent.primary}15`,
-        }}
-      >
-        <div
-          style={{
-            fontSize: 10,
-            fontWeight: 800,
-            color: T.text.secondary,
-            textTransform: "uppercase",
-            letterSpacing: "0.1em",
-            marginBottom: 8,
-          }}
-        >
+      <WizardCallout>
+        <div style={{ fontSize: 10, fontWeight: 850, color: T.text.secondary, textTransform: "uppercase", letterSpacing: "0.1em", fontFamily: T.font.mono, marginBottom: 8 }}>
           What stays private
         </div>
-        <div style={{ display: "grid", gap: 8 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>On-device by default</div>
-          <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5 }}>
-            Core financial data stays local. Bank sync and backups stay optional.
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 1 }}>
-            {["On-device by default", "Optional bank sync", "Optional backup"].map(item => (
-              <div
-                key={item}
-                style={{
-                  padding: "6px 9px",
-                  borderRadius: 999,
-                  background: T.bg.elevated,
-                  border: `1px solid ${T.border.subtle}`,
-                  fontSize: 10,
-                  color: T.text.secondary,
-                  fontWeight: 700,
-                }}
-              >
-                {item}
-              </div>
-            ))}
-          </div>
+        <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary }}>On-device by default</div>
+        <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5, marginTop: 4 }}>
+          Core financial data stays local. Bank sync and backups stay optional.
         </div>
-      </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 10 }}>
+          {["On-device by default", "Optional bank sync", "Optional backup"].map(item => (
+            <div
+              key={item}
+              style={{
+                padding: "6px 9px",
+                borderRadius: 999,
+                background: T.bg.elevated,
+                border: `1px solid ${T.border.subtle}`,
+                fontSize: 10,
+                color: T.text.secondary,
+                fontWeight: 700,
+              }}
+            >
+              {item}
+            </div>
+          ))}
+        </div>
+      </WizardCallout>
 
-      <div
-        style={{
-          background: T.bg.elevated,
-          border: `1px solid ${T.border.default}`,
-          borderRadius: T.radius.md,
-          padding: "12px 14px",
-          marginBottom: 16,
-          textAlign: "left",
-        }}
-      >
+      <WizardSection style={{ ...frameStyle, marginTop: 16, marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
           <div
             onClick={() => setAccepted(!accepted)}
@@ -230,18 +141,18 @@ export function PageWelcome({ onNext, onStartFast }: { onNext: () => void; onSta
             . I will consult a licensed professional before making financial decisions.
           </p>
         </div>
-      </div>
+      </WizardSection>
 
-      <div style={{ fontSize: 10, color: T.text.dim, marginBottom: 10 }}>You can change any of this later in Settings.</div>
+      <div style={{ fontSize: 10, color: T.text.dim, marginBottom: 10, textAlign: "center" }}>You can change any of this later in Settings.</div>
 
-      <div style={{ display: "grid", gap: 10 }}>
+      <WizardActionRow style={{ display: "grid", gap: 10 }}>
         <WizBtn onClick={onStartFast} disabled={!accepted} style={{ width: "100%", fontSize: 15 }}>
           Quick Start →
         </WizBtn>
         <WizBtn onClick={onNext} disabled={!accepted} variant="ghost" style={{ width: "100%", fontSize: 14 }}>
           Full Setup →
         </WizBtn>
-      </div>
+      </WizardActionRow>
     </div>
   );
 }

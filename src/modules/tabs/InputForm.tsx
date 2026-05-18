@@ -14,10 +14,15 @@
     Check,
     Minus,
     Plus,
+    Target,
     Trash2,
+    Wallet,
     Zap,
+    type LucideIcon,
   } from "../icons";
   import UiGlyph from "../UiGlyph.js";
+  import { appendOtherAssetToConfig, appendSavingsGoalToConfig, withStableAssetId, withStableGoalId } from "../portfolio/addTrackedEntity.js";
+  import { vaultColorAlpha, vaultHeaderSurfaceBackground, vaultIconTileStyle, vaultSectionFrameStyle } from "../portfolio/vaultHeaderStyles.js";
   import { Card as UICard,Label as UILabel } from "../ui.js";
   import { fmt } from "../utils.js";
   import { validateSnapshot } from "../validation.js";
@@ -27,7 +32,9 @@
     BankAccount,
     Card as PortfolioCard,
     CatalystCashConfig,
+    OtherAsset,
     Renewal,
+    SavingsGoal,
   } from "../../types/index.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import type { PersonaMode,SetFinancialConfig } from "../contexts/SettingsContext.js";
@@ -49,6 +56,7 @@
   import { DebtBalancesSection } from "./inputForm/DebtBalancesSection";
   import { InvestmentBalancesSection } from "./inputForm/InvestmentBalancesSection";
   import { PendingChargesSection } from "./inputForm/PendingChargesSection";
+  import AddAccountSheet from "./AddAccountSheet.js";
 import {
     buildAuditSubmitFormState,
     buildOtherAssetAuditItems,
@@ -129,6 +137,7 @@ interface AuditContextItemsSectionProps {
   title: string;
   subtitle: string;
   accent: string;
+  icon: LucideIcon;
   items: Array<{
     id: string;
     name: string;
@@ -143,142 +152,188 @@ interface AuditContextItemsSectionProps {
   }>;
   onRemove: (id: string) => void;
   onRestore: (id: string) => void;
+  onAdd?: () => void;
 }
 
 function AuditContextItemsSection({
   title,
   subtitle,
   accent,
+  icon: Icon,
   items,
   hiddenItems,
   onRemove,
   onRestore,
+  onAdd,
 }: AuditContextItemsSectionProps) {
-  if (items.length === 0 && hiddenItems.length === 0) return null;
+  if (items.length === 0 && hiddenItems.length === 0 && !onAdd) return null;
+  const isEmpty = items.length === 0 && hiddenItems.length === 0;
   const rowStyle: CSSProperties = {
     display: "grid",
     gridTemplateColumns: "minmax(0, 1fr) auto 34px",
     alignItems: "center",
-    gap: 10,
-    padding: "10px 12px",
-    borderRadius: T.radius.md,
-    background: T.bg.elevated,
-    border: `1px solid ${T.border.subtle}`,
+    gap: T.spacing.sm,
+    padding: `${T.spacing.sm}px ${T.spacing.md}px`,
+    borderRadius: 0,
+    background: "transparent",
+    border: "none",
   };
   return (
-    <Card variant="glass" style={{ marginBottom: 8, overflow: "hidden" }}>
+    <Card style={{ marginBottom: 0, ...vaultSectionFrameStyle() }}>
       <div
         style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: 10,
-          marginBottom: 10,
+          minHeight: isEmpty ? AUDIT_SETUP_COMPACT_HEADER_MIN_HEIGHT : 76,
+          padding: AUDIT_SETUP_HEADER_PADDING,
+          display: "grid",
+          gridTemplateColumns: "34px minmax(0, 1fr) auto",
+          alignItems: "center",
+          gap: T.spacing.sm,
+          background: vaultHeaderSurfaceBackground(accent),
+          borderBottom: isEmpty ? "none" : `1px solid ${T.border.subtle}`,
         }}
       >
-        <div style={{ minWidth: 0 }}>
-          <Label style={{ marginBottom: 3 }}>{title}</Label>
+        <div style={vaultIconTileStyle(accent)}>
+          <Icon size={14} color={accent} />
+        </div>
+        <div style={{ minWidth: 0, display: "grid", gap: T.spacing.xs }}>
+          <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 850, color: T.text.prominent || T.text.primary, letterSpacing: 0, lineHeight: 1.12 }}>
+            {title}
+          </h2>
           <div style={{ fontSize: 11, color: T.text.muted, lineHeight: 1.45 }}>{subtitle}</div>
         </div>
-        <span
-          style={{
-            height: 24,
-            padding: "0 9px",
-            borderRadius: 999,
-            border: `1px solid ${accent}35`,
-            background: `${accent}10`,
-            color: accent,
-            fontSize: 9,
-            fontWeight: 850,
-            fontFamily: T.font.mono,
-            letterSpacing: "0.05em",
-            textTransform: "uppercase",
-            display: "inline-flex",
-            alignItems: "center",
-            whiteSpace: "nowrap",
-            flexShrink: 0,
-          }}
-        >
-          {items.length} in audit
-        </span>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {items.map((item) => (
-          <div key={item.id} style={rowStyle}>
-            <div style={{ minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 12.5,
-                  fontWeight: 800,
-                  color: T.text.primary,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {item.name}
-              </div>
-              <div style={{ marginTop: 3, fontSize: 10.5, color: T.text.dim, lineHeight: 1.35 }}>
-                {item.detailLabel}
-              </div>
-            </div>
-            <div style={{ fontSize: 12.5, fontWeight: 850, color: accent, fontFamily: T.font.mono }}>
-              {item.amountLabel}
-            </div>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: T.spacing.sm, flexShrink: 0 }}>
+          <span
+            style={{
+              height: 24,
+              padding: `0 ${T.spacing.sm}px`,
+              borderRadius: 999,
+              border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(accent, "35")}`,
+              background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(accent, "10"),
+              color: T._mode === "light" ? T.text.dim : accent,
+              fontSize: 9,
+              fontWeight: 850,
+              fontFamily: T.font.mono,
+              letterSpacing: "0.05em",
+              textTransform: "uppercase",
+              display: "inline-flex",
+              alignItems: "center",
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+            }}
+          >
+            {items.length} in audit
+          </span>
+          {onAdd && (
             <button
               type="button"
-              aria-label={`Remove ${item.name} from this audit`}
+              aria-label={`Add ${title}`}
               onClick={() => {
-                haptic.light();
-                onRemove(item.id);
+                haptic.medium();
+                onAdd();
               }}
               style={{
-                width: 32,
-                height: 32,
-                borderRadius: 10,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.surface,
-                color: T.text.dim,
-                display: "grid",
-                placeItems: "center",
+                height: 24,
+                minHeight: 24,
+                maxHeight: 24,
+                padding: `0 ${T.spacing.sm}px`,
+                borderRadius: 999,
+                boxSizing: "border-box",
+                border: `1px solid ${T._mode === "light" ? T.border.default : vaultColorAlpha(accent, "38")}`,
+                background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(accent, "12"),
+                color: T._mode === "light" ? T.text.primary : accent,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: T.spacing.xs,
+                fontSize: 11,
+                fontWeight: 850,
+                cursor: "pointer",
+                boxShadow: "none",
               }}
             >
-              <Trash2 size={13} />
+              <Plus size={13} /> Add
             </button>
-          </div>
-        ))}
-        {hiddenItems.length > 0 && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingTop: items.length ? 2 : 0 }}>
-            {hiddenItems.map((item) => (
+          )}
+        </div>
+      </div>
+      {!isEmpty && (
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          {items.map((item, index) => (
+            <div key={item.id} style={{ ...rowStyle, borderBottom: index < items.length - 1 || hiddenItems.length > 0 ? `1px solid ${T.border.subtle}` : "none" }}>
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: 800,
+                    color: T.text.primary,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {item.name}
+                </div>
+                <div style={{ marginTop: 3, fontSize: 10.5, color: T.text.dim, lineHeight: 1.35 }}>
+                  {item.detailLabel}
+                </div>
+              </div>
+              <div style={{ fontSize: 12.5, fontWeight: 850, color: accent, fontFamily: T.font.mono }}>
+                {item.amountLabel}
+              </div>
               <button
-                key={item.id}
                 type="button"
+                aria-label={`Remove ${item.name} from this audit`}
                 onClick={() => {
                   haptic.light();
-                  onRestore(item.id);
+                  onRemove(item.id);
                 }}
                 style={{
-                  minHeight: 28,
-                  padding: "0 9px",
-                  borderRadius: 999,
-                  border: `1px solid ${accent}32`,
-                  background: `${accent}0F`,
-                  color: accent,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  fontSize: 10,
-                  fontWeight: 800,
-                  fontFamily: T.font.mono,
-                  letterSpacing: "0.03em",
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  border: `1px solid ${T.border.subtle}`,
+                  background: T.bg.surface,
+                  color: T.text.dim,
+                  display: "grid",
+                  placeItems: "center",
                 }}
               >
-                <Check size={11} /> Restore {item.name}
+                <Trash2 size={13} />
               </button>
-            ))}
-          </div>
-        )}
-      </div>
+            </div>
+          ))}
+          {hiddenItems.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: T.spacing.sm, paddingTop: items.length ? T.spacing.xs : 0 }}>
+              {hiddenItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    haptic.light();
+                    onRestore(item.id);
+                  }}
+                  style={{
+                    minHeight: 28,
+                    padding: `0 ${T.spacing.sm}px`,
+                    borderRadius: 999,
+                    border: `1px solid ${vaultColorAlpha(accent, "32")}`,
+                    background: vaultColorAlpha(accent, "0F"),
+                    color: accent,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: T.spacing.xs,
+                    fontSize: 10,
+                    fontWeight: 800,
+                    fontFamily: T.font.mono,
+                    letterSpacing: "0.03em",
+                  }}
+                >
+                  <Check size={11} /> Restore {item.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
@@ -339,6 +394,8 @@ interface SelectGroup {
   options: SelectOption[];
 }
 
+type AuditAddSheetStep = "goal" | "asset" | null;
+
 interface CardComponentProps {
   children?: ReactNode;
   className?: string;
@@ -356,6 +413,11 @@ interface LabelProps {
 
 const Card = UICard as unknown as (props: CardComponentProps) => ReactNode;
 const Label = UILabel as unknown as (props: LabelProps) => ReactNode;
+const AUDIT_SETUP_SECTION_GAP = T.spacing.md;
+const AUDIT_SETUP_HEADER_BODY_GAP = T.spacing.xs;
+const AUDIT_SETUP_HEADER_PADDING = `${T.spacing.sm}px ${T.spacing.md}px`;
+const AUDIT_SETUP_BODY_PADDING = `${AUDIT_SETUP_HEADER_BODY_GAP}px ${T.spacing.md}px ${T.spacing.md}px`;
+const AUDIT_SETUP_COMPACT_HEADER_MIN_HEIGHT = T.spacing["2xl"] * 2;
 
 function getLocalDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -428,6 +490,7 @@ export default function InputForm({
   const [deletedInvestmentSourceIds, setDeletedInvestmentSourceIds] = useState<Record<string, boolean>>({});
   const [deletedSavingsGoalIds, setDeletedSavingsGoalIds] = useState<Record<string, boolean>>({});
   const [deletedOtherAssetIds, setDeletedOtherAssetIds] = useState<Record<string, boolean>>({});
+  const [auditAddSheetStep, setAuditAddSheetStep] = useState<AuditAddSheetStep>(null);
   const hydratedAuditSeedKeyRef = useRef<string | null>(null);
 
   const [auditQuota, setAuditQuota] = useState<AuditQuota | null>(null);
@@ -551,8 +614,8 @@ export default function InputForm({
     () => otherAssetAuditItems.filter((asset) => deletedOtherAssetIds[asset.id]),
     [deletedOtherAssetIds, otherAssetAuditItems]
   );
-  const showGoalSection = visibleSavingsGoals.length > 0 || hiddenSavingsGoals.length > 0;
-  const showOtherAssetSection = visibleOtherAssets.length > 0 || hiddenOtherAssets.length > 0;
+  const showGoalSection = true;
+  const showOtherAssetSection = true;
   const hasConnectedCashInputs =
     visibleCheckingAccountMeta.count > 0 ||
     hiddenCheckingAccounts.length > 0 ||
@@ -886,6 +949,38 @@ export default function InputForm({
       return next;
     });
   };
+  const openAuditAddSheet = (step: Exclude<AuditAddSheetStep, null>) => {
+    setAuditAddSheetStep(step);
+  };
+  const closeAuditAddSheet = () => {
+    setAuditAddSheetStep(null);
+  };
+  const addAuditSavingsGoal = (goal: SavingsGoal) => {
+    const nextGoal = withStableGoalId(goal);
+    setFinancialConfig((prev: CatalystCashConfig) => appendSavingsGoalToConfig(prev, nextGoal));
+    if (nextGoal.id) {
+      setDeletedSavingsGoalIds((prev) => {
+        if (!prev[nextGoal.id as string]) return prev;
+        const next = { ...prev };
+        delete next[nextGoal.id as string];
+        return next;
+      });
+    }
+  };
+  const addAuditOtherAsset = (asset: OtherAsset) => {
+    const nextAsset = withStableAssetId(asset);
+    setFinancialConfig((prev: CatalystCashConfig) => appendOtherAssetToConfig(prev, nextAsset));
+    if (nextAsset.id) {
+      const sourceId = getOtherAssetSourceId(nextAsset, 0);
+      setDeletedOtherAssetIds((prev) => {
+        if (!prev[nextAsset.id as string] && !prev[sourceId]) return prev;
+        const next = { ...prev };
+        delete next[nextAsset.id as string];
+        delete next[sourceId];
+        return next;
+      });
+    }
+  };
   const resetAuditSetup = () => {
     haptic.medium();
     const freshPlaid = getPlaidAutoFill(cards || [], bankAccounts || []) as PlaidAutoFillData;
@@ -1097,7 +1192,7 @@ export default function InputForm({
           style={{
             display: "flex",
             flexWrap: "wrap",
-            gap: 8,
+            gap: T.spacing.sm,
             alignItems: "center",
             paddingTop: 2,
             fontSize: 12,
@@ -1181,13 +1276,26 @@ export default function InputForm({
             </div>
         </Card>
       )}
-      <div style={{ marginBottom: 20 }}>
+      <style>{`
+        .audit-setup-section-stack > * {
+          margin-bottom: 0 !important;
+        }
+      `}</style>
+      <div
+        className="audit-setup-section-stack"
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: AUDIT_SETUP_SECTION_GAP,
+          marginBottom: T.spacing.lg,
+        }}
+      >
         {(showCheckingAccount || showSavingsAccount) && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: AUDIT_SETUP_SECTION_GAP }}>
             {showCheckingAccount && (
               <CashAccountSection
                 meta={visibleCheckingAccountMeta}
-                toneColor={T.accent.emerald}
+                toneColor={T.accent.portfolioAsset || T.status.green}
                 title="Checking & Cash"
                 accountOverrides={overridePlaid.cashAccounts}
                 onOverrideAccount={(id, value) =>
@@ -1224,7 +1332,7 @@ export default function InputForm({
             {showSavingsAccount && (
               <CashAccountSection
                 meta={visibleSavingsAccountMeta}
-                toneColor="#3B82F6"
+                toneColor={T.accent.portfolioAsset || T.status.green}
                 title="Savings & Vault"
                 accountOverrides={overridePlaid.cashAccounts}
                 onOverrideAccount={(id, value) =>
@@ -1296,7 +1404,8 @@ export default function InputForm({
           <AuditContextItemsSection
             title="Savings Goals"
             subtitle="Goals stay visible so the audit can protect near-term targets before deploying surplus."
-            accent={T.accent.primary}
+            accent={T.accent.portfolioAsset || T.status.green}
+            icon={Target}
             items={visibleSavingsGoals.map((goal: AuditSetupGoal) => {
               const pct =
                 goal.targetAmount > 0
@@ -1323,13 +1432,15 @@ export default function InputForm({
                 return next;
               })
             }
+            onAdd={() => openAuditAddSheet("goal")}
           />
         )}
         {showOtherAssetSection && (
           <AuditContextItemsSection
             title="Other Assets"
             subtitle="Assets are included in the briefing context; delete any one-off item only for this run."
-            accent={T.accent.cyan}
+            accent={T.accent.portfolioAsset || T.status.green}
+            icon={Wallet}
             items={visibleOtherAssets.map((asset: AuditSetupOtherAsset) => ({
               id: asset.id,
               name: asset.name,
@@ -1350,24 +1461,38 @@ export default function InputForm({
                 return next;
               })
             }
+            onAdd={() => openAuditAddSheet("asset")}
           />
         )}
-      </div>
-      <PendingChargesSection
-        pendingCharges={form.pendingCharges || []}
-        cardOptions={cardOptions}
-        onAddCharge={addPendingCharge}
-        onSelectCard={selectPendingChargeCard}
-        onChangeAmount={changePendingChargeAmount}
-        onRemoveCharge={removePendingCharge}
-        onChangeDescription={changePendingChargeDescription}
-        onToggleConfirmed={togglePendingChargeConfirmed}
-      />
+        <PendingChargesSection
+          pendingCharges={form.pendingCharges || []}
+          cardOptions={cardOptions}
+          onAddCharge={addPendingCharge}
+          onSelectCard={selectPendingChargeCard}
+          onChangeAmount={changePendingChargeAmount}
+          onRemoveCharge={removePendingCharge}
+          onChangeDescription={changePendingChargeDescription}
+          onToggleConfirmed={togglePendingChargeConfirmed}
+        />
 
-      <Card style={{ marginTop: 0, marginBottom: 0, padding: "14px", background: T.bg.card, border: `1px solid ${T.border.subtle}` }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
+      <Card style={{ marginTop: 0, marginBottom: 0, position: "relative", ...vaultSectionFrameStyle() }}>
+        <div
+          style={{
+            minHeight: 76,
+            padding: AUDIT_SETUP_HEADER_PADDING,
+            display: "grid",
+            gridTemplateColumns: "34px minmax(0, 1fr) auto",
+            alignItems: "center",
+            gap: 8,
+            background: vaultHeaderSurfaceBackground(T.accent.primary),
+            borderBottom: `1px solid ${T.border.subtle}`,
+          }}
+        >
+          <div style={vaultIconTileStyle(T.accent.primary)}>
+            <Check size={14} color={T.accent.primary} />
+          </div>
           <div style={{ minWidth: 0 }}>
-            <Label style={{ marginBottom: 4 }}>Week notes</Label>
+            <Label style={{ marginBottom: 4, fontWeight: 800 }}>Week notes</Label>
             <p style={{ fontSize: 11.5, color: T.text.muted, margin: 0, lineHeight: 1.45 }}>
               Add only what changed this week: paid bills, reimbursements, skipped purchases.
             </p>
@@ -1376,42 +1501,45 @@ export default function InputForm({
             style={{
               flexShrink: 0,
               borderRadius: 999,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
-              color: T.text.dim,
+              border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(T.accent.primary, "30")}`,
+              background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(T.accent.primary, "12"),
+              color: T._mode === "light" ? T.text.dim : T.accent.primary,
               fontSize: 9,
               fontFamily: T.font.mono,
               fontWeight: 800,
               letterSpacing: "0.06em",
-              padding: "5px 8px",
+              padding: `${T.spacing.xs}px ${T.spacing.sm}px`,
             }}
           >
             OPTIONAL
           </span>
         </div>
-        <textarea
-          aria-label="Notes for this week"
-          value={form.notes || ""}
-          onChange={(event) => s("notes", event.target.value)}
-          placeholder="e.g. Rent is already paid. $200 reimbursement arrives Friday."
-          style={{
-            width: "100%",
-            minHeight: 78,
-            padding: "12px",
-            borderRadius: T.radius.md,
-            border: `1.5px solid ${T.border.default}`,
-            background: T.bg.elevated,
-            color: T.text.primary,
-            fontSize: 13,
-            fontFamily: T.font.sans,
-            resize: "vertical",
-            boxSizing: "border-box",
-            outline: "none",
-            lineHeight: 1.5,
-          }}
-          className="app-input"
-        />
+        <div style={{ padding: AUDIT_SETUP_BODY_PADDING }}>
+          <textarea
+            aria-label="Notes for this week"
+            value={form.notes || ""}
+            onChange={(event) => s("notes", event.target.value)}
+            placeholder="e.g. Rent is already paid. $200 reimbursement arrives Friday."
+            style={{
+              width: "100%",
+              minHeight: 78,
+              padding: "12px",
+              borderRadius: T.radius.md,
+              border: `1.5px solid ${T.border.default}`,
+              background: T.bg.elevated,
+              color: T.text.primary,
+              fontSize: 13,
+              fontFamily: T.font.sans,
+              resize: "vertical",
+              boxSizing: "border-box",
+              outline: "none",
+              lineHeight: 1.5,
+            }}
+            className="app-input"
+          />
+        </div>
       </Card>
+      </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 4 }}>
         <ConfigSection
@@ -1681,6 +1809,32 @@ export default function InputForm({
           onSubmit(buildMsg(formWithAutoTime), { ...formWithAutoTime, budgetActuals }, isTestMode);
         }}
       />
+      {auditAddSheetStep && (
+        <AddAccountSheet
+          show={Boolean(auditAddSheetStep)}
+          step={auditAddSheetStep}
+          onClose={closeAuditAddSheet}
+          onSetStep={(step: AuditAddSheetStep) => {
+            if (!step) {
+              closeAuditAddSheet();
+              return;
+            }
+            setAuditAddSheetStep(step);
+          }}
+          onAddCard={() => undefined}
+          onAddBank={() => undefined}
+          onAddInvestment={() => undefined}
+          onAddGoal={addAuditSavingsGoal}
+          onAddDebt={() => undefined}
+          onAddAsset={addAuditOtherAsset}
+          onPlaidConnect={() => undefined}
+          plaidLoading={false}
+          plaidResult={null}
+          plaidError={null}
+          plaidImportNotice={null}
+          cardCatalog={null}
+        />
+      )}
       </div>
     </div>
   );

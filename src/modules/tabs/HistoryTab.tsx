@@ -11,12 +11,12 @@
   import { EmptyState as UIEmptyState,Mono as UIMono } from "../components.js";
   import { T } from "../constants.js";
   import { haptic } from "../haptics.js";
-  import { ArrowLeft,Calendar,CheckCircle,Download,Edit3,Filter,Plus,Trash2,TrendingUp,type LucideIcon } from "../icons";
+  import { ArrowLeft,Calendar,CheckCircle,Edit3,FileText,Filter,Plus,type LucideIcon } from "../icons";
+  import { vaultColorAlpha, vaultIconTileStyle, vaultSectionFrameStyle } from "../portfolio/vaultHeaderStyles.js";
   import { shouldShowGating } from "../subscription.js";
-  import { Badge as UIBadge,Card as UICard } from "../ui.js";
+  import { Badge as UIBadge } from "../ui.js";
   import { fmt,fmtDate } from "../utils.js";
   import AuditExportSheet from "./AuditExportSheet.js";
-  import ProBannerBase from "./ProBanner.js";
 
   import type { AuditFormDebt,AuditFormInvestment,AuditRecord } from "../../types/index.js";
   import { useAudit } from "../contexts/AuditContext.js";
@@ -42,14 +42,6 @@ interface NavigationApi {
   setResultsBackTarget?: ((target: string | null) => void) | undefined;
 }
 
-interface CardProps {
-  children?: ReactNode;
-  style?: CSSProperties;
-  onClick?: (() => void) | undefined;
-  animate?: boolean;
-  delay?: number;
-}
-
 interface BadgeProps {
   children?: ReactNode;
   variant?: string;
@@ -68,12 +60,7 @@ interface EmptyStateProps {
   icon: LucideIcon;
   title: string;
   message: string;
-}
-
-interface ProBannerProps {
-  onUpgrade: () => void;
-  label: string;
-  sublabel?: string;
+  accent?: boolean;
 }
 
 interface ProPaywallProps {
@@ -81,11 +68,9 @@ interface ProPaywallProps {
   source?: string;
 }
 
-const Card = UICard as unknown as (props: CardProps) => ReactNode;
 const Badge = UIBadge as unknown as (props: BadgeProps) => ReactNode;
 const Mono = UIMono as unknown as (props: MonoProps) => ReactNode;
 const EmptyState = UIEmptyState as unknown as (props: EmptyStateProps) => ReactNode;
-const ProBanner = ProBannerBase as unknown as (props: ProBannerProps) => ReactNode;
 const TypedLazyProPaywall = LazyProPaywall as unknown as (props: ProPaywallProps) => ReactNode;
 
 const relativeTime = (dateValue: string | null | undefined): string => {
@@ -158,148 +143,37 @@ const HistoryOverviewCard = ({ audits }: { audits: AuditRecord[] }) => {
   const avgScore = scores.length > 0 ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length) : null;
   const delta = latestScore != null && previousScore != null ? latestScore - previousScore : null;
   const trendColor = delta == null ? T.accent.primary : delta >= 0 ? T.status.green : T.status.red;
-  const W = 280;
-  const H = 60;
-  const PX = 8;
-  const PY = 8;
-  const min = scores.length > 0 ? Math.min(...scores) - 5 : 0;
-  const max = scores.length > 0 ? Math.max(...scores) + 5 : 1;
-  const range = max - min || 1;
-  const pts = scores.map((score, index) => ({
-    x: scores.length === 1 ? W / 2 : PX + (index / (scores.length - 1)) * (W - PX * 2),
-    y: PY + (1 - (score - min) / range) * (H - PY * 2),
-  }));
-  const d = pts.map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`).join(" ");
-  const firstPoint = pts[0] ?? null;
-  const lastPoint = pts[pts.length - 1] ?? null;
 
   return (
-    <Card
+    <div
       style={{
         marginBottom: 16,
-        padding: "16px",
-        position: "relative",
-        overflow: "hidden",
-        background: T.bg.card,
-        borderColor: T.border.subtle,
+        paddingBottom: 14,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        display: "grid",
+        gap: 8,
       }}
     >
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background: `radial-gradient(circle at top right, ${trendColor}08 0%, transparent 42%)`,
-          pointerEvents: "none",
-        }}
-      />
-      <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-              <TrendingUp size={13} color={trendColor} strokeWidth={2.5} />
-              <span style={{ fontSize: 11, fontWeight: 800, color: T.text.secondary, fontFamily: T.font.mono, letterSpacing: "0.04em" }}>
-                HEALTH TREND
-              </span>
-            </div>
-            <div style={{ fontSize: 18, fontWeight: 900, color: T.text.primary, letterSpacing: "-0.03em" }}>
-              {latestScore != null ? `${latestGrade} · ${latestScore}` : "Trend pending"}
-            </div>
-            <div style={{ marginTop: 4, fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>
-              {delta == null
-                ? "Run one more scored audit to unlock movement."
-                : `${delta >= 0 ? "Up" : "Down"} ${Math.abs(delta)} point${Math.abs(delta) === 1 ? "" : "s"} from the prior audit.`}
-            </div>
-          </div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 4, flexShrink: 0 }}>
-            <span style={{ fontSize: 16, fontWeight: 900, color: trendColor, fontFamily: T.font.mono }}>
-              {delta == null ? "NEW" : `${delta >= 0 ? "+" : ""}${delta}`}
-            </span>
-            <span style={{ fontSize: 10, color: T.text.dim }}>vs last</span>
-          </div>
+      <div style={{ fontSize: 11, fontWeight: 800, color: T.text.secondary, fontFamily: T.font.mono, letterSpacing: "0.04em" }}>
+        HEALTH TREND
+      </div>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
+        <div style={{ fontSize: 18, fontWeight: 900, color: T.text.primary, letterSpacing: "-0.03em" }}>
+          {latestScore != null ? `${latestGrade} · ${latestScore}` : "Trend pending"}
         </div>
-
-        <div style={{ display: "grid", gap: 10 }}>
-          <div
-            style={{
-              padding: "10px 10px 8px",
-              borderRadius: T.radius.lg,
-              background: `${T.bg.elevated}B8`,
-              border: `1px solid ${T.border.subtle}`,
-              minHeight: 92,
-            }}
-          >
-            {scores.length > 1 && firstPoint && lastPoint ? (
-              <>
-                <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} style={{ display: "block" }}>
-                  <defs>
-                    <linearGradient id="historyTrendGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={trendColor} stopOpacity="0.2" />
-                      <stop offset="100%" stopColor={trendColor} stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  <path d={`${d} L${lastPoint.x},${H} L${firstPoint.x},${H} Z`} fill="url(#historyTrendGrad)" />
-                  <path d={d} fill="none" stroke={trendColor} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                  {pts.map((point, index) => (
-                    <circle key={index} cx={point.x} cy={point.y} r={index === pts.length - 1 ? 3.5 : 0} fill={trendColor} />
-                  ))}
-                </svg>
-                <div style={{ marginTop: 6, fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>
-                  Last {scores.length} scored audits
-                </div>
-              </>
-            ) : (
-              <div style={{ display: "flex", height: "100%", minHeight: 74, alignItems: "center", justifyContent: "center", textAlign: "center", color: T.text.secondary, fontSize: 11, lineHeight: 1.45 }}>
-                One more scored audit will draw the chart.
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-            {[
-            {
-              label: "Latest",
-              value: latestScore != null ? `${latestScore}` : "—",
-              note: latestScoredAudit ? relativeTime(latestScoredAudit.date || latestScoredAudit.ts) : "No score yet",
-            },
-            {
-              label: "Average",
-              value: avgScore != null ? `${avgScore}` : "—",
-              note: scores.length > 0 ? `${scores.length} scored audits` : "Waiting for scores",
-            },
-            {
-              label: "Archive",
-              value: `${audits.length}`,
-              note: "audits stored",
-            },
-            ].map(stat => (
-              <div
-                key={stat.label}
-                style={{
-                  padding: "10px 10px 9px",
-                  borderRadius: T.radius.lg,
-                  background: `${T.bg.elevated}A8`,
-                  border: `1px solid ${T.border.subtle}`,
-                  display: "flex",
-                  flexDirection: "column",
-                  justifyContent: "space-between",
-                  minHeight: 82,
-                }}
-              >
-                <span style={{ fontSize: 9, fontWeight: 800, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.05em", textTransform: "uppercase" }}>
-                  {stat.label}
-                </span>
-                <span style={{ fontSize: 21, fontWeight: 900, color: T.text.primary, letterSpacing: "-0.03em" }}>
-                  {stat.value}
-                </span>
-                <span style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.3 }}>
-                  {stat.note}
-                </span>
-              </div>
-            ))}
-          </div>
+        <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>
+          {latestScoredAudit ? `${relativeTime(latestScoredAudit.date || latestScoredAudit.ts)} latest` : "No score yet"}
+          {avgScore != null ? ` · ${avgScore} average` : ""}
+          {delta != null ? ` · ${delta >= 0 ? "+" : ""}${delta} vs last` : ""}
+          {` · ${audits.length} stored`}
         </div>
       </div>
-    </Card>
+      <div style={{ fontSize: 11, color: trendColor, lineHeight: 1.45 }}>
+        {delta == null
+          ? "Run one more scored audit to unlock movement."
+          : `${delta >= 0 ? "Up" : "Down"} ${Math.abs(delta)} point${Math.abs(delta) === 1 ? "" : "s"} from the prior audit.`}
+      </div>
+    </div>
   );
 };
 
@@ -307,6 +181,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
   void _themeTick;
   const { history: audits, deleteHistoryItem: onDelete, handleManualImport } = useAudit();
   const { navTo, setResultsBackTarget } = useNavigation() as NavigationApi;
+  const archiveAccent = T.accent.settingsRow || T.status.blue;
 
   const onSelect = (audit: AuditRecord): void => {
     if (setResultsBackTarget) setResultsBackTarget("history");
@@ -368,6 +243,16 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
       toast.error(error instanceof Error ? error.message : "Export failed");
     }
   };
+  const pendingDeleteAudit = confirmDelete
+    ? filteredAudits.find((audit, index) => getAuditKey(audit, index) === confirmDelete)
+      || audits.find((audit, index) => getAuditKey(audit, index) === confirmDelete)
+      || null
+    : null;
+  const auditStatusCounts = {
+    green: audits.filter((audit) => getAuditColor(audit) === "GREEN").length,
+    yellow: audits.filter((audit) => getAuditColor(audit) === "YELLOW").length,
+    red: audits.filter((audit) => getAuditColor(audit) === "RED").length,
+  };
 
   return (
     <div
@@ -383,11 +268,22 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
     >
       <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column" }}>
         {shouldShowGating() && !proEnabled && (
-          <ProBanner
-            onUpgrade={() => setShowPaywall(true)}
-            label="Showing last 12 audits"
-            sublabel="Upgrade to Pro for full history"
-          />
+          <button type="button"
+            onClick={() => setShowPaywall(true)}
+            style={{
+              alignSelf: "flex-start",
+              marginBottom: 10,
+              padding: 0,
+              border: "none",
+              background: "transparent",
+              color: T.accent.primary,
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            Upgrade to Pro for full audit history →
+          </button>
         )}
         {showPaywall && (
           <Suspense fallback={null}>
@@ -435,39 +331,63 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
 
         <HistoryOverviewCard audits={audits} />
 
-        <Card style={{ marginBottom: 16, padding: "16px", background: T.bg.card, border: `1px solid ${T.border.subtle}` }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: T.text.secondary, fontFamily: T.font.mono, letterSpacing: "0.04em" }}>
-                ARCHIVE TOOLS
-              </div>
-              <div style={{ marginTop: 4, fontSize: 13, fontWeight: 700, color: T.text.primary }}>
-                Export, filter, and import audit results
-              </div>
+        <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
+          <div
+            style={{
+              minHeight: 76,
+              padding: "14px 12px",
+              display: "grid",
+              gridTemplateColumns: "34px minmax(0, 1fr) auto",
+              alignItems: "center",
+              gap: 8,
+              borderBottom: `1px solid ${T.border.subtle}`,
+            }}
+          >
+            <div style={vaultIconTileStyle(archiveAccent)}>
+              <FileText size={14} color={archiveAccent} />
+            </div>
+            <div style={{ minWidth: 0, display: "grid", gap: 6 }}>
+              <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 850, color: T.text.prominent || T.text.primary, letterSpacing: 0, lineHeight: 1.12 }}>
+                Archive Tools
+              </h2>
+              <span
+                style={{
+                  justifySelf: "start",
+                  height: 24,
+                  padding: "0 9px",
+                  borderRadius: 999,
+                  border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(archiveAccent, "30")}`,
+                  background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(archiveAccent, "12"),
+                  color: T._mode === "light" ? T.text.dim : archiveAccent,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  fontFamily: T.font.mono,
+                  fontSize: 10,
+                  fontWeight: 800,
+                  lineHeight: 1,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Import and export
+              </span>
             </div>
             {audits.length > 0 && (
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 {selMode && sel.size > 0 && (
                   <button type="button"
                     onClick={() => void doExportSel()}
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 3,
-                      padding: "7px 12px",
-                      borderRadius: T.radius.md,
-                      border: `1px solid ${T.accent.primary}40`,
-                      background: T.accent.primaryDim,
+                      padding: 0,
+                      border: "none",
+                      background: "transparent",
                       color: T.accent.primary,
                       fontSize: 11,
                       fontWeight: 700,
                       cursor: "pointer",
-                      fontFamily: T.font.mono,
                       transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
                     }}
                   >
-                    <Download size={10} />
-                    EXPORT {sel.size}
+                    Export {sel.size}
                   </button>
                 )}
                 <button type="button"
@@ -477,37 +397,29 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                     setConfirmDelete(null);
                   }}
                   style={{
-                    padding: "7px 12px",
-                    borderRadius: T.radius.md,
-                    border: `1px solid ${T.border.default}`,
-                    background: T.bg.card,
+                    padding: 0,
+                    border: "none",
+                    background: "transparent",
                     color: selMode ? T.accent.primary : T.text.dim,
                     fontSize: 11,
                     fontWeight: 700,
                     cursor: "pointer",
-                    fontFamily: T.font.mono,
                     transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
                   }}
                 >
-                  {selMode ? "CANCEL" : "SELECT"}
+                  {selMode ? "Cancel selection" : "Select"}
                 </button>
                 <button type="button"
                   onClick={() => void handleExportCsv()}
                   title="Export CSV"
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: T.radius.sm,
-                    border: `1px solid ${T.border.default}`,
-                    background: T.bg.card,
+                    padding: 0,
+                    border: "none",
+                    background: "transparent",
                     color: T.text.dim,
                     cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 8,
+                    fontSize: 11,
                     fontWeight: 700,
-                    fontFamily: T.font.mono,
                     transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
                   }}
                 >
@@ -517,15 +429,13 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                   onClick={() => void handleExportJson()}
                   title="Export All JSON"
                   style={{
-                    padding: "7px 12px",
-                    borderRadius: T.radius.md,
-                    border: `1px solid ${T.border.default}`,
-                    background: T.bg.card,
+                    padding: 0,
+                    border: "none",
+                    background: "transparent",
                     color: T.text.dim,
                     fontSize: 11,
                     fontWeight: 700,
                     cursor: "pointer",
-                    fontFamily: T.font.mono,
                     transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
                   }}
                 >
@@ -535,6 +445,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
             )}
           </div>
 
+          <div style={{ padding: "0 12px" }}>
           <div style={{ display: "flex", gap: 10, marginBottom: showManualPaste ? 10 : 0 }}>
             <button type="button"
               onClick={async () => {
@@ -549,11 +460,12 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
               }}
               style={{
                 flex: 1,
-                padding: "14px",
-                borderRadius: T.radius.lg,
-                border: `1px solid ${T.accent.emerald}24`,
-                background: T.bg.elevated,
-                color: T.accent.emerald,
+                padding: "14px 0",
+                borderRadius: 0,
+                border: "none",
+                borderBottom: `1px solid ${T.border.subtle}`,
+                background: "transparent",
+                color: archiveAccent,
                 fontSize: 13,
                 fontWeight: 700,
                 cursor: "pointer",
@@ -570,10 +482,11 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
               onClick={() => setShowManualPaste(!showManualPaste)}
               style={{
                 width: 54,
-                borderRadius: T.radius.lg,
-                border: `1px solid ${T.border.default}`,
-                background: showManualPaste ? T.bg.card : T.bg.card,
-                color: showManualPaste ? T.accent.primary : T.text.dim,
+                borderRadius: 0,
+                border: "none",
+                borderBottom: `1px solid ${T.border.subtle}`,
+                background: "transparent",
+                color: showManualPaste ? archiveAccent : T.text.dim,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -621,7 +534,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                     flex: 1,
                     padding: "12px",
                     borderRadius: T.radius.md,
-                    background: T.accent.emerald,
+                    background: archiveAccent,
                     color: "white",
                     fontWeight: 700,
                     fontSize: 13,
@@ -687,10 +600,17 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
           )}
 
           {audits.length > 0 && (
-            <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 12, marginTop: 12, flexWrap: "wrap" }}>
               {STATUS_FILTERS.map((filterValue) => {
                 const active = statusFilter === filterValue;
-                const label = filterValue || "All";
+                const label =
+                  filterValue === "YELLOW"
+                    ? "Warnings"
+                    : filterValue === "RED"
+                      ? "Failures"
+                      : filterValue === "GREEN"
+                        ? "Green"
+                        : "All";
                 const color =
                   filterValue === "GREEN"
                     ? T.status.green
@@ -709,39 +629,47 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                       setConfirmDelete(null);
                     }}
                     style={{
-                      padding: "6px 14px",
-                      borderRadius: 99,
+                      padding: 0,
                       fontSize: 10.5,
                       fontWeight: 700,
-                      border: `1px solid ${active ? color : T.border.subtle}`,
-                      background: active ? `${color}14` : T.bg.elevated,
+                      border: "none",
+                      background: "transparent",
                       color: active ? color : T.text.dim,
                       cursor: "pointer",
                       fontFamily: T.font.mono,
                       letterSpacing: "0.03em",
+                      textDecoration: active ? "underline" : "none",
+                      textUnderlineOffset: 3,
                       transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 5,
                     }}
                   >
-                    {filterValue && <div style={{ width: 7, height: 7, borderRadius: "50%", background: color }} />}
-                    {label} <span style={{ opacity: 0.6, fontSize: 10 }}>({count})</span>
+                    {label} {count}
                   </button>
                 );
               })}
             </div>
           )}
-        </Card>
+          {audits.length > 0 && (
+            <div style={{ marginTop: 10, fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, lineHeight: 1.5 }}>
+              {audits.length} audits · {audits.filter((audit) => !audit.isTest).length} live · {audits.filter((audit) => audit.isTest).length} test · {auditStatusCounts.yellow} warnings · {auditStatusCounts.red} failures
+            </div>
+          )}
+          </div>
+        </div>
 
         {filteredAudits.length === 0 && audits.length > 0 ? (
-          <EmptyState icon={Filter} title={`No ${statusFilter} Audits`} message="Try a different filter or run a new audit." />
+          <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
+            <EmptyState accent={false} icon={Filter} title={`No ${statusFilter} Audits`} message="Try a different filter or run a new audit." />
+          </div>
         ) : audits.length === 0 ? (
-          <EmptyState
-            icon={Calendar}
-            title="No Audits Yet"
-            message="Import an AI result or run a new audit to start the archive."
-          />
+          <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
+            <EmptyState
+              accent={false}
+              icon={Calendar}
+              title="No Audits Yet"
+              message="Import an AI result or run a new audit to start the archive."
+            />
+          </div>
         ) : (
           (() => {
             let lastMonth: string | null = null;
@@ -750,7 +678,6 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
               const showMonthHeader = monthKey !== lastMonth;
               lastMonth = monthKey;
               const auditKey = getAuditKey(audit, index);
-              const isConfirming = confirmDelete === auditKey;
               const rawStatus = audit.parsed?.status || "UNKNOWN";
               let statusColor: "GREEN" | "YELLOW" | "RED" | "UNKNOWN" = "UNKNOWN";
               let statusText = rawStatus;
@@ -808,317 +735,182 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                       <div style={{ flex: 1, height: 1, background: T.border.subtle }} />
                     </div>
                   )}
-                  <Card
-                    animate
-                    delay={Math.min(index * 40, 400)}
-                    onClick={selMode ? () => toggle(auditKey) : isConfirming ? undefined : () => onSelect(audit)}
+                  <div
+                    onClick={selMode ? () => toggle(auditKey) : () => onSelect(audit)}
                     style={{
-                      padding: "16px",
-                      position: "relative",
-                      overflow: "hidden",
-                      ...(sel.has(auditKey)
-                        ? { borderColor: `${T.accent.primary}35`, background: `${T.accent.primary}08` }
-                        : {}),
-                      ...(isConfirming ? { borderColor: `${T.status.red}30`, background: `${T.status.red}06` } : {}),
+                      padding: "14px 0",
+                      borderBottom: `1px solid ${T.border.subtle}`,
+                      cursor: "pointer",
+                      background: sel.has(auditKey) ? `${T.accent.primary}08` : "transparent",
                     }}
                   >
-                    <div
-                      style={{
-                        position: "absolute",
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        width: 4,
-                        background: accentColor,
-                        opacity: 0.8,
-                      }}
-                    />
-                    <div
-                      style={{
-                        position: "absolute",
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        width: 60,
-                        background: `linear-gradient(90deg, ${accentColor}15, transparent)`,
-                        pointerEvents: "none",
-                      }}
-                    />
-                    {isConfirming ? (
-                      <div>
-                        <p style={{ fontSize: 12, color: T.status.red, fontWeight: 600, marginBottom: 10 }}>
-                          Delete audit from {fmtDate(audit.date || audit.ts)}?
-                        </p>
-                        <div style={{ display: "flex", gap: 8 }}>
-                          <button type="button"
-                            onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                              event.stopPropagation();
-                              onDelete(audit);
-                              setConfirmDelete(null);
-                            }}
-                            style={{
-                              flex: 1,
-                              padding: 10,
-                              borderRadius: T.radius.md,
-                              border: "none",
-                              background: T.status.red,
-                              color: "white",
-                              fontSize: 12,
-                              fontWeight: 700,
-                              cursor: "pointer",
-                            }}
-                          >
-                            Delete
-                          </button>
-                          <button type="button"
-                            onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                              event.stopPropagation();
-                              setConfirmDelete(null);
-                            }}
-                            className="btn-secondary"
-                            style={{ flex: 1 }}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                            {selMode && (
-                              <div
-                                style={{
-                                  width: 20,
-                                  height: 20,
-                                  borderRadius: 6,
-                                  flexShrink: 0,
-                                  border: `2px solid ${sel.has(auditKey) ? "transparent" : T.text.dim}`,
-                                  background: sel.has(auditKey) ? T.accent.primary : "transparent",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  transition: "transform .2s, opacity .2s, background-color .2s, border-color .2s, color .2s, box-shadow .2s",
-                                }}
-                              >
-                                {sel.has(auditKey) && <CheckCircle size={12} color={T.bg.base} strokeWidth={3} />}
-                              </div>
-                            )}
-                            <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                <span
-                                  style={{
-                                    fontSize: 16,
-                                    fontWeight: 800,
-                                    color: T.text.primary,
-                                    letterSpacing: "-0.01em",
-                                  }}
-                                >
-                                  {fmtDate(audit.date || audit.ts)}
-                                </span>
-                                <span style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>
-                                  {relativeTime(audit.date || audit.ts)}
-                                </span>
-                                {audit.isTest && (
-                                  <Badge variant="amber" style={{ padding: "3px 6px" }}>
-                                    TEST
-                                  </Badge>
-                                )}
-                              </div>
-                              {audit.parsed?.netWorth != null && (
-                                <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 2 }}>
-                                  <span style={{ fontSize: 10, fontWeight: 700, color: T.text.dim, letterSpacing: "0.05em" }}>
-                                    NET WORTH:
-                                  </span>
-                                  <Mono size={13} weight={600} color={T.text.primary}>
-                                    {fmt(audit.parsed.netWorth)}
-                                  </Mono>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          <div style={{ display: "flex", gap: 6, position: "relative", zIndex: 2 }}>
-                            {!selMode && (
-                              <button type="button"
-                                onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                                  event.stopPropagation();
-                                  setExportAuditRecord(audit);
-                                }}
-                                style={{
-                                  width: 32,
-                                  height: 32,
-                                  borderRadius: T.radius.md,
-                                  border: `1px solid ${T.border.subtle}`,
-                                  background: T.bg.elevated,
-                                  color: T.text.secondary,
-                                  cursor: "pointer",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  transition: "transform .2s, opacity .2s, background-color .2s, border-color .2s, color .2s, box-shadow .2s",
-                                }}
-                              >
-                                <Download size={14} strokeWidth={2.5} />
-                              </button>
-                            )}
-                            {!selMode && (
-                              <button type="button"
-                                onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                                  event.stopPropagation();
-                                  setConfirmDelete(auditKey);
-                                  haptic.warning();
-                                }}
-                                style={{
-                                  width: 32,
-                                  height: 32,
-                                  borderRadius: T.radius.md,
-                                  border: `1px solid ${T.status.red}20`,
-                                  background: T.status.redDim,
-                                  color: T.status.red,
-                                  cursor: "pointer",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  transition: "transform .2s, opacity .2s, background-color .2s, border-color .2s, color .2s, box-shadow .2s",
-                                }}
-                              >
-                                <Trash2 size={14} strokeWidth={2.5} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {(audit.parsed?.healthScore?.score != null || audit.model) && (
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                            {audit.parsed?.healthScore?.score != null && (() => {
-                              const score = audit.parsed.healthScore.score;
-                              const grade = getGradeLetter(score);
-                              const scoreColor = score >= 80 ? T.status.green : score >= 60 ? T.status.amber : T.status.red;
-                              return (
-                                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                  <span
-                                    style={{
-                                      fontSize: 11,
-                                      fontWeight: 800,
-                                      color: scoreColor,
-                                      background: `${scoreColor}15`,
-                                      border: `1px solid ${scoreColor}30`,
-                                      padding: "3px 10px",
-                                      borderRadius: 99,
-                                      fontFamily: T.font.mono,
-                                      letterSpacing: "0.02em",
-                                    }}
-                                  >
-                                    {score} · {grade}
-                                  </span>
-                                </div>
-                              );
-                            })()}
-                            {audit.model && (
-                              <span
-                                style={{
-                                  fontSize: 9,
-                                  fontWeight: 700,
-                                  color: T.text.dim,
-                                  background: `${T.text.dim}12`,
-                                  border: `1px solid ${T.text.dim}20`,
-                                  padding: "2px 7px",
-                                  borderRadius: 99,
-                                  fontFamily: T.font.mono,
-                                  letterSpacing: "0.03em",
-                                  textTransform: "uppercase",
-                                }}
-                              >
-                                {audit.model}
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        {audit.form && (
-                          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", paddingTop: 10, borderTop: `1px solid ${T.border.subtle}` }}>
-                            {audit.form.checking != null && (
-                              <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                                <span style={{ fontSize: 10, fontWeight: 700, color: T.text.dim, letterSpacing: "0.02em" }}>
-                                  CHK
-                                </span>
-                                <Mono size={11} weight={600} color={T.text.secondary}>
-                                  {fmt(parseFloat(String(audit.form.checking)) || 0)}
-                                </Mono>
-                              </div>
-                            )}
-                            {audit.form.debts && audit.form.debts.length > 0 && (
-                              <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                                <span style={{ fontSize: 10, fontWeight: 700, color: T.status.red, letterSpacing: "0.02em" }}>
-                                  OWED
-                                </span>
-                                <Mono size={11} weight={600} color={T.text.secondary}>
-                                  {fmt(audit.form.debts.reduce((sum, debt) => sum + getDebtAmount(debt), 0))}
-                                </Mono>
-                              </div>
-                            )}
-                            {audit.form.investments && audit.form.investments.length > 0 && (
-                              <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                                <span style={{ fontSize: 10, fontWeight: 700, color: T.status.amber, letterSpacing: "0.02em" }}>
-                                  INV
-                                </span>
-                                <Mono size={11} weight={600} color={T.text.secondary}>
-                                  {fmt(audit.form.investments.reduce((sum, investment) => sum + getInvestmentAmount(investment), 0))}
-                                </Mono>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "flex-start",
-                            gap: 10,
-                            padding: "10px 14px",
-                            background: `linear-gradient(135deg, ${accentColor}15, ${accentColor}05)`,
-                            borderRadius: T.radius.md,
-                            border: `1px solid ${accentColor}30`,
-                          }}
-                        >
-                          <div
-                            style={{
-                              width: 10,
-                              height: 10,
-                              borderRadius: "50%",
-                              background: accentColor,
-                              boxShadow: `0 0 12px ${accentColor}80`,
-                              flexShrink: 0,
-                              marginTop: 3,
-                            }}
-                          />
-                          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <div style={{ display: "grid", gap: 6 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+                        <div style={{ display: "flex", alignItems: "baseline", gap: 10, minWidth: 0, flexWrap: "wrap" }}>
+                          {selMode && (
                             <span
                               style={{
-                                fontSize: 11,
-                                fontWeight: 800,
-                                color: accentColor,
-                                letterSpacing: "0.04em",
-                                textTransform: "uppercase",
+                                width: 16,
+                                height: 16,
+                                borderRadius: 4,
+                                flexShrink: 0,
+                                border: `2px solid ${sel.has(auditKey) ? "transparent" : T.text.dim}`,
+                                background: sel.has(auditKey) ? T.accent.primary : "transparent",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
                               }}
                             >
-                              {statusColor}
+                              {sel.has(auditKey) && <CheckCircle size={10} color={T.bg.base} strokeWidth={3} />}
                             </span>
-                            {(statusText || audit.parsed?.healthScore?.summary) && (
-                              <span style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.4, opacity: 0.9 }}>
-                                {statusText || audit.parsed?.healthScore?.summary}
+                          )}
+                          {audit.parsed?.healthScore?.score != null && (() => {
+                            const score = audit.parsed.healthScore.score;
+                            const grade = getGradeLetter(score);
+                            const scoreColor = score >= 80 ? T.status.green : score >= 60 ? T.status.amber : T.status.red;
+                            return (
+                              <span style={{ fontSize: 14, fontWeight: 900, color: scoreColor, fontFamily: T.font.mono }}>
+                                {grade}
                               </span>
-                            )}
-                          </div>
+                            );
+                          })()}
+                          <span style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
+                            {fmtDate(audit.date || audit.ts)}
+                          </span>
+                          {audit.isTest && (
+                            <Badge variant="amber" style={{ padding: "3px 6px" }}>
+                              TEST
+                            </Badge>
+                          )}
                         </div>
+                        {!selMode && (
+                          <div style={{ display: "flex", gap: 12, flexShrink: 0 }}>
+                            <button type="button"
+                              onClick={(event: MouseEvent<HTMLButtonElement>) => {
+                                event.stopPropagation();
+                                setExportAuditRecord(audit);
+                              }}
+                              style={{
+                                padding: 0,
+                                border: "none",
+                                background: "transparent",
+                                color: T.accent.primary,
+                                cursor: "pointer",
+                                fontSize: 11,
+                                fontWeight: 700,
+                              }}
+                            >
+                              Export
+                            </button>
+                            <button type="button"
+                              onClick={(event: MouseEvent<HTMLButtonElement>) => {
+                                event.stopPropagation();
+                                setConfirmDelete(auditKey);
+                                haptic.warning();
+                              }}
+                              style={{
+                                padding: 0,
+                                border: "none",
+                                background: "transparent",
+                                color: T.status.red,
+                                cursor: "pointer",
+                                fontSize: 11,
+                                fontWeight: 700,
+                              }}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </Card>
+
+                      <div style={{ fontSize: 10.5, color: T.text.dim, fontFamily: T.font.mono, lineHeight: 1.5 }}>
+                        {relativeTime(audit.date || audit.ts)}
+                        {audit.parsed?.healthScore?.score != null ? ` · ${audit.parsed.healthScore.score} pts` : ""}
+                        {audit.model ? ` · ${audit.model}` : ""}
+                        {audit.parsed?.netWorth != null ? ` · NW ${fmt(audit.parsed.netWorth)}` : ""}
+                        {audit.form?.checking != null ? ` · CHK ${fmt(parseFloat(String(audit.form.checking)) || 0)}` : ""}
+                        {audit.form?.debts && audit.form.debts.length > 0 ? ` · OWED ${fmt(audit.form.debts.reduce((sum, debt) => sum + getDebtAmount(debt), 0))}` : ""}
+                        {audit.form?.investments && audit.form.investments.length > 0 ? ` · INV ${fmt(audit.form.investments.reduce((sum, investment) => sum + getInvestmentAmount(investment), 0))}` : ""}
+                      </div>
+
+                      {(statusText || audit.parsed?.healthScore?.summary) && (
+                        <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45 }}>
+                          <span style={{ color: accentColor, fontWeight: 800 }}>{statusColor}</span>
+                          {` · ${statusText || audit.parsed?.healthScore?.summary}`}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               );
             });
           })()
+        )}
+        {pendingDeleteAudit && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-audit-title"
+            onClick={() => setConfirmDelete(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 80,
+              background: "rgba(0,0,0,0.42)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 20,
+            }}
+          >
+            <div
+              onClick={(event) => event.stopPropagation()}
+              style={{
+                width: "min(420px, 100%)",
+                borderRadius: T.radius.lg,
+                border: `1px solid ${T.border.default}`,
+                background: T.bg.elevated,
+                padding: 18,
+                boxShadow: T.shadow.lg,
+              }}
+            >
+              <div id="delete-audit-title" style={{ fontSize: 17, fontWeight: 850, color: T.text.primary, letterSpacing: "-0.02em" }}>
+                Delete audit?
+              </div>
+              <p style={{ margin: "8px 0 16px", fontSize: 13, color: T.text.secondary, lineHeight: 1.55 }}>
+                Delete the {fmtDate(pendingDeleteAudit.date || pendingDeleteAudit.ts)} audit from history? This cannot be undone.
+              </p>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <button type="button"
+                  onClick={() => setConfirmDelete(null)}
+                  className="btn-secondary"
+                  style={{ minWidth: 96 }}
+                >
+                  Cancel
+                </button>
+                <button type="button"
+                  onClick={() => {
+                    onDelete(pendingDeleteAudit);
+                    setConfirmDelete(null);
+                  }}
+                  style={{
+                    minWidth: 96,
+                    padding: "10px 14px",
+                    borderRadius: T.radius.md,
+                    border: "none",
+                    background: T.status.red,
+                    color: "white",
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>

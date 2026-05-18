@@ -1,0 +1,695 @@
+/* @vitest-environment jsdom */
+
+import React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+const renewals = [
+  {
+    id: "netflix",
+    name: "NETFLIX.COM",
+    amount: 19,
+    interval: 1,
+    intervalUnit: "months",
+    category: "subs",
+    nextDue: "2026-06-12",
+    chargedTo: "Chase Freedom",
+  },
+  {
+    id: "apple-music",
+    name: "Apple Music",
+    amount: 10.99,
+    interval: 1,
+    intervalUnit: "months",
+    category: "subs",
+    nextDue: "2026-06-01",
+    chargedTo: "Apple Card",
+    stackParentMerchant: "apple",
+    stackParentName: "Apple",
+  },
+  {
+    id: "apple-icloud",
+    name: "iCloud+",
+    amount: 2.99,
+    interval: 1,
+    intervalUnit: "months",
+    category: "subs",
+    nextDue: "2026-06-02",
+    chargedTo: "Apple Card",
+    stackParentMerchant: "apple",
+    stackParentName: "Apple",
+  },
+  {
+    id: "spotify",
+    name: "SPOT*PREMIUM",
+    amount: 11.99,
+    interval: 1,
+    intervalUnit: "months",
+    category: "subs",
+    nextDue: "2026-06-10",
+    chargedTo: "Prime Visa",
+    status: "skipped",
+    skipDate: "2026-05-14",
+    originalRenewalDate: "2026-06-10",
+    nextActiveRenewalDate: "2026-07-10",
+  },
+];
+let auditSavingsSignals = {
+  priceHikes: [
+    {
+      id: "price-netflix",
+      providerName: "Netflix",
+      merchant: "NETFLIX.COM",
+      currentAmount: 19,
+      previousMedianAmount: 15,
+      pctIncrease: 0.2667,
+      confidence: "high",
+      detectedAt: "2026-05-10",
+    },
+  ],
+  zombieCandidates: [
+    {
+      id: "zombie-netflix",
+      providerName: "Netflix",
+      merchant: "NETFLIX.COM",
+      confidence: "high",
+      lookbackDays: 120,
+      detectedAt: "2026-05-11",
+    },
+  ],
+  trialConversions: [
+    {
+      id: "trial-spotify",
+      providerName: "Spotify",
+      merchant: "SPOT*PREMIUM",
+      trialAmount: 0,
+      paidAmount: 11.99,
+      daysSinceConversion: 2,
+      conversionDate: "2026-05-12",
+      confidence: "high",
+    },
+  ],
+};
+
+vi.mock("../contexts/AuditContext.js", () => ({
+  useAudit: () => ({
+    current: {
+      isTest: true,
+      demoPortfolio: {
+        renewals,
+        cards: [{ id: "prime", name: "Prime Visa", issuer: "Chase" }],
+        bankAccounts: [],
+      },
+      parsed: {
+        structured: {
+          auditSavingsSection: {
+            signals: auditSavingsSignals,
+          },
+        },
+      },
+    },
+  }),
+}));
+
+vi.mock("../contexts/PortfolioContext.js", () => ({
+  usePortfolio: () => ({
+    renewals: [],
+    setRenewals: vi.fn(),
+    cards: [],
+    bankAccounts: [],
+    cardAnnualFees: [],
+  }),
+}));
+
+vi.mock("../contexts/NavigationContext.js", () => ({
+  useNavigation: () => ({ navTo: vi.fn() }),
+}));
+
+vi.mock("../contexts/SettingsContext.js", () => ({
+  useSettings: () => ({
+    financialConfig: {
+      income: "6000",
+      payFrequency: "monthly",
+      customValuations: {},
+    },
+  }),
+}));
+
+vi.mock("../hooks/useResponsiveLayout.js", () => ({
+  useResponsiveLayout: () => ({ isNarrowPhone: false, isTablet: false, isLargeTablet: true }),
+}));
+
+vi.mock("../useSubscriptions.js", () => ({
+  useSubscriptions: () => ({ detected: [], dismissSuggestion: vi.fn() }),
+}));
+
+vi.mock("../rewardsDecisionContext.js", () => ({
+  loadRewardDecisionContext: vi.fn(() => new Promise(() => {})),
+}));
+
+import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
+import RenewalsTab from "./RenewalsTab";
+
+afterEach(() => {
+  if (root) {
+    act(() => {
+      root?.unmount();
+    });
+  }
+  root = null;
+  container?.remove();
+  container = null;
+  document.body.innerHTML = "";
+});
+
+beforeEach(() => {
+  auditSavingsSignals = {
+    priceHikes: [
+      {
+        id: "price-netflix",
+        providerName: "Netflix",
+        merchant: "NETFLIX.COM",
+        currentAmount: 19,
+        previousMedianAmount: 15,
+        pctIncrease: 0.2667,
+        confidence: "high",
+        detectedAt: "2026-05-10",
+      },
+    ],
+    zombieCandidates: [
+      {
+        id: "zombie-netflix",
+        providerName: "Netflix",
+        merchant: "NETFLIX.COM",
+        confidence: "high",
+        lookbackDays: 120,
+        detectedAt: "2026-05-11",
+      },
+    ],
+    trialConversions: [
+      {
+        id: "trial-spotify",
+        providerName: "Spotify",
+        merchant: "SPOT*PREMIUM",
+        trialAmount: 0,
+        paidAmount: 11.99,
+        daysSinceConversion: 2,
+        conversionDate: "2026-05-12",
+        confidence: "high",
+      },
+    ],
+  };
+  renewals.splice(0, renewals.length,
+    {
+      id: "netflix",
+      name: "NETFLIX.COM",
+      amount: 19,
+      interval: 1,
+      intervalUnit: "months",
+      category: "subs",
+      nextDue: "2026-06-12",
+      chargedTo: "Chase Freedom",
+    },
+    {
+      id: "apple-music",
+      name: "Apple Music",
+      amount: 10.99,
+      interval: 1,
+      intervalUnit: "months",
+      category: "subs",
+      nextDue: "2026-06-01",
+      chargedTo: "Apple Card",
+      stackParentMerchant: "apple",
+      stackParentName: "Apple",
+    },
+    {
+      id: "apple-icloud",
+      name: "iCloud+",
+      amount: 2.99,
+      interval: 1,
+      intervalUnit: "months",
+      category: "subs",
+      nextDue: "2026-06-02",
+      chargedTo: "Apple Card",
+      stackParentMerchant: "apple",
+      stackParentName: "Apple",
+    },
+    {
+      id: "spotify",
+      name: "SPOT*PREMIUM",
+      amount: 11.99,
+      interval: 1,
+      intervalUnit: "months",
+      category: "subs",
+      nextDue: "2026-06-10",
+      chargedTo: "Prime Visa",
+      status: "skipped",
+      skipDate: "2026-05-14",
+      originalRenewalDate: "2026-06-10",
+      nextActiveRenewalDate: "2026-07-10",
+    },
+  );
+  vi.mocked(loadRewardDecisionContext).mockImplementation(() => new Promise(() => {}));
+  window.confirm = vi.fn(() => true);
+  window.open = vi.fn();
+});
+
+async function renderRenewals({ waitForRewards = false, proEnabled = true } = {}) {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => {
+    root?.render(<RenewalsTab proEnabled={proEnabled} embedded />);
+  });
+  if (waitForRewards) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  } else {
+    await Promise.resolve();
+  }
+}
+
+function clickSubscriptionOptions(label: string) {
+  const more = container?.querySelector(`button[aria-label="Subscription options for ${label}"]`);
+  act(() => {
+    more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
+function clickMenuItem(label: string) {
+  const item = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((button) => button.textContent === label);
+  act(() => {
+    item?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
+function getExpenseNameInput() {
+  return container?.querySelector('input[aria-label="Expense name"]') as HTMLInputElement | null;
+}
+
+function getCostInput() {
+  return container?.querySelector('input[aria-label="Cost per cycle"]') as HTMLInputElement | null;
+}
+
+describe("RenewalsTab redesign", () => {
+  it("renders a top status layer with monthly spend, count, and income percentage", async () => {
+    await renderRenewals();
+
+    expect(container?.textContent).toContain("$32.98/mo");
+    expect(container?.textContent).toContain("across 3 subscriptions");
+    expect(container?.textContent).toContain("Add subscription");
+  });
+
+  it("places the PRO banner before the active list and audit snapshot banner", async () => {
+    await renderRenewals({ proEnabled: false });
+
+    const pageText = container?.textContent || "";
+    expect(pageText.indexOf("Find bills you forgot to track")).toBeGreaterThan(-1);
+    expect(pageText.indexOf("Find bills you forgot to track")).toBeLessThan(pageText.indexOf("Active Renewals"));
+    expect(pageText.indexOf("Active Renewals")).toBeLessThan(pageText.indexOf("Changes here are included in your audit snapshot"));
+  });
+
+  it("anchors the add-subscription form below the status action row and closes it cleanly", async () => {
+    await renderRenewals({ proEnabled: false });
+
+    const addButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Add subscription"));
+    act(() => {
+      addButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const openText = container?.textContent || "";
+    expect(openText).toContain("Close add form");
+    expect(openText).toContain("Details");
+    expect(openText.indexOf("Details")).toBeLessThan(openText.indexOf("Find bills you forgot to track"));
+
+    const closeButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Close add form"));
+    act(() => {
+      closeButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.textContent).toContain("Add subscription");
+    expect(container?.textContent).not.toContain("Details");
+  });
+
+  it("surfaces Phase 2B signals in the top layer and inline rows", async () => {
+    await renderRenewals();
+
+    expect(container?.textContent).toContain("Netflix price increased");
+    expect(container?.textContent).toContain("Spotify converted");
+    expect(container?.textContent).toContain("Netflix may be unused");
+    expect(container?.textContent).toContain("Price up 26.7%");
+  });
+
+  it("orders top signals by severity before recency and missed rewards", async () => {
+    vi.mocked(loadRewardDecisionContext).mockResolvedValueOnce({
+      activeOffers: [],
+      signupBonusProgress: [],
+      missedRewards: {
+        totalMissedValue: 8,
+        monthlyTotals: [{ month: "2026-05", missedValue: 8 }],
+        details: [{ merchantName: "Amazon Prime", optimalCard: "Prime Visa", delta: 4.25 }],
+      },
+    } as never);
+    await renderRenewals({ waitForRewards: true });
+
+    const signals = Array.from(container?.querySelectorAll("[data-severity]") || []).map((node) => node.textContent || "");
+    const trialIndex = signals.findIndex((text) => text.includes("Spotify converted"));
+    const priceIndex = signals.findIndex((text) => text.includes("Netflix price increased"));
+    const zombieIndex = signals.findIndex((text) => text.includes("Netflix may be unused"));
+    const missedIndex = signals.findIndex((text) => text.includes("$8.00 missed rewards this month"));
+
+    expect(trialIndex).toBeGreaterThanOrEqual(0);
+    expect(priceIndex).toBeGreaterThan(trialIndex);
+    expect(zombieIndex).toBeGreaterThan(priceIndex);
+    expect(missedIndex).toBeGreaterThan(zombieIndex);
+  });
+
+  it("uses subscription rows without a Standalone tag and renders stack plus skipped state", async () => {
+    await renderRenewals();
+
+    expect(container?.textContent).toContain("Apple");
+    expect(container?.textContent).toContain("$13.98");
+    expect(container?.textContent).toContain("Skipped — resumes 07-10-2026");
+    expect(container?.textContent).not.toContain("Standalone");
+    expect(container?.querySelector('button[aria-label="Edit Netflix"]')).toBeNull();
+    expect(container?.querySelector('button[aria-label="Subscription options for Netflix"]')).not.toBeNull();
+  });
+
+  it("expands and collapses stack parents while rendering children as child rows", async () => {
+    await renderRenewals();
+
+    expect(container?.querySelector("[data-variant='flat-child']")).toBeNull();
+    const expand = container?.querySelector('button[aria-label="Expand Apple stack"]');
+    act(() => {
+      expand?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container?.querySelectorAll("[data-variant='flat-child']").length).toBe(2);
+    expect(container?.textContent).toContain("Apple Music");
+    expect(container?.textContent).toContain("iCloud+");
+    expect(container?.textContent).not.toContain("Next: Apple Music on 06-01-2026");
+
+    act(() => {
+      container?.querySelector('button[aria-label="Collapse Apple stack"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container?.querySelector("[data-variant='flat-child']")).toBeNull();
+  });
+
+  it("renders skipped rows dimmed with resume in overflow and excludes skipped spend from status", async () => {
+    await renderRenewals();
+
+    expect(container?.textContent).toContain("$32.98/mo");
+    expect(container?.textContent).toContain("across 3 subscriptions");
+    expect(container?.textContent).not.toContain("$44.97/mo");
+    const spotifyRow = Array.from(container?.querySelectorAll("[data-variant='flat']") || []).find((node) => node.textContent?.includes("Spotify")) as HTMLElement | undefined;
+    expect(spotifyRow?.parentElement?.style.opacity).toBe("0.72");
+
+    const more = container?.querySelector('button[aria-label="Subscription options for Spotify"]');
+    act(() => {
+      more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container?.textContent).toContain("Resume now");
+  });
+
+  it("toggles visible best-card callouts from the status action", async () => {
+    auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
+    await renderRenewals();
+
+    expect(container?.textContent).toContain("Show best cards");
+    expect(container?.querySelector("[data-recommendation-tone]")).toBeNull();
+    expect(container?.textContent).not.toContain("Best card:");
+
+    const showBestCards = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show best cards"));
+    act(() => {
+      showBestCards?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.textContent).toContain("Hide best cards");
+    expect(container?.querySelector("[data-recommendation-tone]")).toBeTruthy();
+    expect(container?.textContent).not.toContain("Best card:");
+    expect(container?.textContent).not.toContain("Change card");
+    expect(container?.textContent).not.toContain("Switch card");
+  });
+
+  it("opens row overflow with full labels and closes it with Escape", async () => {
+    await renderRenewals();
+
+    const more = container?.querySelector('button[aria-label="Subscription options for Netflix"]');
+    act(() => {
+      more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.textContent).toContain("Skip this renewal");
+    expect(container?.textContent).toContain("Change stack");
+    expect(container?.textContent).toContain("Cancel subscription");
+    expect(container?.textContent).toContain("Delete subscription");
+    expect(container?.querySelector('[role="menu"]')).toBeTruthy();
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(container?.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("opens staged stack assignment and custom stack creation flows", async () => {
+    await renderRenewals();
+
+    const more = container?.querySelector('button[aria-label="Subscription options for Netflix"]');
+    act(() => {
+      more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const changeStack = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((button) => button.textContent?.includes("Change stack"));
+    act(() => {
+      changeStack?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(document.body.querySelector("[data-stack-assignment-sheet='true']")).toBeTruthy();
+    expect(document.body.textContent).toContain("Stack assignment");
+
+    const select = document.body.querySelector("[data-stack-assignment-sheet='true'] button[aria-haspopup='listbox']");
+    act(() => {
+      select?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(document.body.textContent).toContain("Create new stack...");
+    const createOption = Array.from(document.body.querySelectorAll("[role='option']")).find((button) => button.textContent?.includes("Create new stack"));
+    act(() => {
+      createOption?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(document.body.querySelector("[data-create-stack-modal='true']")).toBeTruthy();
+    const input = document.body.querySelector("[data-create-stack-modal='true'] input") as HTMLInputElement | null;
+    act(() => {
+      input?.dispatchEvent(new InputEvent("input", { bubbles: true, data: "Household streaming" }));
+    });
+    if (input) {
+      input.value = "Household streaming";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    expect(document.body.textContent).toContain("Create stack");
+  });
+
+  it("removes a single stacked child directly without changing sibling membership", async () => {
+    await renderRenewals();
+
+    act(() => {
+      container?.querySelector('button[aria-label="Expand Apple stack"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container?.querySelectorAll("[data-variant='flat-child']").length).toBe(2);
+
+    act(() => {
+      container?.querySelector('button[aria-label="Subscription options for Apple Music"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const removeFromStack = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((button) =>
+      button.textContent?.includes("Remove from stack")
+    );
+    act(() => {
+      removeFromStack?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(document.body.querySelector("[data-stack-assignment-sheet='true']")).toBeNull();
+    expect(container?.querySelectorAll("[data-variant='flat-child']").length).toBe(1);
+    expect(container?.textContent).toContain("Apple Music");
+    expect(container?.textContent).toContain("iCloud+");
+    expect(container?.textContent).toContain("$2.99");
+    expect(container?.textContent).not.toContain("$13.98");
+  });
+
+  it("opens the edit form from a standalone row overflow action", async () => {
+    await renderRenewals();
+
+    clickSubscriptionOptions("Netflix");
+    clickMenuItem("Edit");
+    expect(getExpenseNameInput()?.value).toBe("NETFLIX.COM");
+    expect(getCostInput()?.value).toBe("19");
+  });
+
+  it("opens the edit form from a stacked child row overflow action", async () => {
+    await renderRenewals();
+
+    act(() => {
+      container?.querySelector('button[aria-label="Expand Apple stack"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    clickSubscriptionOptions("Apple Music");
+    clickMenuItem("Edit");
+    expect(getExpenseNameInput()?.value).toBe("Apple Music");
+    expect(getCostInput()?.value).toBe("10.99");
+  });
+
+  it("binds Edit to the clicked row instead of the adjacent or previously edited row", async () => {
+    renewals.splice(0, renewals.length,
+      {
+        id: "weekly-parking",
+        name: "Weekly Parking",
+        amount: 8,
+        interval: 1,
+        intervalUnit: "weeks",
+        category: "transport",
+        nextDue: "2026-05-27",
+      },
+      {
+        id: "internet",
+        name: "Internet",
+        amount: 68,
+        interval: 1,
+        intervalUnit: "months",
+        category: "subs",
+        nextDue: "2026-06-11",
+      }
+    );
+    await renderRenewals();
+
+    clickSubscriptionOptions("Weekly Parking");
+    clickMenuItem("Edit");
+    expect(getExpenseNameInput()?.value).toBe("Weekly Parking");
+    expect(getCostInput()?.value).toBe("8");
+
+    act(() => {
+      Array.from(container?.querySelectorAll("button") || [])
+        .find((button) => button.textContent?.includes("Cancel"))
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    clickSubscriptionOptions("Internet");
+    clickMenuItem("Edit");
+    expect(getExpenseNameInput()?.value).toBe("Internet");
+    expect(getCostInput()?.value).toBe("68");
+  });
+
+  it("advances skipped monthly and weekly renewals by one cadence interval in rendered state", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-16T12:00:00Z"));
+    renewals.splice(0, renewals.length,
+      {
+        id: "monthly-service",
+        name: "Monthly Service",
+        amount: 15,
+        interval: 1,
+        intervalUnit: "months",
+        category: "subs",
+        nextDue: "2026-05-17",
+      },
+      {
+        id: "weekly-service",
+        name: "Weekly Service",
+        amount: 10,
+        interval: 1,
+        intervalUnit: "weeks",
+        category: "subs",
+        nextDue: "2026-05-27",
+      }
+    );
+
+    try {
+      await renderRenewals();
+      expect(container?.textContent).toContain("May 17, 2026");
+      expect(container?.textContent).toContain("May 27, 2026");
+
+      clickSubscriptionOptions("Monthly Service");
+      clickMenuItem("Skip this renewal");
+      expect(window.confirm).toHaveBeenLastCalledWith(
+        'Skip "Monthly Service" on 05-17-2026? It resumes on 06-17-2026.'
+      );
+      expect(container?.textContent).toContain("Skipped — resumes 06-17-2026");
+      expect(container?.textContent).toContain("June 17, 2026");
+
+      clickSubscriptionOptions("Weekly Service");
+      clickMenuItem("Skip this renewal");
+      expect(window.confirm).toHaveBeenLastCalledWith(
+        'Skip "Weekly Service" on 05-27-2026? It resumes on 06-03-2026.'
+      );
+      expect(container?.textContent).toContain("Skipped — resumes 06-03-2026");
+      expect(container?.textContent).toContain("June 3, 2026");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("renders bundle opportunities in the status signal stack", async () => {
+    auditSavingsSignals = {
+      priceHikes: [],
+      zombieCandidates: [],
+      trialConversions: [],
+      bundleOpportunities: [
+        {
+          id: "bundle-apple-one",
+          providerName: "Apple",
+          bundleName: "Apple One",
+          serviceCount: 2,
+          currentMonthlyAmount: 42,
+          bundleMonthlyAmount: 37.95,
+          savingsMonthlyAmount: 4.05,
+          detectedAt: "2026-05-12",
+        },
+      ],
+    } as any;
+    await renderRenewals();
+
+    expect(container?.textContent).toContain("Bundle opportunity: Apple One");
+    expect(container?.textContent).toContain("save $4.05/mo");
+  });
+
+  it("renders an empty status state with add subscription CTA when there are no subscriptions", async () => {
+    renewals.splice(0, renewals.length);
+    await renderRenewals();
+
+    expect(container?.textContent).toContain("$0.00/mo");
+    expect(container?.textContent).toContain("across 0 subscriptions");
+    expect(container?.textContent).toContain("Add subscription");
+    expect(container?.textContent).not.toContain("Show best cards");
+    expect(container?.querySelector("[data-severity]")).toBeTruthy();
+    expect(container?.querySelector("[data-empty-state-variant='firstUse']")).toBeTruthy();
+    expect(container?.textContent).toContain("Track every dollar");
+    expect(container?.textContent).toContain("Add your first subscription");
+    expect(container?.textContent).toContain("Tip: Catalyst auto-detects most bills if you connect your bank.");
+    expect(container?.textContent).not.toContain("Active Renewals");
+  });
+
+  it("hides the PRO upsell when the cash-flow state is empty", async () => {
+    renewals.splice(0, renewals.length);
+    await renderRenewals({ proEnabled: false });
+
+    const text = container?.textContent || "";
+    expect(text).toContain("Track every dollar");
+    expect(text).not.toContain("Find bills you forgot to track");
+    expect(text).toContain("Changes here are included in your audit snapshot");
+    expect(text.indexOf("Track every dollar")).toBeLessThan(text.indexOf("Changes here are included in your audit snapshot"));
+  });
+
+  it("places the PRO upsell near the status layer before the audit banner when populated", async () => {
+    await renderRenewals({ proEnabled: false });
+
+    const text = container?.textContent || "";
+    expect(text).toContain("Find bills you forgot to track");
+    expect(text).toContain("Changes here are included in your audit snapshot");
+    expect(text).toContain("Active Renewals");
+    expect(text.indexOf("Find bills you forgot to track")).toBeLessThan(text.indexOf("Changes here are included in your audit snapshot"));
+    expect(text.indexOf("Find bills you forgot to track")).toBeLessThan(text.indexOf("Active Renewals"));
+    expect(text.indexOf("Active Renewals")).toBeLessThan(text.indexOf("Changes here are included in your audit snapshot"));
+  });
+});

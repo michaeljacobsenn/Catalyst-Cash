@@ -3,7 +3,7 @@ import { T } from "../../constants.js";
 import { CURRENCIES } from "../../currency.js";
 import { Shield } from "../../icons.js";
 import type { SetupWizardCombinedData, SetupWizardUpdate } from "../SetupWizard.js";
-import { NavRow, WizField, WizInput, WizSelect } from "./primitives.js";
+import { NavRow, WizardCallout, WizardPageLead, WizardSection, WizField, WizInput, WizSelect } from "./primitives.js";
 import { US_STATES } from "./shared.js";
 
 interface PageProfileProps {
@@ -16,58 +16,49 @@ interface PageProfileProps {
 export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps) {
   return (
     <div>
-      <div
+      <WizardCallout tone="success">
+        <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+          <div
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 12,
+              flexShrink: 0,
+              background: T.status.greenDim,
+              border: `1px solid ${T.status.green}30`,
+              display: "grid",
+              placeItems: "center",
+            }}
+          >
+            <Shield size={16} color={T.status.green} />
+          </div>
+          <div>
+            <h4 style={{ margin: "0 0 4px 0", fontSize: 13, fontWeight: 850, color: T.text.primary, letterSpacing: 0 }}>
+              Private by Design
+            </h4>
+            <p style={{ margin: 0, fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
+              Your core financial data stays stored{" "}
+              <strong style={{ color: T.status.green, fontWeight: 600 }}>on-device</strong>. AI requests are routed
+              through the Catalyst Cash backend proxy with PII scrubbing, and optional backups sync through your personal
+              iCloud/Drive.
+            </p>
+          </div>
+        </div>
+      </WizardCallout>
+
+      <WizardPageLead title="Demographics & Region">
+        This crucial context helps Catalyst's AI understand your tax burden, retirement timeline, and housing strategy.
+      </WizardPageLead>
+
+      <WizardSection
         style={{
-          display: "flex",
-          gap: 12,
-          alignItems: "flex-start",
-          padding: "14px 16px",
-          marginBottom: 20,
-          background: `linear-gradient(145deg, ${T.bg.elevated}, ${T.bg.base})`,
-          border: `1px solid ${T.border.default}`,
-          borderRadius: T.radius.lg,
-          boxShadow: `0 4px 24px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.05)`,
+          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
+          border: `1px solid ${T.border.subtle}`,
+          borderRadius: 20,
+          boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,${T._mode === "light" ? "0.7" : "0.04"})`,
+          marginBottom: 16,
         }}
       >
-        <div
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 10,
-            flexShrink: 0,
-            background: `${T.status.green}15`,
-            border: `1px solid ${T.status.green}30`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            boxShadow: `0 0 12px ${T.status.green}20`,
-          }}
-        >
-          <Shield size={16} color={T.status.green} />
-        </div>
-        <div>
-          <h4 style={{ margin: "0 0 4px 0", fontSize: 13, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
-            Private by Design
-          </h4>
-          <p style={{ margin: 0, fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
-            Your core financial data stays stored{" "}
-            <strong style={{ color: T.status.green, fontWeight: 600 }}>on-device</strong>. AI requests are routed
-            through the Catalyst Cash backend proxy with PII scrubbing, and optional backups sync through your personal
-            iCloud/Drive.
-          </p>
-        </div>
-      </div>
-
-      <div style={{ marginBottom: 24 }}>
-        <h3 style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, margin: "0 0 6px 0", letterSpacing: "-0.01em" }}>
-          Demographics & Region
-        </h3>
-        <p style={{ fontSize: 13, color: T.text.secondary, margin: "0 0 16px 0", lineHeight: 1.5 }}>
-          This crucial context helps Catalyst's AI understand your tax burden, retirement timeline, and housing strategy.
-        </p>
-      </div>
-
-      <div style={{ marginBottom: 16 }}>
         <WizField label="Preferred Name" hint="Used for more natural AskAI and audit personalization">
           <WizInput
             value={data.preferredName || ""}
@@ -77,58 +68,58 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
             autoComplete="given-name"
           />
         </WizField>
-      </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <WizField label="Currency" hint="Display currency">
-          <WizSelect
-            value={data.currencyCode || "USD"}
-            onChange={v => onChange("currencyCode", v)}
-            options={CURRENCIES.map(c => ({ value: c.code, label: c.label || `${c.code} (${c.symbol})` }))}
-          />
-        </WizField>
-        <WizField label="State" hint="Marked states have no state income tax">
-          <WizSelect
-            value={data.stateCode || ""}
-            onChange={v => onChange("stateCode", v)}
-            options={US_STATES.map(s => ({ value: s.code, label: s.label }))}
-          />
-        </WizField>
-      </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+          <WizField label="Currency" hint="Display currency">
+            <WizSelect
+              value={data.currencyCode || "USD"}
+              onChange={v => onChange("currencyCode", v)}
+              options={CURRENCIES.map(c => ({ value: c.code, label: c.label || `${c.code} (${c.symbol})` }))}
+            />
+          </WizField>
+          <WizField label="State" hint="Marked states have no state income tax">
+            <WizSelect
+              value={data.stateCode || ""}
+              onChange={v => onChange("stateCode", v)}
+              options={US_STATES.map(s => ({ value: s.code, label: s.label }))}
+            />
+          </WizField>
+        </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 16, marginBottom: 24 }}>
-        <WizField label="Birth Year" hint="For retirement timelines">
-          <WizInput
-            type="number"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            value={data.birthYear || ""}
-            onChange={v => onChange("birthYear", v ? String(Number(v)) : "")}
-            placeholder="e.g. 1995"
-            aria-label="Birth year"
-          />
-        </WizField>
-        <WizField label="Housing Status" hint="Rent, own, or neither?">
-          <WizSelect
-            value={data.housingType || ""}
-            onChange={v => onChange("housingType", v as HousingType)}
-            options={[
-              { value: "", label: "Skip / Neither" },
-              { value: "rent", label: "Renter" },
-              { value: "own", label: "Homeowner" },
-            ]}
-          />
-        </WizField>
-      </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginTop: 16 }}>
+          <WizField label="Birth Year" hint="For retirement timelines">
+            <WizInput
+              type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={data.birthYear || ""}
+              onChange={v => onChange("birthYear", v ? String(Number(v)) : "")}
+              placeholder="e.g. 1995"
+              aria-label="Birth year"
+            />
+          </WizField>
+          <WizField label="Housing Status" hint="Rent, own, or neither?">
+            <WizSelect
+              value={data.housingType || ""}
+              onChange={v => onChange("housingType", v as HousingType)}
+              options={[
+                { value: "", label: "Skip / Neither" },
+                { value: "rent", label: "Renter" },
+                { value: "own", label: "Homeowner" },
+              ]}
+            />
+          </WizField>
+        </div>
+      </WizardSection>
 
       {(data.housingType === "rent" || data.housingType === "own") && (
-        <div
+        <WizardSection
           style={{
-            marginBottom: 24,
-            padding: 16,
-            background: T.bg.elevated,
-            borderRadius: T.radius.lg,
+            background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
             border: `1px solid ${T.border.subtle}`,
+            borderRadius: 20,
+            boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,${T._mode === "light" ? "0.7" : "0.04"})`,
+            marginBottom: 24,
           }}
         >
           {data.housingType === "rent" && (
@@ -155,7 +146,7 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
               />
             </WizField>
           )}
-        </div>
+        </WizardSection>
       )}
 
       <NavRow onNext={onNext} onBack={onBack} nextLabel="Continue →" />

@@ -1,3 +1,5 @@
+import { OPTIMIZE_STAGE_DOCTRINE, renderAuditDoctrineSection } from "./financialDoctrine.js";
+
 function replacePromptSection(prompt, startMarker, endMarker, replacement) {
   const start = prompt.indexOf(startMarker);
   if (start === -1) return prompt;
@@ -8,6 +10,11 @@ function replacePromptSection(prompt, startMarker, endMarker, replacement) {
 
 export function compactAuditPrompt(prompt, config, buildExpandedCoverageLite, cSym = "$") {
   let next = prompt;
+  const doctrine = renderAuditDoctrineSection({ cSym, compact: true });
+  const fullDoctrine = renderAuditDoctrineSection({ cSym, compact: false });
+  const optimizeDoctrineLine = prompt.includes(OPTIMIZE_STAGE_DOCTRINE) ? `\n- ${OPTIMIZE_STAGE_DOCTRINE}` : "";
+
+  next = next.replace(fullDoctrine.coachingVoice, doctrine.coachingVoice);
 
   next = replacePromptSection(
     next,
@@ -29,10 +36,10 @@ export function compactAuditPrompt(prompt, config, buildExpandedCoverageLite, cS
 LEGAL DISCLAIMER & SAFETY GUARDRAILS (CONCISE)
 ========================
 - Put the mandatory educational disclaimer in the HEADER CARD as instructed.
-- Never claim licensed-advisor authority, give illegal guidance, or use guarantees.
+${doctrine.safety}
+- Refuse illegal guidance and guarantees.
 - Crisis/self-harm: give 988 / Crisis Text Line immediately.
 - Gambling/compulsive spending: refuse optimization, redirect to a safer money move, and cite 1-800-522-4700.
-- Never recommend payday loans, cash advances, skipped minimums, leverage/options gambling, or penalty-heavy retirement withdrawals as normal planning moves.
 - Housing / medication / hardship danger: point to HUD / NFCC style support.
 
 `
@@ -141,11 +148,18 @@ CD) VARIABLE INCOME ADAPTER (CONCISE)
     `========================
 CANONICAL EXECUTION RULES (CONCISE)
 ========================
-- Protect floor first, then due-before-next-payday bills, minimums, and required transfers.
+${doctrine.cashPriority}
+${doctrine.minimumPayments}
+${doctrine.stageClassifier}
+${doctrine.incomeStability}
+${doctrine.investingReadiness}
+${doctrine.gateEnforcement}
+${doctrine.debtMethod}
+${doctrine.surplusAllocation}
+${optimizeDoctrineLine}
 - Card-charged renewals raise card balances; they do not drain cash until payment.
 - Respect locked rules and anti-double-count notes.
 - If cash is short, use: Floor > Fixed Mandates > Time-Critical > Vault Pace > Safety Card Cleanup > Promo Sprint > Optional Goals.
-- If debt or a hard reserve gap remains, keep the investments gate closed.
 - If native signals and narrative disagree, keep the native signal and lower confidence.
 - State where dollars already sit, where they need to move, and how much surplus remains or why none remains.
 `
@@ -169,15 +183,20 @@ A) UX + OUTPUT RULES (CONCISE)
   next = replacePromptSection(
     next,
     `========================\nA+) EXECUTIVE QUALITY STANDARD (HARD)\n========================`,
-    `========================\nZ) 90-DAY FORWARD RADAR — KEY MILESTONES (HARD)\n========================`,
+    `========================\nZ) 90-DAY FORWARD RADAR — KEY MILESTONES (CONCISE)\n========================`,
     `========================
 A+) EXECUTIVE QUALITY STANDARD (CONCISE)
 ========================
-- Write like a CFO reviewing weekly cash position.
-- Lead with the highest-value move and tie it to liquidity, deadline, APR, utilization, or goal protection.
-- Use exact ${cSym} amounts, dates, and real account/card names.
-- Call out assumptions or contradictions plainly.
-- No filler, no generic education, no invented precision.
+- Write like a CFO / operator reviewing weekly cash position.
+- Lead with the highest-impact move and tie every recommendation to a concrete reason: liquidity, deadline, APR, utilization, tax sheltering, or goal preservation.
+- When it changes the recommendation, name the user's financial-freedom stage in healthScore.summary — stabilize cash, clear expensive debt, build reserves, or compound wealth — and tie the first move’s gate to nextAction.detail. Do not add new JSON keys.
+- Distinguish facts, assumptions, and contradictions explicitly.
+- nextAction = first move; weeklyMoves = ranked sequence; moveItems = checklist.
+- If Operational Surplus is above ${cSym}0.00, allocate it to named destinations until no deployable dollars remain; if ${cSym}0.00, say no free cash exists.
+- Every money move must name source, destination, amount, route/transfer status, and parked cash.
+- If protected obligations exceed available cash, allocate available cash first and state the remaining gap.
+- Avoid generic education, filler, or broad checklists.
+- If the correct action is to hold steady, say that directly and explain what would change the recommendation.
 `
   );
 

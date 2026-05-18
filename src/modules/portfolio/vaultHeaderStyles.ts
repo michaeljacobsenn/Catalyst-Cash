@@ -1,6 +1,26 @@
 import type { CSSProperties } from "react";
 import { T } from "../constants.js";
 
+export function vaultColorAlpha(color: string, alphaHex: string): string {
+  if (/^#[0-9a-f]{6}$/i.test(color)) return `${color}${alphaHex}`;
+  const alpha = Number.parseInt(alphaHex, 16);
+  const percent = Number.isFinite(alpha) ? Math.round((alpha / 255) * 1000) / 10 : 100;
+  return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+}
+
+export function vaultAssetHeaderAccent(): string {
+  return T.accent.portfolioAsset || T.status.green;
+}
+
+export function vaultDebtHeaderAccent(): string {
+  return T.accent.portfolioDebt || T.status.amber;
+}
+
+export function vaultHeaderSurfaceBackground(color: string): string {
+  if (T._mode === "light") return "transparent";
+  return `linear-gradient(90deg, ${vaultColorAlpha(color, "0F")}, transparent 62%)`;
+}
+
 export function vaultSectionFrameStyle(): CSSProperties {
   return {
     padding: 0,
@@ -22,7 +42,7 @@ export function vaultHeaderRowStyle(color: string, collapsed: boolean): CSSPrope
     gap: 8,
     cursor: "pointer",
     userSelect: "none",
-    background: `linear-gradient(90deg, ${color}0F, transparent 62%)`,
+    background: vaultHeaderSurfaceBackground(color),
     borderBottom: collapsed ? "none" : `1px solid ${T.border.subtle}`,
   };
 }
@@ -32,12 +52,12 @@ export function vaultIconTileStyle(color: string): CSSProperties {
     width: 34,
     height: 34,
     borderRadius: 11,
-    background: `${color}18`,
-    border: `1px solid ${color}10`,
+    background: vaultColorAlpha(color, "18"),
+    border: `1px solid ${vaultColorAlpha(color, "10")}`,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    boxShadow: `0 0 18px ${color}12`,
+    boxShadow: `0 0 18px ${vaultColorAlpha(color, "12")}`,
   };
 }
 
@@ -77,15 +97,16 @@ export function vaultMetricRailStyle(): CSSProperties {
 
 export function vaultMetricPillStyle(color: string, options: { muted?: boolean; maxWidth?: number } = {}): CSSProperties {
   const tone = options.muted ? T.text.secondary : color;
+  const lightMode = T._mode === "light";
   return {
     height: 24,
     minWidth: 0,
     maxWidth: options.maxWidth || 136,
     padding: "0 9px",
     borderRadius: 999,
-    border: `1px solid ${tone}30`,
-    background: `${tone}12`,
-    color: tone,
+    border: `1px solid ${lightMode ? T.border.subtle : vaultColorAlpha(tone, "30")}`,
+    background: lightMode ? T.bg.surface : vaultColorAlpha(tone, "12"),
+    color: lightMode ? T.text.dim : tone,
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
@@ -95,12 +116,12 @@ export function vaultMetricPillStyle(color: string, options: { muted?: boolean; 
     fontWeight: 800,
     lineHeight: 1,
     whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
+    overflow: "visible",
   };
 }
 
 export function vaultValuePillStyle(color: string): CSSProperties {
+  const lightMode = T._mode === "light";
   return {
     height: 28,
     minWidth: 94,
@@ -108,9 +129,9 @@ export function vaultValuePillStyle(color: string): CSSProperties {
     maxWidth: 104,
     padding: "0 8px",
     borderRadius: 999,
-    border: `1px solid ${color}34`,
-    background: `${color}0E`,
-    color,
+    border: `1px solid ${lightMode ? T.border.subtle : vaultColorAlpha(color, "34")}`,
+    background: lightMode ? T.bg.surface : vaultColorAlpha(color, "0E"),
+    color: lightMode ? T.text.secondary : color,
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
@@ -120,8 +141,7 @@ export function vaultValuePillStyle(color: string): CSSProperties {
     fontVariantNumeric: "tabular-nums",
     lineHeight: 1,
     whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
+    overflow: "visible",
   };
 }
 
@@ -165,8 +185,8 @@ export function vaultIconButtonStyle(color: string, disabled = false): CSSProper
     minWidth: 24,
     minHeight: 24,
     borderRadius: 8,
-    border: `1px solid ${disabled ? T.border.subtle : `${color}28`}`,
-    background: disabled ? `${T.text.muted}10` : `${color}0E`,
+    border: `1px solid ${disabled ? T.border.subtle : vaultColorAlpha(color, "28")}`,
+    background: disabled ? vaultColorAlpha(T.text.muted, "10") : vaultColorAlpha(color, "0E"),
     color: disabled ? T.text.muted : color,
     display: "inline-flex",
     alignItems: "center",

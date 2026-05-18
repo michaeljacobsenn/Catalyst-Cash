@@ -100,17 +100,76 @@ const BRAND_ALIASES = {
   priceline: ["priceline"],
   kayak: ["kayak"],
   netflix: ["netflix"],
-  spotify: ["spotify"],
+  spotify: ["spotify", "spot premium", "spot"],
   hulu: ["hulu"],
   disneyplus: ["disney plus", "disney+"],
   max: ["hbo max", "max streaming"],
   paramountplus: ["paramount plus", "paramount+"],
   peacock: ["peacock tv", "peacock premium"],
+  icloud: ["icloud", "icloud+", "apple icloud", "icloud storage"],
   appletv: ["apple tv+", "apple tv plus"],
   applemusic: ["apple music"],
+  apple: ["apple.com/bill", "apple bill", "apl itunes", "itunes", "apple inc", "apple"],
+  google: ["google"],
+  googleai: ["google ai", "google ai pro", "google one ai premium"],
+  gemini: ["gemini", "gemini advanced"],
+  openai: ["openai"],
+  chatgpt: ["chatgpt", "chatgpt pro", "chat gpt", "chat gpt pro"],
+  youtube: ["googl youtube", "google youtube", "youtube"],
   youtubepremium: ["youtube premium", "youtube music"],
+  youtubetv: ["youtube tv"],
+  siriusxm: ["sirius xm", "siriusxm", "sirius"],
+  crunchyroll: ["crunchyroll"],
+  tidal: ["tidal"],
+  deezer: ["deezer"],
   cvs: ["cvs", "cvs pharmacy"],
   walgreens: ["walgreens"],
+  hims: ["hims", "hims & hers", "hims hers", "hers", "for hims", "for hers", "hims subscription", "hers subscription"],
+  geico: ["geico"],
+  dentalsave: ["dentalsave", "dental save", "dentalsave plan", "dental save plan"],
+  ezpass: ["ezpass", "e-zpass", "e zpass", "ez pass", "ez-pass", "e-z pass", "e z-pass", "tolls by mail"],
+  ipass: ["ipass", "i-pass", "illinois tollway"],
+  sunpass: ["sunpass", "sun pass"],
+  fastrack: ["fastrak", "fastrack", "bay area fastrak"],
+  goodtogo: ["good to go", "goodtogo"],
+  eztag: ["ez tag", "eztag", "hctra"],
+  peachpass: ["peach pass", "peachpass"],
+  txtag: ["txtag", "tx tag"],
+  statefarm: ["state farm"],
+  progressive: ["progressive"],
+  allstate: ["allstate"],
+  acura: ["acura", "acura payment", "acura financial"],
+  honda: ["honda", "honda financial"],
+  toyota: ["toyota", "toyota financial"],
+  ford: ["ford", "ford credit"],
+  tesla: ["tesla"],
+  activefit: ["active and fit", "active & fit", "active fit", "active and fit direct", "active & fit direct", "activefit", "activefit direct"],
+  hevy: ["hevy", "hevy pro", "hevy workout", "hevy subscription"],
+  planetfitness: ["planet fitness"],
+  lafitness: ["la fitness"],
+  equinox: ["equinox"],
+  orangetheory: ["orange theory", "orangetheory"],
+  classpass: ["classpass", "class pass"],
+  strava: ["strava"],
+  fitbod: ["fitbod"],
+  whoop: ["whoop"],
+  garmin: ["garmin"],
+  adobe: ["adobe"],
+  microsoft: ["microsoft", "office 365", "microsoft 365"],
+  canva: ["canva"],
+  github: ["github"],
+  notion: ["notion"],
+  slack: ["slack"],
+  zoom: ["zoom"],
+  dropbox: ["dropbox"],
+  duolingo: ["duolingo"],
+  grammarly: ["grammarly"],
+  headspace: ["headspace"],
+  fitbit: ["fitbit"],
+  ring: ["ring"],
+  nordvpn: ["nordvpn", "nord vpn"],
+  expressvpn: ["expressvpn", "express vpn"],
+  surfshark: ["surfshark"],
   // Dining chains — bills/transactions for these are usually missing both
   // an MCC and any dining keyword, so they need explicit brand mapping.
   starbucks: ["starbucks"],
@@ -182,11 +241,38 @@ const BRAND_REWARD_CATEGORY = {
   max: "streaming",
   paramountplus: "streaming",
   peacock: "streaming",
+  icloud: "streaming",
   appletv: "streaming",
   applemusic: "streaming",
+  apple: "streaming",
+  google: "streaming",
+  googleai: "streaming",
+  gemini: "streaming",
+  openai: "streaming",
+  chatgpt: "streaming",
+  youtube: "streaming",
   youtubepremium: "streaming",
+  youtubetv: "streaming",
+  siriusxm: "streaming",
+  crunchyroll: "streaming",
+  tidal: "streaming",
+  deezer: "streaming",
   cvs: "drugstores",
   walgreens: "drugstores",
+  hims: "drugstores",
+  geico: "insurance",
+  dentalsave: "drugstores",
+  ezpass: "transit",
+  ipass: "transit",
+  sunpass: "transit",
+  fastrack: "transit",
+  goodtogo: "transit",
+  eztag: "transit",
+  peachpass: "transit",
+  txtag: "transit",
+  statefarm: "insurance",
+  progressive: "insurance",
+  allstate: "insurance",
   homedepot: "home_improvement",
   lowes: "home_improvement",
   menards: "home_improvement",
@@ -313,7 +399,7 @@ const REWARD_CATEGORY_KEYWORDS = {
   transit: ["transit", "uber", "lyft", "metro", "train", "parking", "toll", "taxi"],
   online_shopping: ["online", "ecommerce", "marketplace", "retail", "shopping"],
   home_improvement: ["home improvement", "hardware", "lumber", "building supply", "building materials"],
-  wholesale_clubs: ["wholesale", "club"],
+  wholesale_clubs: ["wholesale"],
   streaming: ["streaming", "subscription", "video", "music"],
   drugstores: ["pharmacy", "drugstore", "drug store"],
   utilities: ["utility", "utilities", "internet", "cable", "phone", "wireless", "telecom"],
@@ -386,15 +472,111 @@ function parseMcc(value) {
   return Math.round(numeric);
 }
 
-export function normalizeMerchantString(value) {
+function normalizeMerchantString(value) {
   return String(value || "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
 
+const BILLING_DESCRIPTOR_WORDS = new Set([
+  "autopay",
+  "bill",
+  "billing",
+  "card",
+  "charge",
+  "debit",
+  "payment",
+  "pos",
+  "purchase",
+  "recurring",
+  "subscription",
+  "visa",
+  "mastercard",
+]);
+
+function stripBusinessSuffixes(value) {
+  return String(value || "")
+    .replace(/\b(inc|llc|ltd|corp|corporation|co|company)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeDescriptorForAliases(value) {
+  return normalizeMerchantString(value)
+    .replace(/\b\d{2,}\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function compactMerchantKey(value) {
+  return normalizeDescriptorForAliases(value).replace(/\s+/g, "");
+}
+
+function canonicalizeKnownBillingVariant(normalized, compact) {
+  if (!normalized && !compact) return "";
+  if (/\bnflx\b/.test(normalized) || compact.includes("netflix")) return "netflix";
+  if (/\bspot\b/.test(normalized) || compact.includes("spotify")) return "spotify";
+  if (compact.includes("applecombill") || /\bapl\s+itunes\b/.test(normalized) || /\bitunes\b/.test(normalized)) return "apple";
+  if (compact.includes("amznprime") || /\bamzn\s+prime\b/.test(normalized)) return "amazon prime";
+  if (compact.includes("amazonprime") || /\bprime\s+(student|video|music)\b/.test(normalized)) return "amazon prime";
+  if (compact.includes("googlyoutube") || compact.includes("googleyoutube")) return "youtube";
+  if (/\byoutube\s+premium\b/.test(normalized)) return "youtube premium";
+  if (/\byoutube\s+tv\b/.test(normalized)) return "youtube tv";
+  return "";
+}
+
+export function normalizeMerchantName(rawName, optionalContext = {}) {
+  const seenRawParts = new Set();
+  const raw = [
+    rawName,
+    optionalContext?.merchantName,
+    optionalContext?.name,
+    optionalContext?.description,
+  ]
+    .map((value) => String(value || "").trim())
+    .filter((value) => {
+      if (!value) return false;
+      const key = value.toLowerCase();
+      if (seenRawParts.has(key)) return false;
+      seenRawParts.add(key);
+      return true;
+    })
+    .join(" ");
+  if (!raw) return "";
+
+  const aliasNormalized = normalizeDescriptorForAliases(raw);
+  const compact = compactMerchantKey(raw);
+  const knownVariant = canonicalizeKnownBillingVariant(aliasNormalized, compact);
+  if (knownVariant) return knownVariant;
+
+  const brand = inferBrand(aliasNormalized);
+  if (brand) {
+    if (brand === "amazon" && /\bprime\b/.test(aliasNormalized)) return "amazon prime";
+    if (brand === "youtubepremium") return "youtube premium";
+    if (brand === "youtubetv") return "youtube tv";
+    return brand;
+  }
+
+  return stripBusinessSuffixes(aliasNormalized)
+    .split(/\s+/)
+    .filter((token) => token && !BILLING_DESCRIPTOR_WORDS.has(token) && !/^\d+$/.test(token))
+    .join(" ")
+    .trim();
+}
+
 function includesAny(normalized, values) {
   return values.some((value) => normalized.includes(value));
+}
+
+function escapeRegex(value) {
+  return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function includesCategoryKeyword(normalized, keyword) {
+  const value = String(keyword || "").trim();
+  if (!value) return false;
+  return new RegExp(`(?:^|\\s)${escapeRegex(value)}(?:\\s|$)`).test(normalized);
 }
 
 function inferCategoryFromMcc(mcc) {
@@ -439,7 +621,7 @@ function inferTravelPortalBrand(normalized) {
 
 function inferCategoryFromKeywords(normalized) {
   for (const [category, keywords] of Object.entries(REWARD_CATEGORY_KEYWORDS)) {
-    if (includesAny(normalized, keywords)) return category;
+    if (keywords.some((keyword) => includesCategoryKeyword(normalized, keyword))) return category;
   }
   return null;
 }
@@ -448,10 +630,11 @@ export function inferMerchantIdentity(input = {}) {
   const merchantName = input.merchantName || input.name || input.description || "";
   const fallbackCategory = normalizeMerchantString(input.category || input.subcategory || "");
   const normalizedName = normalizeMerchantString(merchantName);
+  const canonicalName = normalizeMerchantName(merchantName, input);
   const normalizedWebsite = normalizeMerchantString(input.website || input.merchantWebsite || "");
   const normalizedBookingChannel = normalizeMerchantString(input.bookingChannel || input.portal || "");
   const mcc = parseMcc(input.mcc || input.merchantMcc || input.merchantCategoryCode);
-  const brand = inferBrand(`${normalizedName} ${normalizedWebsite}`.trim());
+  const brand = inferBrand(`${canonicalName} ${normalizedName} ${normalizedWebsite}`.trim());
   const mccCategory = inferCategoryFromMcc(mcc);
   const keywordCategory = inferCategoryFromKeywords(`${normalizedName} ${normalizedWebsite} ${fallbackCategory}`.trim());
   const travelPortalBrand =
@@ -494,6 +677,7 @@ export function inferMerchantIdentity(input = {}) {
   const merchantKey =
     String(input.merchantId || "").trim() ||
     (brand ? `brand:${brand}` : "") ||
+    canonicalName ||
     normalizedName ||
     "";
 

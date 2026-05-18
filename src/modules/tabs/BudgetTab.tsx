@@ -1,5 +1,6 @@
 import { type FormEvent, Suspense, lazy, useCallback, useMemo, useState } from "react";
 
+import { DynamicFitText } from "../components/DynamicFitText.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
 import type { BudgetLine } from "../contexts/BudgetContext.js";
@@ -146,7 +147,7 @@ function AddLineForm({ bucket, onAdd, onCancel }: AddLineFormProps) {
             padding: "0 18px",
             borderRadius: 14,
             border: "none",
-            background: `linear-gradient(135deg, ${T.accent.primary}, #6C60FF)`,
+            background: T.accent.primary,
             color: "#fff",
             fontSize: 13,
             fontWeight: 800,
@@ -773,9 +774,13 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               <div style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 7 }}>
                 Paycheck plan
               </div>
-              <div style={{ fontSize: isNarrowPhone ? 38 : 44, fontWeight: 950, color: planningStatusColor, letterSpacing: 0, lineHeight: 0.98 }}>
+              <DynamicFitText
+                dataRole="budget-paycheck-plan"
+                steps={isNarrowPhone ? [T.type["4xl"], T.type["3xl"], T.type["2xl"]] : [T.type.heroLg, T.type["4xl"], T.type["3xl"], T.type["2xl"]]}
+                style={{ fontWeight: 950, color: planningStatusColor, letterSpacing: 0, fontFamily: T.font.display }}
+              >
                 {isComplete ? "Balanced" : `${isOver ? "-" : ""}${formatBudgetMoney(Math.abs(readyToAssign))}`}
-              </div>
+              </DynamicFitText>
               <div style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.5, marginTop: 8, maxWidth: 520 }}>
                 {cycleIncome > 0
                   ? isComplete
@@ -799,9 +804,13 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, marginBottom: 5 }}>
                 {cycleLabel} take-home
               </div>
-              <div style={{ fontSize: isNarrowPhone ? 24 : 28, fontWeight: 950, color: T.text.primary, letterSpacing: 0, lineHeight: 1.02 }}>
+              <DynamicFitText
+                dataRole="budget-take-home"
+                steps={[{ fontSize: isNarrowPhone ? 24 : 28, lineHeight: 1.02 }, T.type["2xl"], T.type.base]}
+                style={{ fontWeight: 950, color: T.text.primary, letterSpacing: 0, fontFamily: T.font.display }}
+              >
                 {cycleIncome > 0 ? formatBudgetMoney(cycleIncome) : "Not set"}
-              </div>
+              </DynamicFitText>
               <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45, marginTop: 6 }}>
                 Assigned {formatBudgetMoney(totalAssigned)} across {lines.length} {lines.length === 1 ? "line" : "lines"}.
               </div>

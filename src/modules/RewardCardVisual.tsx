@@ -1,7 +1,7 @@
 import React from "react";
 import type { Card } from "../types/index.js";
 import { ISSUER_COLORS, T } from "./constants.js";
-import { CreditCard } from "./icons";
+import { getIssuerCardProductTheme } from "./issuerCards.js";
 
 type RewardCardVisualSize = "mini" | "compact" | "hero";
 
@@ -24,7 +24,7 @@ interface CardTheme {
   shadow: string;
 }
 
-function hexToRgba(hex: string, alpha: number) {
+export function hexToRgba(hex: string, alpha: number) {
   const raw = String(hex || "").trim();
   if (!raw) return `rgba(109, 142, 217, ${alpha})`;
   if (raw.startsWith("rgba(")) {
@@ -42,7 +42,7 @@ function hexToRgba(hex: string, alpha: number) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function resolveIssuerPalette(institution: string) {
+export function resolveIssuerPalette(institution: string) {
   const raw = String(institution || "").trim();
   if (!raw) return null;
   const normalized = raw.toLowerCase();
@@ -58,21 +58,16 @@ function resolveIssuerPalette(institution: string) {
   return null;
 }
 
-function getIssuerLabel(institution: string) {
-  const normalized = String(institution || "").trim().toLowerCase();
-  if (!normalized) return "Catalyst";
-  if (normalized === "american express" || normalized === "amex") return "Amex";
-  if (normalized === "capital one") return "Capital One";
-  if (normalized === "bank of america") return "BofA";
-  if (normalized === "wells fargo") return "Wells";
-  if (normalized === "us bank") return "US Bank";
-  return institution;
-}
+export function getRewardCardSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {
+  const issuerName = String(card.institution || "").toLowerCase();
+  const productName = String(card.name || "").toLowerCase();
+  const issuerPalette = resolveIssuerPalette(card.institution || "");
+  const hasIssuer = (pattern: RegExp) => pattern.test(issuerName);
+  const productTheme = getIssuerCardProductTheme(card.institution || "", card.name || "");
 
-function getSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {
-  const label = `${card.institution || ""} ${card.name || ""}`.toLowerCase();
+  if (productTheme) return productTheme;
 
-  if (label.includes("apple")) {
+  if (hasIssuer(/\bapple\b/) || (!issuerPalette && productName.includes("apple"))) {
     return {
       gradient: "linear-gradient(135deg, #F7FAFD 0%, #DCE5EE 52%, #B5C1CD 100%)",
       border: "rgba(255,255,255,0.72)",
@@ -85,7 +80,7 @@ function getSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {
     };
   }
 
-  if (/\bgold\b/.test(label)) {
+  if (hasIssuer(/\b(american express|amex)\b/) && /\bgold\b/.test(productName)) {
     return {
       gradient: "linear-gradient(135deg, #5B3C10 0%, #B17A22 46%, #F2D071 100%)",
       border: "rgba(255, 223, 143, 0.5)",
@@ -98,7 +93,7 @@ function getSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {
     };
   }
 
-  if (/\bplatinum\b/.test(label)) {
+  if (hasIssuer(/\b(american express|amex)\b/) && /\bplatinum\b/.test(productName)) {
     return {
       gradient: "linear-gradient(135deg, #50606D 0%, #8B9BAA 54%, #D8E3EC 100%)",
       border: "rgba(224, 233, 241, 0.48)",
@@ -111,7 +106,7 @@ function getSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {
     };
   }
 
-  if (label.includes("reserve") || label.includes("sapphire")) {
+  if (hasIssuer(/\bchase\b/) && (productName.includes("reserve") || productName.includes("sapphire"))) {
     return {
       gradient: "linear-gradient(135deg, #111827 0%, #1E3A6A 50%, #6D8ED9 100%)",
       border: "rgba(132, 164, 236, 0.4)",
@@ -124,7 +119,7 @@ function getSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {
     };
   }
 
-  if (label.includes("venture") || label.includes("savor") || label.includes("quicksilver")) {
+  if (hasIssuer(/\bcapital one\b/) && (productName.includes("venture") || productName.includes("savor") || productName.includes("quicksilver"))) {
     return {
       gradient: "linear-gradient(135deg, #111827 0%, #23344C 52%, #8C2334 100%)",
       border: "rgba(232, 114, 132, 0.3)",
@@ -137,7 +132,7 @@ function getSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {
     };
   }
 
-  if (label.includes("discover")) {
+  if (hasIssuer(/\bdiscover\b/) || (!issuerPalette && productName.includes("discover"))) {
     return {
       gradient: "linear-gradient(135deg, #65290B 0%, #E56A17 48%, #F8B44A 100%)",
       border: "rgba(255, 182, 97, 0.38)",
@@ -150,7 +145,6 @@ function getSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {
     };
   }
 
-  const issuerPalette = resolveIssuerPalette(card.institution || "");
   const accent = issuerPalette?.accent || T.accent.primary;
 
   return {
@@ -165,68 +159,35 @@ function getSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {
   };
 }
 
-function getFooterLabel(card: Pick<Card, "last4" | "mask">, highlight?: string | null) {
-  if (highlight) {
-    const rate = String(highlight).match(/\d+(?:\.\d+)?\s*(?:%|x)/i);
-    return rate ? rate[0].replace(/\s+/g, "") : highlight;
-  }
+function getLastFourDigits(card: Pick<Card, "last4" | "mask">) {
   const digits = String(card.last4 || card.mask || "").replace(/\D/g, "").slice(-4);
-  return digits ? `•••• ${digits}` : "Catalyst";
-}
-
-function formatCardSurfaceName(name: string | null | undefined, size: RewardCardVisualSize) {
-  const cleaned = String(name || "Catalyst Card")
-    .replace(/\bAmerican Express Card\b/gi, "Amex")
-    .replace(/\bAmerican Express\b/gi, "Amex")
-    .replace(/\bBusiness\b/gi, "Biz")
-    .replace(/\bCredit Card\b/gi, "")
-    .replace(/\bVisa Signature\b/gi, "Visa")
-    .replace(/\bWorld Elite Mastercard\b/gi, "Mastercard")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  if (size !== "mini") return cleaned;
-
-  const words = cleaned.split(" ").filter(Boolean);
-  if (words.length <= 3 && cleaned.length <= 24) return cleaned;
-  return words.slice(0, 3).join(" ");
+  return digits;
 }
 
 export default function RewardCardVisual({
   card,
   size = "compact",
-  subtitle,
-  highlight,
   style,
 }: RewardCardVisualProps) {
-  const theme = getSurfaceTheme(card);
-  const displayName = formatCardSurfaceName(card.name, size);
+  const theme = getRewardCardSurfaceTheme(card);
+  const lastFourDigits = getLastFourDigits(card);
 
   const sizeConfig = {
     mini: {
-      height: 64,
-      padding: 8,
-      titleSize: 9.5,
-      subtitleSize: 8,
-      badgeSize: 8,
-      footerSize: 8.5,
-      radius: 16,
+      height: 36,
+      padding: 4,
+      footerSize: 6.25,
+      radius: 8,
     },
     compact: {
       height: 90,
       padding: 12,
-      titleSize: 13.5,
-      subtitleSize: 10,
-      badgeSize: 8.5,
       footerSize: 9.5,
       radius: 18,
     },
     hero: {
       height: 122,
       padding: 16,
-      titleSize: 18,
-      subtitleSize: 11,
-      badgeSize: 9,
       footerSize: 10.5,
       radius: 20,
     },
@@ -238,13 +199,14 @@ export default function RewardCardVisual({
         position: "relative",
         height: sizeConfig.height,
         width: "100%",
+        aspectRatio: "3.375 / 2.125",
         minWidth: 0,
         padding: sizeConfig.padding,
         borderRadius: sizeConfig.radius,
         border: `1px solid ${theme.border}`,
         background: theme.gradient,
         boxShadow: theme.shadow,
-        overflow: "hidden",
+        overflow: "visible",
         ...style,
       }}
     >
@@ -257,98 +219,13 @@ export default function RewardCardVisual({
           pointerEvents: "none",
         }}
       />
-      <div
-        style={{
-          position: "absolute",
-          width: size === "hero" ? 112 : 76,
-          height: size === "hero" ? 112 : 76,
-          right: size === "hero" ? -18 : -10,
-          bottom: size === "hero" ? -28 : -18,
-          borderRadius: "50%",
-          background: hexToRgba(theme.accent, 0.22),
-          filter: "blur(4px)",
-          pointerEvents: "none",
-        }}
-      />
-      <div style={{ position: "relative", zIndex: 1, display: "grid", height: "100%" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              minHeight: 20,
-              maxWidth: size === "mini" ? "calc(100% - 32px)" : "calc(100% - 38px)",
-              padding: size === "mini" ? "0 6px" : "0 8px",
-              borderRadius: 999,
-              background: theme.badgeBg,
-              color: theme.badgeText,
-              fontSize: sizeConfig.badgeSize,
-              fontWeight: 800,
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
-              fontFamily: T.font.mono,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {getIssuerLabel(card.institution || "")}
-          </span>
+      {lastFourDigits ? (
+        <div style={{ position: "relative", zIndex: 1, height: "100%" }}>
           <div
             style={{
-              width: size === "mini" ? 22 : 26,
-              height: size === "mini" ? 22 : 26,
-              borderRadius: size === "mini" ? 8 : 10,
-              background: "rgba(255,255,255,0.12)",
-              border: "1px solid rgba(255,255,255,0.14)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: theme.text,
-              flexShrink: 0,
-            }}
-          >
-            <CreditCard size={size === "mini" ? 12 : 14} />
-          </div>
-        </div>
-
-        <div
-          style={{
-            alignSelf: "center",
-            fontSize: sizeConfig.titleSize,
-            fontWeight: 900,
-            color: theme.text,
-            letterSpacing: "-0.03em",
-            lineHeight: 1.08,
-            textWrap: "balance",
-            maxWidth: size === "hero" ? "74%" : "78%",
-            overflow: "hidden",
-            display: "-webkit-box",
-            WebkitLineClamp: size === "mini" ? 2 : size === "hero" ? 2 : 3,
-            WebkitBoxOrient: "vertical",
-            wordBreak: "break-word",
-          }}
-        >
-          {displayName}
-        </div>
-
-        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 10 }}>
-          <div
-            style={{
-              fontSize: sizeConfig.subtitleSize,
-              color: theme.secondaryText,
-              fontWeight: 700,
-              letterSpacing: "0.02em",
-              minWidth: 0,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {subtitle || "Recommended now"}
-          </div>
-          <div
-            style={{
+              position: "absolute",
+              right: sizeConfig.padding,
+              bottom: sizeConfig.padding,
               fontSize: sizeConfig.footerSize,
               color: theme.text,
               fontWeight: 800,
@@ -356,15 +233,12 @@ export default function RewardCardVisual({
               fontFamily: T.font.mono,
               textTransform: "uppercase",
               whiteSpace: "nowrap",
-              maxWidth: "42%",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
             }}
           >
-            {getFooterLabel(card, highlight)}
+            {lastFourDigits}
           </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }

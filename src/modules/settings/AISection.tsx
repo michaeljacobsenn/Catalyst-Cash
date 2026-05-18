@@ -271,6 +271,7 @@ export default function AISection({
                   letterSpacing: "0.08em",
                   color: T.text.dim,
                   fontFamily: T.font.mono,
+                  textTransform: "uppercase",
                   marginBottom: 7,
                 }}
               >

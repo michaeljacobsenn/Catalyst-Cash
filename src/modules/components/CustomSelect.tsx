@@ -117,31 +117,30 @@ export default function CustomSelect({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 8,
-          padding: "10px 12px",
-          background: isOpen ? `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})` : `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
+          minHeight: 44,
+          padding: "10px 11px",
+          background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
           color: selectedOption ? T.text.primary : T.text.muted,
-          border: `1.5px solid ${isOpen ? T.accent.primary : T.border.default}`,
-          borderRadius: T.radius.md,
+          border: `1px solid ${isOpen ? T.accent.primarySoft : T.border.default}`,
+          borderRadius: 14,
           fontFamily: T.font.sans,
-          fontSize: 12,
-          fontWeight: selectedOption ? 600 : 400,
+          fontSize: 13,
+          fontWeight: selectedOption ? 650 : 500,
           cursor: "pointer",
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
+          whiteSpace: "normal",
+          overflowWrap: "anywhere",
           transition: "border-color .2s ease, background .2s ease, box-shadow .2s ease, color .2s ease",
-          boxShadow: isOpen ? `0 0 0 3px ${T.accent.primaryDim}, 0 8px 18px rgba(0,0,0,0.18)` : `inset 0 1px 0 rgba(255,255,255,0.03)`,
+          boxShadow: isOpen ? `0 0 0 3px ${T.accent.primary}18, 0 16px 28px rgba(0,0,0,0.12)` : `inset 0 1px 0 rgba(255,255,255,0.04)`,
           transform: "translateZ(0)",
           backfaceVisibility: "hidden",
           WebkitBackfaceVisibility: "hidden",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, overflow: "hidden" }}>
-          {icon && <span style={{ color: T.accent.primary, display: "flex", flexShrink: 0 }}>{icon}</span>}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {icon && <span style={{ color: isOpen ? T.accent.primary : T.text.dim, display: "flex", flexShrink: 0 }}>{icon}</span>}
           <span
             style={{
-              overflow: "hidden",
-              textOverflow: "ellipsis",
+              overflowWrap: "anywhere",
               color: "inherit",
               WebkitTextFillColor: "currentColor",
               transform: "translateZ(0)",
@@ -154,11 +153,16 @@ export default function CustomSelect({
         </div>
         <ChevronDown
           size={14}
-          color={isOpen ? T.accent.primary : T.text.dim}
           style={{
+            color: isOpen ? T.accent.primary : T.text.dim,
             flexShrink: 0,
+            width: 22,
+            height: 22,
+            borderRadius: 999,
+            background: isOpen ? `${T.accent.primary}14` : T.bg.surface,
+            border: `1px solid ${isOpen ? T.accent.primarySoft : T.border.subtle}`,
             transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
-            transition: "transform .3s var(--spring-stiff)",
+            transition: "transform .18s ease, color .18s ease, background .18s ease",
           }}
         />
       </button>
@@ -178,8 +182,8 @@ export default function CustomSelect({
               zIndex: 99999,
               background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
               border: `1px solid ${T.border.default}`,
-              borderRadius: T.radius.md,
-              boxShadow: `0 18px 40px rgba(0,0,0,0.34), 0 0 0 1px ${T.accent.primary}18`,
+              borderRadius: 18,
+              boxShadow: "0 22px 52px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.05)",
               maxHeight: 240,
               overflowY: "auto",
               WebkitOverflowScrolling: "touch",
@@ -251,8 +255,9 @@ function OptionItem({ option, isSelected, onSelect }: OptionItemProps) {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: "10px 12px",
-        fontSize: 12,
+        minHeight: 46,
+        padding: "11px 14px",
+        fontSize: 13,
         fontWeight: isSelected ? 800 : 500,
         color: isSelected ? T.accent.primary : T.text.primary,
         background: isSelected ? `${T.accent.primary}14` : "transparent",
@@ -269,7 +274,7 @@ function OptionItem({ option, isSelected, onSelect }: OptionItemProps) {
         if (!isSelected) event.currentTarget.style.background = "transparent";
       }}
     >
-      <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <span style={{ display: "block", overflowWrap: "anywhere", whiteSpace: "normal" }}>
         {option.label}
       </span>
       {isSelected && <Check size={14} strokeWidth={3} />}

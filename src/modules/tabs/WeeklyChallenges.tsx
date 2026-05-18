@@ -316,7 +316,7 @@ export default function WeeklyChallenges() {
             padding: "12px",
             borderRadius: T.radius.md,
             border: "none",
-            background: `linear-gradient(135deg, ${T.accent.primary}, #6C60FF)`,
+            background: T.accent.primary,
             color: "#fff",
             fontSize: 13,
             fontWeight: 800,

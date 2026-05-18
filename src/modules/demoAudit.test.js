@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getDemoAuditPayload } from "./demoAudit.js";
 import { buildDemoScenario, DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getNextDemoScenarioId } from "./demoScenario.js";
+import { buildInvestmentSnapshot } from "./dashboard/useDashboardData.js";
 import { buildGroupedRenewalItems, buildRenewalGroups, calculateMonthlyRenewalTotal } from "./tabs/renewals/model";
 
 function parseCurrency(value) {
@@ -38,12 +39,12 @@ afterEach(() => {
 });
 
 describe("demo audit payload", () => {
-  it("stays near-perfect and aligned with the seeded demo household", () => {
+  it("loads the first Maya Chen demo stage with payoff-first guidance", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-04-20T12:00:00.000Z"));
+    vi.setSystemTime(new Date("2026-05-17T12:00:00.000Z"));
     globalThis.window = globalThis.window || {};
 
-    const scenario = buildDemoScenario(new Date("2026-04-20T12:00:00.000Z"));
+    const scenario = buildDemoScenario(new Date("2026-05-17T12:00:00.000Z"));
     const payload = getDemoAuditPayload({}, []);
     const dashboardRows = new Map(
       (payload.audit.parsed.dashboardCard || []).map((row) => [row.category, row.amount])
@@ -51,11 +52,12 @@ describe("demo audit payload", () => {
     const expectedChecking = Number(scenario.form.checking || 0);
     const expectedVault = Number(scenario.form.ally || scenario.form.savings || 0);
 
-    expect(payload.audit.parsed.healthScore?.score).toBeGreaterThanOrEqual(99);
+    expect(payload.audit.parsed.healthScore?.score).toBe(71);
+    expect(payload.audit.parsed.healthScore?.grade).toBe("C-");
     expect(payload.audit.parsed.degraded).toBeNull();
-    expect(payload.audit.parsed.status).toBe("GREEN");
+    expect(payload.audit.parsed.status).toBe("RED");
     expect(payload.audit.demoScenarioId).toBe(getDefaultDemoScenarioId());
-    expect(payload.audit.demoScenarioName).toBe("Everyday Momentum");
+    expect(payload.audit.demoScenarioName).toBe("Maya Chen - Month 1");
     expect(payload.audit.moveChecks).toEqual({});
     expect(payload.audit.demoPortfolio?.cards).toHaveLength(payload.demoCards.length);
     expect(payload.audit.demoPortfolio?.bankAccounts).toHaveLength(payload.demoBankAccounts.length);
@@ -71,8 +73,14 @@ describe("demo audit payload", () => {
     expect(payload.demoConfig.savingsGoals).toEqual(scenario.financialConfig.savingsGoals);
     expect(payload.demoConfig.holdings).toEqual(scenario.financialConfig.holdings);
     expect(payload.demoBankAccounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0)).toBe(expectedChecking + expectedVault);
-    expect(payload.demoCards.every((card) => (Number(card.balance) || 0) === 0)).toBe(true);
-    expect(payload.audit.parsed.structured.nextAction?.detail || "").toContain("Vanguard Brokerage");
+    expect(payload.demoCards.find((card) => card.nickname === "SavorOne")?.balance).toBe(5100);
+    expect(payload.demoCards.filter((card) => (Number(card.balance) || 0) > 0)).toHaveLength(1);
+    expect([
+      payload.audit.parsed.structured.nextAction?.title,
+      payload.audit.parsed.structured.nextAction?.detail,
+    ].join(" ")).toContain("SavorOne");
+    expect(payload.audit.parsed.structured.nextAction?.title || "").toMatch(/\.$/);
+    expect(payload.audit.parsed.structured.nextAction?.detail || "").toMatch(/\.$/);
     expect((payload.audit.parsed.moveItems || []).every((item) => Number(item.amount || 0) >= 0)).toBe(true);
     expect(payload.audit.parsed.moveItems).toHaveLength(3);
     expect(payload.nh).toHaveLength(7);
@@ -141,18 +149,127 @@ describe("demo audit payload", () => {
     }
   });
 
+  it("models one Maya Chen persona progressing across the four curated demo stages", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-17T12:00:00.000Z"));
+    const referenceDate = new Date("2026-05-17T12:00:00.000Z");
+    const stages = DEMO_SCENARIO_ORDER.map((scenarioId) => {
+      const scenario = buildDemoScenario(referenceDate, scenarioId);
+      const payload = getDemoAuditPayload({}, [], scenarioId);
+      return { scenario, payload };
+    });
+    const first = stages[0].scenario;
+    const cardIdentity = (scenario) => scenario.cards.map((card) => [card.institution, card.name, card.nickname, card.mask]);
+    const bankIdentity = (scenario) => scenario.bankAccounts.map((account) => [account.bank, account.name, account.accountType, account.mask]);
+    const goalIdentity = (scenario) => scenario.financialConfig.savingsGoals.map((goal) => goal.name);
+
+    expect(stages.map(({ scenario }) => scenario.financialConfig.preferredName)).toEqual(["Maya Chen", "Maya Chen", "Maya Chen", "Maya Chen"]);
+    for (const { scenario } of stages.slice(1)) {
+      expect(cardIdentity(scenario)).toEqual(cardIdentity(first));
+      expect(bankIdentity(scenario)).toEqual(bankIdentity(first));
+      expect(goalIdentity(scenario)).toEqual(goalIdentity(first));
+    }
+
+    expect(stages.map(({ scenario }) => scenario.debtTotal)).toEqual([5100, 3600, 1800, 0]);
+    expect(stages.map(({ scenario }) => scenario.bankAccounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0))).toEqual([4300, 5600, 7500, 9450]);
+    expect(stages.map(({ scenario }) => scenario.investmentTotal)).toEqual([0, 250, 250, 4207]);
+    expect(stages.map(({ payload }) => payload.audit.parsed.healthScore?.score)).toEqual([71, 77, 84, 89]);
+    expect(stages.map(({ payload }) => payload.audit.parsed.healthScore?.grade)).toEqual(["C-", "C+", "B", "B+"]);
+    expect(stages.map(({ payload }) => payload.audit.demoScenarioName)).toEqual([
+      "Maya Chen - Month 1",
+      "Maya Chen - Month 3",
+      "Maya Chen - Month 5",
+      "Maya Chen - Month 6",
+    ]);
+    expect(stages.map(({ payload }) => payload.audit.parsed.structured.nextAction?.title)).toEqual([
+      "Move $422.00 from Checking to SavorOne today.",
+      "Move $967.00 from Checking to SavorOne today.",
+      "Move $1,621.00 from Checking to SavorOne today.",
+      "Move $500.00 from Checking to Roth IRA today.",
+    ]);
+    for (const { payload } of stages) {
+      const scores = payload.nh.map((audit) => audit.parsed?.healthScore?.score).filter((score) => Number.isFinite(score));
+      expect(scores).toHaveLength(7);
+      expect(scores[0]).toBeGreaterThan(scores[1]);
+      const syntheticScores = scores.slice(1);
+      expect(syntheticScores.some((score, index) => index > 0 && score <= syntheticScores[index - 1])).toBe(true);
+      expect(scores[0]).toBeGreaterThanOrEqual(syntheticScores[syntheticScores.length - 1]);
+    }
+    const chronologicalDates = stages.flatMap(({ payload }) => [
+      ...payload.nh.slice(1).map((audit) => audit.date),
+      payload.audit.date,
+    ]);
+    expect(chronologicalDates[0]).toBe("2025-11-09");
+    expect(chronologicalDates[chronologicalDates.length - 1]).toBe("2026-05-17");
+    for (let index = 1; index < chronologicalDates.length; index += 1) {
+      const previous = new Date(`${chronologicalDates[index - 1]}T12:00:00.000Z`);
+      const current = new Date(`${chronologicalDates[index]}T12:00:00.000Z`);
+      expect((current.getTime() - previous.getTime()) / (7 * 24 * 60 * 60 * 1000)).toBe(1);
+    }
+  });
+
+  it("reconciles demo investment totals across seed, audit, and portfolio surfaces", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-17T12:00:00.000Z"));
+    const expectedInvestments = {
+      everyday_momentum: 0,
+      debt_reset: 250,
+      steady_builder: 250,
+      wealth_builder: 4207,
+    };
+    const divergentMarketPrices = {
+      FXAIX: { price: 999 },
+      VTI: { price: 999 },
+      SCHD: { price: 999 },
+    };
+
+    for (const scenarioId of DEMO_SCENARIO_ORDER) {
+      const scenario = buildDemoScenario(new Date("2026-05-17T12:00:00.000Z"), scenarioId);
+      const payload = getDemoAuditPayload({}, [], scenarioId);
+      const formInvestmentTotal = (payload.audit.form?.investments || []).reduce((sum, investment) => sum + (Number(investment?.amount) || 0), 0);
+      const configInvestmentTotal =
+        Number(payload.demoConfig.investmentBrokerage || 0) +
+        Number(payload.demoConfig.investmentRoth || 0) +
+        Number(payload.demoConfig.k401Balance || 0);
+      const portfolioInvestmentSnapshot = buildInvestmentSnapshot(payload.demoConfig, divergentMarketPrices);
+
+      expect(scenario.investmentTotal, scenarioId).toBe(expectedInvestments[scenarioId]);
+      expect(parseCurrency(payload.audit.parsed.investments?.balance), scenarioId).toBe(scenario.investmentTotal);
+      expect(formInvestmentTotal, scenarioId).toBe(scenario.investmentTotal);
+      expect(configInvestmentTotal, scenarioId).toBe(scenario.investmentTotal);
+      expect(portfolioInvestmentSnapshot.total, scenarioId).toBe(scenario.investmentTotal);
+      expect(portfolioInvestmentSnapshot.displayTotal, scenarioId).toBe(scenario.investmentTotal);
+    }
+  });
+
+  it("marks the latest healthy demo findings as informational", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-17T12:00:00.000Z"));
+
+    const payload = getDemoAuditPayload({}, [], "wealth_builder");
+    const structuredAlerts = payload.audit.parsed.structured?.alertsCard || [];
+
+    expect(structuredAlerts).toHaveLength(5);
+    expect(structuredAlerts.map((alert) => alert.level)).toEqual(["info", "info", "info", "info", "info"]);
+    expect(payload.audit.parsed.alertsCard.slice(0, 3)).toEqual([
+      "Info: Protected floor fully covered with $2,125.00 still open above it",
+      "Info: Emergency reserve is 45% of target",
+      "Info: 0% credit utilization across the wallet",
+    ]);
+  });
+
   it("includes a debt recovery scenario with payoff-first guidance", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-04-20T12:00:00.000Z"));
+    vi.setSystemTime(new Date("2026-05-17T12:00:00.000Z"));
     globalThis.window = globalThis.window || {};
 
-    const scenario = buildDemoScenario(new Date("2026-04-20T12:00:00.000Z"), "debt_reset");
+    const scenario = buildDemoScenario(new Date("2026-05-17T12:00:00.000Z"), "debt_reset");
     const payload = getDemoAuditPayload({}, [], "debt_reset");
 
     expect(payload.audit.demoScenarioId).toBe("debt_reset");
-    expect(payload.audit.demoScenarioName).toBe("Debt Reset");
-    expect(payload.audit.parsed.healthScore?.score).toBeGreaterThanOrEqual(80);
-    expect(payload.audit.parsed.healthScore?.score).toBeLessThan(100);
+    expect(payload.audit.demoScenarioName).toBe("Maya Chen - Month 3");
+    expect(payload.audit.parsed.healthScore?.score).toBe(77);
+    expect(payload.audit.parsed.healthScore?.grade).toBe("C+");
     expect(payload.audit.parsed.status).toBe("YELLOW");
     const debtTotal = (scenario.form.debts || []).reduce((sum, debt) => sum + (Number(debt.balance) || 0), 0);
     const grossAssets =
@@ -165,7 +282,10 @@ describe("demo audit payload", () => {
     expect(payload.demoCards.some((card) => Number(card.balance) > 0)).toBe(true);
     expect(scenario.netWorth).toBe(grossAssets - debtTotal);
     expect(payload.audit.parsed.netWorth).toBe(scenario.netWorth);
-    expect(payload.audit.parsed.structured.nextAction?.detail || "").toContain("Savor");
+    expect([
+      payload.audit.parsed.structured.nextAction?.title,
+      payload.audit.parsed.structured.nextAction?.detail,
+    ].join(" ")).toContain("Savor");
     expect(payload.audit.parsed.alertsCard.join(" ")).toContain("credit utilization");
   });
 

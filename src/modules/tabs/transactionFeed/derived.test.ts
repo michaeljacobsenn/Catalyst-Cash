@@ -258,7 +258,31 @@ describe("transaction feed derived state", () => {
     );
 
     expect(transactions[0]?.optimalCard?.id).toBe("target-offer");
+    expect(transactions[0]?.rewardComparison?.recommendationReasoning).toContain("%");
     expect(transactions[0]?.rewardComparison?.optimalYield).toBeGreaterThan(10);
     expect(summary.badTxns).toBe(1);
+  });
+
+  it("can analyze missed rewards across a 90-day audit lookback", () => {
+    const { summary } = analyzeTransactionRewards(
+      [
+        {
+          id: "txn-lookback",
+          date: "2026-04-01",
+          amount: 100,
+          category: "shopping",
+          accountName: "Checking",
+          linkedBankAccountId: "bank_1",
+        },
+      ] as never[],
+      [{ id: "best", name: "Apple Card" }] as never[],
+      undefined,
+      [],
+      { lookbackDays: 90, referenceDate: "2026-05-14" }
+    );
+
+    expect(summary.totalTxns).toBe(1);
+    expect(summary.badTxns).toBe(1);
+    expect(summary.totalMissedValue).toBeGreaterThan(0);
   });
 });

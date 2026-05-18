@@ -1,25 +1,20 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useEffect,useMemo,useState } from "react";
   import type { BankAccount } from "../../types/index.js";
-  import { ISSUER_COLORS,T } from "../constants.js";
+  import BrandMark from "../components/BrandMark.js";
+  import FinancialRow from "../components/FinancialRow.js";
+  import { T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
-  import { Check,ChevronDown,DollarSign,Edit3,Landmark } from "../icons";
+  import { Check,Edit3,Landmark,PiggyBank,Vault } from "../icons";
   import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
   import { fmt } from "../utils.js";
   import type { PortfolioCollapsedSections } from "./types.js";
+  import { CategoryRow } from "./CategoryRow.js";
   import {
-    vaultHeaderActionsStyle,
-    vaultHeaderChevronStyle,
-    vaultHeaderRowStyle,
-    vaultIconTileStyle,
-    vaultMetricPillStyle,
-    vaultMetricRailStyle,
+    vaultAssetHeaderAccent,
     vaultSectionFrameStyle,
-    vaultTitleStackStyle,
-    vaultTitleStyle,
-    vaultValuePillColumnStyle,
   } from "./vaultHeaderStyles.js";
 
 interface EditBankForm {
@@ -149,71 +144,6 @@ export default function BankAccountsSection({
         setEditingBank(null);
     };
 
-    const ic = (inst: string) =>
-        ISSUER_COLORS[inst as keyof typeof ISSUER_COLORS] || {
-            bg: "rgba(110,118,129,0.08)",
-            border: "rgba(110,118,129,0.15)",
-            text: T.text.secondary,
-            accent: T.text.dim,
-        };
-
-    const getInstitutionBadgeLabel = (institution: string) => {
-        const normalized = String(institution || "").trim().toLowerCase();
-        const abbrevMap: Record<string, string> = {
-            "american express": "Amex",
-            "bank of america": "BofA",
-            "capital one": "Cap One",
-            "citibank online": "Citi",
-            "citibank": "Citi",
-            "citi": "Citi",
-            "wells fargo": "Wells",
-            "us bank": "US Bank",
-            "u.s. bank": "US Bank",
-            "usaa": "USAA",
-            "pnc bank": "PNC",
-            "pnc": "PNC",
-            "td bank": "TD",
-            "goldman sachs": "Goldman",
-            "barclays": "Barclays",
-            "synchrony": "Sync",
-            "synchrony bank": "Sync",
-            "discover": "Discover",
-            "navy federal": "Navy FCU",
-            "navy federal credit union": "Navy FCU",
-            "pentagon federal credit union": "PenFed",
-            "penfed": "PenFed",
-            "ally bank": "Ally",
-            "ally": "Ally",
-            "first national bank": "First Natl",
-            "fnb": "FNB",
-            "regions bank": "Regions",
-            "regions": "Regions",
-            "suntrust": "SunTrust",
-            "truist": "Truist",
-            "bmo": "BMO",
-            "bmo harris": "BMO",
-            "citizens bank": "Citizens",
-            "citizens": "Citizens",
-            "fifth third bank": "5/3",
-            "fifth third": "5/3",
-            "key bank": "Key",
-            "keybank": "Key",
-            "m&t bank": "M&T",
-            "huntington bank": "Hunt",
-            "huntington": "Hunt",
-            "sofi": "SoFi",
-            "marcus": "Marcus",
-            "marcus by goldman sachs": "Marcus",
-            "apple": "Apple",
-            "apple card": "Apple",
-            "chase": "Chase",
-        };
-        if (abbrevMap[normalized]) return abbrevMap[normalized];
-        const raw = String(institution || "").trim();
-        const firstWord = raw.split(/\s+/)[0] || "";
-        return firstWord.length > 7 ? firstWord.slice(0, 6) + "." : firstWord || "?";
-    };
-
     const getAccountDisplayName = (acct: BankAccount) => {
         const bank = String(acct.bank || "").trim();
         const name = String(acct.name || "").trim();
@@ -258,13 +188,11 @@ export default function BankAccountsSection({
         () => savingsAccounts.reduce((sum, acct) => sum + getVisibleBalance(acct), 0),
         [savingsAccounts, reconnectConnectionIds]
     );
-    const checkingTotalTone = checkingTotal >= 0 ? T.accent.emerald : T.status.red;
-    const savingsTotalTone = savingsTotal >= 0 ? T.accent.emerald : T.status.red;
+    const assetHeaderAccent = vaultAssetHeaderAccent();
 
     if (bankAccounts.length === 0) return null;
 
     const renderAccountRow = (acct: BankAccount, i: number, total: number, sectionColor: string) => {
-        const colors = ic(acct.bank);
         const needsReconnect = !!(acct._plaidConnectionId && reconnectConnectionIds.has(acct._plaidConnectionId));
         const usesManualFallback = !!acct._plaidManualFallback || needsReconnect;
         const hasLivePlaidBalance = !!acct._plaidAccountId && !usesManualFallback && acct._plaidBalance != null;
@@ -275,15 +203,156 @@ export default function BankAccountsSection({
             needsReconnect ? { label: "Reconnect required", tone: "warning" } : null,
             usesManualFallback ? { label: "Manual", tone: "muted" } : null,
         ].filter(Boolean) as Array<{ label: string; tone: "warning" | "muted" | "good" | "info" }>;
-        const accentColor = colors.text || colors.accent || sectionColor;
+        const accentColor = assetHeaderAccent;
         const isHighBalance = liveBalance > 0;
-        const badgeLabel = getInstitutionBadgeLabel(acct.bank);
+        const isSavingsBucket = acct.accountType === "savings";
         const balanceMeta = acct.apy && acct.apy > 0 ? `${acct.apy}% APY` : acct.accountType === "checking" ? "Checking" : "Savings";
+        const accountVisualStyle = {
+            width: 36,
+            height: 36,
+            minWidth: 36,
+            minHeight: 36,
+            borderRadius: 10,
+            background: `${assetHeaderAccent}12`,
+            border: `1px solid ${assetHeaderAccent}24`,
+            color: assetHeaderAccent,
+            boxShadow: "none",
+        };
         const metaTokens = [
             acct._plaidAccountId && !usesManualFallback ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
             acct._plaidAccountId && !usesManualFallback ? "Linked balance" : null,
             plannedState?.remainingAmount ? `Planned ${fmt(plannedState.projectedBalance || 0)}` : null,
         ].filter(Boolean) as string[];
+        if (editingBank !== acct.id) {
+            const accountVisual = isSavingsBucket ? (
+                <span
+                    aria-label={`${getAccountDisplayName(acct)} savings bucket`}
+                    title={`${getAccountDisplayName(acct)} savings bucket`}
+                    data-brand-source="savings-bucket"
+                    style={{
+                        ...accountVisualStyle,
+                        borderRadius: 10,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        boxSizing: "border-box",
+                    }}
+                >
+                    <PiggyBank size={16} strokeWidth={1.9} />
+                </span>
+            ) : (
+                <BrandMark
+                    identifier={acct.bank || getAccountDisplayName(acct)}
+                    kind="institution"
+                    size="md"
+                    fallback={acct.bank || getAccountDisplayName(acct)}
+                    style={accountVisualStyle}
+                />
+            );
+            const accountTitle = (
+                <div
+                    style={{
+                        fontSize: 12.25,
+                        fontWeight: 750,
+                        color: isHighBalance ? T.text.primary : T.text.secondary,
+                        letterSpacing: "-0.01em",
+                        lineHeight: 1.12,
+                        overflowWrap: "anywhere",
+                    }}
+                >
+                    {getAccountDisplayName(acct)}
+                </div>
+            );
+            const accountValue = (
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                    <div style={{ textAlign: "right", minWidth: 96 }}>
+                        <div style={{ fontSize: 13.5, fontWeight: 850, color: !usesManualFallback && acct._plaidBalance != null ? sectionColor : isHighBalance ? T.text.primary : T.text.muted, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.08 }}>
+                            {fmt(liveBalance)}
+                        </div>
+                        <div style={{ fontSize: 8.25, color: acct.apy && acct.apy > 0 ? T.accent.emerald : T.text.muted, fontFamily: T.font.mono, marginTop: 1, lineHeight: 1.05, fontWeight: acct.apy && acct.apy > 0 ? 700 : 500 }}>
+                            {balanceMeta}
+                        </div>
+                    </div>
+                    <button type="button" onClick={() => startEditBank(acct)} style={{ width: 22, height: 22, borderRadius: 7, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }} className="hover-btn"><Edit3 size={10} /></button>
+                </div>
+            );
+            const accountMeta = (
+                <div
+                    style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 4,
+                        flexWrap: "wrap",
+                        minWidth: 0,
+                        marginTop: 1,
+                    }}
+                >
+                    {metaChips.map((chip) => (
+                        <span
+                            key={`${acct.id}-${chip.label}`}
+                            style={{
+                                padding: "1px 6px",
+                                borderRadius: 999,
+                                fontSize: 8,
+                                fontWeight: 800,
+                                fontFamily: T.font.mono,
+                                letterSpacing: "0.02em",
+                                border: chip.tone === "warning" ? `1px solid ${T.status.amber}28` : chip.tone === "good" ? `1px solid ${T.accent.emerald}24` : chip.tone === "info" ? `1px solid ${sectionColor}26` : `1px solid ${T.border.subtle}`,
+                                background: chip.tone === "warning" ? `${T.status.amber}12` : chip.tone === "good" ? `${T.accent.emerald}12` : chip.tone === "info" ? `${sectionColor}12` : T.bg.surface,
+                                color: chip.tone === "warning" ? T.status.amber : chip.tone === "good" ? T.accent.emerald : chip.tone === "info" ? sectionColor : T.text.dim,
+                            }}
+                        >
+                            {chip.label}
+                        </span>
+                    ))}
+                    {metaTokens.map((token) => (
+                        <span
+                            key={`${acct.id}-${token}`}
+                            style={{
+                                fontSize: 8.25,
+                                color: token.startsWith("Planned") ? T.accent.emerald : token.startsWith("Sync ") ? accentColor : T.text.muted,
+                                fontFamily: T.font.mono,
+                                opacity: token.startsWith("Planned") || token.startsWith("Sync ") ? 0.95 : 0.82,
+                                whiteSpace: "normal",
+                                overflowWrap: "anywhere",
+                                lineHeight: 1,
+                            }}
+                        >
+                            {token}
+                        </span>
+                    ))}
+                    {acct.notes && !acct._plaidAccountId && (
+                        <span style={{ fontSize: 9, color: T.text.muted, fontFamily: T.font.mono, opacity: 0.8, overflowWrap: "anywhere" }}>
+                            {acct.notes}
+                        </span>
+                    )}
+                </div>
+            );
+
+            return (
+                <FinancialRow
+                    key={acct.id}
+                    variant="flat"
+                    density="compact"
+                    visual={accountVisual}
+                    title={accountTitle}
+                    meta={accountMeta}
+                    value={accountValue}
+                    style={{
+                        borderBottom: i === total - 1 ? "none" : `1px solid ${T.border.subtle}40`,
+                        padding: "7px 10px 6px 16px",
+                    }}
+                    gridStyle={{
+                        gridTemplateColumns: "36px minmax(0, 1fr) auto",
+                        columnGap: 8,
+                        rowGap: 3,
+                        alignItems: "center",
+                    }}
+                    metaStyle={{ gridColumn: "2 / 4" }}
+                />
+            );
+        }
+
         return (
             <div
                 key={acct.id}
@@ -292,15 +361,12 @@ export default function BankAccountsSection({
                     position: "relative",
                 }}
             >
-                {/* Left accent strip */}
-                <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 2, background: accentColor, opacity: isHighBalance ? 0.5 : 0.18 }} />
                 <div
                     style={{
                         padding: "7px 10px 6px 16px",
-                        background: `linear-gradient(90deg, ${accentColor}08 0%, transparent 32%)`,
                     }}
                 >
-                {editingBank === acct.id ? (
+                {(
                     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                         <input
                             value={editBankForm.bank}
@@ -378,124 +444,31 @@ export default function BankAccountsSection({
                             <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditingBank(null); }} style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: "transparent", color: T.text.dim, fontSize: 11, cursor: "pointer", fontWeight: 600 }}>Cancel</button>
                         </div>
                     </div>
-                ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                        <div
-                            style={{
-                                display: "grid",
-                                gridTemplateColumns: "42px minmax(0, 1fr) auto",
-                                columnGap: 7,
-                                rowGap: 3,
-                                alignItems: "center",
-                            }}
-                        >
-                            <span
-                                style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    minHeight: 17,
-                                    padding: "0 5px",
-                                    borderRadius: 999,
-                                    border: `1px solid ${colors.border}`,
-                                    background: colors.bg,
-                                    fontSize: 7,
-                                    fontWeight: 900,
-                                    color: colors.text,
-                                    fontFamily: T.font.mono,
-                                    letterSpacing: "0.08em",
-                                    textTransform: "uppercase",
-                                    lineHeight: 1,
-                                    whiteSpace: "nowrap",
-                                    boxShadow: `0 0 14px ${colors.accent}1a, inset 0 1px 0 rgba(255,255,255,0.05)`,
-                                    textShadow: `0 0 8px ${colors.accent}14`,
-                                }}
-                            >
-                                {badgeLabel}
-                            </span>
-                            <div
-                                style={{
-                                    fontSize: 12.25,
-                                    fontWeight: 750,
-                                    color: isHighBalance ? T.text.primary : T.text.secondary,
-                                    letterSpacing: "-0.01em",
-                                    lineHeight: 1.12,
-                                    display: "-webkit-box",
-                                    WebkitLineClamp: 2,
-                                    WebkitBoxOrient: "vertical",
-                                    overflow: "hidden",
-                                }}
-                            >
-                                {getAccountDisplayName(acct)}
-                            </div>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                                <div style={{ textAlign: "right", minWidth: 96 }}>
-                                    <div style={{ fontSize: 13.5, fontWeight: 850, color: !usesManualFallback && acct._plaidBalance != null ? sectionColor : isHighBalance ? T.text.primary : T.text.muted, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.08 }}>
-                                        {fmt(liveBalance)}
-                                    </div>
-                                    <div style={{ fontSize: 8.25, color: acct.apy && acct.apy > 0 ? T.accent.emerald : T.text.muted, fontFamily: T.font.mono, marginTop: 1, lineHeight: 1.05, fontWeight: acct.apy && acct.apy > 0 ? 700 : 500 }}>
-                                        {balanceMeta}
-                                    </div>
-                                </div>
-                                <button type="button" onClick={() => startEditBank(acct)} style={{ width: 22, height: 22, borderRadius: 7, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }} className="hover-btn"><Edit3 size={10} /></button>
-                            </div>
-                            <div
-                                style={{
-                                    gridColumn: "2 / 4",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 4,
-                                    flexWrap: "wrap",
-                                    minWidth: 0,
-                                    marginTop: 1,
-                                }}
-                            >
-                                {metaChips.map((chip) => (
-                                    <span
-                                        key={`${acct.id}-${chip.label}`}
-                                        style={{
-                                            padding: "1px 6px",
-                                            borderRadius: 999,
-                                            fontSize: 8,
-                                            fontWeight: 800,
-                                            fontFamily: T.font.mono,
-                                            letterSpacing: "0.02em",
-                                            border: chip.tone === "warning" ? `1px solid ${T.status.amber}28` : chip.tone === "good" ? `1px solid ${T.accent.emerald}24` : chip.tone === "info" ? `1px solid ${sectionColor}26` : `1px solid ${T.border.subtle}`,
-                                            background: chip.tone === "warning" ? `${T.status.amber}12` : chip.tone === "good" ? `${T.accent.emerald}12` : chip.tone === "info" ? `${sectionColor}12` : T.bg.surface,
-                                            color: chip.tone === "warning" ? T.status.amber : chip.tone === "good" ? T.accent.emerald : chip.tone === "info" ? sectionColor : T.text.dim,
-                                        }}
-                                    >
-                                        {chip.label}
-                                    </span>
-                                ))}
-                                {metaTokens.map((token) => (
-                                    <span
-                                        key={`${acct.id}-${token}`}
-                                        style={{
-                                            fontSize: 8.25,
-                                            color: token.startsWith("Planned") ? T.accent.emerald : token.startsWith("Sync ") ? accentColor : T.text.muted,
-                                            fontFamily: T.font.mono,
-                                            opacity: token.startsWith("Planned") || token.startsWith("Sync ") ? 0.95 : 0.82,
-                                            whiteSpace: "nowrap",
-                                            lineHeight: 1,
-                                        }}
-                                    >
-                                        {token}
-                                    </span>
-                                ))}
-                                {acct.notes && !acct._plaidAccountId && (
-                                    <span style={{ fontSize: 9, color: T.text.muted, fontFamily: T.font.mono, opacity: 0.8, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                        {acct.notes}
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                    </div>
                 )}
                 </div>
             </div>
         );
     };
+
+    const renderSectionHeader = (
+        title: string,
+        count: string,
+        balance: string,
+        balanceTone: string,
+        expanded: boolean,
+        onToggle: () => void,
+    ) => (
+        <CategoryRow
+            title={title}
+            icon={title === "Checking" ? <Landmark size={14} color={assetHeaderAccent} /> : <Vault size={14} color={assetHeaderAccent} />}
+            color={assetHeaderAccent}
+            count={count}
+            balance={balance}
+            balanceTone={balanceTone}
+            expanded={expanded}
+            onToggle={onToggle}
+        />
+    );
 
     const checkingSection =
         checkingAccounts.length > 0 ? (
@@ -503,39 +476,17 @@ export default function BankAccountsSection({
             <div
                 style={vaultSectionFrameStyle()}
             >
-                <div
-                    onClick={() => setCollapsedSections(p => ({ ...p, bankAccounts: !p.bankAccounts }))}
-                    style={vaultHeaderRowStyle(T.status.blue, Boolean(collapsedSections.bankAccounts))}
-                >
-                    <div style={vaultIconTileStyle(T.status.blue)}>
-                            <Landmark size={14} color={T.status.blue} />
-                    </div>
-                    <div style={vaultTitleStackStyle()}>
-                        <h2 style={vaultTitleStyle()}>
-                            Checking
-                        </h2>
-                        <div style={vaultMetricRailStyle()}>
-                            <span style={vaultMetricPillStyle(T.status.blue)}>
-                                {checkingAccounts.length} {checkingAccounts.length === 1 ? "account" : "accounts"}
-                            </span>
-                        </div>
-                    </div>
-                    <div style={vaultHeaderActionsStyle()}>
-                        <span style={vaultValuePillColumnStyle(checkingTotalTone)}>
-                            {fmt(checkingTotal)}
-                        </span>
-                        <ChevronDown
-                            size={16}
-                            color={T.text.muted}
-                            className="chevron-animated"
-                            data-open={String(!collapsedSections.bankAccounts)}
-                            style={vaultHeaderChevronStyle}
-                        />
-                    </div>
-                </div>
+                {renderSectionHeader(
+                    "Checking",
+                    `${checkingAccounts.length} ${checkingAccounts.length === 1 ? "account" : "accounts"}`,
+                    fmt(checkingTotal),
+                    assetHeaderAccent,
+                    !collapsedSections.bankAccounts,
+                    () => setCollapsedSections(p => ({ ...p, bankAccounts: !p.bankAccounts })),
+                )}
 
                 <div className="collapse-section stagger-container" data-collapsed={String(collapsedSections.bankAccounts)}>
-                    {checkingAccounts.map((acct, i) => renderAccountRow(acct, i, checkingAccounts.length, T.status.blue))}
+                    {checkingAccounts.map((acct, i) => renderAccountRow(acct, i, checkingAccounts.length, assetHeaderAccent))}
                 </div>
             </div>
         </div>
@@ -547,39 +498,17 @@ export default function BankAccountsSection({
             <div
                 style={vaultSectionFrameStyle()}
             >
-                <div
-                    onClick={() => setCollapsedSections(p => ({ ...p, savingsAccounts: !p.savingsAccounts }))}
-                    style={vaultHeaderRowStyle(T.accent.emerald, Boolean(collapsedSections.savingsAccounts))}
-                >
-                    <div style={vaultIconTileStyle(T.accent.emerald)}>
-                            <DollarSign size={14} color={T.accent.emerald} />
-                    </div>
-                    <div style={vaultTitleStackStyle()}>
-                        <h2 style={vaultTitleStyle()}>
-                            Savings
-                        </h2>
-                        <div style={vaultMetricRailStyle()}>
-                            <span style={vaultMetricPillStyle(T.accent.emerald)}>
-                                {savingsAccounts.length} {savingsAccounts.length === 1 ? "account" : "accounts"}
-                            </span>
-                        </div>
-                    </div>
-                    <div style={vaultHeaderActionsStyle()}>
-                        <span style={vaultValuePillColumnStyle(savingsTotalTone)}>
-                            {fmt(savingsTotal)}
-                        </span>
-                        <ChevronDown
-                            size={16}
-                            color={T.text.muted}
-                            className="chevron-animated"
-                            data-open={String(!collapsedSections.savingsAccounts)}
-                            style={vaultHeaderChevronStyle}
-                        />
-                    </div>
-                </div>
+                {renderSectionHeader(
+                    "Savings",
+                    `${savingsAccounts.length} ${savingsAccounts.length === 1 ? "account" : "accounts"}`,
+                    fmt(savingsTotal),
+                    assetHeaderAccent,
+                    !collapsedSections.savingsAccounts,
+                    () => setCollapsedSections(p => ({ ...p, savingsAccounts: !p.savingsAccounts })),
+                )}
 
                 <div className="collapse-section stagger-container" data-collapsed={String(collapsedSections.savingsAccounts)}>
-                    {savingsAccounts.map((acct, i) => renderAccountRow(acct, i, savingsAccounts.length, T.accent.emerald))}
+                    {savingsAccounts.map((acct, i) => renderAccountRow(acct, i, savingsAccounts.length, assetHeaderAccent))}
                 </div>
             </div>
         </div>

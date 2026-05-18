@@ -74,10 +74,8 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
     <div
       style={{
         marginBottom: 12,
-        borderRadius: T.radius.xl,
-        background: `linear-gradient(155deg, ${T.bg.card} 0%, ${T.bg.elevated} 50%, ${T.bg.surface} 100%)`,
-        border: `1px solid ${gradStart}22`,
-        boxShadow: `0 12px 40px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.05)`,
+        borderTop: `1px solid ${T.border.subtle}`,
+        borderBottom: `1px solid ${T.border.subtle}`,
         overflow: "hidden",
       }}
     >
@@ -89,7 +87,7 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
         }}
         style={{
           width: "100%",
-          padding: "20px 18px 16px",
+          padding: "18px 0 16px",
           background: "transparent",
           border: "none",
           cursor: "pointer",
@@ -227,7 +225,7 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
       {expanded && (
         <div
           style={{
-            padding: "0 18px 18px",
+            padding: "0 0 18px",
             animation: "fadeSlideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
           }}
         >
@@ -242,10 +240,8 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
                   <div
                     key={key}
                     style={{
-                      padding: "12px 14px",
-                      borderRadius: T.radius.lg,
-                      background: T.bg.elevated,
-                      border: `1px solid ${T.border.subtle}`,
+                      padding: "12px 0",
+                      borderBottom: `1px solid ${T.border.subtle}`,
                     }}
                   >
                     <div
@@ -350,10 +346,8 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
                   <div
                     key={key}
                     style={{
-                      padding: "12px 14px",
-                      borderRadius: T.radius.lg,
-                      background: T.bg.elevated,
-                      border: `1px solid ${T.border.subtle}`,
+                      padding: "12px 0",
+                      borderBottom: `1px solid ${T.border.subtle}`,
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>

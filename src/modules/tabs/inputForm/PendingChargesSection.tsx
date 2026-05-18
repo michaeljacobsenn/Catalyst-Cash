@@ -2,6 +2,7 @@ import type { ChangeEvent, ReactNode } from "react";
 import { CustomSelect as UICustomSelect, DI as UIDI } from "../../components.js";
 import { T } from "../../constants.js";
 import { AlertTriangle, CheckCircle, Plus, Trash2 } from "../../icons";
+import { vaultColorAlpha, vaultHeaderSurfaceBackground, vaultIconTileStyle, vaultSectionFrameStyle } from "../../portfolio/vaultHeaderStyles.js";
 import { Card, Label } from "../../ui.js";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout.js";
 import { sanitizeDollar, toNumber, type MoneyInput } from "./utils.js";
@@ -46,6 +47,7 @@ interface PendingChargesSectionProps {
 
 const DI = UIDI as unknown as (props: DollarInputProps) => ReactNode;
 const CustomSelect = UICustomSelect as unknown as (props: CustomSelectProps) => ReactNode;
+const AUDIT_SECTION_HEADER_PADDING = `${T.spacing.sm}px ${T.spacing.md}px`;
 
 export function PendingChargesSection({
   pendingCharges,
@@ -68,32 +70,24 @@ export function PendingChargesSection({
   const hasPendingCharges = pendingCharges.length > 0;
 
   return (
-    <Card variant="glass" style={{ padding: "13px 14px", position: "relative", overflow: "hidden", marginBottom: 8 }}>
+    <Card style={{ marginBottom: 8, position: "relative", ...vaultSectionFrameStyle() }}>
       <div
         style={{
-          position: "absolute",
-          right: -8,
-          bottom: -12,
-          width: 44,
-          height: 44,
-          background: T.status.amber,
-          filter: "blur(28px)",
-          opacity: 0.06,
-          borderRadius: "50%",
-          pointerEvents: "none",
-        }}
-      />
-      <div
-        style={{
+          minHeight: 76,
+          padding: AUDIT_SECTION_HEADER_PADDING,
           display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) auto",
-          alignItems: "start",
-          gap: 10,
-          marginBottom: hasPendingCharges ? 10 : 0,
+          gridTemplateColumns: "34px minmax(0, 1fr) auto",
+          alignItems: "center",
+          gap: T.spacing.sm,
+          background: vaultHeaderSurfaceBackground(T.status.amber),
+          borderBottom: hasPendingCharges ? `1px solid ${T.border.subtle}` : "none",
         }}
       >
+        <div style={vaultIconTileStyle(T.status.amber)}>
+          <AlertTriangle size={14} color={T.status.amber} />
+        </div>
         <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: T.spacing.sm, minWidth: 0, flexWrap: "wrap" }}>
             <Label
               style={{
                 marginBottom: 0,
@@ -109,10 +103,10 @@ export function PendingChargesSection({
             {hasPendingCharges && (
               <span
                 style={{
-                  padding: "3px 8px",
+                  padding: `${T.spacing.xs}px ${T.spacing.sm}px`,
                   borderRadius: 999,
-                  border: `1px solid ${T.status.amber}35`,
-                  background: `${T.status.amber}10`,
+                  border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(T.status.amber, "35")}`,
+                  background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(T.status.amber, "10"),
                   color: T.status.amber,
                   fontSize: 9,
                   fontWeight: 800,
@@ -126,7 +120,7 @@ export function PendingChargesSection({
           </div>
           <div
             style={{
-              marginTop: 5,
+              marginTop: T.spacing.xs,
               color: T.text.secondary,
               fontSize: 11.5,
               lineHeight: 1.45,
@@ -144,9 +138,10 @@ export function PendingChargesSection({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: 6,
+            gap: T.spacing.xs,
             minWidth: 66,
-            minHeight: 34,
+            height: 30,
+            minHeight: 30,
             padding: "0 12px",
             borderRadius: 999,
             border: `1px solid ${T.status.amber}40`,
@@ -163,16 +158,18 @@ export function PendingChargesSection({
           Add
         </button>
       </div>
+      {pendingCharges.length > 0 && (
+        <div style={{ display: "grid" }}>
       {pendingCharges.map((charge, index) => (
         <div
           key={index}
           className="slide-up"
             style={{
-              marginBottom: 6,
-              background: T.bg.elevated,
-            borderRadius: T.radius.md,
-            padding: "8px 10px",
-            border: `1px solid ${charge.confirmed ? `${T.status.green}40` : T.border.default}`,
+              background: charge.confirmed ? `${T.status.green}08` : "transparent",
+            borderRadius: 0,
+            padding: isNarrowPhone ? "9px 10px" : "10px 12px",
+            border: "none",
+            borderBottom: index < pendingCharges.length - 1 ? `1px solid ${T.border.subtle}` : "none",
             transition: "border-color .2s",
             animationDelay: `${index * 0.06}s`,
           }}
@@ -289,6 +286,8 @@ export function PendingChargesSection({
           </div>
         </div>
       ))}
+        </div>
+      )}
       {confirmedChargeCount > 1 && (
         <div
           style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.secondary, textAlign: "right", marginTop: 2 }}

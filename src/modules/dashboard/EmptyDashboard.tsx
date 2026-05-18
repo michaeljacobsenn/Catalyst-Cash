@@ -1,4 +1,4 @@
-import type { ChangeEvent, ComponentType } from "react";
+import type { ChangeEvent } from "react";
 import { useRef } from "react";
 import { T } from "../constants.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
@@ -7,8 +7,8 @@ import { useSettings } from "../contexts/SettingsContext.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { deriveEmptyDashboardSetupState } from "./emptyDashboardModel.js";
 import { haptic } from "../haptics.js";
-import { Activity, Building2, CalendarClock, Settings, Shield, Zap } from "../icons";
-import UiGlyph from "../UiGlyph.js";
+import { Activity } from "../icons";
+import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import { Card, Label } from "../ui.js";
 
 interface EmptyDashboardProps {
@@ -24,10 +24,11 @@ interface ChecklistStep {
   desc: string;
   done: boolean;
   action: () => void;
-  Icon: ComponentType<{ size?: number; color?: string }>;
 }
 
-export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = false }: EmptyDashboardProps) {
+export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: privacyModeProp = false }: EmptyDashboardProps) {
+  const privacyMode = usePrivacyMode();
+  void privacyModeProp;
   const { financialConfig } = useSettings();
   const { cards, bankAccounts, renewals } = usePortfolio();
   const { navTo, setSetupReturnTab } = useNavigation();
@@ -74,7 +75,6 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
       desc: "Add paycheck or income basics.",
       done: hasIncome,
       action: onGoSettings,
-      Icon: Building2,
     },
     {
       id: "spending",
@@ -82,7 +82,6 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
       desc: "Tell Catalyst your weekly spending target.",
       done: hasWeeklySpendingLimit,
       action: onGoSettings,
-      Icon: Settings,
     },
     {
       id: "floor",
@@ -90,7 +89,6 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
       desc: "Protect the minimum balance you want to keep.",
       done: hasEmergencyFloor,
       action: onGoSettings,
-      Icon: Shield,
     },
     {
       id: "cards",
@@ -98,7 +96,6 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
       desc: "Add cards for balances, limits, and rewards.",
       done: hasTrackedCards,
       action: onGoCards,
-      Icon: Building2,
     },
     {
       id: "renewals",
@@ -106,14 +103,13 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
       desc: "Track subscriptions, rent, loans, and renewals.",
       done: hasRenewals,
       action: onGoRenewals,
-      Icon: CalendarClock,
     }
   ];
 
   const isSmallPhone = typeof window !== "undefined" ? window.innerWidth <= 390 : false;
   const nextRecommendedStep = steps.find((step) => !step.done) || null;
   const setupComplete = completedSteps === steps.length;
-  const showFinancesAtAGlance = !privacyMode && (hasConnectedAccounts || hasRenewals);
+  const showFinancesAtAGlance = hasConnectedAccounts || hasRenewals;
   const heroLabel = setupComplete ? "Ready to refresh your audit" : "Ready for your first audit";
   const heroTitle = setupComplete
     ? "Your dashboard has context. Refresh the audit."
@@ -142,37 +138,15 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
           boxShadow: T.shadow.card,
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "flex-start",
-            justifyContent: "space-between",
-            gap: 14,
-            marginBottom: 16,
-          }}
-        >
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-              <div
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "7px 12px",
-                  borderRadius: 999,
-                  background: T.bg.elevated,
-                  border: `1px solid ${T.border.subtle}`,
-                  color: T.accent.emerald,
-                  fontSize: 11,
-                  fontWeight: 800,
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
-                }}
-              >
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10, maxWidth: "100%", marginBottom: 12, flexWrap: "wrap" }}>
+              <div style={{ color: T.accent.emerald, fontSize: isSmallPhone ? 9 : 10, fontWeight: 850, letterSpacing: "0.08em", textTransform: "uppercase", minWidth: 0 }}>
                 {heroLabel}
               </div>
               <button
                 type="button"
+                data-dashboard-hero-chip="demo"
                 onClick={(event) => {
                   event.stopPropagation();
                   haptic.light();
@@ -180,72 +154,43 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
                 }}
                 className="hover-btn"
                 style={{
-                  padding: "9px 14px",
-                  borderRadius: 999,
-                  border: `1px solid ${T.border.default}`,
-                  background: `${T.bg.base}90`,
+                  padding: 0,
+                  borderRadius: 0,
+                  border: "none",
+                  borderBottom: `1px solid ${T.border.default}`,
+                  background: "transparent",
                   color: T.text.secondary,
-                  fontSize: 12,
+                  fontSize: isSmallPhone ? 10 : 10.5,
                   fontWeight: 750,
                   cursor: "pointer",
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: 7,
+                  justifyContent: "center",
                   boxShadow: "none",
+                  whiteSpace: "nowrap",
                 }}
               >
-                <Zap size={13} strokeWidth={2.2} />
                 Load demo data
               </button>
             </div>
-            <h1 style={{ fontSize: "clamp(22px, 6.6vw, 26px)", fontWeight: 900, marginBottom: 8, fontFamily: T.font.sans, color: T.text.primary, letterSpacing: "-0.03em", lineHeight: 1.02 }}>
+            <h1 style={{ fontSize: "clamp(24px, 7vw, 30px)", fontWeight: 500, marginBottom: 8, fontFamily: T.font.display, color: T.text.primary, letterSpacing: 0, lineHeight: 1.02 }}>
               {heroTitle}
             </h1>
             <p style={{ fontSize: 13, color: T.text.secondary, margin: 0, lineHeight: 1.55, maxWidth: 420 }}>
               {heroBody}
             </p>
           </div>
-          <div style={{
-            width: 52, height: 52, borderRadius: 18,
-            background: T.bg.elevated,
-            border: `1px solid ${T.border.default}`,
-            display: "flex", alignItems: "center", justifyContent: "center",
-            flexShrink: 0,
-            marginTop: 4,
-          }}>
-            <Zap size={22} color={T.accent.emerald} strokeWidth={2.4} />
-          </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: setupComplete ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))", gap: 8, marginBottom: 16 }}>
-          <div style={{ padding: "12px 12px", borderRadius: T.radius.md, background: `${T.bg.base}70`, border: `1px solid ${T.border.subtle}` }}>
-            <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 4 }}>Time</div>
-            <div style={{ fontSize: 15, fontWeight: 800, color: T.text.primary }}>~2 min</div>
-          </div>
-          <div style={{ padding: "12px 12px", borderRadius: T.radius.md, background: `${T.bg.base}70`, border: `1px solid ${T.border.subtle}` }}>
-            <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 4 }}>Setup</div>
-            <div style={{ fontSize: 15, fontWeight: 800, color: T.text.primary }}>{completedSteps}/{steps.length}</div>
-          </div>
-          {setupComplete && (
-            <div style={{ padding: "12px 12px", borderRadius: T.radius.md, background: `${T.bg.base}70`, border: `1px solid ${T.border.subtle}` }}>
-              <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 4 }}>Inputs</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: T.text.primary }}>{connectedInputCount}</div>
-            </div>
-          )}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", marginBottom: 16, color: T.text.secondary, fontSize: 12, lineHeight: 1.4 }}>
+          <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>~2 min</strong> setup time</span>
+          <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>{completedSteps}/{steps.length}</strong> setup complete</span>
+          {setupComplete && <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>{connectedInputCount}</strong> inputs connected</span>}
         </div>
 
         {nextRecommendedStep && !setupComplete && (
-          <div
-            style={{
-              marginBottom: 14,
-              padding: "10px 12px",
-              borderRadius: T.radius.md,
-              background: `${T.bg.base}70`,
-              border: `1px solid ${T.border.subtle}`,
-              textAlign: "left",
-            }}
-          >
-            <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 4 }}>
+          <div style={{ marginBottom: 14, textAlign: "left" }}>
+            <div style={{ fontSize: 11, color: T.text.dim, fontWeight: 800, letterSpacing: 0, textTransform: "none", marginBottom: 4 }}>
               Recommended next setup
             </div>
             <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>{nextRecommendedStep.title}</div>
@@ -305,7 +250,10 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
           })[0] as
           | { name: string; amount: number; nextDue: string }
           | undefined;
-        const fmt = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        const fmt = (n: number) => {
+          const value = n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+          return privacyMode ? maskCurrencyText(value) : value;
+        };
         const fmtDate = (d: string) => {
           const date = new Date(d);
           const diff = Math.ceil((date.getTime() - now.getTime()) / 86400000);
@@ -316,24 +264,21 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
         };
 
         // Build metric cells so we can count them and adapt the grid
-        const cells: { label: string; value: string; color: string; bg: string }[] = [];
-        if (totalCash > 0) cells.push({ label: "TOTAL CASH", value: fmt(totalCash), color: T.status.green, bg: `${T.status.green}08` });
-        if (totalDebt > 0) cells.push({ label: "CARD BALANCES", value: fmt(totalDebt), color: T.status.red, bg: `${T.status.red}08` });
-        if (monthlyCost > 0) cells.push({ label: "MONTHLY BILLS", value: fmt(monthlyCost), color: T.status.amber, bg: `${T.status.amber}08` });
+        const cells: { label: string; value: string; color: string }[] = [];
+        if (totalCash > 0) cells.push({ label: "Total cash", value: fmt(totalCash), color: T.status.green });
+        if (totalDebt > 0) cells.push({ label: "Card balances", value: fmt(totalDebt), color: T.status.red });
+        if (monthlyCost > 0) cells.push({ label: "Monthly bills", value: fmt(monthlyCost), color: T.status.amber });
 
         // Fallbacks when no dollar values are available
         if (!totalCash && !totalDebt && hasConnectedAccounts) {
-          cells.push({ label: "ACCOUNTS", value: `${connectedAccountCount}`, color: T.text.dim, bg: T.bg.elevated });
+          cells.push({ label: "Accounts", value: `${connectedAccountCount}`, color: T.text.dim });
         }
         if (!monthlyCost && hasRenewals) {
-          cells.push({ label: "SUBSCRIPTIONS", value: `${(renewals || []).length}`, color: T.text.dim, bg: T.bg.elevated });
+          cells.push({ label: "Subscriptions", value: `${(renewals || []).length}`, color: T.text.dim });
         }
 
         // Net position pill when we have both cash and debt
         const netPosition = totalCash > 0 && totalDebt > 0 ? totalCash - totalDebt : null;
-
-        // Adaptive columns: 1 item = full width, 2 = 2 cols, 3+ = 2 cols with last spanning if odd
-        const colCount = cells.length === 1 ? 1 : 2;
 
         return (
           <Card animate delay={250} style={{ marginBottom: 14, padding: "14px 16px" }}>
@@ -346,37 +291,36 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`, gap: 8, marginBottom: nextBill || netPosition != null ? 8 : 0 }}>
+            <div style={{ display: "grid", gap: 0, marginBottom: nextBill || netPosition != null ? 8 : 0 }}>
               {cells.map((cell, i) => (
                 <div
                   key={cell.label}
                   style={{
-                    padding: "12px",
-                    background: cell.bg,
-                    borderRadius: T.radius.md,
-                    border: `1px solid ${cell.color}18`,
-                    // Last item spans full width when odd count in 2-col grid
-                    ...(colCount === 2 && i === cells.length - 1 && cells.length % 2 !== 0 ? { gridColumn: "1 / -1" } : {}),
+                    padding: "9px 0",
+                    borderBottom: i === cells.length - 1 ? "none" : `1px solid ${T.border.subtle}`,
+                    display: "flex",
+                    alignItems: "baseline",
+                    justifyContent: "space-between",
+                    gap: 12,
                   }}
                 >
-                  <div style={{ fontSize: 10, color: cell.color, fontWeight: 700, marginBottom: 4 }}>{cell.label}</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: T.text.primary, fontFamily: T.font.mono }}>{cell.value}</div>
+                  <div style={{ fontSize: 12, color: cell.color, fontWeight: 750 }}>{cell.label}</div>
+                  <div style={{ fontSize: 16, fontWeight: 850, color: T.text.primary, fontFamily: T.font.mono }}>{cell.value}</div>
                 </div>
               ))}
             </div>
 
             {netPosition != null && (
               <div style={{
-                padding: "8px 12px",
-                borderRadius: T.radius.md,
-                background: netPosition >= 0 ? `${T.status.green}08` : `${T.status.red}08`,
-                border: `1px solid ${netPosition >= 0 ? T.status.green : T.status.red}18`,
+                padding: "9px 0",
+                borderTop: `1px solid ${T.border.subtle}`,
+                borderBottom: nextBill ? `1px solid ${T.border.subtle}` : "none",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
                 marginBottom: nextBill ? 8 : 0,
               }}>
-                <div style={{ fontSize: 10, color: netPosition >= 0 ? T.status.green : T.status.red, fontWeight: 700 }}>NET POSITION</div>
+                <div style={{ fontSize: 10, color: netPosition >= 0 ? T.status.green : T.status.red, fontWeight: 700 }}>Net position</div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: netPosition >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
                   {netPosition >= 0 ? "+" : ""}{fmt(netPosition)}
                 </div>
@@ -385,16 +329,13 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
 
             {nextBill && (
               <div style={{
-                padding: "10px 12px",
-                background: T.bg.elevated,
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.subtle}`,
+                padding: "10px 0 0",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
               }}>
                 <div>
-                  <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 700, marginBottom: 2 }}>NEXT BILL DUE</div>
+                  <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 700, marginBottom: 2 }}>Next bill due</div>
                   <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>{nextBill.name}</div>
                 </div>
                 <div style={{ textAlign: "right" }}>
@@ -453,32 +394,18 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
                   display: "flex",
                   alignItems: "center",
                   gap: 12,
-                  minHeight: 60,
-                  padding: "12px 14px",
-                  borderRadius: T.radius.md,
-                  background: step.done ? `${T.accent.emerald}0A` : T.bg.elevated,
-                  border: `1px solid ${step.done ? `${T.accent.emerald}20` : T.border.subtle}`,
+                  minHeight: 52,
+                  padding: "11px 0",
+                  borderRadius: 0,
+                  background: "transparent",
+                  border: "none",
+                  borderBottom: `1px solid ${T.border.subtle}`,
                   cursor: "pointer",
                   transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
                   textAlign: "left",
                 }}
                 aria-label={`${step.title}. ${step.done ? "Completed" : "Open setup"}. ${step.desc}`}
               >
-                <div
-                  style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 16,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    background: step.done ? T.accent.emerald : `${T.text.muted}15`,
-                    color: step.done ? "#fff" : T.text.muted,
-                    flexShrink: 0,
-                  }}
-                >
-                  {step.done ? <UiGlyph glyph="✓" size={14} color="#fff" /> : <step.Icon size={16} color={T.text.muted} />}
-                </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div
                     style={{
@@ -491,6 +418,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode = f
                   </div>
                   <div style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.4 }}>{step.desc}</div>
                 </div>
+                  {step.done && <div style={{ fontSize: 11, color: T.accent.emerald, fontWeight: 800 }}>Done</div>}
                   {!step.done && <div style={{ fontSize: 14, color: T.accent.primary, minWidth: 12, textAlign: "right" }}>›</div>}
               </button>
             ))}

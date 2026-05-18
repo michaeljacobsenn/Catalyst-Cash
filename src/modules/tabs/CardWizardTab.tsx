@@ -1,10 +1,11 @@
-  import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState } from "react";
+  import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { classifyMerchant } from "../api.js";
   import { getShortCardLabel } from "../cards.js";
+  import { DynamicFitText } from "../components/DynamicFitText.js";
   import { T } from "../constants.js";
   import { log } from "../logger.js";
-  import { inferMerchantIdentity } from "../merchantIdentity.js";
+  import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
   import { getBestRewardOfferBoost, normalizeRewardOffers } from "../rewardOffers.js";
@@ -19,7 +20,6 @@
   import { SIGNUP_BONUS_PROGRESS_CACHE_KEY, normalizeSignupBonusProgressCache } from "../signupBonuses.js";
   import { haptic } from "../haptics.js";
   import CatalogFreshnessPill from "../rewards/CatalogFreshnessPill.js";
-  import RewardCardVisual from "../RewardCardVisual.js";
   import {
     AlertCircle,
     Check,
@@ -31,6 +31,7 @@
     Fuel,
     Info,
     Lock,
+    BadgePercent,
     Package,
     Pill,
     Plane,
@@ -40,7 +41,6 @@
     Settings2,
     ShoppingCart,
     Smartphone,
-    Sparkles,
     Store,
     Target,
     Train,
@@ -253,6 +253,54 @@ interface CardWizardTabProps {
 type UsedCaps = Record<string, number | "">;
 type StatementCycleSpendMap = Record<string, Record<string, number>>;
 
+const MODERN_SECTION_INSET = "inset 0 1px 0 rgba(255,255,255,0.045)";
+
+function modernFrameStyle(options: { accent?: string; padding?: string | number } = {}): CSSProperties {
+  return {
+    padding: options.padding ?? "16px",
+    borderRadius: T.radius.lg,
+    border: `1px solid ${T.border.subtle}`,
+    background: `linear-gradient(180deg, ${options.accent ? `${options.accent}08` : T.bg.card}, ${T.bg.elevated})`,
+    boxShadow: `${T.shadow.card}, ${MODERN_SECTION_INSET}`,
+  };
+}
+
+function modernInsetStyle(options: { accent?: string; selected?: boolean } = {}): CSSProperties {
+  const accent = options.accent || T.accent.primary;
+  return {
+    borderRadius: T.radius.md,
+    border: `1px solid ${options.selected ? `${accent}35` : T.border.subtle}`,
+    background: options.selected ? `linear-gradient(180deg, ${accent}10, ${T.bg.surface})` : `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
+  };
+}
+
+function iconTileStyle(color: string, size = 34): CSSProperties {
+  return {
+    width: size,
+    height: size,
+    borderRadius: T.radius.sm - 1,
+    background: `${color}12`,
+    border: `1px solid ${color}18`,
+    color,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  };
+}
+
+function eyebrowStyle(): CSSProperties {
+  return {
+    fontSize: 10,
+    fontWeight: 850,
+    color: T.text.dim,
+    textTransform: "uppercase",
+    letterSpacing: "0.06em",
+    fontFamily: T.font.mono,
+  };
+}
+
 function formatRewardNumber(value: number) {
   const normalized = Number.isFinite(value) ? Number.parseFloat(value.toFixed(2)) : 0;
   return Number.isInteger(normalized) ? String(normalized) : normalized.toString();
@@ -391,14 +439,14 @@ function RewardCardToken({
         width: "100%",
         minWidth: 0,
         height: compact ? 54 : 68,
-        borderRadius: compact ? 16 : 18,
+        borderRadius: compact ? T.radius.md : T.radius.lg,
         overflow: "hidden",
-        border: `1px solid ${accent}55`,
-        background: `radial-gradient(circle at 88% 16%, rgba(255,255,255,0.16), transparent 27%), radial-gradient(circle at 8% 92%, ${accent}30, transparent 42%), linear-gradient(135deg, rgba(16,24,38,0.98), ${accent}62)`,
-        boxShadow: `0 12px 24px ${accent}1E`,
+        border: `1px solid ${accent}28`,
+        background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
       }}
     >
-      <div style={{ position: "absolute", inset: 0, background: "linear-gradient(120deg, rgba(255,255,255,0.12), transparent 34%, rgba(255,255,255,0.05))" }} />
+      <div style={{ position: "absolute", inset: 0, background: `linear-gradient(90deg, ${accent}10, transparent 58%)` }} />
       <div
         style={{
           position: "absolute",
@@ -407,20 +455,20 @@ function RewardCardToken({
           width: chipSize,
           height: compact ? 23 : 25,
           borderRadius: compact ? 10 : 11,
-          background: "rgba(255,255,255,0.11)",
-          border: "1px solid rgba(255,255,255,0.15)",
+          background: `${accent}12`,
+          border: `1px solid ${accent}22`,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           zIndex: 2,
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10)",
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.045)",
         }}
       >
-        <CreditCard size={compact ? 14 : 15} color="rgba(255,255,255,0.84)" strokeWidth={2.2} />
+        <CreditCard size={compact ? 14 : 15} color={accent} strokeWidth={2.2} />
       </div>
       <div style={{ position: "relative", zIndex: 1, height: "100%", padding: compact ? "8px 10px" : "10px 12px", display: "grid", gridTemplateRows: "auto 1fr auto", gap: 3 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 6, paddingRight: chipSize + 8 }}>
-          <span style={{ minWidth: 0, maxWidth: "100%", padding: "2px 7px", borderRadius: 999, background: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.82)", fontSize: compact ? 8 : 8.5, fontWeight: 850, letterSpacing: 0, textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <span style={{ minWidth: 0, maxWidth: "100%", padding: "2px 7px", borderRadius: 999, background: `${accent}12`, color: accent, border: `1px solid ${accent}18`, fontSize: compact ? 8 : 8.5, fontWeight: 850, letterSpacing: 0, textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {issuer}
           </span>
         </div>
@@ -432,14 +480,14 @@ function RewardCardToken({
                 width: compact ? 4 : 5,
                 height: compact ? 4 : 5,
                 borderRadius: 999,
-                background: dotIndex === 0 ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.26)",
+                background: dotIndex === 0 ? accent : T.border.default,
               }}
             />
           ))}
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 7 }}>
-          <span style={{ width: compact ? 27 : 34, height: 3, borderRadius: 999, background: "rgba(255,255,255,0.24)", flexShrink: 0 }} />
-          <span style={{ width: compact ? 18 : 22, height: 3, borderRadius: 999, background: "rgba(255,255,255,0.14)", flexShrink: 0 }} />
+          <span style={{ width: compact ? 27 : 34, height: 3, borderRadius: 999, background: `${accent}28`, flexShrink: 0 }} />
+          <span style={{ width: compact ? 18 : 22, height: 3, borderRadius: 999, background: T.border.default, flexShrink: 0 }} />
         </div>
       </div>
     </div>
@@ -654,8 +702,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const compactEmbedded = embedded && viewport.height <= 820;
   const denseEmbedded = embedded && viewport.height <= 760;
   const pageGap = denseEmbedded ? 12 : compactEmbedded ? 16 : embedded ? 18 : 24;
-  const headerTitleSize = denseEmbedded ? 22 : compactEmbedded ? 24 : 30;
-  const rewardsTrackerTitleSize = denseEmbedded ? 20 : compactEmbedded ? 22 : 24;
+  const headerTitleSize = denseEmbedded ? 22 : compactEmbedded ? 24 : 28;
+  const rewardsTrackerTitleSize = denseEmbedded ? 22 : compactEmbedded ? 24 : 28;
   const headerCopySize = denseEmbedded ? 12 : 13.5;
   const searchHeight = denseEmbedded ? 48 : compactEmbedded ? 50 : 52;
   const searchButtonLabel = denseEmbedded ? "See" : compactEmbedded ? "See best card" : "See best card";
@@ -1084,20 +1132,15 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     <div className="fade-in" style={{ marginTop: compactRewardsHeader ? -2 : -4 }}>
       <div className="collapse-section" data-collapsed={!showValuations}>
         <Card
-          variant="glass"
           style={{
-            padding: denseEmbedded ? 12 : 14,
-            borderRadius: 22,
+            ...modernFrameStyle({ accent: T.accent.primary, padding: denseEmbedded ? 12 : 14 }),
             display: "grid",
             gap: 12,
-            border: `1px solid ${T.accent.primary}22`,
-            background: `radial-gradient(circle at 92% 8%, ${T.accent.primary}12, transparent 30%), linear-gradient(160deg, ${T.bg.card}, ${T.bg.elevated} 58%, ${T.bg.surface})`,
-            boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,0.03)`,
           }}
         >
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+              <div style={eyebrowStyle()}>
                 Point values
               </div>
               <div style={{ marginTop: 4, fontSize: 12, color: T.text.secondary, lineHeight: 1.4 }}>
@@ -1141,7 +1184,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     display: "grid",
                     gap: 6,
                     padding: "9px 8px",
-                    borderRadius: 15,
+                    borderRadius: T.radius.sm,
                     background: isCustom ? `linear-gradient(180deg, ${T.accent.primary}14, ${T.bg.surface})` : `${T.bg.surface}B8`,
                     border: `1px solid ${isCustom ? `${T.accent.primary}32` : T.border.subtle}`,
                     boxShadow: "inset 0 1px 0 rgba(255,255,255,0.022)",
@@ -1190,7 +1233,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                         width: 76,
                         minHeight: 34,
                         padding: "6px 18px 6px 8px",
-                        borderRadius: 11,
+                        borderRadius: T.radius.sm,
                         border: `1px solid ${T.border.subtle}`,
                         background: T.bg.elevated,
                         color: T.text.primary,
@@ -1398,8 +1441,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   if (activeCreditCards.length === 0) {
     return (
       <div className="safe-scroll-body page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", width: "100%", flex: 1 }}>
-        <div className="fade-in" style={{ maxWidth: 400, textAlign: "center", padding: 32, margin: "0 auto", borderRadius: 24, border: `1px solid ${T.border.default}`, background: "transparent" }}>
-          <div style={{ width: 64, height: 64, borderRadius: 32, background: T.bg.elevated, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}>
+        <div className="fade-in" style={{ ...modernFrameStyle({ padding: 32 }), maxWidth: 400, textAlign: "center", margin: "0 auto" }}>
+          <div style={{ ...iconTileStyle(T.text.muted, 56), borderRadius: T.radius.lg, margin: "0 auto 20px" }}>
             <CreditCard size={32} color={T.text.muted} />
           </div>
           <h2 style={{ fontSize: 20, fontWeight: 800, color: T.text.primary, marginBottom: 12 }}>Empty Wallet</h2>
@@ -1512,10 +1555,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
           {compactRewardsHeader ? (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
               <div style={{ minWidth: 0, display: "grid", gap: 2 }}>
-                <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.1em" }}>
+                <div style={eyebrowStyle()}>
                   Rewards
                 </div>
-                <div style={{ fontSize: denseEmbedded ? 16 : 18, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.03em", lineHeight: 1.1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: isNarrowPhone ? 220 : 420 }}>
+                <div style={{ fontSize: denseEmbedded ? 16 : 18, fontWeight: 850, color: T.text.primary, letterSpacing: 0, lineHeight: 1.12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: isNarrowPhone ? 220 : 420 }}>
                   {resolvedCategory && !isTyping ? `Best card for ${resolvedMerchantLabel}` : "Search rewards"}
                 </div>
               </div>
@@ -1536,10 +1579,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
           ) : (
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: isNarrowPhone ? "wrap" : "nowrap" }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 8 }}>
+                <div style={{ ...eyebrowStyle(), marginBottom: 8 }}>
                   Rewards
                 </div>
-                <h1 style={{ fontSize: headerTitleSize, fontWeight: 900, color: T.text.primary, marginBottom: denseEmbedded ? 4 : 6, letterSpacing: "-0.04em", lineHeight: 1.02 }}>
+                <h1 style={{ fontSize: headerTitleSize, fontWeight: 900, color: T.text.primary, marginBottom: denseEmbedded ? 4 : 6, letterSpacing: 0, lineHeight: 1.04 }}>
                   Choose the right card
                 </h1>
                 <p style={{ fontSize: headerCopySize, color: T.text.secondary, maxWidth: 470, lineHeight: 1.55, margin: 0 }}>
@@ -1593,12 +1636,12 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
               width: "100%",
               padding: denseEmbedded ? "12px 92px 12px 42px" : compactEmbedded ? "13px 110px 13px 44px" : "14px 140px 14px 44px",
               background: T.bg.elevated,
-              border: `1.5px solid ${T.border.default}`,
-              borderRadius: 16,
+              border: `1px solid ${T.border.default}`,
+              borderRadius: T.radius.md,
               color: T.text.primary,
               fontSize: compactEmbedded ? 15 : 16,
               fontWeight: 500,
-              boxShadow: T.shadow.card,
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.055)",
               minHeight: activeSearchHeight
             }}
           />
@@ -1655,7 +1698,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
 
           {/* Auto-Suggest Dropdown */}
           {showSuggestions && query.trim() && filteredMerchants.length > 0 && (
-            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: 18, border: `1px solid ${T.border.subtle}`, boxShadow: "0 20px 44px rgba(0,0,0,0.28)", overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp .2s cubic-bezier(0.34,1.56,0.64,1) both" }}>
+            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}`, boxShadow: T.shadow.card, overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp .2s cubic-bezier(0.34,1.56,0.64,1) both" }}>
               <div style={{ padding: "8px 14px 4px", fontSize: 9, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: T.font.mono }}>
                 Best matches
               </div>
@@ -1682,7 +1725,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
 
           {/* Search History Dropdown */}
           {showSuggestions && !query.trim() && searchHistory.length > 0 && (
-            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: 18, border: `1px solid ${T.border.subtle}`, boxShadow: "0 20px 44px rgba(0,0,0,0.28)", overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp .2s cubic-bezier(0.34,1.56,0.64,1) both" }}>
+            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}`, boxShadow: T.shadow.card, overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp .2s cubic-bezier(0.34,1.56,0.64,1) both" }}>
               <p style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, padding: "10px 16px 4px", textTransform: "uppercase", letterSpacing: "0.1em", margin: 0 }}>Recent</p>
               {searchHistory.map((m, idx) => (
                 <button
@@ -1747,7 +1790,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
           </>
         ) : (
           <div className="fade-in" style={{ marginTop: embedded ? 0 : 8, display: "grid", gap: 6 }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.1em" }}>
+            <div style={eyebrowStyle()}>
               Rewards
             </div>
             <h1 style={{ fontSize: rewardsTrackerTitleSize, fontWeight: 900, color: T.text.primary, margin: 0, letterSpacing: 0, lineHeight: 1.08 }}>
@@ -1787,15 +1830,15 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
 
         {/* Quick Select Bento Grid */}
         {!rewardsTrackerOnly && !resolvedCategory && !isTyping && !showValuations && !categorizing && !error && (
-          <Card variant="glass" style={{ padding: isNarrowPhone ? "16px 14px" : "18px", borderRadius: 24, display: "grid", gap: 14 }}>
+          <Card style={{ ...modernFrameStyle({ padding: isNarrowPhone ? "16px 14px" : "18px" }), display: "grid", gap: 14 }}>
             <div style={{ display: "grid", gap: 4 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 2 }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                <div style={eyebrowStyle()}>
                   Quick picks
                 </div>
                 <CatalogFreshnessPill cards={cards} compact />
               </div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.02em" }}>
+              <div style={{ fontSize: 18, fontWeight: 850, color: T.text.primary, letterSpacing: 0 }}>
                 Best card by everyday category
               </div>
               <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.55, maxWidth: 560 }}>
@@ -1815,23 +1858,24 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     style={{
                       minHeight: categoryTileHeight,
                       padding: "14px 14px 13px",
-                      borderRadius: 20,
+                      borderRadius: T.radius.lg,
                       border: `1px solid ${T.border.subtle}`,
-                      background: T.bg.surface,
+                      background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
                       textAlign: "left",
                       display: "grid",
                       gap: 10,
                       cursor: "pointer",
+                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                      <div style={{ width: 34, height: 34, borderRadius: 12, background: leader.bg, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <div style={iconTileStyle(leader.color)}>
                         <Icon size={18} color={leader.color} />
                       </div>
                       <span style={{ fontSize: 11, fontWeight: 800, color: leader.color }}>{leader.rateLabel}</span>
                     </div>
                     <div style={{ display: "grid", gap: 3, minWidth: 0 }}>
-                      <div style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.02em" }}>{leader.label}</div>
+                      <div style={{ fontSize: 16, fontWeight: 850, color: T.text.primary, letterSpacing: 0 }}>{leader.label}</div>
                       <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
                         {leader.winner?.name || "No winner yet"}
                       </div>
@@ -1848,20 +1892,17 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
 
         {!rewardsTrackerOnly && !resolvedCategory && !showValuations && !categorizing && !error && (
           <Card
-            variant="glass"
             className="fade-in"
             style={{
-              padding: isNarrowPhone ? "16px 14px" : "18px 18px",
-              borderRadius: 24,
-              border: `1px solid ${rewardSnapshot.totalMissedValue > 0 ? `${T.accent.primary}24` : `${T.status.green}20`}`,
-              background: `radial-gradient(circle at 92% 8%, ${T.accent.primary}16, transparent 28%), radial-gradient(circle at 12% 96%, ${T.status.green}0E, transparent 34%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
+              ...modernFrameStyle({ accent: rewardSnapshot.totalMissedValue > 0 ? T.accent.primary : T.status.green, padding: isNarrowPhone ? "16px 14px" : "18px 18px" }),
+              border: `1px solid ${rewardSnapshot.totalMissedValue > 0 ? `${T.accent.primary}22` : `${T.status.green}20`}`,
               display: "grid",
               gap: 13,
             }}
           >
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: isNarrowPhone ? "wrap" : "nowrap" }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
+                <div style={{ ...eyebrowStyle(), marginBottom: 6 }}>
                   Rewards snapshot
                 </div>
                 <div style={{ fontSize: isNarrowPhone ? 32 : 38, fontWeight: 950, color: rewardSnapshot.totalMissedValue > 0 ? T.accent.primary : T.status.green, letterSpacing: 0, marginBottom: 5, lineHeight: 0.98 }}>
@@ -1893,9 +1934,9 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     }}
                     style={{
                       padding: compactRewardsOverview ? "11px 12px" : "12px 13px",
-                      borderRadius: 16,
+                      borderRadius: T.radius.md,
                       border: `1px solid ${isSelected ? `${metric.tone}40` : T.border.subtle}`,
-                      background: isSelected ? `${metric.tone}10` : `linear-gradient(180deg, ${T.bg.surface}, rgba(255,255,255,0.012))`,
+                      background: isSelected ? `${metric.tone}10` : `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
                       minWidth: 0,
                       textAlign: "left",
                       cursor: metric.action ? "pointer" : "default",
@@ -1907,11 +1948,11 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
-                      <div style={{ width: 30, height: 30, borderRadius: 11, background: `${metric.tone}12`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                      <div style={iconTileStyle(metric.tone, 30)}>
                         <Icon size={15} color={metric.tone} />
                       </div>
                       <div style={{ minWidth: 0, display: "grid", gap: 3 }}>
-                        <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                        <div style={eyebrowStyle()}>
                           {metric.label}
                         </div>
                         <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.32, maxWidth: 132 }}>
@@ -1937,17 +1978,17 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             <div
               style={{
                 padding: compactRewardsOverview ? "13px 14px" : "15px 16px",
-                borderRadius: 20,
+                borderRadius: T.radius.lg,
                 border: `1px solid ${selectedInsight === "missed" ? `${T.accent.primary}35` : T.border.subtle}`,
                 background: selectedInsight === "missed"
-                  ? `linear-gradient(135deg, ${T.accent.primary}14, ${T.bg.surface} 56%, ${T.bg.card})`
-                  : `linear-gradient(135deg, ${T.bg.surface}, ${T.bg.card})`,
+                  ? `linear-gradient(180deg, ${T.accent.primary}12, ${T.bg.surface})`
+                  : `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
                 display: "grid",
                 gap: 10,
               }}
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                <div style={eyebrowStyle()}>
                   Largest opportunity
                 </div>
                 <div style={{ fontSize: compactRewardsOverview ? 22 : 24, fontWeight: 900, color: rewardSnapshot.topMissedTransaction ? T.accent.primary : T.status.green, letterSpacing: 0, lineHeight: 1, whiteSpace: "nowrap" }}>
@@ -2008,7 +2049,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
 
             {rewardSnapshot.topMissedCategories.length > 0 && (
               <div style={{ display: "grid", gap: 8 }}>
-                <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                <div style={eyebrowStyle()}>
                   Top missed categories
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: missedCategoryColumns, gap: 8 }}>
@@ -2018,9 +2059,9 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     style={{
                       minHeight: 78,
                       padding: "12px 12px 11px",
-                      borderRadius: 16,
+                      borderRadius: T.radius.md,
                       border: `1px solid ${T.accent.primary}18`,
-                      background: `linear-gradient(180deg, ${T.bg.surface}, ${T.accent.primary}07)`,
+                      background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
                       display: "grid",
                       gap: 8,
                     }}
@@ -2050,7 +2091,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             {selectedInsight === "missed" && rewardSnapshot.topMissedTransactions.length > 0 && (
               <div style={{ display: "grid", gap: 8 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                  <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                  <div style={eyebrowStyle()}>
                     Missed reward details
                   </div>
                   <button
@@ -2070,7 +2111,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       key={`${transaction.merchant}-${transaction.delta}-${index}`}
                       style={{
                         padding: "12px",
-                        borderRadius: 16,
+                        borderRadius: T.radius.md,
                         border: `1px solid ${T.border.subtle}`,
                         background: T.bg.surface,
                         display: "grid",
@@ -2086,7 +2127,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                             {transaction.category}
                           </div>
                         </div>
-                        <div style={{ fontSize: 16, fontWeight: 900, color: T.status.amber, letterSpacing: "-0.02em", whiteSpace: "nowrap" }}>
+                        <div style={{ fontSize: 16, fontWeight: 900, color: T.status.amber, letterSpacing: 0, whiteSpace: "nowrap" }}>
                           {formatCompactCurrency(transaction.delta)}
                         </div>
                       </div>
@@ -2144,13 +2185,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
         {!rewardsTrackerOnly && resolvedCategory && recommendations.length > 0 && winner && !isTyping && !categorizing && (
           <div className="stagger-container" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
-            <Card variant="glass" style={{ padding: isNarrowPhone ? "16px 14px" : "18px", borderRadius: 24, display: "grid", gap: 12 }}>
+            <Card style={{ ...modernFrameStyle({ accent: T.accent.primary, padding: isNarrowPhone ? "16px 14px" : "18px" }), display: "grid", gap: 12 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
+                  <div style={{ ...eyebrowStyle(), marginBottom: 6 }}>
                     Best match
                   </div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.02em", lineHeight: 1.15 }}>
+                  <div style={{ fontSize: 18, fontWeight: 850, color: T.text.primary, letterSpacing: 0, lineHeight: 1.15 }}>
                     {resolvedMerchantLabel || "Selected category"}
                   </div>
                   <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.55, marginTop: 6 }}>
@@ -2161,23 +2202,31 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: walletGridColumns, gap: 10 }}>
-                <div style={{ padding: "13px", borderRadius: 20, border: `1px solid ${T.border.subtle}`, background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`, gridColumn: "1 / -1", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)" }}>
+                <div style={{ padding: "13px", ...modernInsetStyle({ accent: T.status.green }), gridColumn: "1 / -1" }}>
                   <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr) 112px" : "minmax(0, 1fr) 144px", gap: 12, alignItems: "center" }}>
                     <div style={{ minWidth: 0, display: "grid", gap: 10 }}>
                       <div>
-                        <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 5 }}>Expected value</div>
-                        <div style={{ fontSize: isNarrowPhone ? 34 : 38, fontWeight: 950, color: T.status.green, letterSpacing: "-0.03em", lineHeight: 0.95 }}>
+                        <div style={{ ...eyebrowStyle(), marginBottom: 5 }}>Expected value</div>
+                        <DynamicFitText
+                          dataRole="best-card-expected-value"
+                          steps={[{ fontSize: isNarrowPhone ? 34 : 38, lineHeight: 0.95 }, T.type["3xl"], T.type["2xl"]]}
+                          style={{ fontWeight: 950, color: T.status.green, letterSpacing: 0, fontFamily: T.font.display }}
+                        >
                           {winnerValueLabel}
-                        </div>
+                        </DynamicFitText>
                         <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.35, marginTop: 7, fontWeight: 700 }}>
                           {winnerRateDetail}
                         </div>
                       </div>
                       <div style={{ paddingTop: 10, borderTop: `1px solid ${T.border.subtle}` }}>
-                        <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 5 }}>Best card</div>
-                        <div style={{ fontSize: isNarrowPhone ? 18 : 20, fontWeight: 950, color: T.text.primary, letterSpacing: 0, lineHeight: 1.05, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <div style={{ ...eyebrowStyle(), marginBottom: 5 }}>Best card</div>
+                        <DynamicFitText
+                          dataRole="best-card-name"
+                          steps={[{ fontSize: isNarrowPhone ? 18 : 20, lineHeight: 1.05 }, T.type.lg, T.type.base]}
+                          style={{ fontWeight: 950, color: T.text.primary, letterSpacing: 0, fontFamily: T.font.display }}
+                        >
                           {winnerLabel || winner.name}
-                        </div>
+                        </DynamicFitText>
                       </div>
                     </div>
                     <RewardCardToken
@@ -2185,18 +2234,18 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     />
                   </div>
                 </div>
-                <div style={{ padding: "12px 12px 11px", borderRadius: 18, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, gridColumn: isTablet ? "auto" : "1 / -1" }}>
-                  <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>Lead over backup</div>
-                  <div style={{ fontSize: 16, fontWeight: 900, color: winnerEdge > 0 ? T.status.green : T.text.primary, marginTop: 6, letterSpacing: "-0.02em" }}>
+                <div style={{ padding: "12px 12px 11px", ...modernInsetStyle({ accent: T.status.green }), gridColumn: isTablet ? "auto" : "1 / -1" }}>
+                  <div style={eyebrowStyle()}>Lead over backup</div>
+                  <div style={{ fontSize: 16, fontWeight: 900, color: winnerEdge > 0 ? T.status.green : T.text.primary, marginTop: 6, letterSpacing: 0 }}>
                     {runnerUp ? `${winnerEdge.toFixed(1)}%` : "Only option"}
                   </div>
                   <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45, marginTop: 6 }}>
                     {runnerUp ? rewardGap ? `About $${rewardGap} more than ${runnerUpLabel || runnerUp.name} on this purchase.` : `${runnerUpLabel || runnerUp.name} is next in line.` : "No second card in this wallet."}
                   </div>
                 </div>
-                <div style={{ padding: "12px 12px 11px", borderRadius: 18, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, gridColumn: isTablet ? "auto" : "1 / -1" }}>
-                  <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>Estimated return</div>
-                  <div style={{ fontSize: 16, fontWeight: 900, color: winnerReturn ? T.accent.primary : T.text.primary, marginTop: 6, letterSpacing: "-0.02em" }}>
+                <div style={{ padding: "12px 12px 11px", ...modernInsetStyle({ accent: T.accent.primary }), gridColumn: isTablet ? "auto" : "1 / -1" }}>
+                  <div style={eyebrowStyle()}>Estimated return</div>
+                  <div style={{ fontSize: 16, fontWeight: 900, color: winnerReturn ? T.accent.primary : T.text.primary, marginTop: 6, letterSpacing: 0 }}>
                     {winnerReturn ? `$${winnerReturn}` : "Add spend amount"}
                   </div>
                   <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45, marginTop: 6 }}>
@@ -2223,13 +2272,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             })()}
 
             {/* Spend Amount Input */}
-            <Card variant="glass" className="fade-in" style={{ padding: isNarrowPhone ? "14px" : "16px", borderRadius: 22, display: "grid", gap: 12 }}>
+            <Card className="fade-in" style={{ ...modernFrameStyle({ padding: isNarrowPhone ? "14px" : "16px" }), display: "grid", gap: 12 }}>
               <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
+                  <div style={{ ...eyebrowStyle(), marginBottom: 6 }}>
                     Purchase size
                   </div>
-                  <div style={{ fontSize: 15, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.02em" }}>
+                  <div style={{ fontSize: 15, fontWeight: 850, color: T.text.primary, letterSpacing: 0 }}>
                     See the return before you tap to pay
                   </div>
                   <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 6, maxWidth: 520 }}>
@@ -2268,10 +2317,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                 </div>
                 {winnerReturn ? (
                   <div style={{ padding: "11px 12px", borderRadius: 14, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, minWidth: 0 }}>
-                    <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                    <div style={eyebrowStyle()}>
                       Best card earns
                     </div>
-                    <div style={{ fontSize: 17, fontWeight: 900, color: T.accent.primary, marginTop: 5, letterSpacing: "-0.02em" }}>
+                    <div style={{ fontSize: 17, fontWeight: 900, color: T.accent.primary, marginTop: 5, letterSpacing: 0 }}>
                       ${winnerReturn}
                     </div>
                     <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45, marginTop: 4 }}>
@@ -2313,9 +2362,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
               <Card
                 className="slide-up"
                 style={{
-                  position: "relative", zIndex: 1, padding: isNarrowPhone ? "18px 16px" : "20px 24px", borderRadius: 24, overflow: "hidden",
-                  border: `1px solid ${T.border.default}`,
-                  background: T.bg.card,
+                  ...modernFrameStyle({ accent: T.status.green, padding: isNarrowPhone ? "18px 16px" : "20px" }),
+                  position: "relative", zIndex: 1, overflow: "hidden",
                   display: "flex", flexDirection: "column", gap: 16
                 }}
               >
@@ -2344,23 +2392,39 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     </div>
 
                     <div style={{ padding: "2px 0 0" }}>
-                      <h2 style={{ fontSize: 22, fontWeight: 800, letterSpacing: "-0.02em", margin: "0 0 4px 0", color: T.text.primary, lineHeight: 1.2 }}>
+                      <h2 style={{ fontSize: 22, fontWeight: 850, letterSpacing: 0, margin: "0 0 4px 0", color: T.text.primary, lineHeight: 1.2 }}>
                         {winner.name}
                       </h2>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 600, color: T.text.secondary }}>
-                        <Sparkles size={14} color={T.accent.emerald} />
+                        <BadgePercent size={14} color={T.accent.emerald} />
                         <span>{formatRewardRate(winner.multiplier, winner.currency)}</span>
                       </div>
                     </div>
                   </div>
 
-                  <RewardCardVisual
-                    card={winner}
-                    size={isTablet ? "hero" : "compact"}
-                    subtitle={formatRewardCategoryLabel(winner.effectiveCategory || resolvedCategory)}
-                    highlight={winnerReturn ? `$${winnerReturn}` : formatRewardRateShort(winner.currentMultiplier, winner.currency)}
-                    style={{ minHeight: isTablet ? 122 : 94 }}
-                  />
+                  <div
+                    style={{
+                      minHeight: isTablet ? 122 : 94,
+                      padding: isTablet ? 14 : 12,
+                      borderRadius: T.radius.lg,
+                      border: `1px solid ${T.border.subtle}`,
+                      background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
+                      display: "grid",
+                      alignContent: "center",
+                      gap: 10,
+                    }}
+                  >
+                    <RewardCardToken card={winner} compact={!isTablet} />
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                      <span style={{ ...eyebrowStyle(), color: T.text.secondary }}>
+                        {formatRewardCategoryLabel(winner.effectiveCategory || resolvedCategory)}
+                      </span>
+                      <span style={{ padding: "4px 8px", borderRadius: 999, border: `1px solid ${T.accent.primary}24`, background: `${T.accent.primary}10`, color: T.accent.primary, fontSize: 10.5, fontWeight: 850 }}>
+                        {winnerReturn ? `$${winnerReturn}` : formatRewardRateShort(winner.currentMultiplier, winner.currency)}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: isNarrowPhone ? "wrap" : "nowrap" }}>
@@ -2368,9 +2432,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     <p style={{ fontSize: 11, fontWeight: 700, margin: "0 0 4px 0", color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.05em" }}>
                       {winner.signupBonusYield ? "Bonus value" : "Expected value"}
                     </p>
-                    <div className="score-pop" style={{ fontSize: 44, fontWeight: 900, letterSpacing: "-0.04em", margin: 0, lineHeight: 1, filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.08))", color: winner.signupBonusYield ? T.status.purple : T.status.green }}>
+                    <DynamicFitText
+                      dataRole="best-card-expected-yield"
+                      className="score-pop"
+                      steps={[T.type.heroLg, T.type["4xl"], T.type["3xl"], T.type["2xl"]]}
+                      style={{ fontWeight: 900, letterSpacing: 0, margin: 0, filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.08))", color: winner.signupBonusYield ? T.status.purple : T.status.green, fontFamily: T.font.display }}
+                    >
                       {winner.effectiveYield}%
-                    </div>
+                    </DynamicFitText>
                     <p style={{ fontSize: 13, fontWeight: 600, marginTop: 8, color: T.text.secondary }}>
                       {formatRewardRate(winner.currentMultiplier, winner.currency)} on {formatRewardCategoryLabel(winner.effectiveCategory || resolvedCategory)}
                       {winner.cpp !== 1.0 ? ` (${formatRewardNumber(winner.currentMultiplier * winner.cpp)}% value)` : ""}
@@ -2412,7 +2481,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   )}
                   {winner.rewardOffer && (
                     <div className="fade-in" style={{ padding: 12, borderRadius: 12, background: `${T.status.green}12`, border: `1px solid ${T.status.green}24`, display: "flex", alignItems: "flex-start", gap: 10, animationDelay: "0.36s" }}>
-                      <Sparkles size={16} color={T.status.green} style={{ marginTop: 2, flexShrink: 0 }} />
+                      <BadgePercent size={16} color={T.status.green} style={{ marginTop: 2, flexShrink: 0 }} />
                       <p style={{ margin: 0, fontSize: 12, fontWeight: 650, color: T.status.green }}>
                         Active offer included: {winner.rewardOffer.merchantName || formatRewardCategoryLabel(winner.rewardOffer.category)} adds {winner.rewardOfferYieldBoost}% value{winner.rewardOfferValue && winner.rewardOfferValue > 0 ? `, about ${formatCompactCurrency(winner.rewardOfferValue)}` : ""}.
                       </p>
@@ -2433,7 +2502,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                      <div style={eyebrowStyle()}>
                         Rewards accuracy
                       </div>
                       <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45, marginTop: 4 }}>
@@ -2460,7 +2529,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     </button>
                   </div>
                   {winner.cap && !winner.isCappedOut && (
-                    <div className="fade-in" style={{ padding: 10, borderRadius: 13, background: T.status.blueDim, border: `1px solid rgba(107, 163, 232, 0.2)`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", animationDelay: "0.4s" }}>
+                    <div className="fade-in" style={{ padding: 10, borderRadius: 13, background: T.status.blueDim, border: `1px solid ${T.status.blue}24`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", animationDelay: "0.4s" }}>
                       <div style={{ display: "flex", alignItems: "flex-start", gap: 9, minWidth: 0, flex: "1 1 180px" }}>
                         <Info size={16} color={T.status.blue} style={{ marginTop: 2, flexShrink: 0 }} />
                         <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: T.status.blue }}>Spending Cap: High multiplier limited to <InlineTooltip term={"Spending Cap"}>${winner.cap.toLocaleString()}</InlineTooltip> per cycle.</p>
@@ -2494,7 +2563,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     </div>
                   )}
                   {winner.isFlexible && (
-                    <div className="fade-in" style={{ padding: 12, borderRadius: 12, background: T.status.amberDim, border: `1px solid rgba(224, 168, 77, 0.2)`, display: "flex", alignItems: "flex-start", gap: 10, animationDelay: "0.5s" }}>
+                    <div className="fade-in" style={{ padding: 12, borderRadius: 12, background: T.status.amberDim, border: `1px solid ${T.status.amber}24`, display: "flex", alignItems: "flex-start", gap: 10, animationDelay: "0.5s" }}>
                       <AlertCircle size={16} color={T.status.amber} style={{ marginTop: 2, flexShrink: 0 }} />
                       <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: T.status.amber }}>
                         Conditional bonus: this card can reach {formatRewardRate(winner.potentialMax || winner.currentMultiplier, winner.currency)}
@@ -2504,7 +2573,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     </div>
                   )}
                   {winner.rotating && (
-                    <div className="fade-in" style={{ padding: 12, borderRadius: 12, background: T.status.purpleDim, border: `1px solid rgba(155, 111, 212, 0.2)`, display: "flex", alignItems: "flex-start", gap: 10, animationDelay: "0.5s" }}>
+                    <div className="fade-in" style={{ padding: 12, borderRadius: 12, background: T.status.purpleDim, border: `1px solid ${T.status.purple}24`, display: "flex", alignItems: "flex-start", gap: 10, animationDelay: "0.5s" }}>
                       <RotateCw size={16} color={T.status.purple} style={{ marginTop: 2, flexShrink: 0 }} />
                       <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: T.status.purple }}>
                         Rotating bonus: this card offers {formatRewardRate(winner.rotating, winner.currency)} on quarterly bonus categories. Confirm that {resolvedCategoryLabel.toLowerCase()} qualifies this quarter.
@@ -2512,7 +2581,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     </div>
                   )}
                   {winner.mobileWallet && (
-                    <div className="fade-in" style={{ padding: 12, borderRadius: 12, background: T.status.blueDim, border: `1px solid rgba(107, 163, 232, 0.2)`, display: "flex", alignItems: "flex-start", gap: 10, animationDelay: "0.5s" }}>
+                    <div className="fade-in" style={{ padding: 12, borderRadius: 12, background: T.status.blueDim, border: `1px solid ${T.status.blue}24`, display: "flex", alignItems: "flex-start", gap: 10, animationDelay: "0.5s" }}>
                       <Smartphone size={16} color={T.status.blue} style={{ marginTop: 2, flexShrink: 0 }} />
                       <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: T.status.blue }}>
                         Mobile wallet bonus: earns {formatRewardRate(winner.mobileWallet, winner.currency)} when you pay with Apple Pay, Google Pay, or Samsung Pay.
@@ -2539,13 +2608,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   });
                   return (
                     <div className="fade-in" style={{ marginTop: 16, animationDelay: "0.5s" }}>
-                      <p style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 8, paddingLeft: 4 }}>Rewards by category</p>
+                      <p style={{ ...eyebrowStyle(), marginBottom: 8, paddingLeft: 4 }}>Rewards by category</p>
                       <div style={{ display: "grid", gridTemplateColumns: earningsProfileColumns, gap: 4 }}>
                         {profile.map(p => (
                           <div key={p.cat} style={{
-                            padding: "6px 4px", borderRadius: 8, textAlign: "center",
-                            background: p.active ? `${T.accent.primary}20` : T.bg.surface,
-                            border: `1px solid ${p.active ? T.accent.primary : T.border.subtle}`,
+                            padding: "6px 4px", borderRadius: T.radius.sm, textAlign: "center",
+                            background: p.active ? `${T.accent.primary}14` : T.bg.surface,
+                            border: `1px solid ${p.active ? `${T.accent.primary}34` : T.border.subtle}`,
                           }}>
                             <div style={{ fontSize: 14, fontWeight: 800, color: p.active ? T.accent.primary : T.text.primary }}>{formatRewardRateShort(p.multiplier, p.currency)}</div>
                             <div style={{ fontSize: 8, fontWeight: 700, color: p.active ? T.accent.primary : T.text.dim, textTransform: "uppercase", letterSpacing: "0.02em", marginTop: 2 }}>{p.label}</div>
@@ -2560,7 +2629,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             {/* Runners Up Teaser (Free) */}
             {!proEnabled && recommendations.length > 1 && (
               <div style={{ marginTop: 24, position: "relative" }}>
-                <h3 style={{ fontSize: 12, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 16, paddingLeft: 4 }}>Other strong options</h3>
+                <h3 style={{ ...eyebrowStyle(), marginBottom: 16, paddingLeft: 4 }}>Other strong options</h3>
                 
                 {/* Blurred mock up */}
                 <div style={{ opacity: 0.25, filter: "blur(6px)", pointerEvents: "none", userSelect: "none", display: "flex", flexDirection: "column", gap: 8 }}>
@@ -2571,11 +2640,11 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                 
                 {/* Centered CTA */}
                 <div style={{ position: "absolute", top: 40, left: 0, right: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 10 }}>
-                  <div style={{ padding: 24, textAlign: "center", width: "100%", maxWidth: 320, background: T.bg.elevated, border: `1px solid ${T.accent.primary}40`, borderRadius: 24 }}>
-                     <div style={{ width: 48, height: 48, borderRadius: 24, background: T.accent.primary, margin: "0 auto 12px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                       <Lock size={24} color="#FFF" />
+                  <div style={{ ...modernFrameStyle({ accent: T.accent.primary, padding: 18 }), textAlign: "center", width: "100%", maxWidth: 320 }}>
+                     <div style={{ ...iconTileStyle(T.accent.primary, 42), margin: "0 auto 12px", borderRadius: T.radius.md }}>
+                       <Lock size={20} />
                      </div>
-                     <h4 style={{ fontSize: 18, fontWeight: 800, color: T.text.primary, margin: "0 0 8px 0", letterSpacing: "-0.02em" }}>Unlock All Rankers</h4>
+                     <h4 style={{ fontSize: 18, fontWeight: 850, color: T.text.primary, margin: "0 0 8px 0", letterSpacing: 0 }}>Unlock All Rankers</h4>
                      <p style={{ fontSize: 13, color: T.text.secondary, margin: "0 auto 20px", lineHeight: 1.5 }}>Upgrade to Catalyst Cash Pro to see every card in your wallet modeled to this purchase.</p>
                      <button type="button"
                        onClick={() => { haptic.medium(); setShowPaywall(true); }}
@@ -2593,8 +2662,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             {/* Runners Up (Pro) */}
             {proEnabled && recommendations.length > 1 && (
               <div style={{ marginTop: 8 }}>
-                <h3 style={{ fontSize: 12, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 12, paddingLeft: 4 }}>Other strong options</h3>
-                <div style={{ display: "flex", flexDirection: "column", gap: 0, borderRadius: 20, overflow: "hidden", border: `1px solid ${T.border.subtle}`, background: T.bg.card }}>
+                <h3 style={{ ...eyebrowStyle(), marginBottom: 12, paddingLeft: 4 }}>Other strong options</h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: 0, ...modernFrameStyle({ padding: 0 }), overflow: "hidden" }}>
                   {runnersToShow.map((card, idx) => (
                     <div key={card.id + idx} className="fade-in" style={{
                         display: "grid",
@@ -2682,11 +2751,11 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                 scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
               }}
               style={{
-                width: "100%", padding: 16, marginTop: 16, borderRadius: 16,
-                background: T.bg.elevated, border: `1px solid ${T.border.default}`,
+                width: "100%", padding: 16, marginTop: 16, borderRadius: T.radius.md,
+                background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, border: `1px solid ${T.border.subtle}`,
                 color: T.text.primary, fontSize: 16, fontWeight: 700,
                 display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-                boxShadow: T.shadow.sm, animationDelay: "0.6s"
+                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)", animationDelay: "0.6s"
               }}
             >
               <RefreshCw size={18} color={T.text.secondary} />

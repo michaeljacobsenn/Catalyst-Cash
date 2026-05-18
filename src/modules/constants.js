@@ -14,14 +14,14 @@ export const DARK_TOKENS = {
     card: "#0B111C",
     elevated: "#111827",
     surface: "#172235",
-    hover: "rgba(155, 108, 255, 0.08)",
+    hover: "rgba(94, 121, 201, 0.08)",
     glass: "rgba(7, 11, 20, 0.88)",
     navGlass: "rgba(5, 9, 17, 0.94)",
   },
   border: {
     subtle: "rgba(166, 184, 216, 0.10)",
     default: "rgba(166, 184, 216, 0.17)",
-    focus: "rgba(155, 108, 255, 0.38)",
+    focus: "rgba(94, 121, 201, 0.38)",
     glow: "rgba(67, 241, 154, 0.12)",
   },
   text: {
@@ -32,22 +32,25 @@ export const DARK_TOKENS = {
     prominent: "#F8FBFF",
   },
   accent: {
-    primary: "#9B6CFF",
-    primaryDim: "rgba(155, 108, 255, 0.14)",
-    primaryGlow: "rgba(155, 108, 255, 0.20)",
-    primarySoft: "rgba(155, 108, 255, 0.26)",
+    primary: "#5E79C9",
+    primaryDim: "rgba(94, 121, 201, 0.14)",
+    primaryGlow: "rgba(94, 121, 201, 0.20)",
+    primarySoft: "rgba(94, 121, 201, 0.26)",
     emerald: "#43F19A",
     emeraldDim: "rgba(67, 241, 154, 0.12)",
     emeraldSoft: "rgba(67, 241, 154, 0.20)",
+    teal: "#2DD4BF",
+    tealDim: "rgba(45, 212, 191, 0.12)",
+    tealSoft: "rgba(45, 212, 191, 0.20)",
     copper: "#72D7FF",
     copperDim: "rgba(114, 215, 255, 0.12)",
-    gradient: "linear-gradient(135deg,#9B6CFF 0%, #43F19A 100%)",
-    gradientNav: "linear-gradient(145deg,rgba(155,108,255,0.94),rgba(67,241,154,0.90))",
+    gradient: "linear-gradient(135deg,#5E79C9 0%, #43F19A 100%)",
+    gradientNav: "linear-gradient(145deg,rgba(94,121,201,0.94),rgba(67,241,154,0.90))",
   },
   status: {
     green: "#43F19A",
     greenDim: "rgba(67, 241, 154, 0.10)",
-    amber: "#A78BFA",
+    amber: "#D4A15F",
     amberDim: "rgba(167, 139, 250, 0.10)",
     red: "#DE6B72",
     redDim: "rgba(222, 107, 114, 0.10)",
@@ -60,7 +63,7 @@ export const DARK_TOKENS = {
     sm: "0 1px 2px rgba(0,0,0,0.24)",
     card: "0 10px 28px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)",
     elevated: "0 16px 40px rgba(0,0,0,0.28), 0 6px 18px rgba(0,0,0,0.14)",
-    glow: "0 0 26px rgba(155,108,255,0.12)",
+    glow: "0 0 26px rgba(94,121,201,0.12)",
     navBtn: "0 10px 26px rgba(0,0,0,0.24), 0 2px 10px rgba(0,0,0,0.18)",
   },
 };
@@ -69,14 +72,14 @@ export const LIGHT_TOKENS = {
   bg: {
     base: "#F6F8FC",
     card: "#FFFFFF",
-    elevated: "#F9FBFE",
+    elevated: "#F1F5FB",
     surface: "#F1F5FB",
     hover: "rgba(94,121,201,0.05)",
     glass: "rgba(255,255,255,0.82)",
     navGlass: "rgba(247,249,252,0.90)",
   },
   border: {
-    subtle: "rgba(108, 124, 154, 0.10)",
+    subtle: "rgba(93, 110, 140, 0.18)",
     default: "rgba(108, 124, 154, 0.17)",
     focus: "rgba(94,121,201,0.24)",
     glow: "rgba(109, 142, 217, 0.08)",
@@ -96,6 +99,9 @@ export const LIGHT_TOKENS = {
     emerald: "#29956A",
     emeraldDim: "rgba(41,149,106,0.08)",
     emeraldSoft: "rgba(41,149,106,0.12)",
+    teal: "#0F9488",
+    tealDim: "rgba(15,148,136,0.08)",
+    tealSoft: "rgba(15,148,136,0.12)",
     copper: "#B67E3B",
     copperDim: "rgba(182,126,59,0.10)",
     gradient: "linear-gradient(135deg,#5E79C9,#29956A)",
@@ -122,9 +128,58 @@ export const LIGHT_TOKENS = {
   },
 };
 
+function derivePortfolioHeaderAccentTokens(tokens, debtBase = tokens.status.amber) {
+  tokens.accent.portfolioAsset = `color-mix(in srgb, ${tokens.status.green} 72%, ${tokens.status.blue})`;
+  tokens.accent.portfolioDebt = `color-mix(in srgb, ${debtBase} 78%, ${tokens.text.secondary})`;
+}
+
+function deriveSettingsAccentTokens(tokens) {
+  tokens.accent.settingsRow = `color-mix(in srgb, ${tokens.status.blue} 68%, ${tokens.text.secondary})`;
+}
+
+derivePortfolioHeaderAccentTokens(DARK_TOKENS, LIGHT_TOKENS.status.amber);
+derivePortfolioHeaderAccentTokens(LIGHT_TOKENS);
+deriveSettingsAccentTokens(DARK_TOKENS);
+deriveSettingsAccentTokens(LIGHT_TOKENS);
+
 // Shared tokens (don't change between themes)
+// Semantic palette contract:
+// - status.green/red/amber/blue/purple represent success, error, warning,
+//   information, and brand-purple status respectively.
+// - accent.primary is the shared cool-navy app accent; status.purple is the
+//   separate brand-purple status tone. accent.emerald is the positive brand
+//   companion; accent.teal is teal UI chrome; accent.copper is
+//   bronze/copper emphasis. Badge variants should map to colors matching their
+//   names rather than borrowing unrelated brand tones.
 export const SHARED_TOKENS = {
   radius: { sm: 12, md: 16, lg: 20, xl: 28 },
+  spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, "2xl": 32 },
+  type: {
+    xs: { fontSize: 11, lineHeight: 1.35 },
+    sm: { fontSize: 12, lineHeight: 1.4 },
+    base: { fontSize: 14, lineHeight: 1.45 },
+    lg: { fontSize: 16, lineHeight: 1.35 },
+    xl: { fontSize: 20, lineHeight: 1.25 },
+    "2xl": { fontSize: 24, lineHeight: 1.2 },
+    "3xl": { fontSize: 32, lineHeight: 1.12 },
+    "4xl": { fontSize: 40, lineHeight: 1.05 },
+    "5xl": { fontSize: 48, lineHeight: 1.0 },
+    "6xl": { fontSize: 60, lineHeight: 0.95 },
+    heroSm: { fontSize: 36, lineHeight: 0.95 },
+    heroMd: { fontSize: 42, lineHeight: 0.95 },
+    heroLg: { fontSize: 44, lineHeight: 0.98 },
+    heroXl: { fontSize: 58, lineHeight: 0.9 },
+  },
+  buttonHeight: { sm: 36, md: 44, lg: 52 },
+  ringSize: { sm: 48, md: 72, lg: 110, xl: 160 },
+  zIndex: { dropdown: 100, overlay: 200, modal: 300, tooltip: 400 },
+  focusRing: { width: 3, offset: 2 },
+  motion: {
+    fastMs: 120,
+    baseMs: 180,
+    slowMs: 320,
+    easeOut: "cubic-bezier(0.16, 1, 0.3, 1)",
+  },
   font: {
     display: "'SF Pro Display', -apple-system, BlinkMacSystemFont, system-ui, sans-serif",
     mono: "ui-monospace, 'SF Mono', 'JetBrains Mono', monospace",

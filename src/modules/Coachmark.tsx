@@ -36,7 +36,7 @@ const Coachmark = memo(function Coachmark({ text, onDismiss, position = "below",
     >
       <div
         style={{
-          background: `linear-gradient(135deg, ${T.accent.primary}, #6C60FF)`,
+          background: T.accent.primary,
           color: "#fff",
           padding: "10px 14px",
           borderRadius: 12,

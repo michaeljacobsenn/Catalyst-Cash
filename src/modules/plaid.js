@@ -9,7 +9,7 @@ import { requestImportantAutoBackup } from "./autoBackupSignals.js";
 import { buildIdentityHeaders, clearIdentitySession } from "./identitySession.js";
 import { getIssuerCards } from "./issuerCards.js";
 import { log } from "./logger.js";
-import { inferMerchantIdentity } from "./merchantIdentity.js";
+import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
 import { categorizeBatch, learn } from "./merchantMap.js";
 import {
   findLikelyBankDuplicates,
@@ -2646,6 +2646,12 @@ const INSTITUTION_ALIASES = {
   "barclays us": "Barclays",
   "barclays bank delaware": "Barclays",
   "capital one": "Capital One",
+  "capital one 360": "Capital One",
+  "capital one checking": "Capital One",
+  "capital one savings": "Capital One",
+  "360 checking": "Capital One",
+  "360 savings": "Capital One",
+  "360 performance savings": "Capital One",
   chase: "Chase",
   "jpmorgan chase": "Chase",
   "chase bank": "Chase",

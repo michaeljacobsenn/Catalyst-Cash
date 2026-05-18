@@ -16,6 +16,10 @@ function pctOfTotal(amount, total) {
   return `${Math.round(((Number(amount) || 0) / safeTotal) * 100)}%`;
 }
 
+function alertFinding(level, title, detail = title) {
+  return { level, title, detail };
+}
+
 function getScenarioHouseholdLabel(scenario) {
   const name = String(scenario?.scenarioMeta?.name || "").trim();
   if (name) return `The ${name} household`;
@@ -84,17 +88,15 @@ function buildCurrentDemoAuditJson({
     : null;
   const totalLimit = cards.reduce((sum, card) => sum + (Number(card?.limit) || 0), 0);
   const utilizationPct = totalLimit > 0 ? Math.round((debtTotal / totalLimit) * 100) : 0;
-  const auditStatus = hasDebt ? (nativeScore >= 80 ? "YELLOW" : "RED") : "GREEN";
-  const primaryActionAmount = hasDebt ? operationalSurplus : brokerageSweep;
-  const primaryActionTitle = hasDebt
-    ? `Attack ${highestAprCard?.nickname || highestAprCard?.name || "highest APR card"}`
-    : "Sweep the first surplus block";
-  const primaryActionDetail = hasDebt
-    ? `Send ${currency(primaryActionAmount)} from Checking to ${highestAprCard?.nickname || highestAprCard?.name || "the highest APR card"} this week while keeping the protected ${currency(operatingFloor)} floor intact.`
-    : `Transfer ${currency(primaryActionAmount)} from Checking to Vanguard Brokerage this week now that the ${currency(operatingFloor)} floor is protected.`;
-  const nextActionDetail = hasDebt
-    ? `Move ${currency(primaryActionAmount)} from Checking to ${highestAprCard?.nickname || highestAprCard?.name || "the highest APR card"} today, then leave the protected ${currency(operatingFloor)} floor untouched until the next payday.`
-    : `Move ${currency(primaryActionAmount)} from Checking to Vanguard Brokerage today, then leave the protected ${currency(operatingFloor)} floor untouched until the next payday.`;
+  const hasRothStep = !hasDebt && rothTarget > 0;
+  const auditStatus = hasDebt ? (nativeScore >= 75 ? "YELLOW" : "RED") : "GREEN";
+  const primaryActionAmount = hasDebt ? operationalSurplus : hasRothStep ? rothTarget : brokerageSweep;
+  const primaryDestination = hasDebt
+    ? (highestAprCard?.nickname || highestAprCard?.name || "the highest APR card")
+    : hasRothStep ? "Roth IRA" : "Vanguard Brokerage";
+  const primaryActionTitle = `Move ${currency(primaryActionAmount)} from Checking to ${primaryDestination} today.`;
+  const primaryActionDetail = `Leave the protected ${currency(operatingFloor)} floor untouched until the next payday.`;
+  const nextActionDetail = primaryActionDetail;
 
   const spendingTotal = Object.values(budgetActuals).reduce((sum, value) => sum + (Number(value) || 0), 0);
   const spendingDelta = weeklyAllowance - spendingTotal;
@@ -154,12 +156,12 @@ function buildCurrentDemoAuditJson({
       status: auditStatus,
       details: hasDebt
         ? [
-          `Checking still clears the protected floor by ${currency(operationalSurplus)}, so Catalyst can direct real surplus to payoff instead of guessing.`,
-          `Emergency reserves are ${emergencyPct}% of target and card utilization is ${utilizationPct}%, which makes this a stabilization-and-paydown moment instead of an investing sprint.`,
+          `Checking clears the protected floor by ${currency(operationalSurplus)}. Use that surplus for payoff first.`,
+          `Emergency reserves are ${emergencyPct}% of target. Card utilization is ${utilizationPct}%, so payoff comes before new investing.`,
         ]
         : [
           `Checking clears the protected floor by ${currency(operationalSurplus)} and there are no revolving balances dragging the week.`,
-          `Emergency reserves are ${emergencyPct}% of target, utilization is 0%, and the investing gate is fully open.`,
+          `Emergency reserves are ${emergencyPct}% of target. Utilization is 0%, so the investing gate is open.`,
         ],
     },
     healthScore: {
@@ -168,27 +170,27 @@ function buildCurrentDemoAuditJson({
       trend: "up",
       summary:
         hasDebt
-          ? `${scenario?.scenarioMeta?.name || "Demo"} shows Catalyst's debt playbook clearly: protect cash first, then turn open capacity into steady payoff progress.`
-          : `${scenario?.scenarioMeta?.name || "Demo"} shows Catalyst at its best: protect the floor, keep reserves above target, and let true surplus compound instead of leaking away.`,
+          ? `${scenario?.scenarioMeta?.name || "Demo"} has one job this week: protect cash, then send surplus to debt.`
+          : `${scenario?.scenarioMeta?.name || "Demo"} has the floor covered. Keep reserves above target and send true surplus to investing.`,
       narrative:
         hasDebt
-          ? `${getScenarioHouseholdLabel(scenario)} is carrying ${currency(debtTotal)} of revolving debt, but it still has a protected floor of ${currency(operatingFloor)} and ${currency(emergencyCurrent)} in reserve cash. That leaves ${currency(operationalSurplus)} of real weekly payoff capacity Catalyst can send to the highest APR balance without creating new cash stress.`
-          : `${getScenarioHouseholdLabel(scenario)} is running with a protected floor of ${currency(operatingFloor)}, an emergency reserve of ${currency(emergencyCurrent)}, and no revolving debt. That leaves ${currency(operationalSurplus)} of real weekly capacity that Catalyst can direct into long-term investing without creating cash stress.`,
+          ? `${getScenarioHouseholdLabel(scenario)} has ${currency(debtTotal)} of revolving debt, a protected floor of ${currency(operatingFloor)}, and ${currency(emergencyCurrent)} in reserve cash. Send the ${currency(operationalSurplus)} weekly surplus to the highest APR balance without creating new cash stress.`
+          : `${getScenarioHouseholdLabel(scenario)} has a protected floor of ${currency(operatingFloor)}, an emergency reserve of ${currency(emergencyCurrent)}, and no revolving debt. Send the ${currency(operationalSurplus)} weekly surplus to long-term investing without touching the floor.`,
     },
     alertsCard: hasDebt
       ? [
-        `Protected floor still leaves ${currency(operationalSurplus)} available for payoff this week`,
-        `Emergency reserve is ${emergencyPct}% of target`,
-        `${utilizationPct}% credit utilization across the wallet`,
-        `${highestAprCard?.nickname || highestAprCard?.name || "Highest APR card"} is the first payoff target`,
-        "Pause optional investing until the revolving balances are back under control",
+        alertFinding("info", `Protected floor still leaves ${currency(operationalSurplus)} available for payoff this week`),
+        alertFinding("warn", `Emergency reserve is ${emergencyPct}% of target`),
+        alertFinding("warn", `${utilizationPct}% credit utilization across the wallet`),
+        alertFinding("warn", `${highestAprCard?.nickname || highestAprCard?.name || "Highest APR card"} is the first payoff target`),
+        alertFinding("warn", "Pause optional investing until the revolving balances are back under control"),
       ]
       : [
-        `Protected floor fully covered with ${currency(operationalSurplus)} still open above it`,
-        `Emergency reserve is ${emergencyPct}% of target`,
-        "0% credit utilization across the wallet",
-        "Investing gate is open because there are no near-term cash protection gaps",
-        "Spending is running below the weekly allowance",
+        alertFinding("info", `Protected floor fully covered with ${currency(operationalSurplus)} still open above it`),
+        alertFinding("info", `Emergency reserve is ${emergencyPct}% of target`),
+        alertFinding("info", "0% credit utilization across the wallet"),
+        alertFinding("info", "Investing gate is open because there are no near-term cash protection gaps"),
+        alertFinding("info", "Spending is running below the weekly allowance"),
       ],
     dashboardCard: [
       { category: "Checking", amount: currency(checkingBalance), status: "Above floor" },
@@ -209,24 +211,26 @@ function buildCurrentDemoAuditJson({
         priority: "required",
         semanticKind: hasDebt ? "debt-paydown" : "investment-contribution",
         sourceLabel: "Checking",
-        targetLabel: hasDebt ? (highestAprCard?.nickname || highestAprCard?.name || "Highest APR Card") : "Vanguard Brokerage",
+        targetLabel: hasDebt ? (highestAprCard?.nickname || highestAprCard?.name || "Highest APR Card") : hasRothStep ? "Roth IRA" : "Vanguard Brokerage",
         transactional: true,
       },
       {
-        title: hasDebt ? "Keep minimums on autopay" : "Raise the next Roth contribution",
+        title: hasDebt ? "Keep minimums on autopay." : hasRothStep ? "Sweep remaining surplus to brokerage." : "Raise the next Roth contribution.",
         detail: hasDebt
-          ? `Keep minimum payments active on every card, but direct all extra cash to ${highestAprCard?.nickname || highestAprCard?.name || "the highest APR card"} until the utilization trend breaks lower.`
-          : `Schedule a ${currency(rothTarget)} Roth IRA contribution for ${nextPayday} so the annual limit stays on pace without touching the reserve.`,
-        amount: hasDebt ? currency(0) : currency(rothTarget),
+          ? `Keep minimum payments active on every card. Send extra cash to ${highestAprCard?.nickname || highestAprCard?.name || "the highest APR card"} until utilization moves lower.`
+          : hasRothStep
+            ? `After the Roth contribution, send ${currency(brokerageSweep)} to Vanguard Brokerage if the operating floor remains untouched.`
+            : `Schedule a ${currency(rothTarget)} Roth IRA contribution for ${nextPayday} so the annual limit stays on pace without touching the reserve.`,
+        amount: hasDebt ? currency(0) : currency(hasRothStep ? brokerageSweep : rothTarget),
         priority: "recommended",
         semanticKind: hasDebt ? "payment-discipline" : "investment-contribution",
         sourceLabel: hasDebt ? "Autopay" : "Checking",
-        targetLabel: hasDebt ? "All cards" : "Roth IRA",
+        targetLabel: hasDebt ? "All cards" : hasRothStep ? "Vanguard Brokerage" : "Roth IRA",
         transactional: !hasDebt,
       },
       {
-        title: "Keep the operating floor intact",
-        detail: `Leave ${currency(operatingFloor)} in Checking as the non-negotiable operating floor before making extra transfers or optional spending moves.`,
+        title: "Keep the operating floor intact.",
+        detail: `Leave ${currency(operatingFloor)} in Checking before making extra transfers or optional spending moves.`,
         amount: currency(operatingFloor),
         priority: "required",
         semanticKind: "spending-hold",
@@ -242,23 +246,25 @@ function buildCurrentDemoAuditJson({
         amount: primaryActionAmount,
         semanticKind: hasDebt ? "debt-paydown" : "investment-contribution",
         sourceLabel: "Checking",
-        targetLabel: hasDebt ? (highestAprCard?.nickname || highestAprCard?.name || "Highest APR Card") : "Vanguard Brokerage",
+        targetLabel: hasDebt ? (highestAprCard?.nickname || highestAprCard?.name || "Highest APR Card") : hasRothStep ? "Roth IRA" : "Vanguard Brokerage",
         transactional: true,
       },
       {
-        title: hasDebt ? "Keep minimums on autopay" : "Raise the next Roth contribution",
+        title: hasDebt ? "Keep minimums on autopay." : hasRothStep ? "Sweep remaining surplus to brokerage." : "Raise the next Roth contribution.",
         detail: hasDebt
-          ? `Keep minimum payments active on every card, but direct all extra cash to ${highestAprCard?.nickname || highestAprCard?.name || "the highest APR card"} until the utilization trend breaks lower.`
-          : `Schedule a ${currency(rothTarget)} Roth IRA contribution for ${nextPayday} so the annual limit stays on pace without touching the reserve.`,
-        amount: hasDebt ? 0 : rothTarget,
+          ? `Keep minimum payments active on every card. Send extra cash to ${highestAprCard?.nickname || highestAprCard?.name || "the highest APR card"} until utilization moves lower.`
+          : hasRothStep
+            ? `After the Roth contribution, send ${currency(brokerageSweep)} to Vanguard Brokerage if the operating floor remains untouched.`
+            : `Schedule a ${currency(rothTarget)} Roth IRA contribution for ${nextPayday} so the annual limit stays on pace without touching the reserve.`,
+        amount: hasDebt ? 0 : hasRothStep ? brokerageSweep : rothTarget,
         semanticKind: hasDebt ? "payment-discipline" : "investment-contribution",
         sourceLabel: hasDebt ? "Autopay" : "Checking",
-        targetLabel: hasDebt ? "All cards" : "Roth IRA",
+        targetLabel: hasDebt ? "All cards" : hasRothStep ? "Vanguard Brokerage" : "Roth IRA",
         transactional: !hasDebt,
       },
       {
-        title: "Keep the operating floor intact",
-        detail: `Leave ${currency(operatingFloor)} in Checking as the non-negotiable operating floor before making extra transfers or optional spending moves.`,
+        title: "Keep the operating floor intact.",
+        detail: `Leave ${currency(operatingFloor)} in Checking before making extra transfers or optional spending moves.`,
         amount: operatingFloor,
         semanticKind: "spending-hold",
         sourceLabel: "Checking",
@@ -277,7 +283,7 @@ function buildCurrentDemoAuditJson({
     investments: {
       balance: currency(investmentTotal),
       asOf: todayStr,
-      gateStatus: hasDebt ? "Guarded — finish the payoff sprint before extra investing" : "Open — surplus can keep compounding",
+      gateStatus: hasDebt ? "Guarded. Finish payoff before extra investing." : "Open. Surplus can keep compounding.",
     },
     nextAction: {
       title: primaryActionTitle,
@@ -291,7 +297,7 @@ function buildCurrentDemoAuditJson({
       topCategories,
       alerts: [hasDebt ? "Spending is below the weekly allowance, which creates real payoff room without undercutting the floor." : "Spending is below the weekly allowance, so surplus can keep flowing to wealth building."],
       debtImpact: hasDebt
-        ? `${currency(debtTotal)} of revolving debt is the main drag right now, so Catalyst is treating payoff as the highest-return move.`
+        ? `${currency(debtTotal)} of revolving debt is the main drag right now. Treat payoff as the highest-return move.`
         : "Debt-free and 0% utilization keep the credit profile clean while surplus compounds.",
     },
     paceData,
@@ -301,7 +307,7 @@ function buildCurrentDemoAuditJson({
 function buildSyntheticHistoryAudit({ dateStr, score, checking, ally, investments, otherAssets, netWorth, spent, debt = 0 }) {
   const raw = JSON.stringify({
     headerCard: {
-      status: debt > 0 ? "YELLOW" : score >= 95 ? "GREEN" : "YELLOW",
+      status: debt > 0 ? (score >= 75 ? "YELLOW" : "RED") : score >= 89 ? "GREEN" : "YELLOW",
       details: ["Reserves stayed protected and cash pressure remained low."],
     },
     healthScore: {
@@ -320,17 +326,25 @@ function buildSyntheticHistoryAudit({ dateStr, score, checking, ally, investment
     netWorth,
     weeklyMoves: [
       {
-        title: debt > 0 ? "Keep payoff momentum" : "Keep surplus invested",
-        detail: debt > 0 ? "Keep protecting the floor, then direct extra cash to the highest APR card." : "Continue routing surplus toward long-term accounts after the floor is protected.",
+        title: debt > 0 ? "Keep payoff moving." : "Keep surplus invested.",
+        detail: debt > 0 ? "Protect the floor. Send extra cash to the highest APR card." : "Protect the floor. Send extra cash to long-term accounts.",
         amount: currency(1800),
       },
     ],
     nextAction: {
-      title: debt > 0 ? "Stay on the payoff plan" : "Stay on plan",
-      detail: debt > 0 ? "Protect the floor, then keep sending extra cash to the highest APR card." : "Protect the floor, then keep sending extra cash to long-term investing.",
+      title: debt > 0 ? "Stay on the payoff plan." : "Stay on plan.",
+      detail: debt > 0 ? "Protect the floor. Send extra cash to the highest APR card." : "Protect the floor. Send extra cash to long-term investing.",
       amount: currency(1800),
     },
-    alertsCard: debt > 0 ? ["No acute cash pressure.", "Debt balances are trending down."] : ["No acute cash pressure.", "No revolving debt."],
+    alertsCard: debt > 0
+      ? [
+        alertFinding("info", "No acute cash pressure."),
+        alertFinding("warn", "Debt balances are trending down."),
+      ]
+      : [
+        alertFinding("info", "No acute cash pressure."),
+        alertFinding("info", "No revolving debt."),
+      ],
     radar: [],
     longRangeRadar: [],
     milestones: [],
@@ -365,16 +379,18 @@ function buildSyntheticWeeks(scenario, currentScore) {
   const currentVault = Number(scenario.form?.savings || scenario.form?.ally || 0);
   const currentDebt = (scenario.form?.debts || []).reduce((sum, debt) => sum + (Number(debt?.balance) || 0), 0);
   const spendingTotal = Object.values(scenario.budgetActuals || {}).reduce((sum, value) => sum + (Number(value) || 0), 0);
-  const multipliers = [0.84, 0.88, 0.91, 0.95, 0.98, 0.995];
-  const scoreStart = Math.max(currentDebt > 0 ? 78 : 92, Math.min(currentScore - 5, currentDebt > 0 ? 92 : 97));
+  const multipliers = [0.84, 0.88, 0.875, 0.93, 0.92, 0.995];
+  const scoreOffsets = [-6, -5, -5, -4, -4, -1];
+  const debtMultipliers = [1.22, 1.16, 1.17, 1.1, 1.08, 1.005];
+  const scoreStart = Math.max(45, currentScore - multipliers.length);
   return multipliers.map((multiplier, index) => {
     const otherAssetMultiplier = 0.98 + (index * 0.004);
-    const score = Math.min(currentDebt > 0 ? 94 : 99, scoreStart + index);
+    const score = Math.max(scoreStart, Math.min(currentScore - 1, currentScore + scoreOffsets[index]));
     const checking = Math.round(currentChecking * multiplier);
     const ally = Math.round(currentVault * multiplier);
     const investments = Math.round(scenario.investmentTotal * multiplier);
     const otherAssets = Math.round(scenario.otherAssetsTotal * otherAssetMultiplier);
-    const debtMultiplier = 1.22 - (index * 0.045);
+    const debtMultiplier = debtMultipliers[index] || 1;
     const debt = Math.max(0, Math.round(currentDebt * debtMultiplier));
     return {
       weeksAgo: 6 - index,
