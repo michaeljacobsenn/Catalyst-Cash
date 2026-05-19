@@ -30,21 +30,38 @@ function isChatSummaryPayload(value: unknown): value is ChatSummaryPayload {
   return Boolean(value && typeof value === "object" && typeof (value as ChatSummaryPayload).text === "string");
 }
 
-export function useAIChatPersistence({ privacyMode: _privacyMode = false, aiProvider, aiModel, sessionSummary = null }) {
+async function clearPersistedChatData(): Promise<void> {
+  await Promise.all([db.del(CHAT_STORAGE_KEY), db.del(CHAT_SUMMARY_KEY)]).catch(() => {});
+}
+
+export function useAIChatPersistence({ privacyMode = false, aiProvider, aiModel, sessionSummary = null }) {
   const [messages, setMessages] = useState<ChatHistoryMessage[]>([]);
   const [memoryData, setMemoryData] = useState<AiMemory | null>(null);
   const [storedSessionSummary, setStoredSessionSummary] = useState<string | null>(null);
-  void _privacyMode;
 
   useEffect(() => {
+    let cancelled = false;
+
     void (async () => {
+      if (privacyMode) {
+        await clearPersistedChatData();
+        if (!cancelled) {
+          setStoredSessionSummary(null);
+          setMemoryData(null);
+        }
+        return;
+      }
+
       let saved = (await db.get(CHAT_STORAGE_KEY)) as ChatHistoryMessage[] | AtRestEncryptedPayload | null;
+      if (cancelled) return;
       if (isEncrypted(saved)) {
         try {
           const decrypted = await decryptAtRestDetailed(saved as AtRestEncryptedPayload, db);
+          if (cancelled) return;
           saved = decrypted.data as ChatHistoryMessage[] | null;
           if (decrypted.usedLegacyKey && Array.isArray(saved)) {
             const migrated = await encryptForLocalPersistence(saved);
+            if (cancelled) return;
             if (migrated) await db.set(CHAT_STORAGE_KEY, migrated);
           }
         } catch {
@@ -52,40 +69,57 @@ export function useAIChatPersistence({ privacyMode: _privacyMode = false, aiProv
         }
       } else if (Array.isArray(saved)) {
         const migrated = await encryptForLocalPersistence(saved);
+        if (cancelled) return;
         if (migrated) await db.set(CHAT_STORAGE_KEY, migrated);
         else await db.del(CHAT_STORAGE_KEY);
       }
       if (Array.isArray(saved) && saved.length) {
         const fresh = pruneExpired(saved);
-        setMessages(fresh);
+        if (!cancelled) setMessages(fresh);
         if (fresh.length !== saved.length) {
           const encrypted = await encryptForLocalPersistence(fresh);
+          if (cancelled) return;
           if (encrypted) db.set(CHAT_STORAGE_KEY, encrypted);
           else db.del(CHAT_STORAGE_KEY);
         }
       }
       let summary = (await db.get(CHAT_SUMMARY_KEY)) as ChatSummaryPayload | AtRestEncryptedPayload | null;
+      if (cancelled) return;
       if (isEncrypted(summary)) {
         const decrypted = await decryptAtRestDetailed(summary as AtRestEncryptedPayload, db).catch(() => ({ data: null }));
+        if (cancelled) return;
         summary = isChatSummaryPayload(decrypted.data) ? decrypted.data : null;
       } else if (isChatSummaryPayload(summary)) {
         const encryptedSummary = await encryptForLocalPersistence(summary);
+        if (cancelled) return;
         if (encryptedSummary) await db.set(CHAT_SUMMARY_KEY, encryptedSummary);
         else await db.del(CHAT_SUMMARY_KEY);
       }
       if (isChatSummaryPayload(summary) && Date.now() - (summary.ts || 0) < SUMMARY_TTL_MS) {
-        setStoredSessionSummary(summary.text);
+        if (!cancelled) setStoredSessionSummary(summary.text);
       } else if (summary) {
+        if (cancelled) return;
         db.del(CHAT_SUMMARY_KEY);
       }
       loadMemory()
-        .then((memory: AiMemory) => setMemoryData(memory))
+        .then((memory: AiMemory) => {
+          if (!cancelled) setMemoryData(memory);
+        })
         .catch(() => {});
     })();
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [privacyMode]);
 
   const persistMessages = useCallback(
     async (msgs: ChatHistoryMessage[]): Promise<void> => {
+      if (privacyMode) {
+        await clearPersistedChatData();
+        return;
+      }
+
       const trimmed = msgs.slice(-MAX_MESSAGES);
       const scrubbed = trimmed.map(message => ({ ...message, content: scrubPII(message.content) }));
       const payload = await encryptForLocalPersistence(scrubbed);
@@ -109,7 +143,7 @@ export function useAIChatPersistence({ privacyMode: _privacyMode = false, aiProv
         }
       }
     },
-    []
+    [privacyMode]
   );
 
   const buildAPIMessages = useCallback(
@@ -167,10 +201,11 @@ export function useAIChatPersistence({ privacyMode: _privacyMode = false, aiProv
   );
 
   const rememberFacts = useCallback(async newFacts => {
+    if (privacyMode) return;
     if (!newFacts.length) return;
     const memory = await addFacts(newFacts).catch(() => null);
     if (memory) setMemoryData(memory);
-  }, []);
+  }, [privacyMode]);
 
   return {
     messages,
