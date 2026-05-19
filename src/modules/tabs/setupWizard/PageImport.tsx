@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Capacitor } from "@capacitor/core";
 import { normalizeAppError } from "../../appErrors.js";
 import { restoreBackupPayload } from "../../backup.js";
@@ -18,6 +18,7 @@ import {
   restoreRecoveryVaultFromTrustedContinuity,
 } from "../../recoveryVault.js";
 import { restoreSanitizedPlaidConnections } from "../../backup.js";
+import { Eye, EyeOff } from "../../icons.js";
 import UiGlyph from "../../UiGlyph.js";
 import { db } from "../../utils.js";
 import { NavRow, WizardActionRow, WizardCallout, WizardChoiceTile, WizardSection, WizBtn, WizField, WizInput } from "./primitives.js";
@@ -25,6 +26,154 @@ import type { BackupPayload, ToastApi } from "./types.js";
 
 const loadWorkbookClientModule = () => import("../../excelWorkbookClient.js");
 const loadNativeExportModule = () => import("../../nativeExport.js");
+
+function maskMultilineSecret(value: string): string {
+  return value.replace(/[^\n]/g, "•");
+}
+
+function revealToggleStyle(revealed: boolean): CSSProperties {
+  return {
+    position: "absolute",
+    right: 8,
+    top: 8,
+    width: 36,
+    height: 32,
+    borderRadius: 12,
+    border: `1px solid ${revealed ? T.border.focus : T.border.subtle}`,
+    background: revealed ? T.bg.surface : T.bg.glass,
+    color: revealed ? T.accent.primary : T.text.dim,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "pointer",
+    transition: "color .18s ease, border-color .18s ease, background .18s ease",
+    WebkitTapHighlightColor: "transparent",
+  };
+}
+
+function RevealToggleButton({
+  revealed,
+  onClick,
+  label,
+}: {
+  revealed: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={revealed ? `Hide ${label}` : `Reveal ${label}`}
+      title={revealed ? `Hide ${label}` : `Reveal ${label}`}
+      style={revealToggleStyle(revealed)}
+    >
+      {revealed ? <EyeOff size={17} strokeWidth={1.9} /> : <Eye size={17} strokeWidth={1.9} />}
+    </button>
+  );
+}
+
+function SecretTextArea({
+  value,
+  onChange,
+  revealed,
+  onToggle,
+  placeholder,
+  label,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  revealed: boolean;
+  onToggle: () => void;
+  placeholder: string;
+  label: string;
+}) {
+  const masked = !revealed && value.length > 0;
+
+  return (
+    <div style={{ position: "relative" }}>
+      <textarea
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        aria-label={label}
+        autoCapitalize="characters"
+        autoCorrect="off"
+        className="wiz-input"
+        data-secret-masked={masked ? "true" : "false"}
+        style={{
+          width: "100%",
+          minHeight: 76,
+          padding: "12px 52px 12px 14px",
+          borderRadius: T.radius.md,
+          background: T.bg.elevated,
+          border: `1px solid ${T.border.default}`,
+          color: masked ? "transparent" : T.text.primary,
+          caretColor: T.text.primary,
+          fontSize: 13,
+          outline: "none",
+          fontFamily: T.font.sans,
+          boxSizing: "border-box",
+          resize: "vertical",
+          lineHeight: 1.4,
+        }}
+      />
+      {masked ? (
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: "12px 52px 12px 14px",
+            pointerEvents: "none",
+            color: T.text.primary,
+            fontSize: 13,
+            fontFamily: T.font.mono,
+            lineHeight: 1.4,
+            whiteSpace: "pre-wrap",
+            overflow: "hidden",
+          }}
+        >
+          {maskMultilineSecret(value)}
+        </div>
+      ) : null}
+      <RevealToggleButton revealed={revealed} onClick={onToggle} label={label} />
+    </div>
+  );
+}
+
+function SecretInput({
+  value,
+  onChange,
+  revealed,
+  onToggle,
+  placeholder,
+  label,
+  autoCapitalize,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  revealed: boolean;
+  onToggle: () => void;
+  placeholder: string;
+  label: string;
+  autoCapitalize?: string;
+}) {
+  return (
+    <div style={{ position: "relative" }}>
+      <WizInput
+        type={revealed ? "text" : "password"}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        aria-label={label}
+        autoCorrect="off"
+        {...(autoCapitalize ? { autoCapitalize } : {})}
+        style={{ paddingRight: 52, fontFamily: T.font.mono }}
+      />
+      <RevealToggleButton revealed={revealed} onClick={onToggle} label={label} />
+    </div>
+  );
+}
 
 interface PageImportProps {
   onNext: () => void;
@@ -53,8 +202,10 @@ export default function PageImport({
   const [icloudPasscode, setIcloudPasscode] = useState<string>("");
   const [icloudRestoring, setIcloudRestoring] = useState<boolean>(false);
   const [recoveryKit, setRecoveryKit] = useState<string>("");
+  const [recoveryKitRevealed, setRecoveryKitRevealed] = useState<boolean>(false);
   const [recoveryVaultId, setRecoveryVaultId] = useState<string>("");
   const [recoveryVaultKey, setRecoveryVaultKey] = useState<string>("");
+  const [recoveryVaultKeyRevealed, setRecoveryVaultKeyRevealed] = useState<boolean>(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const csvRef = useRef<HTMLInputElement | null>(null);
 
@@ -627,29 +778,13 @@ export default function PageImport({
         ) : null}
         <div style={{ display: "grid", gap: 10 }}>
           <WizField label="Recovery Kit" hint="Paste the full Recovery Kit to fill both fields automatically.">
-            <textarea
+            <SecretTextArea
               value={recoveryKit}
-              onChange={(event) => handleRecoveryKitChange(event.target.value)}
+              onChange={handleRecoveryKitChange}
+              revealed={recoveryKitRevealed}
+              onToggle={() => setRecoveryKitRevealed((current) => !current)}
               placeholder={"Catalyst Cash Recovery Kit\nRecovery Vault ID: ...\nRecovery Key: ..."}
-              aria-label="Recovery Kit"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              className="wiz-input"
-              style={{
-                width: "100%",
-                minHeight: 76,
-                padding: "12px 14px",
-                borderRadius: T.radius.md,
-                background: T.bg.elevated,
-                border: `1px solid ${T.border.default}`,
-                color: T.text.primary,
-                fontSize: 13,
-                outline: "none",
-                fontFamily: T.font.sans,
-                boxSizing: "border-box",
-                resize: "vertical",
-                lineHeight: 1.4,
-              }}
+              label="Recovery Kit"
             />
           </WizField>
           <WizardChoiceTile
@@ -702,14 +837,14 @@ export default function PageImport({
             />
           </WizField>
           <WizField label="Recovery Key">
-            <WizInput
-              type="password"
+            <SecretInput
               value={recoveryVaultKey}
               onChange={(value) => setRecoveryVaultKey(value.toUpperCase())}
+              revealed={recoveryVaultKeyRevealed}
+              onToggle={() => setRecoveryVaultKeyRevealed((current) => !current)}
               placeholder="ABCD-EFGH-IJKL-MNOP"
-              aria-label="Recovery Key"
+              label="Recovery Key"
               autoCapitalize="characters"
-              autoCorrect="off"
             />
           </WizField>
           <WizBtn onClick={() => void handleRecoveryVaultRestore()} disabled={importing || !recoveryVaultId || !recoveryVaultKey}>

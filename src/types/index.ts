@@ -387,6 +387,8 @@ export interface AuditFormInvestmentSnapshot {
   roth?: number | string;
   brokerage?: number | string;
   k401Balance?: number | string;
+  hsaBalance?: number | string;
+  cryptoValue?: number | string;
 }
 
 export interface AuditFormCashSummary {

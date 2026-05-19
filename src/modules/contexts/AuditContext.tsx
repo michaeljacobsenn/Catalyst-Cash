@@ -18,6 +18,7 @@ import type {
   TrendContextEntry,
 } from "../../types/index.js";
 import { callAudit, consumeLastAuditLogId, reportAuditLogOutcome, streamAudit } from "../api.js";
+import { normalizeAuditHistoryNextAction, normalizeAuditRecordNextAction } from "../auditPersistence.js";
 import { BADGE_DEFINITIONS, evaluateBadges } from "../badges.js";
 import { getActualSpendForLine } from "../budgetEngine.js";
 import { computeStreak, getISOWeekNum } from "../dateHelpers.js";
@@ -204,19 +205,21 @@ export function AuditProvider({ children }: AuditProviderProps) {
         string | null,
         TrendContextEntry[] | null,
       ];
+      const normalizedStoredHistory = normalizeAuditHistoryNextAction(hist) as AuditRecord[] | null;
+      const normalizedStoredCurrent = normalizeAuditRecordNextAction(cur) as AuditRecord | null;
       const migratedHistory =
-        migrateHistory(hist, async (nextHistory) => {
+        migrateHistory(normalizedStoredHistory, async (nextHistory) => {
           await db.set("audit-history", nextHistory);
         }) || [];
 
-      if (hist) setHistory(migratedHistory);
+      if (normalizedStoredHistory) setHistory(migratedHistory);
       if (moves) setMoveChecks(moves);
-      if (cur) setCurrent(cur);
+      if (normalizedStoredCurrent) setCurrent(normalizedStoredCurrent);
       if (streamingMode !== null) setUseStreaming(streamingMode);
       if (instHash) setInstructionHash(instHash);
       if (savedTrend) setTrendContext(savedTrend);
       const storedDraft = (await db.get("audit-draft")) as AuditDraftRecord | null;
-      const completedForSession = hasCompletedAuditForSession(storedDraft, cur, migratedHistory);
+      const completedForSession = hasCompletedAuditForSession(storedDraft, normalizedStoredCurrent, migratedHistory);
       if (storedDraft?.sessionTs && storedDraft.raw?.trim() && !completedForSession) {
         setRecoverableAuditDraft(storedDraft);
       } else if (storedDraft) {
@@ -801,14 +804,14 @@ export function AuditProvider({ children }: AuditProviderProps) {
         setAuditLoadingPhase("moves");
         await new Promise((resolve) => setTimeout(resolve, 240));
 
-        const audit: AuditRecord = {
+        const audit = normalizeAuditRecordNextAction({
           date: formData.date,
           ts: auditSessionTs,
           form: formData,
           parsed,
           isTest: testMode,
           moveChecks: {},
-        };
+        }) as AuditRecord;
         await clearAuditDraft().catch((error) => {
           log.warn("audit", "Failed to clear recoverable draft after successful parse", { error });
         });
@@ -1089,14 +1092,14 @@ export function AuditProvider({ children }: AuditProviderProps) {
                 }
               ) as ParsedAudit;
 
-              const degradedAudit: AuditRecord = {
+              const degradedAudit = normalizeAuditRecordNextAction({
                 date: formData.date,
                 ts: auditSessionTs,
                 form: formData,
                 parsed: degradedParsed,
                 isTest: testMode,
                 moveChecks: {},
-              };
+              }) as AuditRecord;
 
               await clearAuditDraft().catch((error) => {
                 log.warn("audit", "Failed to clear recoverable draft after degraded fallback", { error });
@@ -1211,11 +1214,11 @@ export function AuditProvider({ children }: AuditProviderProps) {
 
   const deleteHistoryItem = useCallback((auditToDelete: AuditRecord): void => {
     setHistory((prev) => {
-      const next = removeAuditRecord(prev, auditToDelete);
+      const next = normalizeAuditHistoryNextAction(removeAuditRecord(prev, auditToDelete)) as AuditRecord[];
       db.set("audit-history", next);
 
       if (current && matchesAuditRecord(current, auditToDelete)) {
-        const nextCurrent = next.length > 0 ? next[0] || null : null;
+        const nextCurrent = normalizeAuditRecordNextAction(next.length > 0 ? next[0] || null : null) as AuditRecord | null;
         setCurrent(nextCurrent);
         db.set("current-audit", nextCurrent);
       }
@@ -1243,19 +1246,19 @@ export function AuditProvider({ children }: AuditProviderProps) {
         }
       }
       const today = new Date().toISOString().split("T")[0] ?? new Date().toISOString().slice(0, 10);
-      const audit: AuditRecord = {
+      const audit = normalizeAuditRecordNextAction({
         date: today,
         ts: new Date().toISOString(),
         form: { date: today },
         parsed,
         isTest: false,
         moveChecks: {},
-      };
+      }) as AuditRecord;
       setCurrent(audit);
       setMoveChecks({});
       setViewing(null);
       setHistory((prev) => {
-        const next = [audit, ...prev].slice(0, 52);
+        const next = normalizeAuditHistoryNextAction([audit, ...prev].slice(0, 52)) as AuditRecord[];
         db.set("audit-history", next);
         return next;
       });

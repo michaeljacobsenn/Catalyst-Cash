@@ -9,6 +9,7 @@ import {
   markCloudBackup,
   markPortableBackup,
 } from "./backupMetadata.js";
+import { normalizeBackupPayloadAuditRecords } from "./auditPersistence.js";
 import { normalizeBudgetLines } from "./budgetBuckets.js";
 import { decrypt, encrypt, isEncrypted } from "./crypto.js";
 import {
@@ -336,7 +337,7 @@ export async function buildBackupPayload({ personalRules = "", exportedAt = new 
     if (sanitizedPlaid.length > 0) backup.data["plaid-connections-sanitized"] = sanitizedPlaid;
   }
 
-  return backup;
+  return normalizeBackupPayloadAuditRecords(backup);
 }
 
 export function inspectBackupReadinessPayload(backup, { now = Date.now() } = {}) {
@@ -533,7 +534,7 @@ export async function getBackupHistory() {
  */
 export async function getBackupSnapshotPayload(index) {
   const history = (await db.get(BACKUP_HISTORY_KEY)) || [];
-  return history[index]?.payload || null;
+  return normalizeBackupPayloadAuditRecords(history[index]?.payload || null);
 }
 
 /**
@@ -563,6 +564,7 @@ export async function restoreBackupPayload(backup) {
   if (!backup?.data || (backup.app !== "Catalyst Cash" && backup.app !== "FinAudit Pro")) {
     throw new Error("Invalid Catalyst Cash backup file");
   }
+  backup = normalizeBackupPayloadAuditRecords(backup);
   const existingAutoBackupInterval = await db.get("auto-backup-interval");
   const deletedRenewalKeys = await getDeletedRenewalKeys();
 

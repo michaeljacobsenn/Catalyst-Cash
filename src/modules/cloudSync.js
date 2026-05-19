@@ -1,4 +1,5 @@
   import { Capacitor,registerPlugin } from "@capacitor/core";
+  import { normalizeBackupPayloadAuditRecords } from "./auditPersistence.js";
   import { decrypt,encrypt,isEncrypted } from "./crypto.js";
   import { log } from "./logger.js";
 
@@ -51,7 +52,7 @@ export async function uploadToICloud(payload, passphrase = null) {
       return false;
     }
 
-    let data = JSON.stringify(payload);
+    let data = JSON.stringify(normalizeBackupPayloadAuditRecords(payload));
     if (!passphrase) {
       throw new Error("Encrypted iCloud backups require an App Passcode. Please set one in Security settings.");
     }
@@ -151,7 +152,7 @@ export async function inspectICloudBackup(passphrase = null) {
         return {
           available: true,
           encrypted: true,
-          backup: JSON.parse(decrypted),
+          backup: normalizeBackupPayloadAuditRecords(JSON.parse(decrypted)),
           reason: null,
         };
       } catch (e) {
@@ -162,7 +163,7 @@ export async function inspectICloudBackup(passphrase = null) {
       }
     }
 
-    return { available: true, encrypted: false, backup: data, reason: null };
+    return { available: true, encrypted: false, backup: normalizeBackupPayloadAuditRecords(data), reason: null };
   } catch (e) {
     void log.error("icloud", "Backup restore failed", {
       error: e instanceof Error ? e.message : String(e),

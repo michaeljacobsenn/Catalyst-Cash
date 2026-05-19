@@ -569,6 +569,149 @@ describe("input form model helpers", () => {
     expect(hiddenSources.map((source) => source.id)).not.toContain("manual-balance:brokerage");
   });
 
+  it("buildInvestmentAuditSources includes crypto Vault holdings as auditable investment sources", () => {
+    const sources = buildInvestmentAuditSources({
+      trackingConfig: {
+        trackCrypto: true,
+      },
+      holdingBreakdowns: {
+        "manual-holding:crypto:holding_btc": 4125.55,
+      },
+      form: createForm(),
+      holdings: {
+        crypto: [{ id: "holding_btc", symbol: "BTC-USD", shares: "0.08" }],
+      },
+      plaidInvestments: [],
+    });
+
+    expect(sources).toEqual([
+      expect.objectContaining({
+        id: "manual-holding:crypto:holding_btc",
+        bucket: "crypto",
+        label: "BTC-USD",
+        detail: "Manual holding · 0.08 units",
+        amount: 4125.55,
+        sourceType: "manual-holdings",
+        editable: false,
+      }),
+    ]);
+  });
+
+  it("buildInvestmentAuditSources includes HSA Vault holdings as auditable investment sources", () => {
+    const sources = buildInvestmentAuditSources({
+      trackingConfig: {
+        trackHSA: true,
+      },
+      holdingBreakdowns: {},
+      form: createForm(),
+      holdings: {
+        hsa: [{ id: "holding_vtsax", symbol: "VTSAX", shares: "3", manualValue: "900" }],
+      },
+      plaidInvestments: [],
+    });
+
+    expect(sources).toEqual([
+      expect.objectContaining({
+        id: "manual-holding:hsa:holding_vtsax",
+        bucket: "hsa",
+        label: "VTSAX",
+        detail: "Manual holding · 3 sh",
+        amount: 900,
+        sourceType: "manual-holdings",
+        editable: false,
+      }),
+    ]);
+  });
+
+  it("buildInvestmentAuditSources keeps Roth, brokerage, and 401k sources while adding crypto and HSA", () => {
+    const sources = buildInvestmentAuditSources({
+      trackingConfig: {
+        trackRoth: true,
+        trackBrokerage: true,
+        track401k: true,
+        trackCrypto: true,
+        trackHSA: true,
+        enableHoldings: true,
+      },
+      holdingBreakdowns: {
+        "manual-holding:crypto:holding_eth": 1800,
+        "manual-holding:hsa:holding_schw": 700,
+      },
+      form: createForm({
+        roth: "1000",
+        brokerage: "2000",
+        k401Balance: "3000",
+      }),
+      holdings: {
+        crypto: [{ id: "holding_eth", symbol: "ETH-USD", shares: "1" }],
+        hsa: [{ id: "holding_schw", symbol: "SCHW", shares: "10" }],
+      },
+      plaidInvestments: [],
+    });
+
+    expect(sources.map((source) => source.id)).toEqual([
+      "manual-balance:roth",
+      "manual-balance:brokerage",
+      "manual-balance:k401",
+      "manual-holding:hsa:holding_schw",
+      "manual-holding:crypto:holding_eth",
+    ]);
+    expect(sources.map((source) => source.bucket)).toEqual(["roth", "brokerage", "k401", "hsa", "crypto"]);
+  });
+
+  it("buildAuditSubmitFormState carries crypto and HSA investment sources into the audit payload", () => {
+    const emptyCheckingMeta = buildCashAccountMeta([], "checking", "Checking");
+    const emptySavingsMeta = buildCashAccountMeta([], "savings", "Savings");
+
+    const submitState = buildAuditSubmitFormState({
+      form: createForm(),
+      visibleInvestmentSources: [
+        {
+          id: "manual-holding:crypto:holding_btc",
+          bucket: "crypto",
+          label: "BTC-USD",
+          accent: "#F59E0B",
+          amount: 4125.55,
+          detail: "Manual holding · 0.08 units",
+          sourceType: "manual-holdings",
+          editable: false,
+        },
+        {
+          id: "manual-holding:hsa:holding_vtsax",
+          bucket: "hsa",
+          label: "VTSAX",
+          accent: "#06B6D4",
+          amount: 900,
+          detail: "Manual holding · 3 sh",
+          sourceType: "manual-holdings",
+          editable: false,
+        },
+      ],
+      effectiveCheckingTotal: null,
+      effectiveSavingsTotal: null,
+      checkingAccountMeta: emptyCheckingMeta,
+      savingsAccountMeta: emptySavingsMeta,
+      visibleCheckingAccountMeta: emptyCheckingMeta,
+      visibleSavingsAccountMeta: emptySavingsMeta,
+      cashAccountOverrides: {},
+      checkingOverrideActive: false,
+      savingsOverrideActive: false,
+      hiddenCheckingCount: 0,
+      hiddenSavingsCount: 0,
+      currentTime: "10:15",
+    });
+
+    expect(submitState.includedInvestmentKeys).toEqual(["hsa", "crypto"]);
+    expect(submitState.investmentSnapshot).toMatchObject({
+      hsaBalance: 900,
+      cryptoValue: 4125.55,
+    });
+    expect(submitState.investments).toEqual([
+      expect.objectContaining({ id: "manual-holding:crypto:holding_btc", bucket: "crypto", amount: 4125.55 }),
+      expect.objectContaining({ id: "manual-holding:hsa:holding_vtsax", bucket: "hsa", amount: 900 }),
+    ]);
+  });
+
   it("does not create a generic manual investment bucket when a linked source already covers that bucket", () => {
     const sources = buildInvestmentAuditSources({
       trackingConfig: {

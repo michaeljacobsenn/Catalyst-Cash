@@ -342,6 +342,22 @@ function normalizeOptionalNextActionString(value) {
  */
 export function coerceNextAction(value) {
   if (typeof value === "string") {
+    const lines = value
+      .split(/\r?\n+/)
+      .map((line) => sanitizeVisibleAuditCopy(line))
+      .filter(Boolean);
+    if (lines.length >= 2) {
+      const lastLine = lines[lines.length - 1];
+      const parsedAmount = normalizeNextActionAmount(lastLine);
+      const hasStandaloneAmount = Boolean(parsedAmount && /^\$?[\d,]+(?:\.\d{1,2})?$/.test(lastLine.replace(/\s+/g, "")));
+      const detailLines = hasStandaloneAmount ? lines.slice(1, -1) : lines.slice(1);
+      const detail = ensureSentenceTermination(detailLines.join(" "));
+      return {
+        title: ensureSentenceTermination(lines[0]) || "Next Action.",
+        detail,
+        amount: hasStandaloneAmount ? parsedAmount : null,
+      };
+    }
     const detail = ensureSentenceTermination(value);
     return {
       title: detail ? "Next Action." : "",

@@ -1,4 +1,5 @@
 import { normalizeAppError } from "./appErrors.js";
+import { normalizeBackupPayloadAuditRecords } from "./auditPersistence.js";
 import { buildBackupPayload, restoreBackupPayload } from "./backup.js";
 import { getBackendUrl } from "./backendUrl.js";
 import { decrypt, encrypt } from "./crypto.js";
@@ -402,7 +403,7 @@ export async function fetchRecoveryVaultBackup(recoveryId, recoveryKey) {
       ? JSON.parse(payload.encryptedBlob)
       : payload.encryptedBlob;
   const plaintext = await decrypt(encryptedBlob, normalizedKey);
-  return JSON.parse(plaintext);
+  return normalizeBackupPayloadAuditRecords(JSON.parse(plaintext));
 }
 
 export async function restoreRecoveryVaultBackup(recoveryId, recoveryKey) {

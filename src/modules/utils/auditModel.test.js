@@ -19,6 +19,14 @@ describe("next action model helpers", () => {
     });
   });
 
+  it("hydrates legacy multiline flattened strings into title, detail, and amount fields", () => {
+    expect(coerceNextAction("Fund Roth IRA\nSend $2,175.00 from Checking to Roth IRA\n$2,175.00")).toEqual({
+      title: "Fund Roth IRA.",
+      detail: "Send $2,175.00 from Checking to Roth IRA.",
+      amount: "$2,175.00",
+    });
+  });
+
   it("preserves structured next-action fields while normalizing text and amount", () => {
     expect(
       coerceNextAction({

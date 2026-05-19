@@ -89,7 +89,11 @@ export function buildSnapshotMessage({
       .filter((investment) => investment?.bucket === bucket)
       .reduce((sum, investment) => sum + (Number(investment?.amount) || 0), 0);
   const hasSelectedInvestmentSources = selectedInvestments.some((investment) =>
-    investment?.bucket === "roth" || investment?.bucket === "brokerage" || investment?.bucket === "k401"
+    investment?.bucket === "roth"
+      || investment?.bucket === "brokerage"
+      || investment?.bucket === "k401"
+      || investment?.bucket === "hsa"
+      || investment?.bucket === "crypto"
   );
   const toNum = v => {
     const n = parseFloat((v || "").toString().replace(/,/g, ""));
@@ -255,9 +259,11 @@ export function buildSnapshotMessage({
   const preferredRoth = getPreferredInvestmentBucketValue({ manualValue: manualBucketValue("roth"), plaidValue: plaidBucketTotal("roth") });
   const preferredBrokerage = getPreferredInvestmentBucketValue({ manualValue: manualBucketValue("brokerage"), plaidValue: plaidBucketTotal("brokerage") });
   const preferredK401 = getPreferredInvestmentBucketValue({ manualValue: manualBucketValue("k401"), plaidValue: plaidBucketTotal("k401") });
+  const preferredCrypto = getPreferredInvestmentBucketValue({ manualValue: manualBucketValue("crypto"), plaidValue: plaidBucketTotal("crypto") });
   const selectedRoth = selectedInvestmentTotal("roth");
   const selectedBrokerage = selectedInvestmentTotal("brokerage");
   const selectedK401 = selectedInvestmentTotal("k401");
+  const selectedCrypto = selectedInvestmentTotal("crypto");
   const effectiveRoth = hasSelectedInvestmentSources
     ? (selectedRoth > 0 ? selectedRoth.toFixed(2) : "")
     : !activeConfig.overrideRothValue && preferredRoth.value > 0
@@ -273,6 +279,11 @@ export function buildSnapshotMessage({
     : !activeConfig.override401kValue && preferredK401.value > 0
       ? preferredK401.value.toFixed(2)
       : form.k401Balance || activeConfig.k401Balance || 0;
+  const effectiveCrypto = hasSelectedInvestmentSources
+    ? (selectedCrypto > 0 ? selectedCrypto.toFixed(2) : "")
+    : preferredCrypto.value > 0
+      ? preferredCrypto.value.toFixed(2)
+      : "";
   if (effectiveRoth) {
     const rothIsSelected = hasSelectedInvestmentSources;
     const rothIsLive = !rothIsSelected && !activeConfig.overrideRothValue && preferredRoth.value > 0;
@@ -308,17 +319,29 @@ export function buildSnapshotMessage({
     headerLines.push(`401k YTD Contributed: $${activeConfig.k401ContributedYTD || 0}`);
     headerLines.push(`401k Annual Limit: $${activeConfig.k401AnnualLimit || 0}`);
   }
-  if (activeConfig.trackHSA) {
+  if (effectiveCrypto) {
+    headerLines.push(
+      `Crypto Portfolio: $${effectiveCrypto}${hasSelectedInvestmentSources ? " (selected)" : preferredCrypto.value > 0 ? " (live)" : ""}`
+    );
+  }
+  if (activeConfig.trackHSA || selectedInvestmentTotal("hsa") > 0) {
     const preferredHsa = getPreferredInvestmentBucketValue({ manualValue: manualBucketValue("hsa"), plaidValue: plaidBucketTotal("hsa") });
+    const selectedHsa = selectedInvestmentTotal("hsa");
     const effectiveHSA =
-      !activeConfig.overrideHSAValue && preferredHsa.value > 0
+      hasSelectedInvestmentSources
+        ? (selectedHsa > 0 ? selectedHsa.toFixed(2) : "")
+        : !activeConfig.overrideHSAValue && preferredHsa.value > 0
         ? preferredHsa.value.toFixed(2)
         : activeConfig.hsaBalance || 0;
-    headerLines.push(
-      `HSA Balance: $${effectiveHSA}${(!activeConfig.overrideHSAValue && preferredHsa.value > 0) ? " (live)" : ""}`
-    );
-    headerLines.push(`HSA YTD Contributed: $${activeConfig.hsaContributedYTD || 0}`);
-    headerLines.push(`HSA Annual Limit: $${activeConfig.hsaAnnualLimit || 0}`);
+    if (effectiveHSA) {
+      headerLines.push(
+        `HSA Balance: $${effectiveHSA}${hasSelectedInvestmentSources ? " (selected)" : (!activeConfig.overrideHSAValue && preferredHsa.value > 0) ? " (live)" : ""}`
+      );
+    }
+    if (activeConfig.trackHSA) {
+      headerLines.push(`HSA YTD Contributed: $${activeConfig.hsaContributedYTD || 0}`);
+      headerLines.push(`HSA Annual Limit: $${activeConfig.hsaAnnualLimit || 0}`);
+    }
   }
   // Budget actuals (weekly spending per category)
   if (activeConfig.budgetCategories?.length > 0) {

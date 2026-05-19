@@ -26,6 +26,7 @@
   } from "./modules/appShell/useAppShellRuntime.js";
   import FirstRunRestoreGate from "./modules/appShell/FirstRunRestoreGate.js";
   import { refreshAppState as refreshAppStateModel,resetAppState } from "./modules/appRefreshModel.js";
+  import { normalizeAuditHistoryNextAction, normalizeAuditRecordNextAction } from "./modules/auditPersistence.js";
   import { applyManualMoveCompletion } from "./modules/manualMoveCompletion.js";
   import { getMoveAssignmentOptions } from "./modules/moveSemantics.js";
   import { useAudit } from "./modules/contexts/AuditContext.js";
@@ -460,9 +461,9 @@ function CatalystCashShell() {
     haptic.light();
     if (viewing) {
       const updatedChecks = { ...(viewing.moveChecks || {}), [i]: !(viewing.moveChecks || {})[i] };
-      const updatedViewing = { ...viewing, moveChecks: updatedChecks };
+      const updatedViewing = normalizeAuditRecordNextAction({ ...viewing, moveChecks: updatedChecks }) as AuditRecord;
       setViewing(updatedViewing);
-      const nh = history.map(a => (a.ts === viewing.ts ? updatedViewing : a));
+      const nh = normalizeAuditHistoryNextAction(history.map(a => (a.ts === viewing.ts ? updatedViewing : a))) as AuditRecord[];
       setHistory(nh);
       await db.set("audit-history", nh);
     } else {
@@ -517,10 +518,14 @@ function CatalystCashShell() {
       setMoveChecks(n);
       db.set("move-states", n);
       if (current) {
-        const updatedCurrent = { ...current, moveChecks: n, appliedMoveEffects: nextAppliedMoveEffects };
+        const updatedCurrent = normalizeAuditRecordNextAction({
+          ...current,
+          moveChecks: n,
+          appliedMoveEffects: nextAppliedMoveEffects,
+        }) as AuditRecord;
         setCurrent(updatedCurrent);
         db.set("current-audit", updatedCurrent);
-        const nh = history.map(a => (a.ts === current.ts ? updatedCurrent : a));
+        const nh = normalizeAuditHistoryNextAction(history.map(a => (a.ts === current.ts ? updatedCurrent : a))) as AuditRecord[];
         setHistory(nh);
         db.set("audit-history", nh);
       }
@@ -540,10 +545,10 @@ function CatalystCashShell() {
     if (Object.keys(nextValue).length === 0) delete nextAssignments[moveKey];
     else nextAssignments[moveKey] = nextValue;
 
-    const updatedCurrent = { ...current, moveAssignments: nextAssignments };
+    const updatedCurrent = normalizeAuditRecordNextAction({ ...current, moveAssignments: nextAssignments }) as AuditRecord;
     setCurrent(updatedCurrent);
     await db.set("current-audit", updatedCurrent);
-    const nextHistory = history.map(a => (a.ts === current.ts ? updatedCurrent : a));
+    const nextHistory = normalizeAuditHistoryNextAction(history.map(a => (a.ts === current.ts ? updatedCurrent : a))) as AuditRecord[];
     setHistory(nextHistory);
     await db.set("audit-history", nextHistory);
   };
@@ -568,7 +573,7 @@ function CatalystCashShell() {
 
     const { audit, nh, demoConfig, demoCards, demoBankAccounts, demoRenewals } = payload;
     const safeAuditDate = audit.date ?? new Date().toISOString().split("T")[0] ?? "";
-    const safeAudit = {
+    const safeAudit = normalizeAuditRecordNextAction({
       ...audit,
       parsed: audit.parsed as ParsedAudit,
       date: safeAuditDate,
@@ -576,7 +581,8 @@ function CatalystCashShell() {
         ...audit.form,
         date: audit.form?.date ?? safeAuditDate,
       },
-    } as AuditRecord;
+    }) as AuditRecord;
+    const safeHistory = normalizeAuditHistoryNextAction(nh) as AuditRecord[];
     const safeRenewals: Renewal[] = demoRenewals.map((renewal) => {
       const { nextDue, ...rest } = renewal;
       return nextDue ? { ...rest, nextDue } : rest;
@@ -595,7 +601,7 @@ function CatalystCashShell() {
     // This ensures the dashboard renders immediately with full data
     setCurrent(safeAudit);
     setViewing(null);
-    setHistory(nh);
+    setHistory(safeHistory);
     setFinancialConfig(typedDemoConfig);
     setCards(demoCards as CardType[]);
     setBankAccounts(demoBankAccounts);
@@ -603,7 +609,7 @@ function CatalystCashShell() {
 
     // ── 7. PERSIST TO DB (async, non-blocking) ─────────────────
     await db.set("current-audit", safeAudit);
-    await db.set("audit-history", nh);
+    await db.set("audit-history", safeHistory);
 
     // Seed demo badges
     const existingBadges = (await db.get("unlocked-badges")) || {};
@@ -628,11 +634,13 @@ function CatalystCashShell() {
 
   const restorePreDemoState = useCallback(
     async ({ preserveRealAudit = true, suppressToast = false }: { preserveRealAudit?: boolean; suppressToast?: boolean } = {}) => {
-      const cleanedHistory = history.filter(a => !a.isTest && !a.isDemoHistory);
+      const cleanedHistory = normalizeAuditHistoryNextAction(history.filter(a => !a.isTest && !a.isDemoHistory)) as AuditRecord[];
       setHistory(cleanedHistory);
       await db.set("audit-history", cleanedHistory);
 
-      const realAudit = preserveRealAudit && cleanedHistory.length > 0 ? cleanedHistory[0] : null;
+      const realAudit = preserveRealAudit && cleanedHistory.length > 0
+        ? normalizeAuditRecordNextAction(cleanedHistory[0]) as AuditRecord
+        : null;
       if (realAudit) {
         setCurrent(realAudit);
         setMoveChecks(realAudit.moveChecks || {});

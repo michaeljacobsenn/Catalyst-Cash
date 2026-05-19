@@ -136,11 +136,13 @@ vi.mock("./plaid.js", () => ({
 import {
   buildBackupPayload,
   exportBackup,
+  getBackupSnapshotPayload,
   getCloudBackupBlockReason,
   importBackup,
   inspectBackupReadinessPayload,
   isSupportedBackupFile,
   mergeUniqueById,
+  performCloudBackup,
   restoreBackupPayload,
   sanitizeBackupPortfolioData,
   shouldRunAutoBackup,
@@ -159,6 +161,34 @@ class MockFileReader {
       this.onload?.({ target: { result: file.__text } });
     });
   }
+}
+
+function legacyAudit(ts = "audit-1") {
+  return {
+    date: "2026-05-18",
+    ts,
+    form: { date: "2026-05-18" },
+    parsed: {
+      status: "GREEN",
+      mode: "FULL",
+      sections: {
+        nextAction: "Fund Roth IRA\nSend $2,175.00 from Checking to Roth IRA.\n$2,175.00",
+      },
+    },
+    isTest: false,
+    moveChecks: {},
+  };
+}
+
+function expectCanonicalNextAction(audit) {
+  expect(audit.parsed.structured.nextAction).toEqual({
+    title: "Fund Roth IRA.",
+    detail: "Send $2,175.00 from Checking to Roth IRA.",
+    amount: "$2,175.00",
+  });
+  expect(audit.parsed.sections.nextAction).toBe(
+    "Fund Roth IRA.\nSend $2,175.00 from Checking to Roth IRA.\n$2,175.00"
+  );
 }
 
 describe("backup utilities", () => {
@@ -314,6 +344,18 @@ describe("backup utilities", () => {
       expect(dbStore.get(LAST_PORTABLE_BACKUP_KIND_KEY)).toBe("encrypted-export");
     });
 
+    it("writes structured nextAction into encrypted portable backups", async () => {
+      dbStore.set("current-audit", legacyAudit("current"));
+      dbStore.set("audit-history", [legacyAudit("history")]);
+
+      await exportBackup("passphrase");
+
+      const [, payload] = nativeExport.mock.calls[0];
+      const backup = JSON.parse(JSON.parse(payload).encrypted);
+      expectCanonicalNextAction(backup.data["current-audit"]);
+      expectCanonicalNextAction(backup.data["audit-history"][0]);
+    });
+
     it("strips demo portfolio records and relinks imported renewals before backup export", async () => {
       dbStore.set("card-portfolio", [
         { id: "demo-card-1", institution: "Chase", name: "Chase Sapphire Preferred" },
@@ -383,6 +425,16 @@ describe("backup utilities", () => {
       expect(backup.data["full-profile-qa-seed-active"]).toBeUndefined();
     });
 
+    it("persists structured nextAction as canonical fields in current audit and history payloads", async () => {
+      dbStore.set("current-audit", legacyAudit("current"));
+      dbStore.set("audit-history", [legacyAudit("history")]);
+
+      const backup = await buildBackupPayload();
+
+      expectCanonicalNextAction(backup.data["current-audit"]);
+      expectCanonicalNextAction(backup.data["audit-history"][0]);
+    });
+
     it("normalizes legacy paycheck budget buckets before export", async () => {
       dbStore.set("budget-lines-v2", [
         { id: "line_fixed", name: "Rent", amount: 900, bucket: "fixed", icon: "🏠" },
@@ -428,6 +480,21 @@ describe("backup utilities", () => {
 
       expect(dbStore.get("personal-rules")).toBe("restored");
       expect(dbStore.get("backup-snapshot-history")).toEqual(localHistory);
+    });
+
+    it("hydrates legacy flattened-only records when restoring backup payloads", async () => {
+      await restoreBackupPayload({
+        app: "Catalyst Cash",
+        version: "2.0.0",
+        exportedAt: "2026-05-18T12:00:00.000Z",
+        data: {
+          "current-audit": legacyAudit("current"),
+          "audit-history": [legacyAudit("history")],
+        },
+      });
+
+      expectCanonicalNextAction(dbStore.get("current-audit"));
+      expectCanonicalNextAction(dbStore.get("audit-history")[0]);
     });
 
     it("does not export disconnected Plaid portfolio rows or reconnect metadata", async () => {
@@ -495,6 +562,28 @@ describe("backup utilities", () => {
       dbStore.set("plaid-connections", [{ id: "conn_1", institutionName: "Chase", accounts: [] }]);
 
       await expect(getCloudBackupBlockReason()).resolves.toMatch(/seeded QA data/i);
+    });
+
+    it("uploads and snapshots structured nextAction in cloud backup payloads", async () => {
+      dbStore.set("current-audit", legacyAudit("current"));
+      dbStore.set("audit-history", [legacyAudit("history")]);
+      const upload = vi.fn(async () => true);
+
+      await expect(
+        performCloudBackup({
+          upload,
+          passphrase: "passphrase",
+          personalRules: "stay conservative",
+          force: true,
+        })
+      ).resolves.toMatchObject({ success: true });
+
+      const [uploadedBackup] = upload.mock.calls[0];
+      expectCanonicalNextAction(uploadedBackup.data["current-audit"]);
+      expectCanonicalNextAction(uploadedBackup.data["audit-history"][0]);
+
+      const snapshotPayload = await getBackupSnapshotPayload(0);
+      expectCanonicalNextAction(snapshotPayload.data["current-audit"]);
     });
   });
 

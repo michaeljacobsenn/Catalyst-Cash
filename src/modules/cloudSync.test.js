@@ -31,6 +31,13 @@ describe("cloudSync module", () => {
     expect(source).toContain('reason: "passphrase-required"');
   });
 
+  it("normalizes nextAction records at iCloud upload and inspect boundaries", async () => {
+    const source = await import("fs").then(fs => fs.readFileSync(new URL("./cloudSync.js", import.meta.url), "utf-8"));
+    expect(source).toContain("normalizeBackupPayloadAuditRecords(payload)");
+    expect(source).toContain("backup: normalizeBackupPayloadAuditRecords(JSON.parse(decrypted))");
+    expect(source).toContain("backup: normalizeBackupPayloadAuditRecords(data)");
+  });
+
   it("encryption requires passphrase — guards against null passphrase encrypt", async () => {
     const source = await import("fs").then(fs => fs.readFileSync(new URL("./cloudSync.js", import.meta.url), "utf-8"));
     // The upload function must reject missing passphrases before encrypting

@@ -75,6 +75,36 @@ describe("buildSnapshotMessage", () => {
     expect(msg).toContain("$450");
   });
 
+  it("includes selected crypto and HSA investment sources in the weekly audit snapshot", () => {
+    const params = baseParams();
+    params.form.investments = [
+      {
+        id: "manual-holding:crypto:holding_btc",
+        name: "BTC-USD",
+        amount: 4125.55,
+        bucket: "crypto",
+        sourceType: "manual-holdings",
+      },
+      {
+        id: "manual-holding:hsa:holding_vtsax",
+        name: "VTSAX",
+        amount: 900,
+        bucket: "hsa",
+        sourceType: "manual-holdings",
+      },
+    ];
+    params.activeConfig.trackHSA = true;
+    params.activeConfig.hsaContributedYTD = 500;
+    params.activeConfig.hsaAnnualLimit = 4300;
+
+    const msg = buildSnapshotMessage(params);
+
+    expect(msg).toContain("Crypto Portfolio: $4125.55 (selected)");
+    expect(msg).toContain("HSA Balance: $900.00 (selected)");
+    expect(msg).toContain("HSA YTD Contributed: $500");
+    expect(msg).toContain("HSA Annual Limit: $4300");
+  });
+
   it("includes pending charges", () => {
     const msg = buildSnapshotMessage(baseParams());
     expect(msg).toContain("Pending Charges:");

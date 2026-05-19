@@ -144,6 +144,39 @@ describe("recoveryVault", () => {
     expect(result).toEqual(backupPayload);
   });
 
+  it("hydrates legacy flattened-only nextAction records from recovery vault backups", async () => {
+    const backupPayload = {
+      app: "Catalyst Cash",
+      exportedAt: "2026-05-18T12:00:00.000Z",
+      data: {
+        "current-audit": {
+          date: "2026-05-18",
+          ts: "audit-1",
+          form: { date: "2026-05-18" },
+          parsed: {
+            sections: {
+              nextAction: "Fund Roth IRA\nSend cash from Checking to Roth IRA today.\n$2,175.00",
+            },
+          },
+          isTest: false,
+          moveChecks: {},
+        },
+      },
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      hasData: true,
+      encryptedBlob: JSON.stringify({ __ciphertext: JSON.stringify(backupPayload) }),
+    }), { status: 200 })));
+
+    const result = await fetchRecoveryVaultBackup("CC-ABCDE-FGHIJ", "ABCD-EFGH-IJKL-MNOP");
+
+    expect(result.data["current-audit"].parsed.structured.nextAction).toEqual({
+      title: "Fund Roth IRA.",
+      detail: "Send cash from Checking to Roth IRA today.",
+      amount: "$2,175.00",
+    });
+  });
+
   it("syncs using stored credentials and exposes local state", async () => {
     dbStore.set("recovery-vault-id", "CC-ABCDE-FGHIJ");
     secretStore.set("recovery-vault-secret", "ABCD-EFGH-IJKL-MNOP");

@@ -2,6 +2,7 @@ import type {
   AuditFormData,
   AuditFormDebt,
   BankAccount,
+  InvestmentHolding,
   InvestmentHoldings,
   OtherAsset,
   PlaidInvestmentAccount,
@@ -64,7 +65,7 @@ export interface InvestmentAuditField {
 
 export interface InvestmentAuditSource {
   id: string;
-  bucket: "roth" | "brokerage" | "k401";
+  bucket: "roth" | "brokerage" | "k401" | "hsa" | "crypto";
   label: string;
   detail: string;
   accent: string;
@@ -94,9 +95,12 @@ export interface InvestmentTrackingConfig {
   trackRothContributions?: boolean;
   trackBrokerage?: boolean;
   track401k?: boolean;
+  trackHSA?: boolean;
+  trackCrypto?: boolean;
   overrideRothValue?: boolean;
   overrideBrokerageValue?: boolean;
   override401kValue?: boolean;
+  overrideHSAValue?: boolean;
 }
 
 export interface InvestmentAutoValues {
@@ -113,7 +117,18 @@ const INVESTMENT_BUCKET_META = {
   roth: { label: "Roth IRA", accent: "#8B5CF6", formKey: "roth" },
   brokerage: { label: "Brokerage", accent: "#10B981", formKey: "brokerage" },
   k401: { label: "401(k)", accent: "#3B82F6", formKey: "k401Balance" },
+  hsa: { label: "HSA", accent: "#06B6D4" },
+  crypto: { label: "Crypto", accent: "#F59E0B" },
 } as const;
+
+type InvestmentAuditBucket = keyof typeof INVESTMENT_BUCKET_META;
+type EditableInvestmentAuditBucket = Extract<InvestmentAuditBucket, "roth" | "brokerage" | "k401">;
+
+function hasEditableInvestmentFormKey(
+  meta: (typeof INVESTMENT_BUCKET_META)[InvestmentAuditBucket]
+): meta is (typeof INVESTMENT_BUCKET_META)[EditableInvestmentAuditBucket] {
+  return "formKey" in meta;
+}
 
 function getPlaidInvestmentAmount(account: Partial<PlaidInvestmentAccount> | null | undefined) {
   return Number(account?._plaidBalance ?? (account as { balance?: unknown } | null | undefined)?.balance ?? 0) || 0;
@@ -131,7 +146,57 @@ function allowsManualInvestmentBalance(
 ) {
   if (bucket === "roth") return Boolean(trackingConfig.overrideRothValue);
   if (bucket === "brokerage") return Boolean(trackingConfig.overrideBrokerageValue);
-  return Boolean(trackingConfig.override401kValue);
+  if (bucket === "k401") return Boolean(trackingConfig.override401kValue);
+  if (bucket === "hsa") return Boolean(trackingConfig.overrideHSAValue);
+  return false;
+}
+
+function isInvestmentAuditBucketEnabled({
+  trackingConfig,
+  bucket,
+  bucketHoldings,
+  bucketPlaidAccounts,
+}: {
+  trackingConfig: InvestmentTrackingConfig;
+  bucket: InvestmentAuditBucket;
+  bucketHoldings: InvestmentHoldings[InvestmentAuditBucket];
+  bucketPlaidAccounts: PlaidInvestmentAccount[];
+}) {
+  if (bucket === "roth") return Boolean(trackingConfig.trackRoth || trackingConfig.trackRothContributions);
+  if (bucket === "brokerage") return Boolean(trackingConfig.trackBrokerage);
+  if (bucket === "k401") return Boolean(trackingConfig.track401k);
+  if (bucket === "hsa") return Boolean(trackingConfig.trackHSA || bucketHoldings?.length || bucketPlaidAccounts.length);
+  return Boolean(trackingConfig.trackCrypto !== false || bucketHoldings?.length || bucketPlaidAccounts.length);
+}
+
+function resolveManualHoldingAuditAmount({
+  bucket,
+  holding,
+  holdingBreakdowns,
+}: {
+  bucket: InvestmentAuditBucket;
+  holding: InvestmentHolding;
+  holdingBreakdowns: InvestmentHoldingBreakdowns;
+}) {
+  const sourceId = getManualHoldingSourceId(bucket, holding);
+  const breakdownValue = Number(holdingBreakdowns[sourceId]);
+  if (Number.isFinite(breakdownValue) && breakdownValue > 0) return breakdownValue;
+
+  const manualValue = Number(holding?.manualValue);
+  if (Number.isFinite(manualValue) && manualValue > 0) return manualValue;
+
+  const lastKnownPrice = Number(holding?.lastKnownPrice);
+  const shares = Number(holding?.shares ?? 0) || 0;
+  if (Number.isFinite(lastKnownPrice) && lastKnownPrice > 0 && shares > 0) {
+    return lastKnownPrice * shares;
+  }
+
+  return 0;
+}
+
+function getManualHoldingDetail(bucket: InvestmentAuditBucket, shares: number) {
+  if (shares <= 0) return "Manual holding";
+  return bucket === "crypto" ? `Manual holding · ${shares} units` : `Manual holding · ${shares} sh`;
 }
 
 export function buildCashAccountMeta(
@@ -320,27 +385,27 @@ export function buildInvestmentAuditSources({
 }): InvestmentAuditSource[] {
   const sources: InvestmentAuditSource[] = [];
 
-  (["roth", "brokerage", "k401"] as const).forEach((bucket) => {
+  (["roth", "brokerage", "k401", "hsa", "crypto"] as const).forEach((bucket) => {
     const meta = INVESTMENT_BUCKET_META[bucket];
-    const enabled =
-      bucket === "roth"
-        ? Boolean(trackingConfig.trackRoth || trackingConfig.trackRothContributions)
-        : bucket === "brokerage"
-          ? Boolean(trackingConfig.trackBrokerage)
-          : Boolean(trackingConfig.track401k);
-    if (!enabled) return;
-
-    const manualInputValue = toNumber(form[meta.formKey]);
     const bucketHoldings = Array.isArray(holdings?.[bucket]) ? holdings[bucket] : [];
-    const concreteHoldingTotal = trackingConfig.enableHoldings
-      ? bucketHoldings.reduce((sum, holding) => {
-          const sourceId = getManualHoldingSourceId(bucket, holding);
-          return sum + (sourceId ? Number(holdingBreakdowns[sourceId] || 0) : 0);
-        }, 0)
-      : 0;
     const bucketPlaidAccounts = plaidInvestments.filter(
       (account) => account?.bucket === bucket && getPlaidInvestmentAmount(account) > 0.004
     );
+    const enabled = isInvestmentAuditBucketEnabled({
+      trackingConfig,
+      bucket,
+      bucketHoldings,
+      bucketPlaidAccounts,
+    });
+    if (!enabled) return;
+
+    const manualInputValue = hasEditableInvestmentFormKey(meta) ? toNumber(form[meta.formKey]) : 0;
+    const shouldUseManualHoldings = Boolean(trackingConfig.enableHoldings || bucketHoldings.length > 0);
+    const concreteHoldingTotal = shouldUseManualHoldings
+      ? bucketHoldings.reduce((sum, holding) => {
+          return sum + resolveManualHoldingAuditAmount({ bucket, holding, holdingBreakdowns });
+        }, 0)
+      : 0;
     const concretePlaidTotal = bucketPlaidAccounts.reduce(
       (sum, account) => sum + getPlaidInvestmentAmount(account),
       0
@@ -354,6 +419,7 @@ export function buildInvestmentAuditSources({
       (!hasConcreteBucketSources || allowsManualInvestmentBalance(trackingConfig, bucket));
 
     if (shouldIncludeManualBalance) {
+      if (!hasEditableInvestmentFormKey(meta)) return;
       sources.push({
         id: `manual-balance:${bucket}`,
         bucket,
@@ -367,17 +433,17 @@ export function buildInvestmentAuditSources({
       });
     }
 
-    if (trackingConfig.enableHoldings && bucketHoldings.length > 0) {
+    if (shouldUseManualHoldings && bucketHoldings.length > 0) {
       bucketHoldings.forEach((holding) => {
         const sourceId = getManualHoldingSourceId(bucket, holding);
-        const amount = Number(holdingBreakdowns[sourceId] || 0);
+        const amount = resolveManualHoldingAuditAmount({ bucket, holding, holdingBreakdowns });
         if (!sourceId || amount <= 0) return;
         const shares = Number(holding?.shares ?? 0) || 0;
         sources.push({
           id: sourceId,
           bucket,
           label: String(holding?.symbol || meta.label).trim().toUpperCase(),
-          detail: `Manual holding${shares > 0 ? ` · ${shares} sh` : ""}`,
+          detail: getManualHoldingDetail(bucket, shares),
           accent: meta.accent,
           amount,
           sourceType: "manual-holdings",
@@ -475,9 +541,11 @@ export function buildResolvedInvestmentSnapshotFromSources({
       if (source.bucket === "roth") snapshot.roth += value;
       if (source.bucket === "brokerage") snapshot.brokerage += value;
       if (source.bucket === "k401") snapshot.k401Balance += value;
+      if (source.bucket === "hsa") snapshot.hsaBalance += value;
+      if (source.bucket === "crypto") snapshot.cryptoValue += value;
       return snapshot;
     },
-    { roth: 0, brokerage: 0, k401Balance: 0 }
+    { roth: 0, brokerage: 0, k401Balance: 0, hsaBalance: 0, cryptoValue: 0 }
   );
 }
 
@@ -575,11 +643,15 @@ export function buildAuditSubmitFormState({
     resolvedInvestmentSnapshot.roth > 0 ? "roth" : null,
     resolvedInvestmentSnapshot.brokerage > 0 ? "brokerage" : null,
     resolvedInvestmentSnapshot.k401Balance > 0 ? "k401" : null,
-  ].filter((value): value is "roth" | "brokerage" | "k401" => Boolean(value));
+    resolvedInvestmentSnapshot.hsaBalance > 0 ? "hsa" : null,
+    resolvedInvestmentSnapshot.cryptoValue > 0 ? "crypto" : null,
+  ].filter((value): value is InvestmentAuditSource["bucket"] => Boolean(value));
   const sanitizedInvestments = {
     roth: resolvedInvestmentSnapshot.roth > 0 ? Number(resolvedInvestmentSnapshot.roth.toFixed(2)) : "",
     brokerage: resolvedInvestmentSnapshot.brokerage > 0 ? Number(resolvedInvestmentSnapshot.brokerage.toFixed(2)) : "",
     k401Balance: resolvedInvestmentSnapshot.k401Balance > 0 ? Number(resolvedInvestmentSnapshot.k401Balance.toFixed(2)) : "",
+    hsaBalance: resolvedInvestmentSnapshot.hsaBalance > 0 ? Number(resolvedInvestmentSnapshot.hsaBalance.toFixed(2)) : "",
+    cryptoValue: resolvedInvestmentSnapshot.cryptoValue > 0 ? Number(resolvedInvestmentSnapshot.cryptoValue.toFixed(2)) : "",
   };
   const cashAccounts = buildAuditCashAccountSnapshot(visibleCheckingAccountMeta, visibleSavingsAccountMeta);
   const anyCheckingOverridden = visibleCheckingAccountMeta.accounts.some(

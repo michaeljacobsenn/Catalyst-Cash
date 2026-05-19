@@ -583,7 +583,7 @@ export default function InputForm({
         holdings: activeConfig.holdings ?? {},
         plaidInvestments: activeConfig.plaidInvestments ?? [],
       }),
-    [activeConfig, form.brokerage, form.k401Balance, form.roth, holdingBreakdowns, holdingValues.brokerage, holdingValues.k401, holdingValues.roth]
+    [activeConfig, form.brokerage, form.k401Balance, form.roth, holdingBreakdowns, holdingValues.brokerage, holdingValues.crypto, holdingValues.hsa, holdingValues.k401, holdingValues.roth]
   );
   const { visibleSources: visibleInvestmentSources, hiddenSources: hiddenInvestmentSources } = useMemo(
     () => splitInvestmentAuditSources(investmentSources, deletedInvestmentSourceIds),
