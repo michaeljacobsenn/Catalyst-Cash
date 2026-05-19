@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  AUDIT_HISTORY_RETENTION_LIMIT,
+  applyAuditHistoryRetention,
   normalizeAuditHistoryNextAction,
   normalizeAuditRecordNextAction,
   normalizeBackupPayloadAuditRecords,
@@ -59,5 +61,29 @@ describe("audit nextAction persistence normalization", () => {
       "Send cash from Checking to Roth IRA today."
     );
     expect(normalized.data["audit-history"][0].parsed.sections.nextAction).toContain("$2,175.00");
+  });
+
+  it("caps retained audit history at the shared 500-entry archive limit", () => {
+    const retained = applyAuditHistoryRetention(
+      Array.from({ length: AUDIT_HISTORY_RETENTION_LIMIT + 10 }, (_, index) => legacyAudit(`history-${index}`))
+    );
+
+    expect(retained).toHaveLength(AUDIT_HISTORY_RETENTION_LIMIT);
+    expect(retained[0].ts).toBe("history-0");
+    expect(retained[AUDIT_HISTORY_RETENTION_LIMIT - 1].ts).toBe(`history-${AUDIT_HISTORY_RETENTION_LIMIT - 1}`);
+  });
+
+  it("bounds backup and restore audit-history payloads to 500 entries", () => {
+    const normalized = normalizeBackupPayloadAuditRecords({
+      app: "Catalyst Cash",
+      version: "2.0.0",
+      exportedAt: "2026-05-18T12:00:00.000Z",
+      data: {
+        "audit-history": Array.from({ length: AUDIT_HISTORY_RETENTION_LIMIT + 25 }, (_, index) => legacyAudit(`backup-${index}`)),
+      },
+    });
+
+    expect(normalized.data["audit-history"]).toHaveLength(AUDIT_HISTORY_RETENTION_LIMIT);
+    expect(normalized.data["audit-history"][499].ts).toBe("backup-499");
   });
 });

@@ -12,7 +12,8 @@ describe("renderGuideHtml", () => {
     expect(html).toContain("1 Plaid institution");
     expect(html).toContain("See what Pro unlocks");
     expect(html).toContain("Catalyst AI");
-    expect(html).toContain("Get set up in under 5 minutes");
+    expect(html).toContain("Set up your basics");
+    expect(html).toContain("See last 12; full archive retained");
     expect(html).toContain('content="light dark"');
     expect(html).toContain('dataset.theme');
   });
@@ -27,7 +28,8 @@ describe("renderGuideHtml", () => {
     expect(html).toContain("$119.99/yr");
     expect(html).toContain("$249.99 once");
     expect(html).toContain("Catalyst AI with advanced planning modes");
-    expect(html).toContain("Get the most out of your Pro subscription");
+    expect(html).toContain("500-entry audit archive");
+    expect(html).toContain("Tools by job, not by tab");
   });
 
   it("emits guide CSS from app design tokens", () => {
@@ -46,7 +48,8 @@ describe("renderGuideHtml", () => {
 
   it("preserves iframe integration hooks and section anchors", () => {
     const html = renderGuideHtml("free");
-    const anchors = ["start", "workflow", "tabs", "matrix", "logic", "privacy", "faq"];
+    const anchors = ["overview", "start", "routine", "dashboard", "tools", "plans", "logic", "privacy", "faq"];
+    const removedAnchors = ["workflow", "tabs", "matrix"];
 
     expect(html).toContain('new URLSearchParams(window.location.search).get("theme")');
     expect(html).toContain("document.documentElement.dataset.theme");
@@ -55,6 +58,10 @@ describe("renderGuideHtml", () => {
     anchors.forEach((anchor) => {
       expect(html).toContain(`id="${anchor}"`);
       expect(html).toContain(`href="#${anchor}"`);
+    });
+    removedAnchors.forEach((anchor) => {
+      expect(html).not.toContain(`id="${anchor}"`);
+      expect(html).not.toContain(`href="#${anchor}"`);
     });
   });
 });

@@ -59,7 +59,7 @@ import {
   SUBSCRIPTION_STATE_CHANGED_EVENT,
   getUsageWindowKeys,
 } from "./subscription.js";
-import { PRO_MODEL_CAPS } from "./planCatalog.js";
+import { AUDIT_HISTORY_RETENTION_LIMIT, PRO_MODEL_CAPS } from "./planCatalog.js";
 
 // ── Helper: clear mock store between tests ────────────────────
 beforeEach(() => {
@@ -85,10 +85,10 @@ describe("Tier Definitions", () => {
     expect(TIERS.free.models).toEqual(["gpt-5-nano"]);
   });
 
-  it("pro tier has unlimited access", () => {
+  it("pro tier has paid access with a 500-entry audit archive", () => {
     expect(TIERS.pro.auditsPerWeek).toBe(Infinity);
     expect(TIERS.pro.marketRefreshMs).toBe(5 * 60 * 1000); // 5 min
-    expect(TIERS.pro.historyLimit).toBe(Infinity);
+    expect(TIERS.pro.historyLimit).toBe(AUDIT_HISTORY_RETENTION_LIMIT);
     expect(TIERS.pro.models).toContain("gpt-5-nano");
     expect(TIERS.pro.models).toContain("gpt-5-mini");
     expect(TIERS.pro.models).toContain("gpt-5.1");
@@ -174,6 +174,14 @@ describe('Live Gating — unpaid users stay on Free limits', () => {
   it("getHistoryLimit returns the free history limit", async () => {
     const limit = await getHistoryLimit();
     expect(limit).toBe(12);
+  });
+
+  it("getHistoryLimit returns the Pro 500-entry archive limit after upgrade", async () => {
+    await activatePro(IAP_PRODUCTS.monthly, 30);
+
+    const limit = await getHistoryLimit();
+
+    expect(limit).toBe(AUDIT_HISTORY_RETENTION_LIMIT);
   });
 
   it("hasFeature returns false for Pro-only features", async () => {

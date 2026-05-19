@@ -1,6 +1,7 @@
 export const FREE_AUDIT_LIMIT = 2;
 export const FREE_CHAT_LIMIT = 5;
 export const FREE_HISTORY_LIMIT = 12;
+export const AUDIT_HISTORY_RETENTION_LIMIT = 500;
 export const FREE_MARKET_REFRESH_MS = 60 * 60 * 1000;
 
 export const PRO_MONTHLY_AUDIT_CAP = 20;

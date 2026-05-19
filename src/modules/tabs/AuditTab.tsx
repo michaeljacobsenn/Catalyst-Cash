@@ -13,6 +13,7 @@
     Zap
   } from "../icons";
   import { useOnlineStatus } from "../onlineStatus.js";
+  import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
   import { shouldShowGating } from "../subscription.js";
   import { Badge,Card } from "../ui.js";
   import { fmt,fmtLongDate } from "../utils.js";
@@ -87,6 +88,10 @@ const colorFor = c =>
   : c === "RED" ? T.status.red
   : T.text.muted;
 
+const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnabled = false): AuditRecord[] => (
+  proEnabled ? audits : audits.slice(0, FREE_HISTORY_LIMIT)
+);
+
 // ═══════════════════════════════════════════════════════════════
 // AuditTab
 // ═══════════════════════════════════════════════════════════════
@@ -109,7 +114,8 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
   const [exportAuditRecord, setExportAuditRecord] = useState<AuditRecord | null>(null);
   const demoCtaLabel = current?.isTest ? "Load next demo" : "Load demo data";
 
-  const filteredAudits = statusFilter ? audits.filter(a => getAuditColor(a) === statusFilter) : audits;
+  const visibleAudits = getTierVisibleAuditHistory(audits, proEnabled);
+  const filteredAudits = statusFilter ? visibleAudits.filter(a => getAuditColor(a) === statusFilter) : visibleAudits;
   const filteredAuditKeys = filteredAudits.map((audit, index) => getAuditKey(audit, index));
   const allSel = filteredAuditKeys.length > 0 && filteredAuditKeys.every((key) => sel.has(key));
   const toggle = (auditKey: string) => {
@@ -131,7 +137,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
   const handleExportCsv = async () => {
     try {
       const { exportAuditCSV } = await import("../auditExports.js");
-      await exportAuditCSV(audits);
+      await exportAuditCSV(visibleAudits);
     } catch (error) {
       toast?.error?.(error instanceof Error ? error.message : "Export failed");
     }
@@ -139,7 +145,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
   const handleExportJson = async () => {
     try {
       const { exportAllAudits } = await import("../auditExports.js");
-      await exportAllAudits(audits);
+      await exportAllAudits(visibleAudits);
     } catch (error) {
       toast?.error?.(error instanceof Error ? error.message : "Export failed");
     }
@@ -168,9 +174,9 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
   const remaining = quotaState.remaining ?? null;
   const limit = quotaState.limit ?? null;
   const auditStatusCounts = {
-    green: audits.filter((audit) => getAuditColor(audit) === "GREEN").length,
-    yellow: audits.filter((audit) => getAuditColor(audit) === "YELLOW").length,
-    red: audits.filter((audit) => getAuditColor(audit) === "RED").length,
+    green: visibleAudits.filter((audit) => getAuditColor(audit) === "GREEN").length,
+    yellow: visibleAudits.filter((audit) => getAuditColor(audit) === "YELLOW").length,
+    red: visibleAudits.filter((audit) => getAuditColor(audit) === "RED").length,
   };
   const pendingDeleteAudit = confirmDelete
     ? filteredAudits.find((audit, index) => getAuditKey(audit, index) === confirmDelete)
@@ -391,7 +397,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
         </button>
 
         {/* ═══ 5. HISTORY ARCHIVE ═══ */}
-        {audits.length > 0 && (
+        {visibleAudits.length > 0 && (
         <div style={{ marginTop: 26, display: "grid", gap: 12, paddingTop: 12, borderTop: `1px solid ${T.border.subtle}` }}>
           <div
             style={{
@@ -406,7 +412,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                     Audit Archive
                   </div>
                   <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, marginTop: 3, lineHeight: 1.5 }}>
-                    {audits.length} audits · {audits.filter(a => !a.isTest).length} live · {audits.filter(a => a.isTest).length} test · {auditStatusCounts.yellow} warnings · {auditStatusCounts.red} failures
+                    {visibleAudits.length} audits · {visibleAudits.filter(a => !a.isTest).length} live · {visibleAudits.filter(a => a.isTest).length} test · {auditStatusCounts.yellow} warnings · {auditStatusCounts.red} failures
                   </div>
                 </div>
 
@@ -476,7 +482,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
             </div>
 
             {/* Select All bar */}
-            {selMode && audits.length > 0 && (
+            {selMode && visibleAudits.length > 0 && (
               <div
                 onClick={toggleAll}
                 style={{
@@ -522,7 +528,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                 const active = statusFilter === f;
                 const label = f === "YELLOW" ? "Warnings" : f === "RED" ? "Failures" : f === "GREEN" ? "Green" : "All";
                 const c = colorFor(f);
-                const count = f ? audits.filter((a) => getAuditColor(a) === f).length : audits.length;
+                const count = f ? visibleAudits.filter((a) => getAuditColor(a) === f).length : visibleAudits.length;
                 return (
                   <button type="button"
                     key={label}
@@ -553,9 +559,9 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
             </div>
           </div>
 
-          {filteredAudits.length === 0 && audits.length > 0 ? (
+          {filteredAudits.length === 0 && visibleAudits.length > 0 ? (
             <EmptyState icon={Filter} title={`No ${statusFilter} Audits`} message="Try a different filter or run a new audit." />
-          ) : audits.length === 0 ? null : (
+          ) : visibleAudits.length === 0 ? null : (
             <div style={{ display: "grid", gap: 8 }}>
               {(() => {
                 let lastMonth: string | null = null;

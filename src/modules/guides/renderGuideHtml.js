@@ -5,10 +5,12 @@ import {
 } from "../constants.js";
 import {
   COMMON_QUESTIONS,
+  DASHBOARD_GUIDE_CARDS,
   FINANCE_LOGIC_CARDS,
   FIRST_ACTION_STEPS,
   FREE_UPGRADE_CARDS,
   GUIDE_BADGES,
+  OVERVIEW_CARDS,
   PAYWALL_FEATURES,
   PLAN_FACTS,
   PRICING_FACTS,
@@ -22,13 +24,13 @@ const PAGE_CONFIG = {
   free: {
     eyebrow: "Free Guide",
     lead:
-      "A friendly walkthrough of your weekly audit, spending tools, rewards, and everything you need to feel confident from day one.",
+      "A lean guide to setup, weekly checks, results, tools, privacy, and plan limits.",
     secondaryCta: true,
   },
   pro: {
     eyebrow: "Pro Guide",
     lead:
-      "Your walkthrough for the full experience: more accounts, deeper AI, transaction tools, and the complete audit archive.",
+      "A lean guide to the full workspace: more checks, more connected accounts, transaction tools, and the retained archive.",
     secondaryCta: false,
   },
 };
@@ -99,47 +101,6 @@ function renderFaq(item) {
       <summary>${escapeHtml(item.question)}</summary>
       <p>${escapeHtml(item.answer)}</p>
     </details>
-  `;
-}
-
-function renderCallout(pageTier) {
-  if (pageTier !== "free") return "";
-  return `
-    <section class="panel upgrade-panel">
-      <div class="section-head">
-        <div>
-          <span class="section-kicker">Why People Upgrade</span>
-          <h2>Pro gives you the full picture and smarter tools to act on it</h2>
-        </div>
-        <button class="cta-button" type="button" data-upgrade="true">See Pro options</button>
-      </div>
-      <div class="card-grid">
-        ${FREE_UPGRADE_CARDS.map(card => renderCard({ ...card, status: "pro" }, pageTier)).join("")}
-      </div>
-      <div class="price-strip">
-        <span>${escapeHtml(PRICING_FACTS.monthly)}</span>
-        <span>${escapeHtml(PRICING_FACTS.yearly)} (${escapeHtml(PRICING_FACTS.trial)})</span>
-        <span>${escapeHtml(PRICING_FACTS.lifetime)}</span>
-      </div>
-    </section>
-  `;
-}
-
-function renderTierSpecificSection(pageTier) {
-  if (pageTier === "free") return renderCallout(pageTier);
-
-  return `
-    <section class="panel">
-      <div class="section-head">
-        <div>
-          <span class="section-kicker">Pro Tips</span>
-          <h2>Get the most out of your Pro subscription</h2>
-        </div>
-      </div>
-      <div class="steps-list">
-        ${PRO_PLAYBOOK.map(renderStep).join("")}
-      </div>
-    </section>
   `;
 }
 
@@ -771,8 +732,8 @@ ${renderGuideCss().trimEnd()}
             <p>${escapeHtml(page.lead)}</p>
           </div>
           <div class="hero-actions">
-            <a class="ghost-button" href="#start">${tier === "free" ? "What to set up first" : "Best setup order"}</a>
-            ${page.secondaryCta ? `<button class="cta-button" type="button" data-upgrade="true">See what Pro unlocks</button>` : `<a class="ghost-button" href="#matrix">Plan differences</a>`}
+            <a class="ghost-button" href="#overview">Start with the overview</a>
+            ${page.secondaryCta ? `<button class="cta-button" type="button" data-upgrade="true">See what Pro unlocks</button>` : `<a class="ghost-button" href="#plans">Plan differences</a>`}
           </div>
         </div>
         <div class="hero-stats">
@@ -784,22 +745,36 @@ ${renderGuideCss().trimEnd()}
         </div>
       </div>
       <nav class="chip-row" aria-label="Guide sections">
+        <a class="nav-chip" href="#overview">Overview</a>
         <a class="nav-chip" href="#start">Start</a>
-        <a class="nav-chip" href="#workflow">Weekly use</a>
-        <a class="nav-chip" href="#tabs">Surfaces</a>
-        <a class="nav-chip" href="#matrix">Plans</a>
-        <a class="nav-chip" href="#logic">What it looks at</a>
+        <a class="nav-chip" href="#routine">Routine</a>
+        <a class="nav-chip" href="#dashboard">Results</a>
+        <a class="nav-chip" href="#tools">Tools</a>
+        <a class="nav-chip" href="#plans">Plans</a>
+        <a class="nav-chip" href="#logic">Logic</a>
         <a class="nav-chip" href="#privacy">Privacy</a>
         <a class="nav-chip" href="#faq">Questions</a>
       </nav>
     </header>
 
     <main class="content">
+      <section class="panel" id="overview">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Overview</span>
+            <h2>What Catalyst Cash is for</h2>
+          </div>
+        </div>
+        <div class="card-grid">
+          ${OVERVIEW_CARDS.map(card => renderCard({ ...card, status: "all" }, tier)).join("")}
+        </div>
+      </section>
+
       <section class="panel" id="start">
         <div class="section-head">
           <div>
-            <span class="section-kicker">Start Here</span>
-            <h2>Get set up in under 5 minutes</h2>
+            <span class="section-kicker">Start</span>
+            <h2>Set up your basics</h2>
           </div>
         </div>
         <div class="steps-list">
@@ -807,11 +782,11 @@ ${renderGuideCss().trimEnd()}
         </div>
       </section>
 
-      <section class="panel" id="workflow">
+      <section class="panel" id="routine">
         <div class="section-head">
           <div>
-            <span class="section-kicker">Weekly Rhythm</span>
-            <h2>A simple routine that keeps you ahead</h2>
+            <span class="section-kicker">Routine</span>
+            <h2>Your weekly routine</h2>
           </div>
         </div>
         <div class="steps-list">
@@ -819,11 +794,23 @@ ${renderGuideCss().trimEnd()}
         </div>
       </section>
 
-      <section class="panel" id="tabs">
+      <section class="panel" id="dashboard">
         <div class="section-head">
           <div>
-            <span class="section-kicker">What Each Tab Does</span>
-            <h2>Everything has a purpose, and here's a quick tour</h2>
+            <span class="section-kicker">Results</span>
+            <h2>How to read your results</h2>
+          </div>
+        </div>
+        <div class="card-grid">
+          ${DASHBOARD_GUIDE_CARDS.map(card => renderCard({ ...card, status: "all" }, tier)).join("")}
+        </div>
+      </section>
+
+      <section class="panel" id="tools">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Tools</span>
+            <h2>Tools by job, not by tab</h2>
           </div>
         </div>
         <div class="card-grid">
@@ -831,15 +818,15 @@ ${renderGuideCss().trimEnd()}
         </div>
       </section>
 
-      <section class="panel" id="matrix">
+      <section class="panel" id="plans">
         <div class="section-head">
           <div>
             <span class="section-kicker">Plans</span>
-            <h2>Free gets you started. Pro gives you the full picture.</h2>
+            <h2>Free vs Pro</h2>
           </div>
           <div class="price-strip">
             <span>${escapeHtml(PRICING_FACTS.monthly)}</span>
-            <span>${escapeHtml(PRICING_FACTS.yearly)}</span>
+            <span>${escapeHtml(PRICING_FACTS.yearly)} (${escapeHtml(PRICING_FACTS.trial)})</span>
             <span>${escapeHtml(PRICING_FACTS.lifetime)}</span>
           </div>
         </div>
@@ -851,14 +838,16 @@ ${renderGuideCss().trimEnd()}
           </div>
           ${PAYWALL_FEATURES.map(renderMatrixRow).join("")}
         </div>
-        <p style="margin-top:16px;">Free gives you everything you need to get started. Pro adds broader account coverage, stronger AI, full transaction tools, and enough history to see whether your decisions are actually working over time.</p>
+        <div class="card-grid" style="margin-top:16px;">
+          ${(tier === "free" ? FREE_UPGRADE_CARDS : PRO_PLAYBOOK).map(card => renderCard({ ...card, status: tier === "free" ? "pro" : "all" }, tier)).join("")}
+        </div>
       </section>
 
       <section class="panel" id="logic">
         <div class="section-head">
           <div>
-            <span class="section-kicker">How Catalyst Thinks</span>
-            <h2>The signals behind every recommendation</h2>
+            <span class="section-kicker">Logic</span>
+            <h2>How recommendations work</h2>
           </div>
         </div>
         <div class="card-grid">
@@ -869,16 +858,14 @@ ${renderGuideCss().trimEnd()}
       <section class="panel" id="privacy">
         <div class="section-head">
           <div>
-            <span class="section-kicker">Privacy & Security</span>
-            <h2>Your data stays on your device. Here's exactly how.</h2>
+            <span class="section-kicker">Privacy</span>
+            <h2>Privacy, backups, and restore</h2>
           </div>
         </div>
         <div class="card-grid">
           ${PRIVACY_CARDS.map(card => renderCard(card, tier)).join("")}
         </div>
       </section>
-
-      ${renderTierSpecificSection(tier)}
 
       <section class="panel" id="faq">
         <div class="section-head">

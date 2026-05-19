@@ -97,6 +97,7 @@ tmp/
 # ── Local Visual QA Artifacts ──
 .codex-screenshots/
 qa-screenshots/
+screenshots/
 phase3*.png
 audit-results-*.png
 renewals-*.png

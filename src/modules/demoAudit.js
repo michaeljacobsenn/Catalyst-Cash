@@ -1,3 +1,4 @@
+import { applyAuditHistoryRetention } from "./auditPersistence.js";
 import { buildDemoScenario, getDefaultDemoScenarioId } from "./demoScenario.js";
 import { generateStrategy } from "./engine.js";
 import { getGradeLetter } from "./mathHelpers.js";
@@ -499,7 +500,7 @@ export function getDemoAuditPayload(prevConfig = {}, existingHistory = [], scena
   };
 
   const existingRealAudits = existingHistory.filter((auditEntry) => !auditEntry.isTest && !auditEntry.isDemoHistory);
-  const nh = [audit, ...syntheticHistory, ...existingRealAudits].slice(0, 52);
+  const nh = applyAuditHistoryRetention([audit, ...syntheticHistory, ...existingRealAudits]);
 
   return {
     audit,

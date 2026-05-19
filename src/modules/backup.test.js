@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AUDIT_HISTORY_RETENTION_LIMIT } from "./auditPersistence.js";
 import { FULL_PROFILE_QA_BANKS, FULL_PROFILE_QA_CARDS, FULL_PROFILE_QA_RENEWALS } from "./qaSeed.js";
 
 const LAST_CLOUD_BACKUP_TS_KEY = "last-backup-ts";
@@ -435,6 +436,18 @@ describe("backup utilities", () => {
       expectCanonicalNextAction(backup.data["audit-history"][0]);
     });
 
+    it("bounds audit history in backup payloads to the 500-entry retention cap", async () => {
+      dbStore.set(
+        "audit-history",
+        Array.from({ length: AUDIT_HISTORY_RETENTION_LIMIT + 3 }, (_, index) => legacyAudit(`backup-${index}`))
+      );
+
+      const backup = await buildBackupPayload();
+
+      expect(backup.data["audit-history"]).toHaveLength(AUDIT_HISTORY_RETENTION_LIMIT);
+      expect(backup.data["audit-history"][499].ts).toBe("backup-499");
+    });
+
     it("normalizes legacy paycheck budget buckets before export", async () => {
       dbStore.set("budget-lines-v2", [
         { id: "line_fixed", name: "Rent", amount: 900, bucket: "fixed", icon: "🏠" },
@@ -495,6 +508,20 @@ describe("backup utilities", () => {
 
       expectCanonicalNextAction(dbStore.get("current-audit"));
       expectCanonicalNextAction(dbStore.get("audit-history")[0]);
+    });
+
+    it("bounds restored audit history payloads to the 500-entry retention cap", async () => {
+      await restoreBackupPayload({
+        app: "Catalyst Cash",
+        version: "2.0.0",
+        exportedAt: "2026-05-18T12:00:00.000Z",
+        data: {
+          "audit-history": Array.from({ length: AUDIT_HISTORY_RETENTION_LIMIT + 4 }, (_, index) => legacyAudit(`restore-${index}`)),
+        },
+      });
+
+      expect(dbStore.get("audit-history")).toHaveLength(AUDIT_HISTORY_RETENTION_LIMIT);
+      expect(dbStore.get("audit-history")[499].ts).toBe("restore-499");
     });
 
     it("does not export disconnected Plaid portfolio rows or reconnect metadata", async () => {

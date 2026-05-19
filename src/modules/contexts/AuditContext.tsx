@@ -18,7 +18,7 @@ import type {
   TrendContextEntry,
 } from "../../types/index.js";
 import { callAudit, consumeLastAuditLogId, reportAuditLogOutcome, streamAudit } from "../api.js";
-import { normalizeAuditHistoryNextAction, normalizeAuditRecordNextAction } from "../auditPersistence.js";
+import { applyAuditHistoryRetention, normalizeAuditHistoryNextAction, normalizeAuditRecordNextAction } from "../auditPersistence.js";
 import { BADGE_DEFINITIONS, evaluateBadges } from "../badges.js";
 import { getActualSpendForLine } from "../budgetEngine.js";
 import { computeStreak, getISOWeekNum } from "../dateHelpers.js";
@@ -126,6 +126,10 @@ interface AuditContextValue {
 const AuditContext = createContext<AuditContextValue | null>(null);
 const REFERRAL_SHARE_NUDGE_KEY = "referral-share-nudge-ts";
 
+function buildRetainedAuditHistory(audit: AuditRecord, existingHistory: AuditRecord[]): AuditRecord[] {
+  return applyAuditHistoryRetention([audit, ...existingHistory]) as AuditRecord[];
+}
+
 export function AuditProvider({ children }: AuditProviderProps) {
   const {
     apiKey,
@@ -207,11 +211,15 @@ export function AuditProvider({ children }: AuditProviderProps) {
       ];
       const normalizedStoredHistory = normalizeAuditHistoryNextAction(hist) as AuditRecord[] | null;
       const normalizedStoredCurrent = normalizeAuditRecordNextAction(cur) as AuditRecord | null;
+      const retainedStoredHistory = applyAuditHistoryRetention(normalizedStoredHistory) as AuditRecord[];
       const migratedHistory =
-        migrateHistory(normalizedStoredHistory, async (nextHistory) => {
-          await db.set("audit-history", nextHistory);
+        migrateHistory(retainedStoredHistory, async (nextHistory) => {
+          await db.set("audit-history", applyAuditHistoryRetention(nextHistory));
         }) || [];
 
+      if (normalizedStoredHistory && retainedStoredHistory.length !== normalizedStoredHistory.length) {
+        await db.set("audit-history", migratedHistory);
+      }
       if (normalizedStoredHistory) setHistory(migratedHistory);
       if (moves) setMoveChecks(moves);
       if (normalizedStoredCurrent) setCurrent(normalizedStoredCurrent);
@@ -818,7 +826,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
 
         if (testMode) {
           setViewing(audit);
-          nextHistory = [audit, ...history].slice(0, 52);
+          nextHistory = buildRetainedAuditHistory(audit, history);
           setHistory(nextHistory);
           await db.set("audit-history", nextHistory).catch((error) => {
             log.warn("audit", "Failed to persist test audit history", { error });
@@ -833,7 +841,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
           setCurrent(audit);
           setMoveChecks({});
           setViewing(null);
-          nextHistory = [audit, ...history].slice(0, 52);
+          nextHistory = buildRetainedAuditHistory(audit, history);
           setHistory(nextHistory);
 
           const trendEntry: TrendContextEntry = {
@@ -1107,7 +1115,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
 
               if (testMode) {
                 setViewing(degradedAudit);
-                nextHistory = [degradedAudit, ...history].slice(0, 52);
+                nextHistory = buildRetainedAuditHistory(degradedAudit, history);
                 setHistory(nextHistory);
                 await db.set("audit-history", nextHistory).catch((error) => {
                   log.warn("audit", "Failed to persist degraded test audit history", { error });
@@ -1116,7 +1124,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                 setCurrent(degradedAudit);
                 setMoveChecks({});
                 setViewing(null);
-                nextHistory = [degradedAudit, ...history].slice(0, 52);
+                nextHistory = buildRetainedAuditHistory(degradedAudit, history);
                 setHistory(nextHistory);
                 await Promise.all([
                   db.set("current-audit", degradedAudit),
@@ -1258,7 +1266,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
       setMoveChecks({});
       setViewing(null);
       setHistory((prev) => {
-        const next = normalizeAuditHistoryNextAction([audit, ...prev].slice(0, 52)) as AuditRecord[];
+        const next = buildRetainedAuditHistory(audit, prev);
         db.set("audit-history", next);
         return next;
       });

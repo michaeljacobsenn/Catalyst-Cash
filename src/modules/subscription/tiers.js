@@ -7,6 +7,7 @@ import {
   isModelSelectable,
 } from "../providers.js";
 import {
+  AUDIT_HISTORY_RETENTION_LIMIT,
   FREE_AUDIT_LIMIT,
   FREE_CHAT_LIMIT,
   FREE_HISTORY_LIMIT,
@@ -59,7 +60,7 @@ export const TIERS = {
     auditsPerWeek: Infinity,
     chatMessagesPerDay: Infinity,
     marketRefreshMs: PRO_MARKET_REFRESH_MS,
-    historyLimit: Infinity,
+    historyLimit: AUDIT_HISTORY_RETENTION_LIMIT,
     models: TIER_MODEL_IDS.pro,
     features: [
       "basic_audit",

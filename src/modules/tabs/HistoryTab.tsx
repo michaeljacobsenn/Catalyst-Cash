@@ -12,6 +12,7 @@
   import { T } from "../constants.js";
   import { haptic } from "../haptics.js";
   import { ArrowLeft,Calendar,CheckCircle,Edit3,FileText,Filter,Plus,type LucideIcon } from "../icons";
+  import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
   import { vaultColorAlpha, vaultIconTileStyle, vaultSectionFrameStyle } from "../portfolio/vaultHeaderStyles.js";
   import { shouldShowGating } from "../subscription.js";
   import { Badge as UIBadge } from "../ui.js";
@@ -131,6 +132,10 @@ const getInvestmentAmount = (investment: AuditFormInvestment): number => parseFl
 
 const STATUS_FILTERS: AuditStatusFilter[] = [null, "GREEN", "YELLOW", "RED"];
 
+export const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnabled = false): AuditRecord[] => (
+  proEnabled ? audits : audits.slice(0, FREE_HISTORY_LIMIT)
+);
+
 const HistoryOverviewCard = ({ audits }: { audits: AuditRecord[] }) => {
   if (audits.length === 0) return null;
 
@@ -197,7 +202,8 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
   const [showPaywall, setShowPaywall] = useState<boolean>(false);
   const [exportAuditRecord, setExportAuditRecord] = useState<AuditRecord | null>(null);
 
-  const filteredAudits = statusFilter ? audits.filter((audit) => getAuditColor(audit) === statusFilter) : audits;
+  const visibleAudits = getTierVisibleAuditHistory(audits, proEnabled);
+  const filteredAudits = statusFilter ? visibleAudits.filter((audit) => getAuditColor(audit) === statusFilter) : visibleAudits;
   const filteredAuditKeys = filteredAudits.map((audit, index) => getAuditKey(audit, index));
   const allSel = filteredAuditKeys.length > 0 && filteredAuditKeys.every((auditKey) => sel.has(auditKey));
 
@@ -230,7 +236,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
   const handleExportCsv = async (): Promise<void> => {
     try {
       const { exportAuditCSV } = await import("../auditExports.js");
-      await exportAuditCSV(audits);
+      await exportAuditCSV(visibleAudits);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Export failed");
     }
@@ -238,7 +244,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
   const handleExportJson = async (): Promise<void> => {
     try {
       const { exportAllAudits } = await import("../auditExports.js");
-      await exportAllAudits(audits);
+      await exportAllAudits(visibleAudits);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Export failed");
     }
@@ -249,9 +255,9 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
       || null
     : null;
   const auditStatusCounts = {
-    green: audits.filter((audit) => getAuditColor(audit) === "GREEN").length,
-    yellow: audits.filter((audit) => getAuditColor(audit) === "YELLOW").length,
-    red: audits.filter((audit) => getAuditColor(audit) === "RED").length,
+    green: visibleAudits.filter((audit) => getAuditColor(audit) === "GREEN").length,
+    yellow: visibleAudits.filter((audit) => getAuditColor(audit) === "YELLOW").length,
+    red: visibleAudits.filter((audit) => getAuditColor(audit) === "RED").length,
   };
 
   return (
@@ -325,11 +331,13 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
             </div>
           </div>
           <Mono size={11} color={T.text.dim} style={{ display: "block", marginTop: 4, flexShrink: 0 }}>
-            {audits.length} stored
+            {!proEnabled && audits.length > visibleAudits.length
+              ? `${visibleAudits.length} shown · ${audits.length} stored`
+              : `${audits.length} stored`}
           </Mono>
         </div>
 
-        <HistoryOverviewCard audits={audits} />
+        <HistoryOverviewCard audits={visibleAudits} />
 
         <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
           <div
@@ -371,7 +379,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                 Import and export
               </span>
             </div>
-            {audits.length > 0 && (
+            {visibleAudits.length > 0 && (
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 {selMode && sel.size > 0 && (
                   <button type="button"
@@ -557,7 +565,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
             </div>
           )}
 
-          {selMode && audits.length > 0 && (
+          {selMode && visibleAudits.length > 0 && (
             <div
               onClick={toggleAll}
               style={{
@@ -599,7 +607,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
             </div>
           )}
 
-          {audits.length > 0 && (
+          {visibleAudits.length > 0 && (
             <div style={{ display: "flex", gap: 12, marginTop: 12, flexWrap: "wrap" }}>
               {STATUS_FILTERS.map((filterValue) => {
                 const active = statusFilter === filterValue;
@@ -619,7 +627,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                       : filterValue === "RED"
                         ? T.status.red
                         : T.text.secondary;
-                const count = filterValue ? audits.filter((audit) => getAuditColor(audit) === filterValue).length : audits.length;
+                const count = filterValue ? visibleAudits.filter((audit) => getAuditColor(audit) === filterValue).length : visibleAudits.length;
                 return (
                   <button type="button"
                     key={label}
@@ -649,19 +657,19 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
               })}
             </div>
           )}
-          {audits.length > 0 && (
+          {visibleAudits.length > 0 && (
             <div style={{ marginTop: 10, fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, lineHeight: 1.5 }}>
-              {audits.length} audits · {audits.filter((audit) => !audit.isTest).length} live · {audits.filter((audit) => audit.isTest).length} test · {auditStatusCounts.yellow} warnings · {auditStatusCounts.red} failures
+              {visibleAudits.length} audits · {visibleAudits.filter((audit) => !audit.isTest).length} live · {visibleAudits.filter((audit) => audit.isTest).length} test · {auditStatusCounts.yellow} warnings · {auditStatusCounts.red} failures
             </div>
           )}
           </div>
         </div>
 
-        {filteredAudits.length === 0 && audits.length > 0 ? (
+        {filteredAudits.length === 0 && visibleAudits.length > 0 ? (
           <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
             <EmptyState accent={false} icon={Filter} title={`No ${statusFilter} Audits`} message="Try a different filter or run a new audit." />
           </div>
-        ) : audits.length === 0 ? (
+        ) : visibleAudits.length === 0 ? (
           <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
             <EmptyState
               accent={false}
