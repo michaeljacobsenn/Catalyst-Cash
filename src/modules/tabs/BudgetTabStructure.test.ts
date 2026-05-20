@@ -1,0 +1,432 @@
+import { readFile } from "node:fs/promises";
+import { describe, expect, it } from "vitest";
+
+import type { BudgetLine } from "../contexts/BudgetContext.js";
+import { buildBudgetPresentationModel, getBudgetPerformanceStatus } from "./BudgetTab.js";
+
+async function readBudgetSource() {
+  return readFile("src/modules/tabs/BudgetTab.tsx", "utf8");
+}
+
+function getEmptyBranchSource(source: string) {
+  const emptyStart = source.indexOf('data-budget-empty-state-branch="true"');
+  const populatedStart = source.indexOf('data-budget-populated-state-branch="true"');
+  expect(emptyStart).toBeGreaterThanOrEqual(0);
+  expect(populatedStart).toBeGreaterThan(emptyStart);
+  return source.slice(emptyStart, populatedStart);
+}
+
+function getPopulatedBranchSource(source: string) {
+  const populatedStart = source.indexOf('data-budget-populated-state-branch="true"');
+  expect(populatedStart).toBeGreaterThanOrEqual(0);
+  return source.slice(populatedStart);
+}
+
+const budgetLines: BudgetLine[] = [
+  { id: "dining", name: "Dining", amount: 100, bucket: "wants", icon: "utensils" },
+  { id: "groceries", name: "Groceries", amount: 300, bucket: "needs", icon: "cart" },
+  { id: "rent", name: "Rent", amount: 900, bucket: "bills", icon: "home" },
+  { id: "emergency", name: "Emergency Fund", amount: 200, bucket: "savings", icon: "piggy-bank" },
+];
+
+describe("Budget tab presentation model", () => {
+  it("builds a command-center summary from existing budget lines and audit actuals", () => {
+    const model = buildBudgetPresentationModel({
+      lines: budgetLines,
+      actualSpendByLine: {
+        dining: 145,
+        groceries: 260,
+        rent: 700,
+        emergency: 0,
+      },
+      hasAudit: true,
+      totalAssigned: 1500,
+      readyToAssign: 100,
+      cycleIncome: 1600,
+      now: new Date("2026-05-16T12:00:00"),
+    });
+
+    expect(model.totalSpent).toBe(1105);
+    expect(model.remainingVsActual).toBe(395);
+    expect(model.monthProgressPct).toBe(52);
+    expect(model.fundedPct).toBe(94);
+    expect(model.status).toBe("over");
+    expect(model.topDriver?.line.name).toBe("Dining");
+  });
+
+  it("groups categories into over-budget, watchlist, and on-track performance lanes", () => {
+    const model = buildBudgetPresentationModel({
+      lines: budgetLines,
+      actualSpendByLine: {
+        dining: 145,
+        groceries: 260,
+        rent: 700,
+        emergency: 25,
+      },
+      hasAudit: true,
+      totalAssigned: 1500,
+      readyToAssign: 100,
+      cycleIncome: 1600,
+      now: new Date("2026-05-16T12:00:00"),
+    });
+
+    expect(model.groups.over.map((entry) => entry.line.id)).toEqual(["dining"]);
+    expect(model.groups.watch.map((entry) => entry.line.id)).toEqual(["groceries"]);
+    expect(model.groups["on-track"].map((entry) => entry.line.id)).toEqual(["rent", "emergency"]);
+    expect(getBudgetPerformanceStatus({ amount: 100, needsReview: true }, 20, true)).toBe("watch");
+  });
+
+  it("returns a calm empty-state model when no budget lines exist", () => {
+    const model = buildBudgetPresentationModel({
+      lines: [],
+      actualSpendByLine: {},
+      hasAudit: false,
+      totalAssigned: 0,
+      readyToAssign: 0,
+      cycleIncome: 0,
+      now: new Date("2026-05-16T12:00:00"),
+    });
+
+    expect(model.isEmpty).toBe(true);
+    expect(model.status).toBe("needs-setup");
+    expect(model.groups.over).toHaveLength(0);
+    expect(model.totalSpent).toBe(0);
+  });
+
+  it("handles demo-mode budget data without requiring a different data shape", () => {
+    const demoModel = buildBudgetPresentationModel({
+      lines: [
+        { id: "demo-groceries", name: "Groceries", amount: 450, bucket: "needs", icon: "cart", isAuto: true },
+        { id: "demo-dining", name: "Dining Out", amount: 180, bucket: "wants", icon: "utensils", isAuto: true },
+      ],
+      actualSpendByLine: {
+        "demo-groceries": 390,
+        "demo-dining": 225,
+      },
+      hasAudit: true,
+      totalAssigned: 630,
+      readyToAssign: 120,
+      cycleIncome: 750,
+      now: new Date("2026-05-16T12:00:00"),
+    });
+
+    expect(demoModel.status).toBe("over");
+    expect(demoModel.groups.over[0]?.line.name).toBe("Dining Out");
+  });
+});
+
+describe("Budget tab structure", () => {
+  it("renders the populated summary and priority insight hooks with responsive tokenized styling", async () => {
+    const source = await readBudgetSource();
+
+    expect(source).toContain('data-budget-command-center="true"');
+    expect(source).toContain('data-budget-summary="stat-card-row"');
+    expect(source).toContain('data-budget-priority-insight="inline-flat"');
+    expect(source).toContain("Monthly budget status");
+    expect(source).toContain("budgetStatusTitle");
+    expect(source).toContain("T.bg.card");
+    expect(source).toContain("T.text.secondary");
+  });
+
+  it("empty state renders single start card heading Build your first budget", async () => {
+    const emptySource = getEmptyBranchSource(await readBudgetSource());
+
+    expect(emptySource).toContain('data-budget-empty-start-card="true"');
+    expect(emptySource).toContain("Build your first budget");
+    expect(emptySource).not.toContain("No budget lines yet");
+  });
+
+  it("empty state does not render command center", async () => {
+    const emptySource = getEmptyBranchSource(await readBudgetSource());
+
+    expect(emptySource).not.toContain('data-budget-command-center="true"');
+    expect(emptySource).not.toContain("Monthly budget status");
+  });
+
+  it("empty state does not render four-metric grid", async () => {
+    const emptySource = getEmptyBranchSource(await readBudgetSource());
+
+    expect(emptySource).not.toContain('data-budget-summary="true"');
+    expect(emptySource).not.toContain("Month Progress");
+    expect(emptySource).not.toContain("Planned");
+  });
+
+  it("empty state does not render allocation mix", async () => {
+    const emptySource = getEmptyBranchSource(await readBudgetSource());
+
+    expect(emptySource).not.toContain("Allocation mix");
+    expect(emptySource).not.toContain("allocationMix.map");
+  });
+
+  it("empty state does not render standalone Adjust the plan section", async () => {
+    const emptySource = getEmptyBranchSource(await readBudgetSource());
+
+    expect(emptySource).not.toContain('data-budget-builder="true"');
+    expect(emptySource).not.toContain("Adjust the plan");
+    expect(emptySource).not.toContain("Clear plan");
+  });
+
+  it("empty state ProBanner uses compact treatment and renders below start card", async () => {
+    const emptySource = getEmptyBranchSource(await readBudgetSource());
+    const startCardIndex = emptySource.indexOf('data-budget-empty-start-card="true"');
+    const compactProIndex = emptySource.indexOf('data-budget-empty-pro-banner="compact"');
+
+    expect(compactProIndex).toBeGreaterThan(startCardIndex);
+    expect(emptySource).toContain("<ProBanner compact");
+  });
+
+  it("empty state with hasSeedSources shows Build starter budget primary CTA", async () => {
+    const emptySource = getEmptyBranchSource(await readBudgetSource());
+    const primaryStart = emptySource.indexOf('data-budget-empty-primary="true"');
+    const primarySource = emptySource.slice(primaryStart, emptySource.indexOf("</button>", primaryStart));
+
+    expect(primarySource).toContain("hasSeedSources");
+    expect(primarySource).toContain("Build starter budget");
+    expect(primarySource).toContain("void handleSeed()");
+  });
+
+  it("empty state without hasSeedSources shows Add first budget line primary CTA", async () => {
+    const emptySource = getEmptyBranchSource(await readBudgetSource());
+    const primaryStart = emptySource.indexOf('data-budget-empty-primary="true"');
+    const primarySource = emptySource.slice(primaryStart, emptySource.indexOf("</button>", primaryStart));
+
+    expect(primarySource).toContain("Add first budget line");
+    expect(primarySource).toContain("setManualRevealed(true)");
+  });
+
+  it("empty state Add manually reveals bucket chip row in same card", async () => {
+    const emptySource = getEmptyBranchSource(await readBudgetSource());
+    const manualStart = emptySource.indexOf('data-budget-empty-manual="true"');
+    const revealStart = emptySource.indexOf('data-budget-empty-manual-reveal="true"');
+    const firstCardClose = emptySource.indexOf("</Card>");
+
+    expect(manualStart).toBeGreaterThanOrEqual(0);
+    expect(revealStart).toBeGreaterThan(manualStart);
+    expect(revealStart).toBeLessThan(firstCardClose);
+    expect(emptySource).toContain("data-budget-empty-bucket-chip={bucket}");
+    expect(emptySource).toContain("<AddLineForm");
+  });
+
+  it("keeps Budget less panel-heavy by making drivers, performance, and builder open sections", async () => {
+    const source = await readBudgetSource();
+    const driversStart = source.indexOf('data-budget-drivers="open"');
+    const performanceStart = source.indexOf('data-budget-category-performance="true"');
+    const promptStart = source.indexOf("{showTrackedBillPrompt");
+    const builderStart = source.indexOf("data-budget-adjust-reveal={adjustPlanRevealed");
+    const performanceSource = source.slice(performanceStart, promptStart);
+
+    expect(driversStart).toBeGreaterThanOrEqual(0);
+    expect(performanceStart).toBeGreaterThan(driversStart);
+    expect(builderStart).toBeGreaterThan(performanceStart);
+    expect(source.slice(driversStart, performanceStart)).not.toContain("<Card");
+    expect(performanceSource).toContain("data-budget-performance-group={group.id}");
+    expect(performanceSource).not.toContain("variant=\"glass\"");
+    expect(source.slice(builderStart, source.indexOf('data-budget-populated-pro-banner="compact"', builderStart))).not.toContain("<Card");
+  });
+
+  it("populated state renders compact toolbar with line count, Sync, and Add line", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const toolbarStart = populatedSource.indexOf('data-budget-populated-toolbar="compact"');
+    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+    const toolbarSource = populatedSource.slice(toolbarStart, commandStart);
+
+    expect(toolbarStart).toBeGreaterThanOrEqual(0);
+    expect(toolbarSource).toContain("{lines.length} Budget");
+    expect(toolbarSource).toContain("{seedPending ? \"Syncing\" : \"Sync\"}");
+    expect(toolbarSource).toContain("Add line");
+  });
+
+  it("populated state command center uses HeroMetric for the lead value", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+    const commandSource = populatedSource.slice(commandStart, populatedSource.indexOf('data-budget-no-audit-advisory="true"', commandStart));
+
+    expect(commandSource).toContain('data-budget-hero-metric="remaining-cycle"');
+    expect(commandSource).toContain("<HeroMetric");
+    expect(commandSource).toContain("heroMetricLabel");
+    expect(commandSource).toContain("heroMetricSupport");
+    expect(commandSource.indexOf("Monthly budget status")).toBeLessThan(commandSource.indexOf('data-budget-hero-metric="remaining-cycle"'));
+  });
+
+  it("command center HeroMetric leads with Ready to Assign when hasAudit is false", async () => {
+    const source = await readBudgetSource();
+    const branchStart = source.indexOf("const heroMetricLabel = !hasAudit");
+    const branchSource = source.slice(branchStart, source.indexOf("const takeHomeDescriptor", branchStart));
+
+    expect(branchStart).toBeGreaterThanOrEqual(0);
+    expect(branchSource).toContain('? "Ready to assign"');
+    expect(branchSource).toContain('const heroMetricSupport = !hasAudit');
+    expect(branchSource).toContain('? "available to assign"');
+  });
+
+  it("command center HeroMetric leads with Remaining when hasAudit is true and cycleVariance >= 0", async () => {
+    const source = await readBudgetSource();
+    const branchStart = source.indexOf("const heroMetricLabel = !hasAudit");
+    const branchSource = source.slice(branchStart, source.indexOf("const takeHomeDescriptor", branchStart));
+
+    expect(branchSource).toContain(': cycleVarianceIsOver');
+    expect(branchSource).toContain(': "Remaining"');
+    expect(branchSource).toContain(': "remaining this cycle"');
+  });
+
+  it("command center HeroMetric leads with Over budget when hasAudit is true and cycleVariance < 0", async () => {
+    const source = await readBudgetSource();
+    const branchStart = source.indexOf("const cycleVarianceIsOver = hasAudit && cycleVariance < 0");
+    const branchSource = source.slice(branchStart, source.indexOf("const takeHomeDescriptor", branchStart));
+
+    expect(branchStart).toBeGreaterThanOrEqual(0);
+    expect(branchSource).toContain("cycleVariance < 0");
+    expect(branchSource).toContain('? "Over budget"');
+    expect(branchSource).toContain('? "over budget this cycle"');
+  });
+
+  it("populated state command center renders a horizontal StatCard row for Planned, Spent, Month Progress", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const rowStart = populatedSource.indexOf('data-budget-summary="stat-card-row"');
+    const rowSource = populatedSource.slice(rowStart, populatedSource.indexOf('data-budget-allocation-row="flat"', rowStart));
+
+    expect(rowStart).toBeGreaterThanOrEqual(0);
+    expect(rowSource).toContain('data-budget-stat-layout="horizontal"');
+    expect(rowSource).toContain('gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))"');
+    expect(rowSource.match(/<StatCard/g)).toHaveLength(3);
+    expect(rowSource).toContain('label="Planned"');
+    expect(rowSource).toContain('label="Spent"');
+    expect(rowSource).toContain('label="Month Progress"');
+  });
+
+  it("populated state command center does not render a bespoke DEMO PLAN inset block", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+    const commandSource = populatedSource.slice(commandStart, populatedSource.indexOf("</Card>", commandStart));
+
+    expect(commandSource).not.toContain('data-budget-take-home-row="true"');
+    expect(commandSource).not.toContain('data-budget-take-home-row');
+    expect(commandSource).not.toContain('isDemoBudget ? "Demo plan" : `${cycleLabel} take-home`');
+  });
+
+  it("populated state command center renders a single take-home descriptor line, not a separate take-home block", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+    const commandSource = populatedSource.slice(commandStart, populatedSource.indexOf("</Card>", commandStart));
+    const descriptorIndex = commandSource.indexOf('data-budget-take-home-descriptor="true"');
+
+    expect(descriptorIndex).toBeGreaterThan(commandSource.indexOf('data-budget-hero-metric="remaining-cycle"'));
+    expect(commandSource).toContain("takeHomeDescriptor");
+    expect(commandSource).not.toContain("Assigned {formatBudgetMoney(totalAssigned)} across");
+    expect(commandSource).not.toContain("Not set");
+  });
+
+  it("populated state command center does not render the legacy four-metric inline grid", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+    const commandSource = populatedSource.slice(commandStart, populatedSource.indexOf("</Card>", commandStart));
+
+    expect(commandSource).not.toContain("summaryGridColumns");
+    expect(commandSource).not.toContain("label: commandCenter.remainingVsActual < 0");
+    expect(commandSource).not.toContain("metric.label");
+  });
+
+  it("populated state allocation mix renders as horizontal chip row inside command center Card", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+    const commandSource = populatedSource.slice(commandStart, populatedSource.indexOf("</Card>", commandStart));
+
+    expect(commandSource).toContain('data-budget-allocation-row="flat"');
+    expect(commandSource).toContain("allocationMix.map");
+    expect(commandSource).toContain("display: \"flex\"");
+  });
+
+  it("populated state allocation mix chips have no nested panel background", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const rowStart = populatedSource.indexOf('data-budget-allocation-row="flat"');
+    const rowSource = populatedSource.slice(rowStart, populatedSource.indexOf('data-budget-priority-insight="inline-flat"', rowStart));
+
+    expect(rowStart).toBeGreaterThanOrEqual(0);
+    expect(rowSource).toContain("allocationMix.map");
+    expect(rowSource).not.toContain("border: `1px solid ${allocation.tone}");
+    expect(rowSource).not.toContain("background: `${allocation.tone}");
+    expect(rowSource).not.toContain("minHeight: 34");
+    expect(rowSource).not.toContain('padding: "0 11px"');
+  });
+
+  it("populated state priority insight renders as an inline row, not a nested panel", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+    const priorityIndex = populatedSource.indexOf('data-budget-priority-insight="inline-flat"');
+    const commandEnd = populatedSource.indexOf("</Card>", commandStart);
+    const prioritySource = populatedSource.slice(priorityIndex, commandEnd);
+
+    expect(priorityIndex).toBeGreaterThan(commandStart);
+    expect(priorityIndex).toBeLessThan(commandEnd);
+    expect(prioritySource).toContain("Next best budget move");
+    expect(prioritySource).not.toContain("background: `${budgetStatusTone}");
+    expect(prioritySource).not.toContain("borderTop: `1px solid ${budgetStatusTone}");
+    expect(prioritySource).not.toContain("border: `1px solid ${budgetStatusTone}24`");
+  });
+
+  it("populated state renders Budget drivers section when entries exist", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+
+    expect(populatedSource).toContain("budgetDrivers.length > 0");
+    expect(populatedSource).toContain('data-budget-drivers="open"');
+    expect(populatedSource).toContain("Budget drivers");
+  });
+
+  it("populated state renders Category performance with grouped rows", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+
+    expect(populatedSource).toContain('data-budget-category-performance="true"');
+    expect(populatedSource).toContain("performanceGroupConfigs.map");
+    expect(populatedSource).toContain("data-budget-performance-group={group.id}");
+    expect(populatedSource).toContain("<BudgetLineRow");
+  });
+
+  it("populated state Adjust the plan renders as a collapsed reveal, not an always-open section", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+
+    expect(populatedSource).toContain("data-budget-adjust-reveal={adjustPlanRevealed ? \"expanded\" : \"collapsed\"}");
+    expect(populatedSource).toContain("aria-expanded={adjustPlanRevealed}");
+    expect(populatedSource).toContain("Add or edit lines");
+    expect(populatedSource).not.toContain('data-budget-builder="true"');
+  });
+
+  it("populated state Adjust the plan reveal expands to bucket chips and AddLineForm", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const revealStart = populatedSource.indexOf("data-budget-adjust-reveal={adjustPlanRevealed");
+    const revealSource = populatedSource.slice(revealStart, populatedSource.indexOf('data-budget-populated-pro-banner="compact"', revealStart));
+
+    expect(revealSource).toContain('data-budget-adjust-reveal-panel="true"');
+    expect(revealSource).toContain("data-budget-adjust-bucket-chip={bucket}");
+    expect(revealSource).toContain("<AddLineForm");
+  });
+
+  it("populated state Tracked Bills prompt renders below Category performance", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const categoryIndex = populatedSource.indexOf('data-budget-category-performance="true"');
+    const promptIndex = populatedSource.indexOf('data-budget-tracked-bills-prompt="true"');
+
+    expect(promptIndex).toBeGreaterThan(categoryIndex);
+    expect(populatedSource.slice(promptIndex)).toContain("Add tracked bills");
+  });
+
+  it("populated state ProBanner uses compact treatment and renders below Adjust the plan", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const adjustIndex = populatedSource.indexOf("data-budget-adjust-reveal={adjustPlanRevealed");
+    const proIndex = populatedSource.indexOf('data-budget-populated-pro-banner="compact"');
+
+    expect(proIndex).toBeGreaterThan(adjustIndex);
+    expect(populatedSource.slice(proIndex)).toContain("<ProBanner compact");
+  });
+
+  it("no-audit advisory renders directly under command center when !hasAudit && lines.length > 0", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+    const commandEnd = populatedSource.indexOf("</Card>", commandStart);
+    const advisoryIndex = populatedSource.indexOf('data-budget-no-audit-advisory="true"');
+    const driversIndex = populatedSource.indexOf('data-budget-drivers="open"');
+
+    expect(advisoryIndex).toBeGreaterThan(commandEnd);
+    expect(advisoryIndex).toBeLessThan(driversIndex);
+    expect(populatedSource.slice(commandEnd, advisoryIndex)).toContain("!hasAudit && lines.length > 0");
+  });
+});
