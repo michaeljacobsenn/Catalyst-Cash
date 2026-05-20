@@ -282,6 +282,8 @@ const EXPANDED_MERCHANT_DOMAINS: Record<string, string> = {
   enterprise: "enterprise.com",
   equifax: "equifax.com",
   erieinsurance: "erieinsurance.com",
+  // ESPN+ uses a subdomain, not espnplus.com; the `+` lookup candidate only
+  // creates the `espnplus` key and this curated entry supplies the real domain.
   espnplus: "plus.espn.com",
   etsy: "etsy.com",
   evernote: "evernote.com",
@@ -581,6 +583,7 @@ const MERCHANT_DATABASE_DOMAINS: Record<string, string> = {
   wincofoods: "wincofoods.com",
   harristeeter: "harristeeter.com",
   pigglywiggly: "pigglywiggly.com",
+  "7eleven": "7-eleven.com",
   food4less: "food4less.com",
   bjswholesale: "bjs.com",
   bjswholesaleclub: "bjs.com",
@@ -672,6 +675,7 @@ const MERCHANT_DATABASE_DOMAINS: Record<string, string> = {
   napaautoparts: "napaonline.com",
   goodyear: "goodyear.com",
   take5: "take5.com",
+  take5oilchange: "take5.com",
   safelite: "safelite.com",
   safeliteautoglass: "safelite.com",
   anytimefitness: "anytimefitness.com",
@@ -682,6 +686,7 @@ const MERCHANT_DATABASE_DOMAINS: Record<string, string> = {
   hourfitness: "24hourfitness.com",
   barre3: "barre3.com",
   solidcore: "solidcore.co",
+  f45training: "f45training.com",
   barrysbootcamp: "barrys.com",
   soulcycle: "soul-cycle.com",
   ashleyfurniture: "ashleyfurniture.com",
@@ -689,6 +694,7 @@ const MERCHANT_DATABASE_DOMAINS: Record<string, string> = {
   lazboy: "la-z-boy.com",
   ethanallen: "ethanallen.com",
   cb2: "cb2.com",
+  "pier1": "pier1.com",
   pierone: "pier1.com",
   worldmarket: "worldmarket.com",
   bedbath: "bedbathandbeyond.com",
@@ -802,6 +808,7 @@ const MERCHANT_DATABASE_DOMAINS: Record<string, string> = {
   savemart: "savemart.com",
   naturalgrocers: "naturalgrocers.com",
   earthfare: "earthfare.com",
+  sproutsfarmersmarket: "sprouts.com",
   barnesnoble: "barnesandnoble.com",
   halfpricebooks: "hpb.com",
   officedepot: "officedepot.com",
@@ -817,9 +824,22 @@ const MERCHANT_DATABASE_DOMAINS: Record<string, string> = {
   pearlevision: "pearlevision.com",
   warbyparker: "warbyparker.com",
   tiffany: "tiffany.com",
+  saksfifthavenue: "saksfifthavenue.com",
+  jaredjewelers: "jared.com",
+  jaredthegalleria: "jared.com",
   kayjewelers: "kay.com",
   zales: "zales.com",
   cartier: "cartier.com",
+  ulta: "ulta.com",
+  ultabeauty: "ulta.com",
+  spiritairlines: "spirit.com",
+  allegiantair: "allegiantair.com",
+  petvalu: "petvalu.com",
+  cricketwireless: "cricketwireless.com",
+  factormeals: "factor75.com",
+  factor75: "factor75.com",
+  freshly: "freshly.com",
+  marketbasket: "shopmarketbasket.com",
 };
 
 const CURATED_MERCHANT_DOMAINS: Record<string, string> = {
@@ -920,10 +940,26 @@ export function normalizeBrandIdentifier(identifier: string | null | undefined, 
   return lowered.replace(/[^a-z0-9]+/g, "");
 }
 
+function getMerchantDomainLookupKeys(identifier: string | null | undefined, normalizedKey: string) {
+  const raw = String(identifier || "").trim().toLowerCase();
+  const keys = [normalizedKey];
+  if (raw) {
+    keys.push(raw.replace(/\+/g, "plus").replace(/[^a-z0-9]+/g, ""));
+    keys.push(raw.replace(/[^a-z0-9]+/g, ""));
+  }
+  return Array.from(new Set(keys.filter(Boolean)));
+}
+
 export function getCanonicalDomain(identifier: string | null | undefined, kind: BrandAssetKind = "merchant") {
   const key = normalizeBrandIdentifier(identifier, kind);
   if (!key) return null;
-  if (kind === "merchant") return CURATED_MERCHANT_DOMAINS[key] || null;
+  if (kind === "merchant") {
+    for (const candidate of getMerchantDomainLookupKeys(identifier, key)) {
+      const domain = CURATED_MERCHANT_DOMAINS[candidate];
+      if (domain) return domain;
+    }
+    return null;
+  }
   if (kind === "issuer") return ISSUER_DOMAINS[key] || null;
   return INSTITUTION_DOMAINS[key] || null;
 }

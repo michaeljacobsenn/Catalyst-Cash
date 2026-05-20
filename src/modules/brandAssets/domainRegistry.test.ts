@@ -34,13 +34,52 @@ describe("brand asset domain registry", () => {
   });
 
   it.each([
+    ["Disney+", "disneyplus.com"],
+    ["Paramount+", "paramountplus.com"],
+    ["Discovery+", "discoveryplus.com"],
+    ["ESPN+", "plus.espn.com"],
+  ])("resolves plus-suffixed merchant domain for %s", (merchant, expectedDomain) => {
+    expect(getCanonicalDomain(merchant, "merchant")).toBe(expectedDomain);
+  });
+
+  it.each([
+    ["7-Eleven", "7-eleven.com"],
+    ["Food 4 Less", "food4less.com"],
+    ["Take 5 Oil Change", "take5.com"],
+    ["F45 Training", "f45training.com"],
+    ["Pier 1", "pier1.com"],
+  ])("resolves digit-bearing merchant domain for %s", (merchant, expectedDomain) => {
+    expect(getCanonicalDomain(merchant, "merchant")).toBe(expectedDomain);
+  });
+
+  it.each([
+    ["Sprouts Farmers Market", "sprouts.com"],
+    ["Ulta Beauty", "ulta.com"],
+    ["Saks Fifth Avenue", "saksfifthavenue.com"],
+    ["Spirit Airlines", "spirit.com"],
+    ["Allegiant Air", "allegiantair.com"],
+    ["Pet Valu", "petvalu.com"],
+    ["Cricket Wireless", "cricketwireless.com"],
+    ["Freshly", "freshly.com"],
+    ["Market Basket", "shopmarketbasket.com"],
+  ])("resolves exact full-name merchant domain for %s", (merchant, expectedDomain) => {
+    expect(getCanonicalDomain(merchant, "merchant")).toBe(expectedDomain);
+  });
+
+  it.each([
+    ["Factor Meals", "factor75.com"],
+    ["Factor75", "factor75.com"],
+    ["Jared Jewelers", "jared.com"],
+    ["Jared The Galleria", "jared.com"],
+  ])("resolves scoped branded merchant domain for %s", (merchant, expectedDomain) => {
+    expect(getCanonicalDomain(merchant, "merchant")).toBe(expectedDomain);
+  });
+
+  it.each([
     "99 Cents Only",
-    "Pet Valu",
     "Cedar Fair",
     "Disney Parks",
-    "Freshly",
     "Bi-Lo",
-    "Market Basket",
     "Urgent Care",
   ])("leaves low-confidence merchant domain unresolved for %s", (merchant) => {
     expect(getCanonicalDomain(merchant, "merchant")).toBeNull();
@@ -50,8 +89,11 @@ describe("brand asset domain registry", () => {
     "foodless",
     "express",
     "forever",
+    "fresh",
     "qt",
     "eleven",
+    "market",
+    "basket",
     "pilot",
     "loves",
     "bird",
