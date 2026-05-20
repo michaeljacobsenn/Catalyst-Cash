@@ -3,7 +3,7 @@
 import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BrandMark, getBackendBrandAssetImageUrl, getLogoDevImageUrl } from "./BrandMark";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,6 +21,7 @@ afterEach(() => {
   container?.remove();
   container = null;
   document.body.innerHTML = "";
+  vi.useRealTimers();
 });
 
 function render(element: React.ReactNode) {
@@ -127,6 +128,18 @@ describe("BrandMark", () => {
     expect(image?.getAttribute("src")).toContain("domain=citi.com");
   });
 
+  it("uses backend issuer logos for issuer surfaces", () => {
+    render(<BrandMark identifier="Capital One" kind="issuer" size="md" fallback="Capital One" />);
+
+    const mark = container?.querySelector("[data-brand-source='backend-brand-asset']");
+    const image = container?.querySelector("img");
+    expect(mark?.getAttribute("data-brand-kind")).toBe("issuer");
+    expect(mark?.getAttribute("data-brand-identifier")).toBe("capitalone");
+    expect(image?.getAttribute("src")).toContain("/api/brand-assets/issuer/capitalone");
+    expect(image?.getAttribute("src")).toContain("domain=capitalone.com");
+    expect(image?.getAttribute("src")).not.toContain("svg");
+  });
+
   it.each([
     ["Chainlink", "merchant", "chain.link"],
     ["Coinbase", "merchant", "coinbase.com"],
@@ -176,6 +189,81 @@ describe("BrandMark", () => {
     expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
     expect(container?.querySelector("[data-brand-pending-placeholder='institution']")).toBeTruthy();
     expect(container?.textContent).toBe("");
+  });
+
+  it("renders a generic issuer placeholder while backend issuer images load", () => {
+    render(<BrandMark identifier="Citi" kind="issuer" size="md" fallback="Citi" />);
+
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-pending-placeholder='issuer']")).toBeTruthy();
+    expect(container?.textContent).toBe("");
+  });
+
+  it("applies the requested image fit to remote images", () => {
+    render(<BrandMark identifier="Chipotle" kind="merchant" size="md" fallback="Chipotle" imageFit="contain" />);
+
+    const image = container?.querySelector("img") as HTMLImageElement | null;
+    expect(image?.style.objectFit).toBe("contain");
+  });
+
+  it("uses contain as the default image fit for institution and issuer marks", () => {
+    render(<BrandMark identifier="Chase" kind="institution" size="md" fallback="Chase" />);
+
+    const image = container?.querySelector("img") as HTMLImageElement | null;
+    expect(image?.style.objectFit).toBe("contain");
+  });
+
+  it("applies the requested image loading strategy", () => {
+    render(<BrandMark identifier="Chipotle" kind="merchant" size="md" fallback="Chipotle" imageLoading="lazy" />);
+
+    expect(container?.querySelector("img")?.getAttribute("loading")).toBe("lazy");
+  });
+
+  it("uses the configured timeout before advancing to the next image source", () => {
+    vi.useFakeTimers();
+    render(<BrandMark identifier="Chipotle" kind="merchant" size="md" fallback="Chipotle" timeoutMs={25} />);
+
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(24);
+    });
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(container?.querySelector("[data-brand-source='official-site-icon']")).toBeTruthy();
+  });
+
+  it("renders a custom pending fallback while remote images load", () => {
+    render(
+      <BrandMark
+        identifier="Chipotle"
+        kind="merchant"
+        size="md"
+        fallback="Chipotle"
+        pendingFallback={<span data-custom-pending-fallback="true">Pending</span>}
+      />
+    );
+
+    expect(container?.querySelector("[data-brand-pending-fallback='custom']")).toBeTruthy();
+    expect(container?.querySelector("[data-custom-pending-fallback='true']")).toBeTruthy();
+  });
+
+  it("renders a custom terminal fallback when no logo source remains", () => {
+    render(
+      <BrandMark
+        identifier="ZZZ*1234SUBSCR"
+        kind="merchant"
+        size="md"
+        fallback="ZZZ*1234SUBSCR"
+        terminalFallback={<span data-custom-terminal-fallback="true">Terminal</span>}
+      />
+    );
+
+    expect(container?.querySelector("[data-brand-source='terminal-fallback']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-terminal-fallback='custom']")).toBeTruthy();
+    expect(container?.querySelector("[data-custom-terminal-fallback='true']")).toBeTruthy();
   });
 
   it.each([
@@ -359,6 +447,10 @@ describe("BrandMark", () => {
     const institutionUrl = getBackendBrandAssetImageUrl("Citi", "institution", 40);
     expect(institutionUrl).toContain("/api/brand-assets/institution/citi");
     expect(institutionUrl).toContain("domain=citi.com");
+
+    const issuerUrl = getBackendBrandAssetImageUrl("Citi", "issuer", 40);
+    expect(issuerUrl).toContain("/api/brand-assets/issuer/citi");
+    expect(issuerUrl).toContain("domain=citi.com");
   });
 
   it.each([

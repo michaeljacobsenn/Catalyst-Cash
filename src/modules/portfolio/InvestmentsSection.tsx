@@ -1,6 +1,7 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useCallback,useEffect,useMemo,useState } from "react";
   import type { CatalystCashConfig,InvestmentBucket,InvestmentHolding,InvestmentHoldings,MarketPriceMap,PlaidInvestmentAccount,PlaidInvestmentHolding } from "../../types/index.js";
+  import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
   import { T } from "../constants.js";
   import { Mono } from "../components.js";
@@ -556,22 +557,24 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                         const holdingsUpdatedLabel = formatPlaidHoldingsSyncDate(pi._plaidHoldingsLastSync);
                                                         const accountTypeLabel = getInvestmentAccountTypeLabel(pi, label);
                                                         const isLastPlaidRow = plaidIndex === plaidItems.length - 1 && sortedManualItems.length === 0;
+                                                        const plaidInstitution = pi.institution || pi.name;
                                                         const plaidVisual = (
-                                                            <div
+                                                            <BrandMark
+                                                                identifier={plaidInstitution}
+                                                                kind="institution"
+                                                                size="sm"
+                                                                fallback={plaidInstitution}
                                                                 style={{
                                                                     width: 28,
                                                                     height: 28,
+                                                                    minWidth: 28,
+                                                                    minHeight: 28,
                                                                     borderRadius: 9,
                                                                     background: `${color}15`,
                                                                     border: `1px solid ${color}12`,
-                                                                    display: "flex",
-                                                                    alignItems: "center",
-                                                                    justifyContent: "center",
-                                                                    flexShrink: 0,
+                                                                    boxShadow: "none",
                                                                 }}
-                                                            >
-                                                                <TrendingUp size={12} color={color} />
-                                                            </div>
+                                                            />
                                                         );
                                                         const plaidTitle = (
                                                             <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.1, overflowWrap: "anywhere" }}>

@@ -1,0 +1,217 @@
+/* @vitest-environment jsdom */
+
+import React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BankAccount, Card, CatalystCashConfig, PlaidInvestmentAccount } from "../../types/index.js";
+
+const mockState = vi.hoisted(() => ({
+  portfolio: {
+    bankAccounts: [] as BankAccount[],
+    cards: [] as Card[],
+    cardCatalog: [] as unknown[],
+    marketPrices: {},
+    setBankAccounts: vi.fn(),
+    setCards: vi.fn(),
+    setMarketPrices: vi.fn(),
+  },
+  settings: {
+    financialConfig: {} as CatalystCashConfig,
+    setFinancialConfig: vi.fn(),
+  },
+}));
+
+vi.mock("../contexts/PortfolioContext.js", () => ({
+  usePortfolio: () => mockState.portfolio,
+}));
+
+vi.mock("../contexts/SettingsContext.js", () => ({
+  useSettings: () => mockState.settings,
+}));
+
+vi.mock("../plaid.js", () => ({
+  detachStoredPlaidAccount: vi.fn(async () => true),
+  fetchInvestmentHoldings: vi.fn(async () => []),
+  getConnections: vi.fn(() => new Promise(() => {})),
+  mergeInvestmentHoldingsIntoPlaidInvestments: vi.fn((accounts: PlaidInvestmentAccount[]) => accounts),
+}));
+
+vi.mock("../marketData.js", () => ({
+  fetchMarketPrices: vi.fn(async () => ({})),
+  getManualMarketRefreshStatus: vi.fn(() => new Promise(() => {})),
+}));
+
+import BankAccountsSection from "./BankAccountsSection";
+import CreditCardsSection from "./CreditCardsSection";
+import InvestmentsSection from "./InvestmentsSection";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+beforeEach(() => {
+  mockState.portfolio.bankAccounts = [];
+  mockState.portfolio.cards = [];
+  mockState.portfolio.cardCatalog = [];
+  mockState.portfolio.marketPrices = {};
+  mockState.portfolio.setBankAccounts = vi.fn();
+  mockState.portfolio.setCards = vi.fn();
+  mockState.portfolio.setMarketPrices = vi.fn();
+  mockState.settings.financialConfig = {
+    holdings: { roth: [], k401: [], brokerage: [], crypto: [], hsa: [] },
+    plaidInvestments: [],
+    trackBrokerage: true,
+    trackHSA: true,
+  } as unknown as CatalystCashConfig;
+  mockState.settings.setFinancialConfig = vi.fn();
+});
+
+afterEach(() => {
+  if (root) {
+    act(() => {
+      root?.unmount();
+    });
+  }
+  root = null;
+  container?.remove();
+  container = null;
+  document.body.innerHTML = "";
+  vi.clearAllMocks();
+});
+
+function render(element: React.ReactNode) {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => {
+    root?.render(element);
+  });
+}
+
+function renderBankAccounts() {
+  render(<BankAccountsSection collapsedSections={{ bankAccounts: false }} setCollapsedSections={vi.fn()} />);
+}
+
+function renderCreditCards() {
+  render(<CreditCardsSection collapsedSections={{ creditCards: false }} setCollapsedSections={vi.fn()} />);
+}
+
+function renderInvestments() {
+  render(<InvestmentsSection collapsedSections={{ investments: false }} setCollapsedSections={vi.fn()} />);
+}
+
+describe("Vault brand visuals", () => {
+  it("renders savings rows with institution BrandMark instead of the savings bucket icon", () => {
+    mockState.portfolio.bankAccounts = [
+      { id: "sav-1", bank: "Ally", accountType: "savings", name: "Emergency Fund", balance: 12000 },
+    ];
+
+    renderBankAccounts();
+
+    expect(container?.querySelector("[data-brand-kind='institution'][data-brand-identifier='ally']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-source='savings-bucket']")).toBeNull();
+  });
+
+  it("renders savings and checking accounts from the same institution with the same mark path", () => {
+    mockState.portfolio.bankAccounts = [
+      { id: "chk-1", bank: "Capital One", accountType: "checking", name: "360 Checking", balance: 2400 },
+      { id: "sav-1", bank: "Capital One", accountType: "savings", name: "360 Performance Savings", balance: 18000 },
+    ];
+
+    renderBankAccounts();
+
+    expect(container?.querySelectorAll("[data-brand-kind='institution'][data-brand-identifier='capitalone']")).toHaveLength(2);
+  });
+
+  it("renders credit card rows with issuer BrandMark", () => {
+    mockState.portfolio.cards = [
+      { id: "card-1", institution: "Capital One", issuer: "Capital One", name: "SavorOne", balance: 120, limit: 5000, last4: "1184" },
+    ];
+
+    renderCreditCards();
+
+    const visual = container?.querySelector("[data-card-brand-visual='true']") as HTMLElement | null;
+    expect(visual).toBeTruthy();
+    expect(visual?.style.width).toBe("40px");
+    expect(visual?.style.height).toBe("40px");
+    expect(container?.querySelector("[data-brand-kind='issuer'][data-brand-identifier='capitalone']")).toBeTruthy();
+  });
+
+  it("renders credit card last-four in row metadata instead of inside the logo tile", () => {
+    mockState.portfolio.cards = [
+      { id: "card-1", institution: "Capital One", issuer: "Capital One", name: "SavorOne", balance: 120, limit: 5000, last4: "1184" },
+    ];
+
+    renderCreditCards();
+
+    const chip = container?.querySelector("[data-card-last4='true']");
+    expect(chip?.textContent).toContain("1184");
+    expect(container?.querySelector("[data-card-brand-visual='true'] [data-card-last4='true']")).toBeNull();
+  });
+
+  it("keeps credit card issuer visuals when no last-four is available", () => {
+    mockState.portfolio.cards = [
+      { id: "card-1", institution: "Chase", issuer: "Chase", name: "Freedom", balance: 0, limit: 7000 },
+    ];
+
+    renderCreditCards();
+
+    expect(container?.querySelector("[data-brand-kind='issuer'][data-brand-identifier='chase']")).toBeTruthy();
+    expect(container?.querySelector("[data-card-last4='true']")).toBeNull();
+  });
+
+  it("derives the credit card metadata chip from mask when explicit last-four is absent", () => {
+    mockState.portfolio.cards = [
+      { id: "card-1", institution: "Chase", issuer: "Chase", name: "Freedom", balance: 0, limit: 7000, mask: "•••• 4211" },
+    ];
+
+    renderCreditCards();
+
+    const chip = container?.querySelector("[data-card-last4='true']");
+    expect(chip?.textContent).toContain("4211");
+    expect(container?.querySelector("[data-card-brand-visual='true'] [data-card-last4='true']")).toBeNull();
+  });
+
+  it("renders Plaid brokerage rows with institution BrandMark", () => {
+    mockState.settings.financialConfig = {
+      holdings: { roth: [], k401: [], brokerage: [], crypto: [], hsa: [] },
+      plaidInvestments: [
+        { id: "inv-1", institution: "Fidelity", name: "Brokerage", bucket: "brokerage", _plaidBalance: 54000, _plaidAccountId: "acct-1", _plaidConnectionId: "conn-1" },
+      ],
+      trackBrokerage: true,
+      trackHSA: true,
+    } as unknown as CatalystCashConfig;
+
+    renderInvestments();
+
+    expect(container?.querySelector("[data-brand-kind='institution'][data-brand-identifier='fidelity']")).toBeTruthy();
+  });
+
+  it("renders Plaid HSA rows with institution BrandMark", () => {
+    mockState.settings.financialConfig = {
+      holdings: { roth: [], k401: [], brokerage: [], crypto: [], hsa: [] },
+      plaidInvestments: [
+        { id: "hsa-1", institution: "HealthEquity", name: "HSA", bucket: "hsa", _plaidBalance: 3200, _plaidAccountId: "acct-1", _plaidConnectionId: "conn-1" },
+      ],
+      trackBrokerage: true,
+      trackHSA: true,
+    } as unknown as CatalystCashConfig;
+
+    renderInvestments();
+
+    expect(container?.querySelector("[data-brand-kind='institution'][data-brand-identifier='healthequity']")).toBeTruthy();
+  });
+
+  it("composes Citi light-plate metadata through issuer card visuals", () => {
+    mockState.portfolio.cards = [
+      { id: "card-1", institution: "Citi", issuer: "Citi", name: "Custom Cash", balance: 48, limit: 6000, last4: "3310" },
+    ];
+
+    renderCreditCards();
+
+    expect(container?.querySelector("[data-brand-kind='issuer'][data-brand-identifier='citi']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-light-plate='true']")).toBeTruthy();
+  });
+});

@@ -13,7 +13,7 @@
   import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
   import UiGlyph from "../UiGlyph.js";
   import { fmt } from "../utils.js";
-  import RewardCardVisual from "../RewardCardVisual.js";
+  import CardBrandVisual from "../CardBrandVisual.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
@@ -77,6 +77,14 @@ const compactMonoInputStyle = {
     fontFamily: T.font.mono,
     fontWeight: 600,
 };
+
+function getCardLastFour(card: Pick<CardRecord, "last4" | "mask" | "notes">) {
+    const explicitLast4 = String(card.last4 || "").replace(/\D/g, "").slice(-4);
+    if (explicitLast4.length === 4) return explicitLast4;
+    const maskLast4 = String(card.mask || "").replace(/\D/g, "").slice(-4);
+    if (maskLast4.length === 4) return maskLast4;
+    return String(card.notes || "").match(/···(\d{3,4})/)?.[1] || null;
+}
 
 const compactMiniInputStyle = {
     ...compactInputStyle,
@@ -272,9 +280,7 @@ export default function CreditCardsSection({
             return stripped.replace(/\s+/g, " ").replace(/credit card/gi, "Credit Card").trim();
         }
 
-        const last4 =
-            String(card.last4 || card.mask || "").trim() ||
-            ((card.notes || "").match(/···(\d{3,4})/)?.[1] || "");
+        const last4 = getCardLastFour(card);
         if (last4) return `Card •••${last4}`;
 
         const dupes = sortedCards.filter((c) => c.institution === card.institution && /^(credit card|card)$/i.test((c.name || "").trim()));
@@ -373,8 +379,9 @@ export default function CreditCardsSection({
                                             ? T.status.amber
                                             : T.accent.emerald;
                             if (editingCard !== card.id) {
+                                const last4 = getCardLastFour(card);
                                 const cardVisual = (
-                                    <RewardCardVisual card={card} size="mini" subtitle={card.last4 || card.mask ? `•••• ${card.last4 || card.mask}` : "Tracked"} style={{ width: 56, height: 35, borderRadius: 8 }} />
+                                    <CardBrandVisual card={card} style={{ width: 40, height: 40, borderRadius: 10 }} />
                                 );
                                 const cardTitle = (
                                     <div
@@ -481,6 +488,25 @@ export default function CreditCardsSection({
                                                 {chip.label}
                                             </span>
                                         ))}
+                                        {last4 ? (
+                                            <span
+                                                data-card-last4="true"
+                                                style={{
+                                                    padding: "2px 6px",
+                                                    borderRadius: 999,
+                                                    background: T.bg.surface,
+                                                    border: `1px solid ${T.border.subtle}`,
+                                                    color: T.text.muted,
+                                                    fontFamily: T.font.mono,
+                                                    fontSize: 8,
+                                                    fontWeight: 800,
+                                                    lineHeight: 1.1,
+                                                    letterSpacing: 0,
+                                                }}
+                                            >
+                                                &bull;&bull; {last4}
+                                            </span>
+                                        ) : null}
                                         {plannedState?.remainingAmount && (
                                             <span style={{ padding: "1px 6px", borderRadius: 999, background: `${T.accent.emerald}12`, border: `1px solid ${T.accent.emerald}1f`, fontSize: 8, fontWeight: 800, fontFamily: T.font.mono, color: T.accent.emerald }}>
                                                 Planned {fmt(plannedState.projectedBalance || 0)}
@@ -510,7 +536,7 @@ export default function CreditCardsSection({
                                             padding: "8px 10px 8px 16px",
                                         }}
                                         gridStyle={{
-                                            gridTemplateColumns: "56px minmax(0, 1fr) minmax(92px, auto)",
+                                            gridTemplateColumns: "40px minmax(0, 1fr) minmax(92px, auto)",
                                             columnGap: 8,
                                             rowGap: 2,
                                             alignItems: "center",

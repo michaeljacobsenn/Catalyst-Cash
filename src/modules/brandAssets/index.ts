@@ -29,17 +29,7 @@ const institutionAssets: Record<string, string> = {
   ally: new URL("./institutions/ally.svg", import.meta.url).href,
 };
 
-const issuerAssets: Record<string, string> = {
-  chase: new URL("./issuers/chase.svg", import.meta.url).href,
-  americanexpress: new URL("./issuers/amex.svg", import.meta.url).href,
-  amex: new URL("./issuers/amex.svg", import.meta.url).href,
-  capitalone: new URL("./issuers/capitalone.svg", import.meta.url).href,
-  citi: new URL("./issuers/citi.svg", import.meta.url).href,
-  discover: new URL("./issuers/discover.svg", import.meta.url).href,
-  apple: new URL("./issuers/apple.svg", import.meta.url).href,
-  fidelity: new URL("./issuers/fidelity.svg", import.meta.url).href,
-  bankofamerica: new URL("./issuers/bankofamerica.svg", import.meta.url).href,
-};
+const issuerAssets: Record<string, string> = {};
 
 export const brandAssetRegistry: Record<BrandAssetKind, Record<string, string>> = {
   merchant: merchantAssets,

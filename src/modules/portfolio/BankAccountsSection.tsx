@@ -5,7 +5,7 @@
   import FinancialRow from "../components/FinancialRow.js";
   import { T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
-  import { Check,Edit3,Landmark,PiggyBank,Vault } from "../icons";
+  import { Check,Edit3,Landmark,Vault } from "../icons";
   import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
@@ -205,7 +205,6 @@ export default function BankAccountsSection({
         ].filter(Boolean) as Array<{ label: string; tone: "warning" | "muted" | "good" | "info" }>;
         const accentColor = assetHeaderAccent;
         const isHighBalance = liveBalance > 0;
-        const isSavingsBucket = acct.accountType === "savings";
         const balanceMeta = acct.apy && acct.apy > 0 ? `${acct.apy}% APY` : acct.accountType === "checking" ? "Checking" : "Savings";
         const accountVisualStyle = {
             width: 36,
@@ -224,23 +223,7 @@ export default function BankAccountsSection({
             plannedState?.remainingAmount ? `Planned ${fmt(plannedState.projectedBalance || 0)}` : null,
         ].filter(Boolean) as string[];
         if (editingBank !== acct.id) {
-            const accountVisual = isSavingsBucket ? (
-                <span
-                    aria-label={`${getAccountDisplayName(acct)} savings bucket`}
-                    title={`${getAccountDisplayName(acct)} savings bucket`}
-                    data-brand-source="savings-bucket"
-                    style={{
-                        ...accountVisualStyle,
-                        borderRadius: 10,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        boxSizing: "border-box",
-                    }}
-                >
-                    <PiggyBank size={16} strokeWidth={1.9} />
-                </span>
-            ) : (
+            const accountVisual = (
                 <BrandMark
                     identifier={acct.bank || getAccountDisplayName(acct)}
                     kind="institution"

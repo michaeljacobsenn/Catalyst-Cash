@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { T } from "../constants.js";
 import {
   getBundledBrandAsset,
@@ -80,6 +80,12 @@ export interface BrandMarkProps {
   domain?: string | null | undefined;
   allowBrandGlyphs?: boolean;
   genericFallbackMode?: "category" | "bill";
+  pendingFallback?: ReactNode;
+  terminalFallback?: ReactNode;
+  imageFit?: CSSProperties["objectFit"];
+  imageLoading?: "eager" | "lazy";
+  imagePadding?: CSSProperties["padding"];
+  timeoutMs?: number;
   className?: string;
   style?: CSSProperties;
 }
@@ -296,6 +302,12 @@ export function BrandMark({
   domain,
   allowBrandGlyphs = true,
   genericFallbackMode = "category",
+  pendingFallback,
+  terminalFallback,
+  imageFit,
+  imageLoading = "eager",
+  imagePadding = 0,
+  timeoutMs = 1200,
   className,
   style,
 }: BrandMarkProps) {
@@ -304,7 +316,7 @@ export function BrandMark({
   const normalizedDomainOverride = useMemo(() => normalizeBrandDomain(domain), [domain]);
   const officialIcon = useMemo(() => kind === "merchant" ? getOfficialBrandIcon(normalizedIdentifier) : null, [kind, normalizedIdentifier]);
   const bundledSrc = useMemo(() => getBundledBrandAsset(identifier, kind), [identifier, kind]);
-  const preferBackendBrandAsset = kind === "institution";
+  const preferBackendBrandAsset = kind === "institution" || kind === "issuer";
   const canonicalBrandMetadata = useMemo(() => getCanonicalBrandMetadata(identifier, kind, domain), [domain, identifier, kind]);
   const backendBrandAssetSrc = useMemo(
     () => officialIcon || (!preferBackendBrandAsset && bundledSrc) ? null : getBackendBrandAssetImageUrl(identifier, kind, sizePx, domain),
@@ -358,11 +370,12 @@ export function BrandMark({
     ? "official-icon"
     : src
     ? (src === bundledSrc ? "bundled" : src === backendBrandAssetSrc ? "backend-brand-asset" : "official-site-icon")
-    : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "monogram";
+    : terminalFallback ? "terminal-fallback" : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "monogram";
   const isMerchantMark = kind === "merchant";
   const monogram = getMonogram(label, normalizedIdentifier);
   const pendingRemoteImage = Boolean(src && src !== bundledSrc && loadedSrc !== src);
-  const pendingInstitutionPlaceholder = pendingRemoteImage && kind === "institution" && src === backendBrandAssetSrc;
+  const pendingFinancialPlaceholder = pendingRemoteImage && (kind === "institution" || kind === "issuer") && src === backendBrandAssetSrc;
+  const resolvedImageFit = imageFit || (kind === "institution" || kind === "issuer" ? "contain" : "cover");
   const shouldRenderLightPlate = Boolean(canonicalBrandMetadata?.needsLightPlate && src === backendBrandAssetSrc);
   const pendingBrandGlyph = pendingRemoteImage && allowBrandGlyphs && kind === "merchant" && !officialIcon
     ? getBrandGlyphTheme(normalizedIdentifier)
@@ -389,11 +402,11 @@ export function BrandMark({
     if (!src || loadedSrc === src || typeof window === "undefined") return undefined;
     const timeout = window.setTimeout(() => {
       markImageSourceFailed(src);
-    }, 2600);
+    }, timeoutMs);
     return () => window.clearTimeout(timeout);
-  }, [src, loadedSrc, bundledSrc, backendBrandAssetSrc, officialSiteTouchIconSrc, officialSiteFaviconSrc]);
+  }, [src, loadedSrc, bundledSrc, backendBrandAssetSrc, officialSiteTouchIconSrc, officialSiteFaviconSrc, timeoutMs]);
 
-  if (institutionTheme && !officialIcon && !src && !brandGlyph && !neutralCategory) {
+  if (institutionTheme && !terminalFallback && !officialIcon && !src && !brandGlyph && !neutralCategory) {
     return (
       <span
         className={className}
@@ -523,10 +536,23 @@ export function BrandMark({
             />
           ) : null}
           {pendingRemoteImage ? (
-            pendingInstitutionPlaceholder ? (
+            pendingFallback ? (
               <span
                 aria-hidden="true"
-                data-brand-pending-placeholder="institution"
+                data-brand-pending-fallback="custom"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  zIndex: 1,
+                  display: "block",
+                }}
+              >
+                {pendingFallback}
+              </span>
+            ) : pendingFinancialPlaceholder ? (
+              <span
+                aria-hidden="true"
+                data-brand-pending-placeholder={kind}
                 style={{
                   display: "grid",
                   placeItems: "center",
@@ -593,7 +619,7 @@ export function BrandMark({
           <img
             src={src}
             alt=""
-            loading="lazy"
+            loading={imageLoading}
             decoding="async"
             width={sizePx}
             height={sizePx}
@@ -615,15 +641,27 @@ export function BrandMark({
               width: "100%",
               height: "100%",
               display: "block",
-              objectFit: "cover",
+              objectFit: resolvedImageFit,
               objectPosition: "center",
               opacity: loadedSrc === src ? 1 : 0,
-              padding: 0,
+              padding: imagePadding,
               boxSizing: "border-box",
               zIndex: 2,
             }}
           />
         </>
+      ) : terminalFallback ? (
+        <span
+          aria-hidden="true"
+          data-brand-terminal-fallback="custom"
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "block",
+          }}
+        >
+          {terminalFallback}
+        </span>
       ) : brandGlyph ? (
         <span
           aria-hidden="true"
