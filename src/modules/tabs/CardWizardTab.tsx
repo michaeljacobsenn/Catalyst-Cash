@@ -4,6 +4,7 @@
   import { getShortCardLabel } from "../cards.js";
   import { DynamicFitText } from "../components/DynamicFitText.js";
   import { T } from "../constants.js";
+  import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
   import { log } from "../logger.js";
   import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -328,6 +329,94 @@ function formatCompactCurrency(value: number | null | undefined) {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   });
+}
+
+export function buildRewardsOperationalSummary({
+  signupBonuses = [],
+  activeOffers = [],
+}: {
+  signupBonuses?: SignupBonus[];
+  activeOffers?: RewardOffer[];
+}) {
+  const activeBonuses = signupBonuses.filter((bonus) => {
+    if (!bonus) return false;
+    if (bonus.endDate) {
+      const deadline = new Date(`${bonus.endDate}T23:59:59`);
+      if (Number.isFinite(deadline.getTime()) && deadline.getTime() < Date.now()) return false;
+    }
+    return true;
+  });
+  const nextDeadline = activeBonuses
+    .filter((bonus) => bonus.endDate)
+    .sort((left, right) => String(left.endDate).localeCompare(String(right.endDate)))[0]?.endDate || null;
+
+  return [
+    { label: "Active bonuses", value: String(activeBonuses.length), detail: activeBonuses.length === 1 ? "offer tracked" : "offers tracked" },
+    { label: "Active offers", value: String(activeOffers.length), detail: activeOffers.length === 1 ? "card offer" : "card offers" },
+    { label: "Next deadline", value: nextDeadline ? formatIsoDateMmDdYyyy(nextDeadline, nextDeadline) : "None", detail: nextDeadline ? "welcome offer" : "no deadlines" },
+  ];
+}
+
+type RewardsOperationalSummaryMetric = ReturnType<typeof buildRewardsOperationalSummary>[number];
+
+interface RewardsTrackerHeaderProps {
+  denseEmbedded?: boolean;
+  embedded?: boolean;
+  isNarrowPhone?: boolean;
+  rewardsTrackerTitleSize?: number;
+  summary: RewardsOperationalSummaryMetric[];
+}
+
+export function RewardsTrackerHeader({
+  denseEmbedded = false,
+  embedded = false,
+  isNarrowPhone = false,
+  rewardsTrackerTitleSize = 28,
+  summary,
+}: RewardsTrackerHeaderProps) {
+  return (
+    <div className="fade-in" data-rewards-tracker-header="true" style={{ marginTop: embedded ? 0 : 8, display: "grid", gap: 12, paddingBottom: 4, borderBottom: `1px solid ${T.border.subtle}` }}>
+      <div style={eyebrowStyle()}>
+        Rewards
+      </div>
+      <h1 style={{ fontSize: rewardsTrackerTitleSize, fontWeight: 900, color: T.text.primary, margin: 0, letterSpacing: 0, lineHeight: 1.08 }}>
+        Bonuses and activated offers
+      </h1>
+      <p style={{ fontSize: denseEmbedded ? 11.5 : 12.5, color: T.text.secondary, maxWidth: 520, lineHeight: 1.45, margin: 0 }}>
+        Track welcome bonuses and the few issuer offers worth remembering. Best-card search lives in the Best Card tab.
+      </p>
+      <div
+        data-rewards-operational-summary="true"
+        style={{
+          display: "grid",
+          gridTemplateColumns: isNarrowPhone ? "repeat(3, minmax(0, 1fr))" : "repeat(3, minmax(120px, 1fr))",
+          gap: 8,
+          paddingTop: 2,
+        }}
+      >
+        {summary.map((metric) => (
+          <div
+            key={metric.label}
+            style={{
+              minWidth: 0,
+              padding: "10px 0",
+              borderTop: `1px solid ${T.border.subtle}`,
+            }}
+          >
+            <div style={{ color: T.text.dim, fontSize: 10, fontWeight: 850, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {metric.label}
+            </div>
+            <div style={{ marginTop: 4, color: T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+              {metric.value}
+            </div>
+            <div style={{ marginTop: 4, color: T.text.secondary, fontSize: 10.5, lineHeight: 1.25, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {metric.detail}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function formatRewardCategoryLabel(value: string | null | undefined) {
@@ -1536,6 +1625,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       action: null,
     },
   ];
+  const rewardsOperationalSummary = useMemo(
+    () => buildRewardsOperationalSummary({ signupBonuses, activeOffers }),
+    [activeOffers, signupBonuses]
+  );
 
   return (
     <div ref={scrollRef} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1 }}>
@@ -1789,17 +1882,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
         )}
           </>
         ) : (
-          <div className="fade-in" style={{ marginTop: embedded ? 0 : 8, display: "grid", gap: 6 }}>
-            <div style={eyebrowStyle()}>
-              Rewards
-            </div>
-            <h1 style={{ fontSize: rewardsTrackerTitleSize, fontWeight: 900, color: T.text.primary, margin: 0, letterSpacing: 0, lineHeight: 1.08 }}>
-              Bonuses and activated offers
-            </h1>
-            <p style={{ fontSize: denseEmbedded ? 11.5 : 12.5, color: T.text.secondary, maxWidth: 520, lineHeight: 1.45, margin: 0 }}>
-              Track welcome bonuses and the few issuer offers worth remembering. Best-card search lives in the Best Card tab.
-            </p>
-          </div>
+          <RewardsTrackerHeader
+            denseEmbedded={denseEmbedded}
+            embedded={embedded}
+            isNarrowPhone={isNarrowPhone}
+            rewardsTrackerTitleSize={rewardsTrackerTitleSize}
+            summary={rewardsOperationalSummary}
+          />
         )}
 
         {rewardsTrackerOnly && (

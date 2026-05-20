@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Card as PortfolioCard } from "../../types/index.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import BrandMark from "../components/BrandMark.js";
+import { StatCard } from "../components/StatCard.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
@@ -15,9 +16,10 @@ import SearchableSelect from "../SearchableSelect.js";
 import { Card } from "../ui.js";
 import {
   rewardsEyebrowStyle,
+  rewardsFormWellStyle,
   rewardsIconTileStyle,
-  rewardsInsetStyle,
-  rewardsSectionFrameStyle,
+  rewardsListRowStyle,
+  rewardsMetaPillStyle,
 } from "./rewardsSectionFrame.js";
 
 const OFFER_CATEGORIES = [
@@ -178,11 +180,11 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
     <Card
       className="fade-in"
       style={{
-        ...rewardsSectionFrameStyle({ accent: T.status.green, padding: isNarrowPhone ? "16px 14px" : "18px" }),
         display: "grid",
         gap: 12,
       }}
     >
+      <div data-rewards-panel-card="activated-offers" style={{ display: "grid", gap: 12 }}>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 10 }}>
           <span style={rewardsIconTileStyle(T.status.green, 34)}>
@@ -234,17 +236,20 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
         </button>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+      <div data-rewards-metric-grid="activated-offers" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
         {[
           { label: "Tracked value", value: offerValueTotal > 0 ? formatMoney(offerValueTotal) : activeOfferCount ? "Variable" : "$0", detail: offerValueTotal > 0 ? "fixed or capped" : "percent offers", tone: T.status.green },
           { label: "Direct matches", value: `${merchantOfferCount}`, detail: activeOfferCount ? "merchant-specific" : "none yet", tone: merchantOfferCount > 0 ? T.accent.primary : T.text.dim },
           { label: "Next expiry", value: nextExpiringOffer ? formatDate(nextExpiringOffer.expiresAt) : "None", detail: nextExpiringOffer ? nextExpiringOffer.merchantName || formatCategoryLabel(nextExpiringOffer.category) : "no active expiry", tone: nextExpiringOffer ? T.status.amber : T.text.dim },
         ].map((metric) => (
-          <div key={metric.label} style={{ ...rewardsInsetStyle({ accent: metric.tone }), minWidth: 0, padding: "11px 10px", display: "grid", gap: 5 }}>
-            <div style={rewardsEyebrowStyle()}>{metric.label}</div>
-            <div style={{ fontSize: 16, fontWeight: 950, color: metric.tone, lineHeight: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{metric.value}</div>
-            <div style={{ fontSize: 10.5, fontWeight: 750, color: T.text.secondary, lineHeight: 1.25, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{metric.detail}</div>
-          </div>
+          <StatCard
+            key={metric.label}
+            label={metric.label}
+            value={metric.value}
+            descriptor={metric.detail}
+            tone={metric.tone === T.status.green ? "success" : metric.tone === T.accent.primary ? "primary" : "neutral"}
+            variant="compact"
+          />
         ))}
       </div>
 
@@ -328,7 +333,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
       )}
 
       {activeOfferCount > 0 && (
-        <div style={{ display: "grid", gap: 10 }}>
+        <div data-rewards-list="activated-offers" style={{ display: "grid", gap: 10 }}>
           {visibleOffers.map((offer) => (
             <SavedOfferCard
               key={offer.id}
@@ -353,6 +358,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
           )}
         </div>
       )}
+      </div>
     </Card>
   );
 }
@@ -418,7 +424,7 @@ function SavedOfferCard({
   const maxReward = Number(offer.maxReward) > 0 ? `Cap ${formatMoney(offer.maxReward)}` : "No cap";
 
   return (
-    <div style={savedCardStyle}>
+    <div data-rewards-list-row="activated-offer" style={rewardsListRowStyle()}>
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
         <div style={{ minWidth: 0, display: "grid", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
@@ -447,7 +453,7 @@ function SavedOfferCard({
 
 function OfferMeta({ icon, label }: { icon: ReactNode; label: string }) {
   return (
-    <div style={{ minHeight: 30, display: "flex", alignItems: "center", gap: 6, padding: "0 8px", borderRadius: 10, border: `1px solid ${T.border.subtle}`, background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`, color: T.text.secondary, fontSize: 10, fontWeight: 800, minWidth: 0, boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)" }}>
+    <div style={rewardsMetaPillStyle()}>
       <span style={{ display: "flex", color: T.text.dim, flexShrink: 0 }}>{icon}</span>
       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
     </div>
@@ -463,13 +469,7 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
 }
 
 const formShellStyle = {
-  display: "grid",
-  gap: 10,
-  padding: 10,
-  borderRadius: 16,
-  border: `1px solid ${T.border.subtle}`,
-  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
+  ...rewardsFormWellStyle(),
 } as const;
 
 const formHeaderStyle = {
@@ -511,16 +511,6 @@ const smallSecondaryButtonStyle = {
   fontSize: 12,
   fontWeight: 900,
   cursor: "pointer",
-} as const;
-
-const savedCardStyle = {
-  padding: 12,
-  borderRadius: 16,
-  border: `1px solid ${T.border.subtle}`,
-  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
-  display: "grid",
-  gap: 10,
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
 } as const;
 
 const inputStyle = {

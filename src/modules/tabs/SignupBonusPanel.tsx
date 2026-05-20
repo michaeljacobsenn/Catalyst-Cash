@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
+import { StatCard } from "../components/StatCard.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
@@ -23,10 +24,12 @@ import { Card } from "../ui.js";
 import { db } from "../utils.js";
 import {
   rewardsEyebrowStyle,
+  rewardsFormWellStyle,
   rewardsIconTileStyle,
-  rewardsInsetStyle,
-  rewardsSectionFrameStyle,
+  rewardsListRowStyle,
+  rewardsMetaPillStyle,
 } from "./rewardsSectionFrame.js";
+import ProBanner from "./ProBanner.js";
 
 interface SignupBonusPanelProps {
   activeCreditCards: PortfolioCard[];
@@ -338,60 +341,14 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
 
   if (trackerLocked) {
     return (
-      <Card
-        className="fade-in"
-        style={{
-          ...rewardsSectionFrameStyle({ accent: T.status.purple, padding: isNarrowPhone ? "16px 14px" : "18px" }),
-          display: "grid",
-          gap: 14,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-              <span style={rewardsIconTileStyle(T.status.purple, 34)}>
-                <CreditCard size={16} />
-              </span>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ ...rewardsEyebrowStyle(), color: T.status.purple }}>
-                  Pro automation
-                </div>
-                <div style={{ fontSize: 12, color: T.text.secondary, marginTop: 2 }}>
-                  Welcome offer monitor
-                </div>
-              </div>
-            </div>
-            <div style={{ fontSize: isNarrowPhone ? 18 : 20, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
-              Welcome bonus tracking
-            </div>
-            <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 5, maxWidth: 560 }}>
-              Pro monitors linked-card spend, deadline pace, estimated value, and completion alerts so bonus progress does not depend on memory.
-            </div>
-          </div>
-          <button type="button" onClick={() => { haptic.selection(); onUpgrade?.(); }} style={pillButtonStyle}>
-            Upgrade
-          </button>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-          {["Spend progress", "Deadline pace", "Bonus value"].map((label) => (
-            <div
-              key={label}
-              style={{
-                minHeight: 38,
-                display: "flex",
-                alignItems: "center",
-                padding: "9px 10px",
-                ...rewardsInsetStyle({ accent: T.status.purple }),
-                color: T.text.secondary,
-                fontSize: 11,
-                fontWeight: 850,
-              }}
-            >
-              {label}
-            </div>
-          ))}
-        </div>
-      </Card>
+      <div className="fade-in" data-rewards-pro-gate="welcome-bonuses">
+        <ProBanner
+          compact
+          {...(onUpgrade ? { onUpgrade } : {})}
+          label="Welcome bonus tracking"
+          sublabel="Pro monitors linked-card spend, deadline pace, estimated value, and completion alerts."
+        />
+      </div>
     );
   }
 
@@ -399,11 +356,11 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
     <Card
       className="fade-in"
       style={{
-        ...rewardsSectionFrameStyle({ accent: T.status.purple, padding: isNarrowPhone ? "16px 14px" : "18px" }),
         display: "grid",
         gap: 14,
       }}
     >
+      <div data-rewards-panel-card="welcome-bonuses" style={{ display: "grid", gap: 14 }}>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
@@ -452,7 +409,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
         </button>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+      <div data-rewards-metric-grid="welcome-bonuses" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
         {[
           { label: "Active value", value: totalRewardValue > 0 ? formatMoney(totalRewardValue) : "$0", detail: activeCount > 0 ? "eligible rewards" : "no offers", tone: T.text.primary },
           {
@@ -463,11 +420,14 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
           },
           { label: "Next deadline", value: nextDeadline ? formatDate(nextDeadline.bonus.endDate) : "None", detail: nextDeadline?.daysLeft != null ? `${nextDeadline.daysLeft} days left` : "no deadline", tone: nextDeadline ? T.status.amber : T.text.dim },
         ].map((metric) => (
-          <div key={metric.label} style={{ minWidth: 0, padding: "12px 11px", ...rewardsInsetStyle(), display: "grid", gap: 6 }}>
-            <div style={rewardsEyebrowStyle()}>{metric.label}</div>
-            <div style={{ fontSize: 18, fontWeight: 950, color: metric.tone, lineHeight: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{metric.value}</div>
-            <div style={{ fontSize: 10.5, fontWeight: 800, color: T.text.secondary, lineHeight: 1.25 }}>{metric.detail}</div>
-          </div>
+          <StatCard
+            key={metric.label}
+            label={metric.label}
+            value={metric.value}
+            descriptor={metric.detail}
+            tone={metric.tone === T.status.green ? "success" : metric.tone === T.accent.primary ? "primary" : "neutral"}
+            variant="compact"
+          />
         ))}
       </div>
 
@@ -557,7 +517,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       )}
 
       {progressList.length > 0 && (
-        <div style={{ display: "grid", gap: 10 }}>
+        <div data-rewards-list="welcome-bonuses" style={{ display: "grid", gap: 10 }}>
           {progressList.map((item) => {
             const tone = item.dataStatus === "missing" ? T.status.amber : item.status === "expired" ? T.status.red : item.status === "behind" ? T.status.amber : item.status === "completed" ? T.status.green : T.status.purple;
             const statusLabel = item.dataStatus === "missing"
@@ -567,7 +527,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                 : item.status === "completed" ? "Goal hit" : item.status === "expired" ? "Expired" : item.status === "behind" ? "Needs more spend" : "On track";
             const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Pending" : formatMoney(item.totalSpend);
             return (
-              <div key={item.bonus.id} style={{ padding: isNarrowPhone ? 12 : 14, ...rewardsInsetStyle({ accent: tone }), display: "grid", gap: 11 }}>
+              <div key={item.bonus.id} data-rewards-list-row="welcome-bonus" style={rewardsListRowStyle()}>
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.2 }}>
@@ -612,6 +572,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
           })}
         </div>
       )}
+      </div>
     </Card>
   );
 }
@@ -661,7 +622,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div style={{ minWidth: 0, padding: "9px 10px", borderRadius: 12, border: `1px solid ${T.border.subtle}`, background: `${T.bg.surface}80` }}>
+    <div style={{ minWidth: 0, padding: "9px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.subtle}`, background: T.bg.surface }}>
       <div style={{ fontSize: 8.5, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</div>
       <div style={{ fontSize: 12.5, fontWeight: 950, color: T.text.primary, marginTop: 3, lineHeight: 1.12, overflowWrap: "anywhere" }}>{value}</div>
     </div>
@@ -670,7 +631,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
 
 function BonusMeta({ icon, label }: { icon: ReactNode; label: string }) {
   return (
-    <div style={{ minHeight: 26, display: "flex", alignItems: "center", gap: 5, padding: "0 7px", borderRadius: 999, border: `1px solid ${T.border.subtle}`, background: `${T.bg.surface}99`, color: T.text.secondary, fontSize: 9.5, fontWeight: 800, minWidth: 0 }}>
+    <div style={rewardsMetaPillStyle()}>
       <span style={{ display: "flex", color: T.text.dim, flexShrink: 0 }}>{icon}</span>
       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
     </div>
@@ -686,13 +647,7 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
 }
 
 const formShellStyle = {
-  display: "grid",
-  gap: 10,
-  padding: 10,
-  borderRadius: 16,
-  border: `1px solid ${T.border.subtle}`,
-  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
+  ...rewardsFormWellStyle(),
 } as const;
 
 const formHeaderStyle = {
