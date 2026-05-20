@@ -258,6 +258,25 @@ describe("demo audit payload", () => {
     ]);
   });
 
+  it("loads a requested curated demo stage with the correct portfolio and audit data", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-17T12:00:00.000Z"));
+
+    const payload = getDemoAuditPayload({}, [], "steady_builder");
+
+    expect(payload.audit.demoScenarioId).toBe("steady_builder");
+    expect(payload.audit.demoScenarioName).toBe("Maya Chen - Month 5");
+    expect(payload.demoScenarioMeta.name).toBe("Maya Chen - Month 5");
+    expect(payload.demoConfig._demoStage).toBe("steady_builder");
+    expect(payload.audit.parsed.healthScore?.score).toBe(84);
+    expect(payload.demoCards.find((card) => card.nickname === "SavorOne")?.balance).toBe(1800);
+    expect(payload.demoBankAccounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0)).toBe(7500);
+    expect(payload.demoRenewals.every((renewal) => renewal.id.startsWith("demo-steady-builder-ren-"))).toBe(true);
+    expect(payload.audit.demoPortfolio?.cards).toEqual(payload.demoCards);
+    expect(payload.audit.demoPortfolio?.bankAccounts).toEqual(payload.demoBankAccounts);
+    expect(payload.audit.demoPortfolio?.renewals).toEqual(payload.demoRenewals);
+  });
+
   it("includes a debt recovery scenario with payoff-first guidance", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-17T12:00:00.000Z"));

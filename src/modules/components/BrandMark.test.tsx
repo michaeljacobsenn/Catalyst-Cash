@@ -92,22 +92,32 @@ describe("BrandMark", () => {
     expect(container?.querySelector("svg")).toBeTruthy();
   });
 
-  it("renders institution aliases as issuer-color surfaces without wordmarks", () => {
+  it("uses bundled institution logos before issuer-color fallback surfaces", () => {
     render(<BrandMark identifier="American Express" kind="institution" size="md" fallback="American Express" />);
 
-    expect(container?.querySelector("[data-brand-source='issuer-surface']")?.getAttribute("data-brand-identifier")).toBe("americanexpress");
-    expect(container?.querySelector("img")).toBeNull();
+    expect(container?.querySelector("[data-brand-source='bundled']")?.getAttribute("data-brand-identifier")).toBe("americanexpress");
+    expect(container?.querySelector("img")?.getAttribute("src")).toContain("svg");
     expect(container?.textContent).toBe("");
   });
 
-  it("treats Capital One 360 account names as Capital One issuer surfaces, not Discover", () => {
+  it("treats Capital One 360 account names as Capital One bundled assets, not Discover", () => {
     render(<BrandMark identifier="360 Checking" kind="institution" size="md" fallback="360 Checking" />);
 
-    const mark = container?.querySelector("[data-brand-source='issuer-surface']");
+    const mark = container?.querySelector("[data-brand-source='bundled']");
     expect(mark?.getAttribute("data-brand-identifier")).toBe("capitalone");
     expect(mark?.getAttribute("data-brand-key")).toBe("capital-one");
-    expect(container?.querySelector("img")).toBeNull();
+    expect(container?.querySelector("img")?.getAttribute("src")).toContain("svg");
     expect(container?.textContent).toBe("");
+  });
+
+  it("routes unbundled institutions through the backend logo proxy before issuer surfaces", () => {
+    render(<BrandMark identifier="Citi" kind="institution" size="md" fallback="Citi" />);
+
+    const mark = container?.querySelector("[data-brand-source='backend-brand-asset']");
+    const image = container?.querySelector("img");
+    expect(mark?.getAttribute("data-brand-identifier")).toBe("citi");
+    expect(image?.getAttribute("src")).toContain("/api/brand-assets/institution/citi");
+    expect(image?.getAttribute("src")).toContain("domain=citi.com");
   });
 
   it.each([
@@ -125,6 +135,9 @@ describe("BrandMark", () => {
   });
 
   it.each([
+    ["Chipotle", "chipotle", "chipotle.com"],
+    ["Trader Joe's", "traderjoes", "traderjoes.com"],
+    ["Shell", "shell", "shell.com"],
     ["Active & Fit Direct", "activefit", "activeandfitdirect.com"],
     ["Sirius XM", "siriusxm", "siriusxm.com"],
     ["Geico Auto Insurance", "geico", "geico.com"],
@@ -139,39 +152,155 @@ describe("BrandMark", () => {
     expect(mark?.getAttribute("data-brand-identifier")).toBe(brandKey);
     expect(image?.getAttribute("src")).toContain("/api/brand-assets/merchant/");
     expect(image?.getAttribute("src")).toContain(`domain=${encodeURIComponent(domain)}`);
+    expect(image?.getAttribute("src")).toContain("v=v2");
+    expect(image?.getAttribute("src")).not.toContain(".svg");
   });
 
-  it("falls back to a brand-owned site icon before rendering initials when the backend image fails", () => {
+  it("does not render the removed bad bundled Chipotle asset", () => {
+    render(<BrandMark identifier="Chipotle" kind="merchant" size="md" fallback="Chipotle" />);
+
+    expect(container?.querySelector("[data-brand-source='bundled']")).toBeNull();
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    expect(container?.querySelector("img")?.getAttribute("src")).toContain("domain=chipotle.com");
+  });
+
+  it("keeps remote images invisible until load so browser broken-image glyphs never flash", () => {
+    render(<BrandMark identifier="Chipotle" kind="merchant" size="md" fallback="Chipotle" />);
+
+    const pendingImage = container?.querySelector("img") as HTMLImageElement | null;
+    expect(pendingImage?.getAttribute("src")).toContain("domain=chipotle.com");
+    expect(pendingImage?.style.opacity).toBe("0");
+    expect(container?.textContent).toBe("C");
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+
+    Object.defineProperty(pendingImage as HTMLImageElement, "naturalWidth", { configurable: true, value: 128 });
+    Object.defineProperty(pendingImage as HTMLImageElement, "naturalHeight", { configurable: true, value: 128 });
+    act(() => {
+      pendingImage?.dispatchEvent(new Event("load", { bubbles: true }));
+    });
+
+    const loadedImage = container?.querySelector("img") as HTMLImageElement | null;
+    expect(loadedImage?.style.opacity).toBe("1");
+    expect(container?.textContent).toBe("");
+  });
+
+  it("falls back from curated backend assets to official site touch icons without exposing broken images", () => {
     render(<BrandMark identifier="Active & Fit Direct" kind="merchant" size="md" fallback="Active & Fit Direct" />);
 
     const firstImage = container?.querySelector("img");
     expect(firstImage?.getAttribute("src")).toContain("/api/brand-assets/merchant/activefit");
+    expect(firstImage?.style.opacity).toBe("0");
 
     act(() => {
       firstImage?.dispatchEvent(new Event("error", { bubbles: true }));
     });
-
-    const fallbackImage = container?.querySelector("img");
+    const siteIcon = container?.querySelector("img") as HTMLImageElement | null;
     expect(container?.querySelector("[data-brand-source='official-site-icon']")).toBeTruthy();
-    expect(fallbackImage?.getAttribute("src")).toBe("https://activeandfitdirect.com/apple-touch-icon.png");
-
-    act(() => {
-      fallbackImage?.dispatchEvent(new Event("error", { bubbles: true }));
-    });
-    const faviconImage = container?.querySelector("img");
-    expect(faviconImage?.getAttribute("src")).toBe("https://activeandfitdirect.com/favicon.ico");
-
-    act(() => {
-      faviconImage?.dispatchEvent(new Event("error", { bubbles: true }));
-    });
-    expect(container?.querySelector("[data-brand-source='brand-glyph']")).toBeTruthy();
+    expect(siteIcon?.getAttribute("src")).toBe("https://activeandfitdirect.com/apple-touch-icon.png");
+    expect(siteIcon?.style.opacity).toBe("0");
     expect(container?.textContent).toContain("A&F");
+
+    Object.defineProperty(siteIcon as HTMLImageElement, "naturalWidth", { configurable: true, value: 180 });
+    Object.defineProperty(siteIcon as HTMLImageElement, "naturalHeight", { configurable: true, value: 180 });
+    act(() => {
+      siteIcon?.dispatchEvent(new Event("load", { bubbles: true }));
+    });
+    expect((container?.querySelector("img") as HTMLImageElement | null)?.style.opacity).toBe("1");
+    expect(container?.textContent).toBe("");
+  });
+
+  it("keeps favicon fallback only for explicit merchant website domains and rejects tiny favicons", () => {
+    render(
+      <BrandMark
+        identifier="Local Merchant"
+        kind="merchant"
+        size="md"
+        fallback="Local Merchant"
+        domain="https://www.example-shop.com/billing"
+      />
+    );
+
+    const backendImage = container?.querySelector("img");
+    expect(backendImage?.getAttribute("src")).toContain("/api/brand-assets/merchant/localmerchant");
+
+    act(() => {
+      backendImage?.dispatchEvent(new Event("error", { bubbles: true }));
+    });
+    const touchImage = container?.querySelector("img");
+    expect(touchImage?.getAttribute("src")).toBe("https://example-shop.com/apple-touch-icon.png");
+
+    act(() => {
+      touchImage?.dispatchEvent(new Event("error", { bubbles: true }));
+    });
+    const faviconImage = container?.querySelector("img") as HTMLImageElement | null;
+    expect(faviconImage).toBeTruthy();
+    expect(faviconImage?.getAttribute("src")).toBe("https://example-shop.com/favicon.ico");
+
+    Object.defineProperty(faviconImage as HTMLImageElement, "naturalWidth", { configurable: true, value: 16 });
+    Object.defineProperty(faviconImage as HTMLImageElement, "naturalHeight", { configurable: true, value: 16 });
+    act(() => {
+      faviconImage?.dispatchEvent(new Event("load", { bubbles: true }));
+    });
+
+    expect(container?.querySelector("[data-brand-source='monogram']")).toBeTruthy();
+    expect(container?.textContent).toBe("LM");
+  });
+
+  it.each([
+    ["Planet Fitness", "PF"],
+    ["GEICO Auto Insurance", "GE"],
+  ])("falls back to the %s glyph instead of an unknown placeholder when remote images fail", (label, glyph) => {
+    render(<BrandMark identifier={label} kind="merchant" size="md" fallback={label} />);
+
+    for (let index = 0; index < 3; index += 1) {
+      const image = container?.querySelector("img");
+      act(() => {
+        image?.dispatchEvent(new Event("error", { bubbles: true }));
+      });
+    }
+
+    expect(container?.querySelector("[data-brand-source='brand-glyph']")).toBeTruthy();
+    expect(container?.textContent).toContain(glyph);
+    expect(container?.textContent).not.toContain("?");
+  });
+
+  it.each([
+    ["Trader Joe's", "TJ"],
+    ["Verizon Mobile", "VM"],
+    ["Chipotle", "C"],
+  ])("renders an intentional %s monogram instead of a question mark when every logo source fails", (label, monogram) => {
+    render(<BrandMark identifier={label} kind="merchant" size="md" fallback={label} />);
+
+    for (let index = 0; index < 3; index += 1) {
+      const image = container?.querySelector("img");
+      act(() => {
+        image?.dispatchEvent(new Event("error", { bubbles: true }));
+      });
+    }
+
+    expect(container?.querySelector("[data-brand-source='monogram']")).toBeTruthy();
+    expect(container?.textContent).toBe(monogram);
+    expect(container?.textContent).not.toContain("?");
+  });
+
+  it("keeps merchants with available logo sources on the logo path before terminal fallback", () => {
+    render(<BrandMark identifier="Shell" kind="merchant" size="md" fallback="Shell" />);
+
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-source='monogram']")).toBeNull();
+    expect(container?.querySelector("img")?.getAttribute("src")).toContain("domain=shell.com");
   });
 
   it("builds backend brand asset URLs instead of browser-side favicon URLs", () => {
+    expect(getLogoDevImageUrl("DentalSave Plan", "merchant", 40)).toBeNull();
     const url = getBackendBrandAssetImageUrl("DentalSave Plan", "merchant", 40);
     expect(url).toContain("/api/brand-assets/merchant/dentalsave");
     expect(url).toContain("domain=dentalsave.com");
+    expect(url).toContain("v=v2");
+
+    const institutionUrl = getBackendBrandAssetImageUrl("Citi", "institution", 40);
+    expect(institutionUrl).toContain("/api/brand-assets/institution/citi");
+    expect(institutionUrl).toContain("domain=citi.com");
   });
 
   it.each([

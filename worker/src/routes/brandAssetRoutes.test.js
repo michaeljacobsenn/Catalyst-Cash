@@ -34,6 +34,9 @@ describe("brand asset routes", () => {
     expect(__brandAssetRouteInternals.normalizeDomain("https://www.dentalsave.com/path")).toBe("dentalsave.com");
     expect(__brandAssetRouteInternals.normalizeDomain("localhost")).toBe("");
     expect(__brandAssetRouteInternals.normalizeDomain("127.0.0.1")).toBe("");
+    expect(__brandAssetRouteInternals.getRootDomainFallback("music.apple.com")).toBe("apple.com");
+    expect(__brandAssetRouteInternals.getRootDomainFallback("offers.bank.co.uk")).toBe("bank.co.uk");
+    expect(__brandAssetRouteInternals.getRootDomainFallback("dentalsave.com")).toBe("");
   });
 
   it("requires a configured backend provider token", async () => {
@@ -50,6 +53,8 @@ describe("brand asset routes", () => {
       expect(String(url)).toContain("img.logo.dev");
       expect(String(url)).toContain("dentalsave.com");
       expect(String(url)).toContain("size=160");
+      expect(String(url)).toContain("retina=true");
+      expect(String(url)).toContain("fallback=404");
       return new Response(bytes, { status: 200, headers: { "Content-Type": "image/png" } });
     });
 
@@ -63,6 +68,11 @@ describe("brand asset routes", () => {
     expect(response.headers.get("Content-Type")).toBe("image/png");
     expect(response.headers.get("X-Brand-Asset-Source")).toBe("logo-dev");
     expect(cache.put).toHaveBeenCalledTimes(1);
+    expect(cache.match).toHaveBeenCalledWith("https://brand-assets.internal/v2/logo-dev/dentalsave.com/160");
+    expect(cache.put).toHaveBeenCalledWith(
+      "https://brand-assets.internal/v2/logo-dev/dentalsave.com/160",
+      expect.any(Response),
+    );
     expect((await response.arrayBuffer()).byteLength).toBe(2048);
   });
 
@@ -80,5 +90,94 @@ describe("brand asset routes", () => {
 
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ error: "Brand asset is too small for this UI" });
+  });
+
+  it("treats Logo.dev fallback=404 misses as an image-load miss", async () => {
+    stubCache();
+    const fetchWithTimeout = vi.fn(async (url) => {
+      expect(String(url)).toContain("fallback=404");
+      return new Response(null, { status: 404 });
+    });
+
+    const response = await route(
+      "/api/brand-assets/merchant/local?domain=missing-brand.example&size=160",
+      { LOGO_DEV_TOKEN: "logo-token" },
+      fetchWithTimeout,
+    );
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ error: "Brand asset unavailable" });
+  });
+
+  it("retries a root domain when Logo.dev misses a curated subdomain", async () => {
+    stubCache();
+    const bytes = new Uint8Array(2048).fill(7);
+    const fetchWithTimeout = vi.fn(async (url) => {
+      if (String(url).includes("music.apple.com")) {
+        return new Response(null, { status: 404 });
+      }
+      expect(String(url)).toContain("apple.com");
+      return new Response(bytes, { status: 200, headers: { "Content-Type": "image/png" } });
+    });
+
+    const response = await route(
+      "/api/brand-assets/merchant/applemusic?domain=music.apple.com&size=160",
+      { LOGO_DEV_TOKEN: "logo-token" },
+      fetchWithTimeout,
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(2);
+    expect(response.headers.get("X-Brand-Asset-Domain")).toBe("apple.com");
+    expect(response.headers.get("X-Brand-Asset-Requested-Domain")).toBe("music.apple.com");
+    expect((await response.arrayBuffer()).byteLength).toBe(2048);
+  });
+
+  it("does not retry root domains on provider rate limits", async () => {
+    stubCache();
+    const fetchWithTimeout = vi.fn(async () =>
+      new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers: { "Content-Type": "application/json" } })
+    );
+
+    const response = await route(
+      "/api/brand-assets/merchant/applemusic?domain=music.apple.com&size=160",
+      { LOGO_DEV_TOKEN: "logo-token" },
+      fetchWithTimeout,
+    );
+
+    expect(response.status).toBe(429);
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes Logo.dev rate limits through as graceful image-load failures", async () => {
+    stubCache();
+    const fetchWithTimeout = vi.fn(async () =>
+      new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers: { "Content-Type": "application/json" } })
+    );
+
+    const response = await route(
+      "/api/brand-assets/merchant/geico?domain=geico.com&size=160",
+      { LOGO_DEV_TOKEN: "logo-token" },
+      fetchWithTimeout,
+    );
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ error: "Brand asset unavailable" });
+  });
+
+  it("passes Logo.dev outages through as graceful image-load failures", async () => {
+    stubCache();
+    const fetchWithTimeout = vi.fn(async () =>
+      new Response(JSON.stringify({ error: "unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } })
+    );
+
+    const response = await route(
+      "/api/brand-assets/merchant/geico?domain=geico.com&size=160",
+      { LOGO_DEV_TOKEN: "logo-token" },
+      fetchWithTimeout,
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: "Brand asset unavailable" });
   });
 });

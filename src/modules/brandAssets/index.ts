@@ -20,10 +20,7 @@ const merchantAssets: Record<string, string> = {
   target: new URL("./merchants/target.svg", import.meta.url).href,
   walmart: new URL("./merchants/walmart.svg", import.meta.url).href,
   costco: new URL("./merchants/costco.svg", import.meta.url).href,
-  traderjoes: new URL("./merchants/traderjoes.svg", import.meta.url).href,
   starbucks: new URL("./merchants/starbucks.svg", import.meta.url).href,
-  chipotle: new URL("./merchants/chipotle.svg", import.meta.url).href,
-  shell: new URL("./merchants/shell.svg", import.meta.url).href,
   chevron: new URL("./merchants/chevron.svg", import.meta.url).href,
   xfinity: new URL("./merchants/xfinity.svg", import.meta.url).href,
 };

@@ -6,6 +6,7 @@ import { ListRow, ListSection, NoticeBanner } from "../ui.js";
 import ProBanner from "../tabs/ProBanner.js";
 import { haptic } from "../haptics.js";
 import UiGlyph from "../UiGlyph.js";
+import { usePrivacyMode } from "../privacyDisplay.js";
 
 const loadReferral = () => import("../referral.js");
 
@@ -16,10 +17,11 @@ function settingsColorAlpha(color: string, alphaHex: string): string {
   return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
 }
 
-function ReferralCard() {
+export function ReferralCard() {
   const [code, setCode] = useState<string | null>(null);
   const [stats, setStats] = useState({ totalReferred: 0, pendingReferred: 0, bonusMonthsEarned: 0 });
   const [copied, setCopied] = useState(false);
+  const privacyMode = usePrivacyMode();
   const settingsRowAccent = T.accent.settingsRow || T.status.blue;
 
   useEffect(() => {
@@ -59,22 +61,26 @@ function ReferralCard() {
   }, []);
 
   const handleShare = useCallback(async () => {
+    if (privacyMode) {
+      window.toast?.info?.("Referral code hidden in Privacy Mode");
+      return;
+    }
     haptic.medium();
     try {
       const mod = await loadReferral();
       await mod.shareReferralLink();
     } catch { /* share not supported on this platform */ }
-  }, []);
+  }, [privacyMode]);
 
   const handleCopy = useCallback(async () => {
-    if (!code) return;
+    if (!code || privacyMode) return;
     haptic.light();
     try {
       await navigator.clipboard.writeText(`https://catalystcash.app/ref/${code}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch { /* clipboard not available */ }
-  }, [code]);
+  }, [code, privacyMode]);
 
   const hasActivity = stats.totalReferred > 0 || stats.pendingReferred > 0;
 
@@ -139,6 +145,8 @@ function ReferralCard() {
         >
           <button type="button"
             onClick={handleCopy}
+            disabled={privacyMode}
+            aria-label={privacyMode ? "Referral code hidden in Privacy Mode" : "Copy referral link"}
             style={{
               flex: 1,
               padding: "10px 14px",
@@ -146,21 +154,23 @@ function ReferralCard() {
               border: `1px solid ${T.border.subtle}`,
               background: T.bg.elevated,
               color: T.text.primary,
+              opacity: privacyMode ? 0.72 : 1,
               fontSize: 16,
               fontWeight: 800,
               fontFamily: T.font.mono,
               letterSpacing: "0.1em",
               textAlign: "center",
-              cursor: "pointer",
+              cursor: privacyMode ? "not-allowed" : "pointer",
               transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
             }}
           >
-            {copied ? "Copied!" : code || "···"}
+            {privacyMode ? "CC-••••••" : copied ? "Copied!" : code || "···"}
           </button>
           <button type="button"
             onClick={handleShare}
-            aria-label="Share referral link"
-            title="Share referral link"
+            disabled={privacyMode}
+            aria-label={privacyMode ? "Referral link hidden in Privacy Mode" : "Share referral link"}
+            title={privacyMode ? "Referral link hidden in Privacy Mode" : "Share referral link"}
             className="hover-btn"
             style={{
               width: 44,
@@ -169,7 +179,8 @@ function ReferralCard() {
               border: `1px solid ${T.border.subtle}`,
               background: T.bg.elevated,
               color: T.text.primary,
-              cursor: "pointer",
+              cursor: privacyMode ? "not-allowed" : "pointer",
+              opacity: privacyMode ? 0.55 : 1,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",

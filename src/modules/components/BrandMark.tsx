@@ -84,6 +84,7 @@ export interface BrandMarkProps {
 
 const SIZE_PX: Record<BrandMarkSize, number> = { sm: 24, md: 40, lg: 64 };
 const HASH_COLORS = [T.accent.primary, T.accent.emerald, T.status.blue, T.status.amber, T.status.purple, T.accent.teal];
+const BACKEND_BRAND_ASSET_VERSION = "v2";
 
 type BrandGlyphTheme = {
   label: string;
@@ -214,11 +215,10 @@ export function getBackendBrandAssetImageUrl(
   sizePx: number,
   domainOverride?: string | null,
 ) {
-  if (kind !== "merchant") return null;
   const domain = normalizeBrandDomain(domainOverride) || getCanonicalDomain(identifier, kind) || normalizeBrandDomain(identifier);
   if (!domain) return null;
   const requestedSize = Math.max(96, sizePx * 4);
-  const params = new URLSearchParams({ domain, size: String(requestedSize) });
+  const params = new URLSearchParams({ domain, size: String(requestedSize), v: BACKEND_BRAND_ASSET_VERSION });
   return `${getBackendUrl()}/api/brand-assets/${kind}/${encodeURIComponent(normalizeBrandIdentifier(identifier, kind) || "brand")}?${params.toString()}`;
 }
 
@@ -228,7 +228,6 @@ function getOfficialSiteIconUrl(
   domainOverride: string | null | undefined,
   fileName: "apple-touch-icon.png" | "favicon.ico",
 ) {
-  if (kind !== "merchant") return null;
   const domain = normalizeBrandDomain(domainOverride) || getCanonicalDomain(identifier, kind) || normalizeBrandDomain(identifier);
   if (!domain) return null;
   return `https://${domain}/${fileName}`;
@@ -242,9 +241,16 @@ function hashString(value: string) {
   return Math.abs(hash);
 }
 
-function getInitial(value: string) {
+function getMonogram(value: string, fallbackValue?: string) {
   const clean = String(value || "").replace(/[^a-z0-9]+/gi, " ").trim();
-  return (clean.charAt(0) || "?").toUpperCase();
+  const fallbackClean = String(fallbackValue || "").replace(/[^a-z0-9]+/gi, " ").trim();
+  const source = clean || fallbackClean || "Brand";
+  const words = source.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0]?.charAt(0) || ""}${words[1]?.charAt(0) || ""}`.toUpperCase();
+  }
+  const single = words[0] || source;
+  return single.slice(0, single.length >= 10 ? 2 : 1).toUpperCase() || "B";
 }
 
 function getGenericCategoryTheme(identifier: string, fallback?: string) {
@@ -293,6 +299,7 @@ export function BrandMark({
 }: BrandMarkProps) {
   const sizePx = SIZE_PX[size];
   const normalizedIdentifier = useMemo(() => normalizeBrandIdentifier(identifier, kind), [identifier, kind]);
+  const normalizedDomainOverride = useMemo(() => normalizeBrandDomain(domain), [domain]);
   const officialIcon = useMemo(() => kind === "merchant" ? getOfficialBrandIcon(normalizedIdentifier) : null, [kind, normalizedIdentifier]);
   const bundledSrc = useMemo(() => getBundledBrandAsset(identifier, kind), [identifier, kind]);
   const backendBrandAssetSrc = useMemo(
@@ -304,19 +311,21 @@ export function BrandMark({
     [bundledSrc, domain, identifier, kind, officialIcon],
   );
   const officialSiteFaviconSrc = useMemo(
-    () => officialIcon || bundledSrc ? null : getOfficialSiteIconUrl(identifier, kind, domain, "favicon.ico"),
-    [bundledSrc, domain, identifier, kind, officialIcon],
+    () => officialIcon || bundledSrc || !normalizedDomainOverride ? null : getOfficialSiteIconUrl(identifier, kind, normalizedDomainOverride, "favicon.ico"),
+    [bundledSrc, identifier, kind, normalizedDomainOverride, officialIcon],
   );
   const [failedBundled, setFailedBundled] = useState(false);
   const [failedBackendBrandAsset, setFailedBackendBrandAsset] = useState(false);
   const [failedOfficialSiteTouchIcon, setFailedOfficialSiteTouchIcon] = useState(false);
   const [failedOfficialSiteFavicon, setFailedOfficialSiteFavicon] = useState(false);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
 
   useEffect(() => {
     setFailedBundled(false);
     setFailedBackendBrandAsset(false);
     setFailedOfficialSiteTouchIcon(false);
     setFailedOfficialSiteFavicon(false);
+    setLoadedSrc(null);
   }, [bundledSrc, backendBrandAssetSrc, officialSiteTouchIconSrc, officialSiteFaviconSrc, normalizedIdentifier]);
 
   const src = !officialIcon && bundledSrc && !failedBundled
@@ -343,8 +352,24 @@ export function BrandMark({
     ? "official-icon"
     : src
     ? (src === bundledSrc ? "bundled" : src === backendBrandAssetSrc ? "backend-brand-asset" : "official-site-icon")
-    : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "initial";
+    : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "monogram";
   const isMerchantMark = kind === "merchant";
+  const monogram = getMonogram(label, normalizedIdentifier);
+  const pendingRemoteImage = Boolean(src && src !== bundledSrc && loadedSrc !== src);
+  const pendingBrandGlyph = pendingRemoteImage && allowBrandGlyphs && kind === "merchant" && !officialIcon
+    ? getBrandGlyphTheme(normalizedIdentifier)
+    : null;
+  const visibleBrandGlyph = brandGlyph || pendingBrandGlyph;
+  const visibleCategory = !visibleBrandGlyph && CategoryIcon ? CategoryIcon : null;
+  const VisibleCategoryIcon = visibleCategory;
+  const visibleCategoryColor = categoryColor;
+  const markImageSourceFailed = (failedSrc: string | null) => {
+    if (!failedSrc) return;
+    if (failedSrc === bundledSrc) setFailedBundled(true);
+    else if (failedSrc === backendBrandAssetSrc) setFailedBackendBrandAsset(true);
+    else if (failedSrc === officialSiteTouchIconSrc) setFailedOfficialSiteTouchIcon(true);
+    else if (failedSrc === officialSiteFaviconSrc) setFailedOfficialSiteFavicon(true);
+  };
   const institutionTheme = kind === "institution"
     ? getRewardCardSurfaceTheme({
       institution: getInstitutionThemeKey(identifier, fallback, normalizedIdentifier),
@@ -352,7 +377,15 @@ export function BrandMark({
     })
     : null;
 
-  if (institutionTheme) {
+  useEffect(() => {
+    if (!src || loadedSrc === src || typeof window === "undefined") return undefined;
+    const timeout = window.setTimeout(() => {
+      markImageSourceFailed(src);
+    }, 2600);
+    return () => window.clearTimeout(timeout);
+  }, [src, loadedSrc, bundledSrc, backendBrandAssetSrc, officialSiteTouchIconSrc, officialSiteFaviconSrc]);
+
+  if (institutionTheme && !officialIcon && !src && !brandGlyph && !neutralCategory) {
     return (
       <span
         className={className}
@@ -414,23 +447,31 @@ export function BrandMark({
         alignItems: "center",
         justifyContent: "center",
         overflow: "hidden",
+        position: "relative",
         background: brandGlyph
           ? brandGlyph.bg
+          : pendingBrandGlyph
+          ? pendingBrandGlyph.bg
           : officialIcon
           ? officialIcon.background
           : neutralCategory
           ? `linear-gradient(135deg, ${hexToRgba(categoryColor, 0.17)}, ${hexToRgba(categoryColor, 0.08)})`
-          : `${hashColor}18`,
+          : `linear-gradient(135deg, ${hexToRgba(hashColor, 0.22)}, rgba(15,23,42,0.08))`,
         border: brandGlyph
           ? `1px solid ${brandGlyph.border}`
+          : pendingBrandGlyph
+          ? `1px solid ${pendingBrandGlyph.border}`
           : officialIcon
           ? `1px solid ${officialIcon.border || "rgba(148, 163, 184, 0.24)"}`
-          : neutralCategory ? `1px solid ${hexToRgba(categoryColor, 0.26)}` : `1px solid ${hashColor}30`,
-        color: brandGlyph ? brandGlyph.fg : officialIcon ? officialIcon.fill : neutralCategory ? categoryColor : hashColor,
+          : neutralCategory ? `1px solid ${hexToRgba(categoryColor, 0.26)}` : `1px solid ${hexToRgba(hashColor, 0.36)}`,
+        color: visibleBrandGlyph ? visibleBrandGlyph.fg : officialIcon ? officialIcon.fill : neutralCategory ? categoryColor : T.text.primary,
         boxShadow: brandGlyph
           ? `inset 0 1px 0 rgba(255,255,255,0.22), 0 8px 18px ${brandGlyph.shadow || "rgba(15,23,42,0.10)"}`
+          : pendingBrandGlyph
+          ? `inset 0 1px 0 rgba(255,255,255,0.22), 0 8px 18px ${pendingBrandGlyph.shadow || "rgba(15,23,42,0.10)"}`
           : officialIcon ? "inset 0 1px 0 rgba(255,255,255,0.28), 0 8px 18px rgba(15,23,42,0.08)"
-          : neutralCategory ? `inset 0 1px 0 rgba(255,255,255,0.18), 0 8px 18px ${hexToRgba(categoryColor, 0.08)}` : undefined,
+          : neutralCategory ? `inset 0 1px 0 rgba(255,255,255,0.18), 0 8px 18px ${hexToRgba(categoryColor, 0.08)}`
+          : `inset 0 1px 0 rgba(255,255,255,0.20), 0 8px 18px ${hexToRgba(hashColor, 0.10)}`,
         flexShrink: 0,
         boxSizing: "border-box",
         ...style,
@@ -460,29 +501,90 @@ export function BrandMark({
           ) : null}
         </svg>
       ) : src ? (
-        <img
-          src={src}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          width={sizePx}
-          height={sizePx}
-          onError={() => {
-            if (src === bundledSrc) setFailedBundled(true);
-            else if (src === backendBrandAssetSrc) setFailedBackendBrandAsset(true);
-            else if (src === officialSiteTouchIconSrc) setFailedOfficialSiteTouchIcon(true);
-            else setFailedOfficialSiteFavicon(true);
-          }}
-          style={{
-            width: "100%",
-            height: "100%",
-            display: "block",
-            objectFit: "cover",
-            objectPosition: "center",
-            padding: 0,
-            boxSizing: "border-box",
-          }}
-        />
+        <>
+          {pendingRemoteImage ? (
+            visibleBrandGlyph ? (
+              <span
+                aria-hidden="true"
+                style={{
+                  display: "grid",
+                  placeItems: "center",
+                  lineHeight: 1,
+                  fontFamily: T.font.sans,
+                  fontSize: Math.max(8, Math.round(sizePx * (visibleBrandGlyph.label.length > 2 ? 0.22 : 0.38))),
+                  fontWeight: visibleBrandGlyph.weight || 950,
+                  letterSpacing: visibleBrandGlyph.label.length > 2 ? "-0.05em" : 0,
+                  textAlign: "center",
+                  transform: "translateY(0.5px)",
+                }}
+              >
+                <span>{visibleBrandGlyph.label}</span>
+                {visibleBrandGlyph.subLabel && sizePx >= 32 ? (
+                  <span
+                    style={{
+                      marginTop: 1,
+                      fontSize: Math.max(6, Math.round(sizePx * 0.16)),
+                      fontWeight: 950,
+                      letterSpacing: "0.04em",
+                      opacity: 0.82,
+                    }}
+                  >
+                    {visibleBrandGlyph.subLabel}
+                  </span>
+                ) : null}
+              </span>
+            ) : VisibleCategoryIcon ? (
+              <VisibleCategoryIcon aria-hidden="true" size={Math.max(13, Math.round(sizePx * 0.48))} color={visibleCategoryColor} strokeWidth={2} />
+            ) : (
+              <span
+                aria-hidden="true"
+                style={{
+                  fontFamily: T.font.sans,
+                  fontSize: Math.max(10, Math.round(sizePx * (monogram.length > 1 ? 0.31 : 0.42))),
+                  fontWeight: 950,
+                  lineHeight: 1,
+                  letterSpacing: 0,
+                  textAlign: "center",
+                  transform: "translateY(0.5px)",
+                }}
+              >
+                {monogram}
+              </span>
+            )
+          ) : null}
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            width={sizePx}
+            height={sizePx}
+            onError={() => {
+              markImageSourceFailed(src);
+            }}
+            onLoad={(event) => {
+              const image = event.currentTarget;
+              const smallFavicon = src === officialSiteFaviconSrc && sizePx >= 40 && Math.min(image.naturalWidth || 0, image.naturalHeight || 0) <= 32;
+              if (smallFavicon) {
+                markImageSourceFailed(src);
+                return;
+              }
+              setLoadedSrc(src);
+            }}
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              display: "block",
+              objectFit: "cover",
+              objectPosition: "center",
+              opacity: loadedSrc === src ? 1 : 0,
+              padding: 0,
+              boxSizing: "border-box",
+            }}
+          />
+        </>
       ) : brandGlyph ? (
         <span
           aria-hidden="true"
@@ -520,12 +622,15 @@ export function BrandMark({
           aria-hidden="true"
           style={{
             fontFamily: T.font.sans,
-            fontSize: Math.max(10, Math.round(sizePx * 0.42)),
-            fontWeight: 900,
+            fontSize: Math.max(10, Math.round(sizePx * (monogram.length > 1 ? 0.31 : 0.42))),
+            fontWeight: 950,
             lineHeight: 1,
+            letterSpacing: 0,
+            textAlign: "center",
+            transform: "translateY(0.5px)",
           }}
         >
-          {getInitial(label)}
+          {monogram}
         </span>
       )}
     </span>

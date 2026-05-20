@@ -16,6 +16,9 @@ interface AppShellHeaderProps {
   navTo: (tab: AppTab) => void;
   demoActive?: boolean;
   onResetDemo?: () => void | Promise<void>;
+  demoStageId?: string | null;
+  demoStages?: Array<{ id: string; name: string; stageLabel: string }>;
+  onSelectDemoStage?: (stageId: string) => void | Promise<void>;
 }
 
 const HEADER_SIDE_WIDTH = 96;
@@ -85,6 +88,9 @@ export default function AppShellHeader({
   navTo,
   demoActive = false,
   onResetDemo,
+  demoStageId,
+  demoStages = [],
+  onSelectDemoStage,
 }: AppShellHeaderProps) {
   const [hasAiChatMessages, setHasAiChatMessages] = useState(false);
   const [confirmClearChat, setConfirmClearChat] = useState(false);
@@ -110,6 +116,8 @@ export default function AppShellHeader({
   };
 
   const clearChatDisabled = tab === "chat" && !hasAiChatMessages;
+  const currentDemoStageIndex = demoStages.findIndex((stage) => stage.id === demoStageId);
+  const hasDemoStagePicker = demoActive && demoStages.length > 0 && typeof onSelectDemoStage === "function";
 
   return (
     <div
@@ -320,7 +328,7 @@ export default function AppShellHeader({
           <div
             style={{
               width: "100%",
-              maxWidth: 520,
+              maxWidth: 640,
               display: "grid",
               gridTemplateColumns: "auto minmax(0, 1fr) auto",
               alignItems: "center",
@@ -362,30 +370,79 @@ export default function AppShellHeader({
             >
               Sample finances are active
             </span>
-            <button
-              type="button"
-              onClick={() => void onResetDemo?.()}
+            <div
               style={{
-                height: 24,
-                boxSizing: "border-box",
-                appearance: "none",
-                WebkitAppearance: "none",
-                border: `1px solid ${T.status.amber}30`,
-                background: "transparent",
-                color: T.status.amber,
-                borderRadius: 999,
-                fontFamily: T.font.mono,
-                fontSize: 10,
-                fontWeight: 900,
-                lineHeight: 1,
-                letterSpacing: 0,
-                padding: "0 10px",
-                cursor: "pointer",
-                whiteSpace: "nowrap",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                gap: 6,
+                minWidth: 0,
               }}
             >
-              Reset
-            </button>
+              {hasDemoStagePicker ? (
+                <select
+                  aria-label="Select demo phase"
+                  value={demoStageId || ""}
+                  onChange={(event) => {
+                    const nextStageId = event.currentTarget.value;
+                    if (!nextStageId || nextStageId === demoStageId) return;
+                    void onSelectDemoStage?.(nextStageId);
+                  }}
+                  title={currentDemoStageIndex >= 0 ? demoStages[currentDemoStageIndex]?.name : "Demo phase"}
+                  style={{
+                    height: 24,
+                    width: 92,
+                    boxSizing: "border-box",
+                    appearance: "none",
+                    WebkitAppearance: "none",
+                    border: `1px solid ${T.status.amber}32`,
+                    background: T.bg.navGlass,
+                    color: T.status.amber,
+                    borderRadius: 999,
+                    fontFamily: T.font.mono,
+                    fontSize: 10,
+                    fontWeight: 900,
+                    lineHeight: 1,
+                    letterSpacing: 0,
+                    padding: "0 12px",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                    textAlign: "center",
+                    textAlignLast: "center",
+                  }}
+                >
+                  {demoStages.map((stage) => (
+                    <option key={stage.id} value={stage.id}>
+                      {stage.stageLabel}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => void onResetDemo?.()}
+                style={{
+                  height: 24,
+                  boxSizing: "border-box",
+                  appearance: "none",
+                  WebkitAppearance: "none",
+                  border: `1px solid ${T.status.amber}30`,
+                  background: "transparent",
+                  color: T.status.amber,
+                  borderRadius: 999,
+                  fontFamily: T.font.mono,
+                  fontSize: 10,
+                  fontWeight: 900,
+                  lineHeight: 1,
+                  letterSpacing: 0,
+                  padding: "0 10px",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Reset
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

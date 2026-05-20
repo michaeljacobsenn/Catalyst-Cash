@@ -21,6 +21,10 @@ ios/App/App/GoogleService-Info.plist
 .gemini/
 *.key
 *.pem
+logo-dev-token*
+logo_dev_token*
+.logo-dev-token*
+.logo_dev_token*
 CatalystCash_CloudSync*.json
 *test_keys.js
 

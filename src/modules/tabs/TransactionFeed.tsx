@@ -114,11 +114,11 @@ function dateKeyDaysAgo(daysAgo: number, referenceDate = new Date()) {
   return date.toISOString().slice(0, 10);
 }
 
-function isDemoFinancialConfig(financialConfig: unknown) {
+export function isDemoFinancialConfig(financialConfig: unknown) {
   return Boolean((financialConfig as { isDemoConfig?: boolean } | null | undefined)?.isDemoConfig);
 }
 
-function buildDemoLedgerTransactions(referenceDate = new Date(), financialConfig?: unknown): TransactionRecord[] {
+export function buildDemoLedgerTransactions(referenceDate = new Date(), financialConfig?: unknown): TransactionRecord[] {
   const demoStage = String((financialConfig as { _demoStage?: string } | null)?._demoStage || "everyday_momentum");
   type DemoLedgerStageAmounts = { groceries: number; dining: number; target: number; gas: number; savings: number; cardPaydown: number; roth: number };
   const stageAmounts: Record<string, DemoLedgerStageAmounts> = {
@@ -129,20 +129,20 @@ function buildDemoLedgerTransactions(referenceDate = new Date(), financialConfig
   };
   const amounts = (stageAmounts[demoStage] || stageAmounts.everyday_momentum) as DemoLedgerStageAmounts;
   const diningMerchant = demoStage === "wealth_builder"
-    ? {}
+    ? { merchantBrand: "sweetgreen", merchantKey: "sweetgreen" }
     : { merchantBrand: "chipotle", merchantKey: "chipotle" };
   const transactions: TransactionRecord[] = [
     { id: "demo-ledger-payroll", date: dateKeyDaysAgo(2, referenceDate), description: "Product Manager Payroll", amount: 2600, category: "income", isCredit: true, institution: "Capital One", accountName: "360 Checking" },
     { id: "demo-ledger-netflix", date: dateKeyDaysAgo(3, referenceDate), description: "Netflix Standard", amount: 15.49, category: "subscriptions", institution: "Chase", accountName: "Freedom Unlimited", merchantBrand: "netflix", merchantKey: "netflix" },
-    { id: "demo-ledger-trader-joes", date: dateKeyDaysAgo(5, referenceDate), description: "Trader Joe's", amount: amounts.groceries, category: "groceries", institution: "Chase", accountName: "Freedom Unlimited" },
-    { id: "demo-ledger-verizon", date: dateKeyDaysAgo(6, referenceDate), description: "Verizon Mobile", amount: 84, category: "utilities", institution: "Capital One", accountName: "360 Checking" },
+    { id: "demo-ledger-trader-joes", date: dateKeyDaysAgo(5, referenceDate), description: "Trader Joe's", amount: amounts.groceries, category: "groceries", institution: "Chase", accountName: "Freedom Unlimited", merchantBrand: "traderjoes", merchantKey: "traderjoes" },
+    { id: "demo-ledger-verizon", date: dateKeyDaysAgo(6, referenceDate), description: "Verizon Mobile", amount: 84, category: "utilities", institution: "Capital One", accountName: "360 Checking", merchantBrand: "verizon", merchantKey: "verizon" },
     { id: "demo-ledger-dining", date: dateKeyDaysAgo(7, referenceDate), description: demoStage === "wealth_builder" ? "Sweetgreen" : "Chipotle", amount: amounts.dining, category: "food and drink", institution: "Capital One", accountName: "SavorOne Rewards", ...diningMerchant },
     { id: "demo-ledger-shell", date: dateKeyDaysAgo(8, referenceDate), description: "Shell", amount: amounts.gas, category: "gas and transportation", institution: "Chase", accountName: "Freedom Unlimited", merchantBrand: "shell", merchantKey: "shell" },
     { id: "demo-ledger-transfer-savings", date: dateKeyDaysAgo(10, referenceDate), description: "Transfer to Emergency Fund", amount: amounts.savings, category: "transfer", institution: "Ally", accountName: "Emergency Fund" },
-    { id: "demo-ledger-gym", date: dateKeyDaysAgo(12, referenceDate), description: "Planet Fitness", amount: 24.99, category: "health", institution: "Capital One", accountName: "SavorOne Rewards" },
-    { id: "demo-ledger-xfinity", date: dateKeyDaysAgo(14, referenceDate), description: "Xfinity Internet", amount: 72, category: "utilities", institution: "Capital One", accountName: "360 Checking" },
+    { id: "demo-ledger-gym", date: dateKeyDaysAgo(12, referenceDate), description: "Planet Fitness", amount: 24.99, category: "health", institution: "Capital One", accountName: "SavorOne Rewards", merchantBrand: "planetfitness", merchantKey: "planetfitness" },
+    { id: "demo-ledger-xfinity", date: dateKeyDaysAgo(14, referenceDate), description: "Xfinity Internet", amount: 72, category: "utilities", institution: "Capital One", accountName: "360 Checking", merchantBrand: "xfinity", merchantKey: "xfinity" },
     { id: "demo-ledger-target", date: dateKeyDaysAgo(16, referenceDate), description: "Target", amount: amounts.target, category: "shopping", institution: "Chase", accountName: "Freedom Unlimited", merchantBrand: "target", merchantKey: "target" },
-    { id: "demo-ledger-auto-insurance", date: dateKeyDaysAgo(18, referenceDate), description: "GEICO Auto Insurance", amount: 138, category: "insurance", institution: "Capital One", accountName: "360 Checking" },
+    { id: "demo-ledger-auto-insurance", date: dateKeyDaysAgo(18, referenceDate), description: "GEICO Auto Insurance", amount: 138, category: "insurance", institution: "Capital One", accountName: "360 Checking", merchantBrand: "geico", merchantKey: "geico" },
     { id: "demo-ledger-home-goal", date: dateKeyDaysAgo(23, referenceDate), description: "Transfer to Home Down Payment", amount: Math.max(50, Math.round(amounts.savings * 0.45)), category: "transfer", institution: "Ally", accountName: "Home Down Payment" },
   ];
 
@@ -170,6 +170,18 @@ function buildDemoLedgerTransactions(referenceDate = new Date(), financialConfig
   }
 
   return transactions;
+}
+
+export function shouldUseDemoLedger({
+  financialConfig,
+  hasPlaidConnections,
+  transactionCount,
+}: {
+  financialConfig: unknown;
+  hasPlaidConnections: boolean;
+  transactionCount: number;
+}) {
+  return isDemoFinancialConfig(financialConfig) && !hasPlaidConnections && transactionCount === 0;
 }
 
 function normalizeTransactionDateKey(value: string | null | undefined) {
@@ -423,10 +435,9 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const hasPlaidConnections = plaidConnections.length > 0;
   const needsReconnectOnly = hasPlaidConnections && plaidConnections.every(connection => connection._needsReconnect);
   const isFreeLedgerPreview = !proEnabled;
-  const isDemoConfig = isDemoFinancialConfig(financialConfig);
   const demoLedgerTransactions = useMemo(() => buildDemoLedgerTransactions(new Date(), financialConfig), [financialConfig]);
   const demoFetchedAt = useMemo(() => new Date().toISOString(), []);
-  const isDemoLedger = isDemoConfig && !hasPlaidConnections && transactions.length === 0;
+  const isDemoLedger = shouldUseDemoLedger({ financialConfig, hasPlaidConnections, transactionCount: transactions.length });
   const visibleTransactions = isDemoLedger ? demoLedgerTransactions : transactions;
   const visibleFetchedAt = isDemoLedger ? demoFetchedAt : fetchedAt;
   useEffect(() => {

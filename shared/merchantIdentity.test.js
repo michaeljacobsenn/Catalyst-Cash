@@ -25,7 +25,9 @@ describe("shared merchant identity", () => {
     ["DentalSave Plan", "dentalsave"],
     ["Dad / EZPass", "ezpass"],
     ["HCTRA EZ TAG", "eztag"],
-    ["XFINITY INTERNET AUTOPAY", "xfinity internet"],
+    ["XFINITY INTERNET AUTOPAY", "xfinity"],
+    ["Trader Joe's", "traderjoes"],
+    ["Shell", "shell"],
     ["AMZN Mktp US*123456", "amazon"],
   ])("normalizes %s to %s", (input, expected) => {
     expect(normalizeMerchantName(input)).toBe(expected);
@@ -50,6 +52,18 @@ describe("shared merchant identity", () => {
       merchantBrand: "netflix",
       rewardCategory: "streaming",
       confidence: "medium",
+    });
+  });
+
+  it.each([
+    ["Trader Joe's", "traderjoes", "groceries"],
+    ["Xfinity Internet", "xfinity", "utilities"],
+    ["Shell", "shell", "gas"],
+    ["Verizon Mobile", "verizon", "utilities"],
+  ])("infers demo merchant identity for %s", (input, merchantBrand, rewardCategory) => {
+    expect(inferMerchantIdentity({ merchantName: input })).toMatchObject({
+      merchantBrand,
+      rewardCategory,
     });
   });
 });

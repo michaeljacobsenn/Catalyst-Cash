@@ -1,7 +1,17 @@
 const DEFAULT_BRAND_ASSET_TTL_SECONDS = 7 * 24 * 60 * 60;
 const BRAND_ASSET_TIMEOUT_MS = 8_000;
+const BRAND_ASSET_CACHE_VERSION = "v2";
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
 const BLOCKED_HOST_RE = /(?:^|\.)localhost$|(?:^|\.)local$|(?:^|\.)internal$/i;
+const COMPOUND_PUBLIC_SUFFIXES = new Set([
+  "co.uk",
+  "com.au",
+  "com.br",
+  "com.mx",
+  "com.sg",
+  "co.jp",
+  "co.nz",
+]);
 
 function normalizeDomain(value) {
   const raw = String(value || "").trim().toLowerCase();
@@ -22,6 +32,17 @@ function normalizeSize(value) {
   const size = Number.parseInt(String(value || ""), 10);
   if (!Number.isFinite(size)) return 128;
   return Math.min(512, Math.max(64, size));
+}
+
+function getRootDomainFallback(domain) {
+  const normalized = normalizeDomain(domain);
+  if (!normalized) return "";
+  const parts = normalized.split(".");
+  if (parts.length <= 2) return "";
+  const suffix = parts.slice(-2).join(".");
+  const depth = COMPOUND_PUBLIC_SUFFIXES.has(suffix) ? 3 : 2;
+  if (parts.length <= depth) return "";
+  return parts.slice(-depth).join(".");
 }
 
 function getLogoDevToken(env) {
@@ -48,6 +69,8 @@ async function fetchLogoDevAsset({ domain, size, token, fetchWithTimeout }) {
     size: String(size),
     format: "png",
     greyscale: "false",
+    retina: "true",
+    fallback: "404",
   });
   const sourceUrl = `https://img.logo.dev/${encodeURIComponent(domain)}?${params.toString()}`;
   return fetchWithTimeout(
@@ -60,6 +83,19 @@ async function fetchLogoDevAsset({ domain, size, token, fetchWithTimeout }) {
     },
     BRAND_ASSET_TIMEOUT_MS,
   );
+}
+
+async function fetchLogoDevAssetWithFallback({ domain, size, token, fetchWithTimeout }) {
+  const rootDomain = getRootDomainFallback(domain);
+  const candidates = rootDomain && rootDomain !== domain ? [domain, rootDomain] : [domain];
+  let response = null;
+  let resolvedDomain = domain;
+  for (const candidate of candidates) {
+    resolvedDomain = candidate;
+    response = await fetchLogoDevAsset({ domain: candidate, size, token, fetchWithTimeout });
+    if (response.ok || response.status !== 404) break;
+  }
+  return { response, resolvedDomain };
 }
 
 export async function handleBrandAssetRoute({
@@ -86,7 +122,7 @@ export async function handleBrandAssetRoute({
   }
 
   const size = normalizeSize(url.searchParams.get("size"));
-  const cacheKey = `https://brand-assets.internal/logo-dev/${domain}/${size}`;
+  const cacheKey = `https://brand-assets.internal/${BRAND_ASSET_CACHE_VERSION}/logo-dev/${domain}/${size}`;
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) {
@@ -101,14 +137,18 @@ export async function handleBrandAssetRoute({
   }
 
   let providerResponse;
+  let resolvedDomain = domain;
   try {
-    providerResponse = await fetchLogoDevAsset({ domain, size, token, fetchWithTimeout });
+    const result = await fetchLogoDevAssetWithFallback({ domain, size, token, fetchWithTimeout });
+    providerResponse = result.response;
+    resolvedDomain = result.resolvedDomain;
   } catch {
     return errorResponse(502, "Brand asset provider unavailable", cors, buildHeaders);
   }
 
   if (!providerResponse.ok) {
-    return errorResponse(providerResponse.status === 404 ? 404 : 502, "Brand asset unavailable", cors, buildHeaders);
+    const providerStatus = [404, 429, 503].includes(providerResponse.status) ? providerResponse.status : 502;
+    return errorResponse(providerStatus, "Brand asset unavailable", cors, buildHeaders);
   }
 
   const contentType = providerResponse.headers.get("Content-Type") || "image/png";
@@ -125,7 +165,8 @@ export async function handleBrandAssetRoute({
     "Content-Type": contentType,
     "Cache-Control": `public, max-age=${DEFAULT_BRAND_ASSET_TTL_SECONDS}, immutable`,
     "X-Brand-Asset-Source": "logo-dev",
-    "X-Brand-Asset-Domain": domain,
+    "X-Brand-Asset-Domain": resolvedDomain,
+    ...(resolvedDomain === domain ? {} : { "X-Brand-Asset-Requested-Domain": domain }),
   };
   const cachedResponse = new Response(bytes.slice(0), {
     status: 200,
@@ -140,6 +181,8 @@ export async function handleBrandAssetRoute({
 }
 
 export const __brandAssetRouteInternals = {
+  BRAND_ASSET_CACHE_VERSION,
+  getRootDomainFallback,
   normalizeDomain,
   normalizeSize,
 };

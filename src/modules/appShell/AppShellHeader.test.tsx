@@ -32,6 +32,13 @@ function render(element: React.ReactNode) {
   });
 }
 
+const demoStages = [
+  { id: "everyday_momentum", name: "Maya Chen - Month 1", stageLabel: "Phase 1" },
+  { id: "debt_reset", name: "Maya Chen - Month 3", stageLabel: "Phase 2" },
+  { id: "steady_builder", name: "Maya Chen - Month 5", stageLabel: "Phase 3" },
+  { id: "wealth_builder", name: "Maya Chen - Month 6", stageLabel: "Phase 4" },
+];
+
 describe("AppShellHeader", () => {
   it("keeps the shared privacy toggle visible and wired on the Ask AI tab", () => {
     const setPrivacyMode = vi.fn();
@@ -140,5 +147,134 @@ describe("AppShellHeader", () => {
     expect(onClear).toHaveBeenCalledTimes(1);
     expect(container?.querySelector('[role="dialog"]')).toBeNull();
     window.removeEventListener("catalyst:clear-ai-chat", onClear);
+  });
+
+  it("only shows the demo stage picker while demo mode is active", () => {
+    render(
+      <AppShellHeader
+        tab="dashboard"
+        topBarRef={createRef<HTMLDivElement>()}
+        headerHidden={false}
+        showGuide={false}
+        setShowGuide={vi.fn()}
+        privacyMode={false}
+        setPrivacyMode={vi.fn()}
+        navTo={vi.fn()}
+        demoActive={false}
+        demoStageId="everyday_momentum"
+        demoStages={demoStages}
+        onSelectDemoStage={vi.fn()}
+      />
+    );
+
+    expect(container?.querySelector('select[aria-label="Select demo phase"]')).toBeNull();
+    expect(container?.textContent).not.toContain("Sample finances are active");
+  });
+
+  it("stage picker advances to a later curated demo stage", () => {
+    const onSelectDemoStage = vi.fn();
+
+    render(
+      <AppShellHeader
+        tab="dashboard"
+        topBarRef={createRef<HTMLDivElement>()}
+        headerHidden={false}
+        showGuide={false}
+        setShowGuide={vi.fn()}
+        privacyMode={false}
+        setPrivacyMode={vi.fn()}
+        navTo={vi.fn()}
+        demoActive
+        demoStageId="everyday_momentum"
+        demoStages={demoStages}
+        onSelectDemoStage={onSelectDemoStage}
+      />
+    );
+
+    const picker = container?.querySelector('select[aria-label="Select demo phase"]') as HTMLSelectElement | null;
+    expect(picker?.value).toBe("everyday_momentum");
+    expect(Array.from(picker?.options || []).map((option) => option.textContent)).toEqual([
+      "Phase 1",
+      "Phase 2",
+      "Phase 3",
+      "Phase 4",
+    ]);
+    expect(picker?.style.textAlign).toBe("center");
+    expect(picker?.style.textAlignLast).toBe("center");
+
+    act(() => {
+      if (!picker) return;
+      picker.value = "debt_reset";
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    expect(onSelectDemoStage).toHaveBeenCalledWith("debt_reset");
+  });
+
+  it("stage picker goes backward to an earlier curated demo stage", () => {
+    const onSelectDemoStage = vi.fn();
+
+    render(
+      <AppShellHeader
+        tab="dashboard"
+        topBarRef={createRef<HTMLDivElement>()}
+        headerHidden={false}
+        showGuide={false}
+        setShowGuide={vi.fn()}
+        privacyMode={false}
+        setPrivacyMode={vi.fn()}
+        navTo={vi.fn()}
+        demoActive
+        demoStageId="steady_builder"
+        demoStages={demoStages}
+        onSelectDemoStage={onSelectDemoStage}
+      />
+    );
+
+    const picker = container?.querySelector('select[aria-label="Select demo phase"]') as HTMLSelectElement | null;
+    expect(picker?.value).toBe("steady_builder");
+
+    act(() => {
+      if (!picker) return;
+      picker.value = "everyday_momentum";
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    expect(onSelectDemoStage).toHaveBeenCalledWith("everyday_momentum");
+  });
+
+  it("keeps Reset separate from demo stage navigation", () => {
+    const onSelectDemoStage = vi.fn();
+    const onResetDemo = vi.fn();
+
+    render(
+      <AppShellHeader
+        tab="dashboard"
+        topBarRef={createRef<HTMLDivElement>()}
+        headerHidden={false}
+        showGuide={false}
+        setShowGuide={vi.fn()}
+        privacyMode={false}
+        setPrivacyMode={vi.fn()}
+        navTo={vi.fn()}
+        demoActive
+        demoStageId="wealth_builder"
+        demoStages={demoStages}
+        onSelectDemoStage={onSelectDemoStage}
+        onResetDemo={onResetDemo}
+      />
+    );
+
+    const picker = container?.querySelector('select[aria-label="Select demo phase"]') as HTMLSelectElement | null;
+    const resetButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent === "Reset");
+    expect(picker).toBeTruthy();
+    expect(resetButton).toBeTruthy();
+
+    act(() => {
+      resetButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(onResetDemo).toHaveBeenCalledTimes(1);
+    expect(onSelectDemoStage).not.toHaveBeenCalled();
   });
 });

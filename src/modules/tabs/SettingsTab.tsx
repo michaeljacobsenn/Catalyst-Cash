@@ -1254,7 +1254,7 @@ export default function SettingsTab({
   const logoAttribution = (
     <div style={{ padding: "10px 12px 4px", textAlign: "center", fontSize: 10.5, color: T.text.muted, lineHeight: 1.4 }}>
       Brand logos provided by{" "}
-      <a href="https://www.logo.dev" target="_blank" rel="noreferrer" style={{ color: T.text.secondary, fontWeight: 800 }}>
+      <a href="https://logo.dev" target="_blank" rel="noopener" style={{ color: T.text.secondary, fontWeight: 800 }}>
         Logo.dev
       </a>
     </div>

@@ -25,9 +25,12 @@ import {
   LEDGER_PREVIEW_TELEMETRY_KEY,
   bucketLedgerCachedAge,
   bucketLedgerTransactionCount,
+  buildDemoLedgerTransactions,
+  shouldUseDemoLedger,
   trackLedgerPreviewOpened,
 } from "./TransactionFeed.js";
 import { trackLedgerPreviewUpgrade } from "./ProPaywall.js";
+import { buildPreDemoFinancialConfigRestoreAction } from "../demoReset.js";
 
 describe("ledger Plaid telemetry", () => {
   beforeEach(() => {
@@ -75,6 +78,68 @@ describe("ledger Plaid telemetry", () => {
     trackPlaidTelemetry.mockRejectedValueOnce(new Error("telemetry unavailable"));
 
     await expect(trackLedgerPreviewOpened({ hasPlaid: true, transactionCount: 5 })).resolves.toBe(false);
+  });
+
+  it("keeps the ledger empty after Reset replaces demo financial config", () => {
+    expect(
+      shouldUseDemoLedger({
+        financialConfig: { isDemoConfig: true, _demoStage: "wealth_builder" },
+        hasPlaidConnections: false,
+        transactionCount: 0,
+      }),
+    ).toBe(true);
+
+    const action = buildPreDemoFinancialConfigRestoreAction({
+      isDemoConfig: true,
+      _demoStage: "wealth_builder",
+      _preDemoSnapshot: { preferredName: "", paycheckStandard: 0 },
+    });
+
+    expect(action?.type).toBe("REPLACE");
+    expect(
+      shouldUseDemoLedger({
+        financialConfig: action?.payload,
+        hasPlaidConnections: false,
+        transactionCount: 0,
+      }),
+    ).toBe(false);
+  });
+
+  it("assigns explicit brand identities to every logo-supported demo merchant", () => {
+    const transactions = buildDemoLedgerTransactions(new Date("2026-05-19T12:00:00Z"), {
+      isDemoConfig: true,
+      _demoStage: "everyday_momentum",
+    });
+    const brandById = Object.fromEntries(
+      transactions
+        .filter(transaction => transaction.id.startsWith("demo-ledger-"))
+        .map(transaction => [transaction.id, transaction.merchantBrand || null]),
+    );
+
+    expect(brandById).toMatchObject({
+      "demo-ledger-netflix": "netflix",
+      "demo-ledger-trader-joes": "traderjoes",
+      "demo-ledger-verizon": "verizon",
+      "demo-ledger-dining": "chipotle",
+      "demo-ledger-shell": "shell",
+      "demo-ledger-gym": "planetfitness",
+      "demo-ledger-xfinity": "xfinity",
+      "demo-ledger-target": "target",
+      "demo-ledger-auto-insurance": "geico",
+    });
+  });
+
+  it("assigns Sweetgreen as the wealth-builder dining demo brand", () => {
+    const transactions = buildDemoLedgerTransactions(new Date("2026-05-19T12:00:00Z"), {
+      isDemoConfig: true,
+      _demoStage: "wealth_builder",
+    });
+
+    expect(transactions.find(transaction => transaction.id === "demo-ledger-dining")).toMatchObject({
+      description: "Sweetgreen",
+      merchantBrand: "sweetgreen",
+      merchantKey: "sweetgreen",
+    });
   });
 
   it("emits ledger_preview_upgraded when the ledger paywall purchase hook succeeds", async () => {

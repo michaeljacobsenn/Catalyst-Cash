@@ -27,6 +27,8 @@
   import FirstRunRestoreGate from "./modules/appShell/FirstRunRestoreGate.js";
   import { refreshAppState as refreshAppStateModel,resetAppState } from "./modules/appRefreshModel.js";
   import { normalizeAuditHistoryNextAction, normalizeAuditRecordNextAction } from "./modules/auditPersistence.js";
+  import { buildPreDemoFinancialConfigRestoreAction } from "./modules/demoReset.js";
+  import { DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getDemoScenarioMeta, getNextDemoScenarioId } from "./modules/demoScenario.js";
   import { applyManualMoveCompletion } from "./modules/manualMoveCompletion.js";
   import { getMoveAssignmentOptions } from "./modules/moveSemantics.js";
   import { useAudit } from "./modules/contexts/AuditContext.js";
@@ -557,14 +559,11 @@ function CatalystCashShell() {
   // GUIDED FIRST AUDIT — pre-loaded sample data so users see the full value prop
   // Upgraded: lights up ALL 15+ dashboard sections with rich synthetic data
   // ═══════════════════════════════════════════════════════════════
-  const handleDemoAudit = async () => {
-    const [{ getDemoAuditPayload }, { getDefaultDemoScenarioId, getNextDemoScenarioId }] = await Promise.all([
-      import("./modules/demoAudit.js"),
-      import("./modules/demoScenario.js"),
-    ]);
-    const scenarioId = current?.isTest
+  const handleDemoAudit = async (targetScenarioId?: string) => {
+    const { getDemoAuditPayload } = await import("./modules/demoAudit.js");
+    const scenarioId = targetScenarioId || (current?.isTest
       ? getNextDemoScenarioId(current.demoScenarioId)
-      : getDefaultDemoScenarioId();
+      : getDefaultDemoScenarioId());
     const payload = getDemoAuditPayload(financialConfig, history, scenarioId);
     if (!payload.audit.parsed) {
       toast.error("Demo parsing failed");
@@ -655,13 +654,10 @@ function CatalystCashShell() {
         if (!suppressToast) toast.success("Demo cleared — run your first real audit!");
       }
 
-      if (extendedFinancialConfig.isDemoConfig && extendedFinancialConfig._preDemoSnapshot) {
-        const restored = { ...extendedFinancialConfig._preDemoSnapshot };
-        delete restored.isDemoConfig;
-        delete restored._preDemoSnapshot;
-        delete restored._preDemoPortfolioSnapshot;
-        setFinancialConfig(restored);
-        await db.set("financial-config", restored);
+      const restoredFinancialConfigAction = buildPreDemoFinancialConfigRestoreAction(extendedFinancialConfig);
+      if (restoredFinancialConfigAction) {
+        setFinancialConfig(restoredFinancialConfigAction);
+        await db.set("financial-config", restoredFinancialConfigAction.payload);
       }
 
       const preDemoPortfolio = extendedFinancialConfig._preDemoPortfolioSnapshot;
@@ -732,6 +728,18 @@ function CatalystCashShell() {
     await restorePreDemoState();
     haptic.medium();
   };
+
+  const demoStageOptions = useMemo(
+    () => DEMO_SCENARIO_ORDER.map((scenarioId, index) => {
+      const meta = getDemoScenarioMeta(scenarioId);
+      return {
+        id: meta.id,
+        name: meta.name,
+        stageLabel: `Phase ${index + 1}`,
+      };
+    }),
+    []
+  );
 
   const [isResetting, setIsResetting] = useState(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -866,6 +874,9 @@ function CatalystCashShell() {
           navTo={navTo}
           demoActive={Boolean(current?.isTest)}
           onResetDemo={handleRefreshDashboard}
+          demoStageId={current?.demoScenarioId || null}
+          demoStages={demoStageOptions}
+          onSelectDemoStage={(scenarioId) => handleDemoAudit(scenarioId)}
         />
       )}
       {!online && <OfflineBanner />}
