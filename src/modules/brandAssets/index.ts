@@ -26,17 +26,7 @@ const merchantAssets: Record<string, string> = {
 };
 
 const institutionAssets: Record<string, string> = {
-  chase: new URL("./institutions/chase.svg", import.meta.url).href,
-  bankofamerica: new URL("./institutions/bankofamerica.svg", import.meta.url).href,
-  wellsfargo: new URL("./institutions/wellsfargo.svg", import.meta.url).href,
-  capitalone: new URL("./institutions/capitalone.svg", import.meta.url).href,
   ally: new URL("./institutions/ally.svg", import.meta.url).href,
-  schwab: new URL("./institutions/schwab.svg", import.meta.url).href,
-  fidelity: new URL("./institutions/fidelity.svg", import.meta.url).href,
-  vanguard: new URL("./institutions/vanguard.svg", import.meta.url).href,
-  americanexpress: new URL("./institutions/americanexpress.svg", import.meta.url).href,
-  amex: new URL("./institutions/americanexpress.svg", import.meta.url).href,
-  discover: new URL("./institutions/discover.svg", import.meta.url).href,
 };
 
 const issuerAssets: Record<string, string> = {
@@ -63,4 +53,4 @@ export function getBundledBrandAsset(identifier: string | null | undefined, kind
   return brandAssetRegistry[kind]?.[key] || null;
 }
 
-export { getCanonicalDomain, normalizeBrandDomain, normalizeBrandIdentifier, type BrandAssetKind } from "./domainRegistry.js";
+export { getCanonicalBrandMetadata, getCanonicalDomain, normalizeBrandDomain, normalizeBrandIdentifier, type BrandAssetKind } from "./domainRegistry.js";

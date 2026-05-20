@@ -92,21 +92,28 @@ describe("BrandMark", () => {
     expect(container?.querySelector("svg")).toBeTruthy();
   });
 
-  it("uses bundled institution logos before issuer-color fallback surfaces", () => {
+  it("uses backend institution logos before bundled fallback surfaces", () => {
     render(<BrandMark identifier="American Express" kind="institution" size="md" fallback="American Express" />);
 
-    expect(container?.querySelector("[data-brand-source='bundled']")?.getAttribute("data-brand-identifier")).toBe("americanexpress");
-    expect(container?.querySelector("img")?.getAttribute("src")).toContain("svg");
+    const mark = container?.querySelector("[data-brand-source='backend-brand-asset']");
+    const image = container?.querySelector("img");
+    expect(mark?.getAttribute("data-brand-identifier")).toBe("americanexpress");
+    expect(image?.getAttribute("src")).toContain("/api/brand-assets/institution/americanexpress");
+    expect(image?.getAttribute("src")).toContain("domain=americanexpress.com");
+    expect(image?.getAttribute("src")).not.toContain("svg");
     expect(container?.textContent).toBe("");
   });
 
-  it("treats Capital One 360 account names as Capital One bundled assets, not Discover", () => {
+  it("treats Capital One 360 account names as Capital One backend assets, not Discover", () => {
     render(<BrandMark identifier="360 Checking" kind="institution" size="md" fallback="360 Checking" />);
 
-    const mark = container?.querySelector("[data-brand-source='bundled']");
+    const mark = container?.querySelector("[data-brand-source='backend-brand-asset']");
+    const image = container?.querySelector("img");
     expect(mark?.getAttribute("data-brand-identifier")).toBe("capitalone");
     expect(mark?.getAttribute("data-brand-key")).toBe("capital-one");
-    expect(container?.querySelector("img")?.getAttribute("src")).toContain("svg");
+    expect(image?.getAttribute("src")).toContain("/api/brand-assets/institution/capitalone");
+    expect(image?.getAttribute("src")).toContain("domain=capitalone.com");
+    expect(image?.getAttribute("src")).not.toContain("svg");
     expect(container?.textContent).toBe("");
   });
 
@@ -118,6 +125,57 @@ describe("BrandMark", () => {
     expect(mark?.getAttribute("data-brand-identifier")).toBe("citi");
     expect(image?.getAttribute("src")).toContain("/api/brand-assets/institution/citi");
     expect(image?.getAttribute("src")).toContain("domain=citi.com");
+  });
+
+  it.each([
+    ["Chainlink", "merchant", "chain.link"],
+    ["Coinbase", "merchant", "coinbase.com"],
+    ["Citi", "institution", "citi.com"],
+  ] as const)("renders a static light plate for %s backend images that need contrast", (label, kind, domain) => {
+    render(<BrandMark identifier={label} kind={kind} size="md" fallback={label} domain={domain} />);
+
+    const plate = container?.querySelector("[data-brand-light-plate='true']") as HTMLElement | null;
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    expect(plate).toBeTruthy();
+    expect(plate?.style.backgroundColor).toBe("rgb(255, 255, 255)");
+  });
+
+  it("does not render a light plate for backend images without contrast metadata", () => {
+    render(<BrandMark identifier="Chase" kind="institution" size="md" fallback="Chase" />);
+
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-light-plate='true']")).toBeNull();
+  });
+
+  it("prefers backend institution assets when both backend and bundled sources are available", () => {
+    render(<BrandMark identifier="Ally" kind="institution" size="md" fallback="Ally" />);
+
+    const image = container?.querySelector("img");
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    expect(image?.getAttribute("src")).toContain("/api/brand-assets/institution/ally");
+    expect(image?.getAttribute("src")).toContain("domain=ally.com");
+    expect(image?.getAttribute("src")).not.toContain("svg");
+  });
+
+  it("falls back to bundled institution assets when the backend image fails", () => {
+    render(<BrandMark identifier="Ally" kind="institution" size="md" fallback="Ally" />);
+
+    const backendImage = container?.querySelector("img");
+    act(() => {
+      backendImage?.dispatchEvent(new Event("error", { bubbles: true }));
+    });
+
+    const bundledImage = container?.querySelector("img");
+    expect(container?.querySelector("[data-brand-source='bundled']")).toBeTruthy();
+    expect(bundledImage?.getAttribute("src")).toContain("svg");
+  });
+
+  it("renders a generic institution placeholder while backend institution images load", () => {
+    render(<BrandMark identifier="Capital One" kind="institution" size="md" fallback="Capital One" />);
+
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-pending-placeholder='institution']")).toBeTruthy();
+    expect(container?.textContent).toBe("");
   });
 
   it.each([

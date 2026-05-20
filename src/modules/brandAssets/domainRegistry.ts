@@ -2,6 +2,10 @@ import { inferMerchantIdentity, normalizeMerchantName } from "../../../shared/me
 
 export type BrandAssetKind = "merchant" | "institution" | "issuer";
 
+type BrandDomainMetadata = {
+  needsLightPlate?: boolean;
+};
+
 const MERCHANT_DOMAINS: Record<string, string> = {
   netflix: "netflix.com",
   spotify: "spotify.com",
@@ -883,6 +887,12 @@ const ISSUER_DOMAINS: Record<string, string> = {
   apple: "apple.com",
 };
 
+const BRAND_DOMAIN_METADATA: Record<string, BrandDomainMetadata> = {
+  "chain.link": { needsLightPlate: true },
+  "coinbase.com": { needsLightPlate: true },
+  "citi.com": { needsLightPlate: true },
+};
+
 const INSTITUTION_ALIASES: Record<string, string> = {
   "american express": "americanexpress",
   amex: "amex",
@@ -962,6 +972,16 @@ export function getCanonicalDomain(identifier: string | null | undefined, kind: 
   }
   if (kind === "issuer") return ISSUER_DOMAINS[key] || null;
   return INSTITUTION_DOMAINS[key] || null;
+}
+
+export function getCanonicalBrandMetadata(identifier: string | null | undefined, kind: BrandAssetKind = "merchant", domainOverride?: string | null | undefined) {
+  const domain = normalizeBrandDomain(domainOverride) || getCanonicalDomain(identifier, kind);
+  if (!domain) return null;
+  const metadata = BRAND_DOMAIN_METADATA[domain] || {};
+  return {
+    domain,
+    needsLightPlate: Boolean(metadata.needsLightPlate),
+  };
 }
 
 export function isKnownCanonicalBrand(identifier: string | null | undefined, kind: BrandAssetKind = "merchant") {

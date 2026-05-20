@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { T } from "../constants.js";
 import {
   getBundledBrandAsset,
+  getCanonicalBrandMetadata,
   getCanonicalDomain,
   normalizeBrandDomain,
   normalizeBrandIdentifier,
@@ -37,6 +38,7 @@ import {
   Hospital,
   HousePlug,
   Layers,
+  Landmark,
   Monitor,
   Music,
   Newspaper,
@@ -302,17 +304,19 @@ export function BrandMark({
   const normalizedDomainOverride = useMemo(() => normalizeBrandDomain(domain), [domain]);
   const officialIcon = useMemo(() => kind === "merchant" ? getOfficialBrandIcon(normalizedIdentifier) : null, [kind, normalizedIdentifier]);
   const bundledSrc = useMemo(() => getBundledBrandAsset(identifier, kind), [identifier, kind]);
+  const preferBackendBrandAsset = kind === "institution";
+  const canonicalBrandMetadata = useMemo(() => getCanonicalBrandMetadata(identifier, kind, domain), [domain, identifier, kind]);
   const backendBrandAssetSrc = useMemo(
-    () => officialIcon || bundledSrc ? null : getBackendBrandAssetImageUrl(identifier, kind, sizePx, domain),
-    [bundledSrc, domain, identifier, kind, officialIcon, sizePx],
+    () => officialIcon || (!preferBackendBrandAsset && bundledSrc) ? null : getBackendBrandAssetImageUrl(identifier, kind, sizePx, domain),
+    [bundledSrc, domain, identifier, kind, officialIcon, preferBackendBrandAsset, sizePx],
   );
   const officialSiteTouchIconSrc = useMemo(
-    () => officialIcon || bundledSrc ? null : getOfficialSiteIconUrl(identifier, kind, domain, "apple-touch-icon.png"),
-    [bundledSrc, domain, identifier, kind, officialIcon],
+    () => officialIcon || (!preferBackendBrandAsset && bundledSrc) ? null : getOfficialSiteIconUrl(identifier, kind, domain, "apple-touch-icon.png"),
+    [bundledSrc, domain, identifier, kind, officialIcon, preferBackendBrandAsset],
   );
   const officialSiteFaviconSrc = useMemo(
-    () => officialIcon || bundledSrc || !normalizedDomainOverride ? null : getOfficialSiteIconUrl(identifier, kind, normalizedDomainOverride, "favicon.ico"),
-    [bundledSrc, identifier, kind, normalizedDomainOverride, officialIcon],
+    () => officialIcon || (!preferBackendBrandAsset && bundledSrc) || !normalizedDomainOverride ? null : getOfficialSiteIconUrl(identifier, kind, normalizedDomainOverride, "favicon.ico"),
+    [bundledSrc, identifier, kind, normalizedDomainOverride, officialIcon, preferBackendBrandAsset],
   );
   const [failedBundled, setFailedBundled] = useState(false);
   const [failedBackendBrandAsset, setFailedBackendBrandAsset] = useState(false);
@@ -328,7 +332,9 @@ export function BrandMark({
     setLoadedSrc(null);
   }, [bundledSrc, backendBrandAssetSrc, officialSiteTouchIconSrc, officialSiteFaviconSrc, normalizedIdentifier]);
 
-  const src = !officialIcon && bundledSrc && !failedBundled
+  const src = !officialIcon && preferBackendBrandAsset && backendBrandAssetSrc && !failedBackendBrandAsset
+    ? backendBrandAssetSrc
+    : !officialIcon && bundledSrc && !failedBundled
     ? bundledSrc
     : !officialIcon && backendBrandAssetSrc && !failedBackendBrandAsset
     ? backendBrandAssetSrc
@@ -356,6 +362,8 @@ export function BrandMark({
   const isMerchantMark = kind === "merchant";
   const monogram = getMonogram(label, normalizedIdentifier);
   const pendingRemoteImage = Boolean(src && src !== bundledSrc && loadedSrc !== src);
+  const pendingInstitutionPlaceholder = pendingRemoteImage && kind === "institution" && src === backendBrandAssetSrc;
+  const shouldRenderLightPlate = Boolean(canonicalBrandMetadata?.needsLightPlate && src === backendBrandAssetSrc);
   const pendingBrandGlyph = pendingRemoteImage && allowBrandGlyphs && kind === "merchant" && !officialIcon
     ? getBrandGlyphTheme(normalizedIdentifier)
     : null;
@@ -502,8 +510,34 @@ export function BrandMark({
         </svg>
       ) : src ? (
         <>
+          {shouldRenderLightPlate ? (
+            <span
+              aria-hidden="true"
+              data-brand-light-plate="true"
+              style={{
+                position: "absolute",
+                inset: 0,
+                backgroundColor: "#fff",
+                pointerEvents: "none",
+              }}
+            />
+          ) : null}
           {pendingRemoteImage ? (
-            visibleBrandGlyph ? (
+            pendingInstitutionPlaceholder ? (
+              <span
+                aria-hidden="true"
+                data-brand-pending-placeholder="institution"
+                style={{
+                  display: "grid",
+                  placeItems: "center",
+                  lineHeight: 1,
+                  position: "relative",
+                  zIndex: 1,
+                }}
+              >
+                <Landmark size={Math.max(13, Math.round(sizePx * 0.48))} color={T.text.secondary} strokeWidth={2} />
+              </span>
+            ) : visibleBrandGlyph ? (
               <span
                 aria-hidden="true"
                 style={{
@@ -515,7 +549,9 @@ export function BrandMark({
                   fontWeight: visibleBrandGlyph.weight || 950,
                   letterSpacing: visibleBrandGlyph.label.length > 2 ? "-0.05em" : 0,
                   textAlign: "center",
+                  position: "relative",
                   transform: "translateY(0.5px)",
+                  zIndex: 1,
                 }}
               >
                 <span>{visibleBrandGlyph.label}</span>
@@ -545,7 +581,9 @@ export function BrandMark({
                   lineHeight: 1,
                   letterSpacing: 0,
                   textAlign: "center",
+                  position: "relative",
                   transform: "translateY(0.5px)",
+                  zIndex: 1,
                 }}
               >
                 {monogram}
@@ -582,6 +620,7 @@ export function BrandMark({
               opacity: loadedSrc === src ? 1 : 0,
               padding: 0,
               boxSizing: "border-box",
+              zIndex: 2,
             }}
           />
         </>
