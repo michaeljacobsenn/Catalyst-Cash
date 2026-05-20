@@ -22,6 +22,9 @@ interface AppShellHeaderProps {
 }
 
 const HEADER_SIDE_WIDTH = 96;
+const DEMO_CHIP_HEIGHT = 24;
+const DEMO_CHIP_VERTICAL_PADDING = 0;
+const DEMO_CHIP_HORIZONTAL_PADDING = 8;
 
 export function SkipToContentLink() {
   return (
@@ -337,10 +340,10 @@ export default function AppShellHeader({
           >
             <span
               style={{
-                height: 24,
+                height: DEMO_CHIP_HEIGHT,
                 display: "inline-flex",
                 alignItems: "center",
-                padding: "0 8px",
+                padding: `${DEMO_CHIP_VERTICAL_PADDING}px ${DEMO_CHIP_HORIZONTAL_PADDING}px`,
                 boxSizing: "border-box",
                 borderRadius: 999,
                 border: `1px solid ${T.status.amber}35`,
@@ -390,7 +393,8 @@ export default function AppShellHeader({
                   }}
                   title={currentDemoStageIndex >= 0 ? demoStages[currentDemoStageIndex]?.name : "Demo phase"}
                   style={{
-                    height: 24,
+                    height: DEMO_CHIP_HEIGHT,
+                    minHeight: DEMO_CHIP_HEIGHT,
                     width: 92,
                     boxSizing: "border-box",
                     appearance: "none",
@@ -404,7 +408,7 @@ export default function AppShellHeader({
                     fontWeight: 900,
                     lineHeight: 1,
                     letterSpacing: 0,
-                    padding: "0 12px",
+                    padding: `${DEMO_CHIP_VERTICAL_PADDING}px 12px`,
                     cursor: "pointer",
                     whiteSpace: "nowrap",
                     textAlign: "center",
@@ -422,7 +426,8 @@ export default function AppShellHeader({
                 type="button"
                 onClick={() => void onResetDemo?.()}
                 style={{
-                  height: 24,
+                  height: DEMO_CHIP_HEIGHT,
+                  minHeight: DEMO_CHIP_HEIGHT,
                   boxSizing: "border-box",
                   appearance: "none",
                   WebkitAppearance: "none",
@@ -435,7 +440,7 @@ export default function AppShellHeader({
                   fontWeight: 900,
                   lineHeight: 1,
                   letterSpacing: 0,
-                  padding: "0 10px",
+                  padding: `${DEMO_CHIP_VERTICAL_PADDING}px 10px`,
                   cursor: "pointer",
                   whiteSpace: "nowrap",
                 }}

@@ -211,6 +211,41 @@ describe("AppShellHeader", () => {
     expect(onSelectDemoStage).toHaveBeenCalledWith("debt_reset");
   });
 
+  it("matches demo stage and reset controls to the demo badge height", () => {
+    render(
+      <AppShellHeader
+        tab="dashboard"
+        topBarRef={createRef<HTMLDivElement>()}
+        headerHidden={false}
+        showGuide={false}
+        setShowGuide={vi.fn()}
+        privacyMode={false}
+        setPrivacyMode={vi.fn()}
+        navTo={vi.fn()}
+        demoActive
+        demoStageId="everyday_momentum"
+        demoStages={demoStages}
+        onSelectDemoStage={vi.fn()}
+        onResetDemo={vi.fn()}
+      />
+    );
+
+    const demoBadge = Array.from(container?.querySelectorAll("span") || []).find((span) => span.textContent === "Demo") as HTMLSpanElement | undefined;
+    const picker = container?.querySelector('select[aria-label="Select demo phase"]') as HTMLSelectElement | null;
+    const resetButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent === "Reset") as HTMLButtonElement | undefined;
+
+    expect(demoBadge?.style.height).toBe("24px");
+    expect(picker?.style.height).toBe(demoBadge?.style.height);
+    expect(resetButton?.style.height).toBe(demoBadge?.style.height);
+    expect(picker?.style.minHeight).toBe(demoBadge?.style.height);
+    expect(resetButton?.style.minHeight).toBe(demoBadge?.style.height);
+    expect(demoBadge?.style.padding).toBe("0px 8px");
+    expect(picker?.style.paddingTop).toBe(demoBadge?.style.paddingTop);
+    expect(resetButton?.style.paddingTop).toBe(demoBadge?.style.paddingTop);
+    expect(picker?.style.paddingBottom).toBe(demoBadge?.style.paddingBottom);
+    expect(resetButton?.style.paddingBottom).toBe(demoBadge?.style.paddingBottom);
+  });
+
   it("stage picker goes backward to an earlier curated demo stage", () => {
     const onSelectDemoStage = vi.fn();
 
