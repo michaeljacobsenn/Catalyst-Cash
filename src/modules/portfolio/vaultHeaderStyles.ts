@@ -1,6 +1,10 @@
 import type { CSSProperties } from "react";
 import { T } from "../constants.js";
 
+export const VAULT_ROW_ICON_SIZE = 30;
+export const VAULT_ROW_LEFT = 22;
+export const VAULT_ROW_GAP = 8;
+
 export function vaultColorAlpha(color: string, alphaHex: string): string {
   if (/^#[0-9a-f]{6}$/i.test(color)) return `${color}${alphaHex}`;
   const alpha = Number.parseInt(alphaHex, 16);
@@ -16,30 +20,35 @@ export function vaultDebtHeaderAccent(): string {
   return T.accent.portfolioDebt || T.status.amber;
 }
 
+export function vaultCreditHeaderAccent(): string {
+  return T.accent.portfolioCredit || "#E8B048";
+}
+
 export function vaultHeaderSurfaceBackground(color: string): string {
   if (T._mode === "light") return "transparent";
-  return `linear-gradient(90deg, ${vaultColorAlpha(color, "0F")}, transparent 62%)`;
+  return `radial-gradient(ellipse 72% 150% at 0% 0%, ${vaultColorAlpha(color, "0C")} 0%, ${vaultColorAlpha(color, "04")} 46%, transparent 86%)`;
 }
 
 export function vaultSectionFrameStyle(): CSSProperties {
   return {
     padding: 0,
     overflow: "hidden",
-    border: `1px solid ${T.border.subtle}`,
-    borderRadius: 20,
-    background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-    boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,0.045)`,
+    position: "relative",
+    border: `1px solid ${T.border.default}`,
+    borderRadius: 14,
+    background: T.bg.card,
+    boxShadow: "none",
   };
 }
 
 export function vaultHeaderRowStyle(color: string, collapsed: boolean): CSSProperties {
   return {
-    minHeight: 76,
-    padding: "14px 12px",
+    minHeight: 52,
+    padding: `8px ${VAULT_ROW_LEFT}px`,
     display: "grid",
-    gridTemplateColumns: "34px minmax(0, 1fr) minmax(100px, auto)",
+    gridTemplateColumns: `${VAULT_ROW_ICON_SIZE}px minmax(0, 1fr) minmax(92px, auto)`,
     alignItems: "center",
-    gap: 8,
+    gap: VAULT_ROW_GAP,
     cursor: "pointer",
     userSelect: "none",
     background: vaultHeaderSurfaceBackground(color),
@@ -49,15 +58,64 @@ export function vaultHeaderRowStyle(color: string, collapsed: boolean): CSSPrope
 
 export function vaultIconTileStyle(color: string): CSSProperties {
   return {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    background: vaultColorAlpha(color, "18"),
-    border: `1px solid ${vaultColorAlpha(color, "10")}`,
+    width: VAULT_ROW_ICON_SIZE,
+    height: VAULT_ROW_ICON_SIZE,
+    borderRadius: 9,
+    background: vaultColorAlpha(color, "10"),
+    border: `1px solid ${vaultColorAlpha(color, "0E")}`,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    boxShadow: `0 0 18px ${vaultColorAlpha(color, "12")}`,
+    boxShadow: "none",
+  };
+}
+
+export function vaultEntityRowStyle(): CSSProperties {
+  return {
+    width: "100%",
+    minHeight: 46,
+    padding: `7px 12px 7px ${VAULT_ROW_LEFT}px`,
+    border: "none",
+    background: "transparent",
+    color: T.text.primary,
+    cursor: "pointer",
+    display: "grid",
+    gridTemplateColumns: `${VAULT_ROW_ICON_SIZE}px minmax(0, 1fr) auto`,
+    gap: VAULT_ROW_GAP,
+    alignItems: "center",
+    textAlign: "left",
+  };
+}
+
+export function vaultEntityIconStyle(color: string): CSSProperties {
+  return {
+    width: VAULT_ROW_ICON_SIZE,
+    height: VAULT_ROW_ICON_SIZE,
+    minWidth: VAULT_ROW_ICON_SIZE,
+    minHeight: VAULT_ROW_ICON_SIZE,
+    borderRadius: 9,
+    background: `${color}10`,
+    border: `1px solid ${color}20`,
+    boxShadow: "none",
+  };
+}
+
+export function vaultLeafRowStyle(last = false): CSSProperties {
+  return {
+    paddingTop: 7,
+    paddingRight: 12,
+    paddingBottom: 7,
+    paddingLeft: VAULT_ROW_LEFT,
+    borderBottom: last ? "none" : `1px solid ${T.border.subtle}40`,
+  };
+}
+
+export function vaultLeafEditorStyle(): CSSProperties {
+  return {
+    paddingTop: 8,
+    paddingRight: 12,
+    paddingBottom: 8,
+    paddingLeft: VAULT_ROW_LEFT,
   };
 }
 
@@ -65,14 +123,14 @@ export function vaultTitleStackStyle(): CSSProperties {
   return {
     minWidth: 0,
     display: "grid",
-    gap: 6,
+    gap: 4,
   };
 }
 
 export function vaultTitleStyle(): CSSProperties {
   return {
     margin: 0,
-    fontSize: 16.5,
+    fontSize: 15.5,
     fontWeight: 850,
     color: T.text.prominent || T.text.primary,
     letterSpacing: 0,
@@ -99,10 +157,10 @@ export function vaultMetricPillStyle(color: string, options: { muted?: boolean; 
   const tone = options.muted ? T.text.secondary : color;
   const lightMode = T._mode === "light";
   return {
-    height: 24,
+    height: 20,
     minWidth: 0,
     maxWidth: options.maxWidth || 136,
-    padding: "0 9px",
+    padding: "0 7px",
     borderRadius: 999,
     border: `1px solid ${lightMode ? T.border.subtle : vaultColorAlpha(tone, "30")}`,
     background: lightMode ? T.bg.surface : vaultColorAlpha(tone, "12"),
@@ -112,7 +170,7 @@ export function vaultMetricPillStyle(color: string, options: { muted?: boolean; 
     justifyContent: "center",
     gap: 5,
     fontFamily: T.font.mono,
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: 800,
     lineHeight: 1,
     whiteSpace: "nowrap",
@@ -123,10 +181,10 @@ export function vaultMetricPillStyle(color: string, options: { muted?: boolean; 
 export function vaultValuePillStyle(color: string): CSSProperties {
   const lightMode = T._mode === "light";
   return {
-    height: 28,
-    minWidth: 94,
-    width: 104,
-    maxWidth: 104,
+    height: 24,
+    minWidth: 88,
+    width: 98,
+    maxWidth: 98,
     padding: "0 8px",
     borderRadius: 999,
     border: `1px solid ${lightMode ? T.border.subtle : vaultColorAlpha(color, "34")}`,
@@ -136,7 +194,7 @@ export function vaultValuePillStyle(color: string): CSSProperties {
     alignItems: "center",
     justifyContent: "center",
     fontFamily: T.font.mono,
-    fontSize: 10.5,
+    fontSize: 9.5,
     fontWeight: 850,
     fontVariantNumeric: "tabular-nums",
     lineHeight: 1,

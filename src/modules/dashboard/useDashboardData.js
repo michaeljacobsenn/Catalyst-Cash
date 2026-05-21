@@ -511,8 +511,8 @@ export default function useDashboardData() {
           result.push({
             icon: "📈",
             color: T.status.green,
-            title: "Score Rising",
-            text: `${latestScore} — ${Math.round(latestScore - avgScore)}pts above demo trend`,
+            title: "Audit Score",
+            text: `${latestScore} — ${Math.round(latestScore - avgScore)}pts above demo audit trend`,
           });
         }
       }
@@ -629,14 +629,14 @@ export default function useDashboardData() {
           result.push({
             icon: "📉",
             color: T.status.amber,
-            title: "Score Drop",
+            title: "Audit Score Drop",
             text: `${latest} — below ${Math.round(avg)} avg`,
           });
         else if (latest > avg + 5 && latest >= 70)
           result.push({
             icon: "📈",
             color: T.status.green,
-            title: "Score Rising",
+            title: "Audit Score",
             text: `${latest} — ${Math.round(latest - avg)}pts above avg`,
           });
       }

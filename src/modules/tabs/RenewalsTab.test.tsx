@@ -304,7 +304,7 @@ describe("RenewalsTab redesign", () => {
 
     expect(container?.textContent).toContain("$32.98/mo");
     expect(container?.textContent).toContain("across 3 subscriptions");
-    expect(container?.textContent).toContain("Add subscription");
+    expect(container?.textContent).toContain("Add expense");
   });
 
   it("places the PRO banner before the active list and audit snapshot banner", async () => {
@@ -319,7 +319,7 @@ describe("RenewalsTab redesign", () => {
   it("anchors the add-subscription form below the status action row and closes it cleanly", async () => {
     await renderRenewals({ proEnabled: false });
 
-    const addButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Add subscription"));
+    const addButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Add expense"));
     act(() => {
       addButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -334,7 +334,7 @@ describe("RenewalsTab redesign", () => {
       closeButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.textContent).toContain("Add subscription");
+    expect(container?.textContent).toContain("Add expense");
     expect(container?.textContent).not.toContain("Details");
   });
 
@@ -654,18 +654,18 @@ describe("RenewalsTab redesign", () => {
     expect(container?.textContent).toContain("save $4.05/mo");
   });
 
-  it("renders an empty status state with add subscription CTA when there are no subscriptions", async () => {
+  it("renders an empty status state with add expense CTA when there are no subscriptions", async () => {
     renewals.splice(0, renewals.length);
     await renderRenewals();
 
     expect(container?.textContent).toContain("$0.00/mo");
     expect(container?.textContent).toContain("across 0 subscriptions");
-    expect(container?.textContent).toContain("Add subscription");
+    expect(container?.textContent).not.toContain("Add expense");
     expect(container?.textContent).not.toContain("Show best cards");
     expect(container?.querySelector("[data-severity]")).toBeTruthy();
     expect(container?.querySelector("[data-empty-state-variant='firstUse']")).toBeTruthy();
-    expect(container?.textContent).toContain("Track every dollar");
-    expect(container?.textContent).toContain("Add your first subscription");
+    expect(container?.textContent).toContain("Track Every Dollar");
+    expect(container?.textContent).toContain("Add an Expense");
     expect(container?.textContent).toContain("Tip: Catalyst auto-detects most bills if you connect your bank.");
     expect(container?.textContent).not.toContain("Active Renewals");
   });
@@ -675,10 +675,10 @@ describe("RenewalsTab redesign", () => {
     await renderRenewals({ proEnabled: false });
 
     const text = container?.textContent || "";
-    expect(text).toContain("Track every dollar");
+    expect(text).toContain("Track Every Dollar");
     expect(text).not.toContain("Find bills you forgot to track");
     expect(text).toContain("Changes here are included in your audit snapshot");
-    expect(text.indexOf("Track every dollar")).toBeLessThan(text.indexOf("Changes here are included in your audit snapshot"));
+    expect(text.indexOf("Track Every Dollar")).toBeLessThan(text.indexOf("Changes here are included in your audit snapshot"));
   });
 
   it("places the PRO upsell near the status layer before the audit banner when populated", async () => {

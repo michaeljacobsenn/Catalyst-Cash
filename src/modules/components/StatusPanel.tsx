@@ -49,6 +49,7 @@ export interface StatusPanelProps {
   summary?: StatusPanelSummary;
   signals?: SignalCardProps[];
   actions?: StatusPanelAction[];
+  actionAlignment?: "start" | "center";
   style?: CSSProperties;
 }
 
@@ -58,6 +59,7 @@ export function StatusPanel({
   summary,
   signals = [],
   actions = [],
+  actionAlignment = "start",
   style,
 }: StatusPanelProps) {
   const privacyMode = usePrivacyMode();
@@ -225,7 +227,7 @@ export function StatusPanel({
         </div>
       ) : null}
       {visibleActions.length > 0 ? (
-        <div style={{ display: "flex", alignItems: "center", gap: T.spacing.md, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: actionAlignment === "center" ? "center" : "flex-start", gap: T.spacing.md, flexWrap: "wrap" }}>
           {visibleActions.map((action) => {
             const buttonProps: ButtonProps = {
               variant: action.variant || "secondary",

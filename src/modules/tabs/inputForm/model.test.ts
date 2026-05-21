@@ -532,6 +532,29 @@ describe("input form model helpers", () => {
     nowSpy.mockRestore();
   });
 
+  it("defaults newly added illiquid other assets to excluded from portfolio totals", () => {
+    const nowSpy = vi.spyOn(Date, "now");
+    nowSpy.mockReturnValueOnce(1714400002000);
+
+    const persistentConfig = appendOtherAssetToConfig({ savingsGoals: [], otherAssets: [] } as CatalystCashConfig, {
+      name: "Vehicle",
+      value: 8500,
+      liquid: false,
+    });
+
+    expect(persistentConfig.otherAssets).toEqual([
+      {
+        id: "asset_1714400002000",
+        name: "Vehicle",
+        value: 8500,
+        liquid: false,
+      },
+    ]);
+    expect(persistentConfig.excludedOtherAssetIds).toEqual(["other-asset:asset_1714400002000"]);
+
+    nowSpy.mockRestore();
+  });
+
   it("buildInvestmentAuditSources keeps plaid and manual investment sources distinct within the same bucket", () => {
     const sources = buildInvestmentAuditSources({
       trackingConfig: {

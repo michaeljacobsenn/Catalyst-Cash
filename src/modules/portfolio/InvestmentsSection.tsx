@@ -21,13 +21,15 @@
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
+    VAULT_ROW_ICON_SIZE,
+    VAULT_ROW_LEFT,
     vaultAssetHeaderAccent,
+    vaultLeafRowStyle,
     vaultMetricPillStyle,
     vaultSectionFrameStyle,
   } from "./vaultHeaderStyles.js";
 
 const loadMarketData = () => import("../marketData.js");
-const loadPlaidSync = () => import("../plaid.js");
 
 function getPlaidHoldingValue(holding: PlaidInvestmentHolding) {
     const value = Number(holding?.value);
@@ -118,8 +120,6 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
     const [editingHoldingKey, setEditingHoldingKey] = useState<string | null>(null);
     const [editHoldingForm, setEditHoldingForm] = useState({ symbol: "", shares: "", manualValue: "" });
     const [refreshingPrices, setRefreshingPrices] = useState(false);
-    const [syncingHoldings, setSyncingHoldings] = useState(false);
-    const [holdingsSyncMessage, setHoldingsSyncMessage] = useState<string | null>(null);
     const [, setLastRefresh] = useState<number | null>(null);
     const [manualRefreshStatus, setManualRefreshStatus] = useState<{
         allowed: boolean;
@@ -202,52 +202,6 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
         if (hours > 0) return `Next manual refresh in ${hours}h`;
         return `Next manual refresh in ${minutes}m`;
     }, [manualRefreshStatus.allowed, manualRefreshStatus.remainingMs]);
-
-    const plaidInvestmentCount = useMemo(
-        () => (financialConfig?.plaidInvestments || []).length,
-        [financialConfig?.plaidInvestments]
-    );
-
-    const handleSyncPlaidHoldings = useCallback(async () => {
-        if (syncingHoldings || plaidInvestmentCount === 0) return;
-        setSyncingHoldings(true);
-        setHoldingsSyncMessage(null);
-        try {
-            const { fetchInvestmentHoldings, mergeInvestmentHoldingsIntoPlaidInvestments } = await loadPlaidSync();
-            const result = await fetchInvestmentHoldings();
-            const currentInvestments = financialConfig?.plaidInvestments || [];
-            const previewInvestments = mergeInvestmentHoldingsIntoPlaidInvestments(currentInvestments, result);
-            const updatedAccounts = previewInvestments.filter((account: PlaidInvestmentAccount, index: number) => account !== currentInvestments[index]).length;
-            setFinancialConfig((prev: CatalystCashConfig) => {
-                const base = prev || ({} as CatalystCashConfig);
-                return {
-                    ...base,
-                    plaidInvestments: mergeInvestmentHoldingsIntoPlaidInvestments(base.plaidInvestments || [], result),
-                };
-            });
-
-            const failedCount = Array.isArray(result?.failedItems) ? result.failedItems.length : 0;
-            const refreshedCount = Array.isArray(result?.refreshedItemIds) ? result.refreshedItemIds.length : 0;
-            const cachedCount = Array.isArray(result?.cachedItemIds) ? result.cachedItemIds.length : 0;
-            if (failedCount > 0 && updatedAccounts === 0) {
-                setHoldingsSyncMessage("Holdings need investment permission for one or more institutions.");
-            } else if (updatedAccounts > 0) {
-                setHoldingsSyncMessage(`${updatedAccounts} account ${updatedAccounts === 1 ? "breakdown" : "breakdowns"} updated.`);
-            } else if (refreshedCount + cachedCount > 0) {
-                setHoldingsSyncMessage("Plaid did not return holdings for these investment accounts yet.");
-            } else {
-                setHoldingsSyncMessage("No investment holdings were available.");
-            }
-        } catch (error) {
-            const payload = (error as { payload?: { error?: string; message?: string } })?.payload;
-            const message = payload?.error === "upgrade_required"
-                ? "Investment holdings sync requires Catalyst Cash Pro."
-                : payload?.message || (error instanceof Error ? error.message : "Investment holdings sync failed.");
-            setHoldingsSyncMessage(message);
-        } finally {
-            setSyncingHoldings(false);
-        }
-    }, [financialConfig?.plaidInvestments, plaidInvestmentCount, setFinancialConfig, syncingHoldings]);
 
     const investmentSourceIds = useMemo(() => {
         const ids = new Set<string>();
@@ -332,30 +286,19 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
         gridTemplateColumns: "minmax(0, 1fr) auto",
         alignItems: "center",
         gap: 12,
-        padding: "12px 12px",
-        borderBottom: last ? "none" : `1px solid ${T.border.subtle}`,
+        ...vaultLeafRowStyle(last),
         background: `${T.bg.surface}44`,
     });
 
-    const expandedHeaderActionStyle = (disabled = false) => ({
-        height: 28,
-        minHeight: 28,
-        borderRadius: 999,
-        border: `1px solid ${disabled ? T.border.subtle : `${assetAccent}28`}`,
-        background: disabled ? `${T.text.muted}10` : `${assetAccent}0E`,
-        color: disabled ? T.text.muted : assetAccent,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-        padding: "0 10px",
-        cursor: disabled ? "not-allowed" : "pointer",
-        fontSize: 10,
-        fontWeight: 850,
-        lineHeight: 1,
-        whiteSpace: "nowrap" as const,
-        opacity: disabled ? 0.56 : 1,
-    });
+    const investmentHeaderAction =
+        notCountedInvestmentSourceCount > 0 ? (
+            <span
+                title="Excluded from the Portfolio Snapshot total. Values still show in Investments."
+                style={vaultMetricPillStyle(T.status.amber, { maxWidth: 112 })}
+            >
+                {notCountedInvestmentSourceCount} excluded
+            </span>
+        ) : null;
 
     return (
         <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
@@ -368,61 +311,12 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                 balanceTone={assetAccent}
                 expanded={!collapsedSections.investments}
                 onToggle={() => setCollapsedSections(p => ({ ...p, investments: !p.investments }))}
+                action={investmentHeaderAction}
             />
             {!collapsedSections.investments && (
                 <div style={{ display: "flex", flexDirection: "column" }}>
-                    {(plaidInvestmentCount > 0 || allHoldingSymbols.length > 0 || notCountedInvestmentSourceCount > 0) && (
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, padding: "10px 12px", flexWrap: "wrap", borderBottom: `1px solid ${T.border.subtle}` }}>
-                            {notCountedInvestmentSourceCount > 0 && (
-                                <span
-                                    title="Excluded from the Portfolio Snapshot total. Values still show in Investments."
-                                    style={vaultMetricPillStyle(T.status.amber, { maxWidth: 112 })}
-                                >
-                                    {notCountedInvestmentSourceCount} excluded
-                                </span>
-                            )}
-                            {plaidInvestmentCount > 0 && (
-                                <button type="button"
-                                    onClick={() => { void handleSyncPlaidHoldings(); }}
-                                    disabled={syncingHoldings}
-                                    title={syncingHoldings ? "Syncing holdings..." : "Sync Plaid holdings"}
-                                    className="hover-btn"
-                                    style={expandedHeaderActionStyle(syncingHoldings)}
-                                >
-                                    <RefreshCw size={13} strokeWidth={2.35} className={syncingHoldings ? "spin" : ""} />
-                                    Sync
-                                </button>
-                            )}
-                            {allHoldingSymbols.length > 0 && plaidInvestmentCount === 0 && (
-                                <button type="button"
-                                    onClick={() => { void handleRefreshPrices(); }}
-                                    disabled={refreshingPrices || !manualRefreshStatus.allowed}
-                                    title={refreshingPrices ? "Refreshing prices..." : manualRefreshCooldownLabel}
-                                    className="hover-btn"
-                                    style={expandedHeaderActionStyle(refreshingPrices || !manualRefreshStatus.allowed)}
-                                >
-                                    <RefreshCw size={13} strokeWidth={2.35} className={refreshingPrices ? "spin" : ""} />
-                                    Refresh
-                                </button>
-                            )}
-                        </div>
-                    )}
-                    {holdingsSyncMessage && (
-                        <div
-                            style={{
-                                padding: "8px 18px",
-                                borderBottom: `1px solid ${T.border.subtle}`,
-                                color: holdingsSyncMessage.toLowerCase().includes("failed") || holdingsSyncMessage.toLowerCase().includes("requires")
-                                    ? T.status.amber
-                                    : T.text.muted,
-                                fontSize: 10,
-                                lineHeight: 1.45,
-                            }}
-                        >
-                            {holdingsSyncMessage}
-                        </div>
-                    )}
                     {enabledInvestments.map(({ key, label, color }, iGroup) => {
+                        const isCryptoSection = key === "crypto";
                         const items = holdings[key] || [];
                         const sortedManualItems = items
                             .map((holding, originalIndex) => ({ holding, originalIndex }))
@@ -453,6 +347,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                         const hasSingleSource = totalCount === 1 && excludedSourceCount === 0;
                         const showSectionValue = sectionValue > 0 && (isCollapsed || !hasSingleSource);
                         const showManualSummary = sortedManualItems.length > 1 || plaidItems.length > 0;
+                        const canRefreshManualBucket = sortedManualItems.some(({ holding }) => String(holding?.symbol || "").trim());
                         return (
                             <div
                                 key={key}
@@ -466,7 +361,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                     onClick={() => setCollapsedInvest(p => ({ ...p, [key]: !isCollapsed }))}
                                     className="hover-card"
                                     style={{
-                                        padding: "16px 18px",
+                                        padding: `14px 18px 14px ${VAULT_ROW_LEFT}px`,
                                         display: "flex",
                                         flexWrap: "wrap",
                                         alignItems: "center",
@@ -501,6 +396,42 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                             >
                                                 {excludedSourceCount} Not counted
                                             </Badge>
+                                        )}
+                                        {canRefreshManualBucket && (
+                                            <button
+                                                type="button"
+                                                aria-label={`Refresh ${label} manual holding prices`}
+                                                title={refreshingPrices ? "Refreshing prices..." : manualRefreshCooldownLabel}
+                                                disabled={refreshingPrices || !manualRefreshStatus.allowed}
+                                                className="hover-btn"
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    void handleRefreshPrices();
+                                                }}
+                                                style={{
+                                                    width: 16,
+                                                    height: 16,
+                                                    minWidth: 16,
+                                                    minHeight: 16,
+                                                    maxWidth: 16,
+                                                    maxHeight: 16,
+                                                    flex: "0 0 16px",
+                                                    borderRadius: 5,
+                                                    border: `1px solid ${(refreshingPrices || !manualRefreshStatus.allowed) ? T.border.subtle : `${color}45`}`,
+                                                    background: `${T.bg.card}88`,
+                                                    color: (refreshingPrices || !manualRefreshStatus.allowed) ? T.text.muted : color,
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    justifyContent: "center",
+                                                    padding: 0,
+                                                    lineHeight: 0,
+                                                    opacity: (refreshingPrices || !manualRefreshStatus.allowed) ? 0.56 : 1,
+                                                    cursor: (refreshingPrices || !manualRefreshStatus.allowed) ? "not-allowed" : "pointer",
+                                                }}
+                                            >
+                                                <RefreshCw size={9} strokeWidth={2.4} className={refreshingPrices ? "spin" : ""} />
+                                            </button>
                                         )}
                                     </div>
                                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -565,10 +496,10 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                 size="sm"
                                                                 fallback={plaidInstitution}
                                                                 style={{
-                                                                    width: 28,
-                                                                    height: 28,
-                                                                    minWidth: 28,
-                                                                    minHeight: 28,
+                                                                    width: VAULT_ROW_ICON_SIZE,
+                                                                    height: VAULT_ROW_ICON_SIZE,
+                                                                    minWidth: VAULT_ROW_ICON_SIZE,
+                                                                    minHeight: VAULT_ROW_ICON_SIZE,
                                                                     borderRadius: 9,
                                                                     background: `${color}15`,
                                                                     border: `1px solid ${color}12`,
@@ -673,12 +604,11 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                         value={plaidValue}
                                                         style={{
                                                             position: "relative",
-                                                            padding: "12px 12px",
-                                                            borderBottom: isLastPlaidRow ? "none" : `1px solid ${T.border.subtle}`,
+                                                            ...vaultLeafRowStyle(isLastPlaidRow),
                                                             background: `${T.bg.surface}44`,
                                                         }}
                                                         gridStyle={{
-                                                            gridTemplateColumns: "28px minmax(0, 1fr) auto",
+                                                            gridTemplateColumns: `${VAULT_ROW_ICON_SIZE}px minmax(0, 1fr) auto`,
                                                             alignItems: "center",
                                                             gap: 12,
                                                             columnGap: 8,
@@ -711,11 +641,29 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                             key={holding.id}
                                                                             style={{
                                                                                 display: "grid",
-                                                                                gridTemplateColumns: "minmax(0, 1fr) auto",
+                                                                                gridTemplateColumns: isCryptoSection ? "24px minmax(0, 1fr) auto" : "minmax(0, 1fr) auto",
                                                                                 alignItems: "center",
                                                                                 gap: 10,
                                                                             }}
                                                                         >
+                                                                            {isCryptoSection ? (
+                                                                                <BrandMark
+                                                                                    identifier={holding.symbol || holding.name || "Asset"}
+                                                                                    kind="asset"
+                                                                                    size="sm"
+                                                                                    fallback={holding.symbol || holding.name || "Asset"}
+                                                                                    style={{
+                                                                                        width: 24,
+                                                                                        height: 24,
+                                                                                        minWidth: 24,
+                                                                                        minHeight: 24,
+                                                                                        borderRadius: 8,
+                                                                                        background: `${color}13`,
+                                                                                        border: `1px solid ${color}10`,
+                                                                                        boxShadow: "none",
+                                                                                    }}
+                                                                                />
+                                                                            ) : null}
                                                                             <div style={{ minWidth: 0 }}>
                                                                                 <div style={{ fontSize: 10, fontWeight: 750, color: T.text.primary, overflowWrap: "anywhere" }}>
                                                                                     {holding.symbol || holding.name || "Holding"}
@@ -764,7 +712,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                 {showManualSummary && sortedManualItems.length > 0 && (
                                                     <div
                                                         style={{
-                                                            padding: "9px 12px",
+                                                            padding: `9px 18px 9px ${VAULT_ROW_LEFT}px`,
                                                             borderBottom: `1px solid ${T.border.subtle}`,
                                                             background: `${color}07`,
                                                         }}
@@ -802,76 +750,58 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                         const hasManualValue = Number.isFinite(Number(h?.manualValue ?? (h as { value?: unknown })?.value));
                                                         const sourceId = getManualHoldingSourceId(key, h);
                                                         const holdingExcluded = isManualHoldingExcluded(excludedInvestmentSourceIdsList, key, h);
-                                                        const editKey = `${key}:${h.id || originalIndex}`;
-                                                        const isEditing = editingHoldingKey === editKey;
-                                                        if (!isEditing) {
-                                                            const holdingVisual = (
-                                                                <div
-                                                                    style={{
-                                                                        width: 28,
-                                                                        height: 28,
-                                                                        borderRadius: 9,
-                                                                        background: `${color}13`,
-                                                                        border: `1px solid ${color}10`,
-                                                                        display: "flex",
-                                                                        alignItems: "center",
-                                                                        justifyContent: "center",
-                                                                        flexShrink: 0,
-                                                                    }}
-                                                                >
-                                                                    <TrendingUp size={12} color={color} />
-                                                                </div>
-                                                            );
-                                                            const holdingTitle = (
-                                                                <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.1, overflowWrap: "anywhere" }}>
-                                                                    {h.symbol?.replace("-USD", "")}
-                                                                </span>
-                                                            );
-                                                            const holdingMeta = (
-                                                                <span style={{ fontSize: 9.5, color: T.text.dim, fontWeight: 700, letterSpacing: "0.02em", textTransform: "uppercase" }}>
-                                                                    {key === "crypto" ? `${h.shares} units` : `${h.shares} sh`}
-                                                                </span>
-                                                            );
-                                                            const holdingValueNode = (
-                                                                <div style={{ display: "grid", justifyItems: "end", gap: 5, minWidth: 112 }}>
-                                                                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                                                                        {holdingValue > 0 ? (
-                                                                            <>
-                                                                                <Mono size={12} weight={850} color={color}>
-                                                                                    {fmt(holdingValue)}
-                                                                                </Mono>
-                                                                                {!hasManualValue && typeof price?.changePct === "number" && (
-                                                                                    <span
-                                                                                        style={{
-                                                                                            fontSize: 8,
-                                                                                            fontFamily: T.font.mono,
-                                                                                            fontWeight: 700,
-                                                                                            marginLeft: 3,
-                                                                                            color: price.changePct >= 0 ? T.status.green : T.status.red,
-                                                                                        }}
-                                                                                    >
-                                                                                        {price.changePct >= 0 ? "+" : ""}
-                                                                                        {price.changePct.toFixed(1)}%
-                                                                                    </span>
-                                                                                )}
-                                                                            </>
-                                                                        ) : (
-                                                                            <Mono size={10} color={T.text.muted}>
-                                                                                —
-                                                                            </Mono>
-                                                                        )}
-                                                                    </div>
-                                                                    {hasManualValue && (
-                                                                        <span style={{ fontSize: 8, color: T.text.dim, fontWeight: 750, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                                                                            Manual value
-                                                                        </span>
-                                                                    )}
-                                                                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                                                        <span style={investmentStatusChipStyle(color, holdingExcluded)}>
-                                                                            {holdingExcluded ? "Not counted" : "Counted"}
-                                                                        </span>
-                                                                        <button
-                                                                            type="button"
+	                                                        const editKey = `${key}:${h.id || originalIndex}`;
+	                                                        const isEditing = editingHoldingKey === editKey;
+	                                                        if (!isEditing) {
+	                                                            const displaySymbol = h.symbol?.replace("-USD", "") || "Holding";
+	                                                            const holdingTitle = (
+	                                                                <div style={{ display: "flex", alignItems: "baseline", gap: 7, minWidth: 0, flexWrap: "wrap" }}>
+	                                                                    <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.05, overflowWrap: "anywhere" }}>
+	                                                                        {displaySymbol}
+	                                                                    </span>
+	                                                                    {!hasManualValue && typeof price?.changePct === "number" && (
+	                                                                        <span
+	                                                                            style={{
+	                                                                                fontSize: 8.5,
+	                                                                                fontFamily: T.font.mono,
+	                                                                                fontWeight: 800,
+	                                                                                color: price.changePct >= 0 ? T.status.green : T.status.red,
+	                                                                            }}
+	                                                                        >
+	                                                                            {price.changePct >= 0 ? "+" : ""}
+	                                                                            {price.changePct.toFixed(1)}%
+	                                                                        </span>
+	                                                                    )}
+	                                                                </div>
+	                                                            );
+	                                                            const holdingMeta = (
+	                                                                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
+	                                                                    <span style={{ fontSize: 9, color: T.text.dim, fontWeight: 750, letterSpacing: "0.02em", textTransform: "uppercase" }}>
+	                                                                        {key === "crypto" ? `${h.shares} units` : `${h.shares} sh`}
+	                                                                    </span>
+	                                                                    {hasManualValue && (
+	                                                                        <span style={{ fontSize: 8, color: T.text.dim, fontWeight: 750, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+	                                                                            Manual
+	                                                                        </span>
+	                                                                    )}
+	                                                                    <span style={investmentStatusChipStyle(color, holdingExcluded)}>
+	                                                                        {holdingExcluded ? "Not counted" : "Counted"}
+	                                                                    </span>
+	                                                                </div>
+	                                                            );
+	                                                            const holdingValueNode = (
+	                                                                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end", minWidth: 160 }}>
+	                                                                    {holdingValue > 0 ? (
+	                                                                        <Mono size={12} weight={850} color={color}>
+	                                                                            {fmt(holdingValue)}
+	                                                                        </Mono>
+	                                                                    ) : (
+	                                                                        <Mono size={10} color={T.text.muted}>
+	                                                                            —
+	                                                                        </Mono>
+	                                                                    )}
+	                                                                        <button
+	                                                                            type="button"
                                                                             onClick={(e) => {
                                                                                 e.preventDefault();
                                                                                 e.stopPropagation();
@@ -881,9 +811,9 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                             }}
                                                                             aria-label={`${holdingExcluded ? "Count" : "Stop counting"} ${h.symbol} in investment totals`}
                                                                             style={investmentActionButtonStyle(color, holdingExcluded)}
-                                                                        >
-                                                                            {holdingExcluded ? "Include" : "Exclude"}
-                                                                        </button>
+	                                                                        >
+	                                                                            {holdingExcluded ? "Include" : "Exclude"}
+	                                                                        </button>
                                                                         <button
                                                                             type="button"
                                                                             onClick={(e) => {
@@ -940,38 +870,34 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                                 alignItems: "center",
                                                                                 justifyContent: "center",
                                                                             }}
-                                                                        >
-                                                                            <Trash2 size={11} />
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                            );
+	                                                                        >
+	                                                                            <Trash2 size={11} />
+	                                                                        </button>
+	                                                                </div>
+	                                                            );
 
-                                                            return (
-                                                                <FinancialRow
-                                                                    key={h.id || `${h.symbol}-${originalIndex}`}
-                                                                    variant="flat"
-                                                                    visual={holdingVisual}
-                                                                    title={holdingTitle}
-                                                                    meta={holdingMeta}
-                                                                    value={holdingValueNode}
-                                                                    style={{
-                                                                        position: "relative",
-                                                                        padding: "12px 12px",
-                                                                        borderBottom: i === sortedManualItems.length - 1 ? "none" : `1px solid ${T.border.subtle}`,
-                                                                        background: `${T.bg.surface}44`,
-                                                                    }}
-                                                                    gridStyle={{
-                                                                        gridTemplateColumns: "28px minmax(0, 1fr) auto",
-                                                                        alignItems: "center",
-                                                                        gap: 12,
-                                                                        columnGap: 8,
-                                                                        rowGap: 3,
-                                                                    }}
-                                                                    visualStyle={{ alignSelf: "center" }}
-                                                                    valueStyle={{ gridRow: "1 / 3" }}
-                                                                />
-                                                            );
+	                                                            return (
+	                                                                <FinancialRow
+	                                                                    key={h.id || `${h.symbol}-${originalIndex}`}
+	                                                                    variant="flat"
+	                                                                    density="compact"
+	                                                                    title={holdingTitle}
+	                                                                    meta={holdingMeta}
+	                                                                    value={holdingValueNode}
+	                                                                    style={{
+	                                                                        position: "relative",
+                                                                        ...vaultLeafRowStyle(i === sortedManualItems.length - 1),
+	                                                                        background: "transparent",
+	                                                                    }}
+	                                                                    gridStyle={{
+	                                                                        gridTemplateColumns: "minmax(0, 1fr) auto",
+	                                                                        alignItems: "center",
+	                                                                        columnGap: 8,
+	                                                                        rowGap: 2,
+	                                                                    }}
+	                                                                    valueStyle={{ gridRow: "1 / 3" }}
+	                                                                />
+	                                                            );
                                                         }
                                                         return (
                                                             <div
@@ -984,7 +910,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                             display: "grid",
                                                                             gridTemplateColumns: "minmax(0, 1fr)",
                                                                             gap: 8,
-                                                                            padding: "8px 4px",
+                                                                            padding: "8px 0",
                                                                         }}
                                                                     >
                                                                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>

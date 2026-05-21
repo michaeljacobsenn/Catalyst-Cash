@@ -14,12 +14,12 @@ function sliceBetween(source: string, startNeedle: string, endNeedle: string) {
 }
 
 describe("Dashboard visual treatment", () => {
-  it("status safety color leads the capital and next-action reads", async () => {
+  it("freedom score color leads capital while safety color leads next-action reads", async () => {
     const dashboardSource = await readText("src/modules/tabs/DashboardTab.tsx");
     const capitalSource = sliceBetween(dashboardSource, 'aria-labelledby="money-snapshot-capital-position"', "</section>");
     const nextActionSource = sliceBetween(dashboardSource, 'aria-label="Money Snapshot next action"', "</section>");
 
-    expect(capitalSource).toContain("color: privacyMode ? T.text.dim : safetyColor");
+    expect(capitalSource).toContain("color: privacyMode ? T.text.dim : freedomScoreColor");
     expect(capitalSource).not.toContain("color: privacyMode ? T.text.dim : T.text.primary");
     expect(nextActionSource).toContain("color: safetyColor");
     expect(nextActionSource).not.toContain("color: T.accent.primary");

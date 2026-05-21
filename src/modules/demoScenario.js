@@ -36,7 +36,8 @@ const DEMO_PERSONA = {
   checking: { bank: "Capital One", name: "360 Checking", accountType: "checking", mask: "2190" },
   emergencySavings: { bank: "Ally", name: "Emergency Fund", accountType: "savings", mask: "3301" },
   goalSavings: { bank: "Ally", name: "Home Down Payment", accountType: "savings", mask: "8402" },
-  otherAssets: [{ name: "2018 Honda Civic", type: "vehicle", value: 8500 }],
+  otherAssets: [{ id: "demo_honda_civic", name: "2018 Honda Civic", type: "vehicle", value: 8500, liquid: false }],
+  excludedOtherAssetIds: ["other-asset:demo_honda_civic"],
   cards: [
     {
       institution: "Chase",
@@ -222,6 +223,7 @@ function buildStagePreset({
       incomeType: "salary",
       incomeSources: [{ name: DEMO_PERSONA.incomeSource, amount: 2600, frequency: "bi-weekly" }],
       budgetCategories: DEMO_PERSONA.budgetCategories,
+      excludedOtherAssetIds: DEMO_PERSONA.excludedOtherAssetIds,
       rothContributedYTD,
       rothAnnualLimit: 7000,
       k401ContributedYTD,

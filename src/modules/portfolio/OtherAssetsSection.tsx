@@ -16,6 +16,8 @@
   import {
     vaultAssetHeaderAccent,
     vaultDebtHeaderAccent,
+    vaultLeafEditorStyle,
+    vaultLeafRowStyle,
     vaultHeaderActionsStyle,
     vaultHeaderChevronStyle,
     vaultHeaderRowStyle,
@@ -90,7 +92,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
 
     // ── SAVINGS GOALS ──
     const savingsGoals: SavingsGoal[] = financialConfig?.savingsGoals || [];
-    const [editingGoals, setEditingGoals] = useState(false);
+    const [editingGoalIndex, setEditingGoalIndex] = useState<number | null>(null);
     const updateGoal = <K extends keyof SavingsGoal>(i: number, k: K, v: SavingsGoal[K]) => {
         setFinancialConfig((prev) => {
             const arr = [...(prev?.savingsGoals || [])];
@@ -107,16 +109,26 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
 
     // ── OTHER ASSETS ──
     const otherAssets: OtherAsset[] = financialConfig?.otherAssets || [];
-    const totalOtherAssets = otherAssets.reduce((s, a) => s + (a.value || 0), 0);
     const excludedOtherAssetIds = financialConfig?.excludedOtherAssetIds || [];
     const excludedOtherAssetIdSet = useMemo(() => new Set(excludedOtherAssetIds), [excludedOtherAssetIds]);
+    const totalCountedOtherAssets = otherAssets.reduce((s, asset, index) => {
+        if (excludedOtherAssetIdSet.has(getOtherAssetSourceId(asset, index))) return s;
+        return s + (asset.value || 0);
+    }, 0);
     const excludedOtherAssetCount = otherAssets.filter((asset, index) => excludedOtherAssetIdSet.has(getOtherAssetSourceId(asset, index))).length;
-    const [editingAssets, setEditingAssets] = useState(false);
+    const [editingAssetIndex, setEditingAssetIndex] = useState<number | null>(null);
     const updateAsset = <K extends keyof OtherAsset>(i: number, k: K, v: OtherAsset[K]) => {
         setFinancialConfig((prev) => {
             const arr = [...(prev?.otherAssets || [])];
-            arr[i] = { ...arr[i], [k]: v };
-            return { ...prev, otherAssets: arr };
+            const nextAsset = { ...arr[i], [k]: v };
+            arr[i] = nextAsset;
+            if (k !== "liquid") return { ...prev, otherAssets: arr };
+
+            const sourceId = getOtherAssetSourceId(nextAsset, i);
+            const excludedIds = new Set(prev?.excludedOtherAssetIds || []);
+            if (!v) excludedIds.add(sourceId);
+            else excludedIds.delete(sourceId);
+            return { ...prev, otherAssets: arr, excludedOtherAssetIds: [...excludedIds] };
         });
     };
     const removeAsset = (i: number) => {
@@ -224,12 +236,9 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                 : 0;
                                         const color = pct >= 100 ? T.status.green : pct >= 50 ? T.accent.primary : T.status.amber;
                                         return (
-                                            <div
-                                                key={i}
-                                                style={{ borderBottom: i < savingsGoals.length - 1 ? `1px solid ${T.border.subtle}` : "none" }}
-                                            >
-                                                <div style={{ padding: "14px 16px" }}>
-                                                    {editingGoals ? (
+                                            <div key={i}>
+                                                <div style={vaultLeafRowStyle(i >= savingsGoals.length - 1)}>
+                                                    {editingGoalIndex === i ? (
                                                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                                                             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                                                                 <input
@@ -246,6 +255,32 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         fontSize: 12,
                                                                     }}
                                                                 />
+                                                                <button type="button"
+                                                                    onClick={(e) => {
+                                                                        e.preventDefault();
+                                                                        e.stopPropagation();
+                                                                        if (window.confirm(`Delete "${goal.name || "this goal"}"?`)) {
+                                                                            removeGoal(i);
+                                                                            setEditingGoalIndex(null);
+                                                                        }
+                                                                    }}
+                                                                    aria-label={`Delete ${goal.name || "savings goal"}`}
+                                                                    style={{
+                                                                        width: 32,
+                                                                        height: 32,
+                                                                        borderRadius: T.radius.sm,
+                                                                        border: `1px solid ${T.status.red}2E`,
+                                                                        background: `${T.status.red}10`,
+                                                                        color: T.status.red,
+                                                                        cursor: "pointer",
+                                                                        display: "inline-flex",
+                                                                        alignItems: "center",
+                                                                        justifyContent: "center",
+                                                                        flexShrink: 0,
+                                                                    }}
+                                                                >
+                                                                    <Trash2 size={13} />
+                                                                </button>
                                                             </div>
                                                             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
                                                                 <div style={{ position: "relative" }}>
@@ -337,6 +372,24 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 <span>Current $</span>
                                                                 <span>Target Date</span>
                                                             </div>
+                                                            <button type="button"
+                                                                onClick={() => setEditingGoalIndex(null)}
+                                                                className="hover-lift"
+                                                                style={{
+                                                                    width: "100%",
+                                                                    minHeight: 34,
+                                                                    borderRadius: T.radius.md,
+                                                                    border: `1px solid ${T.accent.primary}44`,
+                                                                    background: `${T.accent.primary}14`,
+                                                                    color: T.accent.primary,
+                                                                    fontSize: 12,
+                                                                    fontWeight: 800,
+                                                                    cursor: "pointer",
+                                                                    fontFamily: T.font.sans,
+                                                                }}
+                                                            >
+                                                                Done
+                                                            </button>
                                                         </div>
                                                     ) : (
                                                         <>
@@ -356,30 +409,29 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         ${currentAmount.toLocaleString()} / $
                                                                         {targetAmount.toLocaleString()}
                                                                     </Mono>
-                                                                    {editingGoals && (
-                                                                        <button type="button"
-                                                                            onClick={(e) => {
-                                                                                e.preventDefault();
-                                                                                e.stopPropagation();
-                                                                                if (window.confirm(`Delete "${goal.name}"?`)) removeGoal(i);
-                                                                            }}
-                                                                            style={{
-                                                                                width: 28,
-                                                                                height: 28,
-                                                                                borderRadius: T.radius.md,
-                                                                                border: "none",
-                                                                                background: "transparent",
-                                                                                color: T.status.red,
-                                                                                cursor: "pointer",
-                                                                                display: "flex",
-                                                                                alignItems: "center",
-                                                                                justifyContent: "center",
-                                                                                marginLeft: 4,
-                                                                            }}
-                                                                        >
-                                                                            <Trash2 size={13} />
-                                                                        </button>
-                                                                    )}
+                                                                    <button type="button"
+                                                                        onClick={(e) => {
+                                                                            e.preventDefault();
+                                                                            e.stopPropagation();
+                                                                            setEditingGoalIndex(i);
+                                                                        }}
+                                                                        aria-label={`Edit ${goal.name || "savings goal"}`}
+                                                                        style={{
+                                                                            width: 28,
+                                                                            height: 28,
+                                                                            borderRadius: T.radius.md,
+                                                                            border: `1px solid ${T.border.default}`,
+                                                                            background: T.bg.elevated,
+                                                                            color: T.text.dim,
+                                                                            cursor: "pointer",
+                                                                            display: "inline-flex",
+                                                                            alignItems: "center",
+                                                                            justifyContent: "center",
+                                                                            flexShrink: 0,
+                                                                        }}
+                                                                    >
+                                                                        <Edit3 size={12} />
+                                                                    </button>
                                                                 </div>
                                                             </div>
                                                             {targetAmount > 0 && (
@@ -433,44 +485,6 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                     })}
                                 </div>
                             )}
-
-                            <div style={{ display: "flex", gap: 8, padding: "12px 16px", borderTop: `1px solid ${T.border.subtle}` }}>
-                                <button type="button"
-                                    onClick={() => setEditingGoals(!editingGoals)}
-                                    className="hover-lift"
-                                    style={{
-                                        flex: 1,
-                                        padding: "10px",
-                                        borderRadius: T.radius.lg,
-                                        border: `1px solid ${editingGoals ? T.accent.primary : T.border.default}`,
-                                        background: editingGoals ? `${T.accent.primary}1A` : T.bg.surface,
-                                        color: editingGoals ? T.accent.primary : T.text.secondary,
-                                        fontSize: 12,
-                                        fontWeight: 700,
-                                        cursor: "pointer",
-                                        fontFamily: T.font.sans,
-                                    }}
-                                >
-                                    {editingGoals ? "Done" : "Edit"}
-                                </button>
-                                <button type="button"
-                                    onClick={() => openSheet("goal")}
-                                    className="hover-lift"
-                                    style={{
-                                        flex: 1,
-                                        padding: "10px",
-                                        borderRadius: T.radius.lg,
-                                        border: `1px dashed ${T.accent.primary}60`,
-                                        background: `${T.accent.primary}05`,
-                                        color: T.accent.primary,
-                                        fontSize: 12,
-                                        fontWeight: 800,
-                                        cursor: "pointer",
-                                    }}
-                                >
-                                    + New Goal
-                                </button>
-                            </div>
                         </>
                     )}
                 </Card>
@@ -495,7 +509,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                     ? `${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"} / ${excludedOtherAssetCount} excluded`
                                     : `${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"}`
                             }
-                            balance={totalOtherAssets > 0 ? fmt(totalOtherAssets) : "None"}
+                            balance={totalCountedOtherAssets > 0 ? fmt(totalCountedOtherAssets) : "None"}
                             expanded={!collapsedSections.otherAssets}
                             onToggle={() => setCollapsedSections(s => ({ ...s, otherAssets: !s.otherAssets }))}
                             balanceTone={assetHeaderAccent}
@@ -512,7 +526,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             ? nonCardDebts.find(d => (d.id || d.name) === asset.linkedDebtId)
                                             : null;
                                         const equity = linkedDebt ? (asset.value || 0) - (linkedDebt.balance || 0) : null;
-                                        if (!editingAssets) {
+                                        if (editingAssetIndex !== i) {
                                             const assetTitle = (
                                                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                                                     <span style={{ fontSize: 13, fontWeight: 600, color: T.text.primary }}>
@@ -574,6 +588,30 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                             </button>
                                                         </div>
                                                     </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            setEditingAssetIndex(i);
+                                                        }}
+                                                        aria-label={`Edit ${asset.name || "other asset"}`}
+                                                        style={{
+                                                            width: 28,
+                                                            height: 28,
+                                                            borderRadius: T.radius.md,
+                                                            border: `1px solid ${T.border.default}`,
+                                                            background: T.bg.elevated,
+                                                            color: T.text.dim,
+                                                            cursor: "pointer",
+                                                            display: "inline-flex",
+                                                            alignItems: "center",
+                                                            justifyContent: "center",
+                                                            flexShrink: 0,
+                                                        }}
+                                                    >
+                                                        <Edit3 size={12} />
+                                                    </button>
                                                 </div>
                                             );
                                             return (
@@ -582,7 +620,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                     variant="flat"
                                                     title={assetTitle}
                                                     value={assetValue}
-                                                    style={{ borderBottom: i < otherAssets.length - 1 ? `1px solid ${T.border.subtle}` : "none", padding: "14px 16px" }}
+                                                    style={vaultLeafRowStyle(i >= otherAssets.length - 1)}
                                                     gridStyle={{ gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center" }}
                                                 />
                                             );
@@ -592,8 +630,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             key={i}
                                             style={{ borderBottom: i < otherAssets.length - 1 ? `1px solid ${T.border.subtle}` : "none" }}
                                         >
-                                            <div style={{ padding: "14px 16px" }}>
-                                                {editingAssets ? (
+                                            <div style={vaultLeafEditorStyle()}>
+                                                {editingAssetIndex === i ? (
                                                     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                                                         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                                                             <input
@@ -667,7 +705,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 onClick={(e) => {
                                                                     e.preventDefault();
                                                                     e.stopPropagation();
-                                                                    if (window.confirm(`Delete "${asset.name}"?`)) removeAsset(i);
+                                                                    if (window.confirm(`Delete "${asset.name || "this asset"}"?`)) {
+                                                                        removeAsset(i);
+                                                                        setEditingAssetIndex(null);
+                                                                    }
                                                                 }}
                                                                 style={{
                                                                     width: 32,
@@ -712,6 +753,23 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 </select>
                                                             </div>
                                                         )}
+                                                        <button type="button"
+                                                            onClick={() => setEditingAssetIndex(null)}
+                                                            className="hover-lift"
+                                                            style={{
+                                                                width: "100%",
+                                                                minHeight: 34,
+                                                                borderRadius: T.radius.md,
+                                                                border: `1px solid ${T.accent.copper}44`,
+                                                                background: `${T.accent.copper}14`,
+                                                                color: T.accent.copper,
+                                                                fontSize: 12,
+                                                                fontWeight: 800,
+                                                                cursor: "pointer",
+                                                            }}
+                                                        >
+                                                            Done
+                                                        </button>
                                                     </div>
                                                 ) : null}
                                             </div>
@@ -720,43 +778,6 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                     })}
                                 </div>
                             )}
-
-                            <div style={{ display: "flex", gap: 8, padding: "12px 16px", borderTop: `1px solid ${T.border.subtle}` }}>
-                                <button type="button"
-                                    onClick={() => setEditingAssets(!editingAssets)}
-                                    className="hover-lift"
-                                    style={{
-                                        flex: 1,
-                                        padding: "10px",
-                                        borderRadius: T.radius.lg,
-                                        border: `1px solid ${editingAssets ? T.accent.copper : T.border.default}`,
-                                        background: editingAssets ? `${T.accent.copper}1A` : T.bg.surface,
-                                        color: editingAssets ? T.accent.copper : T.text.secondary,
-                                        fontSize: 12,
-                                        fontWeight: 700,
-                                        cursor: "pointer",
-                                    }}
-                                >
-                                    {editingAssets ? "Done" : "Edit"}
-                                </button>
-                                <button type="button"
-                                    onClick={() => openSheet("asset")}
-                                    className="hover-lift"
-                                    style={{
-                                        flex: 1,
-                                        padding: "10px",
-                                        borderRadius: T.radius.lg,
-                                        border: `1px dashed ${T.accent.copper}60`,
-                                        background: `${T.accent.copper}05`,
-                                        color: T.accent.copper,
-                                        fontSize: 12,
-                                        fontWeight: 800,
-                                        cursor: "pointer",
-                                    }}
-                                >
-                                    + New Asset
-                                </button>
-                            </div>
                         </>
                     )}
                 </Card>

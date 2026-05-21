@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useState, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { performCloudBackup } from "../backup.js";
 import { uploadToICloud } from "../cloudSync.js";
@@ -6,6 +6,7 @@ import AlertStrip from "../dashboard/AlertStrip.js";
 import DailyBriefCard from "../dashboard/DailyBriefCard.js";
 import DashboardOverview from "../dashboard/DashboardOverview.js";
 import FreedomScoreCard from "../dashboard/FreedomScoreCard.js";
+import { computeFreedomScore } from "../dashboard/freedomScore.js";
 import { DynamicFitText } from "../components/DynamicFitText.js";
 import { BackupNudgeCard, DashboardTopChrome } from "../dashboard/DashboardTopChrome.js";
 import EmptyDashboard from "../dashboard/EmptyDashboard.js";
@@ -78,6 +79,195 @@ function buildFreedomVerdict(label?: string | null, score?: number | null) {
   return `${cleanLabel} — ${detail}`;
 }
 
+function parseTrendCurrency(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value !== "string") return null;
+  const parsed = Number(value.replace(/[^0-9.-]/g, ""));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function getTrendInvestmentTotal(record: { form?: Record<string, unknown> | null }) {
+  const form = record.form || {};
+  const investments = Array.isArray(form.investments) ? form.investments : [];
+  if (investments.length > 0) {
+    return investments.reduce((sum, investment) => {
+      const amount = typeof investment === "object" && investment ? (investment as { amount?: unknown }).amount : 0;
+      return sum + (parseTrendCurrency(amount) || 0);
+    }, 0);
+  }
+  return (
+    (parseTrendCurrency(form.roth) || 0) +
+    (parseTrendCurrency(form.brokerage) || 0) +
+    (parseTrendCurrency(form.k401Balance) || 0) +
+    (parseTrendCurrency(form.investments) || 0)
+  );
+}
+
+function getAuditTrendTime(record: { date?: string | null; ts?: string | number | null }) {
+  const raw = record.date || record.ts;
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw !== "string") return 0;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+interface MoneySnapshotTrendPoint {
+  time: number;
+  capital: number | null;
+  score: number | null;
+}
+
+function buildMoneySnapshotTrend(
+  audits: Array<{
+    date?: string | null;
+    ts?: string | number | null;
+    freedomScore?: number | null;
+    parsed?: { netWorth?: unknown } | null;
+  }>,
+  latest?: { capital?: number | null; score?: number | null }
+) {
+  const byKey = new Map<string, MoneySnapshotTrendPoint>();
+  audits.forEach((audit, index) => {
+    const capital = parseTrendCurrency(audit?.parsed?.netWorth);
+    const score = typeof audit?.freedomScore === "number" ? audit.freedomScore : null;
+    if (capital == null && score == null) return;
+    const time = getAuditTrendTime(audit);
+    byKey.set(String(audit.ts || audit.date || index), { capital, score, time });
+  });
+  const points = Array.from(byKey.values())
+    .sort((a, b) => a.time - b.time)
+    .slice(-7);
+  const latestCapital = typeof latest?.capital === "number" && Number.isFinite(latest.capital) ? latest.capital : null;
+  const latestScore = typeof latest?.score === "number" && Number.isFinite(latest.score) ? latest.score : null;
+  if (points.length === 0 && (latestCapital != null || latestScore != null)) {
+    return [{ time: Date.now(), capital: latestCapital, score: latestScore }];
+  }
+  if (points.length > 0 && (latestCapital != null || latestScore != null)) {
+    const lastIndex = points.length - 1;
+    const lastPoint = points[lastIndex];
+    if (!lastPoint) return points;
+    points[lastIndex] = {
+      ...lastPoint,
+      capital: latestCapital ?? lastPoint.capital,
+      score: latestScore ?? lastPoint.score,
+    };
+  }
+  return points;
+}
+
+function getTrendDelta(values: number[]) {
+  if (values.length < 2) return 0;
+  return (values[values.length - 1] ?? 0) - (values[0] ?? 0);
+}
+
+function MoneySnapshotTrendChart({
+  points,
+  capitalColor,
+  scoreColor,
+  privacyMode,
+}: {
+  points: MoneySnapshotTrendPoint[];
+  capitalColor: string;
+  scoreColor: string;
+  privacyMode: boolean;
+}) {
+  if (points.length < 2) return null;
+  const capitalValues = points.map((point) => point.capital).filter((value): value is number => typeof value === "number");
+  const scoreValues = points.map((point) => point.score).filter((value): value is number => typeof value === "number");
+  const showCapital = capitalValues.length >= 2;
+  const showScore = scoreValues.length >= 2;
+  if (!showCapital && !showScore) return null;
+
+  const width = 320;
+  const height = 82;
+  const padX = 12;
+  const padY = 12;
+  const step = (width - padX * 2) / Math.max(1, points.length - 1);
+  const buildLine = (key: "capital" | "score", values: number[]) => {
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const range = Math.max(1, max - min);
+    return points
+      .map((point, index) => {
+        const value = point[key];
+        if (typeof value !== "number") return null;
+        const x = padX + index * step;
+        const y = height - padY - ((value - min) / range) * (height - padY * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .filter((point): point is string => Boolean(point));
+  };
+  const capitalLine = showCapital ? buildLine("capital", capitalValues) : [];
+  const scoreLine = showScore ? buildLine("score", scoreValues) : [];
+  const renderDots = (linePoints: string[], color: string) => linePoints.map((point, index) => {
+    const [cx, cy] = point.split(",").map(Number);
+    const isLast = index === linePoints.length - 1;
+    return (
+      <circle
+        key={`${point}-${index}`}
+        cx={cx}
+        cy={cy}
+        r={isLast ? 3.25 : 2}
+        fill={isLast ? color : T.bg.card}
+        stroke={color}
+        strokeWidth={isLast ? 2 : 1.25}
+        opacity={isLast ? 1 : 0.72}
+      />
+    );
+  });
+  const displayCapitalColor = privacyMode ? T.text.dim : capitalColor;
+  const displayScoreColor = privacyMode ? T.text.dim : scoreColor;
+  const latestCapital = capitalValues[capitalValues.length - 1] ?? 0;
+  const capitalDelta = getTrendDelta(capitalValues);
+  const latestScore = scoreValues[scoreValues.length - 1] ?? 0;
+  const scoreDelta = getTrendDelta(scoreValues);
+  const formatScoreDelta = (value: number) => `${value >= 0 ? "+" : ""}${Math.round(value)}`;
+  const formatCapitalDelta = (value: number) => `${value >= 0 ? "+" : ""}${fmt(value)}`;
+
+  return (
+    <div
+      aria-label="Recent Money Snapshot trend for capital position and freedom score"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 7,
+        minWidth: 0,
+        width: "100%",
+        maxWidth: "100%",
+        justifySelf: "end",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 9, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
+          Last {points.length} snapshots
+        </span>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: "6px 10px", flexWrap: "wrap" }}>
+          {showCapital && (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 9, color: displayCapitalColor, fontFamily: T.font.mono, fontWeight: 850, whiteSpace: "nowrap" }}>
+              <span aria-hidden="true" style={{ width: 14, height: 2, borderRadius: 2, background: displayCapitalColor }} />
+              Capital {privacyMode ? maskCurrencyText(fmt(latestCapital)) : fmt(latestCapital)} ({privacyMode ? "••" : formatCapitalDelta(capitalDelta)})
+            </span>
+          )}
+          {showScore && (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 9, color: displayScoreColor, fontFamily: T.font.mono, fontWeight: 850, whiteSpace: "nowrap" }}>
+              <span aria-hidden="true" style={{ width: 14, height: 2, borderRadius: 2, borderTop: `2px dashed ${displayScoreColor}` }} />
+              Freedom {Math.round(latestScore)}/100 ({formatScoreDelta(scoreDelta)})
+            </span>
+          )}
+        </div>
+      </div>
+      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-hidden="true" preserveAspectRatio="none" style={{ display: "block", overflow: "visible" }}>
+        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke={T.border.subtle} strokeWidth="1" />
+        <line x1={padX} y1={padY} x2={width - padX} y2={padY} stroke={T.border.subtle} strokeWidth="1" opacity="0.52" />
+        {showCapital && <polyline points={capitalLine.join(" ")} fill="none" stroke={displayCapitalColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
+        {showScore && <polyline points={scoreLine.join(" ")} fill="none" stroke={displayScoreColor} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 5" />}
+        {showCapital ? renderDots(capitalLine, displayCapitalColor) : null}
+        {showScore ? renderDots(scoreLine, displayScoreColor) : null}
+      </svg>
+    </div>
+  );
+}
+
 export default memo(function DashboardTab({
   proEnabled = false,
   themeTick: _themeTick = 0,
@@ -89,7 +279,7 @@ export default memo(function DashboardTab({
 }: DashboardTabProps) {
   void _themeTick;
   void onRefreshDashboard;
-  const { current } = useAudit();
+  const { current, history } = useAudit();
   const { financialConfig, setFinancialConfig, autoBackupInterval, personalRules } = useSettings();
   const { cards, setCards, bankAccounts, setBankAccounts, renewals, cardCatalog, isPortfolioReady } = usePortfolio();
   const { navTo, setSetupReturnTab, setResultsBackTarget } = useNavigation();
@@ -229,7 +419,7 @@ export default memo(function DashboardTab({
   const isCompactWidth = typeof window !== "undefined" ? window.innerWidth <= 430 : false;
   const hasAuditInsights = Boolean(summary || hs?.narrative || structuredNextAction);
   const showEmptyDashboard = !p && !hasAuditInsights;
-  const scoreColor = score >= 80 ? T.status.green : score >= 60 ? T.status.amber : T.status.red;
+  const scoreColor = score >= 75 ? T.status.green : score >= 55 ? T.status.amber : T.status.red;
   const safetyColor =
     safetySnapshot.level === "urgent"
       ? T.status.red
@@ -260,6 +450,38 @@ export default memo(function DashboardTab({
   const capitalPosition = fmt(portfolioMetrics?.netWorth || 0);
   const displayCapitalPosition = privacyMode ? maskCurrencyText(capitalPosition) : capitalPosition;
   const freedomVerdict = buildFreedomVerdict(freedomScore?.label, freedomScore?.score);
+  const latestCapitalPosition = typeof portfolioMetrics?.netWorth === "number" && Number.isFinite(portfolioMetrics.netWorth) ? portfolioMetrics.netWorth : null;
+  const latestFreedomScore = typeof freedomScore?.score === "number" && Number.isFinite(freedomScore.score) ? freedomScore.score : null;
+  const freedomScoreColor =
+    latestFreedomScore == null ? scoreColor
+    : latestFreedomScore >= 75 ? T.status.green
+    : latestFreedomScore >= 55 ? T.status.amber
+    : T.status.red;
+  const moneySnapshotTrend = useMemo(
+    () => {
+      const auditRecords = [...(history || []), ...(current ? [current] : [])];
+      const trendRecords = auditRecords.map((audit) => {
+        const auditForm = (audit as { form?: Record<string, unknown> | null })?.form || null;
+        const auditCards = (audit as unknown as { cards?: unknown }).cards;
+        const trendScore = auditForm
+          ? computeFreedomScore({
+              debts: Array.isArray(auditForm.debts) ? auditForm.debts : [],
+              savings: parseTrendCurrency(auditForm.savings) || parseTrendCurrency(auditForm.ally) || 0,
+              weeklySpendAllowance: financialConfig?.weeklySpendAllowance,
+              emergencyFloor: financialConfig?.emergencyFloor,
+              financialConfig,
+              auditHistory: auditRecords,
+              budgetActuals: auditForm.budgetActuals,
+              investmentTotal: getTrendInvestmentTotal({ form: auditForm }),
+              cards: Array.isArray(auditCards) ? auditCards : cards,
+            }).score
+          : null;
+        return { ...audit, freedomScore: trendScore };
+      });
+      return buildMoneySnapshotTrend(trendRecords, { capital: latestCapitalPosition, score: latestFreedomScore });
+    },
+    [cards, current, financialConfig, history, latestCapitalPosition, latestFreedomScore]
+  );
   const nextActionLabel = nextActionBrief?.label || "Next action";
   const nextActionHeadline = nextActionBrief?.headline || primaryRiskLabel;
   const nextActionDetail = nextActionBrief?.detail || "Review the latest audit before changing today's plan.";
@@ -374,20 +596,25 @@ export default memo(function DashboardTab({
              <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, marginBottom: 7, fontFamily: T.font.mono }}>
                Capital Position
              </div>
-             <DynamicFitText
-               dataRole="money-snapshot-hero"
-               steps={isCompactWidth ? [T.type.heroMd, T.type.heroSm, T.type["3xl"]] : [T.type.heroLg, T.type.heroMd, T.type.heroSm]}
-               style={{
-                 fontWeight: 950,
-                 color: privacyMode ? T.text.dim : safetyColor,
-                 letterSpacing: 0,
-                 fontFamily: T.font.display,
-               }}
-             >
-               {displayCapitalPosition}
-             </DynamicFitText>
-             <div id="money-snapshot-capital-position" style={{ fontSize: 14, color: T.text.secondary, lineHeight: 1.45, marginTop: 8, fontWeight: 650 }}>
-               {freedomVerdict}
+             <div style={{ minWidth: 0 }}>
+               <DynamicFitText
+                 dataRole="money-snapshot-hero"
+                 steps={isCompactWidth ? [T.type.heroMd, T.type.heroSm, T.type["3xl"]] : [T.type.heroLg, T.type.heroMd, T.type.heroSm]}
+                 style={{
+                   fontWeight: 950,
+                   color: privacyMode ? T.text.dim : freedomScoreColor,
+                   letterSpacing: 0,
+                   fontFamily: T.font.display,
+                 }}
+               >
+                 {displayCapitalPosition}
+               </DynamicFitText>
+               <div id="money-snapshot-capital-position" style={{ fontSize: 14, color: T.text.secondary, lineHeight: 1.45, marginTop: 8, fontWeight: 650 }}>
+                 {freedomVerdict}
+               </div>
+             </div>
+             <div style={{ marginTop: isSmallPhone ? 12 : 16, maxWidth: "100%" }}>
+               <MoneySnapshotTrendChart points={moneySnapshotTrend} capitalColor={T.status.blue} scoreColor={freedomScoreColor} privacyMode={privacyMode} />
              </div>
            </section>
 

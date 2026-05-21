@@ -1,4 +1,5 @@
 import type { CatalystCashConfig, OtherAsset, SavingsGoal } from "../../types/index.js";
+import { getOtherAssetSourceId } from "../assetSourceIds.js";
 
 export function createTrackedEntityId(prefix: "goal" | "asset") {
   return `${prefix}_${Date.now()}`;
@@ -20,8 +21,14 @@ export function appendSavingsGoalToConfig(prev: CatalystCashConfig, goal: Saving
 }
 
 export function appendOtherAssetToConfig(prev: CatalystCashConfig, asset: OtherAsset): CatalystCashConfig {
+  const nextAsset = withStableAssetId(asset);
+  const nextOtherAssets = [...(prev?.otherAssets || []), nextAsset];
+  const sourceId = getOtherAssetSourceId(nextAsset, nextOtherAssets.length - 1);
+  const excludedOtherAssetIds = new Set(prev?.excludedOtherAssetIds || []);
+  if (!nextAsset.liquid) excludedOtherAssetIds.add(sourceId);
   return {
     ...prev,
-    otherAssets: [...(prev?.otherAssets || []), withStableAssetId(asset)],
+    otherAssets: nextOtherAssets,
+    excludedOtherAssetIds: [...excludedOtherAssetIds],
   };
 }

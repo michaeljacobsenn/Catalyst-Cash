@@ -138,7 +138,7 @@ export default function DashboardOverview({
               <>
                 <div style={{ width: 6, height: 6, borderRadius: "50%", background: scoreColor }} />
                 <span style={{ fontSize: 11, fontWeight: 800, color: scoreColor, fontFamily: T.font.mono, letterSpacing: "0.02em" }}>
-                  {grade} · {score}/100
+                  Audit {grade} · {score}/100
                 </span>
               </>
             ) : (
@@ -155,7 +155,7 @@ export default function DashboardOverview({
         </div>
         <div
           className="runway-rail"
-          aria-label={`Money runway score ${Math.round(runwayPct)} percent`}
+          aria-label={`Audit score marker ${Math.round(runwayPct)} percent`}
           role="img"
           style={{ marginTop: 10 }}
         >

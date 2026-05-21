@@ -90,6 +90,22 @@ import {
 
 const LazyProPaywall = React.lazy(() => import("./ProPaywall.js"));
 
+const RENEWAL_SORT_OPTIONS: Array<{ mode: SortMode; label: string }> = [
+  { mode: "date", label: "Next Due" },
+  { mode: "type", label: "Type" },
+  { mode: "amount", label: "Amount" },
+  { mode: "name", label: "A-Z" },
+];
+
+function getRenewalSortLabel(sortBy: SortMode): string {
+  return RENEWAL_SORT_OPTIONS.find((option) => option.mode === sortBy)?.label || "Next Due";
+}
+
+function getNextRenewalSortMode(sortBy: SortMode): SortMode {
+  const currentIndex = RENEWAL_SORT_OPTIONS.findIndex((option) => option.mode === sortBy);
+  return RENEWAL_SORT_OPTIONS[(currentIndex + 1) % RENEWAL_SORT_OPTIONS.length]?.mode || "date";
+}
+
 interface RenewalsTabProps {
   proEnabled?: boolean;
   embedded?: boolean;
@@ -1265,7 +1281,7 @@ export default memo(function RenewalsTab({
   const statusActions = useMemo<StatusPanelAction[]>(() => {
     const hasPriceHikes = subscriptionSignals.priceHikes.length > 0;
     const primaryAction: StatusPanelAction = {
-      label: showAdd ? "Close add form" : "Add subscription",
+      label: showAdd ? "Close add form" : "Add expense",
       variant: "primary",
       onClick: () => {
         if (showAdd) {
@@ -1276,6 +1292,7 @@ export default memo(function RenewalsTab({
         openAddSubscription();
       },
     };
+    if (!hasRenewalContent) return [];
     if (hasPriceHikes) {
       return [
         primaryAction,
@@ -1817,6 +1834,7 @@ export default memo(function RenewalsTab({
               fallbackStatus="No recurring subscription load yet"
               signals={topRenewalSignals}
               actions={statusActions}
+              actionAlignment={hasRenewalContent ? "center" : "start"}
             />
             {addSubscriptionForm}
           </aside>
@@ -1957,10 +1975,10 @@ export default memo(function RenewalsTab({
             <EmptyState
               icon={ReceiptText}
               variant="firstUse"
-              title="Track every dollar"
+              title="Track Every Dollar"
               description="Add your recurring bills and subscriptions to see a clear monthly forecast across all accounts."
               primaryAction={{
-                label: "Add your first subscription",
+                label: "Add an Expense",
                 onClick: () => {
                   setAddStep(0);
                   setShowAdd(true);
@@ -1988,31 +2006,33 @@ export default memo(function RenewalsTab({
             Active Renewals
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: T.spacing.sm, flexWrap: "wrap" }}>
-            <div style={{ position: "relative", minWidth: 124, height: T.buttonHeight.sm }}>
-              <select
-                value={sortBy}
-                onChange={e => setSortBy(e.target.value as SortMode)}
-                aria-label="Sort order"
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  borderRadius: T.radius.sm,
-                  border: `1px solid ${T.border.default}`,
-                  background: T.bg.elevated,
-                  color: T.text.primary,
-                  fontSize: T.type.sm.fontSize,
-                  fontWeight: 800,
-                  padding: `0 ${T.spacing.sm}px`,
-                  textAlign: "center",
-                  textAlignLast: "center",
-                }}
-              >
-                <option value="type">Sort: Type</option>
-                <option value="date">Next Due</option>
-                <option value="amount">Sort: Amt</option>
-                <option value="name">Sort: A-Z</option>
-              </select>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSortBy(getNextRenewalSortMode(sortBy))}
+              aria-label={`Sort order: ${getRenewalSortLabel(sortBy)}`}
+              title="Change renewal sort order"
+              style={{
+                height: 30,
+                minHeight: 30,
+                minWidth: 96,
+                padding: "0 12px",
+                borderRadius: 12,
+                border: `1px solid ${T.accent.primary}40`,
+                background: T.bg.elevated,
+                color: T.text.primary,
+                fontSize: 11.5,
+                fontWeight: 850,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                lineHeight: 1,
+                boxShadow: "none",
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {getRenewalSortLabel(sortBy)}
+            </button>
           </div>
         </div>
         )}
@@ -2048,7 +2068,7 @@ export default memo(function RenewalsTab({
                   showEditAction={false}
                   onEdit={() => {}}
                   {...(!expanded ? { onAddToStack: () => openAddSubscription(stackAddTarget) } : {})}
-	                  overflowLabels={{ addToStack: "Add subscription" }}
+	                  overflowLabels={{ addToStack: "Add expense" }}
 	                  stackName={stack.parentType === "custom" ? "Stack" : null}
 	                >
                   <div style={{ paddingTop: expanded ? T.spacing.xs : 0, display: "grid", gap: T.spacing.xs }}>
