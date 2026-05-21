@@ -9,6 +9,7 @@
     "build": "node ./node_modules/vite/bin/vite.js build",
     "guides:build": "node scripts/generate-guides.mjs",
     "preview": "vite preview",
+    "capture": "node scripts/capture-screenshots.mjs",
     "lint": "node scripts/run-lint.cjs",
     "lint:fix": "node scripts/run-lint.cjs --fix",
     "quality:scorecard": "node scripts/quality-scorecard.cjs",

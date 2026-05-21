@@ -1,0 +1,178 @@
+{
+  "captures": [
+    {
+      "name": "phase-1-rewards-dark",
+      "url": "/",
+      "viewport": { "width": 1280, "height": 1600 },
+      "preActions": [
+        { "type": "setTheme", "theme": "dark" },
+        { "type": "click", "selector": "[data-dashboard-hero-chip='demo']", "optional": true, "timeout": 2000 },
+        { "type": "click", "selector": "[aria-label='Audit']", "optional": true, "timeout": 3000 },
+        { "type": "click", "selector": "text=Load demo data", "optional": true, "timeout": 3000 },
+        { "type": "wait", "ms": 800 },
+        { "type": "click", "selector": "[aria-label='Portfolio']" },
+        { "type": "select", "selector": "[data-demo-phase-select]", "value": "everyday_momentum" },
+        { "type": "dispatchEvent", "name": "switch-portfolio-view", "detail": { "view": "rewards" } },
+        { "type": "waitForSelector", "selector": "[data-rewards-tracker-header='true']" },
+        { "type": "wait", "ms": 2500 }
+      ],
+      "fullPage": true
+    },
+    {
+      "name": "phase-2-rewards-dark",
+      "url": "/",
+      "viewport": { "width": 1280, "height": 1600 },
+      "preActions": [
+        { "type": "setTheme", "theme": "dark" },
+        { "type": "click", "selector": "[data-dashboard-hero-chip='demo']", "optional": true, "timeout": 2000 },
+        { "type": "click", "selector": "[aria-label='Audit']", "optional": true, "timeout": 3000 },
+        { "type": "click", "selector": "text=Load demo data", "optional": true, "timeout": 3000 },
+        { "type": "wait", "ms": 800 },
+        { "type": "click", "selector": "[aria-label='Portfolio']" },
+        { "type": "select", "selector": "[data-demo-phase-select]", "value": "debt_reset" },
+        { "type": "dispatchEvent", "name": "switch-portfolio-view", "detail": { "view": "rewards" } },
+        { "type": "waitForSelector", "selector": "[data-rewards-tracker-header='true']" },
+        { "type": "wait", "ms": 2500 }
+      ],
+      "fullPage": true
+    },
+    {
+      "name": "phase-3-rewards-dark",
+      "url": "/",
+      "viewport": { "width": 1280, "height": 1600 },
+      "preActions": [
+        { "type": "setTheme", "theme": "dark" },
+        { "type": "click", "selector": "[data-dashboard-hero-chip='demo']", "optional": true, "timeout": 2000 },
+        { "type": "click", "selector": "[aria-label='Audit']", "optional": true, "timeout": 3000 },
+        { "type": "click", "selector": "text=Load demo data", "optional": true, "timeout": 3000 },
+        { "type": "wait", "ms": 800 },
+        { "type": "click", "selector": "[aria-label='Portfolio']" },
+        { "type": "select", "selector": "[data-demo-phase-select]", "value": "steady_builder" },
+        { "type": "dispatchEvent", "name": "switch-portfolio-view", "detail": { "view": "rewards" } },
+        { "type": "waitForSelector", "selector": "[data-rewards-tracker-header='true']" },
+        { "type": "wait", "ms": 2500 }
+      ],
+      "fullPage": true
+    },
+    {
+      "name": "phase-4-rewards-dark",
+      "url": "/",
+      "viewport": { "width": 1280, "height": 1600 },
+      "preActions": [
+        { "type": "setTheme", "theme": "dark" },
+        { "type": "click", "selector": "[data-dashboard-hero-chip='demo']", "optional": true, "timeout": 2000 },
+        { "type": "click", "selector": "[aria-label='Audit']", "optional": true, "timeout": 3000 },
+        { "type": "click", "selector": "text=Load demo data", "optional": true, "timeout": 3000 },
+        { "type": "wait", "ms": 800 },
+        { "type": "click", "selector": "[aria-label='Portfolio']" },
+        { "type": "select", "selector": "[data-demo-phase-select]", "value": "wealth_builder" },
+        { "type": "dispatchEvent", "name": "switch-portfolio-view", "detail": { "view": "rewards" } },
+        { "type": "waitForSelector", "selector": "[data-rewards-tracker-header='true']" },
+        { "type": "wait", "ms": 2500 }
+      ],
+      "fullPage": true
+    },
+    {
+      "name": "phase-1-rewards-light",
+      "url": "/",
+      "viewport": { "width": 1280, "height": 1600 },
+      "preActions": [
+        { "type": "setTheme", "theme": "light" },
+        { "type": "click", "selector": "[data-dashboard-hero-chip='demo']", "optional": true, "timeout": 2000 },
+        { "type": "click", "selector": "[aria-label='Audit']", "optional": true, "timeout": 3000 },
+        { "type": "click", "selector": "text=Load demo data", "optional": true, "timeout": 3000 },
+        { "type": "wait", "ms": 800 },
+        { "type": "click", "selector": "[aria-label='Portfolio']" },
+        { "type": "select", "selector": "[data-demo-phase-select]", "value": "everyday_momentum" },
+        { "type": "dispatchEvent", "name": "switch-portfolio-view", "detail": { "view": "rewards" } },
+        { "type": "waitForSelector", "selector": "[data-rewards-tracker-header='true']" },
+        { "type": "wait", "ms": 2500 }
+      ],
+      "fullPage": true
+    },
+    {
+      "name": "phase-4-rewards-light",
+      "url": "/",
+      "viewport": { "width": 1280, "height": 1600 },
+      "preActions": [
+        { "type": "setTheme", "theme": "light" },
+        { "type": "click", "selector": "[data-dashboard-hero-chip='demo']", "optional": true, "timeout": 2000 },
+        { "type": "click", "selector": "[aria-label='Audit']", "optional": true, "timeout": 3000 },
+        { "type": "click", "selector": "text=Load demo data", "optional": true, "timeout": 3000 },
+        { "type": "wait", "ms": 800 },
+        { "type": "click", "selector": "[aria-label='Portfolio']" },
+        { "type": "select", "selector": "[data-demo-phase-select]", "value": "wealth_builder" },
+        { "type": "dispatchEvent", "name": "switch-portfolio-view", "detail": { "view": "rewards" } },
+        { "type": "waitForSelector", "selector": "[data-rewards-tracker-header='true']" },
+        { "type": "wait", "ms": 2500 }
+      ],
+      "fullPage": true
+    },
+    {
+      "name": "phase-1-ledger-dark",
+      "url": "/",
+      "viewport": { "width": 1280, "height": 2200 },
+      "preActions": [
+        { "type": "setTheme", "theme": "dark" },
+        { "type": "click", "selector": "[data-dashboard-hero-chip='demo']", "optional": true, "timeout": 2000 },
+        { "type": "click", "selector": "[aria-label='Audit']", "optional": true, "timeout": 3000 },
+        { "type": "click", "selector": "text=Load demo data", "optional": true, "timeout": 3000 },
+        { "type": "wait", "ms": 800 },
+        { "type": "click", "selector": "[aria-label='Portfolio']" },
+        { "type": "select", "selector": "[data-demo-phase-select]", "value": "everyday_momentum" },
+        { "type": "dispatchEvent", "name": "switch-portfolio-view", "detail": { "view": "ledger" } },
+        { "type": "waitForSelector", "selector": "text=Sample transactions from the demo household." },
+        { "type": "wait", "ms": 2500 }
+      ],
+      "fullPage": false
+    },
+    {
+      "name": "phase-4-ledger-dark",
+      "url": "/",
+      "viewport": { "width": 1280, "height": 2200 },
+      "preActions": [
+        { "type": "setTheme", "theme": "dark" },
+        { "type": "click", "selector": "[data-dashboard-hero-chip='demo']", "optional": true, "timeout": 2000 },
+        { "type": "click", "selector": "[aria-label='Audit']", "optional": true, "timeout": 3000 },
+        { "type": "click", "selector": "text=Load demo data", "optional": true, "timeout": 3000 },
+        { "type": "wait", "ms": 800 },
+        { "type": "click", "selector": "[aria-label='Portfolio']" },
+        { "type": "select", "selector": "[data-demo-phase-select]", "value": "wealth_builder" },
+        { "type": "dispatchEvent", "name": "switch-portfolio-view", "detail": { "view": "ledger" } },
+        { "type": "waitForSelector", "selector": "text=Sample transactions from the demo household." },
+        { "type": "wait", "ms": 2500 }
+      ],
+      "fullPage": false
+    },
+    {
+      "name": "non-demo-ledger",
+      "url": "/",
+      "viewport": { "width": 1280, "height": 800 },
+      "preActions": [
+        { "type": "setTheme", "theme": "dark" },
+        { "type": "click", "selector": "[data-demo-reset]", "optional": true, "timeout": 3000 },
+        { "type": "wait", "ms": 2500 },
+        { "type": "click", "selector": "[aria-label='Portfolio']" },
+        { "type": "dispatchEvent", "name": "switch-portfolio-view", "detail": { "view": "ledger" } },
+        { "type": "waitForSelector", "selector": "text=Ledger" },
+        { "type": "wait", "ms": 2500 }
+      ],
+      "fullPage": false
+    },
+    {
+      "name": "non-demo-rewards",
+      "url": "/",
+      "viewport": { "width": 1280, "height": 1600 },
+      "preActions": [
+        { "type": "setTheme", "theme": "dark" },
+        { "type": "click", "selector": "[data-demo-reset]", "optional": true, "timeout": 3000 },
+        { "type": "wait", "ms": 2500 },
+        { "type": "click", "selector": "[aria-label='Portfolio']" },
+        { "type": "dispatchEvent", "name": "switch-portfolio-view", "detail": { "view": "rewards" } },
+        { "type": "waitForSelector", "selector": "text=Rewards" },
+        { "type": "wait", "ms": 2500 }
+      ],
+      "fullPage": false
+    }
+  ]
+}

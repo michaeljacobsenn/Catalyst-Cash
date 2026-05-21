@@ -31,6 +31,7 @@ import {
 } from "./TransactionFeed.js";
 import { trackLedgerPreviewUpgrade } from "./ProPaywall.js";
 import { buildPreDemoFinancialConfigRestoreAction } from "../demoReset.js";
+import { buildDemoTransactions } from "../demoScenario.js";
 
 describe("ledger Plaid telemetry", () => {
   beforeEach(() => {
@@ -103,6 +104,25 @@ describe("ledger Plaid telemetry", () => {
         transactionCount: 0,
       }),
     ).toBe(false);
+  });
+
+  it("shows demo ledger rows whenever demo financial config is active", () => {
+    expect(
+      shouldUseDemoLedger({
+        financialConfig: { isDemoConfig: true, _demoStage: "everyday_momentum" },
+        hasPlaidConnections: true,
+        transactionCount: 42,
+      }),
+    ).toBe(true);
+  });
+
+  it("uses the centralized demo transaction source for ledger rows", () => {
+    const referenceDate = new Date("2026-05-19T12:00:00Z");
+    const financialConfig = { isDemoConfig: true, _demoStage: "wealth_builder" };
+
+    expect(buildDemoLedgerTransactions(referenceDate, financialConfig)).toEqual(
+      buildDemoTransactions(referenceDate, "wealth_builder"),
+    );
   });
 
   it("assigns explicit brand identities to every logo-supported demo merchant", () => {

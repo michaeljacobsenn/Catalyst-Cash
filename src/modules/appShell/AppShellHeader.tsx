@@ -385,6 +385,7 @@ export default function AppShellHeader({
               {hasDemoStagePicker ? (
                 <select
                   aria-label="Select demo phase"
+                  data-demo-phase-select
                   value={demoStageId || ""}
                   onChange={(event) => {
                     const nextStageId = event.currentTarget.value;
@@ -424,6 +425,7 @@ export default function AppShellHeader({
               ) : null}
               <button
                 type="button"
+                data-demo-reset
                 onClick={() => void onResetDemo?.()}
                 style={{
                   height: DEMO_CHIP_HEIGHT,

@@ -51,7 +51,7 @@ const DEMO_PERSONA = {
     },
     {
       institution: "Capital One",
-      name: "SavorOne Rewards",
+      name: "SavorOne Cash Rewards",
       nickname: "SavorOne",
       mask: "1184",
       limit: 7000,
@@ -89,14 +89,53 @@ const DEMO_PERSONA = {
   ],
 };
 
-function buildBudgetTransactions(budgetActuals = {}, stageIndex = 1) {
-  return [
-    { daysAgo: 1, amount: budgetActuals.Groceries || 0, description: "Trader Joe's", category: "Groceries" },
-    { daysAgo: 2, amount: budgetActuals.Dining || 0, description: stageIndex <= 2 ? "Chipotle" : "Sweetgreen", category: "Dining" },
-    { daysAgo: 3, amount: budgetActuals.Transport || 0, description: "Shell", category: "Transport" },
-    { daysAgo: 4, amount: budgetActuals.Shopping || 0, description: "Target", category: "Shopping" },
-    { daysAgo: 5, amount: budgetActuals.Entertainment || 0, description: stageIndex <= 2 ? "Netflix Movie Night" : "AMC Theatres", category: "Entertainment" },
-  ].filter((transaction) => Number(transaction.amount) > 0);
+function buildDemoTransactionTemplates(budgetActuals = {}, stageIndex = 1) {
+  const common = [
+    { id: "demo-ledger-payroll", daysAgo: 2, amount: 2600, description: "Product Manager Payroll", category: "income", isCredit: true, bankAccountType: "checking" },
+    { id: "demo-ledger-netflix", daysAgo: 3, amount: 15.49, description: "Netflix Standard", category: "streaming", cardIndex: stageIndex >= 3 ? 1 : 0, merchantBrand: "netflix", merchantKey: "netflix" },
+    { id: "demo-ledger-trader-joes", daysAgo: 5, amount: budgetActuals.Groceries || 0, description: "Trader Joe's", category: "Groceries", cardIndex: stageIndex === 1 ? 0 : 1, merchantBrand: "traderjoes", merchantKey: "traderjoes" },
+    { id: "demo-ledger-verizon", daysAgo: 6, amount: 84, description: "Verizon Mobile", category: "utilities", bankAccountType: "checking", merchantBrand: "verizon", merchantKey: "verizon" },
+    { id: "demo-ledger-dining", daysAgo: 7, amount: budgetActuals.Dining || 0, description: stageIndex <= 2 ? "Chipotle" : "Sweetgreen", category: "Dining", cardIndex: stageIndex >= 3 ? 0 : 1, merchantBrand: stageIndex <= 2 ? "chipotle" : "sweetgreen", merchantKey: stageIndex <= 2 ? "chipotle" : "sweetgreen" },
+    { id: "demo-ledger-shell", daysAgo: 8, amount: budgetActuals.Transport || 0, description: "Shell", category: "Transport", cardIndex: 0, merchantBrand: "shell", merchantKey: "shell" },
+    { id: "demo-ledger-transfer-savings", daysAgo: 10, amount: stageIndex === 1 ? 125 : stageIndex === 2 ? 175 : stageIndex === 3 ? 250 : 325, description: "Transfer to Emergency Fund", category: "transfer", bankAccountName: "Emergency Fund" },
+    { id: "demo-ledger-gym", daysAgo: 12, amount: 24.99, description: "Planet Fitness", category: "health and wellness", cardIndex: 1, merchantBrand: "planetfitness", merchantKey: "planetfitness" },
+    { id: "demo-ledger-xfinity", daysAgo: 14, amount: 72, description: "Xfinity Internet", category: "utilities", bankAccountType: "checking", merchantBrand: "xfinity", merchantKey: "xfinity" },
+    { id: "demo-ledger-target", daysAgo: 16, amount: budgetActuals.Shopping || 0, description: "Target", category: "Shopping", cardIndex: 0, merchantBrand: "target", merchantKey: "target" },
+    { id: "demo-ledger-auto-insurance", daysAgo: 18, amount: 138, description: "GEICO Auto Insurance", category: "insurance", bankAccountType: "checking", merchantBrand: "geico", merchantKey: "geico" },
+    { id: "demo-ledger-entertainment", daysAgo: 19, amount: budgetActuals.Entertainment || 0, description: stageIndex <= 2 ? "Netflix Movie Night" : "AMC Theatres", category: "Entertainment", cardIndex: stageIndex >= 3 ? 1 : 0, merchantBrand: stageIndex <= 2 ? "netflix" : "amc", merchantKey: stageIndex <= 2 ? "netflix" : "amc" },
+    { id: "demo-ledger-home-goal", daysAgo: 23, amount: Math.max(50, Math.round((stageIndex === 1 ? 125 : stageIndex === 2 ? 175 : stageIndex === 3 ? 250 : 325) * 0.45)), description: "Transfer to Home Down Payment", category: "transfer", bankAccountName: "Home Down Payment" },
+  ];
+
+  const stageSpecific = {
+    1: [
+      { id: "demo-ledger-grocery-miss", daysAgo: 11, amount: 89, description: "Whole Foods Market", category: "groceries", cardIndex: 0, merchantBrand: "wholefoods", merchantKey: "wholefoods" },
+    ],
+    2: [
+      { id: "demo-ledger-costco-miss", daysAgo: 9, amount: 234, description: "Costco Wholesale", category: "wholesale_clubs", cardIndex: 1, merchantBrand: "costco", merchantKey: "costco" },
+    ],
+    3: [
+      { id: "demo-ledger-apple-bonus-progress", daysAgo: 6, amount: 899, description: "Apple Store", category: "online_shopping", cardIndex: 0, merchantBrand: "apple", merchantKey: "apple" },
+    ],
+    4: [
+      { id: "demo-ledger-apple-bonus-completion", daysAgo: 6, amount: 1299, description: "Apple Store MacBook", category: "online_shopping", cardIndex: 0, merchantBrand: "apple", merchantKey: "apple" },
+      { id: "demo-ledger-roth-contribution", daysAgo: 4, amount: 500, description: "Roth IRA Contribution", category: "investment", bankAccountName: "Roth IRA", institution: "Fidelity" },
+      { id: "demo-ledger-401k-contribution", daysAgo: 13, amount: 350, description: "401(k) Contribution", category: "investment", bankAccountName: "401(k)", institution: "Fidelity" },
+    ],
+  }[stageIndex] || [];
+
+  if (stageIndex <= 3) {
+    const paydown = stageIndex === 1 ? 422 : stageIndex === 2 ? 967 : 1621;
+    stageSpecific.push({
+      id: "demo-ledger-savorone-paydown",
+      daysAgo: 4,
+      amount: paydown,
+      description: "Extra payment to SavorOne",
+      category: "payments",
+      cardIndex: 1,
+    });
+  }
+
+  return [...common, ...stageSpecific].filter((transaction) => Number(transaction.amount) > 0);
 }
 
 function buildStageCards({ freedomBalance = 0, savorBalance = 0, fidelityBalance = 0 }) {
@@ -156,7 +195,7 @@ function buildStagePreset({
     bankAccounts: buildStageBankAccounts({ checking, emergency, goal }),
     renewals: DEMO_PERSONA.renewals,
     budgetActuals,
-    parsedTransactions: buildBudgetTransactions(budgetActuals, stageIndex),
+    transactionTemplates: buildDemoTransactionTemplates(budgetActuals, stageIndex),
     pendingCharges: [
       { amount: "46.20", description: "Electric utility authorization", confirmed: true },
       { amount: "28.40", description: "Grocery card hold", confirmed: false },
@@ -399,13 +438,54 @@ function buildRenewals(renewals = [], scenarioId, today, cards, bankAccounts) {
   });
 }
 
-function buildTransactions(transactions = [], today) {
-  return transactions.map((transaction) => ({
-    date: addDays(today, -(transaction.daysAgo || 0)),
-    amount: transaction.amount,
-    description: transaction.description,
-    category: transaction.category,
-  }));
+function resolveDemoTransactionAccount(transaction, cards = [], bankAccounts = []) {
+  const card = Number.isInteger(transaction.cardIndex) ? cards[transaction.cardIndex] : null;
+  if (card) {
+    return {
+      institution: card.institution,
+      accountName: card.name || card.nickname || card.institution,
+      linkedCardId: card.id,
+    };
+  }
+
+  const bankAccount = transaction.bankAccountName
+    ? bankAccounts.find((account) => account.name === transaction.bankAccountName)
+    : bankAccounts.find((account) => account.accountType === transaction.bankAccountType);
+  if (bankAccount) {
+    return {
+      institution: bankAccount.bank,
+      accountName: bankAccount.name,
+      linkedBankAccountId: bankAccount.id,
+    };
+  }
+
+  if (transaction.institution || transaction.bankAccountName) {
+    return {
+      institution: transaction.institution || "",
+      accountName: transaction.bankAccountName || "",
+    };
+  }
+
+  return {};
+}
+
+function buildTransactions(transactions = [], today, scenarioId, cards = [], bankAccounts = []) {
+  return transactions.map((transaction) => {
+    const account = resolveDemoTransactionAccount(transaction, cards, bankAccounts);
+    return {
+      id: transaction.id,
+      date: addDays(today, -(transaction.daysAgo || 0)),
+      amount: transaction.amount,
+      description: transaction.description,
+      name: transaction.description,
+      category: transaction.category,
+      isCredit: Boolean(transaction.isCredit),
+      merchantBrand: transaction.merchantBrand,
+      merchantKey: transaction.merchantKey,
+      merchantConfidence: transaction.merchantBrand ? "curated_demo" : undefined,
+      ...account,
+    };
+  });
 }
 
 function buildGoals(goals = [], today) {
@@ -440,6 +520,14 @@ export function getAllDemoScenarioMetas() {
   return DEMO_SCENARIO_ORDER.map((scenarioId) => getDemoScenarioMeta(scenarioId));
 }
 
+export function buildDemoTransactions(referenceDate = new Date(), scenarioId = getDefaultDemoScenarioId()) {
+  const preset = getScenarioPreset(scenarioId);
+  const today = new Date(referenceDate);
+  const cards = buildCards(preset.cards, preset.id, today);
+  const bankAccounts = buildBankAccounts(preset.bankAccounts, preset.id, today);
+  return buildTransactions(preset.transactionTemplates, today, preset.id, cards, bankAccounts);
+}
+
 export function buildDemoScenario(referenceDate = new Date(), scenarioId = getDefaultDemoScenarioId()) {
   const preset = getScenarioPreset(scenarioId);
   const today = new Date(referenceDate);
@@ -448,7 +536,7 @@ export function buildDemoScenario(referenceDate = new Date(), scenarioId = getDe
   const cards = buildCards(preset.cards, preset.id, today);
   const bankAccounts = buildBankAccounts(preset.bankAccounts, preset.id, today);
   const renewals = buildRenewals(preset.renewals, preset.id, today, cards, bankAccounts);
-  const parsedTransactions = buildTransactions(preset.parsedTransactions, today);
+  const parsedTransactions = buildTransactions(preset.transactionTemplates, new Date(referenceDate), preset.id, cards, bankAccounts);
   const budgetActuals = { ...preset.budgetActuals };
   const pendingCharges = (preset.pendingCharges || []).map((charge) => ({ ...charge }));
   const otherAssets = (preset.otherAssets || []).map((asset) => ({ ...asset }));
