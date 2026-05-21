@@ -89,6 +89,11 @@ const DEMO_PERSONA = {
   ],
 };
 
+const DEMO_EXTRA_RENEWALS = {
+  disneyPlus: { name: "Disney+", amount: 13.99, category: "subs", dueOffset: 38, chargedToType: "card", chargedToIndex: 1 },
+  appleMusic: { name: "Apple Music", amount: 10.99, category: "subs", dueOffset: 43, chargedToType: "card", chargedToIndex: 0 },
+};
+
 function buildDemoTransactionTemplates(budgetActuals = {}, stageIndex = 1) {
   const common = [
     { id: "demo-ledger-payroll", daysAgo: 2, amount: 2600, description: "Product Manager Payroll", category: "income", isCredit: true, bankAccountType: "checking" },
@@ -173,6 +178,7 @@ function buildStagePreset({
   k401ContributedYTD,
   nextRothContribution,
   savingsGoals,
+  extraRenewals = [],
   formNotes,
   personalRules,
 }) {
@@ -193,7 +199,7 @@ function buildStagePreset({
     },
     cards: buildStageCards({ freedomBalance, savorBalance, fidelityBalance }),
     bankAccounts: buildStageBankAccounts({ checking, emergency, goal }),
-    renewals: DEMO_PERSONA.renewals,
+    renewals: [...DEMO_PERSONA.renewals, ...extraRenewals],
     budgetActuals,
     transactionTemplates: buildDemoTransactionTemplates(budgetActuals, stageIndex),
     pendingCharges: [
@@ -327,6 +333,7 @@ const DEMO_SCENARIO_PRESETS = {
     rothContributedYTD: 250,
     k401ContributedYTD: 0,
     nextRothContribution: 250,
+    extraRenewals: [DEMO_EXTRA_RENEWALS.disneyPlus],
     savingsGoals: [
       { name: "Emergency Fund", targetAmount: 13000, currentAmount: 3300, targetDateOffset: 170 },
       { name: "Home Down Payment", targetAmount: 12000, currentAmount: 1000, targetDateOffset: 380 },
@@ -362,6 +369,7 @@ const DEMO_SCENARIO_PRESETS = {
     rothContributedYTD: 1375,
     k401ContributedYTD: 2520,
     nextRothContribution: 500,
+    extraRenewals: [DEMO_EXTRA_RENEWALS.disneyPlus, DEMO_EXTRA_RENEWALS.appleMusic],
     savingsGoals: [
       { name: "Emergency Fund", targetAmount: 13000, currentAmount: 4300, targetDateOffset: 155 },
       { name: "Home Down Payment", targetAmount: 12000, currentAmount: 1500, targetDateOffset: 360 },
@@ -488,6 +496,178 @@ function buildTransactions(transactions = [], today, scenarioId, cards = [], ban
   });
 }
 
+function resolveDemoCard(cards = [], nickname) {
+  const normalized = String(nickname || "").toLowerCase();
+  return cards.find((card) => String(card.nickname || card.name || "").toLowerCase().includes(normalized)) || null;
+}
+
+function buildDemoRewardArtifactsForStage(stageIndex, cards = [], referenceDate = new Date(), scenarioId = "demo") {
+  const chase = resolveDemoCard(cards, "freedom");
+  const savorOne = resolveDemoCard(cards, "savorone");
+  const fidelity = resolveDemoCard(cards, "fidelity");
+  const offerDate = (days) => addDays(referenceDate, days);
+  const bonusId = (suffix) => `demo-${scenarioTag(scenarioId)}-bonus-${suffix}`;
+  const offerId = (suffix) => `demo-${scenarioTag(scenarioId)}-offer-${suffix}`;
+
+  if (stageIndex === 1) {
+    return { signupBonuses: [], activeOffers: [], usedCaps: {} };
+  }
+
+  if (stageIndex === 2) {
+    return {
+      signupBonuses: [
+        {
+          id: bonusId("freedom-starter"),
+          cardId: chase?.id || "",
+          cardName: chase?.name || "Freedom Unlimited",
+          rewardAmount: 200,
+          rewardCurrency: "CASH",
+          spendRequired: 500,
+          startDate: offerDate(0),
+          endDate: offerDate(80),
+          manualSpent: 120,
+          notes: "Demo Phase 2: first tracked welcome offer at roughly one-quarter progress.",
+        },
+      ],
+      activeOffers: [
+        {
+          id: offerId("costco"),
+          cardId: savorOne?.id || "",
+          cardName: savorOne?.name || "SavorOne Cash Rewards",
+          merchantName: "Costco Wholesale",
+          fixedValue: 10,
+          minSpend: 200,
+          expiresAt: offerDate(32),
+          notes: "Activated warehouse offer matched to the Phase 2 Costco transaction.",
+        },
+        {
+          id: offerId("chipotle"),
+          cardId: savorOne?.id || "",
+          cardName: savorOne?.name || "SavorOne Cash Rewards",
+          merchantName: "Chipotle",
+          percentBack: 5,
+          maxReward: 8,
+          expiresAt: offerDate(45),
+          notes: "Dining boost matched to the Phase 2 Chipotle transaction.",
+        },
+      ],
+      usedCaps: chase?.id ? { [chase.id]: 120 } : {},
+    };
+  }
+
+  if (stageIndex === 3) {
+    return {
+      signupBonuses: [
+        {
+          id: bonusId("fidelity-builder"),
+          cardId: fidelity?.id || "",
+          cardName: fidelity?.name || "Fidelity Rewards Visa Signature",
+          rewardAmount: 150,
+          rewardCurrency: "CASH",
+          spendRequired: 1000,
+          startDate: offerDate(0),
+          endDate: offerDate(72),
+          manualSpent: 750,
+          notes: "Demo Phase 3: active welcome offer at roughly three-quarter progress.",
+        },
+      ],
+      activeOffers: [
+        {
+          id: offerId("sweetgreen"),
+          cardId: chase?.id || "",
+          cardName: chase?.name || "Freedom Unlimited",
+          merchantName: "Sweetgreen",
+          percentBack: 6,
+          maxReward: 10,
+          expiresAt: offerDate(20),
+          notes: "Matched to the Phase 3 Sweetgreen transaction.",
+        },
+        {
+          id: offerId("shell"),
+          cardId: chase?.id || "",
+          cardName: chase?.name || "Freedom Unlimited",
+          merchantName: "Shell",
+          percentBack: 5,
+          maxReward: 12,
+          expiresAt: offerDate(34),
+          notes: "Matched to the Phase 3 Shell transaction.",
+        },
+        {
+          id: offerId("target"),
+          cardId: chase?.id || "",
+          cardName: chase?.name || "Freedom Unlimited",
+          merchantName: "Target",
+          fixedValue: 5,
+          minSpend: 25,
+          expiresAt: offerDate(52),
+          notes: "Matched to the Phase 3 Target transaction.",
+        },
+      ],
+      usedCaps: chase?.id ? { [chase.id]: 975 } : {},
+    };
+  }
+
+  return {
+    signupBonuses: [
+      {
+        id: bonusId("freedom-near-complete"),
+        cardId: chase?.id || "",
+        cardName: chase?.name || "Freedom Unlimited",
+        rewardAmount: 200,
+        rewardCurrency: "CASH",
+        spendRequired: 500,
+        startDate: offerDate(0),
+        endDate: offerDate(9),
+        manualSpent: 475,
+        notes: "Demo Phase 4: welcome offer close to completion.",
+      },
+    ],
+    activeOffers: [
+      {
+        id: offerId("apple-store"),
+        cardId: chase?.id || "",
+        cardName: chase?.name || "Freedom Unlimited",
+        merchantName: "Apple Store",
+        fixedValue: 25,
+        minSpend: 250,
+        expiresAt: offerDate(7),
+        notes: "Expiring soon and matched to the Phase 4 Apple Store MacBook transaction.",
+      },
+      {
+        id: offerId("amc"),
+        cardId: savorOne?.id || "",
+        cardName: savorOne?.name || "SavorOne Cash Rewards",
+        merchantName: "AMC Theatres",
+        fixedValue: 8,
+        minSpend: 20,
+        expiresAt: offerDate(14),
+        notes: "Matched to the Phase 4 AMC transaction.",
+      },
+      {
+        id: offerId("sweetgreen"),
+        cardId: chase?.id || "",
+        cardName: chase?.name || "Freedom Unlimited",
+        merchantName: "Sweetgreen",
+        percentBack: 6,
+        maxReward: 10,
+        expiresAt: offerDate(30),
+        notes: "Matched to the Phase 4 Sweetgreen transaction.",
+      },
+      {
+        id: offerId("shell"),
+        cardId: chase?.id || "",
+        cardName: chase?.name || "Freedom Unlimited",
+        merchantName: "Shell",
+        percentBack: 5,
+        maxReward: 12,
+        expiresAt: offerDate(45),
+        notes: "Matched to the Phase 4 Shell transaction.",
+      },
+    ],
+    usedCaps: chase?.id ? { [chase.id]: 1475 } : {},
+  };
+}
+
 function buildGoals(goals = [], today) {
   return goals.map((goal) => ({
     name: goal.name,
@@ -528,6 +708,13 @@ export function buildDemoTransactions(referenceDate = new Date(), scenarioId = g
   return buildTransactions(preset.transactionTemplates, today, preset.id, cards, bankAccounts);
 }
 
+export function buildDemoRewardArtifacts(referenceDate = new Date(), scenarioId = getDefaultDemoScenarioId()) {
+  const preset = getScenarioPreset(scenarioId);
+  const today = new Date(referenceDate);
+  const cards = buildCards(preset.cards, preset.id, today);
+  return buildDemoRewardArtifactsForStage(preset.stageIndex, cards, today, preset.id);
+}
+
 export function buildDemoScenario(referenceDate = new Date(), scenarioId = getDefaultDemoScenarioId()) {
   const preset = getScenarioPreset(scenarioId);
   const today = new Date(referenceDate);
@@ -537,6 +724,7 @@ export function buildDemoScenario(referenceDate = new Date(), scenarioId = getDe
   const bankAccounts = buildBankAccounts(preset.bankAccounts, preset.id, today);
   const renewals = buildRenewals(preset.renewals, preset.id, today, cards, bankAccounts);
   const parsedTransactions = buildTransactions(preset.transactionTemplates, new Date(referenceDate), preset.id, cards, bankAccounts);
+  const rewardArtifacts = buildDemoRewardArtifactsForStage(preset.stageIndex, cards, new Date(referenceDate), preset.id);
   const budgetActuals = { ...preset.budgetActuals };
   const pendingCharges = (preset.pendingCharges || []).map((charge) => ({ ...charge }));
   const otherAssets = (preset.otherAssets || []).map((asset) => ({ ...asset }));
@@ -624,6 +812,7 @@ export function buildDemoScenario(referenceDate = new Date(), scenarioId = getDe
     bankAccounts,
     renewals,
     parsedTransactions,
+    rewardArtifacts,
     budgetActuals,
     holdingValues,
     investmentTotal,

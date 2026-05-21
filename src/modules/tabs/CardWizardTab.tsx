@@ -7,7 +7,7 @@
   import { StatCard } from "../components/StatCard.js";
   import { T } from "../constants.js";
   import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
-  import { buildDemoTransactions } from "../demoScenario.js";
+  import { buildDemoRewardArtifacts, buildDemoTransactions } from "../demoScenario.js";
   import { log } from "../logger.js";
   import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -21,7 +21,7 @@
     normalizeRewardRateCorrectionReports,
   } from "../rewardRateCorrections.js";
   import type { SignupBonus, SignupBonusProgress } from "../signupBonuses.js";
-  import { SIGNUP_BONUS_PROGRESS_CACHE_KEY, normalizeSignupBonusProgressCache } from "../signupBonuses.js";
+  import { SIGNUP_BONUS_PROGRESS_CACHE_KEY, normalizeSignupBonusProgressCache, normalizeSignupBonuses } from "../signupBonuses.js";
   import { haptic } from "../haptics.js";
   import CatalogFreshnessPill from "../rewards/CatalogFreshnessPill.js";
   import {
@@ -78,6 +78,12 @@ export function buildDemoRewardTransactionsForConfig(financialConfig: unknown, r
     const category = String(transaction.category || "").toLowerCase();
     return !["payments", "payment", "transfer", "income", "interest"].includes(category);
   });
+}
+
+export function buildDemoRewardArtifactsForConfig(financialConfig: unknown, referenceDate = new Date()) {
+  if (!isDemoRewardsFinancialConfig(financialConfig)) return null;
+  const demoStage = String((financialConfig as { _demoStage?: string } | null | undefined)?._demoStage || "everyday_momentum");
+  return buildDemoRewardArtifacts(referenceDate, demoStage);
 }
 
 export async function getRewardTransactionsForMode({
@@ -285,6 +291,7 @@ interface CardWizardTabProps {
 }
 
 type UsedCaps = Record<string, number | "">;
+export const USED_CAPS_KEY = "cw-used-caps";
 type StatementCycleSpendMap = Record<string, Record<string, number>>;
 
 function modernFrameStyle(options: { accent?: string; padding?: string | number } = {}): CSSProperties {
@@ -732,16 +739,46 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const [signupBonusProgress, setSignupBonusProgress] = useState<SignupBonusProgress[]>([]);
   const [signupBonusProgressCache, setSignupBonusProgressCache] = useState(() => normalizeSignupBonusProgressCache(null));
   const [rewardTransactions, setRewardTransactions] = useState<unknown[]>([]);
+  const demoRewardArtifacts = useMemo(() => buildDemoRewardArtifactsForConfig(financialConfig), [financialConfig]);
   useEffect(() => {
-    db.get("cw-used-caps").then(val => { if (val && typeof val === "object") setUsedCaps(val as UsedCaps); });
-  }, []);
+    if (demoRewardArtifacts) {
+      setUsedCaps({ ...(demoRewardArtifacts.usedCaps || {}) } as UsedCaps);
+      return undefined;
+    }
+    let cancelled = false;
+    db.get(USED_CAPS_KEY).then(val => {
+      if (!cancelled) setUsedCaps(val && typeof val === "object" ? val as UsedCaps : {});
+    }).catch(() => {
+      if (!cancelled) setUsedCaps({});
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [demoRewardArtifacts]);
   useEffect(() => {
-    db.get(ACTIVE_OFFERS_KEY).then(val => setActiveOffers(normalizeRewardOffers(val))).catch(() => setActiveOffers([]));
-  }, []);
+    if (demoRewardArtifacts) {
+      setActiveOffers(normalizeRewardOffers(demoRewardArtifacts.activeOffers || []));
+      return undefined;
+    }
+    let cancelled = false;
+    db.get(ACTIVE_OFFERS_KEY)
+      .then(val => {
+        if (!cancelled) setActiveOffers(normalizeRewardOffers(val));
+      })
+      .catch(() => {
+        if (!cancelled) setActiveOffers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [demoRewardArtifacts]);
   useEffect(() => {
+    if (demoRewardArtifacts) {
+      setSignupBonuses(normalizeSignupBonuses(demoRewardArtifacts.signupBonuses || []));
+      return undefined;
+    }
     let cancelled = false;
     (async () => {
-      const { normalizeSignupBonuses } = await import("../signupBonuses.js");
       const val = await db.get(SIGNUP_BONUSES_KEY);
       if (!cancelled) setSignupBonuses(normalizeSignupBonuses(val));
     })().catch(() => {
@@ -750,7 +787,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [demoRewardArtifacts]);
   useEffect(() => {
     let cancelled = false;
     db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY)
@@ -769,20 +806,19 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     const val = e.target.value;
     const newCaps: UsedCaps = { ...usedCaps, [cardId]: val === "" ? "" : parseFloat(val) };
     setUsedCaps(newCaps);
-    db.set("cw-used-caps", newCaps);
+    if (!demoRewardArtifacts) db.set(USED_CAPS_KEY, newCaps);
   };
 
   const persistActiveOffers = (nextOffers: RewardOffer[]) => {
     const normalized = normalizeRewardOffers(nextOffers);
     setActiveOffers(normalized);
-    db.set(ACTIVE_OFFERS_KEY, normalized);
+    if (!demoRewardArtifacts) db.set(ACTIVE_OFFERS_KEY, normalized);
   };
 
   const persistSignupBonuses = async (nextBonuses: SignupBonus[]) => {
-    const { normalizeSignupBonuses } = await import("../signupBonuses.js");
     const normalized = normalizeSignupBonuses(nextBonuses);
     setSignupBonuses(normalized);
-    db.set(SIGNUP_BONUSES_KEY, normalized);
+    if (!demoRewardArtifacts) db.set(SIGNUP_BONUSES_KEY, normalized);
   };
 
   const filteredMerchants = useMemo(() => {
@@ -1959,7 +1995,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
               bonuses={signupBonuses}
               transactions={rewardTransactions}
               customValuations={customValuations}
-              proEnabled={proEnabled}
+              proEnabled={proEnabled || Boolean(demoRewardArtifacts)}
               onChange={persistSignupBonuses}
               onUpgrade={() => setShowPaywall(true)}
             />
