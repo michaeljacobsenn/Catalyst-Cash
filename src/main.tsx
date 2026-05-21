@@ -2,6 +2,7 @@
   import { createRoot } from "react-dom/client";
   import ErrorBoundary from "./modules/ErrorBoundary.js";
   import { AuditProvider } from "./modules/contexts/AuditContext.js";
+  import { BudgetDemoBridge } from "./modules/contexts/BudgetDemoBridge.js";
   import { BudgetProvider } from "./modules/contexts/BudgetContext.js";
   import { NavigationProvider } from "./modules/contexts/NavigationContext.js";
   import { PortfolioProvider } from "./modules/contexts/PortfolioContext.js";
@@ -135,9 +136,11 @@ root.render(
             <BudgetProvider>
               <NavigationProvider>
                 <AuditProvider>
-                  <Suspense fallback={<BootFallback />}>
-                    <App />
-                  </Suspense>
+                  <BudgetDemoBridge>
+                    <Suspense fallback={<BootFallback />}>
+                      <App />
+                    </Suspense>
+                  </BudgetDemoBridge>
                 </AuditProvider>
               </NavigationProvider>
             </BudgetProvider>

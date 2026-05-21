@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { PayFrequency, Renewal } from "../../types/index.js";
 import { useSettings } from "./SettingsContext.js";
+import { usePortfolio } from "./PortfolioContext.js";
 import { computeBudgetStatus, computeCycleIncome, suggestLinesFromAudit, suggestLinesFromRenewals } from "../budgetEngine.js";
 import { normalizeBudgetLines } from "../budgetBuckets.js";
 import { db } from "../utils.js";
@@ -34,9 +35,17 @@ interface BudgetContextValue {
   totalAssigned: number;
   readyToAssign: number;
   isBudgetReady: boolean;
+  setDemoBudgetInputs: (inputs: DemoBudgetInputs | null) => void;
 }
 
-interface BudgetProviderProps { children?: ReactNode; }
+type AuditCategories = Record<string, { total?: number }>;
+
+interface DemoBudgetInputs {
+  currentAuditCategories?: AuditCategories | null;
+  isDemoBudget?: boolean;
+}
+
+interface BudgetProviderProps extends DemoBudgetInputs { children?: ReactNode; }
 
 const BudgetContext = createContext<BudgetContextValue | null>(null);
 const DB_KEY = "budget-lines-v2";
@@ -67,11 +76,73 @@ function buildCurrentExpenseSuggestions(
   });
 }
 
-export function BudgetProvider({ children }: BudgetProviderProps) {
+function monthsUntil(targetDate?: string) {
+  const parsed = targetDate ? new Date(`${targetDate}T12:00:00`) : null;
+  if (!parsed || !Number.isFinite(parsed.getTime())) return 12;
+  const days = (parsed.getTime() - Date.now()) / 86400000;
+  return Math.max(1, days / 30.436875);
+}
+
+function buildSavingsGoalLine(savingsGoals: unknown, payFrequency: PayFrequency | undefined): BudgetLine[] {
+  if (!Array.isArray(savingsGoals) || savingsGoals.length === 0) return [];
+  const monthlyTarget = savingsGoals.reduce((sum, goal) => {
+    if (!goal || typeof goal !== "object") return sum;
+    const targetAmount = Number((goal as { targetAmount?: number; target?: number }).targetAmount ?? (goal as { target?: number }).target) || 0;
+    const currentAmount = Number((goal as { currentAmount?: number; saved?: number }).currentAmount ?? (goal as { saved?: number }).saved) || 0;
+    const remaining = Math.max(0, targetAmount - currentAmount);
+    if (remaining <= 0) return sum;
+    return sum + remaining / monthsUntil((goal as { targetDate?: string }).targetDate);
+  }, 0);
+  if (monthlyTarget <= 0) return [];
+  const perCycle = Math.round((monthlyTarget / (payFrequency === "weekly" ? 4.33 : payFrequency === "bi-weekly" ? 2.17 : payFrequency === "semi-monthly" ? 2 : 1)) * 100) / 100;
+  if (perCycle <= 0) return [];
+  return [{
+    id: "demo-savings-goals",
+    name: "Savings goals",
+    amount: perCycle,
+    bucket: "savings",
+    icon: "🎯",
+    isAuto: true,
+  }];
+}
+
+export function deriveDemoBudgetLines({
+  auditCategories,
+  renewals,
+  savingsGoals,
+  payFrequency,
+}: {
+  auditCategories?: AuditCategories | null;
+  renewals?: Renewal[];
+  savingsGoals?: unknown;
+  payFrequency?: PayFrequency;
+}): BudgetLine[] {
+  return [
+    ...buildCurrentExpenseSuggestions(auditCategories || {}, renewals || [], payFrequency),
+    ...buildSavingsGoalLine(savingsGoals, payFrequency),
+  ];
+}
+
+export function BudgetProvider({ children, currentAuditCategories, isDemoBudget }: BudgetProviderProps) {
   const { financialConfig } = useSettings();
-  const [lines, setLines] = useState<BudgetLine[]>([]);
+  const { renewals } = usePortfolio();
+  const [persistedLines, setPersistedLines] = useState<BudgetLine[]>([]);
+  const [demoBudgetInputs, setDemoBudgetInputs] = useState<DemoBudgetInputs | null>(null);
   const [isBudgetReady, setIsBudgetReady] = useState(false);
 
+  const configIsDemoBudget = Boolean((financialConfig as { isDemoConfig?: boolean } | null | undefined)?.isDemoConfig);
+  const effectiveIsDemoBudget = Boolean(isDemoBudget ?? demoBudgetInputs?.isDemoBudget ?? configIsDemoBudget);
+  const effectiveAuditCategories = currentAuditCategories ?? demoBudgetInputs?.currentAuditCategories ?? null;
+  const demoLines = useMemo(
+    () => deriveDemoBudgetLines({
+      auditCategories: effectiveAuditCategories,
+      renewals,
+      savingsGoals: financialConfig?.savingsGoals,
+      payFrequency: financialConfig?.payFrequency,
+    }),
+    [effectiveAuditCategories, financialConfig?.payFrequency, financialConfig?.savingsGoals, renewals]
+  );
+  const lines = effectiveIsDemoBudget ? demoLines : persistedLines;
   const cycleIncome = computeCycleIncome(financialConfig) as number;
   const status = computeBudgetStatus(lines, cycleIncome) as {
     totalBills: number; totalNeeds: number; totalWants: number; totalSavings: number;
@@ -79,25 +150,35 @@ export function BudgetProvider({ children }: BudgetProviderProps) {
   };
 
   useEffect(() => {
+    if (effectiveIsDemoBudget) {
+      setIsBudgetReady(true);
+      return undefined;
+    }
+    let cancelled = false;
     (async () => {
       try {
         const saved = (await db.get(DB_KEY)) as BudgetLine[] | null;
         const normalized = normalizeBudgetLines(saved);
-        setLines(normalized.lines as BudgetLine[]);
+        if (cancelled) return;
+        setPersistedLines(normalized.lines as BudgetLine[]);
         if (normalized.changed) {
           await db.set(DB_KEY, normalized.lines);
         }
       } finally {
-        setIsBudgetReady(true);
+        if (!cancelled) setIsBudgetReady(true);
       }
     })();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveIsDemoBudget]);
 
   const persist = useCallback(async (next: BudgetLine[]) => {
+    if (effectiveIsDemoBudget) return;
     const normalized = normalizeBudgetLines(next);
-    setLines(normalized.lines as BudgetLine[]);
+    setPersistedLines(normalized.lines as BudgetLine[]);
     await db.set(DB_KEY, normalized.lines);
-  }, []);
+  }, [effectiveIsDemoBudget]);
 
   const addLine = useCallback(async (line: Omit<BudgetLine, "id">) => {
     const next = [...lines, { ...line, id: `line-${Date.now()}-${Math.random().toString(36).slice(2)}` }];
@@ -141,6 +222,7 @@ export function BudgetProvider({ children }: BudgetProviderProps) {
       addLine, updateLine, deleteLine, suggestFromAudit, syncFromCurrentExpenses, clearBudget,
       ...status,
       isBudgetReady,
+      setDemoBudgetInputs,
     }}>
       {children}
     </BudgetContext.Provider>
