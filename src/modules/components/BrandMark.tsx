@@ -261,6 +261,14 @@ function getMonogram(value: string, fallbackValue?: string) {
   return single.slice(0, single.length >= 10 ? 2 : 1).toUpperCase() || "B";
 }
 
+function getAssetSymbolLabel(value: string, fallbackValue?: string) {
+  const source = String(value || fallbackValue || "")
+    .replace(/\s*(?:[-/.]|\s+)usd$/i, "")
+    .replace(/[^a-z0-9]+/gi, "")
+    .toUpperCase();
+  return source.slice(0, 8) || getMonogram(value, fallbackValue);
+}
+
 function getGenericCategoryTheme(identifier: string, fallback?: string) {
   const text = `${identifier || ""} ${fallback || ""}`.trim();
   for (const entry of GENERIC_CATEGORY_PATTERNS) {
@@ -316,7 +324,7 @@ export function BrandMark({
   const normalizedDomainOverride = useMemo(() => normalizeBrandDomain(domain), [domain]);
   const officialIcon = useMemo(() => kind === "merchant" ? getOfficialBrandIcon(normalizedIdentifier) : null, [kind, normalizedIdentifier]);
   const bundledSrc = useMemo(() => getBundledBrandAsset(identifier, kind), [identifier, kind]);
-  const preferBackendBrandAsset = kind === "institution" || kind === "issuer";
+  const preferBackendBrandAsset = kind === "institution" || kind === "issuer" || kind === "asset";
   const canonicalBrandMetadata = useMemo(() => getCanonicalBrandMetadata(identifier, kind, domain), [domain, identifier, kind]);
   const backendBrandAssetSrc = useMemo(
     () => officialIcon || (!preferBackendBrandAsset && bundledSrc) ? null : getBackendBrandAssetImageUrl(identifier, kind, sizePx, domain),
@@ -372,10 +380,11 @@ export function BrandMark({
     ? (src === bundledSrc ? "bundled" : src === backendBrandAssetSrc ? "backend-brand-asset" : "official-site-icon")
     : terminalFallback ? "terminal-fallback" : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "monogram";
   const isMerchantMark = kind === "merchant";
-  const monogram = getMonogram(label, normalizedIdentifier);
+  const monogram = kind === "asset" ? getAssetSymbolLabel(normalizedIdentifier, label) : getMonogram(label, normalizedIdentifier);
   const pendingRemoteImage = Boolean(src && src !== bundledSrc && loadedSrc !== src);
   const pendingFinancialPlaceholder = pendingRemoteImage && (kind === "institution" || kind === "issuer") && src === backendBrandAssetSrc;
-  const resolvedImageFit = imageFit || (kind === "institution" || kind === "issuer" ? "contain" : "cover");
+  const pendingAssetPlaceholder = pendingRemoteImage && kind === "asset" && src === backendBrandAssetSrc;
+  const resolvedImageFit = imageFit || (kind === "institution" || kind === "issuer" || kind === "asset" ? "contain" : "cover");
   const shouldRenderLightPlate = Boolean(canonicalBrandMetadata?.needsLightPlate && src === backendBrandAssetSrc);
   const pendingBrandGlyph = pendingRemoteImage && allowBrandGlyphs && kind === "merchant" && !officialIcon
     ? getBrandGlyphTheme(normalizedIdentifier)
@@ -549,7 +558,7 @@ export function BrandMark({
               >
                 {pendingFallback}
               </span>
-            ) : pendingFinancialPlaceholder ? (
+            ) : pendingFinancialPlaceholder || pendingAssetPlaceholder ? (
               <span
                 aria-hidden="true"
                 data-brand-pending-placeholder={kind}
@@ -557,11 +566,18 @@ export function BrandMark({
                   display: "grid",
                   placeItems: "center",
                   lineHeight: 1,
+                  fontFamily: T.font.sans,
+                  fontSize: pendingAssetPlaceholder ? Math.max(8, Math.round(sizePx * (monogram.length > 3 ? 0.18 : 0.28))) : undefined,
+                  fontWeight: pendingAssetPlaceholder ? 950 : undefined,
+                  letterSpacing: pendingAssetPlaceholder ? 0 : undefined,
+                  textAlign: "center",
                   position: "relative",
                   zIndex: 1,
                 }}
               >
-                <Landmark size={Math.max(13, Math.round(sizePx * 0.48))} color={T.text.secondary} strokeWidth={2} />
+                {pendingAssetPlaceholder ? monogram : (
+                  <Landmark size={Math.max(13, Math.round(sizePx * 0.48))} color={T.text.secondary} strokeWidth={2} />
+                )}
               </span>
             ) : visibleBrandGlyph ? (
               <span

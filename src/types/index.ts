@@ -343,7 +343,7 @@ export interface ParsedAudit {
   sections: ParsedAuditSections;
   moveItems: ParsedMoveItem[];
   topMoves?: ParsedMoveItem[];
-  categories?: Record<string, unknown>;
+  categories?: Record<string, { total: number }> | null;
   paceData: PaceDataPoint[];
   negotiationTargets: NegotiationTarget[];
   dashboardData: ParsedAuditDashboardData;

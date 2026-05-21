@@ -140,6 +140,43 @@ describe("BrandMark", () => {
     expect(image?.getAttribute("src")).not.toContain("svg");
   });
 
+  it("uses backend asset logos for verified crypto symbols", () => {
+    render(<BrandMark identifier="BTC-USD" kind="asset" size="md" fallback="BTC-USD" />);
+
+    const mark = container?.querySelector("[data-brand-source='backend-brand-asset']");
+    const image = container?.querySelector("img");
+    expect(mark?.getAttribute("data-brand-kind")).toBe("asset");
+    expect(mark?.getAttribute("data-brand-identifier")).toBe("btc");
+    expect(image?.getAttribute("src")).toContain("/api/brand-assets/asset/btc");
+    expect(image?.getAttribute("src")).toContain("domain=bitcoin.org");
+  });
+
+  it("falls back to an asset symbol monogram for unsupported crypto symbols", () => {
+    render(<BrandMark identifier="DOT-USD" kind="asset" size="md" fallback="DOT-USD" />);
+
+    expect(container?.querySelector("img")).toBeNull();
+    expect(container?.querySelector("[data-brand-source='monogram']")).toBeTruthy();
+    expect(container?.textContent).toBe("DOT");
+  });
+
+  it("renders a static light plate for LINK asset logos that need contrast", () => {
+    render(<BrandMark identifier="LINK-USD" kind="asset" size="md" fallback="LINK-USD" />);
+
+    const plate = container?.querySelector("[data-brand-light-plate='true']") as HTMLElement | null;
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    expect(plate).toBeTruthy();
+    expect(plate?.style.backgroundColor).toBe("rgb(255, 255, 255)");
+  });
+
+  it("renders an asset symbol placeholder while backend asset images load", () => {
+    render(<BrandMark identifier="ETH-USD" kind="asset" size="md" fallback="ETH-USD" />);
+
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-pending-placeholder='asset']")).toBeTruthy();
+    expect(container?.querySelector("svg")).toBeNull();
+    expect(container?.textContent).toBe("ETH");
+  });
+
   it.each([
     ["Chainlink", "merchant", "chain.link"],
     ["Coinbase", "merchant", "coinbase.com"],

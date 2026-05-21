@@ -1,6 +1,6 @@
 import { inferMerchantIdentity, normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 
-export type BrandAssetKind = "merchant" | "institution" | "issuer";
+export type BrandAssetKind = "merchant" | "institution" | "issuer" | "asset";
 
 type BrandDomainMetadata = {
   needsLightPlate?: boolean;
@@ -880,11 +880,30 @@ const INSTITUTION_DOMAINS: Record<string, string> = {
   merrilllynch: "ml.com",
   robinhood: "robinhood.com",
   sofi: "sofi.com",
+  coinbase: "coinbase.com",
+  kraken: "kraken.com",
+  gemini: "gemini.com",
+  binanceus: "binance.us",
+  cryptocom: "crypto.com",
 };
 
 const ISSUER_DOMAINS: Record<string, string> = {
   ...INSTITUTION_DOMAINS,
   apple: "apple.com",
+};
+
+const ASSET_DOMAINS: Record<string, string> = {
+  btc: "bitcoin.org",
+  eth: "ethereum.org",
+  sol: "solana.com",
+  doge: "dogecoin.com",
+  usdc: "circle.com",
+  usdt: "tether.to",
+  ada: "cardano.org",
+  link: "chain.link",
+  bnb: "bnbchain.org",
+  xrp: "xrpl.org",
+  avax: "avax.network",
 };
 
 const BRAND_DOMAIN_METADATA: Record<string, BrandDomainMetadata> = {
@@ -912,6 +931,9 @@ const INSTITUTION_ALIASES: Record<string, string> = {
   "u.s. bank": "usbank",
   "merrill lynch": "merrilllynch",
   "merrill edge": "merrill",
+  "crypto.com": "cryptocom",
+  "binance.us": "binanceus",
+  "binance us": "binanceus",
 };
 
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
@@ -944,6 +966,13 @@ export function normalizeBrandIdentifier(identifier: string | null | undefined, 
     return String(canonical || raw).replace(/[^a-z0-9]+/gi, "").toLowerCase();
   }
 
+  if (kind === "asset") {
+    return raw
+      .toLowerCase()
+      .replace(/\s*(?:[-/.]|\s+)usd$/i, "")
+      .replace(/[^a-z0-9]+/g, "");
+  }
+
   const lowered = raw.toLowerCase().replace(/\b(bank|na|n\.a\.|card|credit card|rewards)\b/g, " ").replace(/\s+/g, " ").trim();
   const alias = INSTITUTION_ALIASES[lowered];
   if (alias) return alias;
@@ -970,6 +999,7 @@ export function getCanonicalDomain(identifier: string | null | undefined, kind: 
     }
     return null;
   }
+  if (kind === "asset") return ASSET_DOMAINS[key] || null;
   if (kind === "issuer") return ISSUER_DOMAINS[key] || null;
   return INSTITUTION_DOMAINS[key] || null;
 }

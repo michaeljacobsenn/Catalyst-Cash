@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getCanonicalDomain } from "./domainRegistry.js";
+import { getCanonicalDomain, normalizeBrandIdentifier } from "./domainRegistry.js";
 
 describe("brand asset domain registry", () => {
   it.each([
@@ -73,6 +73,47 @@ describe("brand asset domain registry", () => {
     ["Jared The Galleria", "jared.com"],
   ])("resolves scoped branded merchant domain for %s", (merchant, expectedDomain) => {
     expect(getCanonicalDomain(merchant, "merchant")).toBe(expectedDomain);
+  });
+
+  it.each([
+    ["BTC", "bitcoin.org"],
+    ["ETH", "ethereum.org"],
+    ["SOL", "solana.com"],
+    ["DOGE", "dogecoin.com"],
+    ["USDC", "circle.com"],
+    ["USDT", "tether.to"],
+    ["ADA", "cardano.org"],
+    ["LINK", "chain.link"],
+  ])("resolves verified bare crypto asset domain for %s", (symbol, expectedDomain) => {
+    expect(getCanonicalDomain(symbol, "asset")).toBe(expectedDomain);
+  });
+
+  it.each([
+    ["BNB-USD", "bnb", "bnbchain.org"],
+    ["xrp/usd", "xrp", "xrpl.org"],
+    ["AvAx.Usd", "avax", "avax.network"],
+    ["btc usd", "btc", "bitcoin.org"],
+  ])("normalizes verified crypto quote suffix for %s", (symbol, expectedKey, expectedDomain) => {
+    expect(normalizeBrandIdentifier(symbol, "asset")).toBe(expectedKey);
+    expect(getCanonicalDomain(symbol, "asset")).toBe(expectedDomain);
+  });
+
+  it.each([
+    ["1INCH-USD", "1inch"],
+    ["TON11419-USD", "ton11419"],
+  ])("preserves digits while normalizing unsupported crypto asset %s", (symbol, expectedKey) => {
+    expect(normalizeBrandIdentifier(symbol, "asset")).toBe(expectedKey);
+    expect(getCanonicalDomain(symbol, "asset")).toBeNull();
+  });
+
+  it.each([
+    ["Coinbase", "coinbase.com"],
+    ["Kraken", "kraken.com"],
+    ["Gemini", "gemini.com"],
+    ["Binance.US", "binance.us"],
+    ["Crypto.com", "crypto.com"],
+  ])("resolves crypto exchange provider as institution for %s", (institution, expectedDomain) => {
+    expect(getCanonicalDomain(institution, "institution")).toBe(expectedDomain);
   });
 
   it.each([

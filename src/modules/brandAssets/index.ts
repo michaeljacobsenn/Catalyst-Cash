@@ -30,11 +30,13 @@ const institutionAssets: Record<string, string> = {
 };
 
 const issuerAssets: Record<string, string> = {};
+const assetAssets: Record<string, string> = {};
 
 export const brandAssetRegistry: Record<BrandAssetKind, Record<string, string>> = {
   merchant: merchantAssets,
   institution: institutionAssets,
   issuer: issuerAssets,
+  asset: assetAssets,
 };
 
 export function getBundledBrandAsset(identifier: string | null | undefined, kind: BrandAssetKind = "merchant") {

@@ -204,6 +204,70 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelector("[data-brand-kind='institution'][data-brand-identifier='healthequity']")).toBeTruthy();
   });
 
+  it("renders manual crypto holdings with asset BrandMark", () => {
+    mockState.settings.financialConfig = {
+      holdings: { roth: [], k401: [], brokerage: [], crypto: [{ id: "btc-1", symbol: "BTC-USD", shares: 0.25, manualValue: 15000 }], hsa: [] },
+      plaidInvestments: [],
+      trackBrokerage: true,
+      trackHSA: true,
+      trackCrypto: true,
+    } as unknown as CatalystCashConfig;
+
+    renderInvestments();
+
+    expect(container?.querySelector("[data-brand-kind='asset'][data-brand-identifier='btc']")).toBeTruthy();
+  });
+
+  it("keeps manual equity holdings on the generic security visual", () => {
+    mockState.settings.financialConfig = {
+      holdings: { roth: [], k401: [], brokerage: [{ id: "aapl-1", symbol: "AAPL", shares: 5, manualValue: 1000 }], crypto: [], hsa: [] },
+      plaidInvestments: [],
+      trackBrokerage: true,
+      trackHSA: true,
+    } as unknown as CatalystCashConfig;
+
+    renderInvestments();
+
+    expect(container?.querySelector("[data-investment-holding-visual='security']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-kind='asset']")).toBeNull();
+  });
+
+  it("renders expanded Plaid crypto holdings with asset BrandMark", () => {
+    mockState.settings.financialConfig = {
+      holdings: { roth: [], k401: [], brokerage: [], crypto: [], hsa: [] },
+      plaidInvestments: [
+        {
+          id: "coinbase-1",
+          institution: "Coinbase",
+          name: "Coinbase Crypto",
+          bucket: "crypto",
+          _plaidBalance: 5200,
+          _plaidAccountId: "acct-crypto",
+          _plaidConnectionId: "conn-crypto",
+          holdings: [
+            { id: "btc", accountId: "acct-crypto", securityId: "btc-sec", symbol: "BTC", name: "Bitcoin", quantity: 0.1, price: 68000, value: 6800 },
+            { id: "eth", accountId: "acct-crypto", securityId: "eth-sec", symbol: "ETH", name: "Ethereum", quantity: 1.5, price: 3200, value: 4800 },
+          ],
+        },
+      ],
+      trackBrokerage: true,
+      trackHSA: true,
+      trackCrypto: true,
+    } as unknown as CatalystCashConfig;
+
+    renderInvestments();
+
+    expect(container?.querySelector("[data-brand-kind='institution'][data-brand-identifier='coinbase']")).toBeTruthy();
+    const showButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show positions"));
+    expect(showButton).toBeTruthy();
+    act(() => {
+      showButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.querySelector("[data-brand-kind='asset'][data-brand-identifier='btc']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-kind='asset'][data-brand-identifier='eth']")).toBeTruthy();
+  });
+
   it("composes Citi light-plate metadata through issuer card visuals", () => {
     mockState.portfolio.cards = [
       { id: "card-1", institution: "Citi", issuer: "Citi", name: "Custom Cash", balance: 48, limit: 6000, last4: "3310" },
