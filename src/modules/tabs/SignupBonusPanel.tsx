@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
-import { StatCard } from "../components/StatCard.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
@@ -20,14 +19,15 @@ import {
   normalizeSignupBonuses,
 } from "../signupBonuses.js";
 import { shouldShowGating } from "../subscription.js";
-import { Card } from "../ui.js";
 import { db } from "../utils.js";
 import {
   rewardsEyebrowStyle,
   rewardsFormWellStyle,
   rewardsIconTileStyle,
   rewardsListRowStyle,
+  rewardsMetricCellStyle,
   rewardsMetaPillStyle,
+  rewardsOpenSectionStyle,
 } from "./rewardsSectionFrame.js";
 import ProBanner from "./ProBanner.js";
 
@@ -353,14 +353,12 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   }
 
   return (
-    <Card
+    <section
       className="fade-in"
-      style={{
-        display: "grid",
-        gap: 14,
-      }}
+      data-rewards-open-section="welcome-bonuses"
+      data-rewards-panel-card="welcome-bonuses"
+      style={rewardsOpenSectionStyle(T.status.purple, { gap: 14 })}
     >
-      <div data-rewards-panel-card="welcome-bonuses" style={{ display: "grid", gap: 14 }}>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
@@ -409,7 +407,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
         </button>
       </div>
 
-      <div data-rewards-metric-grid="welcome-bonuses" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+      <div data-rewards-metric-grid="welcome-bonuses" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: isNarrowPhone ? 0 : 10 }}>
         {[
           { label: "Active value", value: totalRewardValue > 0 ? formatMoney(totalRewardValue) : "$0", detail: activeCount > 0 ? "eligible rewards" : "no offers", tone: T.text.primary },
           {
@@ -420,14 +418,21 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
           },
           { label: "Next deadline", value: nextDeadline ? formatDate(nextDeadline.bonus.endDate) : "None", detail: nextDeadline?.daysLeft != null ? `${nextDeadline.daysLeft} days left` : "no deadline", tone: nextDeadline ? T.status.amber : T.text.dim },
         ].map((metric) => (
-          <StatCard
+          <div
             key={metric.label}
-            label={metric.label}
-            value={metric.value}
-            descriptor={metric.detail}
-            tone={metric.tone === T.status.green ? "success" : metric.tone === T.accent.primary ? "primary" : "neutral"}
-            variant="compact"
-          />
+            data-rewards-metric-cell="welcome-bonuses"
+            style={rewardsMetricCellStyle(metric.tone)}
+          >
+            <div style={{ fontSize: 9, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
+              {metric.label}
+            </div>
+            <div style={{ marginTop: 5, fontSize: 16, fontWeight: 950, color: metric.tone, lineHeight: 1.08, overflowWrap: "anywhere", fontFamily: T.font.mono }}>
+              {metric.value}
+            </div>
+            <div style={{ marginTop: 4, fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35 }}>
+              {metric.detail}
+            </div>
+          </div>
         ))}
       </div>
 
@@ -572,8 +577,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
           })}
         </div>
       )}
-      </div>
-    </Card>
+    </section>
   );
 }
 
@@ -622,7 +626,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div style={{ minWidth: 0, padding: "9px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.subtle}`, background: T.bg.surface }}>
+    <div style={{ minWidth: 0, padding: "8px 0", borderTop: `1px solid ${T.border.subtle}`, background: "transparent", boxShadow: "none" }}>
       <div style={{ fontSize: 8.5, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</div>
       <div style={{ fontSize: 12.5, fontWeight: 950, color: T.text.primary, marginTop: 3, lineHeight: 1.12, overflowWrap: "anywhere" }}>{value}</div>
     </div>

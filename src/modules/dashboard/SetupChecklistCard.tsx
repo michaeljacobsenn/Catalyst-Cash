@@ -49,11 +49,11 @@ export default function SetupChecklistCard({
           </p>
         </div>
         <div style={{ textAlign: "right" }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: T.accent.emerald, fontFamily: T.font.mono, letterSpacing: "0.02em", marginBottom: 6 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: T.status.green, fontFamily: T.font.mono, letterSpacing: "0.02em", marginBottom: 6 }}>
             {completedSteps}/{steps.length}
           </div>
-          <div style={{ width: 64, height: 4, background: `${T.accent.emerald}20`, borderRadius: 2, overflow: "hidden" }}>
-            <div style={{ height: "100%", width: `${progressPct}%`, background: T.accent.emerald, transition: "width 0.8s cubic-bezier(.16,1,.3,1)" }} />
+          <div style={{ width: 64, height: 4, background: `${T.status.green}20`, borderRadius: 2, overflow: "hidden" }}>
+            <div style={{ height: "100%", width: `${progressPct}%`, background: T.status.green, transition: "width 0.8s cubic-bezier(.16,1,.3,1)" }} />
           </div>
         </div>
       </div>

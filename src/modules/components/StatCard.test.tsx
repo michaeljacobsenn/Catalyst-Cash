@@ -44,4 +44,14 @@ describe("StatCard", () => {
     expect(wide.style.transform).toBe("translateY(-1px)");
     expect(wide.style.boxShadow).toBe(T.shadow.card);
   });
+
+  it("keeps default StatCard elevation isolated from Rewards flattening", () => {
+    render(<StatCard label="Default" value="1" />);
+    const card = container?.querySelector("[data-stat-variant='default']") as HTMLElement;
+
+    expect(card).toBeTruthy();
+    expect(card.style.background).toContain("linear-gradient");
+    act(() => card.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    expect(card.style.boxShadow).toBe(T.shadow.card);
+  });
 });

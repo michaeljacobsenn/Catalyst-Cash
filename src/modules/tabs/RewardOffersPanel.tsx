@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import type { Card as PortfolioCard } from "../../types/index.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import BrandMark from "../components/BrandMark.js";
-import { StatCard } from "../components/StatCard.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
@@ -13,13 +12,14 @@ import { Calendar, CreditCard, DollarSign, Edit3, Target, Trash2 } from "../icon
 import { normalizeRewardOffers } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import SearchableSelect from "../SearchableSelect.js";
-import { Card } from "../ui.js";
 import {
   rewardsEyebrowStyle,
   rewardsFormWellStyle,
   rewardsIconTileStyle,
   rewardsListRowStyle,
+  rewardsMetricCellStyle,
   rewardsMetaPillStyle,
+  rewardsOpenSectionStyle,
 } from "./rewardsSectionFrame.js";
 
 const OFFER_CATEGORIES = [
@@ -177,14 +177,12 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
   };
 
   return (
-    <Card
+    <section
       className="fade-in"
-      style={{
-        display: "grid",
-        gap: 12,
-      }}
+      data-rewards-open-section="activated-offers"
+      data-rewards-panel-card="activated-offers"
+      style={rewardsOpenSectionStyle(T.status.green, { gap: 12 })}
     >
-      <div data-rewards-panel-card="activated-offers" style={{ display: "grid", gap: 12 }}>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 10 }}>
           <span style={rewardsIconTileStyle(T.status.green, 34)}>
@@ -236,20 +234,27 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
         </button>
       </div>
 
-      <div data-rewards-metric-grid="activated-offers" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+      <div data-rewards-metric-grid="activated-offers" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: isNarrowPhone ? 0 : 10 }}>
         {[
           { label: "Tracked value", value: offerValueTotal > 0 ? formatMoney(offerValueTotal) : activeOfferCount ? "Variable" : "$0", detail: offerValueTotal > 0 ? "fixed or capped" : "percent offers", tone: T.status.green },
           { label: "Direct matches", value: `${merchantOfferCount}`, detail: activeOfferCount ? "merchant-specific" : "none yet", tone: merchantOfferCount > 0 ? T.accent.primary : T.text.dim },
           { label: "Next expiry", value: nextExpiringOffer ? formatDate(nextExpiringOffer.expiresAt) : "None", detail: nextExpiringOffer ? nextExpiringOffer.merchantName || formatCategoryLabel(nextExpiringOffer.category) : "no active expiry", tone: nextExpiringOffer ? T.status.amber : T.text.dim },
         ].map((metric) => (
-          <StatCard
+          <div
             key={metric.label}
-            label={metric.label}
-            value={metric.value}
-            descriptor={metric.detail}
-            tone={metric.tone === T.status.green ? "success" : metric.tone === T.accent.primary ? "primary" : "neutral"}
-            variant="compact"
-          />
+            data-rewards-metric-cell="activated-offers"
+            style={rewardsMetricCellStyle(metric.tone)}
+          >
+            <div style={{ fontSize: 9, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
+              {metric.label}
+            </div>
+            <div style={{ marginTop: 5, fontSize: 16, fontWeight: 950, color: metric.tone, lineHeight: 1.08, overflowWrap: "anywhere", fontFamily: T.font.mono }}>
+              {metric.value}
+            </div>
+            <div style={{ marginTop: 4, fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35 }}>
+              {metric.detail}
+            </div>
+          </div>
         ))}
       </div>
 
@@ -358,8 +363,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
           )}
         </div>
       )}
-      </div>
-    </Card>
+    </section>
   );
 }
 

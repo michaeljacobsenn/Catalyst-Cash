@@ -379,7 +379,7 @@ export default memo(function DashboardTab({
                steps={isCompactWidth ? [T.type.heroMd, T.type.heroSm, T.type["3xl"]] : [T.type.heroLg, T.type.heroMd, T.type.heroSm]}
                style={{
                  fontWeight: 950,
-                 color: privacyMode ? T.text.dim : T.text.primary,
+                 color: privacyMode ? T.text.dim : safetyColor,
                  letterSpacing: 0,
                  fontFamily: T.font.display,
                }}
@@ -400,7 +400,7 @@ export default memo(function DashboardTab({
              }}
            >
              <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 7, flexWrap: "wrap" }}>
-               <div style={{ fontSize: 10, fontWeight: 850, color: T.accent.primary, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase" }}>
+               <div style={{ fontSize: 10, fontWeight: 850, color: safetyColor, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase" }}>
                  {nextActionLabel}
                </div>
              </div>
@@ -417,7 +417,7 @@ export default memo(function DashboardTab({
                  <span style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase" }}>
                    Amount
                  </span>
-                 <span style={{ fontSize: 12, fontWeight: 850, color: T.accent.primary, fontFamily: T.font.mono }}>
+                 <span style={{ fontSize: 12, fontWeight: 850, color: safetyColor, fontFamily: T.font.mono }}>
                    {nextActionAmount}
                  </span>
                </div>

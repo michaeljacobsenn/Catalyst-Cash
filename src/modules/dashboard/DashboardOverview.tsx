@@ -112,7 +112,7 @@ export default function DashboardOverview({
         }}
       >
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
-          <span style={{ fontSize: 10, fontWeight: 850, color: T.accent.primary, letterSpacing: "0.08em", fontFamily: T.font.mono, textTransform: "uppercase" }}>
+          <span style={{ fontSize: 10, fontWeight: 850, color: safeColor, letterSpacing: "0.08em", fontFamily: T.font.mono, textTransform: "uppercase" }}>
             Money Runway
           </span>
           <button type="button"

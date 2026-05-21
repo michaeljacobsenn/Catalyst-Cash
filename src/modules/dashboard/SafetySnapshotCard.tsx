@@ -103,19 +103,21 @@ export default function SafetySnapshotCard({
           <MetricTile
             label="Runway"
             value={displayRunway}
+            color={privacyMode ? T.text.dim : safetyColor}
             isCompactWidth={isCompactWidth}
           />
           <MetricTile
             label="Known holds"
             value={formatCurrency(knownHolds)}
             detail={`Pending ${formatCurrency(pendingCharges)} · Bills ${formatCurrency(upcomingBills30d)}`}
+            color={privacyMode ? T.text.dim : safetyColor}
             isCompactWidth={isCompactWidth}
           />
           <MetricTile
             label="Primary risk"
             value={displayPrimaryRisk}
             detail={`${grade} · ${score}/100`}
-            color={T.text.primary}
+            color={safetyColor}
             isCompactWidth={isCompactWidth}
           />
         </div>

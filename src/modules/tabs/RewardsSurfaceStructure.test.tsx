@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
 
+import { readFile } from "node:fs/promises";
 import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -72,6 +73,17 @@ async function flushEffects() {
   });
 }
 
+async function readText(path: string) {
+  return readFile(path, "utf8");
+}
+
+function sliceHelper(source: string, helperName: string) {
+  const helperStart = source.indexOf(`export function ${helperName}`);
+  expect(helperStart).toBeGreaterThanOrEqual(0);
+  const nextHelper = source.indexOf("\nexport function ", helperStart + 1);
+  return source.slice(helperStart, nextHelper === -1 ? source.length : nextHelper);
+}
+
 const sampleCard = {
   id: "card-1",
   type: "credit",
@@ -132,7 +144,7 @@ describe("Rewards surface structure", () => {
     ]);
   });
 
-  it("renders Welcome bonuses with canonical Card shell and StatCard metrics", async () => {
+  it("renders Welcome bonuses as an open section with flat metric cells", async () => {
     await render(
       <SignupBonusPanel
         activeCreditCards={[sampleCard]}
@@ -146,14 +158,16 @@ describe("Rewards surface structure", () => {
     await flushEffects();
 
     expect(container?.querySelector("[data-rewards-panel-card='welcome-bonuses']")).toBeTruthy();
+    expect(container?.querySelector("[data-rewards-open-section='welcome-bonuses']")).toBeTruthy();
     expect(container?.querySelector("[data-rewards-metric-grid='welcome-bonuses']")).toBeTruthy();
-    expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(3);
+    expect(container?.querySelectorAll("[data-rewards-metric-cell='welcome-bonuses']")).toHaveLength(3);
+    expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
     expect(container?.textContent).toContain("Active value");
     expect(container?.textContent).toContain("Remaining spend");
     expect(container?.textContent).toContain("Next deadline");
   });
 
-  it("renders Activated offers with canonical Card shell and StatCard metrics", async () => {
+  it("renders Activated offers as an open section with flat metric cells", async () => {
     await render(
       <RewardOffersPanel
         activeCreditCards={[sampleCard]}
@@ -164,19 +178,20 @@ describe("Rewards surface structure", () => {
     );
 
     expect(container?.querySelector("[data-rewards-panel-card='activated-offers']")).toBeTruthy();
+    expect(container?.querySelector("[data-rewards-open-section='activated-offers']")).toBeTruthy();
     expect(container?.querySelector("[data-rewards-metric-grid='activated-offers']")).toBeTruthy();
-    expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(3);
+    expect(container?.querySelectorAll("[data-rewards-metric-cell='activated-offers']")).toHaveLength(3);
+    expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
     expect(container?.textContent).toContain("Tracked value");
     expect(container?.textContent).toContain("Direct matches");
     expect(container?.textContent).toContain("Next expiry");
   });
 
   it("keeps the custom frame helpers out of the rewards panels", async () => {
-    const fs = await import("node:fs/promises");
     const [signupSource, offersSource, frameSource] = await Promise.all([
-      fs.readFile("src/modules/tabs/SignupBonusPanel.tsx", "utf8"),
-      fs.readFile("src/modules/tabs/RewardOffersPanel.tsx", "utf8"),
-      fs.readFile("src/modules/tabs/rewardsSectionFrame.ts", "utf8"),
+      readText("src/modules/tabs/SignupBonusPanel.tsx"),
+      readText("src/modules/tabs/RewardOffersPanel.tsx"),
+      readText("src/modules/tabs/rewardsSectionFrame.ts"),
     ]);
 
     expect(signupSource).not.toContain("rewardsSectionFrameStyle");
@@ -214,7 +229,163 @@ describe("Rewards surface structure", () => {
     expect(bonusRow).toBeTruthy();
     expect(offerRow).toBeTruthy();
     expect(bonusRow?.style.borderRadius).toBe(offerRow?.style.borderRadius);
-    expect(bonusRow?.style.border).toBe(offerRow?.style.border);
+    expect(bonusRow?.style.borderTop).toBe(offerRow?.style.borderTop);
     expect(bonusRow?.style.background).toBe(offerRow?.style.background);
+    expect(bonusRow?.style.boxShadow).toBe("none");
+    expect(offerRow?.style.boxShadow).toBe("none");
+  });
+
+  it("Welcome bonuses source no longer imports Card or StatCard", async () => {
+    const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
+
+    expect(source).not.toContain('import { Card } from "../ui.js"');
+    expect(source).not.toContain('import { StatCard } from "../components/StatCard.js"');
+    expect(source).not.toContain("<Card");
+    expect(source).not.toContain("<StatCard");
+  });
+
+  it("Activated offers source no longer imports Card or StatCard", async () => {
+    const source = await readText("src/modules/tabs/RewardOffersPanel.tsx");
+
+    expect(source).not.toContain('import { Card } from "../ui.js"');
+    expect(source).not.toContain('import { StatCard } from "../components/StatCard.js"');
+    expect(source).not.toContain("<Card");
+    expect(source).not.toContain("<StatCard");
+  });
+
+  it("Welcome bonuses uses the approved purple open-section divider rhythm", async () => {
+    const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
+    const frameSource = await readText("src/modules/tabs/rewardsSectionFrame.ts");
+    const openSectionHelper = sliceHelper(frameSource, "rewardsOpenSectionStyle");
+
+    expect(source).toContain("rewardsOpenSectionStyle(T.status.purple");
+    expect(openSectionHelper).toContain("borderTop: `1px solid ${tone}32`");
+    expect(openSectionHelper).toContain('background: "transparent"');
+    expect(openSectionHelper).toContain('boxShadow: "none"');
+    expect(openSectionHelper).not.toContain("borderBottom: `1px solid ${tone}");
+  });
+
+  it("Activated offers uses the approved green open-section divider rhythm", async () => {
+    const source = await readText("src/modules/tabs/RewardOffersPanel.tsx");
+    const frameSource = await readText("src/modules/tabs/rewardsSectionFrame.ts");
+    const openSectionHelper = sliceHelper(frameSource, "rewardsOpenSectionStyle");
+
+    expect(source).toContain("rewardsOpenSectionStyle(T.status.green");
+    expect(openSectionHelper).toContain("borderTop: `1px solid ${tone}32`");
+    expect(openSectionHelper).toContain('background: "transparent"');
+    expect(openSectionHelper).toContain('boxShadow: "none"');
+  });
+
+  it("Welcome metrics use flat cells and single-column narrow layout", async () => {
+    const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
+
+    expect(source).toContain('data-rewards-metric-cell="welcome-bonuses"');
+    expect(source).toContain("rewardsMetricCellStyle(metric.tone)");
+    expect(source).toContain('gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))"');
+    expect(source).not.toContain("variant=\"compact\"");
+  });
+
+  it("Activated-offer metrics use flat cells and single-column narrow layout", async () => {
+    const source = await readText("src/modules/tabs/RewardOffersPanel.tsx");
+
+    expect(source).toContain('data-rewards-metric-cell="activated-offers"');
+    expect(source).toContain("rewardsMetricCellStyle(metric.tone)");
+    expect(source).toContain('gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))"');
+    expect(source).not.toContain("variant=\"compact\"");
+  });
+
+  it("Welcome saved rows render as divider rows", async () => {
+    await render(
+      <SignupBonusPanel
+        activeCreditCards={[sampleCard]}
+        bonuses={[sampleBonus]}
+        transactions={[]}
+        isNarrowPhone={false}
+        proEnabled
+        onChange={vi.fn()}
+      />,
+    );
+    await flushEffects();
+
+    const bonusRow = container?.querySelector("[data-rewards-list-row='welcome-bonus']") as HTMLElement | null;
+    expect(bonusRow).toBeTruthy();
+    expect(bonusRow?.style.borderTop).toContain("1px solid");
+    expect(bonusRow?.style.background).toBe("transparent");
+    expect(bonusRow?.style.boxShadow).toBe("none");
+  });
+
+  it("Activated-offer saved rows render as divider rows", async () => {
+    await render(
+      <RewardOffersPanel
+        activeCreditCards={[sampleCard]}
+        activeOffers={[sampleOffer]}
+        isNarrowPhone={false}
+        onChange={vi.fn()}
+      />,
+    );
+
+    const offerRow = container?.querySelector("[data-rewards-list-row='activated-offer']") as HTMLElement | null;
+    expect(offerRow).toBeTruthy();
+    expect(offerRow?.style.borderTop).toContain("1px solid");
+    expect(offerRow?.style.background).toBe("transparent");
+    expect(offerRow?.style.boxShadow).toBe("none");
+  });
+
+  it("shared rewards row helper no longer encodes gradient mini-card styling", async () => {
+    const frameSource = await readText("src/modules/tabs/rewardsSectionFrame.ts");
+    const rowHelper = sliceHelper(frameSource, "rewardsListRowStyle");
+
+    expect(rowHelper).not.toContain("linear-gradient");
+    expect(rowHelper).not.toContain("inset 0 1px");
+    expect(rowHelper).not.toContain("border: `1px solid ${T.border.subtle}`");
+    expect(rowHelper).toContain('background: "transparent"');
+    expect(rowHelper).toContain('boxShadow: "none"');
+  });
+
+  it("Rewards form well keeps only a bordered non-elevated input affordance", async () => {
+    const frameSource = await readText("src/modules/tabs/rewardsSectionFrame.ts");
+    const formHelper = sliceHelper(frameSource, "rewardsFormWellStyle");
+
+    expect(formHelper).toContain("background: T.bg.surface");
+    expect(formHelper).toContain("border: `1px solid ${T.border.subtle}`");
+    expect(formHelper).toContain('boxShadow: "none"');
+    expect(formHelper).not.toContain("linear-gradient");
+    expect(formHelper).not.toContain("inset 0 1px");
+  });
+
+  it("Rewards header stays flat with divider-only summary cells", async () => {
+    const summary = buildRewardsOperationalSummary({
+      signupBonuses: [sampleBonus],
+      activeOffers: [sampleOffer],
+    });
+
+    await render(<RewardsTrackerHeader summary={summary} />);
+
+    const header = container?.querySelector("[data-rewards-tracker-header='true']") as HTMLElement | null;
+    expect(header).toBeTruthy();
+    expect(header?.style.background).toBe("");
+    expect(header?.style.boxShadow).toBe("");
+    expect(header?.style.borderBottom).toContain("1px solid");
+  });
+
+  it("Rewards panels preserve tone identity through dividers without elevation", async () => {
+    const signupSource = await readText("src/modules/tabs/SignupBonusPanel.tsx");
+    const offersSource = await readText("src/modules/tabs/RewardOffersPanel.tsx");
+
+    expect(signupSource).toContain("T.status.purple");
+    expect(offersSource).toContain("T.status.green");
+    expect(signupSource).not.toContain("boxShadow: T.shadow");
+    expect(offersSource).not.toContain("boxShadow: T.shadow");
+  });
+
+  it("metric cell helper encodes flat cell treatment only", async () => {
+    const frameSource = await readText("src/modules/tabs/rewardsSectionFrame.ts");
+    const metricHelper = sliceHelper(frameSource, "rewardsMetricCellStyle");
+
+    expect(metricHelper).toContain("borderTop: `1px solid ${T.border.subtle}`");
+    expect(metricHelper).toContain('background: "transparent"');
+    expect(metricHelper).toContain('boxShadow: "none"');
+    expect(metricHelper).not.toContain("T.shadow.card");
+    expect(metricHelper).not.toContain("linear-gradient");
   });
 });

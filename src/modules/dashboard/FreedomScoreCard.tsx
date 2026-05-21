@@ -42,7 +42,7 @@ function pillarColor(accentKey) {
 
 function scoreGradient(score) {
   if (score >= 80) return [T.status.green, T.accent.emerald];
-  if (score >= 60) return [T.status.blue, T.accent.primary];
+  if (score >= 60) return [T.status.blue, T.status.green];
   if (score >= 40) return [T.status.amber, T.status.blue];
   return [T.status.red, T.status.amber];
 }

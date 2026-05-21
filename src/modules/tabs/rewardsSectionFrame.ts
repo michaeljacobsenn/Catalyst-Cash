@@ -36,19 +36,40 @@ export function rewardsFormWellStyle(): CSSProperties {
     borderRadius: T.radius.md,
     border: `1px solid ${T.border.subtle}`,
     background: T.bg.surface,
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.026)",
+    boxShadow: "none",
   };
 }
 
 export function rewardsListRowStyle(): CSSProperties {
   return {
-    padding: 12,
-    borderRadius: T.radius.md,
-    border: `1px solid ${T.border.subtle}`,
-    background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+    padding: "12px 0",
+    borderTop: `1px solid ${T.border.subtle}`,
+    borderRadius: 0,
+    background: "transparent",
     display: "grid",
     gap: 10,
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.026)",
+    boxShadow: "none",
+  };
+}
+
+export function rewardsOpenSectionStyle(tone: string, options: { gap?: number; padding?: string } = {}): CSSProperties {
+  return {
+    display: "grid",
+    gap: options.gap ?? 12,
+    padding: options.padding ?? "16px 0 0",
+    borderTop: `1px solid ${tone}32`,
+    background: "transparent",
+    boxShadow: "none",
+  };
+}
+
+export function rewardsMetricCellStyle(_tone: string): CSSProperties {
+  return {
+    minWidth: 0,
+    padding: "10px 0",
+    borderTop: `1px solid ${T.border.subtle}`,
+    background: "transparent",
+    boxShadow: "none",
   };
 }
 

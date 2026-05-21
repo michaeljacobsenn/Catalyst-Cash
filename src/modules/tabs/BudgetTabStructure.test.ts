@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 import type { BudgetLine } from "../contexts/BudgetContext.js";
+import { getActualSpendForLines } from "../budgetEngine.js";
+import { getDemoAuditPayload } from "../demoAudit.js";
 import { buildBudgetPresentationModel, getBudgetPerformanceStatus } from "./BudgetTab.js";
 
 async function readBudgetSource() {
@@ -20,6 +22,14 @@ function getPopulatedBranchSource(source: string) {
   const populatedStart = source.indexOf('data-budget-populated-state-branch="true"');
   expect(populatedStart).toBeGreaterThanOrEqual(0);
   return source.slice(populatedStart);
+}
+
+function getBudgetPageHeaderSource(source: string) {
+  const headerStart = source.indexOf("!embedded && (");
+  const headerEnd = source.indexOf("{showPaywall", headerStart);
+  expect(headerStart).toBeGreaterThanOrEqual(0);
+  expect(headerEnd).toBeGreaterThan(headerStart);
+  return source.slice(headerStart, headerEnd);
 }
 
 const budgetLines: BudgetLine[] = [
@@ -113,9 +123,96 @@ describe("Budget tab presentation model", () => {
     expect(demoModel.status).toBe("over");
     expect(demoModel.groups.over[0]?.line.name).toBe("Dining Out");
   });
+
+  it("uses demo audit categories as the audit-backed Budget actual source", () => {
+    const payload = getDemoAuditPayload({}, [], "everyday_momentum");
+    const auditCategories = payload.audit.parsed.categories as Record<string, { total?: number }> | null;
+    const lines: BudgetLine[] = [
+      { id: "groceries", name: "Groceries", amount: 450, bucket: "needs", icon: "cart" },
+      { id: "dining", name: "Dining", amount: 180, bucket: "wants", icon: "utensils" },
+    ];
+    const actualSpendByLine = getActualSpendForLines(auditCategories || {}, lines, "monthly");
+
+    expect(auditCategories).toBeTruthy();
+    expect(auditCategories?.Groceries?.total).toBeCloseTo(668.2, 2);
+    expect(actualSpendByLine.groceries).toBeCloseTo(668.2, 2);
+
+    const model = buildBudgetPresentationModel({
+      lines,
+      actualSpendByLine,
+      hasAudit: !!auditCategories,
+      totalAssigned: 630,
+      readyToAssign: 120,
+      cycleIncome: 1600,
+      now: new Date("2026-05-16T12:00:00"),
+    });
+
+    expect(model.totalSpent).toBeGreaterThan(0);
+    expect(model.status).toBe("over");
+  });
+
+  it("keeps old audits without categories on the no-audit Budget path", () => {
+    const auditCategories = null;
+    const model = buildBudgetPresentationModel({
+      lines: budgetLines,
+      actualSpendByLine: auditCategories ? getActualSpendForLines(auditCategories, budgetLines, "monthly") : {},
+      hasAudit: !!auditCategories,
+      totalAssigned: 1500,
+      readyToAssign: 100,
+      cycleIncome: 1600,
+      now: new Date("2026-05-16T12:00:00"),
+    });
+
+    expect(model.totalSpent).toBe(0);
+    expect(model.groups.planned).toHaveLength(budgetLines.length);
+    expect(model.status).toBe("planned");
+  });
 });
 
 describe("Budget tab structure", () => {
+  it("Budget page header remains an unframed page header", async () => {
+    const headerSource = getBudgetPageHeaderSource(await readBudgetSource());
+
+    expect(headerSource).toContain("Budget workspace");
+    expect(headerSource).not.toContain("<Card");
+    expect(headerSource).not.toContain('variant="glass"');
+    expect(headerSource).not.toContain("boxShadow");
+  });
+
+  it("Budget page header has no card-style background", async () => {
+    const headerSource = getBudgetPageHeaderSource(await readBudgetSource());
+
+    expect(headerSource).not.toContain("T.bg.card");
+    expect(headerSource).not.toContain("T.bg.surface");
+    expect(headerSource).not.toContain("T.bg.glass");
+    expect(headerSource).not.toContain("linear-gradient");
+    expect(headerSource).not.toContain("radial-gradient");
+  });
+
+  it("Budget page header stays dividerless by default", async () => {
+    const headerSource = getBudgetPageHeaderSource(await readBudgetSource());
+
+    expect(headerSource).not.toContain("borderBottom");
+    expect(headerSource).not.toContain("borderTop");
+    expect(headerSource).not.toContain("T.border.subtle");
+  });
+
+  it("Budget page header preserves page-scale H1 typography", async () => {
+    const headerSource = getBudgetPageHeaderSource(await readBudgetSource());
+
+    expect(headerSource).toContain("fontSize: 28");
+    expect(headerSource).toContain("fontWeight: 900");
+    expect(headerSource).toContain('letterSpacing: "-0.04em"');
+  });
+
+  it("Budget page header keeps the open-section content contract", async () => {
+    const headerSource = getBudgetPageHeaderSource(await readBudgetSource());
+
+    expect(headerSource.indexOf("Paycheck Budget")).toBeLessThan(headerSource.indexOf("Budget workspace"));
+    expect(headerSource.indexOf("Budget workspace")).toBeLessThan(headerSource.indexOf("Allocate each paycheck"));
+    expect(headerSource).not.toContain("data-budget-command-center");
+  });
+
   it("renders the populated summary and priority insight hooks with responsive tokenized styling", async () => {
     const source = await readBudgetSource();
 
