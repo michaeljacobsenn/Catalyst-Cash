@@ -23,7 +23,7 @@ import { reviewPlaidDuplicateCandidates } from "../plaidDuplicateResolution.js";
     saveConnectionLinks,
     setPreferredFreeConnectionId,
   } from "../plaid.js";
-  import { Card,Label,ListRow,ListSection,NoticeBanner } from "../ui.js";
+  import { Label,ListRow,NoticeBanner } from "../ui.js";
 
 interface PlaidConnectionAccount {
   id?: string;
@@ -686,7 +686,14 @@ export default function PlaidSection({
   };
 
   return (
-    <Card style={{ borderLeft: `3px solid ${T.status.purple || "#8a2be2"}40` }}>
+    <section
+      style={{
+        padding: "18px 2px 22px",
+        borderTop: `1px solid ${(T.status.purple || "#8a2be2")}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        background: "transparent",
+      }}
+    >
       <Label>Bank Connections</Label>
       <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.6, marginBottom: 16 }}>
         Securely link your bank and credit card accounts to automatically fetch balances. Plaid access tokens stay on
@@ -755,7 +762,14 @@ export default function PlaidSection({
             message="Link a bank once and Catalyst will keep balances, cards, and transactions synced without manual re-entry."
           />
         ) : (
-          <ListSection>
+          <div style={{
+            background: "transparent",
+            borderRadius: 0,
+            border: "none",
+            borderTop: `1px solid ${(T.status.purple || "#8a2be2")}22`,
+            borderBottom: `1px solid ${T.border.subtle}`,
+            overflow: "hidden",
+          }}>
             {[...visibleConnections]
               .sort((a, b) => (a.institutionName || "").localeCompare(b.institutionName || ""))
               .map((conn, index, arr) => {
@@ -784,7 +798,6 @@ export default function PlaidSection({
                             alignItems: "center",
                             justifyContent: "center",
                             overflow: "hidden",
-                            boxShadow: "0 8px 14px rgba(0,0,0,0.08)",
                           }}
                         >
                           {conn.institutionLogo ? (
@@ -899,10 +912,10 @@ export default function PlaidSection({
                         style={{
                           margin: "0 12px 12px",
                           padding: "14px 14px 12px",
-                          borderRadius: 14,
-                          border: `1px solid ${T.status.red}22`,
-                          background: `linear-gradient(180deg, ${T.bg.card} 0%, ${T.bg.elevated} 100%)`,
-                          boxShadow: "0 10px 24px rgba(0,0,0,0.18)",
+                          borderRadius: 0,
+                          borderTop: `1px solid ${T.status.red}32`,
+                          borderBottom: `1px solid ${T.border.subtle}`,
+                          background: "transparent",
                         }}
                       >
                         <div style={{ fontSize: 12, fontWeight: 800, color: T.text.primary, marginBottom: 4 }}>
@@ -974,7 +987,7 @@ export default function PlaidSection({
                   </div>
                 );
               })}
-          </ListSection>
+          </div>
         )}
       </div>
 
@@ -1002,6 +1015,6 @@ export default function PlaidSection({
         {isPlaidConnecting ? <RefreshCw size={18} style={spinningIconStyle} /> : <Plus size={18} />}
         {isPlaidConnecting ? "Connecting..." : "Link New Bank"}
       </button>
-    </Card>
+    </section>
   );
 }

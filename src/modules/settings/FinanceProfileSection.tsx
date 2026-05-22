@@ -1,6 +1,7 @@
+import type { CSSProperties, ReactNode } from "react";
 import type { HousingType, IncomeType, Payday, PayFrequency } from "../../types/index.js";
 import { T } from "../constants.js";
-import { Badge, Card, Label, NoticeBanner } from "../ui.js";
+import { Badge, Label, NoticeBanner } from "../ui.js";
 import { ChevronDown, Layers, RefreshCw, Save } from "../icons";
 import { haptic } from "../haptics.js";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
@@ -27,9 +28,16 @@ const FIELD_X_PADDING = 14;
 const fieldCardStyle = {
   borderRadius: T.radius.md,
   border: `1px solid ${T.border.default}`,
-  background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.10)",
+  background: "transparent",
 } as const;
+
+const flatSectionStyle = (accent: string): CSSProperties => ({
+  margin: SECTION_MARGIN,
+  padding: "20px 2px 18px",
+  borderTop: `1px solid ${accent}32`,
+  borderBottom: `1px solid ${T.border.subtle}`,
+  background: "transparent",
+});
 
 function SectionCard({
   id,
@@ -44,22 +52,13 @@ function SectionCard({
   eyebrow?: string;
   title: string;
   description?: string;
-  children: React.ReactNode;
-  action?: React.ReactNode;
+  children: ReactNode;
+  action?: ReactNode;
   accent?: string;
 }) {
   return (
     <div id={id} style={{ scrollMarginTop: 96 }}>
-    <Card
-      variant="glass"
-      style={{
-        margin: SECTION_MARGIN,
-        padding: "20px 18px 18px",
-        border: `1px solid ${T.border.subtle}`,
-        background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
-        boxShadow: `inset 0 1px 0 rgba(255,255,255,0.035), 0 18px 44px rgba(0,0,0,0.16), 0 0 0 1px ${accent}08`,
-      }}
-    >
+    <section style={flatSectionStyle(accent)}>
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
         <div style={{ minWidth: 0 }}>
           {eyebrow ? (
@@ -85,7 +84,7 @@ function SectionCard({
         {action ? <div style={{ flexShrink: 0 }}>{action}</div> : null}
       </div>
       {children}
-    </Card>
+    </section>
     </div>
   );
 }
@@ -103,17 +102,7 @@ function ProfileOverviewCard({
 }) {
   const progress = totalCount > 0 ? Math.min(100, Math.round((readyCount / totalCount) * 100)) : 0;
   return (
-    <Card
-      variant="glass"
-      style={{
-        margin: SECTION_MARGIN,
-        padding: "18px",
-        overflow: "hidden",
-        border: `1px solid ${T.border.subtle}`,
-        background: `linear-gradient(145deg, ${T.bg.elevated}, ${T.bg.card} 58%, ${T.accent.emerald}10)`,
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04), 0 18px 44px rgba(0,0,0,0.18)",
-      }}
-    >
+    <section style={flatSectionStyle(T.accent.emerald)}>
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 10, fontWeight: 900, color: T.accent.emerald, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: T.font.mono, marginBottom: 7 }}>
@@ -149,7 +138,7 @@ function ProfileOverviewCard({
           <MetricTile key={item.label} label={item.label} value={item.value} />
         ))}
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -186,7 +175,9 @@ function MetricTile({ label, value }: { label: string; value: string }) {
   return (
     <div
       style={{
-        ...fieldCardStyle,
+        borderTop: `1px solid ${T.accent.emerald}24`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        background: "transparent",
         padding: "12px 12px 11px",
         minHeight: 72,
       }}
@@ -251,7 +242,6 @@ function SelectShell({
           padding: `0 ${FIELD_X_PADDING + 26}px 0 ${FIELD_X_PADDING}px`,
           background: "transparent",
           border: "none",
-          boxShadow: "none",
           color: value ? accent : T.text.secondary,
           fontSize: 15,
           fontWeight: 700,
@@ -350,7 +340,6 @@ function TextField({
           padding: 0,
           background: "transparent",
           border: "none",
-          boxShadow: "none",
           color: T.text.primary,
           fontSize: 15,
           fontWeight: 700,
@@ -424,13 +413,12 @@ function ChoicePills<TValue extends string>({
               padding: "12px 10px",
               borderRadius: 14,
               border: `1px solid ${active ? T.accent.primarySoft : T.border.subtle}`,
-              background: active ? `linear-gradient(180deg, ${T.accent.primaryDim}, ${T.bg.elevated})` : T.bg.surface,
+              background: active ? T.accent.primaryDim : "transparent",
               color: active ? T.accent.primary : T.text.secondary,
               fontSize: 13,
               fontWeight: 800,
               letterSpacing: "-0.01em",
               cursor: "pointer",
-              boxShadow: active ? `0 0 0 1px ${T.accent.primaryDim} inset` : "inset 0 1px 0 rgba(255,255,255,0.03)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -491,7 +479,7 @@ export function FinanceProfileSection({
     { id: "finance-context", label: "Context", accent: T.accent.emerald },
     { id: "finance-income", label: "Income", accent: T.status.blue },
     { id: "finance-housing", label: "Housing", accent: T.accent.primary },
-    { id: "finance-sandbox", label: "Sandbox", accent: T.status.amber },
+    { id: "finance-sandbox", label: "What-if", accent: T.status.amber },
   ];
 
   return (
@@ -785,7 +773,7 @@ export function FinanceProfileSection({
 
       <SectionCard
         id="finance-sandbox"
-        eyebrow="Sandbox"
+        eyebrow="What-if"
         title="Pressure-test changes"
         description="Save a clean baseline, then model a relocation, salary change, or major expense without rewriting your live profile."
         action={!proEnabled ? <Badge variant="purple">Pro</Badge> : undefined}
@@ -794,7 +782,9 @@ export function FinanceProfileSection({
         <div style={{ display: "grid", gap: 12 }}>
           <div
             style={{
-              ...fieldCardStyle,
+              borderTop: `1px solid ${T.status.amber}24`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              background: "transparent",
               padding: "14px",
               display: "flex",
               alignItems: "flex-start",
@@ -818,7 +808,7 @@ export function FinanceProfileSection({
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 12, fontWeight: 850, color: T.text.primary, lineHeight: 1.25 }}>
-                Baseline sandbox
+                Baseline what-if
               </div>
               <div style={{ fontSize: 12, lineHeight: 1.55, color: T.text.secondary, marginTop: 5 }}>
                 Keep one trusted baseline, then test alternatives without losing the profile your audits are built on.
@@ -903,7 +893,7 @@ export function FinanceProfileSection({
                 fontSize: 12,
                 fontWeight: 800,
                 border: `1px dashed ${proEnabled ? `${T.accent.emerald}50` : T.border.subtle}`,
-                background: proEnabled ? `${T.accent.emerald}08` : T.bg.surface,
+                background: proEnabled ? `${T.accent.emerald}08` : "transparent",
               }}
             >
               <RefreshCw size={14} color={proEnabled ? T.accent.emerald : T.text.dim} />
@@ -914,17 +904,18 @@ export function FinanceProfileSection({
           {!proEnabled ? (
             <div
               style={{
-                ...fieldCardStyle,
+                borderTop: `1px solid ${T.accent.primary}24`,
+                borderBottom: `1px solid ${T.border.subtle}`,
+                background: "transparent",
                 padding: "14px",
                 borderColor: `${T.accent.primary}35`,
-                background: `linear-gradient(145deg, ${T.accent.primary}12, ${T.bg.card})`,
               }}
             >
               <div style={{ fontSize: 10, fontWeight: 900, color: T.accent.primary, textTransform: "uppercase", letterSpacing: "0.12em", fontFamily: T.font.mono }}>
                 Pro feature
               </div>
               <div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.55, color: T.text.secondary }}>
-                Scenario Sandbox models big changes without disturbing your live profile.
+                What-if mode models big changes without disturbing your live profile.
               </div>
               <button
                 type="button"

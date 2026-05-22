@@ -1,5 +1,5 @@
 import { T } from "../constants.js";
-import { Card, Label } from "../ui.js";
+import { Label } from "../ui.js";
 import type { ThemeMode } from "../contexts/SettingsContext.js";
 
 export function AppearanceSection({
@@ -16,7 +16,7 @@ export function AppearanceSection({
     minHeight: 44,
     borderRadius: T.radius.md,
     border: `1px solid ${active ? T.accent.primary : T.border.default}`,
-    background: active ? `${T.accent.primary}18` : T.bg.elevated,
+    background: active ? `${T.accent.primary}18` : "transparent",
     color: active ? T.text.primary : T.text.secondary,
     fontSize: 13,
     fontWeight: 700,
@@ -26,22 +26,18 @@ export function AppearanceSection({
 
   return (
     <div style={{ display: activeMenu === "profile" ? "block" : "none", marginTop: 16 }}>
-      <Card
+      <section
         style={{
-          padding: 0,
-          overflow: "hidden",
-          borderStyle: "solid",
-          borderColor: T.border.default,
-          borderWidth: "0 1px 1px 3px",
-          borderLeftColor: `${T.accent.purple}40`,
-          borderTopLeftRadius: 0,
-          borderTopRightRadius: 0,
+          padding: "18px 2px 20px",
+          borderTop: `1px solid ${T.accent.purple}32`,
+          borderBottom: `1px solid ${T.border.subtle}`,
+          background: "transparent",
         }}
       >
-        <div style={{ padding: "16px" }}>
+        <div>
           <Label>Appearance</Label>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ background: T.bg.elevated, padding: "12px 16px", borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}` }}>
+            <div style={{ padding: "12px 0", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}` }}>
               <div style={{ fontSize: 14, color: T.text.primary, fontWeight: 600, marginBottom: 10 }}>Theme Mode</div>
               <div style={{ display: "flex", gap: 8 }}>
                 <button type="button" onClick={() => setThemeMode("system")} style={optionStyle(themeMode === "system")}>
@@ -60,7 +56,7 @@ export function AppearanceSection({
             Auto follows your device. Light and Dark apply immediately and persist across relaunches.
           </p>
         </div>
-      </Card>
+      </section>
     </div>
   );
 }

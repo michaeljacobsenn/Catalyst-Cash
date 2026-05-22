@@ -5,7 +5,7 @@
   import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
   import { Cloud,Download,Loader2,ShieldCheck,Upload } from "../icons";
   import { clearLogs,getLogsAsText } from "../logger.js";
-  import { Card,Label,NoticeBanner } from "../ui.js";
+  import { Label,NoticeBanner } from "../ui.js";
   import { db } from "../utils.js";
 
 function formatBackupAge(ageMs: number) {
@@ -184,8 +184,14 @@ export default function BackupSection({ activeMenu, ...props }) {
         />
       )}
 
-      <Card
-        style={{ borderLeft: `3px solid ${T.accent.emerald}30`, display: activeMenu === "backup" ? "block" : "none" }}
+      <section
+        style={{
+          display: activeMenu === "backup" ? "block" : "none",
+          padding: "18px 2px 22px",
+          borderTop: `1px solid ${T.accent.emerald}32`,
+          borderBottom: `1px solid ${T.border.subtle}`,
+          background: "transparent",
+        }}
       >
         <Label>Backup & restore</Label>
         <div
@@ -206,9 +212,10 @@ export default function BackupSection({ activeMenu, ...props }) {
           <div
             style={{
               padding: "14px 14px 12px",
-              borderRadius: T.radius.lg,
-              border: `1px solid ${T.border.subtle}`,
-              background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
+              borderRadius: 0,
+              borderTop: `1px solid ${T.accent.emerald}24`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              background: "transparent",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 10 }}>
@@ -237,10 +244,10 @@ export default function BackupSection({ activeMenu, ...props }) {
 
             <div
               style={{
-                padding: "10px 12px",
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.surface,
+                padding: "10px 0",
+                borderTop: `1px solid ${T.border.subtle}`,
+                borderBottom: `1px solid ${T.border.subtle}`,
+                background: "transparent",
                 fontSize: 11,
                 color: T.text.secondary,
                 lineHeight: 1.5,
@@ -253,10 +260,10 @@ export default function BackupSection({ activeMenu, ...props }) {
               <div
                 style={{
                   marginTop: 10,
-                  padding: "10px 12px",
-                  borderRadius: T.radius.md,
-                  border: `1px solid ${T.status.amber}24`,
-                  background: `${T.status.amber}10`,
+                  padding: "10px 0",
+                  borderTop: `1px solid ${T.status.amber}24`,
+                  borderBottom: `1px solid ${T.border.subtle}`,
+                  background: "transparent",
                   fontSize: 11,
                   color: T.text.secondary,
                   lineHeight: 1.5,
@@ -323,10 +330,10 @@ export default function BackupSection({ activeMenu, ...props }) {
                 </div>
                 <div
                   style={{
-                    padding: "10px 12px",
-                    borderRadius: T.radius.md,
-                    border: `1px solid ${restoreReadiness ? `${restoreCheckTone}30` : T.border.subtle}`,
-                    background: restoreReadiness ? `${restoreCheckTone}10` : T.bg.surface,
+                    padding: "10px 0",
+                    borderTop: `1px solid ${restoreReadiness ? `${restoreCheckTone}30` : T.border.subtle}`,
+                    borderBottom: `1px solid ${T.border.subtle}`,
+                    background: "transparent",
                     display: "grid",
                     gap: 8,
                   }}
@@ -409,9 +416,10 @@ export default function BackupSection({ activeMenu, ...props }) {
           <div
             style={{
               padding: "14px 14px 12px",
-              borderRadius: T.radius.lg,
-              border: `1px solid ${T.border.subtle}`,
-              background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
+              borderRadius: 0,
+              borderTop: `1px solid ${T.accent.primary}24`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              background: "transparent",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 10 }}>
@@ -439,10 +447,10 @@ export default function BackupSection({ activeMenu, ...props }) {
             </div>
             <div
               style={{
-                padding: "10px 12px",
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.surface,
+                padding: "10px 0",
+                borderTop: `1px solid ${T.border.subtle}`,
+                borderBottom: `1px solid ${T.border.subtle}`,
+                background: "transparent",
                 fontSize: 11,
                 color: T.text.secondary,
                 lineHeight: 1.55,
@@ -517,9 +525,9 @@ export default function BackupSection({ activeMenu, ...props }) {
           <details
             style={{
               gridColumn: "1 / -1",
-              borderRadius: T.radius.lg,
+              borderRadius: 0,
               border: `1px solid ${T.border.subtle}`,
-              background: T.bg.card,
+              background: "transparent",
               overflow: "hidden",
             }}
           >
@@ -570,10 +578,10 @@ export default function BackupSection({ activeMenu, ...props }) {
             </div>
             <div
               style={{
-                padding: "10px 12px",
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.surface,
+                padding: "10px 0",
+                borderTop: `1px solid ${T.border.subtle}`,
+                borderBottom: `1px solid ${T.border.subtle}`,
+                background: "transparent",
                 fontSize: 11,
                 color: T.text.secondary,
                 lineHeight: 1.55,
@@ -678,9 +686,18 @@ export default function BackupSection({ activeMenu, ...props }) {
             </div>
           </details>
         </div>
-      </Card>
+      </section>
 
-      <Card style={{ display: activeMenu === "backup" ? "block" : "none", padding: 0, overflow: "hidden" }}>
+      <section
+        style={{
+          display: activeMenu === "backup" ? "block" : "none",
+          padding: 0,
+          overflow: "hidden",
+          borderTop: `1px solid ${T.accent.primary}32`,
+          borderBottom: `1px solid ${T.border.subtle}`,
+          background: "transparent",
+        }}
+      >
         <details
           open={Boolean(recoveryVaultId || recoveryVaultLastError || recoveryVaultRevealKey || showContinuityForm) || undefined}
           style={{ padding: "14px" }}
@@ -730,10 +747,10 @@ export default function BackupSection({ activeMenu, ...props }) {
           {!recoveryVaultId ? (
             <div
               style={{
-                padding: "10px 12px",
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.surface,
+                padding: "10px 0",
+                borderTop: `1px solid ${T.border.subtle}`,
+                borderBottom: `1px solid ${T.border.subtle}`,
+                background: "transparent",
                 fontSize: 11,
                 color: T.text.secondary,
                 lineHeight: 1.5,
@@ -745,10 +762,10 @@ export default function BackupSection({ activeMenu, ...props }) {
             <>
               <div
                 style={{
-                  padding: "10px 12px",
-                  borderRadius: T.radius.md,
-                  border: `1px solid ${T.border.subtle}`,
-                  background: T.bg.surface,
+                  padding: "10px 0",
+                  borderTop: `1px solid ${T.border.subtle}`,
+                  borderBottom: `1px solid ${T.border.subtle}`,
+                  background: "transparent",
                   fontSize: 11,
                   color: T.text.secondary,
                   lineHeight: 1.5,
@@ -759,10 +776,10 @@ export default function BackupSection({ activeMenu, ...props }) {
               </div>
               <div
                 style={{
-                  padding: "10px 12px",
-                  borderRadius: T.radius.md,
-                  border: `1px solid ${linkedRecoveryVaultId === recoveryVaultId ? `${T.status.green}30` : T.border.subtle}`,
-                  background: linkedRecoveryVaultId === recoveryVaultId ? `${T.status.green}10` : T.bg.surface,
+                  padding: "10px 0",
+                  borderTop: `1px solid ${linkedRecoveryVaultId === recoveryVaultId ? `${T.status.green}30` : T.border.subtle}`,
+                  borderBottom: `1px solid ${T.border.subtle}`,
+                  background: "transparent",
                   fontSize: 11,
                   color: linkedRecoveryVaultId === recoveryVaultId ? T.status.green : T.text.secondary,
                   lineHeight: 1.5,
@@ -772,10 +789,10 @@ export default function BackupSection({ activeMenu, ...props }) {
               </div>
               <div
                 style={{
-                  padding: "10px 12px",
-                  borderRadius: T.radius.md,
-                  border: `1px solid ${recoveryVaultContinuityEnabled && continuityRecoveryVaultId === recoveryVaultId ? `${T.accent.emerald}30` : T.border.subtle}`,
-                  background: recoveryVaultContinuityEnabled && continuityRecoveryVaultId === recoveryVaultId ? `${T.accent.emerald}10` : T.bg.surface,
+                  padding: "10px 0",
+                  borderTop: `1px solid ${recoveryVaultContinuityEnabled && continuityRecoveryVaultId === recoveryVaultId ? `${T.accent.emerald}30` : T.border.subtle}`,
+                  borderBottom: `1px solid ${T.border.subtle}`,
+                  background: "transparent",
                   fontSize: 11,
                   color: recoveryVaultContinuityEnabled && continuityRecoveryVaultId === recoveryVaultId ? T.accent.emerald : T.text.secondary,
                   lineHeight: 1.5,
@@ -785,10 +802,10 @@ export default function BackupSection({ activeMenu, ...props }) {
               </div>
               <div
                 style={{
-                  padding: "10px 12px",
-                  borderRadius: T.radius.md,
-                  border: `1px solid ${recoveryVaultTrustedContinuityEnabled && trustedContinuityRecoveryVaultId === recoveryVaultId ? `${T.status.amber}30` : T.border.subtle}`,
-                  background: recoveryVaultTrustedContinuityEnabled && trustedContinuityRecoveryVaultId === recoveryVaultId ? `${T.status.amber}10` : T.bg.surface,
+                  padding: "10px 0",
+                  borderTop: `1px solid ${recoveryVaultTrustedContinuityEnabled && trustedContinuityRecoveryVaultId === recoveryVaultId ? `${T.status.amber}30` : T.border.subtle}`,
+                  borderBottom: `1px solid ${T.border.subtle}`,
+                  background: "transparent",
                   fontSize: 11,
                   color: recoveryVaultTrustedContinuityEnabled && trustedContinuityRecoveryVaultId === recoveryVaultId ? T.status.amber : T.text.secondary,
                   lineHeight: 1.5,
@@ -984,10 +1001,10 @@ export default function BackupSection({ activeMenu, ...props }) {
                 display: "grid",
                 gap: 10,
                 marginTop: 10,
-                padding: "12px",
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.default}`,
-                background: T.bg.surface,
+                padding: "12px 0",
+                borderTop: `1px solid ${T.border.default}`,
+                borderBottom: `1px solid ${T.border.subtle}`,
+                background: "transparent",
               }}
             >
               <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5 }}>
@@ -1086,9 +1103,18 @@ export default function BackupSection({ activeMenu, ...props }) {
         </div>
           </div>
         </details>
-      </Card>
+      </section>
 
-      <Card style={{ display: activeMenu === "backup" ? "block" : "none", padding: 0, overflow: "hidden" }}>
+      <section
+        style={{
+          display: activeMenu === "backup" ? "block" : "none",
+          padding: 0,
+          overflow: "hidden",
+          borderTop: `1px solid ${T.text.dim}32`,
+          borderBottom: `1px solid ${T.border.subtle}`,
+          background: "transparent",
+        }}
+      >
         <details style={{ padding: "14px" }}>
           <summary
             style={{
@@ -1182,10 +1208,19 @@ export default function BackupSection({ activeMenu, ...props }) {
           </button>
         </div>
         </details>
-      </Card>
+      </section>
 
       {/* ── Danger Zone ─────────────────────────────────────── */}
-      <Card style={{ borderColor: `${T.status.red}10`, display: activeMenu === "backup" ? "block" : "none", padding: 0, overflow: "hidden" }}>
+      <section
+        style={{
+          display: activeMenu === "backup" ? "block" : "none",
+          padding: 0,
+          overflow: "hidden",
+          borderTop: `1px solid ${T.status.red}32`,
+          borderBottom: `1px solid ${T.border.subtle}`,
+          background: "transparent",
+        }}
+      >
         <details style={{ padding: "14px" }}>
           <summary
             style={{
@@ -1355,7 +1390,7 @@ export default function BackupSection({ activeMenu, ...props }) {
           </div>
         )}
         </details>
-      </Card>
+      </section>
     </>
   );
 }

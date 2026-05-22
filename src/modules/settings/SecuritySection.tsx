@@ -4,7 +4,7 @@
   import { getConnections,removeConnection } from "../plaid.js";
   import { runSecurityDataDeletion } from "../recoveryFlows.js";
   import { deleteSecureItem } from "../secureStore.js";
-  import { Card,Label,ListRow,ListSection,NoticeBanner } from "../ui.js";
+  import { Label,ListRow,NoticeBanner } from "../ui.js";
   import { db } from "../utils.js";
 
 const Toggle = ({ value, onChange, ariaLabel, disabled = false }) => (
@@ -73,8 +73,14 @@ export default function SecuritySection({
   const secureControlsDisabled = nativeUnavailable || webLimited;
 
   return (
-    <Card
-      style={{ borderLeft: `3px solid ${T.status.red}40`, display: activeMenu === "security" ? "block" : "none" }}
+    <section
+      style={{
+        display: activeMenu === "security" ? "block" : "none",
+        padding: "18px 2px 22px",
+        borderTop: `1px solid ${T.status.red}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        background: "transparent",
+      }}
     >
       <Label>Security Suite</Label>
       {(nativeUnavailable || webLimited) && (
@@ -86,7 +92,15 @@ export default function SecuritySection({
           message={secretStorageStatus?.message}
         />
       )}
-      <ListSection style={{ marginBottom: 18 }}>
+      <div style={{
+        marginBottom: 18,
+        background: "transparent",
+        borderRadius: 0,
+        border: "none",
+        borderTop: `1px solid ${T.status.red}22`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        overflow: "hidden",
+      }}>
         <ListRow
           title="App Passcode (4-8 Digits)"
           description="Required failsafe before enabling App Lock"
@@ -218,7 +232,7 @@ export default function SecuritySection({
           />
         </>
       )}
-      </ListSection>
+      </div>
 
       <div style={{ marginTop: 24, paddingTop: 20, borderTop: `1px solid ${T.border.subtle}` }}>
         <Label>Legal & Privacy</Label>
@@ -230,9 +244,10 @@ export default function SecuritySection({
             style={{
               textAlign: "left",
               padding: "12px 16px",
-              borderRadius: T.radius.md,
-              background: T.bg.elevated,
-              border: `1px solid ${T.border.default}`,
+              borderRadius: 0,
+              background: "transparent",
+              border: "none",
+              borderBottom: `1px solid ${T.border.subtle}`,
               color: T.text.primary,
               fontSize: 13,
               fontWeight: 600,
@@ -253,9 +268,10 @@ export default function SecuritySection({
             style={{
               textAlign: "left",
               padding: "12px 16px",
-              borderRadius: T.radius.md,
-              background: T.bg.elevated,
-              border: `1px solid ${T.border.default}`,
+              borderRadius: 0,
+              background: "transparent",
+              border: "none",
+              borderBottom: `1px solid ${T.border.subtle}`,
               color: T.text.primary,
               fontSize: 13,
               fontWeight: 600,
@@ -417,6 +433,6 @@ export default function SecuritySection({
           </div>
         </div>
       </div>
-    </Card>
+    </section>
   );
 }

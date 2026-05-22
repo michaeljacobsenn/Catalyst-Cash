@@ -14,7 +14,6 @@
   import { log } from "../logger.js";
   import InteractiveStackPane from "../navigation/InteractiveStackPane.js";
   import { AI_PROVIDERS,getProvider } from "../providers.js";
-  import { Card } from "../ui.js";
   import { db,FaceId } from "../utils.js";
 
   import { Capacitor } from "@capacitor/core";
@@ -1246,9 +1245,9 @@ export default function SettingsTab({
   );
 
   const sectionFallback = (
-    <Card>
+    <section style={{ padding: "18px 2px", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}`, background: "transparent" }}>
       <div style={{ padding: 20, textAlign: "center", color: T.text.muted }}>Loading…</div>
-    </Card>
+    </section>
   );
 
   const logoAttribution = (
@@ -1430,9 +1429,9 @@ export default function SettingsTab({
       {ENABLE_PLAID && activeMenu === "plaid" && (
         <Suspense
           fallback={
-            <Card>
+            <section style={{ padding: "18px 2px", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}`, background: "transparent" }}>
               <div style={{ padding: 20, textAlign: "center", color: T.text.muted }}>Loading…</div>
-            </Card>
+            </section>
           }
         >
           <LazyPlaidSection

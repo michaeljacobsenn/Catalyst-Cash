@@ -55,7 +55,6 @@ export function HouseholdSyncModal({
           borderRadius: T.radius.xl,
           border: `1px solid ${T.border.subtle}`,
           padding: 24,
-          boxShadow: "0 24px 48px rgba(0,0,0,0.6)",
         }}
       >
         <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8, color: T.text.primary }}>Household Sync (E2EE)</div>
@@ -178,7 +177,6 @@ export function PassphraseModal({
           borderRadius: T.radius.xl,
           border: `1px solid ${T.border.subtle}`,
           padding: 24,
-          boxShadow: "0 24px 48px rgba(0,0,0,0.6)",
         }}
       >
         <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8, color: T.text.primary }}>
@@ -212,7 +210,6 @@ export function PassphraseModal({
               fontSize: 16,
               marginBottom: 20,
               outline: "none",
-              boxShadow: "inset 0 2px 4px rgba(0,0,0,0.1)",
             }}
           />
           <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>

@@ -1,10 +1,9 @@
   import type { Dispatch,SetStateAction } from "react";
   import { Mono } from "../components.js";
   import { T } from "../constants.js";
-  import { getAiUsageDisplayLabel } from "../aiUsageProfile.js";
   import { haptic } from "../haptics.js";
   import UiGlyph from "../UiGlyph.js";
-  import { Card,Label } from "../ui.js";
+  import { Label } from "../ui.js";
 
 type ProviderModel = {
   id: string;
@@ -65,7 +64,7 @@ export default function AISection({
     selectedModel.tier === "pro"
       ? {
           color: "#FFD700",
-          background: "linear-gradient(135deg, #FFD70020, #FFA50020)",
+          background: "#FFD70014",
           border: "1px solid #FFD70030",
         }
       : {
@@ -75,21 +74,24 @@ export default function AISection({
         };
 
   return (
-    <Card
+    <section
       style={{
-        borderLeft: `3px solid ${T.accent.primary}40`,
-        display: activeMenu === "ai" ? "block" : "none"
+        display: activeMenu === "ai" ? "block" : "none",
+        padding: "18px 2px 22px",
+        borderTop: `1px solid ${T.accent.primary}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        background: "transparent",
       }}
     >
-      <Label>AI Provider</Label>
+      <Label>Catalyst AI</Label>
 
       {/* Backend info card */}
       <div
         style={{
           padding: "14px 16px",
-          background: `${T.accent.emerald}10`,
-          border: `1px solid ${T.accent.emerald}30`,
-          borderRadius: T.radius.md,
+          background: "transparent",
+          borderTop: `1px solid ${T.accent.emerald}32`,
+          borderBottom: `1px solid ${T.border.subtle}`,
           marginBottom: 14,
         }}
       >
@@ -117,11 +119,11 @@ export default function AISection({
           payload on our servers.
         </p>
         <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.dim }}>SSE Streaming</span>
+          <span style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.dim }}>Secure routing</span>
           <span style={{ width: 3, height: 3, borderRadius: "50%", background: T.text.muted }} />
-          <span style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.dim }}>Zero Config</span>
+          <span style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.dim }}>Private by default</span>
           <span style={{ width: 3, height: 3, borderRadius: "50%", background: T.text.muted }} />
-          <span style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.dim }}>PII Scrubbed</span>
+          <span style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.dim }}>Prompt scrubbed</span>
         </div>
       </div>
 
@@ -153,14 +155,14 @@ export default function AISection({
                   }
                 : badgeLabel === "PREMIUM"
                   ? {
-                      color: "#F8E7A1",
-                      background: "linear-gradient(135deg, #F8E7A120, #D4AF3720)",
+                    color: "#F8E7A1",
+                      background: "#D4AF3714",
                       border: "1px solid #D4AF3740",
                     }
                   : isPro
                     ? {
                         color: "#FFD700",
-                        background: "linear-gradient(135deg, #FFD70020, #FFA50020)",
+                        background: "#FFD70014",
                         border: "1px solid #FFD70030",
                       }
                     : {
@@ -243,7 +245,6 @@ export default function AISection({
                         height: 8,
                         borderRadius: "50%",
                         background: T.accent.primary,
-                        boxShadow: `0 0 8px ${T.accent.primary}80`,
                       }}
                     />
                   )}
@@ -256,9 +257,9 @@ export default function AISection({
         <div
           style={{
             padding: "16px",
-            background: `linear-gradient(180deg, ${T.accent.primary}10, ${T.bg.elevated})`,
-            border: `1px solid ${T.border.default}`,
-            borderRadius: T.radius.md,
+            background: "transparent",
+            borderTop: `1px solid ${T.accent.primary}32`,
+            borderBottom: `1px solid ${T.border.subtle}`,
             marginBottom: 14,
           }}
         >
@@ -331,7 +332,7 @@ export default function AISection({
               gap: 8,
             }}
           >
-            {["Catalyst backend", "JSON output", "Streaming"].map(item => (
+            {["Catalyst AI", "Private by default", "Pro routing available"].map(item => (
               <span
                 key={item}
                 style={{
@@ -359,17 +360,13 @@ export default function AISection({
         <div
           style={{
             padding: "10px 14px 14px",
-            borderRadius: T.radius.md,
-            border: `1px solid ${T.border.default}`,
-            background: `${T.bg.elevated}d9`,
+            borderTop: `1px solid ${T.accent.primary}32`,
+            borderBottom: `1px solid ${T.border.subtle}`,
+            background: "transparent",
           }}
         >
           {[
             ["Version", "v1"],
-            ["Provider", currentProvider.name],
-            ["Model", `${selectedModel.name} · ${selectedModelTierLabel}`],
-            ["Tokens", getAiUsageDisplayLabel()],
-            ["Output", "JSON · Streaming"],
           ].map(([label, value]) => (
             <div
               key={label}
@@ -397,7 +394,7 @@ export default function AISection({
               padding: "10px 14px",
               borderRadius: T.radius.md,
               border: `1px solid ${T.border.default}`,
-              background: T.bg.elevated,
+              background: "transparent",
               color: T.text.secondary,
               fontSize: 11,
               fontWeight: 700,
@@ -411,6 +408,6 @@ export default function AISection({
           </div>
         </div>
       </div>
-    </Card>
+    </section>
   );
 }

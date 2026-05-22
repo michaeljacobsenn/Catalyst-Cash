@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { Building2, ChevronRight, Cpu, Database, Info, Lock, Monitor, Share2, Shield, Target } from "../icons";
 import { buildPromoLine } from "../planCatalog.js";
 import { T } from "../constants.js";
-import { ListRow, ListSection, NoticeBanner } from "../ui.js";
+import { ListRow, NoticeBanner } from "../ui.js";
 import ProBanner from "../tabs/ProBanner.js";
 import { haptic } from "../haptics.js";
 import UiGlyph from "../UiGlyph.js";
@@ -16,6 +16,15 @@ function settingsColorAlpha(color: string, alphaHex: string): string {
   const percent = Number.isFinite(alpha) ? Math.round((alpha / 255) * 1000) / 10 : 100;
   return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
 }
+
+const flatListSectionStyle = (accent: string): CSSProperties => ({
+  background: "transparent",
+  borderRadius: 0,
+  border: "none",
+  borderTop: `1px solid ${settingsColorAlpha(accent, "32")}`,
+  borderBottom: `1px solid ${T.border.subtle}`,
+  overflow: "hidden",
+});
 
 export function ReferralCard() {
   const [code, setCode] = useState<string | null>(null);
@@ -102,10 +111,10 @@ export function ReferralCard() {
       </span>
       <div
         style={{
-          background: T.bg.card,
-          borderRadius: T.radius.xl,
-          border: `1px solid ${T.border.subtle}`,
-          padding: "16px 16px 14px",
+          background: "transparent",
+          borderTop: `1px solid ${settingsColorAlpha(settingsRowAccent, "32")}`,
+          borderBottom: `1px solid ${T.border.subtle}`,
+          padding: "16px 2px 14px",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
@@ -198,9 +207,9 @@ export function ReferralCard() {
               display: "flex",
               gap: 12,
               padding: "8px 12px",
-              background: T.bg.elevated,
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.subtle}`,
+              background: "transparent",
+              borderTop: `1px solid ${settingsColorAlpha(settingsRowAccent, "22")}`,
+              borderBottom: `1px solid ${T.border.subtle}`,
             }}
           >
             <div style={{ textAlign: "center", flex: 1 }}>
@@ -294,7 +303,7 @@ export function RootSettingsSection({
       items: [
         { id: "finance", label: "Financial Profile", icon: Target, desc: "Income, region, housing, demographics" },
         { id: "profile", label: "Appearance", icon: Monitor, desc: "Theme mode, light, dark, or auto" },
-        { id: "ai", label: "Assistant Style", icon: Cpu, desc: "Model routing & behavior" },
+        { id: "ai", label: "Assistant Style", icon: Cpu, desc: "Tone, privacy, and Pro assistant options" },
       ],
     },
     {
@@ -343,7 +352,7 @@ export function RootSettingsSection({
           >
             {group.heading}
           </span>
-          <ListSection>
+          <div style={flatListSectionStyle(settingsRowAccent)}>
             {group.items.map((item, index) => (
               <ListRow
                 key={item.id}
@@ -365,7 +374,6 @@ export function RootSettingsSection({
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.05)",
                     }}
                   >
                     <item.icon size={17} color={settingsRowAccent} />
@@ -377,7 +385,7 @@ export function RootSettingsSection({
                 isLast={index === group.items.length - 1}
               />
             ))}
-          </ListSection>
+          </div>
         </div>
       ))}
 
@@ -404,9 +412,11 @@ export function RootSettingsSection({
               style={{
                 width: "100%",
                 padding: "14px 16px",
-                borderRadius: T.radius.xl,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.card,
+                borderRadius: 0,
+                border: "none",
+                borderTop: `1px solid ${settingsColorAlpha(settingsRowAccent, "32")}`,
+                borderBottom: `1px solid ${T.border.subtle}`,
+                background: "transparent",
                 color: T.text.primary,
                 fontSize: 14,
                 fontWeight: 700,
@@ -446,10 +456,10 @@ export function RootSettingsSection({
           </span>
           <div
             style={{
-              background: T.bg.card,
-              borderRadius: T.radius.xl,
-              border: `1px solid ${T.border.subtle}`,
-              padding: "15px 16px",
+              background: "transparent",
+              borderTop: `1px solid ${settingsColorAlpha(settingsRowAccent, "32")}`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              padding: "15px 2px",
               position: "relative",
             }}
           >
@@ -530,9 +540,9 @@ export function RootSettingsSection({
                     alignItems: "center",
                     justifyContent: "space-between",
                     padding: "9px 12px",
-                    background: step.done ? T.bg.card : T.bg.elevated,
-                    borderRadius: T.radius.md,
-                    border: `1px solid ${step.done ? T.border.subtle : T.border.subtle}`,
+                    background: "transparent",
+                    borderTop: index === 0 ? `1px solid ${T.border.subtle}` : "none",
+                    borderBottom: `1px solid ${T.border.subtle}`,
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -612,9 +622,10 @@ export function DeveloperToolsSection({
     <div
       style={{
         borderLeft: `3px solid ${T.text.dim}40`,
-        background: T.bg.card,
-        borderRadius: T.radius.xl,
-        padding: 18,
+        background: "transparent",
+        borderTop: `1px solid ${T.text.dim}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        padding: "18px 2px",
       }}
     >
       <div style={{ fontSize: 13, fontWeight: 800, color: T.text.secondary, marginBottom: 12 }}>Internal QA</div>

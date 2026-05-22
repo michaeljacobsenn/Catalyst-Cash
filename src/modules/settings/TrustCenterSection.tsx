@@ -1,5 +1,5 @@
 import { T } from "../constants.js";
-import { Card, Label, NoticeBanner } from "../ui.js";
+import { Label, NoticeBanner } from "../ui.js";
 
 type SettingsMenu = "finance" | "profile" | "ai" | "backup" | "dev" | "security" | "plaid" | "trust" | null;
 
@@ -48,7 +48,15 @@ export function TrustCenterSection({
           : "Portable backup";
 
   return (
-    <Card style={{ border: `1px solid ${T.border.subtle}`, background: T.bg.card, display: activeMenu === "trust" ? "block" : "none" }}>
+    <section
+      style={{
+        display: activeMenu === "trust" ? "block" : "none",
+        padding: "18px 2px 22px",
+        borderTop: `1px solid ${T.accent.primary}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        background: "transparent",
+      }}
+    >
       <Label>Trust Center</Label>
       <p style={{ margin: "0 0 14px", fontSize: 12, color: T.text.secondary, lineHeight: 1.6, maxWidth: 620 }}>
         Catalyst keeps core planning data local by default. Optional recovery features store only encrypted payloads, and Plaid credentials stay excluded from exports and manual restores.
@@ -119,9 +127,11 @@ export function TrustCenterSection({
             key={item.title}
             style={{
               padding: "12px 13px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.card,
+              borderRadius: 0,
+              border: "none",
+              borderTop: `1px solid ${T.accent.primary}22`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              background: "transparent",
             }}
           >
             <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 5 }}>
@@ -160,9 +170,11 @@ export function TrustCenterSection({
             key={item.title}
             style={{
               padding: "12px 13px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.card,
+              borderRadius: 0,
+              border: "none",
+              borderTop: `1px solid ${T.accent.primary}22`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              background: "transparent",
             }}
           >
             <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 5 }}>
@@ -188,6 +200,6 @@ export function TrustCenterSection({
       >
         Read our full Privacy Policy →
       </a>
-    </Card>
+    </section>
   );
 }
