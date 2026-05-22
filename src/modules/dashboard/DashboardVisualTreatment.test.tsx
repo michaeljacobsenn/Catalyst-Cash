@@ -64,14 +64,25 @@ describe("Dashboard visual treatment", () => {
     expect(insightsSource).not.toContain("background: `${safetyColor}");
   });
 
-  it("approved Dashboard elevation exceptions remain structurally elevated", async () => {
+  it("blank dashboard setup, hero, and backup sections use the flat divider treatment", async () => {
     const setupSource = await readText("src/modules/dashboard/SetupChecklistCard.tsx");
     const chromeSource = await readText("src/modules/dashboard/DashboardTopChrome.tsx");
+    const emptySource = await readText("src/modules/dashboard/EmptyDashboard.tsx");
     const overviewSource = await readText("src/modules/dashboard/DashboardOverview.tsx");
+    const emptyHeroSource = sliceBetween(emptySource, 'data-empty-dashboard-hero="flat"', "{showFinancesAtAGlance");
     const syncWarningSource = sliceBetween(overviewSource, "syncState.phase === \"syncing\" || syncState.phase === \"warning\"", "{showFreeBanner");
 
-    expect(setupSource).toContain("boxShadow: T.shadow.card");
-    expect(chromeSource).toContain("boxShadow: T.shadow.card");
+    expect(setupSource).toContain("borderTop: `1px solid ${T.accent.emerald}32`");
+    expect(setupSource).toContain('background: "transparent"');
+    expect(setupSource).not.toContain("boxShadow: T.shadow.card");
+    expect(chromeSource).toContain("borderTop: `1px solid ${T.status.amber}32`");
+    expect(chromeSource).toContain('background: "transparent"');
+    expect(chromeSource).not.toContain("boxShadow: T.shadow.card");
+    expect(chromeSource).not.toContain("linear-gradient(180deg");
+    expect(emptyHeroSource).toContain('background: "transparent"');
+    expect(emptyHeroSource).toContain("borderTop: `1px solid ${T.accent.emerald}32`");
+    expect(emptyHeroSource).not.toContain("<Card");
+    expect(emptyHeroSource).not.toContain("boxShadow");
     expect(syncWarningSource).toContain("boxShadow: `inset 0 1px 0 rgba(255,255,255,0.03)`");
   });
 });

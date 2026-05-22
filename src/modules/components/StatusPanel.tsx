@@ -50,7 +50,52 @@ export interface StatusPanelProps {
   signals?: SignalCardProps[];
   actions?: StatusPanelAction[];
   actionAlignment?: "start" | "center";
+  presentation?: "default" | "flat";
   style?: CSSProperties;
+}
+
+function getStatusStatTone(tone: StatusPanelStat["tone"]) {
+  if (tone === "primary") return T.accent.primary;
+  if (tone === "success") return T.status.green;
+  return T.text.primary;
+}
+
+function FlatStatusMetricCell({
+  stat,
+  isCompactMobile,
+  privacyMode,
+}: {
+  stat: StatusPanelStat;
+  isCompactMobile: boolean;
+  privacyMode: boolean;
+}) {
+  const tone = getStatusStatTone(stat.tone);
+
+  return (
+    <div
+      data-status-flat-stat-cell="true"
+      style={{
+        minWidth: 0,
+        padding: isCompactMobile ? `${T.spacing.sm}px 0` : `${T.spacing.md}px 0`,
+        borderTop: `1px solid ${tone}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        display: "grid",
+        gap: 6,
+      }}
+    >
+      <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: T.type.xs.lineHeight, fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: T.font.mono }}>
+        {stat.label}
+      </div>
+      <div style={{ color: tone, fontSize: T.type.base.fontSize, lineHeight: T.type.base.lineHeight, fontWeight: 950, fontFamily: T.font.mono, fontVariantNumeric: "tabular-nums", fontFeatureSettings: '"tnum" 1' }}>
+        {maskCurrencyNode(stat.value, privacyMode)}
+      </div>
+      {stat.descriptor != null ? (
+        <div style={{ color: T.text.secondary, fontSize: T.type.sm.fontSize, lineHeight: T.type.sm.lineHeight }}>
+          {maskCurrencyNode(stat.descriptor, privacyMode)}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function StatusPanel({
@@ -60,6 +105,7 @@ export function StatusPanel({
   signals = [],
   actions = [],
   actionAlignment = "start",
+  presentation = "default",
   style,
 }: StatusPanelProps) {
   const privacyMode = usePrivacyMode();
@@ -80,17 +126,20 @@ export function StatusPanel({
   const statColumns = isCompactMobile ? "1fr" : "repeat(3, minmax(0, 1fr))";
   const renderedStatus = maskCurrencyNode(status, privacyMode);
   const renderedFallbackStatus = maskCurrencyNode(fallbackStatus, privacyMode);
+  const isFlat = presentation === "flat";
 
   return (
     <section
       style={{
         display: "grid",
         gap: T.spacing.md,
-        padding: isCompactMobile ? T.spacing.md : T.spacing.lg,
-        borderRadius: T.radius.xl,
-        border: `1px solid ${T.border.default}`,
-        background: T.bg.card,
-        boxShadow: T.shadow.elevated,
+        padding: isFlat ? (isCompactMobile ? `${T.spacing.md}px 0` : `${T.spacing.lg}px 0`) : (isCompactMobile ? T.spacing.md : T.spacing.lg),
+        borderRadius: isFlat ? 0 : T.radius.xl,
+        border: isFlat ? "none" : `1px solid ${T.border.default}`,
+        borderTop: isFlat ? `1px solid ${T.accent.primary}32` : undefined,
+        borderBottom: isFlat ? `1px solid ${T.border.subtle}` : undefined,
+        background: isFlat ? "transparent" : T.bg.card,
+        boxShadow: isFlat ? "none" : T.shadow.elevated,
         minWidth: 0,
         ...style,
       }}
@@ -118,16 +167,25 @@ export function StatusPanel({
           />
 
           {summary.stats?.length ? (
-            <div data-status-stat-grid={isCompactMobile ? "mobile-stack" : "three-column"} style={{ display: "grid", gridTemplateColumns: statColumns, gap: T.spacing.sm }}>
+            <div data-status-stat-grid={isCompactMobile ? "mobile-stack" : "three-column"} style={{ display: "grid", gridTemplateColumns: statColumns, gap: isFlat ? (isCompactMobile ? 0 : T.spacing.lg) : T.spacing.sm }}>
               {summary.stats.map((stat, index) => (
-                <StatCard
-                  key={`${String(stat.label)}-${index}`}
-                  label={stat.label}
-                  value={stat.value}
-                  {...(stat.descriptor != null ? { descriptor: stat.descriptor } : {})}
-                  {...(stat.tone != null ? { tone: stat.tone } : {})}
-                  variant="compact"
-                />
+                isFlat ? (
+                  <FlatStatusMetricCell
+                    key={`${String(stat.label)}-${index}`}
+                    stat={stat}
+                    isCompactMobile={isCompactMobile}
+                    privacyMode={privacyMode}
+                  />
+                ) : (
+                  <StatCard
+                    key={`${String(stat.label)}-${index}`}
+                    label={stat.label}
+                    value={stat.value}
+                    {...(stat.descriptor != null ? { descriptor: stat.descriptor } : {})}
+                    {...(stat.tone != null ? { tone: stat.tone } : {})}
+                    variant="compact"
+                  />
+                )
               ))}
             </div>
           ) : null}
@@ -145,10 +203,13 @@ export function StatusPanel({
                 alignItems: "center",
                 width: "100%",
                 minHeight: isCompactMobile ? 56 : 60,
-                padding: `${T.spacing.xs + 2}px ${T.spacing.md}px`,
-                borderRadius: T.radius.lg,
-                border: `1px solid ${T.accent.primarySoft}`,
-                background: T.bg.elevated,
+                padding: isFlat ? `${T.spacing.md}px 0 ${T.spacing.md}px ${T.spacing.md}px` : `${T.spacing.xs + 2}px ${T.spacing.md}px`,
+                borderRadius: isFlat ? 0 : T.radius.lg,
+                border: isFlat ? "none" : `1px solid ${T.accent.primarySoft}`,
+                borderTop: isFlat ? `1px solid ${T.accent.primary}32` : undefined,
+                borderBottom: isFlat ? `1px solid ${T.border.subtle}` : undefined,
+                borderLeft: isFlat ? `2px solid ${T.accent.primary}66` : undefined,
+                background: isFlat ? "transparent" : T.bg.elevated,
                 color: T.text.primary,
                 textAlign: "left",
                 cursor: summary.nextDue.onClick ? "pointer" : "default",

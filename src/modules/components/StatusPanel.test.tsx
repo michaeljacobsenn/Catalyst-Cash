@@ -106,6 +106,33 @@ describe("StatusPanel", () => {
     expect(grid?.style.gridTemplateColumns).toBe("1fr");
   });
 
+  it("supports a flat dashboard summary presentation without changing the default elevated treatment", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 768 });
+    render(
+      <StatusPanel
+        presentation="flat"
+        summary={{
+          label: "Recurring spend",
+          primaryMetric: "$247/mo",
+          stats: [
+            { label: "Weekly", value: "$57.04", descriptor: "per week", tone: "primary" },
+            { label: "Annual", value: "$2,964.00", descriptor: "per year", tone: "neutral" },
+            { label: "Average", value: "$30.88", descriptor: "per month", tone: "success" },
+          ],
+          nextDue: { merchantName: "Netflix", date: "06-14-2026", amount: "$19.00", onClick: vi.fn() },
+        }}
+      />
+    );
+
+    const panel = container?.querySelector("section") as HTMLElement | null;
+    expect(panel?.style.background).toBe("transparent");
+    expect(panel?.style.boxShadow).toBe("none");
+    expect(container?.querySelectorAll("[data-status-flat-stat-cell='true']").length).toBe(3);
+    const nextDue = container?.querySelector("[data-next-due-card='true']") as HTMLElement | null;
+    expect(nextDue?.style.background).toBe("transparent");
+    expect(nextDue?.style.borderLeft).toContain("solid");
+  });
+
   it("renders multiple SignalCards in order", () => {
     render(
       <StatusPanel

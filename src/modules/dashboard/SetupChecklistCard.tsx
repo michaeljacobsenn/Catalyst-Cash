@@ -32,14 +32,13 @@ export default function SetupChecklistCard({
     <div
       className="fade-in slide-up"
       style={{
-        padding: isSmallPhone ? "18px 18px" : "20px 24px",
-        borderRadius: 24,
-        background: T.bg.card,
-        border: `1px solid ${T.border.subtle}`,
-        boxShadow: T.shadow.card,
+        padding: isSmallPhone ? "16px 2px 18px" : "18px 2px 20px",
+        background: "transparent",
+        borderTop: `1px solid ${T.accent.emerald}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
       }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, paddingBottom: 14 }}>
         <div>
           <h3 style={{ fontSize: "clamp(17px, 4.8vw, 18px)", fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em", margin: "0 0 4px" }}>
             Setup Progress
@@ -58,7 +57,7 @@ export default function SetupChecklistCard({
         </div>
       </div>
 
-      <div style={{ display: "grid", gap: 8 }}>
+      <div style={{ display: "grid" }}>
         {steps.map((step) => (
           <div
             key={step.id}
@@ -70,22 +69,21 @@ export default function SetupChecklistCard({
               display: "flex",
               alignItems: "center",
               gap: 16,
-              padding: "16px",
-              borderRadius: 16,
+              padding: "14px 0",
               cursor: "pointer",
-              background: step.done ? T.bg.card : T.bg.elevated,
-              border: `1px solid ${step.done ? T.border.subtle : T.border.default}`,
-              transition: "border-color 0.24s ease, background 0.24s ease, opacity 0.24s ease",
+              background: "transparent",
+              borderTop: `1px solid ${T.border.subtle}`,
+              transition: "opacity 0.24s ease, color 0.24s ease",
               opacity: step.done ? 0.72 : 1,
             }}
             onMouseEnter={(event) => {
               if (!step.done) {
-                event.currentTarget.style.borderColor = T.border.focus;
+                event.currentTarget.style.opacity = "0.86";
               }
             }}
             onMouseLeave={(event) => {
               if (!step.done) {
-                event.currentTarget.style.borderColor = T.border.default;
+                event.currentTarget.style.opacity = "1";
               }
             }}
           >
@@ -97,9 +95,10 @@ export default function SetupChecklistCard({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                background: step.done ? T.accent.emerald : `${T.text.muted}10`,
-                color: step.done ? "#fff" : T.text.prominent,
-                transition: "transform 0.3s, opacity 0.3s, background-color 0.3s, border-color 0.3s, color 0.3s, box-shadow 0.3s",
+                background: step.done ? `${T.accent.emerald}18` : "transparent",
+                border: `1px solid ${step.done ? `${T.accent.emerald}44` : T.border.subtle}`,
+                color: step.done ? T.accent.emerald : T.text.prominent,
+                transition: "opacity 0.3s, background-color 0.3s, border-color 0.3s, color 0.3s",
               }}
             >
               {step.done ? <CheckCircle size={18} strokeWidth={2.5} /> : <step.Icon size={18} strokeWidth={2} />}

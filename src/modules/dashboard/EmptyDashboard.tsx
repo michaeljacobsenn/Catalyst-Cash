@@ -121,22 +121,21 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
 
   return (
     <main aria-label="Empty dashboard" style={{ width: "100%" }}>
-      <Card
-        animate
-        delay={200}
+      <section
+        className="fade-in slide-up"
+        data-empty-dashboard-hero="flat"
         onClick={() => {
           haptic.medium();
           onRunAudit();
         }}
-        className="hover-card"
         style={{
-          padding: isSmallPhone ? 16 : 18,
+          animationDelay: "200ms",
+          padding: isSmallPhone ? "16px 2px 18px" : "18px 2px 20px",
           marginBottom: 12,
           cursor: "pointer",
-          border: `1px solid ${T.border.default}`,
-          borderRadius: 18,
-          background: T.bg.card,
-          boxShadow: "none",
+          background: "transparent",
+          borderTop: `1px solid ${T.accent.emerald}32`,
+          borderBottom: `1px solid ${T.border.subtle}`,
         }}
       >
         <div style={{ marginBottom: 14 }}>
@@ -167,7 +166,6 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  boxShadow: "none",
                   whiteSpace: "nowrap",
                 }}
               >
@@ -206,9 +204,9 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
             minHeight: 44,
             padding: "12px 14px",
             borderRadius: 14,
-            border: `1px solid ${T.accent.emerald}30`,
-            background: `${T.accent.emerald}12`,
-            color: T.accent.emerald,
+            border: "none",
+            background: T.accent.gradient,
+            color: "#fff",
             fontSize: 14,
             fontWeight: 800,
             cursor: "pointer",
@@ -217,7 +215,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
         >
           {primaryCtaLabel} <Activity size={16} />
         </button>
-      </Card>
+      </section>
 
       {showFinancesAtAGlance && (() => {
         // Compute live summaries from existing data

@@ -1835,6 +1835,7 @@ export default memo(function RenewalsTab({
               signals={topRenewalSignals}
               actions={statusActions}
               actionAlignment={hasRenewalContent ? "center" : "start"}
+              presentation="flat"
             />
             {addSubscriptionForm}
           </aside>

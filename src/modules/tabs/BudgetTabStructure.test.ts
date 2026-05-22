@@ -32,6 +32,19 @@ function getBudgetPageHeaderSource(source: string) {
   return source.slice(headerStart, headerEnd);
 }
 
+function getBudgetCommandCenterSource(source: string) {
+  const populatedSource = getPopulatedBranchSource(source);
+  const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+  expect(commandStart).toBeGreaterThanOrEqual(0);
+  const commandEndCandidates = [
+    populatedSource.indexOf('data-budget-no-audit-advisory="true"', commandStart),
+    populatedSource.indexOf('data-budget-populated-pro-banner="compact"', commandStart),
+    populatedSource.indexOf('data-budget-drivers="open"', commandStart),
+  ].filter((index) => index > commandStart);
+  expect(commandEndCandidates.length).toBeGreaterThan(0);
+  return populatedSource.slice(commandStart, Math.min(...commandEndCandidates));
+}
+
 const budgetLines: BudgetLine[] = [
   { id: "dining", name: "Dining", amount: 100, bucket: "wants", icon: "utensils" },
   { id: "groceries", name: "Groceries", amount: 300, bucket: "needs", icon: "cart" },
@@ -215,14 +228,18 @@ describe("Budget tab structure", () => {
 
   it("renders the populated summary and priority insight hooks with responsive tokenized styling", async () => {
     const source = await readBudgetSource();
+    const commandSource = getBudgetCommandCenterSource(source);
 
     expect(source).toContain('data-budget-command-center="true"');
-    expect(source).toContain('data-budget-summary="stat-card-row"');
+    expect(source).toContain('data-budget-summary="flat-metric-row"');
     expect(source).toContain('data-budget-priority-insight="inline-flat"');
     expect(source).toContain("Monthly budget status");
     expect(source).toContain("budgetStatusTitle");
-    expect(source).toContain("T.bg.card");
-    expect(source).toContain("T.text.secondary");
+    expect(commandSource).toContain('background: "transparent"');
+    expect(commandSource).toContain("borderTop: `1px solid ${budgetStatusTone}32`");
+    expect(commandSource).not.toContain("boxShadow");
+    expect(commandSource).not.toContain("radial-gradient");
+    expect(commandSource).not.toContain("linear-gradient(180deg");
   });
 
   it("empty state renders single start card heading Build Your First Budget", async () => {
@@ -334,9 +351,7 @@ describe("Budget tab structure", () => {
   });
 
   it("populated state command center uses HeroMetric for the lead value", async () => {
-    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
-    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
-    const commandSource = populatedSource.slice(commandStart, populatedSource.indexOf('data-budget-no-audit-advisory="true"', commandStart));
+    const commandSource = getBudgetCommandCenterSource(await readBudgetSource());
 
     expect(commandSource).toContain('data-budget-hero-metric="remaining-cycle"');
     expect(commandSource).toContain("<HeroMetric");
@@ -377,24 +392,23 @@ describe("Budget tab structure", () => {
     expect(branchSource).toContain('? "over budget this cycle"');
   });
 
-  it("populated state command center renders a horizontal StatCard row for Planned, Spent, Month Progress", async () => {
+  it("populated state command center renders a horizontal flat metric row for Planned, Spent, Month Progress", async () => {
     const populatedSource = getPopulatedBranchSource(await readBudgetSource());
-    const rowStart = populatedSource.indexOf('data-budget-summary="stat-card-row"');
+    const rowStart = populatedSource.indexOf('data-budget-summary="flat-metric-row"');
     const rowSource = populatedSource.slice(rowStart, populatedSource.indexOf('data-budget-allocation-row="flat"', rowStart));
 
     expect(rowStart).toBeGreaterThanOrEqual(0);
     expect(rowSource).toContain('data-budget-stat-layout="horizontal"');
     expect(rowSource).toContain('gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))"');
-    expect(rowSource.match(/<StatCard/g)).toHaveLength(3);
+    expect(rowSource.match(/<FlatBudgetMetricCell/g)).toHaveLength(3);
+    expect(rowSource).not.toContain("<StatCard");
     expect(rowSource).toContain('label="Planned"');
     expect(rowSource).toContain('label="Spent"');
     expect(rowSource).toContain('label="Month Progress"');
   });
 
   it("populated state command center does not render a bespoke DEMO PLAN inset block", async () => {
-    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
-    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
-    const commandSource = populatedSource.slice(commandStart, populatedSource.indexOf("</Card>", commandStart));
+    const commandSource = getBudgetCommandCenterSource(await readBudgetSource());
 
     expect(commandSource).not.toContain('data-budget-take-home-row="true"');
     expect(commandSource).not.toContain('data-budget-take-home-row');
@@ -402,9 +416,7 @@ describe("Budget tab structure", () => {
   });
 
   it("populated state command center renders a single take-home descriptor line, not a separate take-home block", async () => {
-    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
-    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
-    const commandSource = populatedSource.slice(commandStart, populatedSource.indexOf("</Card>", commandStart));
+    const commandSource = getBudgetCommandCenterSource(await readBudgetSource());
     const descriptorIndex = commandSource.indexOf('data-budget-take-home-descriptor="true"');
 
     expect(descriptorIndex).toBeGreaterThan(commandSource.indexOf('data-budget-hero-metric="remaining-cycle"'));
@@ -414,19 +426,15 @@ describe("Budget tab structure", () => {
   });
 
   it("populated state command center does not render the legacy four-metric inline grid", async () => {
-    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
-    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
-    const commandSource = populatedSource.slice(commandStart, populatedSource.indexOf("</Card>", commandStart));
+    const commandSource = getBudgetCommandCenterSource(await readBudgetSource());
 
     expect(commandSource).not.toContain("summaryGridColumns");
     expect(commandSource).not.toContain("label: commandCenter.remainingVsActual < 0");
     expect(commandSource).not.toContain("metric.label");
   });
 
-  it("populated state allocation mix renders as horizontal chip row inside command center Card", async () => {
-    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
-    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
-    const commandSource = populatedSource.slice(commandStart, populatedSource.indexOf("</Card>", commandStart));
+  it("populated state allocation mix renders as horizontal chip row inside the flat command center", async () => {
+    const commandSource = getBudgetCommandCenterSource(await readBudgetSource());
 
     expect(commandSource).toContain('data-budget-allocation-row="flat"');
     expect(commandSource).toContain("allocationMix.map");
@@ -447,14 +455,15 @@ describe("Budget tab structure", () => {
   });
 
   it("populated state priority insight renders as an inline row, not a nested panel", async () => {
-    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const source = await readBudgetSource();
+    const populatedSource = getPopulatedBranchSource(source);
+    const commandSource = getBudgetCommandCenterSource(source);
     const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
     const priorityIndex = populatedSource.indexOf('data-budget-priority-insight="inline-flat"');
-    const commandEnd = populatedSource.indexOf("</Card>", commandStart);
-    const prioritySource = populatedSource.slice(priorityIndex, commandEnd);
+    const prioritySource = commandSource.slice(commandSource.indexOf('data-budget-priority-insight="inline-flat"'));
 
     expect(priorityIndex).toBeGreaterThan(commandStart);
-    expect(priorityIndex).toBeLessThan(commandEnd);
+    expect(commandSource).toContain('data-budget-priority-insight="inline-flat"');
     expect(prioritySource).toContain("Next best budget move");
     expect(prioritySource).not.toContain("background: `${budgetStatusTone}");
     expect(prioritySource).not.toContain("borderTop: `1px solid ${budgetStatusTone}");
@@ -522,7 +531,7 @@ describe("Budget tab structure", () => {
   it("no-audit advisory renders directly under command center when !hasAudit && lines.length > 0", async () => {
     const populatedSource = getPopulatedBranchSource(await readBudgetSource());
     const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
-    const commandEnd = populatedSource.indexOf("</Card>", commandStart);
+    const commandEnd = populatedSource.indexOf("</section>", commandStart);
     const advisoryIndex = populatedSource.indexOf('data-budget-no-audit-advisory="true"');
     const driversIndex = populatedSource.indexOf('data-budget-drivers="open"');
 

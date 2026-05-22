@@ -1,9 +1,8 @@
-import { type FormEvent, Suspense, lazy, useCallback, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, Suspense, lazy, useCallback, useMemo, useState } from "react";
 
 import { DynamicFitText } from "../components/DynamicFitText.js";
 import EmptyState from "../components/EmptyState.js";
 import { HeroMetric } from "../components/HeroMetric.js";
-import { StatCard } from "../components/StatCard.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
 import type { BudgetLine } from "../contexts/BudgetContext.js";
@@ -47,6 +46,47 @@ function formatBudgetCompact(value: number) {
   const amount = Number(value) || 0;
   if (Math.abs(amount) >= 1000) return `$${(amount / 1000).toFixed(1)}k`;
   return `$${amount.toFixed(0)}`;
+}
+
+function FlatBudgetMetricCell({
+  label,
+  value,
+  descriptor,
+  icon,
+  tone,
+  isNarrowPhone,
+}: {
+  label: string;
+  value: string;
+  descriptor: string;
+  icon: ReactNode;
+  tone: string;
+  isNarrowPhone: boolean;
+}) {
+  return (
+    <div
+      data-budget-flat-metric-cell={label}
+      style={{
+        minWidth: 0,
+        padding: isNarrowPhone ? "12px 0" : "14px 0",
+        borderTop: `1px solid ${tone}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        display: "grid",
+        gap: 7,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 7, color: T.text.dim, fontSize: 10, fontWeight: 900, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
+        <span style={{ color: tone, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{icon}</span>
+        <span>{label}</span>
+      </div>
+      <div style={{ color: tone, fontSize: 15, fontWeight: 950, fontFamily: T.font.mono, fontVariantNumeric: "tabular-nums", fontFeatureSettings: '"tnum" 1' }}>
+        {value}
+      </div>
+      <div style={{ color: T.text.secondary, fontSize: 12, lineHeight: 1.45 }}>
+        {descriptor}
+      </div>
+    </div>
+  );
 }
 
 function normalizeBudgetLabelKey(value: string) {
@@ -1048,16 +1088,14 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               </div>
             </div>
 
-            <Card
-              variant="glass"
+            <section
               className="slide-up"
               data-budget-command-center="true"
               style={{
-                padding: isNarrowPhone ? "18px 16px" : "22px 22px",
-                borderRadius: 22,
-                border: `1px solid ${T.border.default}`,
-                background: `radial-gradient(ellipse 58% 36% at 92% 8%, ${budgetStatusTone}0A 0%, transparent 78%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
-                boxShadow: `inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)`,
+                padding: isNarrowPhone ? "16px 2px 18px" : "18px 2px 20px",
+                background: "transparent",
+                borderTop: `1px solid ${budgetStatusTone}32`,
+                borderBottom: `1px solid ${T.border.subtle}`,
                 display: "grid",
                 gap: 16,
               }}
@@ -1106,30 +1144,30 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 />
               </div>
 
-              <div data-budget-summary="stat-card-row" data-budget-stat-layout="horizontal" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 10 }}>
-                <StatCard
+              <div data-budget-summary="flat-metric-row" data-budget-stat-layout="horizontal" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: isNarrowPhone ? 0 : 18 }}>
+                <FlatBudgetMetricCell
                   label="Planned"
                   value={formatBudgetMoney(totalAssigned)}
                   descriptor={cycleIncome > 0 ? `${Math.round(Math.min((totalAssigned / cycleIncome) * 100, 999))}% of take-home` : "Waiting on take-home"}
                   icon={<Wallet size={15} />}
-                  tone="neutral"
-                  variant="compact"
+                  tone={T.text.primary}
+                  isNarrowPhone={isNarrowPhone}
                 />
-                <StatCard
+                <FlatBudgetMetricCell
                   label="Spent"
                   value={hasAudit ? formatBudgetMoney(commandCenter.totalSpent) : "No audit"}
                   descriptor={hasAudit ? `${commandCenter.monthProgressPct}% through the month` : "Run an audit for actuals"}
                   icon={<TrendingUp size={15} />}
-                  tone={hasAudit ? "primary" : "neutral"}
-                  variant="compact"
+                  tone={hasAudit ? T.accent.primary : T.text.primary}
+                  isNarrowPhone={isNarrowPhone}
                 />
-                <StatCard
+                <FlatBudgetMetricCell
                   label="Month Progress"
                   value={`${commandCenter.monthProgressPct}%`}
                   descriptor={`${fundedBuckets || 0} funded ${fundedBuckets === 1 ? "bucket" : "buckets"}`}
                   icon={<PiggyBank size={15} />}
-                  tone="success"
-                  variant="compact"
+                  tone={T.status.green}
+                  isNarrowPhone={isNarrowPhone}
                 />
               </div>
 
@@ -1259,7 +1297,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   Clear plan
                 </button>
               </div>
-            </Card>
+            </section>
 
             {!hasAudit && lines.length > 0 && (
               <div data-budget-no-audit-advisory="true" style={{ padding: "2px 2px 8px", color: T.text.secondary, fontSize: 13, lineHeight: 1.55, display: "flex", alignItems: "center", gap: 8 }}>

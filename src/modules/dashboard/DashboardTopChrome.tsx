@@ -25,13 +25,12 @@ export function BackupNudgeCard({
   return (
     <div
       style={{
-        border: `1px solid ${T.status.amber}30`,
-        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-        padding: "14px 16px",
+        background: "transparent",
+        borderTop: `1px solid ${T.status.amber}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        padding: "14px 2px 16px",
         marginBottom: 12,
         animation: "fadeInUp .4s ease-out",
-        borderRadius: T.radius.lg,
-        boxShadow: T.shadow.card,
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
