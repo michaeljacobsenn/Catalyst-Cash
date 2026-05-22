@@ -532,7 +532,7 @@ export default function BankAccountsSection({
                         <span style={{ fontFamily: T.font.mono, fontSize: 12, fontWeight: 850, color: sectionColor, whiteSpace: "nowrap" }}>
                             {fmt(group.total)}
                         </span>
-                        <ChevronDown size={14} color={T.text.dim} className="chevron-animated" data-open={String(!groupCollapsed)} />
+                        <ChevronDown size={16} color={sectionColor || T.text.secondary} className="chevron-animated" data-open={String(!groupCollapsed)} />
                     </div>
                 </button>
                 <AnimatedCollapse collapsed={groupCollapsed}>

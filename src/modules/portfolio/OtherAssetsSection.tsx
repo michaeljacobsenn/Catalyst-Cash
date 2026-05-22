@@ -15,7 +15,7 @@
     resolveGoalCurrentAmount,
     validateAllocations,
   } from "../savingsGoalModel.js";
-  import { sectionFormWellStyle } from "../sectionFrame.js";
+  import { SECTION_TONES, sectionFormWellStyle } from "../sectionFrame.js";
   import UiGlyph from "../UiGlyph.js";
   import { Badge,Card } from "../ui.js";
   import { fmt } from "../utils.js";
@@ -235,11 +235,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
         <>
             {/* ─── SAVINGS GOALS SECTION ─── */}
             {savingsGoals.length > 0 && (
-                <Card
-                    animate
-                    variant="glass"
-                    style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}
-                >
+                <div style={{ marginBottom: 16, ...vaultSectionFrameStyle(SECTION_TONES.cash) }}>
                     <div
                         onClick={() => setCollapsedSections(s => ({ ...s, savingsGoals: !s.savingsGoals }))}
                         className="hover-card"
@@ -520,18 +516,22 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 style={{
                                                                     display: "flex",
                                                                     justifyContent: "space-between",
-                                                                    alignItems: "center",
+                                                                    alignItems: "flex-start",
+                                                                    gap: 8,
+                                                                    flexWrap: "wrap",
                                                                     marginBottom: 6,
                                                                 }}
                                                             >
-                                                                <span style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>
+                                                                <span style={{ flex: "1 1 140px", minWidth: 0, fontSize: 13, fontWeight: 700, color: T.text.primary, overflowWrap: "anywhere" }}>
                                                                     {goal.name || "Unnamed"}
                                                                 </span>
-                                                                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                                                    <Mono size={11} weight={700} color={color}>
-                                                                        ${currentAmount.toLocaleString()} / $
-                                                                        {targetAmount.toLocaleString()}
-                                                                    </Mono>
+                                                                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flex: "1 1 160px", minWidth: 0, flexWrap: "wrap", marginLeft: "auto" }}>
+                                                                    <span style={{ whiteSpace: "nowrap" }}>
+                                                                        <Mono size={11} weight={700} color={color}>
+                                                                            ${currentAmount.toLocaleString()} / $
+                                                                            {targetAmount.toLocaleString()}
+                                                                        </Mono>
+                                                                    </span>
                                                                     {goalMode !== "manual" && (
                                                                         <span
                                                                             title={linkedGoalAccount ? getGoalAccountLabel(linkedGoalAccount) : "No source account selected"}
@@ -627,16 +627,12 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                             )}
                         </>
                     )}
-                </Card>
+                </div>
             )}
 
             {/* ─── OTHER ASSETS SECTION ─── */}
             {otherAssets.length > 0 && (
-                <Card
-                    animate
-                    variant="glass"
-                    style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}
-                >
+                <div style={{ marginBottom: 16, ...vaultSectionFrameStyle(SECTION_TONES.cash) }}>
                     <div
                         title="Excluded from the Portfolio Snapshot total. Values still show in Other Assets."
                     >
@@ -920,7 +916,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                             )}
                         </>
                     )}
-                </Card>
+                </div>
             )}
 
             {/* ─── DEBTS SECTION ─── */}

@@ -83,7 +83,7 @@ export function CategoryRow({
             {balance}
           </span>
         ) : null}
-        <ChevronDown size={16} color={T.text.muted} className="chevron-animated" data-open={String(expanded)} />
+        <ChevronDown size={16} color={color || T.text.secondary} className="chevron-animated" data-open={String(expanded)} />
       </button>
     );
   }
@@ -197,7 +197,7 @@ export function CategoryRow({
       </span>
       <ChevronDown
         size={16}
-        color={T.text.muted}
+        color={color || T.text.secondary}
         className="chevron-animated"
         data-open={String(expanded)}
         style={{ justifySelf: "center" }}
