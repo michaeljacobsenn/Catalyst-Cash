@@ -1238,17 +1238,43 @@ export default memo(function RenewalsTab({
   }, [dismissedSignalIds, missedRewardsMonthlyTotal, privacyMode, subscriptionSignals, topMissedRewardDetail]);
   const statusLine = `${fmt(monthlyTotal)}/mo across ${activeItemCount} subscription${activeItemCount === 1 ? "" : "s"}${monthlySpendPct != null ? ` · ${monthlySpendPct}% of income` : ""}`;
   const hasRenewalContent = stackGroups.length > 0 || grouped.some((cat) => cat.items.some((item) => !stackedRenewalKeys.has(String(item.originalIndex ?? `${item.name}-${item.nextDue || ""}-${item.amount || 0}`))));
-  const showProUpsell = shouldShowGating() && !proEnabled && hasRenewalContent;
+  const showProUpsell = shouldShowGating() && !proEnabled;
   const proUpsell = showProUpsell ? (
-    <div style={{ marginBottom: T.spacing.sm }}>
+    <div
+      data-renewals-pro-banner={hasRenewalContent ? "populated" : "empty"}
+      style={{ padding: "8px 16px 0", flexShrink: 0 }}
+    >
       <ProBanner
         compact
         onUpgrade={() => setShowPaywall(true)}
-        label="Find bills you forgot to track"
-        sublabel="Auto-detect subscriptions, export clean records, and keep the cash-flow audit complete."
+        label={hasRenewalContent ? "Find bills you forgot to track" : "Find bills automatically"}
+        sublabel={hasRenewalContent ? "Auto-detect subscriptions, export clean records, and keep the cash-flow audit complete." : "Pro scans connected accounts for recurring expenses so you can confirm them instead of entering each one."}
       />
     </div>
   ) : null;
+  const auditSnapshotNote = (
+    <div data-renewals-audit-note="true" style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+      <div
+        style={{
+          minHeight: 42,
+          boxSizing: "border-box",
+          borderRadius: 18,
+          border: `1px solid ${T.status.green}28`,
+          background: "transparent",
+          padding: "10px 14px",
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          color: T.text.secondary,
+        }}
+      >
+        <Check size={12} color={T.status.green} />
+        <span style={{ fontSize: 11, fontWeight: 650, color: T.text.secondary }}>
+          Changes here are included in your audit snapshot
+        </span>
+      </div>
+    </div>
+  );
   const statusSummary = useMemo(() => {
     const incomeThreshold = monthlyIncome > 0 ? monthlyIncome * 0.2 : 500;
     const progressPct = incomeThreshold > 0 ? (monthlyTotal / incomeThreshold) * 100 : 0;
@@ -1822,28 +1848,32 @@ export default memo(function RenewalsTab({
             alignItems: "start",
           }}
         >
-          <aside
-            style={{
-              order: 1,
-              position: "static",
-              top: T.spacing.lg,
-              display: "grid",
-              gap: T.spacing.md,
-              minWidth: 0,
-            }}
-          >
-            <StatusPanel
-              status={statusLine}
-              summary={statusSummary}
-              fallbackStatus="No recurring subscription load yet"
-              signals={topRenewalSignals}
-              actions={statusActions}
-              actionAlignment={hasRenewalContent ? "center" : "start"}
-              presentation="flat"
-              style={{ borderTop: sectionOpenStyle(SECTION_TONES.bills).borderTop }}
-            />
-            {addSubscriptionForm}
-          </aside>
+          {hasRenewalContent || showAdd ? (
+            <aside
+              style={{
+                order: 1,
+                position: "static",
+                top: T.spacing.lg,
+                display: "grid",
+                gap: T.spacing.md,
+                minWidth: 0,
+              }}
+            >
+              {hasRenewalContent ? (
+                <StatusPanel
+                  status={statusLine}
+                  summary={statusSummary}
+                  fallbackStatus="No recurring subscription load yet"
+                  signals={topRenewalSignals}
+                  actions={statusActions}
+                  actionAlignment="center"
+                  presentation="flat"
+                  style={{ borderTop: sectionOpenStyle(SECTION_TONES.bills).borderTop }}
+                />
+              ) : null}
+              {addSubscriptionForm}
+            </aside>
+          ) : null}
           <div
             style={{
               order: 2,
@@ -1976,6 +2006,9 @@ export default memo(function RenewalsTab({
           </Card>
         )}
 
+        {!hasRenewalContent ? proUpsell : null}
+        {!hasRenewalContent ? auditSnapshotNote : null}
+
         {!hasRenewalContent ? (
           <div style={{ marginTop: -T.spacing.lg, marginBottom: -T.spacing.xl }}>
             <EmptyState
@@ -1997,7 +2030,8 @@ export default memo(function RenewalsTab({
           </div>
         ) : null}
 
-        {proUpsell}
+        {hasRenewalContent ? proUpsell : null}
+        {hasRenewalContent ? auditSnapshotNote : null}
 
         {hasRenewalContent && (
         <div
@@ -2532,15 +2566,6 @@ export default memo(function RenewalsTab({
             </button>
           </div>
         )}
-
-        <Card animate delay={50} style={{ padding: "12px 16px", borderLeft: `3px solid ${T.status.green}30`, marginTop: T.spacing.md }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Check size={12} color={T.status.green} />
-            <span style={{ fontSize: 11, fontWeight: 600, color: T.text.secondary }}>
-              Changes here are included in your audit snapshot
-            </span>
-          </div>
-        </Card>
 
           </div>
         </div>

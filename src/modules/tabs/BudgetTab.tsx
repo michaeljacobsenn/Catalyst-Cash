@@ -886,7 +886,16 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   ? "Use your tracked bills and recent audit to seed a starter plan. Every line is editable."
                   : "Start with a single line in any bucket. Add more as you go."}
                 action={
-                  <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone || !hasSeedSources ? "1fr" : "minmax(0, 1fr) auto", gap: 10, width: isNarrowPhone ? "min(100%, calc(100vw - 48px))" : "min(620px, calc(100vw - 96px))" }}>
+                  <div
+                    style={{
+                      display: hasSeedSources ? "grid" : "inline-flex",
+                      gridTemplateColumns: isNarrowPhone || !hasSeedSources ? "1fr" : "minmax(0, 1fr) auto",
+                      gap: 10,
+                      width: hasSeedSources ? (isNarrowPhone ? "min(100%, calc(100vw - 48px))" : "min(620px, calc(100vw - 96px))") : "auto",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
                   <button
                     type="button"
                     data-budget-empty-primary="true"
@@ -900,8 +909,10 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                     }}
                     disabled={hasSeedSources && seedPending}
                     style={{
-                      minHeight: 48,
-                      borderRadius: 15,
+                      minHeight: hasSeedSources ? 48 : 44,
+                      height: hasSeedSources ? undefined : 44,
+                      padding: hasSeedSources ? "0 18px" : "0 22px",
+                      borderRadius: 20,
                       border: `1px solid ${T.accent.primary}28`,
                       background: T.accent.gradient,
                       color: "#fff",

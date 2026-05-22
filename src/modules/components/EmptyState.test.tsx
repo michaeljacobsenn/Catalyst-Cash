@@ -4,6 +4,7 @@ import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { T } from "../constants.js";
 import { Search } from "../icons.js";
 import EmptyState from "./EmptyState";
 
@@ -33,13 +34,14 @@ describe("EmptyState", () => {
   });
 
   it("can render a plain line icon without the elevated icon panel", () => {
-    render(<EmptyState icon={Search} iconFrame={false} title="No results" description="Try a different search." />);
+    render(<EmptyState icon={Search} iconFrame={false} glowTone="purple" title="No results" description="Try a different search." />);
 
     const iconFrame = container?.querySelector("[data-empty-state-icon-frame]");
     expect(iconFrame?.getAttribute("data-empty-state-icon-frame")).toBe("plain");
     expect((iconFrame as HTMLElement | null)?.style.background).toBe("transparent");
     expect((iconFrame as HTMLElement | null)?.style.boxShadow).toBe("none");
     expect(container?.querySelector("svg")?.getAttribute("width")).toBe("56");
+    expect(container?.querySelector("svg")?.getAttribute("stroke")).toBe(T.status.purple);
   });
 
   it("fires primary and secondary actions and exposes illustration alt text", () => {

@@ -47,10 +47,13 @@ import { formatPlaidSyncDateShort,usePlaidSync } from "../usePlaidSync.js";
 import { fmt } from "../utils.js";
 import { appendOtherAssetToConfig, appendSavingsGoalToConfig } from "../portfolio/addTrackedEntity.js";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
+import { shouldShowGating } from "../subscription.js";
+import ProBanner from "./ProBanner.js";
 const InvestmentsSection = lazy(() => import("../portfolio/InvestmentsSection.js"));
 const OtherAssetsSection = lazy(() => import("../portfolio/OtherAssetsSection.js"));
 const TransactionsSection = lazy(() => import("../portfolio/TransactionsSection.js"));
 const AddAccountSheet = lazy(() => import("./AddAccountSheet.js"));
+const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 
 const ENABLE_PLAID = true;
 const VAULT_SYNC_CONTROL_HEIGHT = T.buttonHeight.sm - T.spacing.xs / 2;
@@ -184,6 +187,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   const { cardCatalog } = portfolioContext;
   const { financialConfig = {} as CatalystCashConfig, setFinancialConfig } = useSettings();
   const [plaidReconnectStatus, setPlaidReconnectStatus] = useState<Map<string, boolean>>(new Map());
+  const [showPaywall, setShowPaywall] = useState(false);
   const plaidInvestments = useMemo(
     () => (Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : []),
     [financialConfig?.plaidInvestments]
@@ -723,6 +727,16 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     lineHeight: 1.05,
   };
   const showVaultSyncToolbar = hasPlaidLinkedItems && ((lastPlaidSyncLabel && syncState.phase === "idle") || ENABLE_PLAID);
+  const vaultProBanner = shouldShowGating() && !proEnabled ? (
+    <div data-vault-pro-banner={hasAnyPortfolioItems ? "populated" : "empty"} style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+      <ProBanner
+        compact
+        onUpgrade={() => setShowPaywall(true)}
+        label="Vault Pro"
+        sublabel="Pro unlocks more Plaid links, richer sync coverage, and deeper portfolio guidance"
+      />
+    </div>
+  ) : null;
 
   // ── CREDIT UTILIZATION WIDGET (Moved to separate module) ──
 
@@ -1379,7 +1393,14 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             .hover-lift:hover { transform: translateY(-2px) scale(1.01); box-shadow: none !important; z-index: 5; }
         `}</style>
 
-      {headerSection}
+      {showPaywall ? (
+        <Suspense fallback={null}>
+          <LazyProPaywall onClose={() => setShowPaywall(false)} source="portfolio" />
+        </Suspense>
+      ) : null}
+
+      {hasAnyPortfolioItems ? headerSection : null}
+      {vaultProBanner}
       {!hasAnyPortfolioItems ? (
         <div style={{ marginTop: 8, marginBottom: 14 }}>
           <EmptyState

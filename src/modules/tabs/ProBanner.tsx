@@ -41,7 +41,10 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
         onClick={handleClick}
         style={{
           width: "100%",
+          height: 76,
+          minHeight: 76,
           padding: "12px 14px",
+          boxSizing: "border-box",
           borderRadius: 18,
           border: `1px solid ${T.accent.primary}28`,
           background: "transparent",
@@ -50,11 +53,12 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
           alignItems: "center",
           justifyContent: "space-between",
           gap: 12,
-          marginBottom: 12,
+          margin: 0,
           textAlign: "left",
+          overflow: "hidden",
         }}
       >
-        <div style={{ minWidth: 0 }}>
+        <div style={{ minWidth: 0, flex: "1 1 auto" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
             <span
               style={{
@@ -65,11 +69,19 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
                 flexShrink: 0,
               }}
             />
-            <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {label || "Unlock Catalyst Cash Pro"}
             </div>
           </div>
-          <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>
+          <div style={{
+            fontSize: 11,
+            color: T.text.secondary,
+            lineHeight: 1.45,
+            display: "-webkit-box",
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
+          }}>
             {sublabel || buildPromoLine(["audits", "chats", "ledger"])}
           </div>
         </div>

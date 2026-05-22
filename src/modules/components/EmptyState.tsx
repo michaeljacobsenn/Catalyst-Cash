@@ -55,7 +55,7 @@ export default function EmptyState({
   delay = 0,
 }: EmptyStateProps) {
   const tone = variant === "firstUse"
-    ? (glowTone === "purple" ? T.accent.purple : T.accent.emerald)
+    ? (glowTone === "purple" ? T.status.purple : T.accent.emerald)
     : VARIANT_TONE[variant];
   const body = description || message || "";
   const softTone = accent ? tone : T.text.muted;
@@ -133,6 +133,7 @@ export default function EmptyState({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
+          color: tone,
           boxShadow: iconFrame ? `0 18px 56px ${softTone}0F, ${T.shadow.sm}` : "none",
           marginBottom: T.spacing.xl,
           position: "relative",

@@ -149,6 +149,14 @@ vi.mock("../useSubscriptions.js", () => ({
   useSubscriptions: () => ({ detected: [], dismissSuggestion: vi.fn() }),
 }));
 
+vi.mock("../subscription.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../subscription.js")>();
+  return {
+    ...actual,
+    shouldShowGating: () => true,
+  };
+});
+
 vi.mock("../rewardsDecisionContext.js", () => ({
   loadRewardDecisionContext: vi.fn(() => new Promise(() => {})),
 }));
@@ -307,13 +315,14 @@ describe("RenewalsTab redesign", () => {
     expect(container?.textContent).toContain("Add expense");
   });
 
-  it("places the PRO banner before the active list and audit snapshot banner", async () => {
+  it("places the PRO banner and audit snapshot note before the active list", async () => {
     await renderRenewals({ proEnabled: false });
 
     const pageText = container?.textContent || "";
     expect(pageText.indexOf("Find bills you forgot to track")).toBeGreaterThan(-1);
+    expect(pageText.indexOf("Find bills you forgot to track")).toBeLessThan(pageText.indexOf("Changes here are included in your audit snapshot"));
     expect(pageText.indexOf("Find bills you forgot to track")).toBeLessThan(pageText.indexOf("Active Renewals"));
-    expect(pageText.indexOf("Active Renewals")).toBeLessThan(pageText.indexOf("Changes here are included in your audit snapshot"));
+    expect(pageText.indexOf("Changes here are included in your audit snapshot")).toBeLessThan(pageText.indexOf("Active Renewals"));
   });
 
   it("anchors the add-subscription form below the status action row and closes it cleanly", async () => {
@@ -656,29 +665,30 @@ describe("RenewalsTab redesign", () => {
 
   it("renders an empty status state with add expense CTA when there are no subscriptions", async () => {
     renewals.splice(0, renewals.length);
-    await renderRenewals();
+    await renderRenewals({ proEnabled: false });
 
-    expect(container?.textContent).toContain("$0.00/mo");
-    expect(container?.textContent).toContain("across 0 subscriptions");
     expect(container?.textContent).not.toContain("Add expense");
     expect(container?.textContent).not.toContain("Show best cards");
-    expect(container?.querySelector("[data-severity]")).toBeTruthy();
+    expect(container?.textContent).not.toContain("$0.00/mo");
+    expect(container?.textContent).not.toContain("across 0 subscriptions");
     expect(container?.querySelector("[data-empty-state-variant='firstUse']")).toBeTruthy();
     expect(container?.textContent).toContain("Track Every Dollar");
     expect(container?.textContent).toContain("Add an Expense");
+    expect(container?.textContent).toContain("Find bills automatically");
     expect(container?.textContent).toContain("Tip: Catalyst auto-detects most bills if you connect your bank.");
     expect(container?.textContent).not.toContain("Active Renewals");
   });
 
-  it("hides the PRO upsell when the cash-flow state is empty", async () => {
+  it("places the compact PRO upsell above the empty cash-flow CTA", async () => {
     renewals.splice(0, renewals.length);
     await renderRenewals({ proEnabled: false });
 
     const text = container?.textContent || "";
     expect(text).toContain("Track Every Dollar");
-    expect(text).not.toContain("Find bills you forgot to track");
+    expect(text).toContain("Find bills automatically");
     expect(text).toContain("Changes here are included in your audit snapshot");
-    expect(text.indexOf("Track Every Dollar")).toBeLessThan(text.indexOf("Changes here are included in your audit snapshot"));
+    expect(text.indexOf("Find bills automatically")).toBeLessThan(text.indexOf("Track Every Dollar"));
+    expect(text.indexOf("Changes here are included in your audit snapshot")).toBeLessThan(text.indexOf("Track Every Dollar"));
   });
 
   it("places the PRO upsell near the status layer before the audit banner when populated", async () => {
@@ -690,6 +700,6 @@ describe("RenewalsTab redesign", () => {
     expect(text).toContain("Active Renewals");
     expect(text.indexOf("Find bills you forgot to track")).toBeLessThan(text.indexOf("Changes here are included in your audit snapshot"));
     expect(text.indexOf("Find bills you forgot to track")).toBeLessThan(text.indexOf("Active Renewals"));
-    expect(text.indexOf("Active Renewals")).toBeLessThan(text.indexOf("Changes here are included in your audit snapshot"));
+    expect(text.indexOf("Changes here are included in your audit snapshot")).toBeLessThan(text.indexOf("Active Renewals"));
   });
 });
