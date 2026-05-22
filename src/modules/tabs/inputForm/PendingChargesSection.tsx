@@ -2,8 +2,7 @@ import type { ChangeEvent, ReactNode } from "react";
 import { CustomSelect as UICustomSelect, DI as UIDI } from "../../components.js";
 import { T } from "../../constants.js";
 import { AlertTriangle, CheckCircle, Plus, Trash2 } from "../../icons";
-import { vaultColorAlpha, vaultHeaderSurfaceBackground, vaultIconTileStyle, vaultSectionFrameStyle } from "../../portfolio/vaultHeaderStyles.js";
-import { Card, Label } from "../../ui.js";
+import { SECTION_TONES, sectionIconTileStyle, sectionOpenStyle } from "../../sectionFrame.js";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout.js";
 import { sanitizeDollar, toNumber, type MoneyInput } from "./utils.js";
 import type { PendingCharge } from "./model.js";
@@ -48,6 +47,8 @@ interface PendingChargesSectionProps {
 const DI = UIDI as unknown as (props: DollarInputProps) => ReactNode;
 const CustomSelect = UICustomSelect as unknown as (props: CustomSelectProps) => ReactNode;
 const AUDIT_SECTION_HEADER_PADDING = `${T.spacing.sm}px ${T.spacing.md}px`;
+const AUDIT_ACTION_HEIGHT = 24;
+const AUDIT_ADD_BUTTON_WIDTH = 78;
 
 export function PendingChargesSection({
   pendingCharges,
@@ -70,14 +71,13 @@ export function PendingChargesSection({
   const hasPendingCharges = pendingCharges.length > 0;
 
   return (
-    <Card
+    <div
       style={{
         marginBottom: 0,
         position: "relative",
-        ...vaultSectionFrameStyle(),
-        borderRadius: 18,
-        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
+        overflow: "hidden",
+        ...sectionOpenStyle(SECTION_TONES.watch, { gap: 0, padding: "0" }),
+        borderBottom: `1px solid ${T.border.subtle}`,
       }}
     >
       <div
@@ -88,48 +88,28 @@ export function PendingChargesSection({
           gridTemplateColumns: "34px minmax(0, 1fr) auto",
           alignItems: "center",
           gap: T.spacing.sm,
-          background: vaultHeaderSurfaceBackground(T.status.amber),
+          background: "transparent",
           borderBottom: hasPendingCharges ? `1px solid ${T.border.subtle}` : "none",
         }}
       >
-        <div style={vaultIconTileStyle(T.status.amber)}>
-          <AlertTriangle size={14} color={T.status.amber} />
+        <div style={sectionIconTileStyle(SECTION_TONES.watch)}>
+          <AlertTriangle size={14} color={SECTION_TONES.watch} />
         </div>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: T.spacing.sm, minWidth: 0, flexWrap: "wrap" }}>
-            <Label
-              style={{
-                marginBottom: 0,
-                fontWeight: 800,
-                minWidth: 0,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Pending charges
-            </Label>
-            {hasPendingCharges && (
-              <span
-                style={{
-                  padding: `${T.spacing.xs}px ${T.spacing.sm}px`,
-                  borderRadius: 999,
-                  border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(T.status.amber, "35")}`,
-                  background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(T.status.amber, "10"),
-                  color: T.status.amber,
-                  fontSize: 9,
-                  fontWeight: 800,
-                  fontFamily: T.font.mono,
-                  letterSpacing: "0.04em",
-                }}
-              >
-                {pendingCharges.length} {pendingCharges.length === 1 ? "ITEM" : "ITEMS"}
-              </span>
-            )}
-          </div>
+        <div style={{ minWidth: 0, display: "grid", gap: T.spacing.xs }}>
+          <h2
+            style={{
+              margin: 0,
+              fontSize: 16.5,
+              fontWeight: 850,
+              color: T.text.prominent || T.text.primary,
+              letterSpacing: 0,
+              lineHeight: 1.12,
+            }}
+          >
+            Pending Charges
+          </h2>
           <div
             style={{
-              marginTop: T.spacing.xs,
               color: T.text.secondary,
               fontSize: 11.5,
               lineHeight: 1.45,
@@ -140,32 +120,54 @@ export function PendingChargesSection({
               : "Optional: add charges that have not posted yet so this week’s audit reflects real spending pressure."}
           </div>
         </div>
-        <button type="button"
-          onClick={onAddCharge}
-          aria-label="Add pending charge to audit"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: T.spacing.xs,
-            minWidth: 66,
-            height: 30,
-            minHeight: 30,
-            padding: "0 12px",
-            borderRadius: 999,
-            border: `1px solid ${T.status.amber}40`,
-            background: `${T.status.amber}12`,
-            color: T.status.amber,
-            fontSize: 10,
-            fontWeight: 800,
-            fontFamily: T.font.mono,
-            letterSpacing: "0.04em",
-            whiteSpace: "nowrap",
-          }}
-        >
-          <Plus size={11} />
-          Add
-        </button>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: T.spacing.sm, flexShrink: 0 }}>
+          <span
+            style={{
+              height: AUDIT_ACTION_HEIGHT,
+              padding: `0 ${T.spacing.sm}px`,
+              borderRadius: 999,
+              border: `1px solid ${T._mode === "light" ? T.border.subtle : `${SECTION_TONES.watch}35`}`,
+              background: T._mode === "light" ? T.bg.surface : `${SECTION_TONES.watch}10`,
+              color: T._mode === "light" ? T.text.dim : SECTION_TONES.watch,
+              fontSize: 9,
+              fontWeight: 850,
+              fontFamily: T.font.mono,
+              letterSpacing: "0.05em",
+              textTransform: "uppercase",
+              display: "inline-flex",
+              alignItems: "center",
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+            }}
+          >
+            {pendingCharges.length} in audit
+          </span>
+          <button type="button"
+            onClick={onAddCharge}
+            aria-label="Add pending charge to audit"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: T.spacing.xs,
+              width: AUDIT_ADD_BUTTON_WIDTH,
+              height: AUDIT_ACTION_HEIGHT,
+              minHeight: AUDIT_ACTION_HEIGHT,
+              padding: 0,
+              borderRadius: 999,
+              border: `1px solid ${T._mode === "light" ? T.border.default : `${SECTION_TONES.watch}38`}`,
+              background: T._mode === "light" ? T.bg.surface : `${SECTION_TONES.watch}12`,
+              color: T._mode === "light" ? T.text.primary : SECTION_TONES.watch,
+              fontSize: 11,
+              fontWeight: 850,
+              whiteSpace: "nowrap",
+              boxShadow: "none",
+            }}
+          >
+            <Plus size={13} />
+            Add
+          </button>
+        </div>
       </div>
       {pendingCharges.length > 0 && (
         <div style={{ display: "grid" }}>
@@ -304,6 +306,6 @@ export function PendingChargesSection({
           {confirmedChargeCount} active pending items
         </div>
       )}
-    </Card>
+    </div>
   );
 }

@@ -288,6 +288,7 @@ export default function AddAccountSheet({
   plaidError,
   plaidImportNotice,
   cardCatalog,
+  allowedSteps = undefined as string[] | undefined,
 }) {
   // ── Card form state ──
   const [addForm, setAddForm] = useState({
@@ -665,7 +666,7 @@ export default function AddAccountSheet({
                   { id: "invest", icon: TrendingUp, label: "Investment", color: T.accent.emerald },
                   { id: "goal", icon: Target, label: "Savings Goal", color: T.accent.primary },
                   { id: "asset", icon: Wallet, label: "Other Asset", color: T.accent.copper },
-                ].map(({ id, icon: Icon, label, color }) => (
+                ].filter(({ id }) => !allowedSteps?.length || allowedSteps.includes(id)).map(({ id, icon: Icon, label, color }) => (
                   <button type="button"
                     key={id}
                     onClick={() => onSetStep(id)}

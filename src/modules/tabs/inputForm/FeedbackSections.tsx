@@ -2,6 +2,7 @@ import { T } from "../../constants.js";
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
 import { haptic } from "../../haptics.js";
 import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, Loader2, TrendingUp, Zap } from "../../icons";
+import { SECTION_TONES, sectionIconTileStyle, sectionListRowStyle, sectionOpenStyle } from "../../sectionFrame.js";
 import { Badge } from "../../ui.js";
 import { isLikelyNetworkError } from "../../networkErrors.js";
 import { getModelDisplayName } from "../../providers.js";
@@ -83,14 +84,13 @@ export function InputFormErrorBanner({ error }: ErrorBannerProps) {
     <div
       style={{
         marginBottom: 12,
-        display: "flex",
         alignItems: "flex-start",
         gap: 10,
         padding: "12px 14px",
         borderRadius: T.radius.lg,
-        background: isNetworkError ? `${T.status.amber}12` : T.status.redDim,
+        ...sectionOpenStyle(isNetworkError ? SECTION_TONES.watch : SECTION_TONES.debt, { gap: 10, padding: "12px 14px" }),
+        display: "flex",
         border: `1px solid ${isNetworkError ? `${T.status.amber}35` : `${T.status.red}30`}`,
-        boxShadow: T.shadow.card,
       }}
     >
       <AlertTriangle size={16} color={isNetworkError ? T.status.amber : T.status.red} style={{ flexShrink: 0, marginTop: 1 }} />
@@ -159,11 +159,8 @@ export function PlaidTransactionsCard({
       style={{
         marginBottom: 0,
         overflow: "hidden",
-        border: `1px solid ${T.border.subtle}`,
-        borderRadius: T.radius.xl,
-        padding: 14,
-        background: T.bg.card,
-        boxShadow: T.shadow.soft,
+        ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 12, padding: "14px 0 0" }),
+        borderBottom: `1px solid ${T.border.subtle}`,
       }}
     >
       <div
@@ -175,20 +172,8 @@ export function PlaidTransactionsCard({
         }}
       >
         <div style={{ display: "flex", alignItems: "flex-start", gap: 8, minWidth: 0, flex: 1 }}>
-          <div
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 12,
-              background: `${T.accent.primary}12`,
-              border: `1px solid ${T.accent.primary}18`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-            }}
-          >
-            <TrendingUp size={14} color={T.accent.primary} />
+          <div style={sectionIconTileStyle(SECTION_TONES.primary, 30)}>
+            <TrendingUp size={14} color={SECTION_TONES.primary} />
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -321,10 +306,10 @@ export function PlaidTransactionsCard({
                 justifyContent: "space-between",
                 alignItems: "flex-start",
                 gap: 10,
-                padding: "10px 12px",
-                borderRadius: 14,
-                background: T.bg.elevated,
-                border: index > 0 ? `1px solid ${T.border.subtle}` : `1px solid ${T.border.subtle}`,
+                ...sectionListRowStyle(),
+                gridTemplateColumns: "minmax(0, 1fr) auto",
+                padding: "10px 0",
+                borderTop: index > 0 ? `1px solid ${T.border.subtle}` : "none",
               }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -419,10 +404,8 @@ export function ModelChatQuotaWidget({ chatQuota, setAiModel, proEnabled }: Mode
     return (
       <div style={{
         marginBottom: 12,
-        padding: "10px 14px",
-        borderRadius: 14,
-        background: T.bg.card,
-        border: "1px solid rgba(220,177,91,0.22)",
+        ...sectionOpenStyle(SECTION_TONES.watch, { gap: 10, padding: "10px 14px" }),
+        border: `1px solid ${SECTION_TONES.watch}24`,
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
@@ -475,11 +458,9 @@ export function ModelChatQuotaWidget({ chatQuota, setAiModel, proEnabled }: Mode
 
 export function SubmitBar({ canSubmit, offline = false, isLoading, isTestMode, setIsTestMode, onSubmit }: SubmitBarProps) {
   const isLightMode = T._mode === "light";
-  const stickyBackground = isLightMode
-    ? T.bg.base
-    : `linear-gradient(to top, ${T.bg.base} 74%, rgba(7,11,18,0.82) 90%, transparent)`;
-  const trayBackground = isLightMode ? "#FFFFFF" : T.bg.glass;
-  const trayShadow = isLightMode ? "none" : T.shadow.card;
+  const stickyBackground = T.bg.base;
+  const trayBackground = "transparent";
+  const trayShadow = "none";
   const primaryBackground = canSubmit
     ? isTestMode
       ? `${T.status.amber}14`
@@ -519,8 +500,8 @@ export function SubmitBar({ canSubmit, offline = false, isLoading, isTestMode, s
           borderRadius: 24,
           border: `1px solid ${T.border.default}`,
           background: trayBackground,
-          backdropFilter: isLightMode ? "none" : "blur(18px)",
-          WebkitBackdropFilter: isLightMode ? "none" : "blur(18px)",
+          backdropFilter: "none",
+          WebkitBackdropFilter: "none",
           boxShadow: trayShadow,
         }}
       >

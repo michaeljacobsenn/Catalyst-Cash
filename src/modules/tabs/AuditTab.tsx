@@ -15,7 +15,7 @@
   import { useOnlineStatus } from "../onlineStatus.js";
   import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
   import { shouldShowGating } from "../subscription.js";
-  import { Badge,Card } from "../ui.js";
+  import { Badge } from "../ui.js";
   import { fmt,fmtLongDate } from "../utils.js";
   import { usePrivacyMode } from "../privacyDisplay.js";
   import "./DashboardTab.css";
@@ -280,20 +280,16 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
         ) : null}
 
         {visibleAudits.length === 0 ? (
-          <Card style={{ padding: "32px 20px", textAlign: "center", marginTop: 10 }}>
-            <div style={{
-              width: 48, height: 48, borderRadius: 16,
-              background: `${T.accent.primary}15`, border: `1px solid ${T.accent.primary}25`,
-              display: "flex", alignItems: "center", justifyContent: "center",
-              margin: "0 auto 14px",
-            }}>
-              <Zap size={22} color={T.accent.primary} strokeWidth={2} />
-            </div>
-            <div style={{ fontSize: 15, fontWeight: 800, color: T.text.primary, marginBottom: 6 }}>No Audits Yet</div>
-            <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, maxWidth: 260, margin: "0 auto" }}>
-              Run your first weekly audit to get a personalized financial health score and action plan.
-            </div>
-          </Card>
+          <div style={{ marginTop: 10 }}>
+            <EmptyState
+              icon={Zap}
+              variant="firstUse"
+              glowTone="purple"
+              iconFrame={false}
+              title="No Audits Yet"
+              description="Run your first weekly audit to get a personalized financial health score and action plan."
+            />
+          </div>
         ) : null}
 
         <button type="button"

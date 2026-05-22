@@ -273,6 +273,7 @@ export default function OverlayManager({
                 setInstructionHash={(value: string | number | null) => setInstructionHash(value == null ? null : String(value))}
                 db={inputFormDb}
                 proEnabled={proEnabled}
+                onConnectPlaid={handleConnectAccount}
                 onBack={() => navTo(overlaySourceTab ?? "dashboard")}
               />
             </Suspense>

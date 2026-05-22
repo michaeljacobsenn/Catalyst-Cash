@@ -44,6 +44,7 @@
     SavingsGoal,
   } from "../../types/index.js";
   import { useAudit } from "../contexts/AuditContext.js";
+  import { usePortfolio } from "../contexts/PortfolioContext.js";
   import type { PersonaMode,SetFinancialConfig } from "../contexts/SettingsContext.js";
   import { haptic } from "../haptics.js";
   import { useOnlineStatus } from "../onlineStatus.js";
@@ -101,7 +102,7 @@ import {
     loadHoldingValues,
     loadRecentPlaidTransactions,
   } from "./inputForm/asyncData";
-  import { sanitizeDollar, toNumber, type MoneyInput } from "./inputForm/utils.js";
+  import { toNumber, type MoneyInput } from "./inputForm/utils.js";
 
 interface HoldingValues {
   roth: number;
@@ -217,7 +218,7 @@ function AuditContextItemsSection({
         <div style={{ display: "inline-flex", alignItems: "center", gap: T.spacing.sm, flexShrink: 0 }}>
           <span
             style={{
-              height: 24,
+              height: AUDIT_SETUP_ACTION_HEIGHT,
               padding: `0 ${T.spacing.sm}px`,
               borderRadius: 999,
               border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(accent, "35")}`,
@@ -245,10 +246,11 @@ function AuditContextItemsSection({
                 onAdd();
               }}
               style={{
-                height: 24,
-                minHeight: 24,
-                maxHeight: 24,
-                padding: `0 ${T.spacing.sm}px`,
+                width: AUDIT_SETUP_ADD_BUTTON_WIDTH,
+                height: AUDIT_SETUP_ACTION_HEIGHT,
+                minHeight: AUDIT_SETUP_ACTION_HEIGHT,
+                maxHeight: AUDIT_SETUP_ACTION_HEIGHT,
+                padding: 0,
                 borderRadius: 999,
                 boxSizing: "border-box",
                 border: `1px solid ${T._mode === "light" ? T.border.default : vaultColorAlpha(accent, "38")}`,
@@ -395,6 +397,7 @@ interface InputFormProps {
   proEnabled?: boolean;
   aiModel?: string;
   setAiModel?: (m: string) => void;
+  onConnectPlaid?: () => void | Promise<void>;
 }
 
 interface SelectOption {
@@ -407,7 +410,7 @@ interface SelectGroup {
   options: SelectOption[];
 }
 
-type AuditAddSheetStep = "goal" | "asset" | null;
+type AuditAddSheetStep = "card" | "bank" | "goal" | "asset" | null;
 
 interface LabelProps {
   children?: ReactNode;
@@ -420,6 +423,8 @@ const AUDIT_SETUP_HEADER_BODY_GAP = T.spacing.xs;
 const AUDIT_SETUP_HEADER_PADDING = `${T.spacing.md}px ${T.spacing.md}px ${T.spacing.sm}px`;
 const AUDIT_SETUP_BODY_PADDING = `${AUDIT_SETUP_HEADER_BODY_GAP}px ${T.spacing.md}px ${T.spacing.md}px`;
 const AUDIT_SETUP_COMPACT_HEADER_MIN_HEIGHT = 64;
+const AUDIT_SETUP_ACTION_HEIGHT = 24;
+const AUDIT_SETUP_ADD_BUTTON_WIDTH = 78;
 
 function getLocalDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -445,8 +450,10 @@ export default function InputForm({
   proEnabled,
   aiModel,
   setAiModel,
+  onConnectPlaid,
 }: InputFormProps) {
   const { error } = useAudit();
+  const { setCards, setBankAccounts } = usePortfolio();
   const online = useOnlineStatus();
   const initialToday = useMemo(() => new Date(), []);
   const typedFinancialConfig = getTypedFinancialConfig(financialConfig) as InputFormConfig;
@@ -492,7 +499,9 @@ export default function InputForm({
   const [deletedInvestmentSourceIds, setDeletedInvestmentSourceIds] = useState<Record<string, boolean>>({});
   const [deletedSavingsGoalIds, setDeletedSavingsGoalIds] = useState<Record<string, boolean>>({});
   const [deletedOtherAssetIds, setDeletedOtherAssetIds] = useState<Record<string, boolean>>({});
+  const [auditAddSheetOpen, setAuditAddSheetOpen] = useState(false);
   const [auditAddSheetStep, setAuditAddSheetStep] = useState<AuditAddSheetStep>(null);
+  const [auditAddSheetAllowedSteps, setAuditAddSheetAllowedSteps] = useState<Array<Exclude<AuditAddSheetStep, null>> | null>(null);
   const hydratedAuditSeedKeyRef = useRef<string | null>(null);
 
   const [auditQuota, setAuditQuota] = useState<AuditQuota | null>(null);
@@ -529,6 +538,7 @@ export default function InputForm({
     setForm((p) => mergePlaidAutoFillIntoForm(p, freshPlaid, overridePlaid, deletedDebtCardIds));
   }, [cards, bankAccounts, overridePlaid, deletedDebtCardIds]);
   const [showConfig, setShowConfig] = useState<boolean>(false);
+  const [showWeekNotesInput, setShowWeekNotesInput] = useState<boolean>(false);
 
   useEffect(() => {
     setForm((prev) => suppressRedundantManualInvestmentSeeds(prev, typedFinancialConfig));
@@ -550,6 +560,7 @@ export default function InputForm({
   const validationWarnings = validation.errors.filter(e => e.severity === "warning");
 
   const activeConfig: InputFormConfig = typedFinancialConfig;
+  const weekNotesVisible = showWeekNotesInput || Boolean(form.notes?.trim());
   const checkingAccountMeta = useMemo(
     () => buildCashAccountMeta(bankAccounts || [], "checking", "Checking"),
     [bankAccounts]
@@ -951,11 +962,73 @@ export default function InputForm({
       return next;
     });
   };
-  const openAuditAddSheet = (step: Exclude<AuditAddSheetStep, null>) => {
+  const createLocalId = (prefix: string) =>
+    typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${prefix}_${Date.now()}`;
+
+  const openAuditAddSheet = (
+    step: AuditAddSheetStep,
+    allowedSteps: Array<Exclude<AuditAddSheetStep, null>> | null = null
+  ) => {
+    setAuditAddSheetAllowedSteps(allowedSteps);
     setAuditAddSheetStep(step);
+    setAuditAddSheetOpen(true);
   };
+  const openAuditAccountSheet = () => openAuditAddSheet(null, ["bank", "card"]);
   const closeAuditAddSheet = () => {
+    setAuditAddSheetOpen(false);
     setAuditAddSheetStep(null);
+    setAuditAddSheetAllowedSteps(null);
+  };
+  const addAuditBankAccount = (account: Omit<BankAccount, "id">) => {
+    haptic.success();
+    const nextAccount: BankAccount = {
+      id: createLocalId("bank"),
+      ...account,
+    };
+    setBankAccounts((previous) => [...previous, nextAccount]);
+    if (nextAccount.accountType === "checking" || nextAccount.accountType === "savings") {
+      setDeletedCashAccountIds((previous) => {
+        if (!previous[nextAccount.id]) return previous;
+        const next = { ...previous };
+        delete next[nextAccount.id];
+        return next;
+      });
+    }
+    closeAuditAddSheet();
+  };
+  const addAuditCardAccount = (card: Omit<PortfolioCard, "id">) => {
+    haptic.success();
+    const nextCard: PortfolioCard = {
+      id: createLocalId("card"),
+      annualFeeDue: "",
+      annualFeeWaived: false,
+      notes: "",
+      apr: null,
+      hasPromoApr: false,
+      promoAprAmount: null,
+      promoAprExp: "",
+      statementCloseDay: null,
+      paymentDueDay: null,
+      minPayment: null,
+      ...card,
+    };
+    setCards((previous) => [...previous, nextCard]);
+    const liveBalance = toNumber(nextCard.balance);
+    setForm((prev) => ({
+      ...prev,
+      debts: prev.debts.some((debt) => debt.cardId === nextCard.id)
+        ? prev.debts
+        : [
+            ...prev.debts,
+            {
+              cardId: nextCard.id,
+              name: resolveCardLabel([...(cards || []), nextCard], nextCard.id, nextCard.name),
+              balance: liveBalance > 0 ? liveBalance : ("" as MoneyInput),
+            },
+          ],
+    }));
+    setOverridePlaid((prev) => ({ ...prev, debts: { ...prev.debts, [nextCard.id]: false } }));
+    closeAuditAddSheet();
   };
   const addAuditSavingsGoal = (goal: SavingsGoal) => {
     const nextGoal = withStableGoalId(goal);
@@ -1304,18 +1377,11 @@ export default function InputForm({
                     return { ...p, checking: anyCheckingStillOverridden, cashAccounts: next };
                   })
                 }
-                aggregateOverrideActive={overridePlaid.checking || checkingAccountMeta.count === 0}
-                onEnableAggregateOverride={() => setOverridePlaid((p) => ({ ...p, checking: true }))}
-                aggregateOverrideValue={form.checking}
-                onAggregateChange={(e) => s("checking", sanitizeDollar(e.target.value))}
-                onResetAggregate={() => {
-                  setOverridePlaid((p) => ({ ...p, checking: false }));
-                  s("checking", checkingAccountMeta.total ?? "");
-                }}
                 inputLabel="Checking balance"
                 hiddenAccounts={hiddenCheckingAccounts}
                 onRemoveAccount={(id) => removeCashAccount(id, "checking")}
                 onRestoreAccount={restoreCashAccount}
+                onAddAccount={openAuditAccountSheet}
               />
             )}
             {showSavingsAccount && (
@@ -1341,18 +1407,11 @@ export default function InputForm({
                     return { ...p, vault: anySavingsStillOverridden, cashAccounts: next };
                   })
                 }
-                aggregateOverrideActive={overridePlaid.vault || savingsAccountMeta.count === 0}
-                onEnableAggregateOverride={() => setOverridePlaid((p) => ({ ...p, vault: true }))}
-                aggregateOverrideValue={form.savings}
-                onAggregateChange={(e) => s("savings", sanitizeDollar(e.target.value))}
-                onResetAggregate={() => {
-                  setOverridePlaid((p) => ({ ...p, vault: false }));
-                  s("savings", savingsAccountMeta.total ?? "");
-                }}
                 inputLabel="Savings balance"
                 hiddenAccounts={hiddenSavingsAccounts}
                 onRemoveAccount={(id) => removeCashAccount(id, "savings")}
                 onRestoreAccount={restoreCashAccount}
+                onAddAccount={openAuditAccountSheet}
               />
             )}
           </div>
@@ -1372,6 +1431,7 @@ export default function InputForm({
           onEnableDebtOverride={enableDebtOverride}
           onResetDebtOverride={resetDebtOverride}
           onChangeDebtBalance={(index, value) => sD(index, "balance", value)}
+          onAddCardAccount={openAuditAccountSheet}
         />
 
         {showInvestmentSection && (
@@ -1488,53 +1548,95 @@ export default function InputForm({
           <div style={sectionIconTileStyle(SECTION_TONES.action)}>
             <Check size={14} color={SECTION_TONES.action} />
           </div>
-          <div style={{ minWidth: 0 }}>
-            <Label style={{ marginBottom: 4, fontWeight: 800 }}>Week notes</Label>
+          <div style={{ minWidth: 0, display: "grid", gap: T.spacing.xs }}>
+            <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 850, color: T.text.prominent || T.text.primary, letterSpacing: 0, lineHeight: 1.12 }}>
+              Week Notes
+            </h2>
             <p style={{ fontSize: 11.5, color: T.text.muted, margin: 0, lineHeight: 1.45 }}>
               Add only what changed this week: paid bills, reimbursements, skipped purchases.
             </p>
           </div>
-          <span
-            style={{
-              flexShrink: 0,
-              borderRadius: 999,
-              border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(T.accent.primary, "30")}`,
-              background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(T.accent.primary, "12"),
-              color: T._mode === "light" ? T.text.dim : T.accent.primary,
-              fontSize: 9,
-              fontFamily: T.font.mono,
-              fontWeight: 800,
-              letterSpacing: "0.06em",
-              padding: `${T.spacing.xs}px ${T.spacing.sm}px`,
-            }}
-          >
-            OPTIONAL
-          </span>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: T.spacing.sm, flexShrink: 0 }}>
+            <span
+              style={{
+                height: AUDIT_SETUP_ACTION_HEIGHT,
+                padding: `0 ${T.spacing.sm}px`,
+                borderRadius: 999,
+                border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(T.accent.primary, "35")}`,
+                background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(T.accent.primary, "10"),
+                color: T._mode === "light" ? T.text.dim : T.accent.primary,
+                fontSize: 9,
+                fontFamily: T.font.mono,
+                fontWeight: 850,
+                letterSpacing: "0.05em",
+                textTransform: "uppercase",
+                display: "inline-flex",
+                alignItems: "center",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Optional
+            </span>
+            {!weekNotesVisible && (
+              <button
+                type="button"
+                aria-label="Add week notes"
+                onClick={() => {
+                  haptic.medium();
+                  setShowWeekNotesInput(true);
+                }}
+                style={{
+                  width: AUDIT_SETUP_ADD_BUTTON_WIDTH,
+                  height: AUDIT_SETUP_ACTION_HEIGHT,
+                  minHeight: AUDIT_SETUP_ACTION_HEIGHT,
+                  maxHeight: AUDIT_SETUP_ACTION_HEIGHT,
+                  padding: 0,
+                  borderRadius: 999,
+                  border: `1px solid ${T._mode === "light" ? T.border.default : vaultColorAlpha(T.accent.primary, "38")}`,
+                  background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(T.accent.primary, "12"),
+                  color: T._mode === "light" ? T.text.primary : T.accent.primary,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: T.spacing.xs,
+                  fontSize: 11,
+                  fontWeight: 850,
+                  cursor: "pointer",
+                  boxShadow: "none",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                <Plus size={13} /> Add
+              </button>
+            )}
+          </div>
         </div>
-        <div style={{ padding: AUDIT_SETUP_BODY_PADDING }}>
-          <textarea
-            aria-label="Notes for this week"
-            value={form.notes || ""}
-            onChange={(event) => s("notes", event.target.value)}
-            placeholder="e.g. Rent is already paid. $200 reimbursement arrives Friday."
-            style={{
-              width: "100%",
-              minHeight: 78,
-              padding: "12px",
-              borderRadius: T.radius.md,
-              border: `1.5px solid ${T.border.default}`,
-              background: T.bg.elevated,
-              color: T.text.primary,
-              fontSize: 13,
-              fontFamily: T.font.sans,
-              resize: "vertical",
-              boxSizing: "border-box",
-              outline: "none",
-              lineHeight: 1.5,
-            }}
-            className="app-input"
-          />
-        </div>
+        {weekNotesVisible && (
+          <div style={{ padding: AUDIT_SETUP_BODY_PADDING }}>
+            <textarea
+              aria-label="Notes for this week"
+              value={form.notes || ""}
+              onChange={(event) => s("notes", event.target.value)}
+              placeholder="e.g. Rent is already paid. $200 reimbursement arrives Friday."
+              style={{
+                width: "100%",
+                minHeight: 78,
+                padding: "12px",
+                borderRadius: T.radius.md,
+                border: `1.5px solid ${T.border.default}`,
+                background: T.bg.elevated,
+                color: T.text.primary,
+                fontSize: 13,
+                fontFamily: T.font.sans,
+                resize: "vertical",
+                boxSizing: "border-box",
+                outline: "none",
+                lineHeight: 1.5,
+              }}
+              className="app-input"
+            />
+          </div>
+        )}
       </div>
       </div>
 
@@ -1806,30 +1908,31 @@ export default function InputForm({
           onSubmit(buildMsg(formWithAutoTime), { ...formWithAutoTime, budgetActuals }, isTestMode);
         }}
       />
-      {auditAddSheetStep && (
+      {auditAddSheetOpen && (
         <AddAccountSheet
-          show={Boolean(auditAddSheetStep)}
+          show={auditAddSheetOpen}
           step={auditAddSheetStep}
           onClose={closeAuditAddSheet}
           onSetStep={(step: AuditAddSheetStep) => {
-            if (!step) {
+            if (!step || (auditAddSheetAllowedSteps?.length && !auditAddSheetAllowedSteps.includes(step))) {
               closeAuditAddSheet();
               return;
             }
             setAuditAddSheetStep(step);
           }}
-          onAddCard={() => undefined}
-          onAddBank={() => undefined}
+          onAddCard={addAuditCardAccount}
+          onAddBank={addAuditBankAccount}
           onAddInvestment={() => undefined}
           onAddGoal={addAuditSavingsGoal}
           onAddDebt={() => undefined}
           onAddAsset={addAuditOtherAsset}
-          onPlaidConnect={() => undefined}
+          onPlaidConnect={onConnectPlaid || (() => undefined)}
           plaidLoading={false}
           plaidResult={null}
           plaidError={null}
           plaidImportNotice={null}
           cardCatalog={null}
+          allowedSteps={auditAddSheetAllowedSteps || undefined}
         />
       )}
       </div>

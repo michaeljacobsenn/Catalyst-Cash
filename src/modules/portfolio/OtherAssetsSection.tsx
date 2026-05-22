@@ -15,6 +15,7 @@
     resolveGoalCurrentAmount,
     validateAllocations,
   } from "../savingsGoalModel.js";
+  import { sectionFormWellStyle } from "../sectionFrame.js";
   import UiGlyph from "../UiGlyph.js";
   import { Badge,Card } from "../ui.js";
   import { fmt } from "../utils.js";
@@ -288,7 +289,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             <div key={i}>
                                                 <div style={vaultLeafRowStyle(i >= savingsGoals.length - 1)}>
                                                     {editingGoalIndex === i ? (
-                                                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                                                        <div style={{ ...sectionFormWellStyle(), display: "flex", flexDirection: "column", gap: 8 }}>
                                                             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                                                                 <input
                                                                     value={goal.name || ""}
@@ -583,7 +584,6 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                             borderRadius: 3,
                                                                             background: T.bg.surface,
                                                                             overflow: "hidden",
-                                                                            boxShadow: "inset 0 1px 3px rgba(0,0,0,0.15)",
                                                                         }}
                                                                     >
                                                                         <div
@@ -772,7 +772,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                         >
                                             <div style={vaultLeafEditorStyle()}>
                                                 {editingAssetIndex === i ? (
-                                                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                                                    <div style={{ ...sectionFormWellStyle(), display: "flex", flexDirection: "column", gap: 8 }}>
                                                         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                                                             <input
                                                                 value={asset.name || ""}

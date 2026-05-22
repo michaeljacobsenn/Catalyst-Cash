@@ -25,6 +25,7 @@ interface SectionAddControlProps {
   onSelect: (id: string) => void;
   iconOnly?: boolean;
   controlHeight?: number;
+  controlWidth?: number;
 }
 
 const PICKER_VIEWPORT_PADDING = 12;
@@ -59,6 +60,7 @@ export function SectionAddControl({
   onSelect,
   iconOnly = false,
   controlHeight = 30,
+  controlWidth,
 }: SectionAddControlProps) {
   const [showPicker, setShowPicker] = useState(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -125,27 +127,27 @@ export function SectionAddControl({
           display: "flex",
           alignItems: "center",
           gap: iconOnly ? 0 : 5,
-          minWidth: iconOnly ? controlHeight : 62,
+          minWidth: controlWidth ?? (iconOnly ? controlHeight : 62),
           height: controlHeight,
           minHeight: controlHeight,
-          width: iconOnly ? controlHeight : undefined,
-          padding: iconOnly ? 0 : "0 10px",
+          width: controlWidth ?? (iconOnly ? controlHeight : undefined),
+          padding: controlWidth || iconOnly ? 0 : "0 10px",
           borderRadius: 999,
           border: `1px solid ${vaultColorAlpha(accent, "40")}`,
           background: vaultColorAlpha(accent, "12"),
           color: accent,
-          fontSize: 9.5,
-          fontWeight: 800,
-          fontFamily: T.font.mono,
-          letterSpacing: "0.04em",
+          fontSize: 11,
+          fontWeight: 850,
+          fontFamily: T.font.sans,
+          letterSpacing: 0,
           justifyContent: "center",
           whiteSpace: "nowrap",
           boxShadow: "none",
           transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
         }}
       >
-        <Plus size={10} strokeWidth={2.8} />
-        {iconOnly ? null : "ADD"}
+        <Plus size={13} strokeWidth={2.8} />
+        {iconOnly ? null : "Add"}
       </button>
 
       {showPicker && options.length > 1 && typeof document !== "undefined" ? createPortal(
