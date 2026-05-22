@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  computePortfolioMetrics,
   computeCashTotalsFromBankAccounts,
+  getInvestmentHoldingValue,
   getVisibleBankAccountBalance,
 } from "./useDashboardData.js";
 
@@ -37,5 +39,39 @@ describe("portfolio cash metrics", () => {
 
     expect(totals.checking).toBe(1200);
     expect(totals.savings).toBe(300);
+  });
+
+  it("keeps savings goals as references instead of adding them to net worth", () => {
+    const metrics = computePortfolioMetrics({
+      financialConfig: {
+        savingsGoals: [
+          { name: "Emergency Fund", mode: "linked", linkedAccountId: "save_1", currentAmount: 9999, targetAmount: 10000 },
+          { name: "Home Fund", mode: "allocated", linkedAccountId: "save_1", currentAmount: 2500, targetAmount: 12000 },
+        ],
+      },
+      bankAccounts: [
+        { accountType: "checking", _plaidBalance: 1200 },
+        { id: "save_1", accountType: "savings", _plaidBalance: 5000 },
+      ],
+      cards: [],
+      investmentSnapshot: { total: 0, displayTotal: 0 },
+      dashboardMetrics: {},
+    });
+
+    expect(metrics.savingsCash).toBe(5000);
+    expect(metrics.savingsGoalReferenceTotal).toBe(7500);
+    expect(metrics.liquidCash).toBe(6200);
+    expect(metrics.netWorth).toBe(6200);
+  });
+});
+
+describe("portfolio investment metrics", () => {
+  it("uses refreshed quote value before stale manual holding value", () => {
+    expect(
+      getInvestmentHoldingValue(
+        { symbol: "VTI", shares: 5, manualValue: 1000 },
+        { VTI: { price: 275 } }
+      )
+    ).toBe(1375);
   });
 });

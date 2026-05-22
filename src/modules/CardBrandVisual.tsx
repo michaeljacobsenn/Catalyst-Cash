@@ -31,7 +31,7 @@ export function CardBrandVisual({ card, style }: CardBrandVisualProps) {
       }}
     >
       <RewardCardVisual
-        card={{ institution: card.institution || issuer, name: card.name || issuer, last4: "", mask: "" }}
+        card={{ institution: card.institution || issuer, name: card.name || issuer, last4: card.last4 || "", mask: card.mask || "" }}
         size="mini"
         style={{
           width: "100%",

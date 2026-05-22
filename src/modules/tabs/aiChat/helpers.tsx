@@ -44,9 +44,11 @@ export function createChatMessage(role: ChatHistoryMessage["role"], content: str
 const SUGGESTIONS = [
   { emoji: "💰", text: "Can I afford a $500 purchase this week?" },
   { emoji: "💳", text: "Which credit card should I pay off first?" },
+  { emoji: "⚡", text: "What should I fix before my next paycheck?" },
   { emoji: "📊", text: "How am I trending compared to last month?" },
   { emoji: "🏦", text: "Am I on track to hit my savings goals?" },
   { emoji: "🔥", text: "What's my biggest financial risk right now?" },
+  { emoji: "🧾", text: "Which bills are putting pressure on my week?" },
   { emoji: "📉", text: "When will I be debt-free at my current pace?" },
   { emoji: "💡", text: "Give me 3 quick wins to improve my score" },
   { emoji: "🎯", text: "Am I safe until my next paycheck?" },
@@ -58,6 +60,7 @@ const SUGGESTIONS = [
   { emoji: "🏠", text: "How much should I be saving for a house down payment?" },
   { emoji: "✈️", text: "Am I saving enough for my upcoming vacation?" },
   { emoji: "🛍️", text: "Did I overspend on shopping recently?" },
+  { emoji: "🧭", text: "What is the smartest next move today?" },
 ];
 
 export function getRandomSuggestions() {

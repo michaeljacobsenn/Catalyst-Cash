@@ -134,8 +134,9 @@ afterEach(() => {
 describe("HistoryTab tier visibility limits", () => {
   it("Free keeps the full stored archive but exposes only the most recent 12 audits", () => {
     const audits = fakeAudits(15);
+    const newestVisible = audits.slice().reverse().slice(0, 12);
 
-    expect(getTierVisibleAuditHistory(audits, false)).toEqual(audits.slice(0, 12));
+    expect(getTierVisibleAuditHistory(audits, false)).toEqual(newestVisible);
     expect(audits).toHaveLength(15);
 
     mocks.history = audits;
@@ -147,6 +148,7 @@ describe("HistoryTab tier visibility limits", () => {
 
   it("Free exports only the 12 visible audits", async () => {
     const audits = fakeAudits(15);
+    const newestVisible = audits.slice().reverse().slice(0, 12);
     mocks.history = audits;
     renderHistoryTab(false);
 
@@ -156,24 +158,25 @@ describe("HistoryTab tier visibility limits", () => {
     await clickElement(elementsNamed("Select All")[0]);
     await clickElement(buttonsNamed("Export 12")[0]);
 
-    expect(mocks.exportAuditCSV).toHaveBeenCalledWith(audits.slice(0, 12));
-    expect(mocks.exportAllAudits).toHaveBeenCalledWith(audits.slice(0, 12));
-    expect(mocks.exportSelectedAudits).toHaveBeenCalledWith(audits.slice(0, 12));
+    expect(mocks.exportAuditCSV).toHaveBeenCalledWith(newestVisible);
+    expect(mocks.exportAllAudits).toHaveBeenCalledWith(newestVisible);
+    expect(mocks.exportSelectedAudits).toHaveBeenCalledWith(newestVisible);
   });
 
   it("Pro sees and exports the full stored archive up to retention", async () => {
     const audits = fakeAudits(15);
+    const newestFirst = audits.slice().reverse();
     mocks.history = audits;
     renderHistoryTab(true);
 
-    expect(getTierVisibleAuditHistory(audits, true)).toEqual(audits);
+    expect(getTierVisibleAuditHistory(audits, true)).toEqual(newestFirst);
     expect(buttonsNamed("Delete")).toHaveLength(15);
 
     await clickElement(buttonsNamed("CSV")[0]);
     await clickElement(buttonsNamed("JSON")[0]);
 
-    expect(mocks.exportAuditCSV).toHaveBeenCalledWith(audits);
-    expect(mocks.exportAllAudits).toHaveBeenCalledWith(audits);
+    expect(mocks.exportAuditCSV).toHaveBeenCalledWith(newestFirst);
+    expect(mocks.exportAllAudits).toHaveBeenCalledWith(newestFirst);
   });
 
   it("deletes the selected visible Free audit from the full archive and exposes the next retained audit", async () => {
@@ -186,11 +189,11 @@ describe("HistoryTab tier visibility limits", () => {
       .find((button) => button.textContent?.trim() === "Delete");
     await clickElement(confirmDelete);
 
-    expect(mocks.deleteHistoryItem).toHaveBeenCalledWith(audits[0]);
+    expect(mocks.deleteHistoryItem).toHaveBeenCalledWith(audits[12]);
 
-    const remaining = removeAuditRecord(audits, audits[0]);
+    const remaining = removeAuditRecord(audits, audits[12]);
     const visibleAfterDelete = getTierVisibleAuditHistory(remaining, false);
     expect(visibleAfterDelete).toHaveLength(12);
-    expect(visibleAfterDelete[11]).toBe(audits[12]);
+    expect(visibleAfterDelete[11]).toBe(audits[0]);
   });
 });

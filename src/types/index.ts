@@ -525,6 +525,8 @@ export interface BudgetCategory {
 export interface SavingsGoal {
   id?: string;
   name?: string;
+  mode?: "manual" | "linked" | "allocated";
+  linkedAccountId?: string | null;
   target?: number;
   saved?: number;
   targetAmount?: number;
@@ -572,6 +574,8 @@ export interface InvestmentHolding {
   shares: number | string;
   lastKnownPrice?: number;
   manualValue?: number | string | null;
+  /** When true, ignore live market quotes and keep the seeded/manual value (deterministic demo fixtures). */
+  priceLocked?: boolean;
 }
 
 export interface InvestmentHoldings {

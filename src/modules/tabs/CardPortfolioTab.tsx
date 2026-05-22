@@ -14,9 +14,11 @@ import {
 import {
   AlertTriangle,
   CheckCircle,
+  CreditCard,
   Link2,
   Plus,
   RefreshCw,
+  Vault,
 } from "../icons";
 import {
   applyBalanceSync,
@@ -31,6 +33,7 @@ import {
 import BankAccountsSection from "../portfolio/BankAccountsSection.js";
 import CreditCardsSection from "../portfolio/CreditCardsSection.js";
 import CreditUtilizationWidget from "../portfolio/CreditUtilizationWidget.js";
+import EmptyState from "../components/EmptyState.js";
 import {
   formatPlaidSyncDateTimeLabel,
   getLatestPlaidSyncDate,
@@ -206,6 +209,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     Number(financialConfig?.k401Balance || 0) > 0 ||
     Number(financialConfig?.hsaBalance || 0) > 0
   );
+  const hasAnyPortfolioItems = hasManualPortfolioItems || hasPlaidLinkedItems;
 
   // Bring in unified master metrics globally calculated
   const { portfolioMetrics, movePlan } = useDashboardData();
@@ -271,7 +275,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       return "Linked balances are current. Add manual accounts anytime for items Plaid cannot track.";
     }
     if (hasManualPortfolioItems) {
-      return "Manual balances are saved on this iPhone. Tap + to add more, or choose Link bank with Plaid from the add sheet.";
+      return "Manual balances are saved on this iPhone. Tap + to add more, or choose Link with Plaid from the add sheet.";
     }
     return "Tap + to add accounts manually or link a bank for automatic balances and ledger sync.";
   }, [hasManualPortfolioItems, hasPlaidLinkedItems, lastPlaidSyncDateShort, stalePlaidBreakdown.connectedButCached.length]);
@@ -451,6 +455,18 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     }
   };
 
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleOpenAddAccount = () => openSheet();
+    const handleLinkWithPlaid = () => { void handlePlaidConnect(); };
+    window.addEventListener("portfolio-open-add-account", handleOpenAddAccount);
+    window.addEventListener("portfolio-link-with-plaid", handleLinkWithPlaid);
+    return () => {
+      window.removeEventListener("portfolio-open-add-account", handleOpenAddAccount);
+      window.removeEventListener("portfolio-link-with-plaid", handleLinkWithPlaid);
+    };
+  }, [handlePlaidConnect]);
+
   // Plaid balance sync via shared hook
   const { syncing: plaidRefreshing, sync: handleRefreshPlaid, syncState } = usePlaidSync({
     cards,
@@ -500,6 +516,33 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     debts: true,
     transactions: true,
   });  // ── Pull-to-refresh ──────────────────────────────────────────
+  const allSectionsCollapsed = Object.values(collapsedSections).every(Boolean);
+  const toggleAllSections = useCallback(() => {
+    setCollapsedSections((previous) => {
+      const nextCollapsed = !Object.values(previous).every(Boolean);
+      return {
+        ...previous,
+        creditCards: nextCollapsed,
+        bankAccounts: nextCollapsed,
+        savingsAccounts: nextCollapsed,
+        investments: nextCollapsed,
+        savingsGoals: nextCollapsed,
+        otherAssets: nextCollapsed,
+        debts: nextCollapsed,
+        transactions: nextCollapsed,
+      };
+    });
+  }, []);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent("portfolio-section-collapse-state", { detail: { allCollapsed: allSectionsCollapsed } }));
+  }, [allSectionsCollapsed]);
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleGlobalToggle = () => toggleAllSections();
+    window.addEventListener("toggle-portfolio-sections", handleGlobalToggle);
+    return () => window.removeEventListener("toggle-portfolio-sections", handleGlobalToggle);
+  }, [toggleAllSections]);
   const pullStartYRef = useRef<number | null>(null);
   const [pullProgress, setPullProgress] = useState(0); // 0–1
   const [pullTriggered, setPullTriggered] = useState(false);
@@ -678,6 +721,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     display: "block",
     lineHeight: 1.05,
   };
+  const showVaultSyncToolbar = hasPlaidLinkedItems && ((lastPlaidSyncLabel && syncState.phase === "idle") || ENABLE_PLAID);
 
   // ── CREDIT UTILIZATION WIDGET (Moved to separate module) ──
 
@@ -722,13 +766,14 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                 width: isTablet ? 38 : 36,
                 height: isTablet ? 38 : 36,
                 borderRadius: 999,
-                background: T.bg.elevated,
-                color: T.accent.primary,
-                border: `1px solid ${T.border.subtle}`,
+                background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
+                color: T.text.prominent,
+                border: `1px solid ${T.accent.emerald}55`,
+                boxShadow: `0 12px 30px ${T.accent.emerald}18, 0 0 0 3px ${T.accent.primaryDim}`,
               }}
               title="Add account"
             >
-              <Plus size={16} strokeWidth={2.5} color={T.accent.primary} />
+              <Plus size={17} strokeWidth={2.7} color={T.text.prominent} />
             </button>
           </div>
           <div style={{ gridColumn: "1 / -1", fontSize: 11.5, color: portfolioFreshnessTone, lineHeight: 1.45, maxWidth: 520 }}>
@@ -753,102 +798,83 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
 
       {/* ─── Top Level Credit Health ─── */}
       <CreditUtilizationWidget />
+      {!showVaultSyncToolbar && (
+        <div style={{ height: embedded ? 12 : 14, flexShrink: 0 }} aria-hidden="true" />
+      )}
 
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "flex-end",
-          alignItems: "center",
-          gap: 7,
-          flexWrap: "wrap",
-          marginTop: embedded ? 10 : 12,
-          marginBottom: embedded ? 12 : 14,
-          padding: "0 4px",
-        }}
-      >
-        {hasPlaidLinkedItems && lastPlaidSyncLabel && syncState.phase === "idle" && (
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 5,
-              height: VAULT_SYNC_CONTROL_HEIGHT,
-              minHeight: VAULT_SYNC_CONTROL_HEIGHT,
-              padding: "0 11px",
-              borderRadius: 16,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
-              color: T.text.secondary,
-              fontSize: 10,
-              fontWeight: 800,
-              fontFamily: T.font.mono,
-              letterSpacing: "0.03em",
-              whiteSpace: "nowrap",
-            }}
-          >
-            Latest <span style={{ color: T.text.primary }}>{lastPlaidSyncDateShort || lastPlaidSyncLabel}</span>
-          </div>
-        )}
-        {ENABLE_PLAID && hasPlaidLinkedItems && (
-          <button type="button"
-            onClick={handleRefreshPlaid}
-            disabled={plaidRefreshing}
-            className="hover-btn"
-            aria-label={plaidRefreshing ? "Refreshing balances" : "Refresh balances"}
-            title={plaidRefreshing ? "Refreshing balances" : "Refresh balances"}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-              height: VAULT_SYNC_CONTROL_HEIGHT,
-              minHeight: VAULT_SYNC_CONTROL_HEIGHT,
-              padding: "0 11px",
-              borderRadius: 16,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
-              color: plaidRefreshing ? T.accent.primary : T.text.secondary,
-              fontSize: 10,
-              fontWeight: 800,
-              fontFamily: T.font.mono,
-              letterSpacing: "0.03em",
-              cursor: plaidRefreshing ? "wait" : undefined,
-            }}
-          >
-            <RefreshCw
-              size={13}
-              strokeWidth={2.3}
-              style={plaidRefreshing ? { animation: "spin .8s linear infinite", transformOrigin: "center" } : undefined}
-            />
-            {plaidRefreshing ? "Refreshing" : "Refresh"}
-          </button>
-        )}
-        <button type="button"
-          onClick={toggleAllSections}
-          className="hover-btn"
-          aria-label={Object.values(collapsedSections).every(Boolean) ? "Expand all sections" : "Collapse all sections"}
-          title={Object.values(collapsedSections).every(Boolean) ? "Expand all sections" : "Collapse all sections"}
+      {showVaultSyncToolbar && (
+        <div
           style={{
             display: "flex",
+            justifyContent: "flex-end",
             alignItems: "center",
-            justifyContent: "center",
-            height: VAULT_SYNC_CONTROL_HEIGHT,
-            minHeight: VAULT_SYNC_CONTROL_HEIGHT,
-            padding: "0 12px",
-            borderRadius: 16,
-            border: `1px solid ${T.border.subtle}`,
-            background: T.bg.elevated,
-            color: T.text.secondary,
-            fontSize: 10,
-            fontWeight: 800,
-            fontFamily: T.font.mono,
-            letterSpacing: "0.04em",
+            gap: 7,
+            flexWrap: "wrap",
+            marginTop: embedded ? 10 : 12,
+            marginBottom: embedded ? 12 : 14,
+            padding: "0 4px",
           }}
         >
-          {Object.values(collapsedSections).every(Boolean) ? "Expand All" : "Collapse All"}
-        </button>
-      </div>
+          {hasPlaidLinkedItems && lastPlaidSyncLabel && syncState.phase === "idle" && (
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 5,
+                height: VAULT_SYNC_CONTROL_HEIGHT,
+                minHeight: VAULT_SYNC_CONTROL_HEIGHT,
+                padding: "0 11px",
+                borderRadius: 16,
+                border: `1px solid ${T.border.subtle}`,
+                background: T.bg.elevated,
+                color: T.text.secondary,
+                fontSize: 10,
+                fontWeight: 800,
+                fontFamily: T.font.mono,
+                letterSpacing: "0.03em",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Latest <span style={{ color: T.text.primary }}>{lastPlaidSyncDateShort || lastPlaidSyncLabel}</span>
+            </div>
+          )}
+          {ENABLE_PLAID && hasPlaidLinkedItems && (
+            <button type="button"
+              onClick={handleRefreshPlaid}
+              disabled={plaidRefreshing}
+              className="hover-btn"
+              aria-label={plaidRefreshing ? "Refreshing balances" : "Refresh balances"}
+              title={plaidRefreshing ? "Refreshing balances" : "Refresh balances"}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                height: VAULT_SYNC_CONTROL_HEIGHT,
+                minHeight: VAULT_SYNC_CONTROL_HEIGHT,
+                padding: "0 11px",
+                borderRadius: 16,
+                border: `1px solid ${T.border.subtle}`,
+                background: T.bg.elevated,
+                color: plaidRefreshing ? T.accent.primary : T.text.secondary,
+                fontSize: 10,
+                fontWeight: 800,
+                fontFamily: T.font.mono,
+                letterSpacing: "0.03em",
+                cursor: plaidRefreshing ? "wait" : undefined,
+              }}
+            >
+              <RefreshCw
+                size={13}
+                strokeWidth={2.3}
+                style={plaidRefreshing ? { animation: "spin .8s linear infinite", transformOrigin: "center" } : undefined}
+              />
+              {plaidRefreshing ? "Refreshing" : "Refresh"}
+            </button>
+          )}
+        </div>
+      )}
 
       {(syncState.phase === "syncing" || syncState.phase === "warning") && (
         (() => {
@@ -1279,23 +1305,6 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     </Suspense>
   );
 
-  function toggleAllSections() {
-    setCollapsedSections((previous) => {
-      const nextCollapsed = !Object.values(previous).every(Boolean);
-      return {
-        ...previous,
-        creditCards: nextCollapsed,
-        bankAccounts: nextCollapsed,
-        savingsAccounts: nextCollapsed,
-        investments: nextCollapsed,
-        savingsGoals: nextCollapsed,
-        otherAssets: nextCollapsed,
-        debts: nextCollapsed,
-        transactions: nextCollapsed,
-      };
-    });
-  }
-
   const combinedOtherAssetsSection = (
     <Suspense fallback={null}>
       <OtherAssetsSection
@@ -1372,6 +1381,75 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
         `}</style>
 
       {headerSection}
+      {!hasAnyPortfolioItems ? (
+        <div style={{ marginTop: 8, marginBottom: 14 }}>
+          <EmptyState
+            icon={Vault}
+            variant="firstUse"
+            title="Build Your Vault"
+            description="Add checking, savings, cards, investments, or debts so Portfolio can track balances and power better recommendations."
+            action={ENABLE_PLAID ? (
+              <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => openSheet()}
+                  className="hover-lift"
+                  style={{
+                    minHeight: 44,
+                    height: 44,
+                    padding: "0 18px",
+                    borderRadius: 20,
+                    border: `1px solid ${T.accent.emerald}30`,
+                    background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
+                    color: "#fff",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 13,
+                    fontWeight: 900,
+                    lineHeight: 1,
+                    cursor: "pointer",
+                    boxShadow: "0 14px 32px rgba(0,0,0,0.22)",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Add an account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void handlePlaidConnect(); }}
+                  className="hover-lift"
+                  style={{
+                    minHeight: 44,
+                    height: 44,
+                    padding: "0 18px",
+                    borderRadius: 20,
+                    border: `1px solid ${T.border.default}`,
+                    background: T.bg.elevated,
+                    color: T.text.primary,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 13,
+                    fontWeight: 900,
+                    lineHeight: 1,
+                    cursor: "pointer",
+                    boxShadow: "0 14px 32px rgba(0,0,0,0.16)",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Link with Plaid
+                </button>
+              </div>
+            ) : undefined}
+            teachingHint={
+              <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, flexWrap: "wrap" }}>
+                <CreditCard size={13} strokeWidth={2.2} /> Cards unlock Best Card and Rewards guidance.
+              </span>
+            }
+          />
+        </div>
+      ) : null}
       {bankAccountsSectionContent}
       {creditCardsSection}
       {investmentsSection}

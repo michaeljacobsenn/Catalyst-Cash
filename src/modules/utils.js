@@ -338,6 +338,20 @@ function normalizeEnumValue(value, allowedValues) {
   return allowedValues.includes(normalized) ? normalized : null;
 }
 
+function normalizeAuditCategories(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const entries = Object.entries(value)
+    .map(([key, raw]) => {
+      const category = String(key || "").trim();
+      if (!category || !raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      const total = parseCurrency(raw.total);
+      if (!Number.isFinite(total)) return null;
+      return [category, { total }];
+    })
+    .filter(Boolean);
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
+}
+
 const BLOCKED_GATE_INVESTING_TEXT_PATTERN = /\b(invest(?:ing|ment|ments)?|index[- ]funds?|market|401\s*\(?k\)?|roth|brokerage|ira|match|retirement|dollar[- ]cost|dca)\b/i;
 
 function hasBlockedGateInvestingText(value) {
@@ -1344,6 +1358,7 @@ export function parseJSON(raw) {
   const { rows: dashboardCard, nonCanonicalCategories } = normalizeDashboardCard(j.dashboardCard);
   const investments = normalizeInvestmentsSummary(j.investments);
   const spendingAnalysis = normalizeSpendingAnalysis(j.spendingAnalysis);
+  const categories = normalizeAuditCategories(j.categories);
   const negotiationTargets = normalizeNegotiationTargets(j.negotiationTargets);
   const normalizedHealthScore = normalizeHealthScore(j.healthScore);
   const normalizedRadar = normalizeRadar(j.radar, j.longRangeRadar);
@@ -1448,6 +1463,7 @@ export function parseJSON(raw) {
     investments: safeInvestments,
     nextAction: safeNextAction,
     spendingAnalysis,
+    categories,
     negotiationTargets,
     assumptions,
     riskFlags: normalizeStringArray(j.riskFlags),
@@ -1470,6 +1486,7 @@ export function parseJSON(raw) {
     weeklyMoves: safeWeeklyMoves,
     investments: safeInvestments,
     spendingAnalysis,
+    categories,
     structured,
     sections: {
       header: `**${new Date().toISOString().split("T")[0]}** · FULL · ${normalizedStatus}`,

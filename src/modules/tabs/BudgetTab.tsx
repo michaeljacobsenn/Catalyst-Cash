@@ -1,6 +1,7 @@
 import { type FormEvent, Suspense, lazy, useCallback, useMemo, useState } from "react";
 
 import { DynamicFitText } from "../components/DynamicFitText.js";
+import EmptyState from "../components/EmptyState.js";
 import { HeroMetric } from "../components/HeroMetric.js";
 import { StatCard } from "../components/StatCard.js";
 import { T } from "../constants.js";
@@ -801,6 +802,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
   const budgetDrivers = commandCenter.entries
     .filter((entry) => entry.actual > 0)
     .slice(0, 4);
+  const liftBudgetToolbarIntoHeader = embedded && !isNarrowPhone;
   return (
     <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
       <div style={{ width: "100%", maxWidth: isLargeTablet ? 1024 : 860, display: "flex", flexDirection: "column", gap: 16 }}>
@@ -827,35 +829,16 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
         {isEmptyBudget ? (
           <>
             <section data-budget-empty-state-branch="true" data-budget-empty-start-card="true">
-              <Card
-                variant="glass"
-                className="slide-up"
-                style={{
-                  padding: isNarrowPhone ? "20px 17px" : "24px 24px",
-                  borderRadius: 28,
-                  display: "grid",
-                  gap: 16,
-                  border: `1px solid ${T.accent.primary}20`,
-                  background: `radial-gradient(circle at 88% 8%, ${T.accent.primary}14, transparent 32%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "flex-start", gap: 13 }}>
-                  <div style={{ width: 46, height: 46, borderRadius: 16, background: `${T.accent.primary}14`, border: `1px solid ${T.accent.primary}24`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                    <Target size={20} color={T.accent.primary} />
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <h2 style={{ margin: 0, fontSize: isNarrowPhone ? 22 : 24, fontWeight: 950, color: T.text.primary, letterSpacing: 0, lineHeight: 1.05 }}>
-                      Build your first budget
-                    </h2>
-                    <p style={{ margin: "8px 0 0", fontSize: 13, color: T.text.secondary, lineHeight: 1.55, maxWidth: 560 }}>
-                      {hasSeedSources
-                        ? "Use your tracked bills and recent audit to seed a starter plan. Every line is editable."
-                        : "Start with a single line in any bucket. Add more as you go."}
-                    </p>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto", gap: 10 }}>
+              <EmptyState
+                icon={Target}
+                variant="firstUse"
+                glowTone="purple"
+                title="Build Your First Budget"
+                description={hasSeedSources
+                  ? "Use your tracked bills and recent audit to seed a starter plan. Every line is editable."
+                  : "Start with a single line in any bucket. Add more as you go."}
+                action={
+                  <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone || !hasSeedSources ? "1fr" : "minmax(0, 1fr) auto", gap: 10, width: isNarrowPhone ? "min(100%, calc(100vw - 48px))" : "min(620px, calc(100vw - 96px))" }}>
                   <button
                     type="button"
                     data-budget-empty-primary="true"
@@ -872,7 +855,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                       minHeight: 48,
                       borderRadius: 15,
                       border: `1px solid ${T.accent.primary}28`,
-                      background: T.accent.primary,
+                      background: T.accent.gradient,
                       color: "#fff",
                       fontSize: 13,
                       fontWeight: 900,
@@ -880,33 +863,48 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                       opacity: hasSeedSources && seedPending ? 0.72 : 1,
                     }}
                   >
-                    {hasSeedSources ? (seedPending ? "Building starter budget..." : "Build starter budget") : "Add first budget line"}
+                    {hasSeedSources ? (seedPending ? "Building Starter Budget..." : "Build Starter Budget") : "Add First Budget Line"}
                   </button>
-                  <button
-                    type="button"
-                    data-budget-empty-manual="true"
-                    onClick={() => {
-                      setManualRevealed(true);
-                      haptic.light();
-                    }}
-                    style={{
-                      minHeight: 48,
-                      padding: "0 18px",
-                      borderRadius: 15,
-                      border: `1px solid ${T.border.default}`,
-                      background: "transparent",
-                      color: T.text.secondary,
-                      fontSize: 13,
-                      fontWeight: 800,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Add manually
-                  </button>
+                  {hasSeedSources ? (
+                    <button
+                      type="button"
+                      data-budget-empty-manual="true"
+                      onClick={() => {
+                        setManualRevealed(true);
+                        haptic.light();
+                      }}
+                      style={{
+                        minHeight: 48,
+                        padding: "0 18px",
+                        borderRadius: 15,
+                        border: `1px solid ${T.border.default}`,
+                        background: "transparent",
+                        color: T.text.secondary,
+                        fontSize: 13,
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Add Manually
+                    </button>
+                  ) : null}
                 </div>
-
-                {manualRevealed ? (
-                  <div data-budget-empty-manual-reveal="true" style={{ display: "grid", gap: 12, paddingTop: 2 }}>
+                }
+              />
+              {manualRevealed ? (
+                <Card
+                  variant="glass"
+                  data-budget-empty-manual-reveal="true"
+                  style={{
+                    marginTop: 12,
+                    padding: isNarrowPhone ? "16px 14px" : "18px 18px",
+                    borderRadius: 20,
+                    display: "grid",
+                    gap: 12,
+                    border: `1px solid ${T.border.subtle}`,
+                    background: T.bg.card,
+                  }}
+                >
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       {BUCKET_ORDER.map((bucket) => {
                         const selected = addingBucket === bucket;
@@ -952,9 +950,8 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                         onCancel={() => setAddingBucket(null)}
                       />
                     ) : null}
-                  </div>
-                ) : null}
-              </Card>
+                </Card>
+              ) : null}
             </section>
 
             {shouldShowGating() && !proEnabled ? (
@@ -974,7 +971,13 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 justifyContent: "space-between",
                 gap: 10,
                 flexWrap: "wrap",
-                padding: "0 2px",
+                alignSelf: liftBudgetToolbarIntoHeader ? "flex-end" : "stretch",
+                width: liftBudgetToolbarIntoHeader ? "auto" : "100%",
+                marginTop: liftBudgetToolbarIntoHeader ? -54 : 0,
+                marginBottom: liftBudgetToolbarIntoHeader ? 8 : 0,
+                padding: liftBudgetToolbarIntoHeader ? "0 2px 0" : "0 2px",
+                position: liftBudgetToolbarIntoHeader ? "relative" : undefined,
+                zIndex: liftBudgetToolbarIntoHeader ? 2 : undefined,
               }}
             >
               <Badge
@@ -1051,10 +1054,10 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               data-budget-command-center="true"
               style={{
                 padding: isNarrowPhone ? "18px 16px" : "22px 22px",
-                borderRadius: 28,
-                border: `1px solid ${budgetStatusTone}18`,
-                background: `radial-gradient(circle at 92% 12%, ${budgetStatusTone}14, transparent 30%), radial-gradient(circle at 8% 96%, ${T.status.green}0C, transparent 34%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
-                boxShadow: `${T.shadow.elevated}, inset 0 1px 0 rgba(255,255,255,0.04), 0 0 0 1px ${budgetStatusTone}06`,
+                borderRadius: 22,
+                border: `1px solid ${T.border.default}`,
+                background: `radial-gradient(ellipse 58% 36% at 92% 8%, ${budgetStatusTone}0A 0%, transparent 78%), linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
+                boxShadow: `inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)`,
                 display: "grid",
                 gap: 16,
               }}
@@ -1091,7 +1094,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 </div>
               </div>
 
-              <div data-budget-funded-progress="true" style={{ width: "100%", height: 8, borderRadius: 999, background: T.bg.surface, overflow: "hidden" }}>
+              <div data-budget-funded-progress="true" style={{ width: "100%", height: 7, borderRadius: 999, background: T.bg.surface, overflow: "hidden", border: `1px solid ${T.border.subtle}` }}>
                 <div
                   style={{
                     width: `${Math.max(0, Math.min(commandCenter.fundedPct / 100, 1)) * 100}%`,
@@ -1265,6 +1268,12 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               </div>
             )}
 
+            {shouldShowGating() && !proEnabled ? (
+              <section data-budget-populated-pro-banner="compact">
+                <ProBanner compact onUpgrade={() => setShowPaywall(true)} label="Paycheck CFO Budget" sublabel="Pro unlocks AI-seeded budgets and overspend alerts" />
+              </section>
+            ) : null}
+
             {budgetDrivers.length > 0 && (
               <section
                 data-budget-drivers="open"
@@ -1416,7 +1425,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   borderRadius: 22,
                   display: "grid",
                   gap: 12,
-                  border: `1px solid ${T.status.blue}20`,
+                  border: `1px solid ${T.accent.primary}20`,
                 }}
               >
                 <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto", gap: 12, alignItems: "center" }}>
@@ -1426,15 +1435,15 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                         width: 38,
                         height: 38,
                         borderRadius: 13,
-                        background: `${T.status.blue}12`,
-                        border: `1px solid ${T.status.blue}22`,
+                        background: `${T.accent.primary}12`,
+                        border: `1px solid ${T.accent.primary}22`,
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
                         flexShrink: 0,
                       }}
                     >
-                      <TrendingUp size={17} color={T.status.blue} />
+                      <TrendingUp size={17} color={T.accent.primary} />
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 850, color: T.text.primary, marginBottom: 4 }}>
@@ -1459,9 +1468,9 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                         minHeight: 38,
                         padding: "0 13px",
                         borderRadius: 999,
-                        border: `1px solid ${T.status.blue}25`,
-                        background: `${T.status.blue}12`,
-                        color: T.status.blue,
+                        border: `1px solid ${T.accent.primary}25`,
+                        background: `${T.accent.primary}12`,
+                        color: T.accent.primary,
                         fontSize: 12,
                         fontWeight: 850,
                         cursor: "pointer",
@@ -1587,12 +1596,6 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 </div>
               ) : null}
             </section>
-
-            {shouldShowGating() && !proEnabled ? (
-              <section data-budget-populated-pro-banner="compact">
-                <ProBanner compact onUpgrade={() => setShowPaywall(true)} label="Paycheck CFO Budget" sublabel="Pro unlocks AI-seeded budgets and overspend alerts" />
-              </section>
-            ) : null}
 
           </>
         )}

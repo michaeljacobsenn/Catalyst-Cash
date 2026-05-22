@@ -40,7 +40,7 @@
     "sync": "npm run build && echo '\\n⏳ Syncing iOS web assets...' && node scripts/sync-ios-web.cjs && node scripts/inject-local-plugins.cjs",
     "pods:install": "cd ios/App && LANG=en_US.UTF-8 pod install",
     "sync:native": "npm run sync && echo '\\n⏳ Installing CocoaPods dependencies...' && npm run pods:install",
-    "ios": "npm run sync && node ./node_modules/@capacitor/cli/bin/capacitor open ios",
+    "ios": "ALLOW_MISSING_REVENUECAT_KEY=1 npm run sync && node ./node_modules/@capacitor/cli/bin/capacitor open ios",
     "ios:native": "npm run sync:native && node ./node_modules/@capacitor/cli/bin/capacitor open ios",
     "sync:site": "node scripts/sync-site.cjs",
     "deploy:worker": "npx wrangler deploy --config worker/wrangler.toml",

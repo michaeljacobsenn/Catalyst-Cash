@@ -52,6 +52,13 @@ describe("BrandMark", () => {
     expect(getLogoDevImageUrl("ZZZ*1234SUBSCR", "merchant", 40)).toBeNull();
   });
 
+  it("keeps Logo.dev disabled for every BrandMark kind", () => {
+    expect(getLogoDevImageUrl("Chipotle", "merchant", 40)).toBeNull();
+    expect(getLogoDevImageUrl("Citi", "issuer", 64)).toBeNull();
+    expect(getLogoDevImageUrl("BTC-USD", "asset", 40)).toBeNull();
+    expect(getLogoDevImageUrl(null, "merchant", 40)).toBeNull();
+  });
+
   it("renders generic bill categories as neutral category glyphs, not initial avatars", () => {
     render(<BrandMark identifier="Internet" kind="merchant" size="md" fallback="Internet" />);
 
@@ -256,20 +263,16 @@ describe("BrandMark", () => {
     expect(container?.querySelector("img")?.getAttribute("loading")).toBe("lazy");
   });
 
-  it("uses the configured timeout before advancing to the next image source", () => {
+  it("does not advance image sources from fake timer expiry", () => {
     vi.useFakeTimers();
     render(<BrandMark identifier="Chipotle" kind="merchant" size="md" fallback="Chipotle" timeoutMs={25} />);
 
     expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
     act(() => {
-      vi.advanceTimersByTime(24);
+      vi.advanceTimersByTime(10_000);
     });
     expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
-
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(container?.querySelector("[data-brand-source='official-site-icon']")).toBeTruthy();
+    expect(container?.querySelector("img")?.getAttribute("src")).toContain("/api/brand-assets/merchant/chipotle");
   });
 
   it("renders a custom pending fallback while remote images load", () => {
@@ -347,6 +350,15 @@ describe("BrandMark", () => {
     expect(container?.querySelector("img")?.getAttribute("src")).toContain("domain=chipotle.com");
   });
 
+  it("never emits official-site icon URLs for rendered image sources", () => {
+    render(<BrandMark identifier="Shell" kind="merchant" size="md" fallback="Shell" domain="https://shell.com/account" />);
+
+    const src = container?.querySelector("img")?.getAttribute("src") || "";
+    expect(src).not.toMatch(/^https:\/\/[^/]+\/apple-touch-icon\.png$/);
+    expect(src).not.toMatch(/^https:\/\/[^/]+\/favicon\.ico$/);
+    expect(src).toContain("/api/brand-assets/merchant/");
+  });
+
   it("keeps remote images invisible until load so browser broken-image glyphs never flash", () => {
     render(<BrandMark identifier="Chipotle" kind="merchant" size="md" fallback="Chipotle" />);
 
@@ -367,7 +379,92 @@ describe("BrandMark", () => {
     expect(container?.textContent).toBe("");
   });
 
-  it("falls back from curated backend assets to official site touch icons without exposing broken images", () => {
+  it("marks already-complete remote images loaded when the load event was missed", () => {
+    const completeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "complete");
+    const naturalWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
+
+    Object.defineProperty(HTMLImageElement.prototype, "complete", { configurable: true, get: () => true });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { configurable: true, get: () => 128 });
+
+    try {
+      render(<BrandMark identifier="360 Checking" kind="institution" size="md" fallback="360 Checking" />);
+
+      const image = container?.querySelector("img") as HTMLImageElement | null;
+      expect(image?.getAttribute("src")).toContain("/api/brand-assets/institution/capitalone");
+      expect(image?.style.opacity).toBe("1");
+      expect(container?.querySelector("[data-brand-pending-placeholder='institution']")).toBeNull();
+    } finally {
+      if (completeDescriptor) Object.defineProperty(HTMLImageElement.prototype, "complete", completeDescriptor);
+      if (naturalWidthDescriptor) Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", naturalWidthDescriptor);
+    }
+  });
+
+  it("marks decoded remote images loaded without depending on the load event", async () => {
+    const naturalWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
+    const decodeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "decode");
+    let naturalWidth = 0;
+
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { configurable: true, get: () => naturalWidth });
+    Object.defineProperty(HTMLImageElement.prototype, "decode", {
+      configurable: true,
+      value: () => {
+        naturalWidth = 128;
+        return Promise.resolve();
+      },
+    });
+
+    try {
+      render(<BrandMark identifier="Ally" kind="institution" size="md" fallback="Ally" />);
+
+      const pendingImage = container?.querySelector("img") as HTMLImageElement | null;
+      expect(pendingImage?.style.opacity).toBe("0");
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const loadedImage = container?.querySelector("img") as HTMLImageElement | null;
+      expect(loadedImage?.getAttribute("src")).toContain("/api/brand-assets/institution/ally");
+      expect(loadedImage?.style.opacity).toBe("1");
+      expect(container?.querySelector("[data-brand-pending-placeholder='institution']")).toBeNull();
+    } finally {
+      if (naturalWidthDescriptor) Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", naturalWidthDescriptor);
+      if (decodeDescriptor) Object.defineProperty(HTMLImageElement.prototype, "decode", decodeDescriptor);
+      else delete (HTMLImageElement.prototype as HTMLImageElement & { decode?: unknown }).decode;
+    }
+  });
+
+  it("keeps previously loaded brand image URLs visible immediately after remount", () => {
+    const props = {
+      identifier: "Loaded Cache Test",
+      kind: "merchant" as const,
+      size: "md" as const,
+      fallback: "Loaded Cache Test",
+      domain: "cache-test.example.com",
+    };
+    render(<BrandMark {...props} />);
+
+    const firstImage = container?.querySelector("img") as HTMLImageElement | null;
+    expect(firstImage?.style.opacity).toBe("0");
+    Object.defineProperty(firstImage as HTMLImageElement, "naturalWidth", { configurable: true, value: 128 });
+    act(() => {
+      firstImage?.dispatchEvent(new Event("load", { bubbles: true }));
+    });
+    expect((container?.querySelector("img") as HTMLImageElement | null)?.style.opacity).toBe("1");
+
+    act(() => {
+      root?.unmount();
+    });
+    root = createRoot(container as HTMLDivElement);
+    act(() => {
+      root?.render(<BrandMark {...props} />);
+    });
+
+    const remountedImage = container?.querySelector("img") as HTMLImageElement | null;
+    expect(remountedImage?.style.opacity).toBe("1");
+  });
+
+  it("falls back from curated backend assets directly to terminal fallback without official-site URLs", () => {
     render(<BrandMark identifier="Active & Fit Direct" kind="merchant" size="md" fallback="Active & Fit Direct" />);
 
     const firstImage = container?.querySelector("img");
@@ -377,22 +474,15 @@ describe("BrandMark", () => {
     act(() => {
       firstImage?.dispatchEvent(new Event("error", { bubbles: true }));
     });
-    const siteIcon = container?.querySelector("img") as HTMLImageElement | null;
-    expect(container?.querySelector("[data-brand-source='official-site-icon']")).toBeTruthy();
-    expect(siteIcon?.getAttribute("src")).toBe("https://activeandfitdirect.com/apple-touch-icon.png");
-    expect(siteIcon?.style.opacity).toBe("0");
-    expect(container?.textContent).toContain("A&F");
 
-    Object.defineProperty(siteIcon as HTMLImageElement, "naturalWidth", { configurable: true, value: 180 });
-    Object.defineProperty(siteIcon as HTMLImageElement, "naturalHeight", { configurable: true, value: 180 });
-    act(() => {
-      siteIcon?.dispatchEvent(new Event("load", { bubbles: true }));
-    });
-    expect((container?.querySelector("img") as HTMLImageElement | null)?.style.opacity).toBe("1");
-    expect(container?.textContent).toBe("");
+    expect(container?.querySelector("img")).toBeNull();
+    expect(container?.querySelector("[data-brand-source='brand-glyph']")).toBeTruthy();
+    expect(container?.textContent).toContain("A&F");
+    expect(container?.innerHTML).not.toContain("apple-touch-icon.png");
+    expect(container?.innerHTML).not.toContain("favicon.ico");
   });
 
-  it("keeps favicon fallback only for explicit merchant website domains and rejects tiny favicons", () => {
+  it("does not use explicit merchant website domains for browser-side icons", () => {
     render(
       <BrandMark
         identifier="Local Merchant"
@@ -405,28 +495,17 @@ describe("BrandMark", () => {
 
     const backendImage = container?.querySelector("img");
     expect(backendImage?.getAttribute("src")).toContain("/api/brand-assets/merchant/localmerchant");
+    expect(backendImage?.getAttribute("src")).toContain("domain=example-shop.com");
 
     act(() => {
       backendImage?.dispatchEvent(new Event("error", { bubbles: true }));
     });
-    const touchImage = container?.querySelector("img");
-    expect(touchImage?.getAttribute("src")).toBe("https://example-shop.com/apple-touch-icon.png");
 
-    act(() => {
-      touchImage?.dispatchEvent(new Event("error", { bubbles: true }));
-    });
-    const faviconImage = container?.querySelector("img") as HTMLImageElement | null;
-    expect(faviconImage).toBeTruthy();
-    expect(faviconImage?.getAttribute("src")).toBe("https://example-shop.com/favicon.ico");
-
-    Object.defineProperty(faviconImage as HTMLImageElement, "naturalWidth", { configurable: true, value: 16 });
-    Object.defineProperty(faviconImage as HTMLImageElement, "naturalHeight", { configurable: true, value: 16 });
-    act(() => {
-      faviconImage?.dispatchEvent(new Event("load", { bubbles: true }));
-    });
-
+    expect(container?.querySelector("img")).toBeNull();
     expect(container?.querySelector("[data-brand-source='monogram']")).toBeTruthy();
     expect(container?.textContent).toBe("LM");
+    expect(container?.innerHTML).not.toContain("https://example-shop.com/apple-touch-icon.png");
+    expect(container?.innerHTML).not.toContain("https://example-shop.com/favicon.ico");
   });
 
   it.each([

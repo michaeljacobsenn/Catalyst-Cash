@@ -88,8 +88,17 @@ const colorFor = c =>
   : c === "RED" ? T.status.red
   : T.text.muted;
 
+const getAuditSortTime = (audit: AuditRecord | null | undefined): number => {
+  const timestamp = new Date(audit?.date || audit?.ts || "").getTime();
+  return Number.isFinite(timestamp) ? timestamp : 0;
+};
+
+const sortAuditsNewestFirst = (audits: AuditRecord[] = []): AuditRecord[] => (
+  [...audits].sort((left, right) => getAuditSortTime(right) - getAuditSortTime(left))
+);
+
 const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnabled = false): AuditRecord[] => (
-  proEnabled ? audits : audits.slice(0, FREE_HISTORY_LIMIT)
+  proEnabled ? sortAuditsNewestFirst(audits) : sortAuditsNewestFirst(audits).slice(0, FREE_HISTORY_LIMIT)
 );
 
 // ═══════════════════════════════════════════════════════════════
@@ -160,14 +169,6 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
     if (setResultsBackTarget) setResultsBackTarget("audit");
     navTo("results", a || current);
   };
-
-  const p = current?.parsed;
-  const score = p?.healthScore?.score;
-  const grade = getGradeLetter(score);
-  const statusColor = getAuditColor(current || {});
-  const cHex = colorFor(statusColor);
-  const movesDone = current?.moveChecks ? Object.values(current.moveChecks).filter(Boolean).length : 0;
-  const movesTotal = p?.topMoves?.length || 0;
 
   // ── Remaining quota ──
   const quotaState = (quota ?? {}) as { remaining?: number | null; limit?: number | null };
@@ -278,85 +279,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
           </div>
         ) : null}
 
-        {/* ═══ 3. LATEST AUDIT CARD ═══ */}
-        {p ? (
-          <section
-            onClick={() => onViewResult(current)}
-            style={{
-              position: "relative",
-              cursor: "pointer",
-              padding: "18px 0",
-              marginTop: 14,
-              borderTop: `1px solid ${T.border.subtle}`,
-              borderBottom: `1px solid ${T.border.subtle}`,
-              background: "transparent",
-              boxShadow: "none",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <Zap size={13} color={cHex} strokeWidth={2.5} />
-                <span style={{ fontSize: 11, fontWeight: 800, color: T.text.secondary, fontFamily: T.font.mono, letterSpacing: "0.04em" }}>
-                  LATEST AUDIT
-                </span>
-              </div>
-              <span style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>
-                {relativeTime(current?.date || current?.ts)} →
-              </span>
-            </div>
-
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              {score != null && (
-                <div style={{
-                  display: "flex", alignItems: "center", gap: 5,
-                  padding: "4px 10px", borderRadius: 99,
-                  background: `${cHex}12`, border: `1px solid ${cHex}30`,
-                  flexShrink: 0,
-                }}>
-                  <div style={{ width: 6, height: 6, borderRadius: "50%", background: cHex }} />
-                  <span style={{ fontSize: 13, fontWeight: 800, color: cHex, fontFamily: T.font.mono }}>
-                    {grade} · {score}
-                  </span>
-                </div>
-              )}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                  <span style={{
-                    fontSize: 10, fontWeight: 700, color: cHex,
-                    background: `${cHex}10`, border: `1px solid ${cHex}25`,
-                    padding: "2px 8px", borderRadius: 99, fontFamily: T.font.mono,
-                    letterSpacing: "0.04em",
-                  }}>
-                    {statusColor}
-                  </span>
-                  <span style={{ fontSize: 10, color: T.text.dim }}>{fmtLongDate(current?.date)}</span>
-                </div>
-                {p?.netWorth != null && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                    <Mono size={14} weight={700} color={T.text.primary}>{fmt(p.netWorth)}</Mono>
-                    <span style={{ fontSize: 9, fontWeight: 700, color: T.text.dim, letterSpacing: "0.05em" }}>NET WORTH</span>
-                  </div>
-                )}
-                {movesTotal > 0 && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
-                    <div style={{ flex: 1, height: 3, background: T.bg.elevated, borderRadius: 99, overflow: "hidden" }}>
-                      <div style={{
-                        width: `${(movesDone / movesTotal) * 100}%`,
-                        height: "100%",
-                        background: cHex,
-                        borderRadius: 99,
-                        transition: "width 0.4s ease",
-                      }} />
-                    </div>
-                    <span style={{ fontSize: 9, fontWeight: 700, color: T.text.dim, fontFamily: T.font.mono, whiteSpace: "nowrap" }}>
-                      {movesDone}/{movesTotal} moves
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-        ) : (
+        {visibleAudits.length === 0 ? (
           <Card style={{ padding: "32px 20px", textAlign: "center", marginTop: 10 }}>
             <div style={{
               width: 48, height: 48, borderRadius: 16,
@@ -371,7 +294,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
               Run your first weekly audit to get a personalized financial health score and action plan.
             </div>
           </Card>
-        )}
+        ) : null}
 
         <button type="button"
           onClick={onOpenHistory}

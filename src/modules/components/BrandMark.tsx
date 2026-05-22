@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { T } from "../constants.js";
 import {
@@ -93,6 +93,7 @@ export interface BrandMarkProps {
 const SIZE_PX: Record<BrandMarkSize, number> = { sm: 24, md: 40, lg: 64 };
 const HASH_COLORS = [T.accent.primary, T.accent.emerald, T.status.blue, T.status.amber, T.status.purple, T.accent.teal];
 const BACKEND_BRAND_ASSET_VERSION = "v2";
+const loadedBrandImageSrcs = new Set<string>();
 
 type BrandGlyphTheme = {
   label: string;
@@ -205,16 +206,8 @@ const GENERIC_CATEGORY_PATTERNS: Array<{ pattern: RegExp; icon: LucideIcon; colo
   { pattern: /\b(bundle|stack|category|other)\b/i, icon: Layers, color: T.accent.primary },
 ];
 
-function getLogoDevToken() {
-  return String((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_LOGO_DEV_TOKEN || "").trim();
-}
-
-export function getLogoDevImageUrl(identifier: string | null | undefined, kind: BrandAssetKind, sizePx: number) {
-  const domain = getCanonicalDomain(identifier, kind);
-  const token = getLogoDevToken();
-  if (!domain || !token) return null;
-  const params = new URLSearchParams({ token, size: String(sizePx * 2), format: "png" });
-  return `https://img.logo.dev/${encodeURIComponent(domain)}?${params.toString()}`;
+export function getLogoDevImageUrl(_identifier: string | null | undefined, _kind: BrandAssetKind, _sizePx: number) {
+  return null;
 }
 
 export function getBackendBrandAssetImageUrl(
@@ -228,17 +221,6 @@ export function getBackendBrandAssetImageUrl(
   const requestedSize = Math.max(96, sizePx * 4);
   const params = new URLSearchParams({ domain, size: String(requestedSize), v: BACKEND_BRAND_ASSET_VERSION });
   return `${getBackendUrl()}/api/brand-assets/${kind}/${encodeURIComponent(normalizeBrandIdentifier(identifier, kind) || "brand")}?${params.toString()}`;
-}
-
-function getOfficialSiteIconUrl(
-  identifier: string | null | undefined,
-  kind: BrandAssetKind,
-  domainOverride: string | null | undefined,
-  fileName: "apple-touch-icon.png" | "favicon.ico",
-) {
-  const domain = normalizeBrandDomain(domainOverride) || getCanonicalDomain(identifier, kind) || normalizeBrandDomain(identifier);
-  if (!domain) return null;
-  return `https://${domain}/${fileName}`;
 }
 
 function hashString(value: string) {
@@ -315,13 +297,11 @@ export function BrandMark({
   imageFit,
   imageLoading = "eager",
   imagePadding = 0,
-  timeoutMs = 1200,
   className,
   style,
 }: BrandMarkProps) {
   const sizePx = SIZE_PX[size];
   const normalizedIdentifier = useMemo(() => normalizeBrandIdentifier(identifier, kind), [identifier, kind]);
-  const normalizedDomainOverride = useMemo(() => normalizeBrandDomain(domain), [domain]);
   const officialIcon = useMemo(() => kind === "merchant" ? getOfficialBrandIcon(normalizedIdentifier) : null, [kind, normalizedIdentifier]);
   const bundledSrc = useMemo(() => getBundledBrandAsset(identifier, kind), [identifier, kind]);
   const preferBackendBrandAsset = kind === "institution" || kind === "issuer" || kind === "asset";
@@ -330,27 +310,16 @@ export function BrandMark({
     () => officialIcon || (!preferBackendBrandAsset && bundledSrc) ? null : getBackendBrandAssetImageUrl(identifier, kind, sizePx, domain),
     [bundledSrc, domain, identifier, kind, officialIcon, preferBackendBrandAsset, sizePx],
   );
-  const officialSiteTouchIconSrc = useMemo(
-    () => officialIcon || (!preferBackendBrandAsset && bundledSrc) ? null : getOfficialSiteIconUrl(identifier, kind, domain, "apple-touch-icon.png"),
-    [bundledSrc, domain, identifier, kind, officialIcon, preferBackendBrandAsset],
-  );
-  const officialSiteFaviconSrc = useMemo(
-    () => officialIcon || (!preferBackendBrandAsset && bundledSrc) || !normalizedDomainOverride ? null : getOfficialSiteIconUrl(identifier, kind, normalizedDomainOverride, "favicon.ico"),
-    [bundledSrc, identifier, kind, normalizedDomainOverride, officialIcon, preferBackendBrandAsset],
-  );
   const [failedBundled, setFailedBundled] = useState(false);
   const [failedBackendBrandAsset, setFailedBackendBrandAsset] = useState(false);
-  const [failedOfficialSiteTouchIcon, setFailedOfficialSiteTouchIcon] = useState(false);
-  const [failedOfficialSiteFavicon, setFailedOfficialSiteFavicon] = useState(false);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setFailedBundled(false);
     setFailedBackendBrandAsset(false);
-    setFailedOfficialSiteTouchIcon(false);
-    setFailedOfficialSiteFavicon(false);
     setLoadedSrc(null);
-  }, [bundledSrc, backendBrandAssetSrc, officialSiteTouchIconSrc, officialSiteFaviconSrc, normalizedIdentifier]);
+  }, [bundledSrc, backendBrandAssetSrc, normalizedIdentifier]);
 
   const src = !officialIcon && preferBackendBrandAsset && backendBrandAssetSrc && !failedBackendBrandAsset
     ? backendBrandAssetSrc
@@ -358,10 +327,6 @@ export function BrandMark({
     ? bundledSrc
     : !officialIcon && backendBrandAssetSrc && !failedBackendBrandAsset
     ? backendBrandAssetSrc
-    : !officialIcon && officialSiteTouchIconSrc && !failedOfficialSiteTouchIcon
-    ? officialSiteTouchIconSrc
-    : !officialIcon && officialSiteFaviconSrc && !failedOfficialSiteFavicon
-    ? officialSiteFaviconSrc
     : null;
   const label = fallback || identifier || normalizedIdentifier || "Brand";
   const hashColor = HASH_COLORS[hashString(`${kind}:${normalizedIdentifier || label}`) % HASH_COLORS.length] || T.accent.primary;
@@ -377,11 +342,12 @@ export function BrandMark({
   const source = officialIcon
     ? "official-icon"
     : src
-    ? (src === bundledSrc ? "bundled" : src === backendBrandAssetSrc ? "backend-brand-asset" : "official-site-icon")
+    ? (src === bundledSrc ? "bundled" : "backend-brand-asset")
     : terminalFallback ? "terminal-fallback" : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "monogram";
   const isMerchantMark = kind === "merchant";
   const monogram = kind === "asset" ? getAssetSymbolLabel(normalizedIdentifier, label) : getMonogram(label, normalizedIdentifier);
-  const pendingRemoteImage = Boolean(src && src !== bundledSrc && loadedSrc !== src);
+  const imageLoaded = Boolean(src && (loadedSrc === src || loadedBrandImageSrcs.has(src)));
+  const pendingRemoteImage = Boolean(src && src !== bundledSrc && !imageLoaded);
   const pendingFinancialPlaceholder = pendingRemoteImage && (kind === "institution" || kind === "issuer") && src === backendBrandAssetSrc;
   const pendingAssetPlaceholder = pendingRemoteImage && kind === "asset" && src === backendBrandAssetSrc;
   const resolvedImageFit = imageFit || (kind === "institution" || kind === "issuer" || kind === "asset" ? "contain" : "cover");
@@ -397,23 +363,44 @@ export function BrandMark({
     if (!failedSrc) return;
     if (failedSrc === bundledSrc) setFailedBundled(true);
     else if (failedSrc === backendBrandAssetSrc) setFailedBackendBrandAsset(true);
-    else if (failedSrc === officialSiteTouchIconSrc) setFailedOfficialSiteTouchIcon(true);
-    else if (failedSrc === officialSiteFaviconSrc) setFailedOfficialSiteFavicon(true);
   };
+  const markImageSourceLoaded = (loadedImageSrc: string | null) => {
+    if (!loadedImageSrc) return;
+    loadedBrandImageSrcs.add(loadedImageSrc);
+    setLoadedSrc(loadedImageSrc);
+  };
+
+  useEffect(() => {
+    if (!src || loadedSrc === src) return;
+    const image = imageRef.current;
+    if (!image || image.src !== src) return;
+    if (image.naturalWidth > 0) {
+      markImageSourceLoaded(src);
+      return;
+    }
+    if (typeof image.decode !== "function") {
+      if (image.complete) markImageSourceFailed(src);
+      return;
+    }
+    let cancelled = false;
+    image.decode().then(() => {
+      if (cancelled || imageRef.current !== image || image.src !== src) return;
+      if (image.naturalWidth > 0) markImageSourceLoaded(src);
+    }).catch(() => {
+      if (cancelled || imageRef.current !== image || image.src !== src) return;
+      if (image.complete && image.naturalWidth <= 0) markImageSourceFailed(src);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [backendBrandAssetSrc, bundledSrc, loadedSrc, src]);
+
   const institutionTheme = kind === "institution"
     ? getRewardCardSurfaceTheme({
       institution: getInstitutionThemeKey(identifier, fallback, normalizedIdentifier),
       name: getInstitutionThemeKey(identifier, fallback, normalizedIdentifier),
     })
     : null;
-
-  useEffect(() => {
-    if (!src || loadedSrc === src || typeof window === "undefined") return undefined;
-    const timeout = window.setTimeout(() => {
-      markImageSourceFailed(src);
-    }, timeoutMs);
-    return () => window.clearTimeout(timeout);
-  }, [src, loadedSrc, bundledSrc, backendBrandAssetSrc, officialSiteTouchIconSrc, officialSiteFaviconSrc, timeoutMs]);
 
   if (institutionTheme && !terminalFallback && !officialIcon && !src && !brandGlyph && !neutralCategory) {
     return (
@@ -633,6 +620,7 @@ export function BrandMark({
             )
           ) : null}
           <img
+            ref={imageRef}
             src={src}
             alt=""
             loading={imageLoading}
@@ -642,14 +630,8 @@ export function BrandMark({
             onError={() => {
               markImageSourceFailed(src);
             }}
-            onLoad={(event) => {
-              const image = event.currentTarget;
-              const smallFavicon = src === officialSiteFaviconSrc && sizePx >= 40 && Math.min(image.naturalWidth || 0, image.naturalHeight || 0) <= 32;
-              if (smallFavicon) {
-                markImageSourceFailed(src);
-                return;
-              }
-              setLoadedSrc(src);
+            onLoad={() => {
+              markImageSourceLoaded(src);
             }}
             style={{
               position: "absolute",
@@ -659,7 +641,7 @@ export function BrandMark({
               display: "block",
               objectFit: resolvedImageFit,
               objectPosition: "center",
-              opacity: loadedSrc === src ? 1 : 0,
+              opacity: imageLoaded ? 1 : 0,
               padding: imagePadding,
               boxSizing: "border-box",
               zIndex: 2,

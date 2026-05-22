@@ -21,6 +21,8 @@ function sumByCategory(transactions = []) {
   }, {});
 }
 
+const WEEKS_PER_MONTH = 52 / 12;
+
 const renewalCategoryMeta = {
   housing: { label: "Housing & Utilities", color: "#38d996" },
   subs: { label: "Subscriptions", color: "#a276ff" },
@@ -147,6 +149,29 @@ describe("demo audit payload", () => {
       expect(Number(scenario.form.ally), scenarioId).toBe(savingsTotal);
       expect(scenario.form.budgetActuals, scenarioId).toEqual(scenario.budgetActuals);
     }
+  });
+
+  it("emits monthly parsed categories for every curated demo audit stage", () => {
+    const referenceDate = new Date("2026-04-20T12:00:00.000Z");
+
+    for (const scenarioId of DEMO_SCENARIO_ORDER) {
+      const scenario = buildDemoScenario(referenceDate, scenarioId);
+      const payload = getDemoAuditPayload({}, [], scenarioId);
+
+      for (const [category, weeklyActual] of Object.entries(scenario.budgetActuals || {})) {
+        expect(payload.audit.parsed.categories?.[category]?.total, `${scenarioId}:${category}`).toBe(
+          roundedCurrency(Number(weeklyActual) * WEEKS_PER_MONTH)
+        );
+      }
+    }
+  });
+
+  it.each(DEMO_SCENARIO_ORDER)("populates parsed categories from budgetActuals for %s", (scenarioId) => {
+    const referenceDate = new Date("2026-04-20T12:00:00.000Z");
+    const scenario = buildDemoScenario(referenceDate, scenarioId);
+    const payload = getDemoAuditPayload({}, [], scenarioId);
+
+    expect(Object.keys(payload.audit.parsed.categories || {})).toEqual(Object.keys(scenario.budgetActuals || {}));
   });
 
   it("models one Maya Chen persona progressing across the four curated demo stages", () => {

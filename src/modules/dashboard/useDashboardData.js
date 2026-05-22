@@ -16,6 +16,7 @@ import { buildDailyBriefModel } from "./dailyBrief.js";
 import { buildDashboardSafetyModel } from "./safetyModel.js";
 import { computeFreedomScore } from "./freedomScore.js";
 import { getOtherAssetSourceId } from "../assetSourceIds.js";
+import { resolveGoalCurrentAmount } from "../savingsGoalModel.js";
 
 export function getVisibleBankAccountBalance(account = {}) {
   if (!account?._plaidManualFallback && account?._plaidBalance != null) {
@@ -44,10 +45,17 @@ export function computeCashTotalsFromBankAccounts(bankAccounts = []) {
 }
 
 export function getInvestmentHoldingValue(holding = {}, marketPrices = {}) {
+  const shares = Number(holding?.shares) || 0;
+  // Price-locked holdings (e.g. deterministic demo fixtures) must ignore live
+  // quotes so every surface reconciles to the same seeded value.
+  const refreshedPrice = Number(marketPrices?.[holding?.symbol]?.price);
+  if (!holding?.priceLocked && Number.isFinite(refreshedPrice) && refreshedPrice > 0 && shares > 0) {
+    return refreshedPrice * shares;
+  }
   const manualValue = Number(holding?.manualValue ?? holding?.value);
   if (Number.isFinite(manualValue) && manualValue >= 0) return manualValue;
-  const price = marketPrices?.[holding?.symbol]?.price ?? holding?.lastKnownPrice ?? 0;
-  return (parseFloat(holding?.shares) || 0) * price;
+  const fallbackPrice = Number(holding?.lastKnownPrice) || 0;
+  return shares * fallbackPrice;
 }
 
 export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {}) {
@@ -138,6 +146,63 @@ export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {})
   return { accounts: result, total: grandTotal, displayTotal: displayGrandTotal };
 }
 
+export function computePortfolioMetrics({
+  financialConfig = {},
+  bankAccounts = [],
+  cards = [],
+  investmentSnapshot = {},
+  dashboardMetrics = {},
+} = {}) {
+  const savingsGoals = financialConfig?.savingsGoals || [];
+  const otherAssets = financialConfig?.otherAssets || [];
+  const nonCardDebts = financialConfig?.nonCardDebts || [];
+
+  const excludedOtherAssetIds = new Set(financialConfig?.excludedOtherAssetIds || []);
+  const totalOtherAssetsDisplay = otherAssets.reduce((s, a) => s + (a.value || 0), 0);
+  const totalOtherAssets = otherAssets.reduce((s, a, index) => {
+    if (excludedOtherAssetIds.has(getOtherAssetSourceId(a, index))) return s;
+    return s + (a.value || 0);
+  }, 0);
+  const totalDebtBalance = nonCardDebts.reduce((s, d) => s + (d.balance || 0), 0);
+
+  const cashAccounts = computeCashTotalsFromBankAccounts(bankAccounts);
+  const aiChecking = dashboardMetrics?.checking ?? financialConfig?.checkingBalance ?? 0;
+  const aiSavings = dashboardMetrics?.vault ?? financialConfig?.vaultBalance ?? 0;
+
+  // Spendable cash = checking accounts ONLY (what you can actually spend today)
+  const spendableCash = cashAccounts.hasCashAccounts ? cashAccounts.checking : aiChecking;
+  const savingsGoalReferenceTotal = savingsGoals.reduce((s, g) => s + resolveGoalCurrentAmount(g, bankAccounts), 0);
+  // Savings goals are planning references. Actual cash is counted through linked/manual savings accounts.
+  const savingsCash = cashAccounts.hasCashAccounts ? cashAccounts.savings : aiSavings;
+  // Total liquid = checking + savings (for net worth / overview)
+  const liquidCash = spendableCash + savingsCash;
+
+  // Credit card balances are liabilities — include in net worth
+  const ccDebt = cards.reduce((s, c) => {
+    const bal = parseFloat(c._plaidBalance ?? c.balance) || 0;
+    if ((c.type === "credit" || !c.type) && bal > 0) return s + bal;
+    return s;
+  }, 0);
+
+  const totalInvestments = investmentSnapshot?.total || 0;
+  const totalInvestmentsDisplay = investmentSnapshot?.displayTotal || 0;
+  const netWorth = liquidCash + totalInvestments + totalOtherAssets - totalDebtBalance - ccDebt;
+
+  return {
+    spendableCash,
+    savingsCash,
+    liquidCash,
+    netWorth,
+    ccDebt,
+    totalDebtBalance,
+    totalOtherAssets,
+    totalOtherAssetsDisplay,
+    savingsGoalReferenceTotal,
+    totalInvestments,
+    totalInvestmentsDisplay,
+  };
+}
+
 function summarizeTrend(data, key, formatter) {
   if (!Array.isArray(data) || data.length < 2) {
     return { direction: "flat", change: "insufficient data", start: null, end: null };
@@ -182,51 +247,7 @@ export default function useDashboardData() {
 
   // ── Unified Master Portfolio Metrics ──
   const portfolioMetrics = useMemo(() => {
-    const savingsGoals = financialConfig?.savingsGoals || [];
-    const otherAssets = financialConfig?.otherAssets || [];
-    const nonCardDebts = financialConfig?.nonCardDebts || [];
-
-    const excludedOtherAssetIds = new Set(financialConfig?.excludedOtherAssetIds || []);
-    const totalOtherAssetsDisplay = otherAssets.reduce((s, a) => s + (a.value || 0), 0);
-    const totalOtherAssets = otherAssets.reduce((s, a, index) => {
-      if (excludedOtherAssetIds.has(getOtherAssetSourceId(a, index))) return s;
-      return s + (a.value || 0);
-    }, 0);
-    const totalDebtBalance = nonCardDebts.reduce((s, d) => s + (d.balance || 0), 0);
-
-    const cashAccounts = computeCashTotalsFromBankAccounts(bankAccounts);
-    const aiChecking = dashboardMetrics?.checking ?? financialConfig?.checkingBalance ?? 0;
-    const aiSavings = dashboardMetrics?.vault ?? financialConfig?.vaultBalance ?? 0;
-
-    // Spendable cash = checking accounts ONLY (what you can actually spend today)
-    const spendableCash = cashAccounts.hasCashAccounts ? cashAccounts.checking : aiChecking;
-    // Savings = vault/savings accounts + earmarked savings goals
-    const savingsCash = (cashAccounts.hasCashAccounts ? cashAccounts.savings : aiSavings)
-      + savingsGoals.reduce((s, g) => s + (g.currentAmount || 0), 0);
-    // Total liquid = checking + savings (for net worth / overview)
-    const liquidCash = spendableCash + savingsCash;
-
-    // Credit card balances are liabilities — include in net worth
-    const ccDebt = cards.reduce((s, c) => {
-      const bal = parseFloat(c._plaidBalance ?? c.balance) || 0;
-      if ((c.type === "credit" || !c.type) && bal > 0) return s + bal;
-      return s;
-    }, 0);
-
-    const netWorth = liquidCash + investmentSnapshot.total + totalOtherAssets - totalDebtBalance - ccDebt;
-
-    return {
-      spendableCash,
-      savingsCash,
-      liquidCash,
-      netWorth,
-      ccDebt,
-      totalDebtBalance,
-      totalOtherAssets,
-      totalOtherAssetsDisplay,
-      totalInvestments: investmentSnapshot.total,
-      totalInvestmentsDisplay: investmentSnapshot.displayTotal,
-    };
+    return computePortfolioMetrics({ financialConfig, bankAccounts, cards, investmentSnapshot, dashboardMetrics });
   }, [financialConfig, bankAccounts, cards, investmentSnapshot.total, investmentSnapshot.displayTotal, dashboardMetrics?.checking, dashboardMetrics?.vault]);
 
   const advisoryInvestmentTotal = investmentSnapshot.displayTotal ?? investmentSnapshot.total;
@@ -511,8 +532,8 @@ export default function useDashboardData() {
           result.push({
             icon: "📈",
             color: T.status.green,
-            title: "Audit Score",
-            text: `${latestScore} — ${Math.round(latestScore - avgScore)}pts above demo audit trend`,
+            title: "Freedom Score",
+            text: `${latestScore}/100, ${Math.round(latestScore - avgScore)}pts above demo trend`,
           });
         }
       }
@@ -629,15 +650,15 @@ export default function useDashboardData() {
           result.push({
             icon: "📉",
             color: T.status.amber,
-            title: "Audit Score Drop",
-            text: `${latest} — below ${Math.round(avg)} avg`,
+            title: "Freedom Score",
+            text: `${latest}/100, below ${Math.round(avg)} avg`,
           });
         else if (latest > avg + 5 && latest >= 70)
           result.push({
             icon: "📈",
             color: T.status.green,
-            title: "Audit Score",
-            text: `${latest} — ${Math.round(latest - avg)}pts above avg`,
+            title: "Freedom Score",
+            text: `${latest}/100, ${Math.round(latest - avg)}pts above avg`,
           });
       }
       if (

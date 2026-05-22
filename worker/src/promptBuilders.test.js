@@ -59,4 +59,23 @@ describe("promptBuilders", () => {
     expect(defaultPrompt).not.toContain(OPTIMIZE_STAGE_DOCTRINE);
     expect(optimizePrompt).toContain(OPTIMIZE_STAGE_DOCTRINE);
   });
+
+  it("instructs audit categories to use monthly display-name keyed totals", () => {
+    const prompt = getSystemPromptCore(
+      { currencyCode: "USD" },
+      [],
+      [],
+      "",
+      null,
+      {
+        budgetContext: {
+          paychecksPerMonth: 2.17,
+          lines: [{ name: "Groceries", bucket: "needs", perCycleTarget: 225 }],
+        },
+      }
+    );
+
+    expect(prompt).toContain("values shaped as { total: monthlyDollarNumber }");
+    expect(prompt).toContain("MONTHLY dollars spent, not weekly or cycle-based");
+  });
 });

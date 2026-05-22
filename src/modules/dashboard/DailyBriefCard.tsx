@@ -175,8 +175,8 @@ export default function DailyBriefCard({
         marginBottom: 12,
         background: "transparent",
         border: "none",
-        borderTop: `1px solid ${T.border.subtle}`,
-        borderBottom: `1px solid ${T.border.subtle}`,
+        borderTop: "1px solid rgba(148,163,184,0.24)",
+        borderBottom: "1px solid rgba(148,163,184,0.24)",
         boxShadow: "none",
       }}
     >
@@ -237,7 +237,7 @@ export default function DailyBriefCard({
               borderRadius: 0,
               background: theme.glassPanelStrong,
               border: "none",
-              borderTop: `1px solid ${T.border.subtle}`,
+              borderTop: "1px solid rgba(148,163,184,0.11)",
               boxShadow: "none",
               minWidth: 0,
             }}

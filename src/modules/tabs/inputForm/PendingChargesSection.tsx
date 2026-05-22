@@ -70,10 +70,19 @@ export function PendingChargesSection({
   const hasPendingCharges = pendingCharges.length > 0;
 
   return (
-    <Card style={{ marginBottom: 8, position: "relative", ...vaultSectionFrameStyle() }}>
+    <Card
+      style={{
+        marginBottom: 0,
+        position: "relative",
+        ...vaultSectionFrameStyle(),
+        borderRadius: 18,
+        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
+      }}
+    >
       <div
         style={{
-          minHeight: 76,
+          minHeight: 70,
           padding: AUDIT_SECTION_HEADER_PADDING,
           display: "grid",
           gridTemplateColumns: "34px minmax(0, 1fr) auto",

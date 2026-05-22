@@ -1,12 +1,20 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useMemo,useState } from "react";
-  import type { NonCardDebt,OtherAsset,SavingsGoal } from "../../types/index.js";
+  import type { BankAccount,NonCardDebt,OtherAsset,SavingsGoal } from "../../types/index.js";
   import FinancialRow from "../components/FinancialRow.js";
   import { Mono } from "../components.js";
   import { T } from "../constants.js";
+  import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
   import DatePickerField from "../DatePickerField.js";
   import { Check,ChevronDown,Edit3,Link2,Plus,ReceiptText,Target,Trash2,TrendingDown,TrendingUp,Wallet } from "../icons";
+  import {
+    findSavingsGoalAccount,
+    getSavingsGoalMode,
+    getVisibleGoalAccountBalance,
+    resolveGoalCurrentAmount,
+    validateAllocations,
+  } from "../savingsGoalModel.js";
   import UiGlyph from "../UiGlyph.js";
   import { Badge,Card } from "../ui.js";
   import { fmt } from "../utils.js";
@@ -47,6 +55,7 @@ interface EditDebtForm {
 
 export default function OtherAssetsSection({ collapsedSections, setCollapsedSections, openSheet }: OtherAssetsSectionProps) {
     const { financialConfig, setFinancialConfig } = useSettings();
+    const { bankAccounts } = usePortfolio();
     const assetHeaderAccent = vaultAssetHeaderAccent();
     const debtHeaderAccent = vaultDebtHeaderAccent();
 
@@ -93,10 +102,46 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
     // ── SAVINGS GOALS ──
     const savingsGoals: SavingsGoal[] = financialConfig?.savingsGoals || [];
     const [editingGoalIndex, setEditingGoalIndex] = useState<number | null>(null);
+    const goalSourceAccounts = useMemo(
+        () => (bankAccounts || []).filter((account: BankAccount) => {
+            const type = String(account?.accountType || "").toLowerCase();
+            return type === "checking" || type === "savings";
+        }),
+        [bankAccounts]
+    );
+    const allocationValidation = useMemo(
+        () => validateAllocations(savingsGoals, goalSourceAccounts),
+        [savingsGoals, goalSourceAccounts]
+    );
+    const overAllocatedAccountIdSet = useMemo(
+        () => new Set(allocationValidation.overAllocatedAccountIds),
+        [allocationValidation]
+    );
+    const getGoalAccountOptionId = (account: BankAccount) => String(account?.id || account?._plaidAccountId || "");
+    const getGoalAccountValidationId = (account: BankAccount | null) => String(account?._plaidAccountId || account?.id || "");
+    const getGoalAccountLabel = (account: BankAccount) => {
+        const type = String(account?.accountType || "account").toLowerCase();
+        const bank = account?.bank ? `${account.bank} ` : "";
+        const name = account?.name || type;
+        return `${bank}${name} (${type})`;
+    };
     const updateGoal = <K extends keyof SavingsGoal>(i: number, k: K, v: SavingsGoal[K]) => {
         setFinancialConfig((prev) => {
             const arr = [...(prev?.savingsGoals || [])];
             arr[i] = { ...arr[i], [k]: v };
+            return { ...prev, savingsGoals: arr };
+        });
+    };
+    const updateGoalMode = (i: number, mode: NonNullable<SavingsGoal["mode"]>) => {
+        setFinancialConfig((prev) => {
+            const arr = [...(prev?.savingsGoals || [])];
+            const currentGoal = arr[i] || {};
+            const firstAccountId = goalSourceAccounts[0] ? getGoalAccountOptionId(goalSourceAccounts[0]) : null;
+            arr[i] = {
+                ...currentGoal,
+                mode,
+                linkedAccountId: mode === "manual" ? null : (currentGoal.linkedAccountId || firstAccountId),
+            };
             return { ...prev, savingsGoals: arr };
         });
     };
@@ -228,13 +273,17 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                             {savingsGoals.length > 0 && (
                                 <div style={{ display: "flex", flexDirection: "column" }}>
                                     {savingsGoals.map((goal, i) => {
+                                        const goalMode = getSavingsGoalMode(goal);
+                                        const linkedGoalAccount = findSavingsGoalAccount(goal, goalSourceAccounts);
+                                        const goalAccountBalance = linkedGoalAccount ? getVisibleGoalAccountBalance(linkedGoalAccount) : 0;
+                                        const overAllocated = goalMode === "allocated" && overAllocatedAccountIdSet.has(getGoalAccountValidationId(linkedGoalAccount));
                                         const targetAmount = goal.targetAmount ?? 0;
-                                        const currentAmount = goal.currentAmount ?? 0;
+                                        const currentAmount = resolveGoalCurrentAmount(goal, goalSourceAccounts);
                                         const pct =
                                             targetAmount > 0
                                                 ? Math.min(100, Math.round((currentAmount / targetAmount) * 100))
                                                 : 0;
-                                        const color = pct >= 100 ? T.status.green : pct >= 50 ? T.accent.primary : T.status.amber;
+                                        const color = overAllocated ? T.status.red : pct >= 100 ? T.status.green : pct >= 50 ? T.accent.primary : T.status.amber;
                                         return (
                                             <div key={i}>
                                                 <div style={vaultLeafRowStyle(i >= savingsGoals.length - 1)}>
@@ -281,6 +330,55 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 >
                                                                     <Trash2 size={13} />
                                                                 </button>
+                                                            </div>
+                                                            <div style={{ display: "grid", gridTemplateColumns: goalMode === "manual" ? "1fr" : "0.8fr 1.2fr", gap: 6 }}>
+                                                                <select
+                                                                    value={goalMode}
+                                                                    onChange={e => updateGoalMode(i, e.target.value as NonNullable<SavingsGoal["mode"]>)}
+                                                                    aria-label="Savings goal tracking mode"
+                                                                    style={{
+                                                                        width: "100%",
+                                                                        padding: "7px 8px",
+                                                                        borderRadius: T.radius.sm,
+                                                                        border: `1px solid ${T.border.default}`,
+                                                                        background: T.bg.card,
+                                                                        color: T.text.primary,
+                                                                        fontSize: 10,
+                                                                        fontWeight: 750,
+                                                                    }}
+                                                                >
+                                                                    <option value="manual">Manual</option>
+                                                                    <option value="linked">Linked account</option>
+                                                                    <option value="allocated">Allocated slice</option>
+                                                                </select>
+                                                                {goalMode !== "manual" && (
+                                                                    <select
+                                                                        value={goal.linkedAccountId || ""}
+                                                                        onChange={e => updateGoal(i, "linkedAccountId", e.target.value || null)}
+                                                                        aria-label="Savings goal source account"
+                                                                        style={{
+                                                                            width: "100%",
+                                                                            minWidth: 0,
+                                                                            padding: "7px 8px",
+                                                                            borderRadius: T.radius.sm,
+                                                                            border: `1px solid ${overAllocated ? `${T.status.red}80` : T.border.default}`,
+                                                                            background: T.bg.card,
+                                                                            color: T.text.primary,
+                                                                            fontSize: 10,
+                                                                            fontWeight: 750,
+                                                                        }}
+                                                                    >
+                                                                        <option value="">Select source account</option>
+                                                                        {goalSourceAccounts.map((account) => {
+                                                                            const accountId = getGoalAccountOptionId(account);
+                                                                            return (
+                                                                                <option key={accountId} value={accountId}>
+                                                                                    {getGoalAccountLabel(account)}
+                                                                                </option>
+                                                                            );
+                                                                        })}
+                                                                    </select>
+                                                                )}
                                                             </div>
                                                             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
                                                                 <div style={{ position: "relative" }}>
@@ -335,16 +433,19 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         inputMode="decimal"
                                                                         pattern="[0-9]*[.,]?[0-9]*"
                                                                         enterKeyHint="done"
-                                                                        value={goal.currentAmount || ""}
-                                                                        onChange={e => updateGoal(i, "currentAmount", parseFloat(e.target.value) || 0)}
-                                                                        placeholder="Current"
+                                                                        value={goalMode === "linked" ? (linkedGoalAccount ? goalAccountBalance.toFixed(2) : "") : goal.currentAmount || ""}
+                                                                        onChange={e => {
+                                                                            if (goalMode !== "linked") updateGoal(i, "currentAmount", parseFloat(e.target.value) || 0);
+                                                                        }}
+                                                                        placeholder={goalMode === "linked" ? "Linked" : "Current"}
+                                                                        disabled={goalMode === "linked"}
                                                                         style={{
                                                                             width: "100%",
                                                                             padding: "6px 6px 6px 16px",
                                                                             borderRadius: T.radius.sm,
-                                                                            border: `1px solid ${T.border.default}`,
-                                                                            background: T.bg.card,
-                                                                            color: T.text.primary,
+                                                                            border: `1px solid ${overAllocated ? `${T.status.red}80` : T.border.default}`,
+                                                                            background: goalMode === "linked" ? `${T.bg.surface}A8` : T.bg.card,
+                                                                            color: goalMode === "linked" ? T.text.dim : T.text.primary,
                                                                             fontSize: 10,
                                                                         }}
                                                                     />
@@ -367,11 +468,32 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     }}
                                                                 />
                                                             </div>
-                                                            <div style={{ fontSize: 8, color: T.text.muted, display: "flex", gap: 16 }}>
-                                                                <span>Target $</span>
-                                                                <span>Current $</span>
-                                                                <span>Target Date</span>
+                                                            <div
+                                                                style={{
+                                                                    display: "grid",
+                                                                    gridTemplateColumns: "1fr 1fr 1fr",
+                                                                    gap: 6,
+                                                                    fontSize: 8,
+                                                                    color: T.text.muted,
+                                                                }}
+                                                            >
+                                                                <span style={{ minWidth: 0 }}>Target $</span>
+                                                                <span style={{ minWidth: 0 }}>Current $</span>
+                                                                <span style={{ minWidth: 0 }}>Target Date</span>
                                                             </div>
+                                                            {goalMode === "linked" && (
+                                                                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 9, color: T.text.muted }}>
+                                                                    <Link2 size={10} />
+                                                                    Current progress is read from the linked account balance and is not added to portfolio value.
+                                                                </div>
+                                                            )}
+                                                            {goalMode === "allocated" && (
+                                                                <div style={{ fontSize: 9, color: overAllocated ? T.status.red : T.text.muted }}>
+                                                                    {overAllocated
+                                                                        ? "Allocated goals exceed this source account balance. Lower one allocation or choose another account."
+                                                                        : "Allocated amount is a visual slice of the linked account and is not added to portfolio value."}
+                                                                </div>
+                                                            )}
                                                             <button type="button"
                                                                 onClick={() => setEditingGoalIndex(null)}
                                                                 className="hover-lift"
@@ -409,6 +531,24 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         ${currentAmount.toLocaleString()} / $
                                                                         {targetAmount.toLocaleString()}
                                                                     </Mono>
+                                                                    {goalMode !== "manual" && (
+                                                                        <span
+                                                                            title={linkedGoalAccount ? getGoalAccountLabel(linkedGoalAccount) : "No source account selected"}
+                                                                            style={{
+                                                                                maxWidth: 74,
+                                                                                overflow: "hidden",
+                                                                                textOverflow: "ellipsis",
+                                                                                whiteSpace: "nowrap",
+                                                                                color: overAllocated ? T.status.red : T.text.dim,
+                                                                                fontSize: 8,
+                                                                                fontWeight: 850,
+                                                                                letterSpacing: "0.04em",
+                                                                                textTransform: "uppercase",
+                                                                            }}
+                                                                        >
+                                                                            {goalMode === "linked" ? "Linked" : "Allocated"}
+                                                                        </span>
+                                                                    )}
                                                                     <button type="button"
                                                                         onClick={(e) => {
                                                                             e.preventDefault();

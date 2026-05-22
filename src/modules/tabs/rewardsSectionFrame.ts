@@ -53,11 +53,12 @@ export function rewardsListRowStyle(): CSSProperties {
 }
 
 export function rewardsOpenSectionStyle(tone: string, options: { gap?: number; padding?: string } = {}): CSSProperties {
+  const separatorAlpha = tone === T.status.purple ? "52" : "32";
   return {
     display: "grid",
     gap: options.gap ?? 12,
     padding: options.padding ?? "16px 0 0",
-    borderTop: `1px solid ${tone}32`,
+    borderTop: `1px solid ${tone}${separatorAlpha}`,
     background: "transparent",
     boxShadow: "none",
   };

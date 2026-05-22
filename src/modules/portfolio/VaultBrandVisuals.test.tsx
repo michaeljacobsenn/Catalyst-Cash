@@ -125,18 +125,16 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelectorAll("[data-brand-kind='institution'][data-brand-identifier='capitalone']")).toHaveLength(2);
   });
 
-  it("renders credit card rows with issuer BrandMark", () => {
+  it("renders credit card issuer groups with one issuer BrandMark", () => {
     mockState.portfolio.cards = [
       { id: "card-1", institution: "Capital One", issuer: "Capital One", name: "SavorOne", balance: 120, limit: 5000, last4: "1184" },
+      { id: "card-2", institution: "Capital One", issuer: "Capital One", name: "Venture", balance: 50, limit: 8000, last4: "8812" },
     ];
 
     renderCreditCards();
 
-    const visual = container?.querySelector("[data-card-brand-visual='true']") as HTMLElement | null;
-    expect(visual).toBeTruthy();
-    expect(visual?.style.width).toBe("40px");
-    expect(visual?.style.height).toBe("40px");
-    expect(container?.querySelector("[data-brand-kind='issuer'][data-brand-identifier='capitalone']")).toBeTruthy();
+    expect(container?.querySelectorAll("[data-brand-kind='issuer'][data-brand-identifier='capitalone']")).toHaveLength(1);
+    expect(container?.querySelector("[data-card-brand-visual='true']")).toBeNull();
   });
 
   it("renders credit card last-four in row metadata instead of inside the logo tile", () => {
@@ -204,7 +202,7 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelector("[data-brand-kind='institution'][data-brand-identifier='healthequity']")).toBeTruthy();
   });
 
-  it("renders manual crypto holdings with asset BrandMark", () => {
+  it("renders manual crypto holdings as compact text rows without per-holding asset marks", () => {
     mockState.settings.financialConfig = {
       holdings: { roth: [], k401: [], brokerage: [], crypto: [{ id: "btc-1", symbol: "BTC-USD", shares: 0.25, manualValue: 15000 }], hsa: [] },
       plaidInvestments: [],
@@ -215,10 +213,11 @@ describe("Vault brand visuals", () => {
 
     renderInvestments();
 
-    expect(container?.querySelector("[data-brand-kind='asset'][data-brand-identifier='btc']")).toBeTruthy();
+    expect(container?.textContent).toContain("BTC");
+    expect(container?.querySelector("[data-brand-kind='asset'][data-brand-identifier='btc']")).toBeNull();
   });
 
-  it("keeps manual equity holdings on the generic security visual", () => {
+  it("keeps manual equity holdings compact without generic security visuals", () => {
     mockState.settings.financialConfig = {
       holdings: { roth: [], k401: [], brokerage: [{ id: "aapl-1", symbol: "AAPL", shares: 5, manualValue: 1000 }], crypto: [], hsa: [] },
       plaidInvestments: [],
@@ -228,7 +227,8 @@ describe("Vault brand visuals", () => {
 
     renderInvestments();
 
-    expect(container?.querySelector("[data-investment-holding-visual='security']")).toBeTruthy();
+    expect(container?.textContent).toContain("AAPL");
+    expect(container?.querySelector("[data-investment-holding-visual='security']")).toBeNull();
     expect(container?.querySelector("[data-brand-kind='asset']")).toBeNull();
   });
 

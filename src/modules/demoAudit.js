@@ -4,6 +4,8 @@ import { generateStrategy } from "./engine.js";
 import { getGradeLetter } from "./mathHelpers.js";
 import { parseAudit, validateParsedAuditConsistency } from "./utils.js";
 
+const WEEKS_PER_MONTH = 52 / 12;
+
 function currency(amount) {
   return `$${Number(amount || 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -100,6 +102,15 @@ function buildCurrentDemoAuditJson({
   const nextActionDetail = primaryActionDetail;
 
   const spendingTotal = Object.values(budgetActuals).reduce((sum, value) => sum + (Number(value) || 0), 0);
+  const categories = Object.fromEntries(
+    Object.entries(budgetActuals || {})
+      .map(([category, weeklyAmount]) => {
+        const total = Number(weeklyAmount) * WEEKS_PER_MONTH;
+        if (!category || !Number.isFinite(total)) return null;
+        return [category, { total: Math.round(total * 100) / 100 }];
+      })
+      .filter(Boolean)
+  );
   const spendingDelta = weeklyAllowance - spendingTotal;
   const spendingDeltaLabel = `${spendingDelta >= 0 ? "UNDER" : "OVER"} by ${currency(Math.abs(spendingDelta))}`;
   const topCategories = Object.entries(budgetActuals || {})
@@ -301,6 +312,7 @@ function buildCurrentDemoAuditJson({
         ? `${currency(debtTotal)} of revolving debt is the main drag right now. Treat payoff as the highest-return move.`
         : "Debt-free and 0% utilization keep the credit profile clean while surplus compounds.",
     },
+    categories,
     paceData,
   };
 }

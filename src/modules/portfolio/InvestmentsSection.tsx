@@ -148,10 +148,15 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
     }, []);
 
     const getManualHoldingValue = useCallback((holding: InvestmentHolding) => {
+        const shares = Number(holding?.shares) || 0;
+        const refreshedPrice = Number(investPrices[holding?.symbol]?.price);
+        // Price-locked holdings (deterministic demo fixtures) ignore live quotes.
+        if (!holding?.priceLocked && Number.isFinite(refreshedPrice) && refreshedPrice > 0 && shares > 0) {
+            return refreshedPrice * shares;
+        }
         const manualValue = Number(holding?.manualValue ?? (holding as { value?: unknown })?.value);
         if (Number.isFinite(manualValue) && manualValue >= 0) return manualValue;
-        const price = investPrices[holding?.symbol]?.price || 0;
-        return price * (Number(holding?.shares) || 0);
+        return 0;
     }, [investPrices]);
 
     // Fetch fresh prices on mount or when symbols change
@@ -748,6 +753,8 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                         const price = investPrices[h.symbol];
                                                         const holdingValue = getManualHoldingValue(h);
                                                         const hasManualValue = Number.isFinite(Number(h?.manualValue ?? (h as { value?: unknown })?.value));
+                                                        const refreshedPrice = Number(price?.price);
+                                                        const hasRefreshedValue = Number.isFinite(refreshedPrice) && refreshedPrice > 0 && (Number(h?.shares) || 0) > 0;
                                                         const sourceId = getManualHoldingSourceId(key, h);
                                                         const holdingExcluded = isManualHoldingExcluded(excludedInvestmentSourceIdsList, key, h);
 	                                                        const editKey = `${key}:${h.id || originalIndex}`;
@@ -759,7 +766,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
 	                                                                    <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.05, overflowWrap: "anywhere" }}>
 	                                                                        {displaySymbol}
 	                                                                    </span>
-	                                                                    {!hasManualValue && typeof price?.changePct === "number" && (
+	                                                                    {hasRefreshedValue && typeof price?.changePct === "number" && (
 	                                                                        <span
 	                                                                            style={{
 	                                                                                fontSize: 8.5,
@@ -779,7 +786,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
 	                                                                    <span style={{ fontSize: 9, color: T.text.dim, fontWeight: 750, letterSpacing: "0.02em", textTransform: "uppercase" }}>
 	                                                                        {key === "crypto" ? `${h.shares} units` : `${h.shares} sh`}
 	                                                                    </span>
-	                                                                    {hasManualValue && (
+	                                                                    {hasManualValue && !hasRefreshedValue && (
 	                                                                        <span style={{ fontSize: 8, color: T.text.dim, fontWeight: 750, textTransform: "uppercase", letterSpacing: "0.04em" }}>
 	                                                                            Manual
 	                                                                        </span>

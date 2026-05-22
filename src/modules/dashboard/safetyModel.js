@@ -121,29 +121,36 @@ export function buildDashboardSafetyModel({
   const floorGap = protectedNeed - safeSpendableCash;
   const normalizedStatus = String(auditStatus || "UNKNOWN").toUpperCase();
 
+  const urgentShortfall = Math.max(25, safeAllowance * 0.25);
+  const cautionCushion = Math.max(40, safeAllowance * 0.5);
+
   let level = "stable";
-  if (safeSpendableCash <= 0 || safeToSpend < 0 || normalizedStatus.includes("RED")) {
+  if (
+    safeSpendableCash <= 0 ||
+    safeToSpend < -urgentShortfall ||
+    (normalizedStatus.includes("RED") && safeToSpend < cautionCushion)
+  ) {
     level = "urgent";
   } else if (
-    safeToSpend < Math.max(50, safeAllowance * 0.75) ||
-    (runwayWeeks != null && runwayWeeks < 1.5) ||
+    safeToSpend < cautionCushion ||
+    (runwayWeeks != null && runwayWeeks < 1.25) ||
     normalizedStatus.includes("YELLOW") ||
-    (healthScore != null && healthScore < 70)
+    (healthScore != null && healthScore < 62)
   ) {
     level = "caution";
   }
 
   const headline =
-    level === "urgent" ? "Cash protection is not fully covered." :
+    level === "urgent" ? "Your bills and cash floor need attention." :
     level === "caution" ? "You are covered, but the cushion is thin." :
-    "You are currently covered with a real cash buffer.";
+    "Your bills and cash floor are covered.";
 
   const summary =
     level === "urgent"
-      ? "Protect bills, floor cash, and card minimums before any optional spending."
+      ? "Cover bills, card minimums, and your cash floor before optional spending."
       : level === "caution"
-        ? "Keep this week deliberate and avoid treating savings or future income as already available."
-        : "You can spend from checking without breaching the protected cash layer, as long as spending stays controlled.";
+        ? "Keep spending deliberate and use only money already available in checking."
+        : "You have room to spend from checking while keeping bills and your cash floor covered.";
 
   return {
     level,

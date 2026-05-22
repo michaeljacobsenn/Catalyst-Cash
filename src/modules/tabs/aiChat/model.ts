@@ -199,7 +199,7 @@ export function getChatViewportDensity({
     compactEmbedded,
     denseEmbedded,
     ultraDenseEmbedded,
-    suggestionCardMinHeight: ultraDenseEmbedded ? 68 : denseEmbedded ? 74 : compactEmbedded ? 82 : 88,
+    suggestionCardMinHeight: ultraDenseEmbedded ? 62 : denseEmbedded ? 68 : compactEmbedded ? 76 : 84,
     suggestionGridGap: ultraDenseEmbedded ? 5 : denseEmbedded ? 6 : 8,
     suggestionColumns: viewport.width <= 390 ? 1 : 2,
     emptyTopPadding: ultraDenseEmbedded ? 0 : denseEmbedded ? 8 : compactEmbedded ? 18 : 28,

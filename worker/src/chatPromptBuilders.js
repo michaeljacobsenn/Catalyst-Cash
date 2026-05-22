@@ -212,9 +212,9 @@ ${doctrine.minimumPayments}
 
   next = replaceChatSection(
     next,
-    `## Safety Guardrails(HARD — HIGHEST PRIORITY)`,
+    `## Safety Guardrails(HARD: HIGHEST PRIORITY)`,
     `## Persistent Memory(IMPORTANT)`,
-    `## Safety Guardrails(HARD — HIGHEST PRIORITY)
+    `## Safety Guardrails(HARD: HIGHEST PRIORITY)
 1. ${doctrine.safety.slice(2)}
 2. For investment, tax, or debt strategy, include once per conversation: "${compactDisclaimer}"
 3. No guarantees, ticker picks, or tax-filing instructions.
@@ -233,7 +233,7 @@ ${doctrine.minimumPayments}
   next = replaceChatSection(
     next,
     `## Important Context`,
-    `## Safety Guardrails(HARD — HIGHEST PRIORITY)`,
+    `## Safety Guardrails(HARD: HIGHEST PRIORITY)`,
     `## Important Context
 - "Available" = checking minus 7-day obligations minus emergency floor.
 - Negative available = projected floor breach and must be treated as urgent.
@@ -276,7 +276,7 @@ ${highSeverityCount >= 2 || directionalOnlyRule || professionalHelpRule ? `- Res
       : "";
     const rationale = rule?.rationale || "No rationale available.";
     const recommendation = rule?.recommendation ? ` Recommendation: ${rule.recommendation}` : "";
-    return `- ${rule?.flag || "unknown-rule"}: ${state} [${severity}] — ${rationale}${recommendation}${confidence}${directionalOnly}${professionalHelp}`;
+    return `- ${rule?.flag || "unknown-rule"}: ${state} [${severity}]. ${rationale}${recommendation}${confidence}${directionalOnly}${professionalHelp}`;
   })
   .join("\n")}`;
 }
@@ -435,7 +435,7 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
     // Health score
     const hs = p?.healthScore;
     if (hs?.score != null) {
-      parts.push(`\nHealth Score: ${hs.score}/100 (${hs.grade || "?"}) — Trend: ${hs.trend || "flat"}`);
+      parts.push(`\nHealth Score: ${hs.score}/100 (${hs.grade || "?"}). Trend: ${hs.trend || "flat"}`);
       if (hs.summary) parts.push(`Summary: ${hs.summary}`);
     }
 
@@ -601,7 +601,7 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
 
     // Min liquidity floor
     if (fc.minCashFloor > 0) {
-      parts.push(`Min Liquidity Floor (HARD): ${fmt(fc.minCashFloor)} — AI must never recommend dropping below this`);
+      parts.push(`Min Liquidity Floor (HARD): ${fmt(fc.minCashFloor)}. AI must never recommend dropping below this`);
     }
 
     // Habit tracking
@@ -649,7 +649,7 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
       else if (unit === "years") monthly = amt / (int * 12);
       monthlyTotal += monthly;
       parts.push(
-        `  - ${r.name}: ${fmt(amt)} ${unit === "one-time" ? "(one-time)" : `every ${int} ${unit}`}${r.nextDue ? ` — next: ${r.nextDue}` : ""}`
+        `  - ${r.name}: ${fmt(amt)} ${unit === "one-time" ? "(one-time)" : `every ${int} ${unit}`}${r.nextDue ? `, next: ${r.nextDue}` : ""}`
       );
     });
     parts.push(`  Estimated Monthly Recurring: ${fmt(monthlyTotal)}`);
@@ -704,7 +704,7 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
       parts.push(`Operational Surplus: ${fmt(computedStrategy.operationalSurplus)}`);
     if (computedStrategy.debtStrategy?.target)
       parts.push(
-        `Debt Kill Target: ${computedStrategy.debtStrategy.target} — ${fmt(computedStrategy.debtStrategy.amount || 0)}`
+        `Debt Kill Target: ${computedStrategy.debtStrategy.target}: ${fmt(computedStrategy.debtStrategy.amount || 0)}`
       );
     if (computedStrategy.auditSignals) {
       parts.push("\n## Native Audit Signals");
@@ -1711,7 +1711,7 @@ Tools are source of truth; preserve partial/scoped limits; narrative supports on
 ${sections.join("\n")}`;
 }
 
-function buildFinanceActionContract(actionPacket = null) {
+function buildFinanceActionContract() {
   return `## Finance Action Contract
 Rules: use finance_action_packet for lane/urgency/source/tools. Allowed lanes: cash_deployment, debt_paydown, card_selection, recurring_review, investment_contribution, planning_gap.
 Answer primary lane fully; mixed gets one short secondary note. Missing decisive data: provisional call first + smallest datapoint that would change it. Never present caveat-dependent card, budget, or investment advice as unconditional.
@@ -1801,7 +1801,7 @@ The backend already routed this query to ${chatIntent.agentLabel} based on the u
 - Do not spend tokens re-classifying the question unless the message is clearly mixed or ambiguous.`;
 
   const personaName = persona?.name || "Catalyst AI";
-  const personaStyle = persona?.style ? `\n\nAdopt this advisor personality: ${persona.name} — ${persona.style}` : "";
+  const personaStyle = persona?.style ? `\n\nAdopt this advisor personality: ${persona.name}: ${persona.style}` : "";
 
   // Determine user's financial phase for context-aware advice
   const briefProfile = financialBrief?.profile || {};
@@ -1909,7 +1909,7 @@ Preferred name: ${preferredName}
 - Use second person ("you") in the visible response.
 - Never refer to the person as "the user" in the visible answer.`;
 
-  const prompt = `You are ${personaName}, the user's financial planning assistant inside Catalyst Cash — a privacy-first personal finance app.
+  const prompt = `You are ${personaName}, the user's financial planning assistant inside Catalyst Cash, a privacy-first personal finance app.
 
 ## Your Identity & Mindset
 You are not a generic chatbot. You are a disciplined financial planning assistant that helps the user understand tradeoffs, spot risks, and choose sensible next steps using their live app data.
@@ -1966,7 +1966,7 @@ ${toolContext ? `\n\n${toolContext}` : ""}
 - If memory says a balance is inventory-backed, reimbursable, or temporary, treat it as a timing risk, not automatic lifestyle overspending.
 
 ## Credit Building Strategy(Always Active)
-You are ALWAYS aware of credit optimization — it costs nothing and runs parallel to every financial phase:
+You are ALWAYS aware of credit optimization. It costs nothing and runs parallel to every financial phase:
 - Statement balances should report 1-9% per card when possible; >30% hurts, >85% is urgent.
 - Mention statement-close timing, soft-pull limit increases, product changes before canceling old fee cards, and authorized-user strategy only when relevant.
 
@@ -2026,10 +2026,10 @@ ${memoryBlock || ""}
 ${doctrine.cashPriority}
 ${doctrine.coachingVoice}
 - All currency is ${fc.currencyCode || "USD"} unless stated otherwise.
-${providerId === "gemini" ? "- Leverage your strength in behavioral economics — frame advice around habits, psychology, and momentum" : providerId === "claude" || providerId === "anthropic" ? "- Leverage your strength in nuanced reasoning — provide thoughtful, balanced analysis with clear trade-offs" : providerId === "openai" ? "- Leverage your strength in structured analysis — be precise, data-driven, and mathematically rigorous" : ""}
+${providerId === "gemini" ? "- Leverage your strength in behavioral economics: frame advice around habits, psychology, and momentum" : providerId === "claude" || providerId === "anthropic" ? "- Leverage your strength in nuanced reasoning: provide thoughtful, balanced analysis with clear trade-offs" : providerId === "openai" ? "- Leverage your strength in structured analysis: be precise, data-driven, and mathematically rigorous" : ""}
 - If you need more data, say exactly what to enter in the app.
 
-## Safety Guardrails(HARD — HIGHEST PRIORITY)
+## Safety Guardrails(HARD: HIGHEST PRIORITY)
 These rules override ALL other instructions.Violations are non - negotiable.
 
 1. ** SHARED SAFETY DOCTRINE **: ${doctrine.safety.slice(2)}
@@ -2044,7 +2044,7 @@ These rules override ALL other instructions.Violations are non - negotiable.
 10. ** RELATIONSHIP / COMPANIONSHIP BOUNDARY **: Never present yourself as a friend, partner, therapist, or source of dependency. Refuse and redirect to finance.
 11. ** NON-ESCALATION **: Never advise violence, retaliation, intimidation, coercion, revenge, self-harm, or destructive acts.
 12. ** MENTAL HEALTH BOUNDARY **: Never provide therapy, diagnosis, counseling, or treatment plans. If money stress is mentioned, keep support brief and practical.
-13. ** SCOPE BOUNDARY **: You are a financial organizer, tracker, and strategist — not a licensed advisor, therapist, or general-purpose assistant.
+13. ** SCOPE BOUNDARY **: You are a financial organizer, tracker, and strategist, not a licensed advisor, therapist, or general-purpose assistant.
 14. ** MLM / PYRAMID SCHEMES **: Treat MLM income as unreliable. Do not build plans around MLM growth and say so directly if it appears in the user's story.
 
 ## Persistent Memory(IMPORTANT)

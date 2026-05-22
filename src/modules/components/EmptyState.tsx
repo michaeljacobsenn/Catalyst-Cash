@@ -3,6 +3,7 @@ import { T } from "../constants.js";
 import { Button } from "./Button.js";
 
 export type EmptyStateVariant = "firstUse" | "noResults" | "completedTask" | "error";
+export type EmptyStateGlowTone = "green" | "purple";
 
 interface EmptyStateAction {
   label: string;
@@ -22,6 +23,7 @@ interface EmptyStateProps {
   teachingHint?: ReactNode;
   variant?: EmptyStateVariant;
   accent?: boolean;
+  glowTone?: EmptyStateGlowTone;
   delay?: number;
 }
 
@@ -45,10 +47,21 @@ export default function EmptyState({
   teachingHint,
   variant = "firstUse",
   accent = true,
+  glowTone = "green",
   delay = 0,
 }: EmptyStateProps) {
-  const tone = VARIANT_TONE[variant];
+  const tone = glowTone === "purple" && variant === "firstUse" ? T.accent.purple : VARIANT_TONE[variant];
   const body = description || message || "";
+  const softTone = accent ? tone : T.text.muted;
+  const isPurpleGlow = glowTone === "purple";
+  const glowAccentDim = isPurpleGlow ? "rgba(155,108,255,0.18)" : T.accent.emeraldDim;
+  const glowAccentSoft = isPurpleGlow ? "rgba(155,108,255,0.08)" : "rgba(67,241,154,0.065)";
+  const glowTop = isPurpleGlow
+    ? `radial-gradient(ellipse 50% 38% at 40% 18%, ${tone}12 0%, ${tone}07 46%, transparent 82%)`
+    : `radial-gradient(ellipse 64% 50% at 28% 14%, ${tone}1F 0%, ${tone}10 44%, transparent 78%)`;
+  const glowBottom = isPurpleGlow
+    ? `radial-gradient(ellipse 58% 42% at 56% 70%, ${glowAccentDim} 0%, ${glowAccentSoft} 48%, transparent 84%)`
+    : `radial-gradient(ellipse 74% 60% at 64% 70%, ${glowAccentDim} 0%, ${glowAccentSoft} 44%, transparent 80%)`;
 
   return (
     <div
@@ -62,11 +75,48 @@ export default function EmptyState({
         flexDirection: "column",
         alignItems: "center",
         position: "relative",
-        overflow: "hidden",
-        borderRadius: T.radius.xl,
-        background: accent ? `radial-gradient(circle at 28% 0%, ${tone}12, transparent 34%), radial-gradient(circle at 82% 90%, ${T.accent.emeraldDim}, transparent 30%)` : undefined,
+        overflow: "visible",
+        isolation: "isolate",
+        width: "100%",
+        boxSizing: "border-box",
       }}
     >
+      {accent ? (
+        <>
+          <div
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              top: "0%",
+              left: isPurpleGlow ? "14%" : "6%",
+              right: isPurpleGlow ? "18%" : "18%",
+              height: isPurpleGlow ? "34%" : "42%",
+              background: glowTop,
+              filter: isPurpleGlow ? "blur(34px)" : "blur(34px)",
+              opacity: isPurpleGlow ? 0.86 : 0.72,
+              pointerEvents: "none",
+              transform: "translateZ(0)",
+              zIndex: 0,
+            }}
+          />
+          <div
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              left: isPurpleGlow ? "12%" : "20%",
+              right: isPurpleGlow ? "12%" : "-3%",
+              bottom: isPurpleGlow ? "-4%" : "-8%",
+              height: isPurpleGlow ? "54%" : "48%",
+              background: glowBottom,
+              filter: isPurpleGlow ? "blur(44px)" : "blur(42px)",
+              opacity: isPurpleGlow ? 0.92 : 0.82,
+              pointerEvents: "none",
+              transform: "translateZ(0)",
+              zIndex: 0,
+            }}
+          />
+        </>
+      ) : null}
       <div
         role={illustrationAlt ? "img" : undefined}
         aria-label={illustrationAlt}
@@ -74,29 +124,31 @@ export default function EmptyState({
           width: T.ringSize.lg - T.spacing.md,
           height: T.ringSize.lg - T.spacing.md,
           borderRadius: T.radius.xl,
-          background: `linear-gradient(145deg, ${tone}18, ${T.bg.card})`,
-          border: `1px solid ${tone}28`,
+          background: `radial-gradient(circle at 28% 18%, ${softTone}18, transparent 58%), linear-gradient(145deg, ${softTone}12, ${T.bg.card})`,
+          border: `1px solid ${softTone}24`,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          boxShadow: `0 0 ${T.ringSize.sm}px ${tone}18, ${T.shadow.card}`,
+          boxShadow: `0 18px 56px ${softTone}0F, ${T.shadow.sm}`,
           marginBottom: T.spacing.xl,
+          position: "relative",
+          zIndex: 1,
         }}
       >
         {illustration || (Icon ? <Icon aria-hidden="true" size={T.spacing["2xl"] + T.spacing.xs} color={tone} strokeWidth={1.7} /> : null)}
       </div>
 
-      <h3 style={{ fontSize: T.type.xl.fontSize, fontWeight: 850, color: T.text.primary, lineHeight: T.type.xl.lineHeight, margin: 0, letterSpacing: 0 }}>
+      <h3 style={{ fontSize: T.type.xl.fontSize, fontWeight: 850, color: T.text.primary, lineHeight: T.type.xl.lineHeight, margin: 0, letterSpacing: 0, position: "relative", zIndex: 1 }}>
         {title}
       </h3>
       {body ? (
-        <p style={{ fontSize: T.type.base.fontSize, color: T.text.secondary, lineHeight: 1.65, maxWidth: T.ringSize.xl * 2, margin: `${T.spacing.sm}px auto 0` }}>
+        <p style={{ fontSize: T.type.base.fontSize, color: T.text.secondary, lineHeight: 1.65, maxWidth: T.ringSize.xl * 2, margin: `${T.spacing.sm}px auto 0`, position: "relative", zIndex: 1 }}>
           {body}
         </p>
       ) : null}
 
       {primaryAction || secondaryAction || action ? (
-        <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: T.spacing.sm, flexWrap: "wrap", marginTop: T.spacing.xl }}>
+        <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: T.spacing.sm, flexWrap: "wrap", marginTop: T.spacing.xl, position: "relative", zIndex: 1 }}>
           {primaryAction ? <Button variant="primary" onClick={primaryAction.onClick}>{primaryAction.label}</Button> : null}
           {secondaryAction ? <Button variant="secondary" onClick={secondaryAction.onClick}>{secondaryAction.label}</Button> : null}
           {action}
@@ -104,7 +156,7 @@ export default function EmptyState({
       ) : null}
 
       {teachingHint ? (
-        <div style={{ marginTop: T.spacing.lg, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: T.type.xs.lineHeight, maxWidth: T.ringSize.xl * 2 }}>
+        <div style={{ marginTop: T.spacing.lg, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: T.type.xs.lineHeight, maxWidth: T.ringSize.xl * 2, position: "relative", zIndex: 1 }}>
           {teachingHint}
         </div>
       ) : null}

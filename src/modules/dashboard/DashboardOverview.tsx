@@ -113,7 +113,7 @@ export default function DashboardOverview({
       >
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
           <span style={{ fontSize: 10, fontWeight: 850, color: safeColor, letterSpacing: "0.08em", fontFamily: T.font.mono, textTransform: "uppercase" }}>
-            Money Runway
+            Cash Outlook
           </span>
           <button type="button"
             onClick={(event) => {
@@ -341,7 +341,7 @@ function SavingsRateCard({ pct }: { pct: number }) {
         </div>
         <div style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.35, marginTop: 2 }}>
           {pct >= 20
-            ? "You're saving more than most — keep it up."
+            ? "You're saving more than most. Keep it up."
             : pct >= 10
               ? "Solid ground. Push toward 20% for faster FIRE progress."
               : pct >= 0

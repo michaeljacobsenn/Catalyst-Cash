@@ -132,55 +132,18 @@ const getInvestmentAmount = (investment: AuditFormInvestment): number => parseFl
 
 const STATUS_FILTERS: AuditStatusFilter[] = [null, "GREEN", "YELLOW", "RED"];
 
-export const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnabled = false): AuditRecord[] => (
-  proEnabled ? audits : audits.slice(0, FREE_HISTORY_LIMIT)
+const getAuditSortTime = (audit: AuditRecord | null | undefined): number => {
+  const timestamp = new Date(audit?.date || audit?.ts || "").getTime();
+  return Number.isFinite(timestamp) ? timestamp : 0;
+};
+
+const sortAuditsNewestFirst = (audits: AuditRecord[] = []): AuditRecord[] => (
+  [...audits].sort((left, right) => getAuditSortTime(right) - getAuditSortTime(left))
 );
 
-const HistoryOverviewCard = ({ audits }: { audits: AuditRecord[] }) => {
-  if (audits.length === 0) return null;
-
-  const scoredAudits = audits.filter(a => a?.parsed?.healthScore?.score != null).slice(0, 8);
-  const scores = scoredAudits.map(a => a.parsed?.healthScore?.score as number).reverse();
-  const latestScoredAudit = scoredAudits[0] || null;
-  const latestScore = latestScoredAudit?.parsed?.healthScore?.score ?? null;
-  const previousScore = scoredAudits[1]?.parsed?.healthScore?.score ?? null;
-  const latestGrade = latestScore != null ? getGradeLetter(latestScore) : null;
-  const avgScore = scores.length > 0 ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length) : null;
-  const delta = latestScore != null && previousScore != null ? latestScore - previousScore : null;
-  const trendColor = delta == null ? T.accent.primary : delta >= 0 ? T.status.green : T.status.red;
-
-  return (
-    <div
-      style={{
-        marginBottom: 16,
-        paddingBottom: 14,
-        borderBottom: `1px solid ${T.border.subtle}`,
-        display: "grid",
-        gap: 8,
-      }}
-    >
-      <div style={{ fontSize: 11, fontWeight: 800, color: T.text.secondary, fontFamily: T.font.mono, letterSpacing: "0.04em" }}>
-        HEALTH TREND
-      </div>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 18, fontWeight: 900, color: T.text.primary, letterSpacing: "-0.03em" }}>
-          {latestScore != null ? `${latestGrade} · ${latestScore}` : "Trend pending"}
-        </div>
-        <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>
-          {latestScoredAudit ? `${relativeTime(latestScoredAudit.date || latestScoredAudit.ts)} latest` : "No score yet"}
-          {avgScore != null ? ` · ${avgScore} average` : ""}
-          {delta != null ? ` · ${delta >= 0 ? "+" : ""}${delta} vs last` : ""}
-          {` · ${audits.length} stored`}
-        </div>
-      </div>
-      <div style={{ fontSize: 11, color: trendColor, lineHeight: 1.45 }}>
-        {delta == null
-          ? "Run one more scored audit to unlock movement."
-          : `${delta >= 0 ? "Up" : "Down"} ${Math.abs(delta)} point${Math.abs(delta) === 1 ? "" : "s"} from the prior audit.`}
-      </div>
-    </div>
-  );
-};
+export const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnabled = false): AuditRecord[] => (
+  proEnabled ? sortAuditsNewestFirst(audits) : sortAuditsNewestFirst(audits).slice(0, FREE_HISTORY_LIMIT)
+);
 
 export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: _themeTick = 0 }: HistoryTabProps) {
   void _themeTick;
@@ -336,8 +299,6 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
               : `${audits.length} stored`}
           </Mono>
         </div>
-
-        <HistoryOverviewCard audits={visibleAudits} />
 
         <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
           <div

@@ -146,7 +146,15 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
   };
 
   return (
-    <div style={{ margin: 0, ...vaultSectionFrameStyle() }}>
+    <div
+      style={{
+        margin: 0,
+        ...vaultSectionFrameStyle(),
+        borderRadius: 18,
+        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
+      }}
+    >
       <button type="button"
         onClick={() => {
           haptic.medium();
@@ -159,8 +167,8 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
           gridTemplateColumns: "auto minmax(0, 1fr) auto",
           alignItems: "center",
           gap: 12,
-          minHeight: 76,
-          padding: "14px 12px",
+          minHeight: 70,
+          padding: "12px 12px",
           borderRadius: 0,
           border: "none",
           borderBottom: showConfig ? `1px solid ${T.border.subtle}` : "none",

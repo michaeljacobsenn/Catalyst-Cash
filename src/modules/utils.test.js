@@ -89,6 +89,22 @@ describe("parseCurrency", () => {
 // ═══════════════════════════════════════════════════════════════
 // parseAudit / parseJSON
 // ═══════════════════════════════════════════════════════════════
+function buildMinimalAuditRaw(overrides = {}) {
+  return JSON.stringify({
+    headerCard: { status: "GREEN", details: ["Test"] },
+    healthScore: { score: 85, grade: "B+", trend: "up", summary: "Good" },
+    dashboardCard: [{ category: "Checking", amount: "$5,000.00", status: "OK" }],
+    weeklyMoves: ["Pay rent"],
+    nextAction: "Do the thing.",
+    alertsCard: [],
+    radar: [],
+    longRangeRadar: [],
+    milestones: [],
+    investments: { balance: "$10,000", asOf: "2024-01-01", gateStatus: "Open" },
+    ...overrides,
+  });
+}
+
 describe("parseAudit", () => {
   it("parses valid JSON audit response", () => {
     const raw = JSON.stringify({
@@ -133,6 +149,55 @@ describe("parseAudit", () => {
     expect(parsed.structured.compactState.debt.methodRecommended).toBe("hybrid");
     expect(parsed.moveItems).toHaveLength(2);
     expect(parsed.sections.header).toContain("GREEN");
+  });
+
+  it("extracts monthly audit categories from worker output", () => {
+    const parsed = parseAudit(buildMinimalAuditRaw({
+      categories: {
+        Groceries: { total: 390 },
+        Dining: { total: "$225.50" },
+      },
+    }));
+
+    expect(parsed.categories).toEqual({
+      Groceries: { total: 390 },
+      Dining: { total: 225.5 },
+    });
+    expect(parsed.structured.categories).toEqual(parsed.categories);
+  });
+
+  it("leaves categories null when worker output omits them", () => {
+    const parsed = parseAudit(buildMinimalAuditRaw());
+
+    expect(parsed.categories).toBeNull();
+    expect(parsed.structured.categories).toBeNull();
+  });
+
+  it("drops malformed audit category entries", () => {
+    const parsed = parseAudit(buildMinimalAuditRaw({
+      categories: {
+        Groceries: { total: 390 },
+        Dining: { total: "not money" },
+        Transport: {},
+        Shopping: null,
+        Entertainment: { total: Infinity },
+      },
+    }));
+
+    expect(parsed.categories).toEqual({
+      Groceries: { total: 390 },
+    });
+  });
+
+  it("returns null categories when every worker category entry is malformed", () => {
+    const parsed = parseAudit(buildMinimalAuditRaw({
+      categories: {
+        Dining: { total: "not money" },
+        Shopping: null,
+      },
+    }));
+
+    expect(parsed.categories).toBeNull();
   });
 
   it("repairs match_only compactState gates when no match is available", () => {

@@ -1,6 +1,6 @@
 import { COMPACT_STATE_SCHEMA } from "./financialDoctrine.js";
 
-export function getProviderTweaks(providerId, cSym = "$") {
+export function getProviderTweaks(providerId, _cSym = "$") {
   const common = `
 PROVIDER DIRECTIVE TAGS
 - ALIAS NORMALIZATION: normalize equivalent labels to the app's canonical schema fields before output.
@@ -200,6 +200,17 @@ export function getAuditJsonSchema() {
     },
     required: ["totalSpent", "dailyAverage", "vsAllowance", "topCategories", "alerts", "debtImpact"],
   };
+  const categoryActualSchema = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      total: {
+        type: "number",
+        description: "Monthly dollar total spent in this category, not weekly or cycle-based.",
+      },
+    },
+    required: ["total"],
+  };
 
   return {
     type: "object",
@@ -248,6 +259,11 @@ export function getAuditJsonSchema() {
       investments: investmentsSchema,
       assumptions: { type: "array", items: { type: "string" } },
       spendingAnalysis: spendingAnalysisSchema,
+      categories: {
+        type: "object",
+        description: "Keys are budget category display names. Values contain the monthly dollar total spent in that category.",
+        additionalProperties: categoryActualSchema,
+      },
       riskFlags: { type: "array", items: { type: "string" } },
       negotiationTargets: {
         type: "array",
@@ -298,6 +314,7 @@ export function getAuditJsonSchema() {
       "investments",
       "assumptions",
       "spendingAnalysis",
+      "categories",
       "riskFlags",
       "negotiationTargets",
       "longRangeRadar",
@@ -318,12 +335,13 @@ Core object:
 - headerCard, alertsCard, dashboardCard, healthScore
 - financialStage, incomeStability, debtMethod, compactState
 - weeklyMoves, moveItems, radar, nextAction, investments
-- assumptions, spendingAnalysis may be null
+- assumptions, spendingAnalysis may be null, categories
 
 Execution rules:
 - Reconcile to native anchors; never zero-fill unless truly zero.
 - weeklyMoves are ordered; nextAction is only the first move.
 - moveItems are one action each.
+- categories keys are budget category display names; each value is { total }, where total is the monthly dollar total spent in that category, not weekly or cycle-based.
 - Set financialStage, incomeStability, and debtMethod from doctrine classifications; use null if unknown/no debt.
 - Populate compactState whenever financialStage is non-null; use null only when stage classification is impossible. Use staleStageAfterDays=7 and staleBalancesAfterDays=14.
 - If compactState.investing.gate is "blocked", compactState text, nextAction, and visible fields must name only the cash/floor action; do not mention investing, index funds, market, 401k, Roth, brokerage, IRA, match, retirement, or future investing.

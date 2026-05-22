@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+
+async function readBestCardSource() {
+  return readFile("src/modules/tabs/CardWizardTab.tsx", "utf8");
+}
+
+async function readGeoSuggestSource() {
+  return readFile("src/modules/dashboard/GeoSuggestWidget.tsx", "utf8");
+}
+
+function functionBody(source: string, name: string) {
+  const start = source.indexOf(`function ${name}`);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const next = source.indexOf("\nfunction ", start + 1);
+  return source.slice(start, next > start ? next : undefined);
+}
+
+describe("Best Card surface structure", () => {
+  it("consolidates the result around HeroMetric winnerValueLabel and three StatCards", async () => {
+    const source = await readBestCardSource();
+    const resultStart = source.indexOf('data-best-card-consolidated-result="true"');
+    const resultEnd = source.indexOf("{/* Controversial Merchant Warning */}", resultStart);
+    const resultSource = source.slice(resultStart, resultEnd);
+
+    expect(resultSource).toContain("<HeroMetric");
+    expect(resultSource).toContain('value={winnerReturn ? `$${winnerReturn}` : winnerValueLabel}');
+    expect(resultSource).toContain("winnerRateDetail");
+    expect(resultSource.match(/<StatCard/g)).toHaveLength(3);
+    expect(resultSource).toContain('label="Lead over backup"');
+    expect(resultSource).toContain('label="Estimated return"');
+    expect(resultSource).toContain('label="Effective yield"');
+  });
+
+  it("keeps one winner token instance inside the consolidated result", async () => {
+    const source = await readBestCardSource();
+    const resultStart = source.indexOf('data-best-card-consolidated-result="true"');
+    const resultEnd = source.indexOf("{/* Controversial Merchant Warning */}", resultStart);
+    const resultSource = source.slice(resultStart, resultEnd);
+
+    expect(resultSource.match(/data-best-card-result-token/g)).toHaveLength(1);
+    expect(resultSource.match(/<RewardCardToken card={winner}/g)).toHaveLength(1);
+  });
+
+  it("keeps modernFrameStyle as pass-through and eliminates modernInsetStyle", async () => {
+    const source = await readBestCardSource();
+    const frameBody = functionBody(source, "modernFrameStyle");
+
+    expect(frameBody).toContain("padding: options.padding");
+    expect(frameBody).not.toContain("background:");
+    expect(frameBody).not.toContain("boxShadow:");
+    expect(source).not.toContain("function modernInsetStyle");
+  });
+
+  it("structures Quick picks as a canonical Card action-tile section", async () => {
+    const source = await readBestCardSource();
+    const quickStart = source.indexOf('data-best-card-quick-picks="true"');
+    const quickEnd = source.indexOf("{/* Rewards snapshot", quickStart);
+    const quickSource = source.slice(quickStart, quickEnd);
+
+    expect(quickSource).toContain('data-best-card-quick-pick-tile="true"');
+    expect(quickSource).toContain("leader.effectiveYield.toFixed(1)");
+    expect(quickSource).toContain("leader.winner?.name");
+    expect(quickSource).toContain("T.font.mono");
+  });
+
+  it("uses StatCard for Rewards snapshot metrics", async () => {
+    const source = await readBestCardSource();
+    const snapshotStart = source.indexOf('data-best-card-snapshot-stats="true"');
+    const snapshotEnd = source.indexOf("Largest opportunity", snapshotStart);
+    const snapshotSource = source.slice(snapshotStart, snapshotEnd);
+
+    expect(snapshotSource).toContain("<StatCard");
+    expect(snapshotSource).toContain("metric.label");
+    expect(snapshotSource).toContain("metric.value");
+    expect(snapshotSource).toContain("metric.detail");
+  });
+
+  it("keeps Largest opportunity out of the Rewards snapshot card", async () => {
+    const source = await readBestCardSource();
+    const snapshotStart = source.indexOf('data-best-card-rewards-snapshot="true"');
+    const largestStart = source.indexOf('data-best-card-largest-opportunity="true"');
+    const between = source.slice(snapshotStart, largestStart);
+
+    expect(largestStart).toBeGreaterThan(snapshotStart);
+    expect(between).toContain("</Card>");
+  });
+
+  it("keeps Search Nearby canonical with an inline range row", async () => {
+    const source = await readGeoSuggestSource();
+    const cardStart = source.indexOf('data-geo-suggest-prominent-card="true"');
+    const cardSource = source.slice(cardStart, source.indexOf(");", cardStart));
+
+    expect(source).toContain('data-geo-suggest-range-row="inline"');
+    expect(cardSource).not.toContain("T.accent.primary}10)");
+    expect(cardSource).not.toContain("T.accent.primary}24");
+    expect(cardSource).not.toContain("0 10px 26px");
+  });
+
+  it("recedes Search Nearby behind a compact reveal by default", async () => {
+    const source = await readBestCardSource();
+    const commandStart = source.indexOf('data-best-card-command-area="true"');
+    const nearbyStart = source.indexOf("data-best-card-nearby-entry", commandStart);
+    const quickStart = source.indexOf('data-best-card-quick-picks="true"', nearbyStart);
+    const nearbySource = source.slice(nearbyStart, quickStart);
+
+    expect(commandStart).toBeGreaterThanOrEqual(0);
+    expect(nearbyStart).toBeGreaterThan(commandStart);
+    expect(quickStart).toBeGreaterThan(nearbyStart);
+    expect(nearbySource).toContain('data-best-card-nearby-toggle="true"');
+    expect(nearbySource).toContain("Use my location");
+    expect(nearbySource).toContain("aria-expanded={nearbySearchExpanded}");
+    expect(nearbySource).toContain('data-best-card-nearby-reveal="true"');
+    expect(nearbySource).toContain("nearbySearchExpanded &&");
+    expect(nearbySource).toContain("handleSelectMerchant(merchant, \"nearby\")");
+  });
+
+  it("keeps Rewards status and Largest opportunity behind a reveal by default", async () => {
+    const source = await readBestCardSource();
+    const quickStart = source.indexOf('data-best-card-quick-picks="true"');
+    const statusStart = source.indexOf("data-best-card-rewards-status-entry", quickStart);
+    const revealStart = source.indexOf('data-best-card-rewards-status-reveal="true"', statusStart);
+    const snapshotStart = source.indexOf('data-best-card-rewards-snapshot="true"', statusStart);
+    const largestStart = source.indexOf('data-best-card-largest-opportunity="true"', statusStart);
+    const statusSource = source.slice(statusStart, largestStart);
+
+    expect(statusStart).toBeGreaterThan(quickStart);
+    expect(revealStart).toBeGreaterThan(statusStart);
+    expect(snapshotStart).toBeGreaterThan(revealStart);
+    expect(largestStart).toBeGreaterThan(revealStart);
+    expect(statusSource).toContain('data-best-card-rewards-status-toggle="true"');
+    expect(statusSource).toContain("See rewards status");
+    expect(statusSource).toContain("aria-expanded={rewardsStatusExpanded}");
+    expect(statusSource).toContain("rewardsStatusExpanded &&");
+  });
+
+  it("keeps the primary search command ahead of subordinate sections", async () => {
+    const source = await readBestCardSource();
+    const commandStart = source.indexOf('data-best-card-command-area="true"');
+    const nearbyStart = source.indexOf("data-best-card-nearby-entry", commandStart);
+    const quickStart = source.indexOf('data-best-card-quick-picks="true"', nearbyStart);
+    const rewardsStatusStart = source.indexOf("data-best-card-rewards-status-entry", quickStart);
+
+    expect(commandStart).toBeGreaterThanOrEqual(0);
+    expect(nearbyStart).toBeGreaterThan(commandStart);
+    expect(quickStart).toBeGreaterThan(nearbyStart);
+    expect(rewardsStatusStart).toBeGreaterThan(quickStart);
+  });
+
+  it("uses canonical runner rows and ProBanner gating instead of a blurred teaser", async () => {
+    const source = await readBestCardSource();
+
+    expect(source).toContain("<LazyProBanner");
+    expect(source).toContain('data-best-card-runners-gate="true"');
+    expect(source).toContain('data-best-card-runners-list="true"');
+    expect(source).toContain('data-best-card-runner-row="true"');
+    expect(source).not.toContain('filter: "blur');
+    expect(source).not.toContain("Unlock All Rankers");
+  });
+
+  it("keeps Start New Search in a results footer action row", async () => {
+    const source = await readBestCardSource();
+    const footerStart = source.indexOf('data-best-card-results-footer="true"');
+    const footerSource = source.slice(footerStart, source.indexOf("</button>", footerStart));
+
+    expect(footerSource).toContain("Start New Search");
+    expect(footerSource).toContain('setQuery("")');
+    expect(footerSource).toContain("setResolvedCategory(null)");
+    expect(footerSource).toContain("setSpendAmount(\"\")");
+  });
+
+  it("keeps all Best Card hooks before the empty-wallet return", async () => {
+    const source = await readBestCardSource();
+    const emptyWalletReturn = source.indexOf("if (activeCreditCards.length === 0)");
+    const rewardsSummaryHook = source.indexOf("const rewardsOperationalSummary = useMemo");
+
+    expect(rewardsSummaryHook).toBeGreaterThanOrEqual(0);
+    expect(emptyWalletReturn).toBeGreaterThan(rewardsSummaryHook);
+    expect(source.slice(emptyWalletReturn)).not.toContain("useMemo(");
+  });
+});

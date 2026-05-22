@@ -53,6 +53,16 @@ describe("auditOutputContract", () => {
     expect(schema.properties.compactState.properties.staleBalancesAfterDays.default).toBe(14);
   });
 
+  it("requires monthly audit categories as budget display-name keyed totals", () => {
+    const schema = getAuditJsonSchema();
+
+    expect(schema.required).toContain("categories");
+    expect(schema.properties.categories.description).toContain("budget category display names");
+    expect(schema.properties.categories.additionalProperties.required).toEqual(["total"]);
+    expect(schema.properties.categories.additionalProperties.properties.total.description).toContain("Monthly dollar total");
+    expect(schema.properties.categories.additionalProperties.properties.total.description).toContain("not weekly or cycle-based");
+  });
+
   it("anchors compactState as non-null whenever financialStage is classified", () => {
     const wrapper = getJsonWrapper("openai", "$");
 

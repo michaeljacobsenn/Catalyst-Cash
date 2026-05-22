@@ -44,11 +44,6 @@ function getMatchBadgeTone(confidence: TransactionRewardComparison["usedCardMatc
   };
 }
 
-function truncateCardName(name?: string | null) {
-  const safeName = name || "Best Card";
-  return safeName.length > 18 ? `${safeName.substring(0, 15)}...` : safeName;
-}
-
 function getMatchLabel(confidence: TransactionRewardComparison["usedCardMatchConfidence"]) {
   if (confidence === "bank") return "Bank account";
   if (confidence === "high") return "Card matched";
@@ -203,10 +198,10 @@ export function TransactionRow({
             {shouldShowRewardCallout ? (
               <div
                 style={{
-                  display: "flex",
+                  display: "grid",
+                  gridTemplateColumns: "minmax(0, 1fr) auto",
                   alignItems: "center",
-                  gap: 6,
-                  flexWrap: "wrap",
+                  gap: 8,
                   padding: "6px 7px",
                   borderRadius: 11,
                   border: `1px solid ${T.accent.primary}22`,
@@ -223,50 +218,51 @@ export function TransactionRow({
                     gap: 4,
                     minWidth: 0,
                     lineHeight: 1.2,
-                    flex: "1 1 145px",
                   }}
                 >
-                  <BadgePercent size={10} />
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {truncateCardName(txn.optimalCard.name)} +{deltaRewardText}
+                  <BadgePercent size={10} style={{ flexShrink: 0 }} />
+                  <span style={{ minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
+                    {txn.optimalCard.name || "Best Card"} +{deltaRewardText}
                   </span>
                 </span>
-                <span
-                  style={{
-                    fontSize: 8.5,
-                    fontWeight: 850,
-                    color: matchTone.color,
-                    background: matchTone.background,
-                    border: `1px solid ${matchTone.borderColor}26`,
-                    padding: "3px 6px",
-                    borderRadius: 999,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.035em",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {getMatchLabel(txn.rewardComparison.usedCardMatchConfidence)}
-                </span>
-                <button type="button"
-                  onClick={onToggleReview}
-                  aria-expanded={isReviewing}
-                  title="Fix the card or bank account Catalyst matched to this transaction"
-                  style={{
-                    padding: "3px 7px",
-                    minHeight: 22,
-                    borderRadius: 999,
-                    border: `1px solid ${isReviewing ? T.accent.primary : T.border.default}`,
-                    background: isReviewing ? T.accent.primaryDim : T.bg.surface,
-                    color: isReviewing ? T.accent.primary : T.text.secondary,
-                    fontSize: 9.5,
-                    fontWeight: 850,
-                    cursor: "pointer",
-                    lineHeight: 1,
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {isReviewing ? "Close" : "Set card"}
-                </button>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 6, justifySelf: "end", flexShrink: 0 }}>
+                  <span
+                    style={{
+                      fontSize: 8.5,
+                      fontWeight: 850,
+                      color: matchTone.color,
+                      background: matchTone.background,
+                      border: `1px solid ${matchTone.borderColor}26`,
+                      padding: "3px 6px",
+                      borderRadius: 999,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.035em",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {getMatchLabel(txn.rewardComparison.usedCardMatchConfidence)}
+                  </span>
+                  <button type="button"
+                    onClick={onToggleReview}
+                    aria-expanded={isReviewing}
+                    title="Fix the card or bank account Catalyst matched to this transaction"
+                    style={{
+                      padding: "3px 7px",
+                      minHeight: 22,
+                      borderRadius: 999,
+                      border: `1px solid ${isReviewing ? T.accent.primary : T.border.default}`,
+                      background: isReviewing ? T.accent.primaryDim : T.bg.surface,
+                      color: isReviewing ? T.accent.primary : T.text.secondary,
+                      fontSize: 9.5,
+                      fontWeight: 850,
+                      cursor: "pointer",
+                      lineHeight: 1,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {isReviewing ? "Close" : "Set card"}
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>

@@ -152,4 +152,16 @@ describe("computeCycleIncome", () => {
       dining: 180,
     });
   });
+
+  it("returns monthly demo audit category totals as the Budget actual for monthly budgets", () => {
+    expect(
+      getActualSpendForLine(
+        {
+          Groceries: { total: 668.2 },
+        },
+        "Groceries",
+        "monthly"
+      )
+    ).toBe(668.2);
+  });
 });

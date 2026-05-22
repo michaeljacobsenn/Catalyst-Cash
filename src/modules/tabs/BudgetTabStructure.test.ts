@@ -225,11 +225,11 @@ describe("Budget tab structure", () => {
     expect(source).toContain("T.text.secondary");
   });
 
-  it("empty state renders single start card heading Build your first budget", async () => {
+  it("empty state renders single start card heading Build Your First Budget", async () => {
     const emptySource = getEmptyBranchSource(await readBudgetSource());
 
     expect(emptySource).toContain('data-budget-empty-start-card="true"');
-    expect(emptySource).toContain("Build your first budget");
+    expect(emptySource).toContain("Build Your First Budget");
     expect(emptySource).not.toContain("No budget lines yet");
   });
 
@@ -272,22 +272,22 @@ describe("Budget tab structure", () => {
     expect(emptySource).toContain("<ProBanner compact");
   });
 
-  it("empty state with hasSeedSources shows Build starter budget primary CTA", async () => {
+  it("empty state with hasSeedSources shows Build Starter Budget primary CTA", async () => {
     const emptySource = getEmptyBranchSource(await readBudgetSource());
     const primaryStart = emptySource.indexOf('data-budget-empty-primary="true"');
     const primarySource = emptySource.slice(primaryStart, emptySource.indexOf("</button>", primaryStart));
 
     expect(primarySource).toContain("hasSeedSources");
-    expect(primarySource).toContain("Build starter budget");
+    expect(primarySource).toContain("Build Starter Budget");
     expect(primarySource).toContain("void handleSeed()");
   });
 
-  it("empty state without hasSeedSources shows Add first budget line primary CTA", async () => {
+  it("empty state without hasSeedSources shows Add First Budget Line primary CTA", async () => {
     const emptySource = getEmptyBranchSource(await readBudgetSource());
     const primaryStart = emptySource.indexOf('data-budget-empty-primary="true"');
     const primarySource = emptySource.slice(primaryStart, emptySource.indexOf("</button>", primaryStart));
 
-    expect(primarySource).toContain("Add first budget line");
+    expect(primarySource).toContain("Add First Budget Line");
     expect(primarySource).toContain("setManualRevealed(true)");
   });
 
@@ -506,12 +506,16 @@ describe("Budget tab structure", () => {
     expect(populatedSource.slice(promptIndex)).toContain("Add tracked bills");
   });
 
-  it("populated state ProBanner uses compact treatment and renders below Adjust the plan", async () => {
+  it("populated state ProBanner uses compact treatment between monthly status and budget drivers", async () => {
     const populatedSource = getPopulatedBranchSource(await readBudgetSource());
-    const adjustIndex = populatedSource.indexOf("data-budget-adjust-reveal={adjustPlanRevealed");
+    const statusIndex = populatedSource.indexOf("Monthly budget status");
+    const noAuditIndex = populatedSource.indexOf('data-budget-no-audit-advisory="true"');
     const proIndex = populatedSource.indexOf('data-budget-populated-pro-banner="compact"');
+    const driversIndex = populatedSource.indexOf('data-budget-drivers="open"');
 
-    expect(proIndex).toBeGreaterThan(adjustIndex);
+    expect(proIndex).toBeGreaterThan(statusIndex);
+    if (noAuditIndex >= 0) expect(proIndex).toBeGreaterThan(noAuditIndex);
+    expect(driversIndex).toBeGreaterThan(proIndex);
     expect(populatedSource.slice(proIndex)).toContain("<ProBanner compact");
   });
 

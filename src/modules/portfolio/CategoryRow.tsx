@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronDown } from "../icons.js";
 import { T } from "../constants.js";
-import { vaultColorAlpha, vaultHeaderSurfaceBackground } from "./vaultHeaderStyles.js";
+import { VAULT_ROW_GAP, VAULT_ROW_ICON_SIZE, VAULT_ROW_LEFT, vaultColorAlpha, vaultHeaderSurfaceBackground } from "./vaultHeaderStyles.js";
 
 type CategoryRowVariant = "default" | "flat";
 
@@ -15,6 +15,7 @@ interface CategoryRowProps {
   onToggle: () => void;
   balanceTone?: string;
   variant?: CategoryRowVariant;
+  action?: ReactNode;
 }
 
 export function CategoryRow({
@@ -27,6 +28,7 @@ export function CategoryRow({
   onToggle,
   balanceTone = color,
   variant = "default",
+  action,
 }: CategoryRowProps) {
   const lightMode = T._mode === "light";
   const countTone = lightMode ? T.text.dim : color;
@@ -43,17 +45,19 @@ export function CategoryRow({
         className="hover-card"
         style={{
           width: "100%",
-          minHeight: 64,
-          padding: "14px 12px",
+          minHeight: 56,
+          padding: `10px ${VAULT_ROW_LEFT}px`,
           display: "grid",
-          gridTemplateColumns: icon ? "auto minmax(0, 1fr) auto 16px" : "minmax(0, 1fr) auto 16px",
+          gridTemplateColumns: icon
+            ? `${VAULT_ROW_ICON_SIZE}px minmax(0, 1fr) auto 16px`
+            : `minmax(0, 1fr) auto 16px`,
           alignItems: "center",
-          columnGap: 10,
+          columnGap: VAULT_ROW_GAP,
           cursor: "pointer",
           userSelect: "none",
           border: "none",
           borderBottom: expanded ? `1px solid ${T.border.subtle}` : "none",
-          background: "transparent",
+          background: expanded ? vaultHeaderSurfaceBackground(color) : "transparent",
           textAlign: "left",
           font: "inherit",
         }}
@@ -67,9 +71,10 @@ export function CategoryRow({
           <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 850, color: T.text.prominent || T.text.primary, letterSpacing: 0, lineHeight: 1.12 }}>
             {title}
           </h2>
-          {count ? (
-            <div style={{ marginTop: 5, fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, fontWeight: 800 }}>
-              {count}
+          {count || action ? (
+            <div style={{ marginTop: 5, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, fontWeight: 800 }}>
+              {count ? <span>{count}</span> : null}
+              {action}
             </div>
           ) : null}
         </div>
@@ -91,12 +96,12 @@ export function CategoryRow({
       onClick={onToggle}
       className="hover-card"
       style={{
-        minHeight: 76,
-        padding: "14px 12px",
+        minHeight: 52,
+        padding: `8px ${VAULT_ROW_LEFT}px`,
         display: "grid",
-        gridTemplateColumns: "34px minmax(0, 1fr) 104px 16px",
+        gridTemplateColumns: `${VAULT_ROW_ICON_SIZE}px minmax(0, 1fr) 96px 16px`,
         alignItems: "center",
-        columnGap: 8,
+        columnGap: VAULT_ROW_GAP,
         cursor: "pointer",
         userSelect: "none",
         background: vaultHeaderSurfaceBackground(color),
@@ -105,24 +110,24 @@ export function CategoryRow({
     >
       <div
         style={{
-          width: 34,
-          height: 34,
-          borderRadius: 11,
-          background: vaultColorAlpha(color, "18"),
-          border: `1px solid ${vaultColorAlpha(color, "10")}`,
+          width: VAULT_ROW_ICON_SIZE,
+          height: VAULT_ROW_ICON_SIZE,
+          borderRadius: 9,
+          background: vaultColorAlpha(color, "10"),
+          border: `1px solid ${vaultColorAlpha(color, "0E")}`,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          boxShadow: `0 0 18px ${vaultColorAlpha(color, "12")}`,
+          boxShadow: "none",
         }}
       >
         {icon}
       </div>
-      <div style={{ minWidth: 0, display: "grid", gap: 6 }}>
+      <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
         <h2
           style={{
             margin: 0,
-            fontSize: 16.5,
+            fontSize: 15.5,
             fontWeight: 850,
             color: T.text.prominent || T.text.primary,
             letterSpacing: 0,
@@ -135,38 +140,41 @@ export function CategoryRow({
         >
           {title}
         </h2>
-        <span
-          style={{
-            justifySelf: "start",
-            height: 24,
-            minWidth: 0,
-            maxWidth: 136,
-            padding: "0 9px",
-            borderRadius: 999,
-            border: `1px solid ${lightMode ? T.border.subtle : vaultColorAlpha(color, "30")}`,
-            background: lightMode ? T.bg.surface : vaultColorAlpha(color, "12"),
-            color: countTone,
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 5,
-            fontFamily: T.font.mono,
-            fontSize: 10,
-            fontWeight: 800,
-            lineHeight: 1,
-            whiteSpace: "nowrap",
-            overflow: "visible",
-          }}
-        >
-          {count}
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
+          <span
+            style={{
+              justifySelf: "start",
+              height: 20,
+              minWidth: 0,
+              maxWidth: 136,
+              padding: "0 7px",
+              borderRadius: 999,
+              border: `1px solid ${lightMode ? T.border.subtle : vaultColorAlpha(color, "30")}`,
+              background: lightMode ? T.bg.surface : vaultColorAlpha(color, "12"),
+              color: countTone,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 5,
+              fontFamily: T.font.mono,
+              fontSize: 9,
+              fontWeight: 800,
+              lineHeight: 1,
+              whiteSpace: "nowrap",
+              overflow: "visible",
+            }}
+          >
+            {count}
+          </span>
+          {action}
+        </div>
       </div>
       <span
         data-category-balance-pill="true"
         style={{
-          height: 28,
-          width: 104,
-          maxWidth: 104,
+          height: 24,
+          width: 96,
+          maxWidth: 96,
           padding: "0 8px",
           borderRadius: 999,
           border: `1px solid ${lightMode ? T.border.subtle : vaultColorAlpha(balanceTone, "34")}`,
@@ -177,7 +185,7 @@ export function CategoryRow({
           justifyContent: "center",
           justifySelf: "end",
           fontFamily: T.font.mono,
-          fontSize: 10.5,
+          fontSize: 9.5,
           fontWeight: 850,
           fontVariantNumeric: "tabular-nums",
           lineHeight: 1,

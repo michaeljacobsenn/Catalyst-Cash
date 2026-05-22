@@ -3,6 +3,7 @@
   import { classifyMerchant } from "../api.js";
   import { getShortCardLabel } from "../cards.js";
   import { DynamicFitText } from "../components/DynamicFitText.js";
+  import EmptyState from "../components/EmptyState.js";
   import { HeroMetric } from "../components/HeroMetric.js";
   import { StatCard } from "../components/StatCard.js";
   import { T } from "../constants.js";
@@ -43,6 +44,7 @@
     Search,
     Settings2,
     ShoppingCart,
+    Sparkles,
     Smartphone,
     Store,
     Target,
@@ -1585,18 +1587,92 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     () => buildRewardsOperationalSummary({ signupBonuses, activeOffers }),
     [activeOffers, signupBonuses]
   );
+  const openVaultForAccounts = () => {
+    haptic.selection();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("switch-portfolio-view", { detail: "vault" }));
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("portfolio-open-add-account"));
+      }, 0);
+    }
+  };
+  const openVaultForPlaid = () => {
+    haptic.selection();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("switch-portfolio-view", { detail: "vault" }));
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("portfolio-link-with-plaid"));
+      }, 0);
+    }
+  };
 
   if (activeCreditCards.length === 0) {
+    const emptyTitle = mode === "rewards" ? "No Rewards Wallet Yet" : "No Cards to Compare";
+    const emptyDescription = mode === "rewards"
+      ? "Add your cards in Vault to track offers, bonuses, and category rewards in one place."
+      : "Add your cards in Vault so Catalyst can rank the best card for each purchase.";
     return (
       <div className="safe-scroll-body page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", width: "100%", flex: 1 }}>
-        <div className="fade-in" style={{ ...modernFrameStyle({ padding: 32 }), maxWidth: 400, textAlign: "center", margin: "0 auto" }}>
-          <div style={{ ...iconTileStyle(T.text.muted, 56), borderRadius: T.radius.lg, margin: "0 auto 20px" }}>
-            <CreditCard size={32} color={T.text.muted} />
-          </div>
-          <h2 style={{ fontSize: 20, fontWeight: 800, color: T.text.primary, marginBottom: 12 }}>Empty Wallet</h2>
-          <p style={{ fontSize: 14, color: T.text.secondary, lineHeight: 1.5 }}>
-            Add your cards in Portfolio to see which one earns the most for each purchase.
-          </p>
+        <div className="fade-in" style={{ width: "min(100%, 520px)", margin: "0 auto" }}>
+          <EmptyState
+            icon={mode === "rewards" ? Sparkles : CreditCard}
+            variant="firstUse"
+            glowTone={mode === "rewards" ? "green" : "purple"}
+            title={emptyTitle}
+            description={emptyDescription}
+            action={
+              <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={openVaultForAccounts}
+                  style={{
+                    minHeight: 44,
+                    height: 44,
+                    padding: "0 18px",
+                    borderRadius: 20,
+                    border: `1px solid ${T.accent.emerald}30`,
+                    background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
+                    color: "#fff",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 13,
+                    fontWeight: 900,
+                    lineHeight: 1,
+                    cursor: "pointer",
+                    boxShadow: "0 14px 32px rgba(0,0,0,0.22)",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Add an account
+                </button>
+                <button
+                  type="button"
+                  onClick={openVaultForPlaid}
+                  style={{
+                    minHeight: 44,
+                    height: 44,
+                    padding: "0 18px",
+                    borderRadius: 20,
+                    border: `1px solid ${T.border.default}`,
+                    background: T.bg.elevated,
+                    color: T.text.primary,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 13,
+                    fontWeight: 900,
+                    lineHeight: 1,
+                    cursor: "pointer",
+                    boxShadow: "0 14px 32px rgba(0,0,0,0.16)",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Link with Plaid
+                </button>
+              </div>
+            }
+          />
         </div>
       </div>
     );
@@ -2015,8 +2091,17 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
 
         {/* Quick Select Bento Grid */}
         {!rewardsTrackerOnly && !resolvedCategory && !isTyping && !showValuations && !categorizing && !error && (
-          <Card style={{ display: "grid", gap: 14 }}>
-            <div data-best-card-quick-picks="true" style={{ display: "grid", gap: 14 }}>
+          <section
+            data-best-card-quick-picks="true"
+            style={{
+              display: "grid",
+              gap: 14,
+              padding: "18px 0 4px",
+              borderTop: `1px solid ${T.border.subtle}`,
+              background: "transparent",
+              boxShadow: "none",
+            }}
+          >
             <div style={{ display: "grid", gap: 4 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 2 }}>
                 <div style={eyebrowStyle()}>
@@ -2047,10 +2132,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       padding: 0,
                       borderRadius: T.radius.md,
                       border: `1px solid ${T.border.subtle}`,
-                      background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+                      background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
                       textAlign: "left",
                       cursor: "pointer",
-                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
+                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.025)",
                       overflow: "hidden",
                     }}
                   >
@@ -2079,8 +2164,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                 );
               })}
             </div>
-            </div>
-          </Card>
+          </section>
         )}
 
         {!rewardsTrackerOnly && !resolvedCategory && !showValuations && !categorizing && !error && (

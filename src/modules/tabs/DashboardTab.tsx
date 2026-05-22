@@ -76,7 +76,7 @@ function buildFreedomVerdict(label?: string | null, score?: number | null) {
     : score >= 50 ? "progress building"
     : score >= 30 ? "needs focused repair"
     : "start with the basics";
-  return `${cleanLabel} — ${detail}`;
+  return `${cleanLabel}: ${detail}`;
 }
 
 function parseTrendCurrency(value: unknown) {
@@ -160,6 +160,20 @@ function getTrendDelta(values: number[]) {
   return (values[values.length - 1] ?? 0) - (values[0] ?? 0);
 }
 
+function getCapitalTrendScale(values: number[]) {
+  const finite = values.filter(Number.isFinite);
+  const rawMin = finite.length ? Math.min(...finite) : 0;
+  const rawMax = finite.length ? Math.max(...finite) : 0;
+  const maxAbs = Math.max(Math.abs(rawMin), Math.abs(rawMax), 100);
+  let min = Math.min(rawMin, 0);
+  let max = Math.max(rawMax, 0);
+  const range = Math.max(max - min, maxAbs);
+  const padding = Math.max(range * 0.08, maxAbs * 0.025, 25);
+  min = min < 0 ? min - padding : -padding * 0.5;
+  max = max > 0 ? max + padding : padding * 0.5;
+  return { min, max };
+}
+
 function MoneySnapshotTrendChart({
   points,
   capitalColor,
@@ -183,22 +197,25 @@ function MoneySnapshotTrendChart({
   const padX = 12;
   const padY = 12;
   const step = (width - padX * 2) / Math.max(1, points.length - 1);
-  const buildLine = (key: "capital" | "score", values: number[]) => {
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const range = Math.max(1, max - min);
+  const capitalScale = getCapitalTrendScale(capitalValues);
+  const scoreScale = { min: 0, max: 100 };
+  const yForValue = (value: number, scale: { min: number; max: number }) => {
+    const range = Math.max(1, scale.max - scale.min);
+    return height - padY - ((value - scale.min) / range) * (height - padY * 2);
+  };
+  const buildLine = (key: "capital" | "score", scale: { min: number; max: number }) => {
     return points
       .map((point, index) => {
         const value = point[key];
         if (typeof value !== "number") return null;
         const x = padX + index * step;
-        const y = height - padY - ((value - min) / range) * (height - padY * 2);
+        const y = yForValue(value, scale);
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       })
       .filter((point): point is string => Boolean(point));
   };
-  const capitalLine = showCapital ? buildLine("capital", capitalValues) : [];
-  const scoreLine = showScore ? buildLine("score", scoreValues) : [];
+  const capitalLine = showCapital ? buildLine("capital", capitalScale) : [];
+  const scoreLine = showScore ? buildLine("score", scoreScale) : [];
   const renderDots = (linePoints: string[], color: string) => linePoints.map((point, index) => {
     const [cx, cy] = point.split(",").map(Number);
     const isLast = index === linePoints.length - 1;
@@ -223,6 +240,15 @@ function MoneySnapshotTrendChart({
   const scoreDelta = getTrendDelta(scoreValues);
   const formatScoreDelta = (value: number) => `${value >= 0 ? "+" : ""}${Math.round(value)}`;
   const formatCapitalDelta = (value: number) => `${value >= 0 ? "+" : ""}${fmt(value)}`;
+  const capitalZeroY = yForValue(0, capitalScale);
+  const capitalTrendLabel =
+    latestCapital < 0 ? "Below $0"
+    : capitalDelta < 0 ? "Above $0, down"
+    : "Above $0";
+  const scoreTrendLabel =
+    latestScore >= 75 ? "Strong"
+    : latestScore >= 55 ? "Building"
+    : "Needs focus";
 
   return (
     <div
@@ -238,27 +264,44 @@ function MoneySnapshotTrendChart({
       }}
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 9, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
-          Last {points.length} snapshots
+        <span style={{ display: "inline-flex", flexDirection: "column", gap: 2 }}>
+          <span style={{ fontSize: 9, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
+            Last {points.length} snapshots
+          </span>
+          <span style={{ fontSize: 8.5, fontWeight: 800, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: 0 }}>
+            Capital vs $0 · Freedom 0-100
+          </span>
         </span>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: "6px 10px", flexWrap: "wrap" }}>
           {showCapital && (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 9, color: displayCapitalColor, fontFamily: T.font.mono, fontWeight: 850, whiteSpace: "nowrap" }}>
               <span aria-hidden="true" style={{ width: 14, height: 2, borderRadius: 2, background: displayCapitalColor }} />
-              Capital {privacyMode ? maskCurrencyText(fmt(latestCapital)) : fmt(latestCapital)} ({privacyMode ? "••" : formatCapitalDelta(capitalDelta)})
+              Capital {privacyMode ? maskCurrencyText(fmt(latestCapital)) : fmt(latestCapital)} ({privacyMode ? "••" : formatCapitalDelta(capitalDelta)}) · {capitalTrendLabel}
             </span>
           )}
           {showScore && (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 9, color: displayScoreColor, fontFamily: T.font.mono, fontWeight: 850, whiteSpace: "nowrap" }}>
               <span aria-hidden="true" style={{ width: 14, height: 2, borderRadius: 2, borderTop: `2px dashed ${displayScoreColor}` }} />
-              Freedom {Math.round(latestScore)}/100 ({formatScoreDelta(scoreDelta)})
+              Freedom {Math.round(latestScore)}/100 ({formatScoreDelta(scoreDelta)}) · {scoreTrendLabel}
             </span>
           )}
         </div>
       </div>
       <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-hidden="true" preserveAspectRatio="none" style={{ display: "block", overflow: "visible" }}>
-        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke={T.border.subtle} strokeWidth="1" />
-        <line x1={padX} y1={padY} x2={width - padX} y2={padY} stroke={T.border.subtle} strokeWidth="1" opacity="0.52" />
+        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke={T.border.subtle} strokeWidth="1" opacity="0.54" />
+        <line x1={padX} y1={padY} x2={width - padX} y2={padY} stroke={T.border.subtle} strokeWidth="1" opacity="0.38" />
+        {showCapital ? (
+          <line
+            x1={padX}
+            y1={capitalZeroY}
+            x2={width - padX}
+            y2={capitalZeroY}
+            stroke={displayCapitalColor}
+            strokeWidth="1"
+            strokeDasharray="2 4"
+            opacity="0.34"
+          />
+        ) : null}
         {showCapital && <polyline points={capitalLine.join(" ")} fill="none" stroke={displayCapitalColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
         {showScore && <polyline points={scoreLine.join(" ")} fill="none" stroke={displayScoreColor} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 5" />}
         {showCapital ? renderDots(capitalLine, displayCapitalColor) : null}
@@ -452,6 +495,7 @@ export default memo(function DashboardTab({
   const freedomVerdict = buildFreedomVerdict(freedomScore?.label, freedomScore?.score);
   const latestCapitalPosition = typeof portfolioMetrics?.netWorth === "number" && Number.isFinite(portfolioMetrics.netWorth) ? portfolioMetrics.netWorth : null;
   const latestFreedomScore = typeof freedomScore?.score === "number" && Number.isFinite(freedomScore.score) ? freedomScore.score : null;
+  const capitalTrendColor = latestCapitalPosition != null && latestCapitalPosition < 0 ? T.status.red : T.status.blue;
   const freedomScoreColor =
     latestFreedomScore == null ? scoreColor
     : latestFreedomScore >= 75 ? T.status.green
@@ -589,7 +633,7 @@ export default memo(function DashboardTab({
              aria-labelledby="money-snapshot-capital-position"
              style={{
                padding: isSmallPhone ? "8px 0 18px" : "10px 0 20px",
-               borderBottom: `1px solid ${T.border.subtle}`,
+               borderBottom: "1px solid rgba(148,163,184,0.24)",
                marginBottom: 16,
              }}
            >
@@ -614,7 +658,7 @@ export default memo(function DashboardTab({
                </div>
              </div>
              <div style={{ marginTop: isSmallPhone ? 12 : 16, maxWidth: "100%" }}>
-               <MoneySnapshotTrendChart points={moneySnapshotTrend} capitalColor={T.status.blue} scoreColor={freedomScoreColor} privacyMode={privacyMode} />
+               <MoneySnapshotTrendChart points={moneySnapshotTrend} capitalColor={capitalTrendColor} scoreColor={freedomScoreColor} privacyMode={privacyMode} />
              </div>
            </section>
 
@@ -622,7 +666,7 @@ export default memo(function DashboardTab({
              aria-label="Money Snapshot next action"
              style={{
                padding: "0 0 20px",
-               borderBottom: `1px solid ${T.border.subtle}`,
+               borderBottom: "1px solid rgba(148,163,184,0.24)",
                marginBottom: 16,
              }}
            >

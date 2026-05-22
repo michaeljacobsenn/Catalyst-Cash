@@ -57,21 +57,21 @@ export default function SafetySnapshotCard({
     return privacyMode ? maskCurrencyText(formatted) : formatted;
   };
   const displayPrimaryRisk = primaryRiskLabel;
-  const displayRunway = runwayWeeks != null ? `${runwayWeeks.toFixed(1)}w` : "Set budget";
+  const displayCoverage = runwayWeeks != null ? `${runwayWeeks.toFixed(1)} weeks` : "Set budget";
 
   return (
     <section
       className="cash-radar-section"
       style={{
-        padding: isSmallPhone ? "16px 0" : "18px 0",
-        marginBottom: 10,
-        borderBottom: `1px solid ${T.border.subtle}`,
+        padding: isSmallPhone ? "16px 0 18px" : "18px 0 20px",
+        marginBottom: 12,
+        borderBottom: "1px solid rgba(148,163,184,0.24)",
       }}
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <div>
           <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.09em", textTransform: "uppercase" }}>
-            Cash Radar
+            Cash Check
           </div>
         </div>
         <div
@@ -91,34 +91,35 @@ export default function SafetySnapshotCard({
         </div>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "grid", gap: 8 }}>
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        <div style={{ display: "grid" }}>
           <MetricTile
-            label="After protection"
+            label="Available after bills"
             value={formatCurrency(safeToSpend)}
-            detail={`Protected floor ${formatCurrency(protectedNeed)}`}
+            detail={`Kept safe for bills and floor ${formatCurrency(protectedNeed)}`}
             color={privacyMode ? T.text.dim : safetyColor}
             isCompactWidth={isCompactWidth}
           />
           <MetricTile
-            label="Runway"
-            value={displayRunway}
+            label="Spending coverage"
+            value={displayCoverage}
             color={privacyMode ? T.text.dim : safetyColor}
             isCompactWidth={isCompactWidth}
           />
           <MetricTile
-            label="Known holds"
+            label="Already planned"
             value={formatCurrency(knownHolds)}
             detail={`Pending ${formatCurrency(pendingCharges)} · Bills ${formatCurrency(upcomingBills30d)}`}
             color={privacyMode ? T.text.dim : safetyColor}
             isCompactWidth={isCompactWidth}
           />
           <MetricTile
-            label="Primary risk"
+            label="Watch item"
             value={displayPrimaryRisk}
             detail={`${grade} · ${score}/100`}
             color={safetyColor}
             isCompactWidth={isCompactWidth}
+            isLast
           />
         </div>
       </div>
@@ -132,34 +133,37 @@ function MetricTile({
   detail,
   color = T.text.primary,
   isCompactWidth,
+  isLast = false,
 }: {
   label: string;
   value: string;
   detail?: string;
   color?: string;
   isCompactWidth: boolean;
+  isLast?: boolean;
 }) {
   return (
     <div
       style={{
         minWidth: 0,
-        display: "flex",
-        alignItems: "baseline",
-        justifyContent: "space-between",
+        display: "grid",
+        gridTemplateColumns: "minmax(112px, 0.85fr) minmax(0, 1.15fr)",
+        alignItems: "center",
         gap: 12,
-        padding: "7px 0",
-        borderBottom: `1px solid ${T.border.subtle}`,
+        minHeight: detail ? 62 : 54,
+        padding: "10px 0",
+        boxShadow: isLast ? "none" : "inset 0 -1px 0 rgba(148,163,184,0.11)",
       }}
     >
-      <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em", fontFamily: T.font.mono, minWidth: 0, textTransform: "uppercase" }}>
+      <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em", fontFamily: T.font.mono, minWidth: 0, lineHeight: 1.25, textTransform: "uppercase" }}>
         {label}
       </div>
-      <div style={{ minWidth: 0, textAlign: "right" }}>
-        <div style={{ fontSize: isCompactWidth ? 12 : 13, fontWeight: 850, color, overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums", fontFamily: T.font.mono }}>
+      <div style={{ minWidth: 0, textAlign: "right", display: "grid", justifyItems: "end", alignContent: "center" }}>
+        <div style={{ fontSize: isCompactWidth ? 12 : 13, lineHeight: 1.25, fontWeight: 850, color, overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums", fontFamily: T.font.mono }}>
           {value}
         </div>
         {detail && (
-          <div style={{ marginTop: 3, fontSize: 9, color: T.text.dim, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <div style={{ marginTop: 4, fontSize: 9, lineHeight: 1.25, color: T.text.dim, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
             {detail}
           </div>
         )}

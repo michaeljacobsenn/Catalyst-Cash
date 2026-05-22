@@ -14,14 +14,14 @@ export const DARK_TOKENS = {
     card: "#0B111C",
     elevated: "#111827",
     surface: "#172235",
-    hover: "rgba(94, 121, 201, 0.08)",
+    hover: "rgba(155, 108, 255, 0.08)",
     glass: "rgba(7, 11, 20, 0.88)",
     navGlass: "rgba(5, 9, 17, 0.94)",
   },
   border: {
     subtle: "rgba(166, 184, 216, 0.10)",
     default: "rgba(166, 184, 216, 0.17)",
-    focus: "rgba(94, 121, 201, 0.38)",
+    focus: "rgba(155, 108, 255, 0.38)",
     glow: "rgba(67, 241, 154, 0.12)",
   },
   text: {
@@ -32,10 +32,10 @@ export const DARK_TOKENS = {
     prominent: "#F8FBFF",
   },
   accent: {
-    primary: "#5E79C9",
-    primaryDim: "rgba(94, 121, 201, 0.14)",
-    primaryGlow: "rgba(94, 121, 201, 0.20)",
-    primarySoft: "rgba(94, 121, 201, 0.26)",
+    primary: "#9B6CFF",
+    primaryDim: "rgba(155, 108, 255, 0.13)",
+    primaryGlow: "rgba(155, 108, 255, 0.18)",
+    primarySoft: "rgba(155, 108, 255, 0.24)",
     emerald: "#43F19A",
     emeraldDim: "rgba(67, 241, 154, 0.12)",
     emeraldSoft: "rgba(67, 241, 154, 0.20)",
@@ -44,8 +44,8 @@ export const DARK_TOKENS = {
     tealSoft: "rgba(45, 212, 191, 0.20)",
     copper: "#72D7FF",
     copperDim: "rgba(114, 215, 255, 0.12)",
-    gradient: "linear-gradient(135deg,#5E79C9 0%, #43F19A 100%)",
-    gradientNav: "linear-gradient(145deg,rgba(94,121,201,0.94),rgba(67,241,154,0.90))",
+    gradient: "linear-gradient(135deg,#9B6CFF 0%, #43F19A 100%)",
+    gradientNav: "linear-gradient(145deg,rgba(155,108,255,0.92),rgba(67,241,154,0.88))",
   },
   status: {
     green: "#43F19A",
@@ -63,7 +63,7 @@ export const DARK_TOKENS = {
     sm: "0 1px 2px rgba(0,0,0,0.24)",
     card: "0 10px 28px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)",
     elevated: "0 16px 40px rgba(0,0,0,0.28), 0 6px 18px rgba(0,0,0,0.14)",
-    glow: "0 0 26px rgba(94,121,201,0.12)",
+    glow: "0 0 26px rgba(155,108,255,0.12)",
     navBtn: "0 10px 26px rgba(0,0,0,0.24), 0 2px 10px rgba(0,0,0,0.18)",
   },
 };
@@ -74,14 +74,14 @@ export const LIGHT_TOKENS = {
     card: "#FFFFFF",
     elevated: "#F1F5FB",
     surface: "#F1F5FB",
-    hover: "rgba(94,121,201,0.05)",
+    hover: "rgba(123,105,216,0.05)",
     glass: "rgba(255,255,255,0.82)",
     navGlass: "rgba(247,249,252,0.90)",
   },
   border: {
     subtle: "rgba(93, 110, 140, 0.18)",
     default: "rgba(108, 124, 154, 0.17)",
-    focus: "rgba(94,121,201,0.24)",
+    focus: "rgba(123,105,216,0.24)",
     glow: "rgba(109, 142, 217, 0.08)",
   },
   text: {
@@ -92,10 +92,10 @@ export const LIGHT_TOKENS = {
     prominent: "#223043",
   },
   accent: {
-    primary: "#5E79C9",
-    primaryDim: "rgba(94,121,201,0.10)",
-    primaryGlow: "rgba(94,121,201,0.10)",
-    primarySoft: "rgba(94,121,201,0.14)",
+    primary: "#7B69D8",
+    primaryDim: "rgba(123,105,216,0.10)",
+    primaryGlow: "rgba(123,105,216,0.10)",
+    primarySoft: "rgba(123,105,216,0.14)",
     emerald: "#29956A",
     emeraldDim: "rgba(41,149,106,0.08)",
     emeraldSoft: "rgba(41,149,106,0.12)",
@@ -104,8 +104,8 @@ export const LIGHT_TOKENS = {
     tealSoft: "rgba(15,148,136,0.12)",
     copper: "#B67E3B",
     copperDim: "rgba(182,126,59,0.10)",
-    gradient: "linear-gradient(135deg,#5E79C9,#29956A)",
-    gradientNav: "linear-gradient(135deg,#5670BE,#278861)",
+    gradient: "linear-gradient(135deg,#7B69D8,#29956A)",
+    gradientNav: "linear-gradient(135deg,#7B69D8,#278861)",
   },
   status: {
     green: "#29956A",
@@ -123,18 +123,21 @@ export const LIGHT_TOKENS = {
     sm: "0 1px 2px rgba(15,23,42,0.05)",
     card: "0 14px 34px rgba(148,163,184,0.18), 0 3px 10px rgba(15,23,42,0.05)",
     elevated: "0 22px 52px rgba(148,163,184,0.20), 0 8px 18px rgba(15,23,42,0.06)",
-    glow: "0 0 24px rgba(94,121,201,0.08)",
+    glow: "0 0 24px rgba(123,105,216,0.08)",
     navBtn: "0 12px 28px rgba(148,163,184,0.18), 0 3px 8px rgba(15,23,42,0.05)",
   },
 };
 
+const PORTFOLIO_CREDIT_AMBER = "#E8B048";
+
 function derivePortfolioHeaderAccentTokens(tokens, debtBase = tokens.status.amber) {
   tokens.accent.portfolioAsset = `color-mix(in srgb, ${tokens.status.green} 72%, ${tokens.status.blue})`;
   tokens.accent.portfolioDebt = `color-mix(in srgb, ${debtBase} 78%, ${tokens.text.secondary})`;
+  tokens.accent.portfolioCredit = PORTFOLIO_CREDIT_AMBER;
 }
 
 function deriveSettingsAccentTokens(tokens) {
-  tokens.accent.settingsRow = `color-mix(in srgb, ${tokens.status.blue} 68%, ${tokens.text.secondary})`;
+  tokens.accent.settingsRow = `color-mix(in srgb, ${tokens.accent.primary} 76%, ${tokens.text.secondary})`;
 }
 
 derivePortfolioHeaderAccentTokens(DARK_TOKENS, LIGHT_TOKENS.status.amber);
@@ -146,8 +149,8 @@ deriveSettingsAccentTokens(LIGHT_TOKENS);
 // Semantic palette contract:
 // - status.green/red/amber/blue/purple represent success, error, warning,
 //   information, and brand-purple status respectively.
-// - accent.primary is the shared cool-navy app accent; status.purple is the
-//   separate brand-purple status tone. accent.emerald is the positive brand
+// - accent.primary is the shared Catalyst purple app accent; status.purple is
+//   the separate brand-purple status tone. accent.emerald is the positive brand
 //   companion; accent.teal is teal UI chrome; accent.copper is
 //   bronze/copper emphasis. Badge variants should map to colors matching their
 //   names rather than borrowing unrelated brand tones.

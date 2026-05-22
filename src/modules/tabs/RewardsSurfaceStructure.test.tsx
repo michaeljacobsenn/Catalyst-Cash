@@ -259,7 +259,8 @@ describe("Rewards surface structure", () => {
     const openSectionHelper = sliceHelper(frameSource, "rewardsOpenSectionStyle");
 
     expect(source).toContain("rewardsOpenSectionStyle(T.status.purple");
-    expect(openSectionHelper).toContain("borderTop: `1px solid ${tone}32`");
+    expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple ? "52" : "32";');
+    expect(openSectionHelper).toContain("borderTop: `1px solid ${tone}${separatorAlpha}`");
     expect(openSectionHelper).toContain('background: "transparent"');
     expect(openSectionHelper).toContain('boxShadow: "none"');
     expect(openSectionHelper).not.toContain("borderBottom: `1px solid ${tone}");
@@ -271,7 +272,8 @@ describe("Rewards surface structure", () => {
     const openSectionHelper = sliceHelper(frameSource, "rewardsOpenSectionStyle");
 
     expect(source).toContain("rewardsOpenSectionStyle(T.status.green");
-    expect(openSectionHelper).toContain("borderTop: `1px solid ${tone}32`");
+    expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple ? "52" : "32";');
+    expect(openSectionHelper).toContain("borderTop: `1px solid ${tone}${separatorAlpha}`");
     expect(openSectionHelper).toContain('background: "transparent"');
     expect(openSectionHelper).toContain('boxShadow: "none"');
   });

@@ -40,8 +40,9 @@ interface CashAccountSectionProps {
 const Mono = UIMono as unknown as (props: MonoProps) => ReactNode;
 const ACCOUNT_ROW_GRID = "minmax(0, 1fr) minmax(112px, 168px) 34px";
 const AUDIT_SECTION_GAP = T.spacing.md;
-const CASH_COMPACT_HEADER_BODY_GAP = T.spacing.xs;
-const CASH_STANDARD_HEADER_MIN_HEIGHT = 76;
+const CASH_SECTION_HEADER_MIN_HEIGHT = 64;
+const CASH_SECTION_HEADER_PADDING = `${T.spacing.md}px ${AUDIT_SECTION_GAP}px ${T.spacing.sm}px`;
+const CASH_SECTION_BODY_PADDING = `0 ${AUDIT_SECTION_GAP}px ${AUDIT_SECTION_GAP}px`;
 
 export function CashAccountSection({
   meta,
@@ -76,7 +77,6 @@ export function CashAccountSection({
     id: account.id,
     label: account.displayLabel,
   }));
-  const hasManualAggregateInput = !hasAccounts && !hasLinkedAccounts && (effectiveTotal === null || aggregateOverrideActive);
   const aggregateOverrideText = String(aggregateOverrideValue ?? "").trim();
   const aggregateManualNumber = Number(aggregateOverrideText.replace(/,/g, ""));
   const aggregateHasResetTarget =
@@ -91,15 +91,22 @@ export function CashAccountSection({
 
   return (
     <Card
-      style={{ marginBottom: 0, position: "relative", ...vaultSectionFrameStyle() }}
+      style={{
+        marginBottom: 0,
+        position: "relative",
+        ...vaultSectionFrameStyle(),
+        borderRadius: 18,
+        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
+      }}
     >
       <div
         style={{
-          minHeight: hasManualAggregateInput ? undefined : CASH_STANDARD_HEADER_MIN_HEIGHT,
-          padding: hasManualAggregateInput ? `${T.spacing.sm}px ${AUDIT_SECTION_GAP}px 0` : `${T.spacing.sm}px ${AUDIT_SECTION_GAP}px`,
+          minHeight: CASH_SECTION_HEADER_MIN_HEIGHT,
+          padding: CASH_SECTION_HEADER_PADDING,
           display: "grid",
           gridTemplateColumns: "34px minmax(0, 1fr) auto auto",
-          alignItems: hasManualAggregateInput ? "end" : "center",
+          alignItems: "center",
           gap: T.spacing.sm,
           background: vaultHeaderSurfaceBackground(toneColor),
           borderBottom: hasAccounts || hasLinkedAccounts || effectiveTotal !== null ? `1px solid ${T.border.subtle}` : "none",
@@ -427,7 +434,7 @@ export function CashAccountSection({
           </Mono>
         </button>
       ) : (
-        <div style={{ padding: `${hasManualAggregateInput ? CASH_COMPACT_HEADER_BODY_GAP : T.spacing.sm}px ${AUDIT_SECTION_GAP}px ${AUDIT_SECTION_GAP}px` }}>
+        <div style={{ padding: CASH_SECTION_BODY_PADDING }}>
           <InlineOverrideMoneyInput
             label={inputLabel}
             value={aggregateOverrideValue}

@@ -58,6 +58,7 @@ describe("CardBrandVisual", () => {
     expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
     expect(container?.querySelector("[data-brand-pending-fallback='custom']")).toBeTruthy();
     expect(container?.querySelector("[data-card-brand-fallback='reward-card']")).toBeTruthy();
+    expect(container?.textContent).toContain("1184");
   });
 
   it("uses a RewardCardVisual gradient after all issuer logo sources fail", () => {

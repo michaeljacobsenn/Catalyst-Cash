@@ -293,15 +293,15 @@ export default function AppShellHeader({
               width: 44,
               height: 44,
               borderRadius: 14,
-              border: `1px solid ${T.border.default}`,
-              background: `linear-gradient(180deg, ${T.bg.glass}, ${T.bg.card})`,
+              border: `1px solid ${T.accent.primarySoft}`,
+              background: `linear-gradient(180deg, ${T.accent.primaryDim}, ${T.bg.card})`,
               backdropFilter: "blur(14px)",
               WebkitBackdropFilter: "blur(14px)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               cursor: "pointer",
-              color: T.text.dim,
+              color: T.accent.primary,
               transition: "color .2s, border-color .2s",
             }}
             aria-label="Open Settings"

@@ -1,23 +1,28 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useEffect,useMemo,useState } from "react";
   import type { Card as CardRecord } from "../../types/index.js";
+  import AnimatedCollapse from "../components/AnimatedCollapse.js";
+  import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
   import SearchableSelect from "../SearchableSelect.js";
   import { INSTITUTIONS,T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import DatePickerField from "../DatePickerField.js";
   import { haptic } from "../haptics.js";
-  import { Check,CheckCircle2,CreditCard,Edit3 } from "../icons";
+  import { Check,CheckCircle2,ChevronDown,CreditCard,Edit3 } from "../icons";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
   import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
   import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
   import UiGlyph from "../UiGlyph.js";
   import { fmt } from "../utils.js";
-  import CardBrandVisual from "../CardBrandVisual.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
-    vaultDebtHeaderAccent,
+    vaultCreditHeaderAccent,
+    vaultEntityIconStyle,
+    vaultEntityRowStyle,
+    vaultLeafEditorStyle,
+    vaultLeafRowStyle,
     vaultSectionFrameStyle,
   } from "./vaultHeaderStyles.js";
 
@@ -118,6 +123,7 @@ export default function CreditCardsSection({
     const [editingCard, setEditingCard] = useState<string | null>(null);
     const [editStep, setEditStep] = useState(0);
     const [reconnectConnectionIds, setReconnectConnectionIds] = useState<Set<string>>(new Set());
+    const [collapsedIssuerGroups, setCollapsedIssuerGroups] = useState<Record<string, boolean>>({});
     const [editForm, setEditForm] = useState<EditCardForm>({
         institution: "",
         name: "",
@@ -159,6 +165,54 @@ export default function CreditCardsSection({
         () => sortedCards.reduce((sum, card) => sum + getVisibleBalance(card), 0),
         [sortedCards, reconnectConnectionIds]
     );
+
+    const issuerGroups = useMemo(() => {
+        const groups = new Map<string, { key: string; issuer: string; cards: CardRecord[]; total: number }>();
+        sortedCards.forEach((card) => {
+            const issuer = String(card.institution || "Other issuer").trim() || "Other issuer";
+            const key = issuer.toLowerCase();
+            const existing = groups.get(key) || { key, issuer, cards: [], total: 0 };
+            existing.cards.push(card);
+            existing.total += getVisibleBalance(card);
+            groups.set(key, existing);
+        });
+        return Array.from(groups.values())
+            .map((group) => ({
+                ...group,
+                cards: [...group.cards].sort((left, right) => String(left.nickname || left.name || "").localeCompare(String(right.nickname || right.name || ""))),
+            }))
+            .sort((left, right) => left.issuer.localeCompare(right.issuer));
+    }, [sortedCards, reconnectConnectionIds]);
+
+    useEffect(() => {
+        const activeKeys = new Set(issuerGroups.map((group) => group.key));
+        setCollapsedIssuerGroups((previous) => {
+            let changed = false;
+            const next: Record<string, boolean> = {};
+            activeKeys.forEach((key) => {
+                next[key] = previous[key] ?? true;
+                if (previous[key] == null) changed = true;
+            });
+            Object.keys(previous).forEach((key) => {
+                if (!activeKeys.has(key)) changed = true;
+            });
+            return changed ? next : previous;
+        });
+    }, [issuerGroups]);
+
+    useEffect(() => {
+        setCollapsedIssuerGroups((previous) => {
+            let changed = false;
+            const next = { ...previous };
+            issuerGroups.forEach((group) => {
+                if (!next[group.key]) {
+                    next[group.key] = true;
+                    changed = true;
+                }
+            });
+            return changed ? next : previous;
+        });
+    }, [issuerGroups, collapsedSections.creditCards]);
 
     useEffect(() => {
         let active = true;
@@ -329,7 +383,7 @@ export default function CreditCardsSection({
     );
 
     if (cards.length === 0) return null;
-    const debtHeaderAccent = vaultDebtHeaderAccent();
+    const creditHeaderAccent = vaultCreditHeaderAccent();
 
     return (
         <div
@@ -340,23 +394,55 @@ export default function CreditCardsSection({
         >
             <CategoryRow
                 title="Credit Cards"
-                icon={<CreditCard size={14} color={debtHeaderAccent} />}
-                color={debtHeaderAccent}
+                icon={<CreditCard size={14} color={creditHeaderAccent} />}
+                color={creditHeaderAccent}
                 count={`${sortedCards.length} ${sortedCards.length === 1 ? "card" : "cards"}`}
                 balance={fmt(creditCardBalanceTotal)}
-                balanceTone={debtHeaderAccent}
+                balanceTone={creditHeaderAccent}
                 expanded={!collapsedSections.creditCards}
                 onToggle={() => setCollapsedSections(p => ({ ...p, creditCards: !p.creditCards }))}
             />
 
-            <div className="collapse-section" data-collapsed={String(collapsedSections.creditCards)}>
+            <AnimatedCollapse collapsed={Boolean(collapsedSections.creditCards)}>
                 {sortedCards.length === 0 ? (
                     <div style={{ padding: "16px", textAlign: "center" }}>
                         <p style={{ fontSize: 11, color: T.text.muted }}>No credit cards yet — tap Add Account to get started.</p>
                     </div>
                 ) : (
                     <div className="stagger-container" style={{ padding: "0", display: "flex", flexDirection: "column", gap: 0 }}>
-                        {sortedCards.map((card) => {
+                        {issuerGroups.map((group) => {
+                            const groupCollapsed = collapsedIssuerGroups[group.key] ?? true;
+                            return (
+                                <div key={group.key} style={{ borderTop: `1px solid ${T.border.subtle}` }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCollapsedIssuerGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
+                                        style={vaultEntityRowStyle()}
+                                    >
+                                        <BrandMark
+                                            identifier={group.issuer}
+                                            kind="issuer"
+                                            size="sm"
+                                            fallback={group.issuer}
+                                            style={vaultEntityIconStyle(creditHeaderAccent)}
+                                        />
+                                        <div style={{ minWidth: 0, display: "grid", gap: 3 }}>
+                                            <div style={{ fontSize: 12, fontWeight: 850, color: T.text.primary, lineHeight: 1.1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                                {group.issuer}
+                                            </div>
+                                            <div style={{ fontSize: 9, fontFamily: T.font.mono, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                                                {group.cards.length} {group.cards.length === 1 ? "card" : "cards"}
+                                            </div>
+                                        </div>
+                                        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
+                                            <span style={{ fontFamily: T.font.mono, fontSize: 12, fontWeight: 850, color: creditHeaderAccent, whiteSpace: "nowrap" }}>
+                                                {fmt(group.total)}
+                                            </span>
+                                            <ChevronDown size={14} color={T.text.dim} className="chevron-animated" data-open={String(!groupCollapsed)} />
+                                        </div>
+                                    </button>
+                                    <AnimatedCollapse collapsed={groupCollapsed}>
+                                        {group.cards.map((card, groupIndex) => {
                             const needsReconnect = !!(card._plaidConnectionId && reconnectConnectionIds.has(card._plaidConnectionId));
                             const usesManualFallback = !!card._plaidManualFallback || needsReconnect;
                             const visibleBalance = !usesManualFallback && card._plaidBalance != null
@@ -379,87 +465,129 @@ export default function CreditCardsSection({
                                             ? T.status.amber
                                             : T.accent.emerald;
                             if (editingCard !== card.id) {
-                                const last4 = getCardLastFour(card);
-                                const cardVisual = (
-                                    <CardBrandVisual card={card} style={{ width: 40, height: 40, borderRadius: 10 }} />
-                                );
-                                const cardTitle = (
-                                    <div
-                                        style={{
-                                            fontSize: 13,
-                                            fontWeight: 750,
-                                            color: isZeroBalance ? T.text.secondary : T.text.primary,
-                                            letterSpacing: "-0.01em",
-                                            lineHeight: 1.16,
-                                            overflowWrap: "break-word",
-                                        }}
-                                    >
-                                        {getCardDisplayName(card)}
-                                    </div>
-                                );
-                                const cardValue = (
-                                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                                        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3, minWidth: 90 }}>
-                                            <div style={{ textAlign: "right", minWidth: 90 }}>
-                                                <div style={{ fontSize: 13.5, fontWeight: 850, color: balanceColor, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.08 }}>
-                                                    {fmt(visibleBalance)}
-                                                </div>
-                                                {limit > 0 && (
-                                                    <div style={{ fontSize: 8.25, color: T.text.muted, fontFamily: T.font.mono, marginTop: 1, lineHeight: 1.05 }}>
-                                                        / {fmt(limit)}
-                                                    </div>
-                                                )}
-                                            </div>
-                                            {utilization != null && limit > 0 && (
-                                                <div
-                                                    style={{
-                                                        display: "grid",
-                                                        gridTemplateColumns: "1fr auto",
-                                                        gap: 5,
-                                                        alignItems: "center",
-                                                        width: "100%",
-                                                    }}
-                                                >
-                                                    <span
-                                                        style={{
-                                                            display: "block",
-                                                            width: "100%",
-                                                            height: 4,
-                                                            borderRadius: 99,
-                                                            background: `${utilizationColor}14`,
-                                                            overflow: "hidden",
-                                                            boxShadow: `inset 0 0 0 1px ${T.border.subtle}`,
-                                                        }}
-                                                    >
-                                                        <span
-                                                            style={{
-                                                                display: "block",
-                                                                width: `${Math.min(100, utilization)}%`,
-                                                                height: "100%",
-                                                                borderRadius: 99,
-                                                                background: utilizationColor,
-                                                                transition: "width 0.4s ease",
-                                                            }}
-                                                        />
-                                                    </span>
-                                                    <span
-                                                        style={{
-                                                            fontSize: 7.75,
-                                                            fontFamily: T.font.mono,
-                                                            color: utilizationColor,
-                                                            fontWeight: 800,
-                                                            letterSpacing: "-0.01em",
-                                                        }}
-                                                    >
-                                                        {Math.round(utilization)}%
-                                                    </span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                                const cardMeta = (
-                                    <div
+	                                const last4 = getCardLastFour(card);
+	                                const cardTitle = (
+	                                    <div
+	                                        style={{
+	                                            display: "flex",
+	                                            alignItems: "center",
+	                                            gap: 7,
+	                                            flexWrap: "wrap",
+	                                            minWidth: 0,
+	                                        }}
+	                                    >
+	                                        <span
+	                                            style={{
+	                                                fontSize: 13,
+	                                                fontWeight: 750,
+	                                                color: isZeroBalance ? T.text.secondary : T.text.primary,
+	                                                letterSpacing: "-0.01em",
+	                                                lineHeight: 1.12,
+	                                                overflowWrap: "break-word",
+	                                            }}
+	                                        >
+	                                            {getCardDisplayName(card)}
+	                                        </span>
+	                                        {last4 ? (
+	                                            <span
+	                                                data-card-last4="true"
+	                                                style={{
+	                                                    padding: "2px 6px",
+	                                                    borderRadius: 999,
+	                                                    background: T.bg.surface,
+	                                                    border: `1px solid ${T.border.subtle}`,
+	                                                    color: T.text.muted,
+	                                                    fontFamily: T.font.mono,
+	                                                    fontSize: 8,
+	                                                    fontWeight: 800,
+	                                                    lineHeight: 1.1,
+	                                                    letterSpacing: 0,
+	                                                }}
+	                                            >
+	                                                &bull;&bull; {last4}
+	                                            </span>
+	                                        ) : null}
+	                                    </div>
+	                                );
+	                                const cardValue = (
+	                                    <div
+	                                        style={{
+	                                            display: "flex",
+	                                            alignItems: "center",
+	                                            justifyContent: "flex-end",
+	                                            gap: 10,
+	                                            minWidth: 232,
+	                                            flexWrap: "nowrap",
+	                                        }}
+	                                    >
+	                                        <div style={{ textAlign: "right", minWidth: 82, flexShrink: 0 }}>
+	                                            <div style={{ fontSize: 13.5, fontWeight: 850, color: balanceColor, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.05 }}>
+	                                                {fmt(visibleBalance)}
+	                                            </div>
+	                                            {limit > 0 && (
+	                                                <div style={{ fontSize: 8.25, color: T.text.muted, fontFamily: T.font.mono, marginTop: 1, lineHeight: 1.05 }}>
+	                                                    / {fmt(limit)}
+	                                                </div>
+	                                            )}
+	                                        </div>
+	                                        {utilization != null && limit > 0 && (
+	                                            <div
+	                                                style={{
+	                                                    display: "grid",
+	                                                    gridTemplateColumns: "70px auto",
+	                                                    gap: 5,
+	                                                    alignItems: "center",
+	                                                    minWidth: 94,
+	                                                    flexShrink: 0,
+	                                                }}
+	                                            >
+	                                                <span
+	                                                    style={{
+	                                                        display: "block",
+	                                                        width: "100%",
+	                                                        height: 4,
+	                                                        borderRadius: 99,
+	                                                        background: `${utilizationColor}14`,
+	                                                        overflow: "hidden",
+	                                                        boxShadow: `inset 0 0 0 1px ${T.border.subtle}`,
+	                                                    }}
+	                                                >
+	                                                    <span
+	                                                        style={{
+	                                                            display: "block",
+	                                                            width: `${Math.min(100, utilization)}%`,
+	                                                            height: "100%",
+	                                                            borderRadius: 99,
+	                                                            background: utilizationColor,
+	                                                            transition: "width 0.4s ease",
+	                                                        }}
+	                                                    />
+	                                                </span>
+	                                                <span
+	                                                    style={{
+	                                                        fontSize: 8,
+	                                                        fontFamily: T.font.mono,
+	                                                        color: utilizationColor,
+	                                                        fontWeight: 850,
+	                                                        letterSpacing: "-0.01em",
+	                                                        whiteSpace: "nowrap",
+	                                                    }}
+	                                                >
+	                                                    {Math.round(utilization)}%
+	                                                </span>
+	                                            </div>
+	                                        )}
+	                                        <button type="button"
+	                                            onClick={() => startEdit(card)}
+	                                            style={{ minHeight: 26, padding: "3px 8px", borderRadius: 9, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, flexShrink: 0, fontSize: 9, fontWeight: 750 }}
+	                                        >
+	                                            <Edit3 size={10} /> Edit
+	                                        </button>
+	                                    </div>
+	                                );
+	                                const hasCardMeta = statusChips.length > 0 || Boolean(plannedState?.remainingAmount);
+	                                const cardMeta = (
+	                                    <div
                                         style={{
                                             display: "flex",
                                             alignItems: "center",
@@ -484,64 +612,37 @@ export default function CreditCardsSection({
                                                     background: chip.tone === "warning" ? `${T.status.amber}12` : chip.tone === "good" ? `${T.accent.emerald}12` : chip.tone === "danger" ? `${T.status.red}10` : T.bg.surface,
                                                     color: chip.tone === "warning" ? T.status.amber : chip.tone === "good" ? T.accent.emerald : chip.tone === "danger" ? T.status.red : T.text.dim,
                                                 }}
-                                            >
-                                                {chip.label}
-                                            </span>
-                                        ))}
-                                        {last4 ? (
-                                            <span
-                                                data-card-last4="true"
-                                                style={{
-                                                    padding: "2px 6px",
-                                                    borderRadius: 999,
-                                                    background: T.bg.surface,
-                                                    border: `1px solid ${T.border.subtle}`,
-                                                    color: T.text.muted,
-                                                    fontFamily: T.font.mono,
-                                                    fontSize: 8,
-                                                    fontWeight: 800,
-                                                    lineHeight: 1.1,
-                                                    letterSpacing: 0,
-                                                }}
-                                            >
-                                                &bull;&bull; {last4}
-                                            </span>
-                                        ) : null}
-                                        {plannedState?.remainingAmount && (
-                                            <span style={{ padding: "1px 6px", borderRadius: 999, background: `${T.accent.emerald}12`, border: `1px solid ${T.accent.emerald}1f`, fontSize: 8, fontWeight: 800, fontFamily: T.font.mono, color: T.accent.emerald }}>
-                                                Planned {fmt(plannedState.projectedBalance || 0)}
-                                            </span>
-                                        )}
-                                        <button type="button"
-                                            onClick={() => startEdit(card)}
-                                            style={{ minHeight: 24, padding: "3px 8px", borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, flexShrink: 0, fontSize: 9, fontWeight: 750 }}
-                                        >
-                                            <Edit3 size={10} /> Edit
-                                        </button>
-                                    </div>
-                                );
+	                                            >
+	                                                {chip.label}
+	                                            </span>
+	                                        ))}
+	                                        {plannedState?.remainingAmount && (
+	                                            <span style={{ padding: "1px 6px", borderRadius: 999, background: `${T.accent.emerald}12`, border: `1px solid ${T.accent.emerald}1f`, fontSize: 8, fontWeight: 800, fontFamily: T.font.mono, color: T.accent.emerald }}>
+	                                                Planned {fmt(plannedState.projectedBalance || 0)}
+	                                            </span>
+	                                        )}
+	                                    </div>
+	                                );
 
                                 return (
                                     <FinancialRow
                                         key={card.id}
-                                        variant="flat"
-                                        density="compact"
-                                        visual={cardVisual}
-                                        title={cardTitle}
-                                        meta={cardMeta}
-                                        value={cardValue}
+	                                        variant="flat"
+	                                        density="compact"
+	                                        title={cardTitle}
+	                                        meta={hasCardMeta ? cardMeta : undefined}
+	                                        value={cardValue}
                                         style={{
-                                            borderBottom: `1px solid ${T.border.subtle}40`,
+                                            ...vaultLeafRowStyle(groupIndex === group.cards.length - 1),
                                             transition: "opacity 0.2s",
-                                            padding: "8px 10px 8px 16px",
                                         }}
                                         gridStyle={{
-                                            gridTemplateColumns: "40px minmax(0, 1fr) minmax(92px, auto)",
+	                                            gridTemplateColumns: "minmax(0, 1fr) minmax(232px, auto)",
                                             columnGap: 8,
                                             rowGap: 2,
                                             alignItems: "center",
                                         }}
-                                        metaStyle={{ gridColumn: "2 / 4" }}
+                                        metaStyle={{ gridColumn: "1 / 3" }}
                                     />
                                 );
                             }
@@ -555,9 +656,7 @@ export default function CreditCardsSection({
                                     }}
                                 >
                                     <div
-                                        style={{
-                                            padding: "8px 10px 8px 16px",
-                                        }}
+                                        style={vaultLeafEditorStyle()}
                                     >
                                     {(
                                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -740,9 +839,13 @@ export default function CreditCardsSection({
                                 </div>
                             );
                         })}
+                                    </AnimatedCollapse>
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
-            </div>
+            </AnimatedCollapse>
         </div>
     );
 }

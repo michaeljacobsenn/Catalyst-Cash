@@ -85,32 +85,13 @@ function RadiusDropdown({
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "34px minmax(0, 1fr) minmax(148px, 1fr)",
+        gridTemplateColumns: "minmax(0, 1fr) minmax(142px, 0.8fr)",
         alignItems: "center",
-        gap: 11,
-        padding: "10px",
-        borderRadius: 20,
-        background: `linear-gradient(135deg, ${T.bg.surface}, ${T.bg.card} 58%, ${T.accent.primary}10)`,
-        border: `1px solid ${T.accent.primary}24`,
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.045), 0 10px 26px rgba(0,0,0,0.16)",
+        gap: 10,
+        paddingTop: 2,
         minWidth: 0,
       }}
     >
-      <div
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: 12,
-          background: `${T.accent.primary}16`,
-          border: `1px solid ${T.accent.primary}24`,
-          color: T.accent.primary,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <MapPin size={15} />
-      </div>
       <div style={{ minWidth: 0 }}>
         <div
           style={{
@@ -158,18 +139,18 @@ function RadiusDropdown({
             minHeight: 40,
             appearance: "none",
             WebkitAppearance: "none",
-            border: `1px solid ${T.accent.primary}45`,
-            borderRadius: 15,
+            border: `1px solid ${T.border.subtle}`,
+            borderRadius: T.radius.sm,
             background: disabled
-              ? `linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`
-              : `linear-gradient(180deg, ${T.accent.primary}20, ${T.accent.primary}12)`,
+              ? T.bg.surface
+              : `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
             color: disabled ? T.text.dim : T.text.primary,
             padding: "0 31px 0 12px",
             fontSize: 12.5,
             fontWeight: 850,
             cursor: disabled ? "not-allowed" : "pointer",
             outline: "none",
-            boxShadow: disabled ? "none" : "inset 0 1px 0 rgba(255,255,255,0.06)",
+            boxShadow: disabled ? "none" : "inset 0 1px 0 rgba(255,255,255,0.026)",
           }}
         >
           {NEARBY_RADIUS_OPTIONS.map((option) => (
@@ -180,7 +161,7 @@ function RadiusDropdown({
         </select>
         <ChevronRight
           size={14}
-          color={disabled ? T.text.dim : T.accent.primary}
+          color={disabled ? T.text.dim : T.text.secondary}
           style={{
             position: "absolute",
             right: 10,
@@ -515,18 +496,8 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
     rangeDisabled?: boolean;
     message?: string;
   }) => (
-    <div
-      style={{
-        width: "100%",
-        display: "grid",
-        gap: 10,
-        padding: 14,
-        borderRadius: 22,
-        background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
-        border: `1px solid ${T.border.subtle}`,
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
-      }}
-    >
+    <SurfaceCard style={{ width: "100%" }}>
+      <div data-geo-suggest-prominent-card="true" style={{ display: "grid", gap: 10 }}>
       <div
         style={{
           width: "100%",
@@ -563,13 +534,16 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
         </span>
         {action}
       </div>
-      <RadiusDropdown value={radiusMeters} onChange={handleRadiusChange} disabled={rangeDisabled} />
+      <div data-geo-suggest-range-row="inline">
+        <RadiusDropdown value={radiusMeters} onChange={handleRadiusChange} disabled={rangeDisabled} />
+      </div>
       {message ? (
         <span style={{ fontSize: 11.5, color: T.text.dim, lineHeight: 1.4, padding: "0 2px" }}>
           {message}
         </span>
       ) : null}
-    </div>
+      </div>
+    </SurfaceCard>
   );
 
   if (status === "idle") {

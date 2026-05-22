@@ -115,7 +115,7 @@ export default function CreditUtilizationWidget() {
                                 "No credit limits set"
                             ) : (
                                 <>
-                                    <span style={{ color: utilColor, fontWeight: 700 }}>{utilLabel}</span> — using{" "}
+                                    <span style={{ color: utilColor, fontWeight: 700 }}>{utilLabel}</span>: using{" "}
                                     {creditUtilization.toFixed(1)}% of limit
                                 </>
                             )}

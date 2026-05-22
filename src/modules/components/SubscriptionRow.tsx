@@ -88,7 +88,10 @@ function formatRenewalDate(value: string) {
     ? new Date(Number(dashMatch[3]), Number(dashMatch[1]) - 1, Number(dashMatch[2]))
     : slashMatch
       ? new Date(Number(slashMatch[3]), Number(slashMatch[1]) - 1, Number(slashMatch[2]))
-      : new Date(Number(isoMatch![1]), Number(isoMatch![2]) - 1, Number(isoMatch![3]));
+      : isoMatch
+        ? new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]))
+        : null;
+  if (!date) return raw || "No date";
   if (Number.isNaN(date.getTime())) return raw || "No date";
   return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 }

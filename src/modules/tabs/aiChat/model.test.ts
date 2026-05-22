@@ -108,7 +108,7 @@ describe("ai chat model", () => {
       })
     ).toMatchObject({
       compactEmbedded: false,
-      suggestionCardMinHeight: 88,
+      suggestionCardMinHeight: 84,
       promptClamp: 0,
       suggestionColumns: 1,
     });

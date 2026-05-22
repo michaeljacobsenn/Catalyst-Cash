@@ -86,9 +86,9 @@ describe("dashboard privacy display", () => {
     expect(text).toContain("Internet");
     expect(text).toContain("26d away");
     expect(text).toContain("SPEND PACE");
-    expect(text).toContain("Cash Radar");
-    expect(text).toContain("After protection");
-    expect(text).toContain("Protected floor");
+    expect(text).toContain("Cash Check");
+    expect(text).toContain("Available after bills");
+    expect(text).toContain("Kept safe for bills and floor");
     expect(text).toContain("No major near-term issue detected");
     expect(text).toContain("A · 92/100");
     expect(container?.querySelector("button")?.textContent).not.toBe("Ask AI with this result");

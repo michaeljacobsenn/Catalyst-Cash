@@ -25,6 +25,9 @@ function buildHolding(bucket, index, scenarioId, holding = {}) {
     id: `demo-${scenarioTag(scenarioId)}-${bucket}-${index + 1}`,
     manualValue: Number.isFinite(Number(holding?.manualValue)) ? Number(holding.manualValue) : seededValue,
     ...holding,
+    // Demo holdings are deterministic fixtures: keep their seeded value stable
+    // even if a live market feed is present, so every surface reconciles.
+    priceLocked: true,
   };
 }
 

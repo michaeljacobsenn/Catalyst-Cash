@@ -130,15 +130,16 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
         }}
         className="hover-card"
         style={{
-          padding: isSmallPhone ? 18 : 22,
-          marginBottom: 14,
+          padding: isSmallPhone ? 16 : 18,
+          marginBottom: 12,
           cursor: "pointer",
-          border: `1px solid ${T.border.subtle}`,
+          border: `1px solid ${T.border.default}`,
+          borderRadius: 18,
           background: T.bg.card,
-          boxShadow: T.shadow.card,
+          boxShadow: "none",
         }}
       >
-        <div style={{ marginBottom: 16 }}>
+        <div style={{ marginBottom: 14 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "baseline", gap: 10, maxWidth: "100%", marginBottom: 12, flexWrap: "wrap" }}>
               <div style={{ color: T.accent.emerald, fontSize: isSmallPhone ? 9 : 10, fontWeight: 850, letterSpacing: "0.08em", textTransform: "uppercase", minWidth: 0 }}>
@@ -173,7 +174,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
                 Load demo data
               </button>
             </div>
-            <h1 style={{ fontSize: "clamp(24px, 7vw, 30px)", fontWeight: 500, marginBottom: 8, fontFamily: T.font.display, color: T.text.primary, letterSpacing: 0, lineHeight: 1.02 }}>
+            <h1 style={{ fontSize: "clamp(22px, 6vw, 27px)", fontWeight: 780, marginBottom: 8, fontFamily: T.font.display, color: T.text.primary, letterSpacing: 0, lineHeight: 1.08 }}>
               {heroTitle}
             </h1>
             <p style={{ fontSize: 13, color: T.text.secondary, margin: 0, lineHeight: 1.55, maxWidth: 420 }}>
@@ -202,9 +203,9 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
           aria-label={primaryCtaLabel}
           style={{
             width: "100%",
-            minHeight: 48,
-            padding: "14px",
-            borderRadius: T.radius.lg,
+            minHeight: 44,
+            padding: "12px 14px",
+            borderRadius: 14,
             border: `1px solid ${T.accent.emerald}30`,
             background: `${T.accent.emerald}12`,
             color: T.accent.emerald,

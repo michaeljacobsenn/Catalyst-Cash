@@ -65,6 +65,7 @@ import { saveTransactionLinkOverride } from "../transactionLinkOverrides.js";
 import { Card } from "../ui.js";
 import { db } from "../utils.js";
 import "./TransactionFeed.css";
+import ProBanner from "./ProBanner.js";
 import {
   analyzeTransactionRewards,
   buildCategoryBreakdown,
@@ -873,6 +874,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         display: "flex",
         flexDirection: "column",
         fontFamily: T.font.sans,
+        overflowX: "hidden",
         transform: !embedded && slideOffset > 0 ? `translateX(${slideOffset}px)` : undefined,
         transition: !embedded && slideOffset === 0 ? "transform 0.25s ease-out" : "none",
         willChange: !embedded && slideOffset > 0 ? "transform" : undefined,
@@ -1028,7 +1030,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             alignItems: "center",
             justifyContent: "space-between",
             gap: 10,
-            padding: "8px 16px 8px",
+            padding: "2px 16px 8px",
             borderBottom: `1px solid ${T.border.subtle}`,
             flexShrink: 0,
           }}
@@ -1096,6 +1098,17 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           </div>
         </div>
       )}
+
+      {embedded && isFreeLedgerPreview && !isDemoLedger ? (
+        <div style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+          <ProBanner
+            compact
+            onUpgrade={() => setShowPaywall(true)}
+            label="Full Ledger"
+            sublabel="Pro unlocks all synced transactions, exports, and deeper filters"
+          />
+        </div>
+      ) : null}
 
       {/* ─── EXPORT DROPDOWN ─── */}
       {proEnabled && showExportMenu && (
@@ -1167,6 +1180,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         style={{
           flex: 1,
           overflowY: "auto",
+          overflowX: "hidden",
           overscrollBehavior: "contain",
           WebkitOverflowScrolling: "touch",
           paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)",
@@ -1636,10 +1650,10 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           /* Empty State */
           <div style={{ minHeight: 400, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <EmptyState
-              icon={CreditCard}
+              icon={FileText}
               title={emptyStateTitle}
               message={emptyStateMessage}
-              accent={false}
+              glowTone="purple"
               action={
                 <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
                   {hasPlaidConnections && !needsReconnectOnly && (
@@ -1681,7 +1695,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                         boxShadow: T.shadow.card,
                       }}
                     >
-                      {hasPlaidConnections ? "Connect Another Bank" : "Connect a bank"}
+                      {hasPlaidConnections ? "Connect Another Plaid Account" : "Connect with Plaid"}
                     </button>
                   )}
                 </div>
@@ -1793,7 +1807,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             ))}
 
             {/* Pro Teaser Banner */}
-            {!proEnabled && !isDemoLedger && visibleTransactions.length > 0 && (
+            {!embedded && !proEnabled && !isDemoLedger && visibleTransactions.length > 0 && (
               <div style={{ padding: "8px 16px 24px" }}>
                 <Card
                   style={{

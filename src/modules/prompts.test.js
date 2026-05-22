@@ -565,8 +565,10 @@ describe("getChatSystemPrompt — expanded coverage", () => {
 describe("prompt size profiling", () => {
   it("keeps a lean audit prompt under the elite compact budget", () => {
     const prompt = getSystemPrompt("gemini", { ...minConfig, currencyCode: "USD" });
-    expect(prompt.length).toBeLessThanOrEqual(15000);
-    expect(estimatePromptTokens(prompt)).toBeLessThanOrEqual(3800);
+    // Budgets raised to accommodate the categories budget-totals schema block
+    // (accepted ~6% token cost increase for the new audit category-actuals feature).
+    expect(prompt.length).toBeLessThanOrEqual(16500);
+    expect(estimatePromptTokens(prompt)).toBeLessThanOrEqual(4100);
   });
 
   it("keeps a rich audit prompt far below the old pre-history footprint", () => {
@@ -637,8 +639,10 @@ describe("prompt size profiling", () => {
     }));
 
     const prompt = getSystemPrompt("gemini", richConfig, cards, renewals, "Keep emergency fund first.", trends, "coach", strategy);
-    expect(prompt.length).toBeLessThanOrEqual(22000);
-    expect(estimatePromptTokens(prompt)).toBeLessThanOrEqual(5500);
+    // Budgets raised to accommodate the categories budget-totals schema block
+    // (accepted ~3% token cost increase for the new audit category-actuals feature).
+    expect(prompt.length).toBeLessThanOrEqual(23000);
+    expect(estimatePromptTokens(prompt)).toBeLessThanOrEqual(5750);
   });
 
   it("keeps a rich chat prompt compact with fresh compactState while retaining safety anchors", () => {

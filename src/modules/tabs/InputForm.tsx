@@ -179,10 +179,18 @@ function AuditContextItemsSection({
     border: "none",
   };
   return (
-    <Card style={{ marginBottom: 0, ...vaultSectionFrameStyle() }}>
+    <Card
+      style={{
+        marginBottom: 0,
+        ...vaultSectionFrameStyle(),
+        borderRadius: 18,
+        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
+      }}
+    >
       <div
         style={{
-          minHeight: isEmpty ? AUDIT_SETUP_COMPACT_HEADER_MIN_HEIGHT : 76,
+          minHeight: isEmpty ? AUDIT_SETUP_COMPACT_HEADER_MIN_HEIGHT : 70,
           padding: AUDIT_SETUP_HEADER_PADDING,
           display: "grid",
           gridTemplateColumns: "34px minmax(0, 1fr) auto",
@@ -413,11 +421,11 @@ interface LabelProps {
 
 const Card = UICard as unknown as (props: CardComponentProps) => ReactNode;
 const Label = UILabel as unknown as (props: LabelProps) => ReactNode;
-const AUDIT_SETUP_SECTION_GAP = T.spacing.md;
+const AUDIT_SETUP_SECTION_GAP = 12;
 const AUDIT_SETUP_HEADER_BODY_GAP = T.spacing.xs;
-const AUDIT_SETUP_HEADER_PADDING = `${T.spacing.sm}px ${T.spacing.md}px`;
+const AUDIT_SETUP_HEADER_PADDING = `${T.spacing.md}px ${T.spacing.md}px ${T.spacing.sm}px`;
 const AUDIT_SETUP_BODY_PADDING = `${AUDIT_SETUP_HEADER_BODY_GAP}px ${T.spacing.md}px ${T.spacing.md}px`;
-const AUDIT_SETUP_COMPACT_HEADER_MIN_HEIGHT = T.spacing["2xl"] * 2;
+const AUDIT_SETUP_COMPACT_HEADER_MIN_HEIGHT = 64;
 
 function getLocalDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -1133,12 +1141,12 @@ export default function InputForm({
         style={{
           display: "flex",
           flexDirection: "column",
-          gap: 14,
-          padding: "18px 18px 16px",
-          borderRadius: 24,
-          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
+          gap: 12,
+          padding: "16px 18px",
+          borderRadius: 20,
+          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
           border: `1px solid ${T.border.subtle}`,
-          boxShadow: T.shadow.card,
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
         }}
       >
         <div
@@ -1475,10 +1483,20 @@ export default function InputForm({
           onToggleConfirmed={togglePendingChargeConfirmed}
         />
 
-      <Card style={{ marginTop: 0, marginBottom: 0, position: "relative", ...vaultSectionFrameStyle() }}>
+      <Card
+        style={{
+          marginTop: 0,
+          marginBottom: 0,
+          position: "relative",
+          ...vaultSectionFrameStyle(),
+          borderRadius: 18,
+          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
+        }}
+      >
         <div
           style={{
-            minHeight: 76,
+            minHeight: 70,
             padding: AUDIT_SETUP_HEADER_PADDING,
             display: "grid",
             gridTemplateColumns: "34px minmax(0, 1fr) auto",

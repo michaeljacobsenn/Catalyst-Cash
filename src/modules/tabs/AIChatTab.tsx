@@ -1055,8 +1055,7 @@ export default memo(function AIChatTab({
     chipMarginBottom,
     promptClamp,
   } = getChatViewportDensity({ embedded, viewport });
-  const useCompactSuggestionSet = embedded && viewport.height <= 900;
-  const visibleSuggestions = useCompactSuggestionSet ? suggestions.slice(0, 2) : suggestions;
+  const visibleSuggestions = suggestions;
 
   return (
     <div
@@ -1206,9 +1205,7 @@ export default memo(function AIChatTab({
                 className="scroll-area hide-scrollbar"
                 style={{
                   display: "grid",
-                  gridTemplateColumns: useCompactSuggestionSet
-                    ? "1fr 1fr"
-                    : suggestionColumns === 1
+                  gridTemplateColumns: suggestionColumns === 1
                       ? "1fr"
                       : "1fr 1fr",
                   gap: suggestionGridGap,
@@ -1239,13 +1236,7 @@ export default memo(function AIChatTab({
                     textAlign: "center",
                     lineHeight: 1.3,
                     width: "100%",
-                    minHeight: useCompactSuggestionSet
-                      ? ultraDenseEmbedded
-                        ? 74
-                        : denseEmbedded
-                          ? 80
-                          : 88
-                      : suggestionCardMinHeight,
+                    minHeight: suggestionCardMinHeight,
                     transition: "transform .3s cubic-bezier(.16,1,.3,1), opacity .3s cubic-bezier(.16,1,.3,1), background-color .3s cubic-bezier(.16,1,.3,1), border-color .3s cubic-bezier(.16,1,.3,1), color .3s cubic-bezier(.16,1,.3,1), box-shadow .3s cubic-bezier(.16,1,.3,1)",
                     animation: `chatBubbleIn .5s cubic-bezier(.16,1,.3,1) ${i * 0.08}s both`,
                   }}

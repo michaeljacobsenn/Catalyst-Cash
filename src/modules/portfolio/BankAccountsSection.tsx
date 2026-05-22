@@ -1,11 +1,12 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useEffect,useMemo,useState } from "react";
   import type { BankAccount } from "../../types/index.js";
+  import AnimatedCollapse from "../components/AnimatedCollapse.js";
   import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
   import { T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
-  import { Check,Edit3,Landmark,Vault } from "../icons";
+  import { Check,ChevronDown,Edit3,Landmark,Vault } from "../icons";
   import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
@@ -14,6 +15,10 @@
   import { CategoryRow } from "./CategoryRow.js";
   import {
     vaultAssetHeaderAccent,
+    vaultEntityIconStyle,
+    vaultEntityRowStyle,
+    vaultLeafEditorStyle,
+    vaultLeafRowStyle,
     vaultSectionFrameStyle,
   } from "./vaultHeaderStyles.js";
 
@@ -60,6 +65,7 @@ export default function BankAccountsSection({
     const [editingBank, setEditingBank] = useState<string | null>(null);
     const [editBankForm, setEditBankForm] = useState<EditBankForm>({ bank: "", accountType: "", name: "", balance: "", apy: "", notes: "" });
     const [reconnectConnectionIds, setReconnectConnectionIds] = useState<Set<string>>(new Set());
+    const [collapsedInstitutionGroups, setCollapsedInstitutionGroups] = useState<Record<string, boolean>>({});
 
     useEffect(() => {
         let active = true;
@@ -190,6 +196,72 @@ export default function BankAccountsSection({
     );
     const assetHeaderAccent = vaultAssetHeaderAccent();
 
+    const buildInstitutionGroups = (accounts: BankAccount[], sectionKey: string) => {
+        const groups = new Map<string, { key: string; institution: string; accounts: BankAccount[]; total: number }>();
+        accounts.forEach((account) => {
+            const institution = String(account.bank || "Other institution").trim() || "Other institution";
+            const normalized = institution.toLowerCase();
+            const key = `${sectionKey}:${normalized}`;
+            const existing = groups.get(key) || { key, institution, accounts: [], total: 0 };
+            existing.accounts.push(account);
+            existing.total += getVisibleBalance(account);
+            groups.set(key, existing);
+        });
+        return Array.from(groups.values())
+            .map((group) => ({
+                ...group,
+                accounts: [...group.accounts].sort((left, right) => getAccountDisplayName(left).localeCompare(getAccountDisplayName(right))),
+            }))
+            .sort((left, right) => left.institution.localeCompare(right.institution));
+    };
+
+    const checkingGroups = useMemo(() => buildInstitutionGroups(checkingAccounts, "checking"), [checkingAccounts, reconnectConnectionIds]);
+    const savingsGroups = useMemo(() => buildInstitutionGroups(savingsAccounts, "savings"), [savingsAccounts, reconnectConnectionIds]);
+
+    useEffect(() => {
+        const activeKeys = new Set([...checkingGroups, ...savingsGroups].map((group) => group.key));
+        setCollapsedInstitutionGroups((previous) => {
+            let changed = false;
+            const next: Record<string, boolean> = {};
+            activeKeys.forEach((key) => {
+                next[key] = previous[key] ?? true;
+                if (previous[key] == null) changed = true;
+            });
+            Object.keys(previous).forEach((key) => {
+                if (!activeKeys.has(key)) changed = true;
+            });
+            return changed ? next : previous;
+        });
+    }, [checkingGroups, savingsGroups]);
+
+    useEffect(() => {
+        setCollapsedInstitutionGroups((previous) => {
+            let changed = false;
+            const next = { ...previous };
+            checkingGroups.forEach((group) => {
+                if (!next[group.key]) {
+                    next[group.key] = true;
+                    changed = true;
+                }
+            });
+            return changed ? next : previous;
+        });
+    }, [checkingGroups, collapsedSections.bankAccounts]);
+
+    useEffect(() => {
+        setCollapsedInstitutionGroups((previous) => {
+            let changed = false;
+            const next = { ...previous };
+            savingsGroups.forEach((group) => {
+                if (!next[group.key]) {
+                    next[group.key] = true;
+                    changed = true;
+                }
+            });
+            return changed ? next : previous;
+        });
+    }, [savingsGroups, collapsedSections.savingsAccounts]);
+
     if (bankAccounts.length === 0) return null;
 
     const renderAccountRow = (acct: BankAccount, i: number, total: number, sectionColor: string) => {
@@ -206,32 +278,12 @@ export default function BankAccountsSection({
         const accentColor = assetHeaderAccent;
         const isHighBalance = liveBalance > 0;
         const balanceMeta = acct.apy && acct.apy > 0 ? `${acct.apy}% APY` : acct.accountType === "checking" ? "Checking" : "Savings";
-        const accountVisualStyle = {
-            width: 36,
-            height: 36,
-            minWidth: 36,
-            minHeight: 36,
-            borderRadius: 10,
-            background: `${assetHeaderAccent}12`,
-            border: `1px solid ${assetHeaderAccent}24`,
-            color: assetHeaderAccent,
-            boxShadow: "none",
-        };
         const metaTokens = [
             acct._plaidAccountId && !usesManualFallback ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
             acct._plaidAccountId && !usesManualFallback ? "Linked balance" : null,
             plannedState?.remainingAmount ? `Planned ${fmt(plannedState.projectedBalance || 0)}` : null,
         ].filter(Boolean) as string[];
         if (editingBank !== acct.id) {
-            const accountVisual = (
-                <BrandMark
-                    identifier={acct.bank || getAccountDisplayName(acct)}
-                    kind="institution"
-                    size="md"
-                    fallback={acct.bank || getAccountDisplayName(acct)}
-                    style={accountVisualStyle}
-                />
-            );
             const accountTitle = (
                 <div
                     style={{
@@ -317,21 +369,19 @@ export default function BankAccountsSection({
                     key={acct.id}
                     variant="flat"
                     density="compact"
-                    visual={accountVisual}
                     title={accountTitle}
                     meta={accountMeta}
                     value={accountValue}
                     style={{
-                        borderBottom: i === total - 1 ? "none" : `1px solid ${T.border.subtle}40`,
-                        padding: "7px 10px 6px 16px",
+                        ...vaultLeafRowStyle(i === total - 1),
                     }}
                     gridStyle={{
-                        gridTemplateColumns: "36px minmax(0, 1fr) auto",
+                        gridTemplateColumns: "minmax(0, 1fr) auto",
                         columnGap: 8,
-                        rowGap: 3,
+                        rowGap: 2,
                         alignItems: "center",
                     }}
-                    metaStyle={{ gridColumn: "2 / 4" }}
+                    metaStyle={{ gridColumn: "1 / 3" }}
                 />
             );
         }
@@ -345,9 +395,7 @@ export default function BankAccountsSection({
                 }}
             >
                 <div
-                    style={{
-                        padding: "7px 10px 6px 16px",
-                    }}
+                    style={vaultLeafEditorStyle()}
                 >
                 {(
                     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -453,12 +501,51 @@ export default function BankAccountsSection({
         />
     );
 
+    const renderInstitutionGroup = (
+        group: { key: string; institution: string; accounts: BankAccount[]; total: number },
+        sectionColor: string,
+    ) => {
+        const groupCollapsed = collapsedInstitutionGroups[group.key] ?? true;
+        return (
+            <div key={group.key} style={{ borderTop: `1px solid ${T.border.subtle}` }}>
+                <button
+                    type="button"
+                    onClick={() => setCollapsedInstitutionGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
+                    style={vaultEntityRowStyle()}
+                >
+                    <BrandMark
+                        identifier={group.institution}
+                        kind="institution"
+                        size="sm"
+                        fallback={group.institution}
+                        style={vaultEntityIconStyle(sectionColor)}
+                    />
+                    <div style={{ minWidth: 0, display: "grid", gap: 3 }}>
+                        <div style={{ fontSize: 12, fontWeight: 850, color: T.text.primary, lineHeight: 1.1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {group.institution}
+                        </div>
+                        <div style={{ fontSize: 9, fontFamily: T.font.mono, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                            {group.accounts.length} {group.accounts.length === 1 ? "account" : "accounts"}
+                        </div>
+                    </div>
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
+                        <span style={{ fontFamily: T.font.mono, fontSize: 12, fontWeight: 850, color: sectionColor, whiteSpace: "nowrap" }}>
+                            {fmt(group.total)}
+                        </span>
+                        <ChevronDown size={14} color={T.text.dim} className="chevron-animated" data-open={String(!groupCollapsed)} />
+                    </div>
+                </button>
+                <AnimatedCollapse collapsed={groupCollapsed}>
+                    {group.accounts.map((acct, i) => renderAccountRow(acct, i, group.accounts.length, sectionColor))}
+                </AnimatedCollapse>
+            </div>
+        );
+    };
+
     const checkingSection =
         checkingAccounts.length > 0 ? (
         <div style={{ paddingBottom: 16 }}>
-            <div
-                style={vaultSectionFrameStyle()}
-            >
+            <div style={vaultSectionFrameStyle()}>
                 {renderSectionHeader(
                     "Checking",
                     `${checkingAccounts.length} ${checkingAccounts.length === 1 ? "account" : "accounts"}`,
@@ -468,9 +555,9 @@ export default function BankAccountsSection({
                     () => setCollapsedSections(p => ({ ...p, bankAccounts: !p.bankAccounts })),
                 )}
 
-                <div className="collapse-section stagger-container" data-collapsed={String(collapsedSections.bankAccounts)}>
-                    {checkingAccounts.map((acct, i) => renderAccountRow(acct, i, checkingAccounts.length, assetHeaderAccent))}
-                </div>
+                <AnimatedCollapse collapsed={Boolean(collapsedSections.bankAccounts)} className="stagger-container">
+                    {checkingGroups.map((group) => renderInstitutionGroup(group, assetHeaderAccent))}
+                </AnimatedCollapse>
             </div>
         </div>
         ) : null;
@@ -478,9 +565,7 @@ export default function BankAccountsSection({
     const savingsSection =
         savingsAccounts.length > 0 ? (
         <div style={{ paddingBottom: 16 }}>
-            <div
-                style={vaultSectionFrameStyle()}
-            >
+            <div style={vaultSectionFrameStyle()}>
                 {renderSectionHeader(
                     "Savings",
                     `${savingsAccounts.length} ${savingsAccounts.length === 1 ? "account" : "accounts"}`,
@@ -490,9 +575,9 @@ export default function BankAccountsSection({
                     () => setCollapsedSections(p => ({ ...p, savingsAccounts: !p.savingsAccounts })),
                 )}
 
-                <div className="collapse-section stagger-container" data-collapsed={String(collapsedSections.savingsAccounts)}>
-                    {savingsAccounts.map((acct, i) => renderAccountRow(acct, i, savingsAccounts.length, assetHeaderAccent))}
-                </div>
+                <AnimatedCollapse collapsed={Boolean(collapsedSections.savingsAccounts)} className="stagger-container">
+                    {savingsGroups.map((group) => renderInstitutionGroup(group, assetHeaderAccent))}
+                </AnimatedCollapse>
             </div>
         </div>
         ) : null;

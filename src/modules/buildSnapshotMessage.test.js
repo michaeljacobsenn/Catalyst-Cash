@@ -144,7 +144,7 @@ describe("buildSnapshotMessage", () => {
     );
     const obligationRows = obligationsBlock
       .split("\n")
-      .filter((line) => /^  (?!Hidden obligations:).+: \$/.test(line));
+      .filter((line) => /^ {2}(?!Hidden obligations:).+: \$/.test(line));
 
     expect(obligationsBlock).toContain("Tracked Obligations (Next 12 Months): ~20 items | annualized ~$35952.00");
     expect(obligationRows).toHaveLength(16);
@@ -298,12 +298,34 @@ describe("buildSnapshotMessage", () => {
     expect(msg).not.toContain("Credit Score: 750");
   });
 
-  it("omits savings goals because they are sent structurally", () => {
+  it("includes savings goals as context-only planning references", () => {
     const params = baseParams();
-    params.activeConfig.savingsGoals = [{ name: "Emergency Fund", currentAmount: 3000, targetAmount: 10000 }];
+    params.bankAccounts = [{ id: "save_1", accountType: "savings", balance: 5000 }];
+    params.activeConfig.savingsGoals = [
+      { name: "Emergency Fund", mode: "linked", linkedAccountId: "save_1", currentAmount: 3000, targetAmount: 10000 },
+      { name: "House Bucket", mode: "allocated", linkedAccountId: "save_1", currentAmount: 1500, targetAmount: 12000 },
+    ];
     const msg = buildSnapshotMessage(params);
-    expect(msg).not.toContain("Savings Goals");
-    expect(msg).not.toContain("Emergency Fund");
+    expect(msg).toContain("Savings Goals (visual planning references");
+    expect(msg).toContain("Emergency Fund");
+    expect(msg).toContain("House Bucket");
+    expect(msg).toContain("linked account balance from Savings Account 1");
+    expect(msg).toContain("allocated slice from Savings Account 1");
+    expect(msg).toContain("CONTEXT ONLY, do not add to liquid cash or net worth");
+  });
+
+  it("includes other assets and labels excluded assets as context only", () => {
+    const params = baseParams();
+    params.activeConfig.otherAssets = [
+      { id: "asset_car", name: "2018 Honda Civic", value: 8500, liquid: false },
+      { id: "asset_cash", name: "Tax Refund Receivable", value: 900, liquid: true },
+    ];
+    params.activeConfig.excludedOtherAssetIds = ["other-asset:asset_car"];
+    const msg = buildSnapshotMessage(params);
+
+    expect(msg).toContain("Other Assets:");
+    expect(msg).toContain("2018 Honda Civic: $8500.00 (illiquid; excluded from Portfolio Snapshot; CONTEXT ONLY");
+    expect(msg).toContain("Tax Refund Receivable: $900.00 (liquid; counted in Portfolio Snapshot");
   });
 
   it("uses live holding values when enabled and not overridden", () => {
