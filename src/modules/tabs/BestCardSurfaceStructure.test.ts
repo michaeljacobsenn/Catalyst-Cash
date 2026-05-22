@@ -178,4 +178,16 @@ describe("Best Card surface structure", () => {
     expect(emptyWalletReturn).toBeGreaterThan(rewardsSummaryHook);
     expect(source.slice(emptyWalletReturn)).not.toContain("useMemo(");
   });
+
+  it("uses the shared compact Pro banner and plain icon treatment for empty Rewards and Best Card states", async () => {
+    const source = await readBestCardSource();
+    const emptyWalletStart = source.indexOf("if (activeCreditCards.length === 0)");
+    const emptyWalletSource = source.slice(emptyWalletStart, source.indexOf("const runnersToShow", emptyWalletStart));
+
+    expect(emptyWalletSource).toContain('data-best-card-empty-pro-banner={mode === "best-card" ? "compact" : undefined}');
+    expect(emptyWalletSource).toContain('data-rewards-empty-pro-banner={mode === "rewards" ? "compact" : undefined}');
+    expect(emptyWalletSource).toContain("<LazyProBanner compact");
+    expect(emptyWalletSource).toContain('glowTone={mode === "rewards" ? "green" : "purple"}');
+    expect(emptyWalletSource).toContain("iconFrame={false}");
+  });
 });

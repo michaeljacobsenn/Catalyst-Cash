@@ -53,6 +53,7 @@ import { clearDeletedRenewal,recordDeletedRenewal } from "../renewalTombstones.j
 import { buildBillRewardRecommendation } from "../rewardsBillsIntelligence.js";
 import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import type { SignupBonusProgress } from "../signupBonuses.js";
 import ProBanner from "./ProBanner.js";
@@ -222,6 +223,9 @@ interface EmptyStateProps {
   message?: ReactNode;
   description?: string;
   variant?: "firstUse" | "noResults" | "completedTask" | "error";
+  glowTone?: "green" | "purple";
+  iconFrame?: boolean;
+  iconSize?: number;
   primaryAction?: { label: string; onClick: () => void };
   secondaryAction?: { label: string; onClick: () => void };
   teachingHint?: ReactNode;
@@ -1836,6 +1840,7 @@ export default memo(function RenewalsTab({
               actions={statusActions}
               actionAlignment={hasRenewalContent ? "center" : "start"}
               presentation="flat"
+              style={{ borderTop: sectionOpenStyle(SECTION_TONES.bills).borderTop }}
             />
             {addSubscriptionForm}
           </aside>
@@ -1976,6 +1981,8 @@ export default memo(function RenewalsTab({
             <EmptyState
               icon={ReceiptText}
               variant="firstUse"
+              glowTone="green"
+              iconFrame={false}
               title="Track Every Dollar"
               description="Add your recurring bills and subscriptions to see a clear monthly forecast across all accounts."
               primaryAction={{

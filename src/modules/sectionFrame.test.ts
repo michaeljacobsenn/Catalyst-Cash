@@ -13,6 +13,7 @@ import {
 describe("section frame helpers", () => {
   it("uses the stronger divider alpha for purple open sections", () => {
     expect(sectionOpenStyle(T.status.purple).borderTop).toBe(`1px solid ${T.status.purple}52`);
+    expect(sectionOpenStyle(T.accent.primary).borderTop).toBe(`1px solid ${T.accent.primary}52`);
   });
 
   it("uses the standard divider alpha for non-purple open sections", () => {

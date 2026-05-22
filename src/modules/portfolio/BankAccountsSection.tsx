@@ -11,10 +11,10 @@
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
   import { fmt } from "../utils.js";
+  import { SECTION_TONES } from "../sectionFrame.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
-    vaultAssetHeaderAccent,
     vaultEntityIconStyle,
     vaultEntityRowStyle,
     vaultLeafEditorStyle,
@@ -194,7 +194,7 @@ export default function BankAccountsSection({
         () => savingsAccounts.reduce((sum, acct) => sum + getVisibleBalance(acct), 0),
         [savingsAccounts, reconnectConnectionIds]
     );
-    const assetHeaderAccent = vaultAssetHeaderAccent();
+    const assetHeaderAccent = SECTION_TONES.cash;
 
     const buildInstitutionGroups = (accounts: BankAccount[], sectionKey: string) => {
         const groups = new Map<string, { key: string; institution: string; accounts: BankAccount[]; total: number }>();
@@ -545,7 +545,7 @@ export default function BankAccountsSection({
     const checkingSection =
         checkingAccounts.length > 0 ? (
         <div style={{ paddingBottom: 16 }}>
-            <div style={vaultSectionFrameStyle()}>
+            <div style={vaultSectionFrameStyle(assetHeaderAccent)}>
                 {renderSectionHeader(
                     "Checking",
                     `${checkingAccounts.length} ${checkingAccounts.length === 1 ? "account" : "accounts"}`,
@@ -565,7 +565,7 @@ export default function BankAccountsSection({
     const savingsSection =
         savingsAccounts.length > 0 ? (
         <div style={{ paddingBottom: 16 }}>
-            <div style={vaultSectionFrameStyle()}>
+            <div style={vaultSectionFrameStyle(assetHeaderAccent)}>
                 {renderSectionHeader(
                     "Savings",
                     `${savingsAccounts.length} ${savingsAccounts.length === 1 ? "account" : "accounts"}`,

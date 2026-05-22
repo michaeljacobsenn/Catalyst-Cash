@@ -24,6 +24,8 @@ interface EmptyStateProps {
   variant?: EmptyStateVariant;
   accent?: boolean;
   glowTone?: EmptyStateGlowTone;
+  iconFrame?: boolean;
+  iconSize?: number;
   delay?: number;
 }
 
@@ -48,20 +50,21 @@ export default function EmptyState({
   variant = "firstUse",
   accent = true,
   glowTone = "green",
+  iconFrame = true,
+  iconSize,
   delay = 0,
 }: EmptyStateProps) {
-  const tone = glowTone === "purple" && variant === "firstUse" ? T.accent.purple : VARIANT_TONE[variant];
+  const tone = variant === "firstUse"
+    ? (glowTone === "purple" ? T.accent.purple : T.accent.emerald)
+    : VARIANT_TONE[variant];
   const body = description || message || "";
   const softTone = accent ? tone : T.text.muted;
   const isPurpleGlow = glowTone === "purple";
-  const glowAccentDim = isPurpleGlow ? "rgba(155,108,255,0.18)" : T.accent.emeraldDim;
-  const glowAccentSoft = isPurpleGlow ? "rgba(155,108,255,0.08)" : "rgba(67,241,154,0.065)";
-  const glowTop = isPurpleGlow
-    ? `radial-gradient(ellipse 50% 38% at 40% 18%, ${tone}12 0%, ${tone}07 46%, transparent 82%)`
-    : `radial-gradient(ellipse 64% 50% at 28% 14%, ${tone}1F 0%, ${tone}10 44%, transparent 78%)`;
-  const glowBottom = isPurpleGlow
-    ? `radial-gradient(ellipse 58% 42% at 56% 70%, ${glowAccentDim} 0%, ${glowAccentSoft} 48%, transparent 84%)`
-    : `radial-gradient(ellipse 74% 60% at 64% 70%, ${glowAccentDim} 0%, ${glowAccentSoft} 44%, transparent 80%)`;
+  const resolvedIconSize = iconSize ?? (iconFrame ? T.spacing["2xl"] + T.spacing.xs : T.ringSize.md - T.spacing.lg);
+  const glowAccentDim = isPurpleGlow ? "rgba(155,108,255,0.16)" : T.accent.emeraldDim;
+  const glowAccentSoft = isPurpleGlow ? "rgba(155,108,255,0.075)" : "rgba(67,241,154,0.075)";
+  const glowTop = `radial-gradient(ellipse 62% 46% at 38% 16%, ${tone}1A 0%, ${tone}0C 46%, transparent 82%)`;
+  const glowBottom = `radial-gradient(ellipse 72% 56% at 62% 72%, ${glowAccentDim} 0%, ${glowAccentSoft} 46%, transparent 82%)`;
 
   return (
     <div
@@ -88,12 +91,12 @@ export default function EmptyState({
             style={{
               position: "absolute",
               top: "0%",
-              left: isPurpleGlow ? "14%" : "6%",
-              right: isPurpleGlow ? "18%" : "18%",
-              height: isPurpleGlow ? "34%" : "42%",
+              left: "10%",
+              right: "14%",
+              height: "38%",
               background: glowTop,
-              filter: isPurpleGlow ? "blur(34px)" : "blur(34px)",
-              opacity: isPurpleGlow ? 0.86 : 0.72,
+              filter: "blur(34px)",
+              opacity: isPurpleGlow ? 0.82 : 0.78,
               pointerEvents: "none",
               transform: "translateZ(0)",
               zIndex: 0,
@@ -103,13 +106,13 @@ export default function EmptyState({
             aria-hidden="true"
             style={{
               position: "absolute",
-              left: isPurpleGlow ? "12%" : "20%",
-              right: isPurpleGlow ? "12%" : "-3%",
-              bottom: isPurpleGlow ? "-4%" : "-8%",
-              height: isPurpleGlow ? "54%" : "48%",
+              left: "12%",
+              right: "6%",
+              bottom: "-6%",
+              height: "52%",
               background: glowBottom,
-              filter: isPurpleGlow ? "blur(44px)" : "blur(42px)",
-              opacity: isPurpleGlow ? 0.92 : 0.82,
+              filter: "blur(42px)",
+              opacity: isPurpleGlow ? 0.86 : 0.84,
               pointerEvents: "none",
               transform: "translateZ(0)",
               zIndex: 0,
@@ -120,22 +123,23 @@ export default function EmptyState({
       <div
         role={illustrationAlt ? "img" : undefined}
         aria-label={illustrationAlt}
+        data-empty-state-icon-frame={iconFrame ? "panel" : "plain"}
         style={{
           width: T.ringSize.lg - T.spacing.md,
           height: T.ringSize.lg - T.spacing.md,
-          borderRadius: T.radius.xl,
-          background: `radial-gradient(circle at 28% 18%, ${softTone}18, transparent 58%), linear-gradient(145deg, ${softTone}12, ${T.bg.card})`,
-          border: `1px solid ${softTone}24`,
+          borderRadius: iconFrame ? T.radius.xl : 0,
+          background: iconFrame ? `radial-gradient(circle at 28% 18%, ${softTone}18, transparent 58%), linear-gradient(145deg, ${softTone}12, ${T.bg.card})` : "transparent",
+          border: iconFrame ? `1px solid ${softTone}24` : "0",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          boxShadow: `0 18px 56px ${softTone}0F, ${T.shadow.sm}`,
+          boxShadow: iconFrame ? `0 18px 56px ${softTone}0F, ${T.shadow.sm}` : "none",
           marginBottom: T.spacing.xl,
           position: "relative",
           zIndex: 1,
         }}
       >
-        {illustration || (Icon ? <Icon aria-hidden="true" size={T.spacing["2xl"] + T.spacing.xs} color={tone} strokeWidth={1.7} /> : null)}
+        {illustration || (Icon ? <Icon aria-hidden="true" size={resolvedIconSize} color={tone} strokeWidth={1.7} /> : null)}
       </div>
 
       <h3 style={{ fontSize: T.type.xl.fontSize, fontWeight: 850, color: T.text.primary, lineHeight: T.type.xl.lineHeight, margin: 0, letterSpacing: 0, position: "relative", zIndex: 1 }}>

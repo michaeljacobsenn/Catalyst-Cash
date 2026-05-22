@@ -7,6 +7,7 @@ import { HelpCircle } from "../icons";
 import { InlineTooltip } from "../ui.js";
 import { fmt } from "../utils.js";
 import { computeCreditUtilizationSummary } from "./creditUtilization.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 
 function getCreditScoreStatus(score: number | null) {
     if (score == null) return null;
@@ -83,11 +84,9 @@ export default function CreditUtilizationWidget() {
     return (
         <div style={{ marginTop: 16 }}>
             <div style={{
-                padding: "16px 18px",
-                background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-                border: `1px solid ${T.border.subtle}`,
-                borderRadius: T.radius.lg,
-                boxShadow: `0 10px 24px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.04)`,
+                ...sectionOpenStyle(SECTION_TONES.primary, { gap: 12, padding: "16px 0 0" }),
+                borderBottom: `1px solid ${T.border.subtle}`,
+                paddingBottom: 16,
                 boxSizing: "border-box",
                 maxWidth: "100%",
                 overflow: "hidden",

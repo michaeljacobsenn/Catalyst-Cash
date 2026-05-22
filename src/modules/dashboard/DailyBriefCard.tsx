@@ -9,6 +9,7 @@ import {
 } from "../icons";
 import { buildSpendCheckPresets, evaluateBeforeSpend } from "./dailyBrief.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 
 interface DailyBriefCardProps {
   visible: boolean;
@@ -169,13 +170,12 @@ export default function DailyBriefCard({
     <section
       className="daily-brief-card"
       style={{
+        ...sectionOpenStyle(SECTION_TONES.cash, { gap: 0, padding: compactLayout ? "16px 0" : "18px 0" }),
         position: "relative",
         overflow: "hidden",
         padding: compactLayout ? "16px 0" : "18px 0",
         marginBottom: 12,
         background: "transparent",
-        border: "none",
-        borderTop: "1px solid rgba(148,163,184,0.24)",
         borderBottom: "1px solid rgba(148,163,184,0.24)",
         boxShadow: "none",
       }}

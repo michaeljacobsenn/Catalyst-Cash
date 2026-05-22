@@ -15,10 +15,10 @@
   import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
   import UiGlyph from "../UiGlyph.js";
   import { fmt } from "../utils.js";
+  import { SECTION_TONES } from "../sectionFrame.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
-    vaultCreditHeaderAccent,
     vaultEntityIconStyle,
     vaultEntityRowStyle,
     vaultLeafEditorStyle,
@@ -383,13 +383,13 @@ export default function CreditCardsSection({
     );
 
     if (cards.length === 0) return null;
-    const creditHeaderAccent = vaultCreditHeaderAccent();
+    const creditHeaderAccent = SECTION_TONES.debt;
 
     return (
         <div
             style={{
                 marginBottom: 16,
-                ...vaultSectionFrameStyle(),
+                ...vaultSectionFrameStyle(creditHeaderAccent),
             }}
         >
             <CategoryRow

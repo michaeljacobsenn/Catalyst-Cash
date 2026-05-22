@@ -66,6 +66,7 @@ import { Card } from "../ui.js";
 import { db } from "../utils.js";
 import "./TransactionFeed.css";
 import ProBanner from "./ProBanner.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import {
   analyzeTransactionRewards,
   buildCategoryBreakdown,
@@ -1198,14 +1199,14 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
               background: T.bg.base,
             }}
           >
-            <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6, padding: "10px 12px", borderRadius: T.radius.md, background: T.bg.card, border: `1px solid ${T.border.subtle}` }}>
+            <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6, padding: "10px 12px", borderRadius: T.radius.md, background: T.bg.card, border: `1px solid ${T.border.subtle}`, borderTop: sectionOpenStyle(SECTION_TONES.debt).borderTop }}>
               <TrendingDown size={13} color={T.status.red} />
               <span style={{ fontSize: 11, color: T.text.dim, fontWeight: 600 }}>Spent</span>
               <span style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, fontVariantNumeric: "tabular-nums" }}>
                 {stats.totalSpent.toLocaleString("en-US", { style: "currency", currency: "USD" })}
               </span>
             </div>
-            <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6, padding: "10px 12px", borderRadius: T.radius.md, background: T.bg.card, border: `1px solid ${T.border.subtle}` }}>
+            <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6, padding: "10px 12px", borderRadius: T.radius.md, background: T.bg.card, border: `1px solid ${T.border.subtle}`, borderTop: sectionOpenStyle(SECTION_TONES.cash).borderTop }}>
               <TrendingUp size={13} color={T.status.green} />
               <span style={{ fontSize: 11, color: T.text.dim, fontWeight: 600 }}>Received</span>
               <span style={{ fontSize: 13, fontWeight: 800, color: T.status.green, fontVariantNumeric: "tabular-nums" }}>
@@ -1272,6 +1273,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         {!loading && (proEnabled || isDemoLedger) && visibleTransactions.length > 0 && categoryBreakdown.length > 0 && (
           <div
             style={{
+              borderTop: sectionOpenStyle(SECTION_TONES.neutral).borderTop,
               borderBottom: `1px solid ${T.border.subtle}`,
               background: T.bg.base,
             }}
@@ -1654,6 +1656,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
               title={emptyStateTitle}
               message={emptyStateMessage}
               glowTone="purple"
+              iconFrame={false}
               action={
                 <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
                   {hasPlaidConnections && !needsReconnectOnly && (

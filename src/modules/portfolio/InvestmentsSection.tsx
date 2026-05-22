@@ -18,12 +18,12 @@
   import { Check,ChevronDown,Edit3,RefreshCw,Trash2,TrendingUp } from "../icons";
   import { Badge } from "../ui.js";
   import { fmt } from "../utils.js";
+  import { SECTION_TONES } from "../sectionFrame.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
     VAULT_ROW_ICON_SIZE,
     VAULT_ROW_LEFT,
-    vaultAssetHeaderAccent,
     vaultLeafRowStyle,
     vaultMetricPillStyle,
     vaultSectionFrameStyle,
@@ -80,7 +80,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
         () => new Set(excludedInvestmentSourceIdsList),
         [excludedInvestmentSourceIdsList]
     );
-    const assetAccent = vaultAssetHeaderAccent();
+    const assetAccent = SECTION_TONES.investments;
     const investmentSections: InvestmentSectionMeta[] = [
         { key: "roth", label: "Roth IRA", enabled: !!financialConfig?.trackRothContributions, color: assetAccent },
         { key: "k401", label: "401(k)", enabled: !!financialConfig?.track401k, color: assetAccent },
@@ -306,7 +306,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
         ) : null;
 
     return (
-        <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
+        <div style={{ marginBottom: 16, ...vaultSectionFrameStyle(assetAccent) }}>
             <CategoryRow
                 title="Investments"
                 icon={<TrendingUp size={14} color={assetAccent} />}

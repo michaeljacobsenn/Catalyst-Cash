@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { T } from "../constants.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 
 interface SafetySnapshotCardProps {
   safetyColor: string;
@@ -63,6 +64,7 @@ export default function SafetySnapshotCard({
     <section
       className="cash-radar-section"
       style={{
+        ...sectionOpenStyle(SECTION_TONES.cash, { gap: 0, padding: isSmallPhone ? "16px 0 18px" : "18px 0 20px" }),
         padding: isSmallPhone ? "16px 0 18px" : "18px 0 20px",
         marginBottom: 12,
         borderBottom: "1px solid rgba(148,163,184,0.24)",

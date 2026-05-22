@@ -61,6 +61,7 @@ import { getHydratedStoredTransactions, STORED_TRANSACTIONS_UPDATED_EVENT } from
   import { db } from "../utils.js";
   import { estimateRewardCapUsage, getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
   import { analyzeTransactionRewards } from "./transactionFeed/derived";
+  import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const LazyProBanner = lazy(() => import("./ProBanner.js"));
@@ -1611,68 +1612,91 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     const emptyDescription = mode === "rewards"
       ? "Add your cards in Vault to track offers, bonuses, and category rewards in one place."
       : "Add your cards in Vault so Catalyst can rank the best card for each purchase.";
+    const emptyProLabel = mode === "rewards" ? "Rewards Wallet Pro" : "Best Card Pro";
+    const emptyProSublabel = mode === "rewards"
+      ? "Pro unlocks bonus tracking, offer strategy, and deeper rewards guidance"
+      : "Pro unlocks every ranked card, missed rewards, and smarter purchase guidance";
     return (
-      <div className="safe-scroll-body page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", width: "100%", flex: 1 }}>
-        <div className="fade-in" style={{ width: "min(100%, 520px)", margin: "0 auto" }}>
-          <EmptyState
-            icon={mode === "rewards" ? Sparkles : CreditCard}
-            variant="firstUse"
-            glowTone={mode === "rewards" ? "green" : "purple"}
-            title={emptyTitle}
-            description={emptyDescription}
-            action={
-              <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  onClick={openVaultForAccounts}
-                  style={{
-                    minHeight: 44,
-                    height: 44,
-                    padding: "0 18px",
-                    borderRadius: 20,
-                    border: `1px solid ${T.accent.emerald}30`,
-                    background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
-                    color: "#fff",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 13,
-                    fontWeight: 900,
-                    lineHeight: 1,
-                    cursor: "pointer",
-                    boxShadow: "0 14px 32px rgba(0,0,0,0.22)",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  Add an account
-                </button>
-                <button
-                  type="button"
-                  onClick={openVaultForPlaid}
-                  style={{
-                    minHeight: 44,
-                    height: 44,
-                    padding: "0 18px",
-                    borderRadius: 20,
-                    border: `1px solid ${T.border.default}`,
-                    background: T.bg.elevated,
-                    color: T.text.primary,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 13,
-                    fontWeight: 900,
-                    lineHeight: 1,
-                    cursor: "pointer",
-                    boxShadow: "0 14px 32px rgba(0,0,0,0.16)",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  Link with Plaid
-                </button>
-              </div>
-            }
-          />
+      <div className="safe-scroll-body page-body" style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", flex: 1 }}>
+        {showPaywall && (
+          <Suspense fallback={null}>
+            <LazyProPaywall onClose={() => setShowPaywall(false)} source={mode === "rewards" ? "rewards" : "cardwizard"} />
+          </Suspense>
+        )}
+        {!proEnabled ? (
+          <div
+            data-best-card-empty-pro-banner={mode === "best-card" ? "compact" : undefined}
+            data-rewards-empty-pro-banner={mode === "rewards" ? "compact" : undefined}
+            style={{ padding: "8px 16px 0", flexShrink: 0 }}
+          >
+            <Suspense fallback={null}>
+              <LazyProBanner compact onUpgrade={() => setShowPaywall(true)} label={emptyProLabel} sublabel={emptyProSublabel} />
+            </Suspense>
+          </div>
+        ) : null}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", flex: 1 }}>
+          <div className="fade-in" style={{ width: "min(100%, 520px)", margin: "0 auto" }}>
+            <EmptyState
+              icon={mode === "rewards" ? Sparkles : CreditCard}
+              variant="firstUse"
+              glowTone={mode === "rewards" ? "green" : "purple"}
+              iconFrame={false}
+              title={emptyTitle}
+              description={emptyDescription}
+              action={
+                <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={openVaultForAccounts}
+                    style={{
+                      minHeight: 44,
+                      height: 44,
+                      padding: "0 18px",
+                      borderRadius: 20,
+                      border: `1px solid ${T.accent.emerald}30`,
+                      background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
+                      color: "#fff",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: 13,
+                      fontWeight: 900,
+                      lineHeight: 1,
+                      cursor: "pointer",
+                      boxShadow: "0 14px 32px rgba(0,0,0,0.22)",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Add an account
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openVaultForPlaid}
+                    style={{
+                      minHeight: 44,
+                      height: 44,
+                      padding: "0 18px",
+                      borderRadius: 20,
+                      border: `1px solid ${T.border.default}`,
+                      background: T.bg.elevated,
+                      color: T.text.primary,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: 13,
+                      fontWeight: 900,
+                      lineHeight: 1,
+                      cursor: "pointer",
+                      boxShadow: "0 14px 32px rgba(0,0,0,0.16)",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Link with Plaid
+                  </button>
+                </div>
+              }
+            />
+          </div>
         </div>
       </div>
     );
@@ -2094,10 +2118,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
           <section
             data-best-card-quick-picks="true"
             style={{
+              ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 14, padding: "18px 0 4px" }),
               display: "grid",
               gap: 14,
               padding: "18px 0 4px",
-              borderTop: `1px solid ${T.border.subtle}`,
               background: "transparent",
               boxShadow: "none",
             }}

@@ -67,7 +67,7 @@ export function sectionListRowStyle(): CSSProperties {
 }
 
 export function sectionOpenStyle(tone: string, options: { gap?: number; padding?: string } = {}): CSSProperties {
-  const separatorAlpha = tone === T.status.purple ? "52" : "32";
+  const separatorAlpha = tone === T.status.purple || tone === T.accent.primary ? "52" : "32";
   return {
     display: "grid",
     gap: options.gap ?? 12,

@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { T } from "../constants.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 
 export const VAULT_ROW_ICON_SIZE = 30;
 export const VAULT_ROW_LEFT = 22;
@@ -24,20 +25,16 @@ export function vaultCreditHeaderAccent(): string {
   return T.accent.portfolioCredit || "#E8B048";
 }
 
-export function vaultHeaderSurfaceBackground(color: string): string {
-  if (T._mode === "light") return "transparent";
-  return `radial-gradient(ellipse 72% 150% at 0% 0%, ${vaultColorAlpha(color, "0C")} 0%, ${vaultColorAlpha(color, "04")} 46%, transparent 86%)`;
+export function vaultHeaderSurfaceBackground(_color: string): string {
+  return "transparent";
 }
 
-export function vaultSectionFrameStyle(): CSSProperties {
+export function vaultSectionFrameStyle(tone: string = SECTION_TONES.neutral): CSSProperties {
   return {
-    padding: 0,
+    ...sectionOpenStyle(tone, { gap: 0, padding: "0" }),
     overflow: "hidden",
     position: "relative",
-    border: `1px solid ${T.border.default}`,
-    borderRadius: 14,
-    background: T.bg.card,
-    boxShadow: "none",
+    borderBottom: `1px solid ${T.border.subtle}`,
   };
 }
 

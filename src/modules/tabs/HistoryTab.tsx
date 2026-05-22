@@ -13,7 +13,8 @@
   import { haptic } from "../haptics.js";
   import { ArrowLeft,Calendar,CheckCircle,Edit3,FileText,Filter,Plus,type LucideIcon } from "../icons";
   import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
-  import { vaultColorAlpha, vaultIconTileStyle, vaultSectionFrameStyle } from "../portfolio/vaultHeaderStyles.js";
+  import { vaultColorAlpha } from "../portfolio/vaultHeaderStyles.js";
+  import { SECTION_TONES, sectionIconTileStyle, sectionOpenStyle } from "../sectionFrame.js";
   import { shouldShowGating } from "../subscription.js";
   import { Badge as UIBadge } from "../ui.js";
   import { fmt,fmtDate } from "../utils.js";
@@ -300,11 +301,11 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
           </Mono>
         </div>
 
-        <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
+        <div style={{ marginBottom: 16, ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0 }), borderBottom: `1px solid ${T.border.subtle}` }}>
           <div
             style={{
               minHeight: 76,
-              padding: "14px 12px",
+              padding: "14px 0",
               display: "grid",
               gridTemplateColumns: "34px minmax(0, 1fr) auto",
               alignItems: "center",
@@ -312,7 +313,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
               borderBottom: `1px solid ${T.border.subtle}`,
             }}
           >
-            <div style={vaultIconTileStyle(archiveAccent)}>
+            <div style={sectionIconTileStyle(archiveAccent, 34)}>
               <FileText size={14} color={archiveAccent} />
             </div>
             <div style={{ minWidth: 0, display: "grid", gap: 6 }}>
@@ -414,7 +415,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
             )}
           </div>
 
-          <div style={{ padding: "0 12px" }}>
+          <div>
           <div style={{ display: "flex", gap: 10, marginBottom: showManualPaste ? 10 : 0 }}>
             <button type="button"
               onClick={async () => {
@@ -627,11 +628,11 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
         </div>
 
         {filteredAudits.length === 0 && visibleAudits.length > 0 ? (
-          <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
+          <div style={{ marginBottom: 16, ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 0 }), borderBottom: `1px solid ${T.border.subtle}` }}>
             <EmptyState accent={false} icon={Filter} title={`No ${statusFilter} Audits`} message="Try a different filter or run a new audit." />
           </div>
         ) : visibleAudits.length === 0 ? (
-          <div style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}>
+          <div style={{ marginBottom: 16, ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0 }), borderBottom: `1px solid ${T.border.subtle}` }}>
             <EmptyState
               accent={false}
               icon={Calendar}
@@ -841,7 +842,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                 border: `1px solid ${T.border.default}`,
                 background: T.bg.elevated,
                 padding: 18,
-                boxShadow: T.shadow.lg,
+                boxShadow: "none",
               }}
             >
               <div id="delete-audit-title" style={{ fontSize: 17, fontWeight: 850, color: T.text.primary, letterSpacing: "-0.02em" }}>

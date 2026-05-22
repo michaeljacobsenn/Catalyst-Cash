@@ -46,6 +46,7 @@ import {
 import { formatPlaidSyncDateShort,usePlaidSync } from "../usePlaidSync.js";
 import { fmt } from "../utils.js";
 import { appendOtherAssetToConfig, appendSavingsGoalToConfig } from "../portfolio/addTrackedEntity.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 const InvestmentsSection = lazy(() => import("../portfolio/InvestmentsSection.js"));
 const OtherAssetsSection = lazy(() => import("../portfolio/OtherAssetsSection.js"));
 const TransactionsSection = lazy(() => import("../portfolio/TransactionsSection.js"));
@@ -730,11 +731,9 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       {/* ─── Premium Wealth Dashboard Hero ─── */}
       <div style={{
         display: "flex", flexDirection: "column", gap: embedded ? 10 : 12,
-        background: T.bg.card,
-        border: `1px solid ${T.border.default}`,
-        borderRadius: T.radius.lg,
-        padding: embedded ? "12px 12px 14px" : "16px 14px 18px",
-        boxShadow: T.shadow.card,
+        ...sectionOpenStyle(SECTION_TONES.primary, { gap: embedded ? 10 : 12, padding: embedded ? "12px 0 0" : "16px 0 0" }),
+        borderBottom: `1px solid ${T.border.subtle}`,
+        paddingBottom: embedded ? 14 : 18,
       }}>
         <div
           style={{
@@ -1376,8 +1375,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                 0%   { background-position: -200% center; }
                 100% { background-position: 200% center; }
             }
-            .hover-lift { transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) !important; cursor: pointer; }
-            .hover-lift:hover { transform: translateY(-3px) scale(1.01); box-shadow: 0 12px 32px rgba(0,0,0,0.3) !important; z-index: 5; }
+            .hover-lift { transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) !important; cursor: pointer; }
+            .hover-lift:hover { transform: translateY(-2px) scale(1.01); box-shadow: none !important; z-index: 5; }
         `}</style>
 
       {headerSection}
@@ -1386,6 +1385,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
           <EmptyState
             icon={Vault}
             variant="firstUse"
+            glowTone="green"
+            iconFrame={false}
             title="Build Your Vault"
             description="Add checking, savings, cards, investments, or debts so Portfolio can track balances and power better recommendations."
             action={ENABLE_PLAID ? (
@@ -1409,7 +1410,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                     fontWeight: 900,
                     lineHeight: 1,
                     cursor: "pointer",
-                    boxShadow: "0 14px 32px rgba(0,0,0,0.22)",
+                    boxShadow: "none",
                     whiteSpace: "nowrap",
                   }}
                 >
@@ -1425,7 +1426,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                     padding: "0 18px",
                     borderRadius: 20,
                     border: `1px solid ${T.border.default}`,
-                    background: T.bg.elevated,
+                    background: T.bg.surface,
                     color: T.text.primary,
                     display: "inline-flex",
                     alignItems: "center",
@@ -1434,7 +1435,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                     fontWeight: 900,
                     lineHeight: 1,
                     cursor: "pointer",
-                    boxShadow: "0 14px 32px rgba(0,0,0,0.16)",
+                    boxShadow: "none",
                     whiteSpace: "nowrap",
                   }}
                 >

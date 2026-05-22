@@ -12,10 +12,12 @@ async function readBudgetSource() {
 
 function getEmptyBranchSource(source: string) {
   const emptyStart = source.indexOf('data-budget-empty-state-branch="true"');
+  const emptyProStart = source.indexOf('data-budget-empty-pro-banner="compact"');
   const populatedStart = source.indexOf('data-budget-populated-state-branch="true"');
   expect(emptyStart).toBeGreaterThanOrEqual(0);
   expect(populatedStart).toBeGreaterThan(emptyStart);
-  return source.slice(emptyStart, populatedStart);
+  const branchStart = emptyProStart >= 0 && emptyProStart < emptyStart ? emptyProStart : emptyStart;
+  return source.slice(branchStart, populatedStart);
 }
 
 function getPopulatedBranchSource(source: string) {
@@ -236,7 +238,7 @@ describe("Budget tab structure", () => {
     expect(source).toContain("Monthly budget status");
     expect(source).toContain("budgetStatusTitle");
     expect(commandSource).toContain('background: "transparent"');
-    expect(commandSource).toContain("borderTop: `1px solid ${budgetStatusTone}32`");
+    expect(commandSource).toContain("sectionOpenStyle(budgetStatusTone");
     expect(commandSource).not.toContain("boxShadow");
     expect(commandSource).not.toContain("radial-gradient");
     expect(commandSource).not.toContain("linear-gradient(180deg");
@@ -280,12 +282,13 @@ describe("Budget tab structure", () => {
     expect(emptySource).not.toContain("Clear plan");
   });
 
-  it("empty state ProBanner uses compact treatment and renders below start card", async () => {
+  it("empty state ProBanner uses compact treatment and renders above start card", async () => {
     const emptySource = getEmptyBranchSource(await readBudgetSource());
     const startCardIndex = emptySource.indexOf('data-budget-empty-start-card="true"');
     const compactProIndex = emptySource.indexOf('data-budget-empty-pro-banner="compact"');
 
-    expect(compactProIndex).toBeGreaterThan(startCardIndex);
+    expect(compactProIndex).toBeGreaterThanOrEqual(0);
+    expect(startCardIndex).toBeGreaterThan(compactProIndex);
     expect(emptySource).toContain("<ProBanner compact");
   });
 

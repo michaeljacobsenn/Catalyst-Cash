@@ -32,6 +32,16 @@ describe("EmptyState", () => {
     expect(container?.querySelectorAll("[data-empty-state-variant]").length).toBe(4);
   });
 
+  it("can render a plain line icon without the elevated icon panel", () => {
+    render(<EmptyState icon={Search} iconFrame={false} title="No results" description="Try a different search." />);
+
+    const iconFrame = container?.querySelector("[data-empty-state-icon-frame]");
+    expect(iconFrame?.getAttribute("data-empty-state-icon-frame")).toBe("plain");
+    expect((iconFrame as HTMLElement | null)?.style.background).toBe("transparent");
+    expect((iconFrame as HTMLElement | null)?.style.boxShadow).toBe("none");
+    expect(container?.querySelector("svg")?.getAttribute("width")).toBe("56");
+  });
+
   it("fires primary and secondary actions and exposes illustration alt text", () => {
     const primary = vi.fn();
     const secondary = vi.fn();

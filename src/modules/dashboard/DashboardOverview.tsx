@@ -6,6 +6,7 @@ import { buildPromoLine } from "../planCatalog.js";
 import { isGatingEnforced } from "../subscription.js";
 import { fmt } from "../utils.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 
 interface FireProjection {
   savingsRatePct?: number | null;
@@ -102,11 +103,10 @@ export default function DashboardOverview({
       <section
         className="money-runway-detail"
         style={{
+          ...sectionOpenStyle(SECTION_TONES.cash, { gap: 0, padding: isSmallPhone ? "16px 0" : "18px 0" }),
           padding: isSmallPhone ? "16px 0" : "18px 0",
           marginBottom: 12,
           background: "transparent",
-          border: "none",
-          borderTop: `1px solid ${T.border.subtle}`,
           boxShadow: "none",
           overflow: "hidden",
         }}

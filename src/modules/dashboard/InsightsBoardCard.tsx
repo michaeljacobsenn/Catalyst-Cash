@@ -1,5 +1,6 @@
 import { T } from "../constants.js";
 import { MessageCircle } from "../icons";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 
 interface InsightsBoardCardProps {
   visible: boolean;
@@ -33,11 +34,10 @@ export default function InsightsBoardCard({
   return (
     <section
       style={{
+        ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0, padding: isSmallPhone ? "16px 0" : "18px 0" }),
         padding: isSmallPhone ? "16px 0" : "18px 0",
         marginBottom: 14,
         background: "transparent",
-        border: "none",
-        borderTop: `1px solid ${T.border.subtle}`,
         borderBottom: `1px solid ${T.border.subtle}`,
         boxShadow: "none",
       }}

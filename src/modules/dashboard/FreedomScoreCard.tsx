@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { T } from "../constants.js";
 import { Activity, ChevronDown, DollarSign, Lock, Shield, Target, TrendingUp } from "../icons";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 
 /**
  * @typedef {Object} PillarData
@@ -73,8 +74,8 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
   return (
     <div
       style={{
+        ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0, padding: "0" }),
         marginBottom: 12,
-        borderTop: `1px solid ${T.border.subtle}`,
         borderBottom: `1px solid ${T.border.subtle}`,
         overflow: "hidden",
       }}

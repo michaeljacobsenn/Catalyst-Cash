@@ -28,6 +28,7 @@ import UiGlyph from "../UiGlyph.js";
 import { Badge, Card } from "../ui.js";
 import { fmt } from "../utils.js";
 import { buildBudgetCoach } from "../budgetCoach.js";
+import { sectionOpenStyle } from "../sectionFrame.js";
 import { BUCKET_CONFIG, getActualSpendForLines } from "../budgetEngine.js";
 import { BUDGET_BUCKET_ORDER, DEFAULT_BUDGET_ICONS } from "../budgetBuckets.js";
 import ProBanner from "./ProBanner.js";
@@ -868,11 +869,18 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
 
         {isEmptyBudget ? (
           <>
+            {shouldShowGating() && !proEnabled ? (
+              <div data-budget-empty-pro-banner="compact" style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+                <ProBanner compact onUpgrade={() => setShowPaywall(true)} label="Paycheck CFO Budget" sublabel="Pro unlocks AI-seeded budgets and overspend alerts" />
+              </div>
+            ) : null}
+
             <section data-budget-empty-state-branch="true" data-budget-empty-start-card="true">
               <EmptyState
                 icon={Target}
                 variant="firstUse"
                 glowTone="purple"
+                iconFrame={false}
                 title="Build Your First Budget"
                 description={hasSeedSources
                   ? "Use your tracked bills and recent audit to seed a starter plan. Every line is editable."
@@ -993,12 +1001,6 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 </Card>
               ) : null}
             </section>
-
-            {shouldShowGating() && !proEnabled ? (
-              <section data-budget-empty-pro-banner="compact">
-                <ProBanner compact onUpgrade={() => setShowPaywall(true)} label="Paycheck CFO Budget" sublabel="Pro unlocks AI-seeded budgets and overspend alerts" />
-              </section>
-            ) : null}
           </>
         ) : (
           <>
@@ -1092,9 +1094,9 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               className="slide-up"
               data-budget-command-center="true"
               style={{
+                ...sectionOpenStyle(budgetStatusTone, { gap: 16, padding: isNarrowPhone ? "16px 2px 18px" : "18px 2px 20px" }),
                 padding: isNarrowPhone ? "16px 2px 18px" : "18px 2px 20px",
                 background: "transparent",
-                borderTop: `1px solid ${budgetStatusTone}32`,
                 borderBottom: `1px solid ${T.border.subtle}`,
                 display: "grid",
                 gap: 16,
@@ -1543,8 +1545,8 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
             <section
               data-budget-adjust-reveal={adjustPlanRevealed ? "expanded" : "collapsed"}
               style={{
+                ...sectionOpenStyle(T.accent.primary, { gap: 12, padding: isNarrowPhone ? "12px 2px" : "14px 2px" }),
                 padding: isNarrowPhone ? "12px 2px" : "14px 2px",
-                borderTop: `1px solid ${T.border.subtle}`,
                 display: "grid",
                 gap: 12,
               }}

@@ -37,6 +37,7 @@ import {
 import { usePlaidSync } from "../usePlaidSync.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import { fmt } from "../utils.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import "./DashboardTab.css";
 
 import type { CatalystCashConfig, HealthScore, StructuredNextAction } from "../../types/index.js";
@@ -632,6 +633,7 @@ export default memo(function DashboardTab({
            <section
              aria-labelledby="money-snapshot-capital-position"
              style={{
+               ...sectionOpenStyle(SECTION_TONES.cash, { gap: 12, padding: isSmallPhone ? "8px 0 18px" : "10px 0 20px" }),
                padding: isSmallPhone ? "8px 0 18px" : "10px 0 20px",
                borderBottom: "1px solid rgba(148,163,184,0.24)",
                marginBottom: 16,
@@ -665,7 +667,8 @@ export default memo(function DashboardTab({
            <section
              aria-label="Money Snapshot next action"
              style={{
-               padding: "0 0 20px",
+               ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0, padding: "14px 0 20px" }),
+               padding: "14px 0 20px",
                borderBottom: "1px solid rgba(148,163,184,0.24)",
                marginBottom: 16,
              }}

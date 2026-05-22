@@ -22,8 +22,15 @@
   } from "../icons";
   import UiGlyph from "../UiGlyph.js";
   import { appendOtherAssetToConfig, appendSavingsGoalToConfig, withStableAssetId, withStableGoalId } from "../portfolio/addTrackedEntity.js";
-  import { vaultColorAlpha, vaultHeaderSurfaceBackground, vaultIconTileStyle, vaultSectionFrameStyle } from "../portfolio/vaultHeaderStyles.js";
-  import { Card as UICard,Label as UILabel } from "../ui.js";
+  import { vaultColorAlpha } from "../portfolio/vaultHeaderStyles.js";
+  import {
+    SECTION_TONES,
+    sectionFormWellStyle,
+    sectionIconTileStyle,
+    sectionListRowStyle,
+    sectionOpenStyle,
+  } from "../sectionFrame.js";
+  import { Label as UILabel } from "../ui.js";
   import { fmt } from "../utils.js";
   import { validateSnapshot } from "../validation.js";
 
@@ -169,23 +176,21 @@ function AuditContextItemsSection({
   if (items.length === 0 && hiddenItems.length === 0 && !onAdd) return null;
   const isEmpty = items.length === 0 && hiddenItems.length === 0;
   const rowStyle: CSSProperties = {
+    ...sectionListRowStyle(),
     display: "grid",
     gridTemplateColumns: "minmax(0, 1fr) auto 34px",
     alignItems: "center",
     gap: T.spacing.sm,
-    padding: `${T.spacing.sm}px ${T.spacing.md}px`,
+    padding: `${T.spacing.sm}px 0`,
     borderRadius: 0,
     background: "transparent",
-    border: "none",
   };
   return (
-    <Card
+    <div
       style={{
         marginBottom: 0,
-        ...vaultSectionFrameStyle(),
-        borderRadius: 18,
-        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
+        ...sectionOpenStyle(accent, { gap: 0, padding: "0" }),
+        borderBottom: `1px solid ${T.border.subtle}`,
       }}
     >
       <div
@@ -196,11 +201,11 @@ function AuditContextItemsSection({
           gridTemplateColumns: "34px minmax(0, 1fr) auto",
           alignItems: "center",
           gap: T.spacing.sm,
-          background: vaultHeaderSurfaceBackground(accent),
+          background: "transparent",
           borderBottom: isEmpty ? "none" : `1px solid ${T.border.subtle}`,
         }}
       >
-        <div style={vaultIconTileStyle(accent)}>
+        <div style={sectionIconTileStyle(accent)}>
           <Icon size={14} color={accent} />
         </div>
         <div style={{ minWidth: 0, display: "grid", gap: T.spacing.xs }}>
@@ -342,7 +347,7 @@ function AuditContextItemsSection({
           )}
         </div>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -404,22 +409,11 @@ interface SelectGroup {
 
 type AuditAddSheetStep = "goal" | "asset" | null;
 
-interface CardComponentProps {
-  children?: ReactNode;
-  className?: string;
-  variant?: string;
-  style?: CSSProperties;
-  onClick?: () => void;
-  animate?: boolean;
-  delay?: number;
-}
-
 interface LabelProps {
   children?: ReactNode;
   style?: CSSProperties;
 }
 
-const Card = UICard as unknown as (props: CardComponentProps) => ReactNode;
 const Label = UILabel as unknown as (props: LabelProps) => ReactNode;
 const AUDIT_SETUP_SECTION_GAP = 12;
 const AUDIT_SETUP_HEADER_BODY_GAP = T.spacing.xs;
@@ -1142,11 +1136,9 @@ export default function InputForm({
           display: "flex",
           flexDirection: "column",
           gap: 12,
-          padding: "16px 18px",
-          borderRadius: 20,
-          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
-          border: `1px solid ${T.border.subtle}`,
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
+          ...sectionOpenStyle(SECTION_TONES.primary, { gap: 12, padding: "16px 0 0" }),
+          borderBottom: `1px solid ${T.border.subtle}`,
+          paddingBottom: 16,
         }}
       >
         <div
@@ -1254,21 +1246,10 @@ export default function InputForm({
       </div>
       <InputFormErrorBanner error={error} />
       {!hasPortfolioAuditInputs && (
-        <Card style={{ marginBottom: 16, background: T.bg.card, border: `1px solid ${T.border.subtle}` }}>
+        <div style={{ marginBottom: 16, ...sectionOpenStyle(SECTION_TONES.primary, { gap: 12 }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 16 }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 10,
-                display: "grid",
-                placeItems: "center",
-                background: T.bg.elevated,
-                color: T.text.secondary,
-                flexShrink: 0,
-              }}
-            >
-              <Zap size={16} />
+            <div style={sectionIconTileStyle(SECTION_TONES.primary, 32)}>
+              <Zap size={16} color={SECTION_TONES.primary} />
             </div>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.05em", marginBottom: 5 }}>
@@ -1282,7 +1263,7 @@ export default function InputForm({
                 </div>
               </div>
             </div>
-        </Card>
+        </div>
       )}
       <style>{`
         .audit-setup-section-stack > * {
@@ -1483,15 +1464,13 @@ export default function InputForm({
           onToggleConfirmed={togglePendingChargeConfirmed}
         />
 
-      <Card
+      <div
         style={{
           marginTop: 0,
           marginBottom: 0,
           position: "relative",
-          ...vaultSectionFrameStyle(),
-          borderRadius: 18,
-          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
+          ...sectionOpenStyle(SECTION_TONES.action, { gap: 0, padding: "0" }),
+          borderBottom: `1px solid ${T.border.subtle}`,
         }}
       >
         <div
@@ -1502,12 +1481,12 @@ export default function InputForm({
             gridTemplateColumns: "34px minmax(0, 1fr) auto",
             alignItems: "center",
             gap: 8,
-            background: vaultHeaderSurfaceBackground(T.accent.primary),
+            background: "transparent",
             borderBottom: `1px solid ${T.border.subtle}`,
           }}
         >
-          <div style={vaultIconTileStyle(T.accent.primary)}>
-            <Check size={14} color={T.accent.primary} />
+          <div style={sectionIconTileStyle(SECTION_TONES.action)}>
+            <Check size={14} color={SECTION_TONES.action} />
           </div>
           <div style={{ minWidth: 0 }}>
             <Label style={{ marginBottom: 4, fontWeight: 800 }}>Week notes</Label>
@@ -1556,7 +1535,7 @@ export default function InputForm({
             className="app-input"
           />
         </div>
-      </Card>
+      </div>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 4 }}>
@@ -1585,7 +1564,7 @@ export default function InputForm({
               financialConfig?.trackCrypto !== false &&
               (financialConfig?.holdings?.crypto || []).length > 0 &&
               holdingValues.crypto > 0 && (
-                <Card style={{ marginBottom: 10, border: `1px solid ${T.status.amber}25` }}>
+                <div style={{ marginBottom: 10, ...sectionOpenStyle(SECTION_TONES.watch, { gap: 6, padding: "10px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 10 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <Label style={{ marginBottom: 0 }}>Crypto Portfolio</Label>
                     <span style={{ fontSize: 14, fontWeight: 800, fontFamily: T.font.mono, color: T.status.amber }}>
@@ -1598,10 +1577,10 @@ export default function InputForm({
                       .join(" · ")}{" "}
                     · Live
                   </div>
-                </Card>
+                </div>
           )}
           {financialConfig?.trackHabits !== false && (
-              <Card style={{ padding: "12px 12px", marginBottom: activeConfig.budgetCategories?.length > 0 ? 10 : 0 }}>
+              <div style={{ ...sectionOpenStyle(SECTION_TONES.watch, { gap: 10, padding: "12px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 12, marginBottom: activeConfig.budgetCategories?.length > 0 ? 10 : 0 }}>
                 <Label>{financialConfig?.habitName || "Habit"} Restock Count</Label>
                 <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                   {[-1, 1].map((dir) => (
@@ -1666,15 +1645,15 @@ export default function InputForm({
                     )}
                   </div>
                 </div>
-              </Card>
+              </div>
           )}
           {activeConfig.budgetCategories?.length > 0 && (
-              <Card style={{ background: T.bg.card, border: `1px solid ${T.border.subtle}` }}>
+              <div style={{ ...sectionOpenStyle(SECTION_TONES.bills, { gap: 10, padding: "12px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 12 }}>
                 <Label>Budget Actuals</Label>
                 <p style={{ fontSize: 10, color: T.text.muted, marginBottom: 10, lineHeight: 1.4 }}>
                   Enter actual spending per category this paycheck. The AI will compare vs. your targets.
                 </p>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div style={{ ...sectionFormWellStyle(), gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                   {activeConfig.budgetCategories
                     .filter((c) => c.name)
                     .map((cat, i) => (
@@ -1728,7 +1707,7 @@ export default function InputForm({
                       </div>
                     ))}
                 </div>
-              </Card>
+              </div>
           )}
         </ConfigSection>
 
@@ -1784,7 +1763,7 @@ export default function InputForm({
             borderRadius: T.radius.lg,
             background: `${T.status.amber}12`,
             border: `1px solid ${T.status.amber}35`,
-            boxShadow: T.shadow.card,
+            boxShadow: "none",
           }}
         >
           <AlertTriangle size={16} color={T.status.amber} style={{ flexShrink: 0, marginTop: 1 }} />
