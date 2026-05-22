@@ -1253,7 +1253,7 @@ export default memo(function RenewalsTab({
     </div>
   ) : null;
   const auditSnapshotNote = (
-    <div data-renewals-audit-note="true" style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+    <div data-renewals-audit-note="true" style={{ padding: "8px 16px", flexShrink: 0 }}>
       <div
         style={{
           minHeight: 42,

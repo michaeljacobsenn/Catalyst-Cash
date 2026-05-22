@@ -728,7 +728,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   };
   const showVaultSyncToolbar = hasPlaidLinkedItems && ((lastPlaidSyncLabel && syncState.phase === "idle") || ENABLE_PLAID);
   const vaultProBanner = shouldShowGating() && !proEnabled ? (
-    <div data-vault-pro-banner={hasAnyPortfolioItems ? "populated" : "empty"} style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+    <div data-vault-pro-banner={hasAnyPortfolioItems ? "populated" : "empty"} style={{ padding: "8px 16px", flexShrink: 0 }}>
       <ProBanner
         compact
         onUpgrade={() => setShowPaywall(true)}
