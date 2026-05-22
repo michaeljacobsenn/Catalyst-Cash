@@ -458,8 +458,8 @@ export const WizardTopBar = ({ children }: { children: ReactNode }) => (
     style={{
       flexShrink: 0,
       width: "100%",
-      padding: "calc(env(safe-area-inset-top, 0px) + 14px) 20px 14px",
-      background: T.bg.card,
+      padding: "calc(env(safe-area-inset-top, 0px) + 16px) 20px 15px",
+      background: "transparent",
       borderBottom: `1px solid ${T.border.subtle}`,
       boxSizing: "border-box",
     }}
@@ -475,7 +475,7 @@ export const WizardContent = ({
   children: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
 }) => (
-  <main ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "18px 20px 48px", boxSizing: "border-box" }}>
+  <main ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "20px 20px 48px", boxSizing: "border-box" }}>
     <div style={{ maxWidth: 860, margin: "0 auto" }}>{children}</div>
   </main>
 );
@@ -547,17 +547,19 @@ export const WizardSection = ({
   return (
     <section
       style={{
-        ...style,
-        border: nested ? "none" : `1px solid ${T.border.subtle}`,
-        background: nested ? "transparent" : `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-        borderRadius: nested ? 0 : T.radius.lg,
-        padding: hasHeader ? 18 : 16,
-        boxShadow: nested ? "none" : `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,0.045)`,
+        border: nested ? "none" : "none",
+        borderTop: nested ? "none" : `1px solid ${T.accent.primary}26`,
+        borderBottom: nested ? "none" : `1px solid ${T.border.subtle}`,
+        background: "transparent",
+        borderRadius: 0,
+        padding: nested ? 0 : hasHeader ? "16px 2px 18px" : "16px 2px",
+        marginBottom: nested ? 14 : 18,
         boxSizing: "border-box",
+        ...style,
       }}
     >
       {hasHeader && (
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: children ? 14 : 0 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: children ? 16 : 0 }}>
           {icon ? (
             <div
               style={{
@@ -587,7 +589,7 @@ export const WizardSection = ({
 };
 
 export const WizardPageLead = ({ eyebrow, title, children }: { eyebrow?: ReactNode; title: ReactNode; children?: ReactNode }) => (
-  <div style={{ marginBottom: 22 }}>
+  <div style={{ marginBottom: 22, padding: "2px 2px 0" }}>
     {eyebrow ? (
       <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, letterSpacing: "0.1em", textTransform: "uppercase", fontFamily: T.font.mono, marginBottom: 6 }}>
         {eyebrow}
@@ -608,15 +610,16 @@ export const WizardCallout = ({
   style?: CSSProperties;
 }) => {
   const color = tone === "success" ? T.status.green : tone === "warning" ? T.status.amber : tone === "danger" ? T.status.red : T.accent.primary;
-  const bg = tone === "success" ? T.status.greenDim : tone === "warning" ? T.status.amberDim : tone === "danger" ? T.status.redDim : T.accent.primaryDim;
   return (
     <div
       style={{
         marginBottom: 16,
-        padding: "14px 16px",
-        borderRadius: T.radius.md,
-        background: bg,
-        border: `1px solid ${color}30`,
+        padding: "13px 2px 14px",
+        borderRadius: 0,
+        background: "transparent",
+        border: "none",
+        borderTop: `1px solid ${color}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
         color: T.text.secondary,
         lineHeight: 1.45,
         boxSizing: "border-box",
@@ -658,7 +661,7 @@ export const WizardChoiceTile = ({
       padding: "14px 16px",
       borderRadius: T.radius.md,
       border: `1px solid ${active ? T.accent.primary : T.border.subtle}`,
-      background: active ? T.accent.primaryDim : T.bg.card,
+      background: active ? T.accent.primaryDim : "transparent",
       color: T.text.primary,
       cursor: disabled ? "not-allowed" : "pointer",
       opacity: disabled ? 0.55 : 1,

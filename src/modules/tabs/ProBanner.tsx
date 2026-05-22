@@ -43,15 +43,14 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
           width: "100%",
           padding: "12px 14px",
           borderRadius: 18,
-          border: `1px solid ${T.border.default}`,
-          background: `linear-gradient(135deg, ${T.bg.card}, ${T.bg.elevated})`,
+          border: `1px solid ${T.accent.primary}28`,
+          background: "transparent",
           cursor: "pointer",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
           gap: 12,
           marginBottom: 12,
-          boxShadow: `0 10px 26px rgba(0,0,0,0.16)`,
           textAlign: "left",
         }}
       >
@@ -91,28 +90,18 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
         width: "100%",
         padding: "18px 18px 16px",
         borderRadius: 24,
-        border: `1px solid ${T.border.default}`,
-        background: `linear-gradient(155deg, ${T.bg.card}, ${T.bg.elevated} 62%, ${T.bg.surface})`,
+        border: `1px solid ${T.accent.primary}28`,
+        background: "transparent",
         cursor: "pointer",
         display: "flex",
         flexDirection: "column",
         gap: 14,
         marginBottom: 8,
         textAlign: "left",
-        boxShadow: `0 20px 40px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.04)`,
         position: "relative",
         overflow: "hidden",
       }}
     >
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background: `radial-gradient(circle at top right, ${T.accent.primary}14, transparent 42%)`,
-          pointerEvents: "none",
-        }}
-      />
-
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, position: "relative", zIndex: 1 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 10, fontWeight: 900, color: T.accent.primary, letterSpacing: "0.10em", fontFamily: T.font.mono, marginBottom: 6 }}>
@@ -163,7 +152,7 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
               minWidth: 0,
               padding: "6px 6px",
               borderRadius: 999,
-              background: `${T.bg.elevated}D9`,
+              background: "transparent",
               border: `1px solid ${T.border.subtle}`,
               fontSize: 10.5,
               fontWeight: 800,

@@ -11,10 +11,6 @@ export function PageDone({ onFinish }: { onFinish: () => void }) {
 
       <WizardSection
         style={{
-          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-          border: `1px solid ${T.border.subtle}`,
-          borderRadius: 20,
-          boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,${T._mode === "light" ? "0.7" : "0.04"})`,
           marginBottom: 22,
         }}
       >
