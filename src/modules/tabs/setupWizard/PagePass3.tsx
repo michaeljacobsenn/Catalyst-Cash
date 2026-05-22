@@ -230,7 +230,7 @@ export function PagePass3({
                   height: 36,
                   borderRadius: 10,
                   flexShrink: 0,
-                  background: "linear-gradient(135deg, #0A85D120, #6C63FF15)",
+                  background: `${T.status.blue}14`,
                   border: "1px solid #0A85D130",
                   display: "flex",
                   alignItems: "center",
@@ -286,7 +286,6 @@ export function PagePass3({
                   fontWeight: 700,
                   cursor: plaidConnecting ? "not-allowed" : "pointer",
                   opacity: plaidConnecting ? 0.6 : 1,
-                  boxShadow: `inset 0 1px 1px rgba(255,255,255,0.15), 0 4px 12px ${T.accent.primary}30`,
                   transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
                 }}
               >
@@ -419,7 +418,7 @@ export function PagePass3({
                       borderRadius: T.radius.md,
                       cursor: locked ? "default" : "pointer",
                       opacity: m.disabled ? 0.4 : (isProModel && !isPro) ? 0.5 : 1,
-                      background: active ? T.accent.primaryDim : T.bg.elevated,
+                      background: active ? T.accent.primaryDim : "transparent",
                       border: `1.5px solid ${active ? T.accent.primary : T.border.default}`,
                       textAlign: "left",
                     }}
@@ -432,7 +431,7 @@ export function PagePass3({
                             SOON
                           </span>
                         ) : isProModel ? (
-                          <span style={{ fontSize: 8, fontWeight: 800, color: "#FFD700", background: "linear-gradient(135deg, #FFD70020, #FFA50020)", border: "1px solid #FFD70030", padding: "1px 6px", borderRadius: 99 }}>
+                          <span style={{ fontSize: 8, fontWeight: 800, color: T.status.amber, background: `${T.status.amber}18`, border: `1px solid ${T.status.amber}30`, padding: "1px 6px", borderRadius: 99 }}>
                             PRO
                           </span>
                         ) : (

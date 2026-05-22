@@ -52,10 +52,6 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
 
       <WizardSection
         style={{
-          background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-          border: `1px solid ${T.border.subtle}`,
-          borderRadius: 20,
-          boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,${T._mode === "light" ? "0.7" : "0.04"})`,
           marginBottom: 16,
         }}
       >
@@ -110,15 +106,35 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
             />
           </WizField>
         </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginTop: 16 }}>
+          <WizField label="Filing Status" hint="Used for tax-aware modeling">
+            <WizSelect
+              value={data.filingStatus || "single"}
+              onChange={v => onChange("filingStatus", v as typeof data.filingStatus)}
+              options={[
+                { value: "single", label: "Single" },
+                { value: "married_filing_jointly", label: "Married Filing Jointly" },
+              ]}
+            />
+          </WizField>
+          <WizField label="Dependents" hint="Used for family protection and estate guidance">
+            <WizInput
+              type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={data.dependents || "0"}
+              onChange={v => onChange("dependents", v.replace(/\D/g, "").slice(0, 2))}
+              placeholder="0"
+              aria-label="Dependents"
+            />
+          </WizField>
+        </div>
       </WizardSection>
 
       {(data.housingType === "rent" || data.housingType === "own") && (
         <WizardSection
           style={{
-            background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-            border: `1px solid ${T.border.subtle}`,
-            borderRadius: 20,
-            boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,${T._mode === "light" ? "0.7" : "0.04"})`,
             marginBottom: 24,
           }}
         >

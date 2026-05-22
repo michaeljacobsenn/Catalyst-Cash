@@ -97,6 +97,8 @@ export interface SetupWizardIncomeState {
   currencyCode: string;
   stateCode: string;
   birthYear: string;
+  dependents: string;
+  filingStatus: "single" | "married_filing_jointly";
   housingType: HousingType;
   monthlyRent: string;
   mortgagePayment: string;
@@ -146,6 +148,7 @@ const PAGES: WizardPageMeta[] = [
   { id: "done", title: "All Set!", subtitle: "" },
 ];
 const TOTAL = PAGES.length;
+const SETUP_WIZARD_DRAFT_KEY = "setup-wizard-draft";
 
 import { trackFunnel } from "../funnelAnalytics.js";
 
@@ -197,6 +200,8 @@ export default function SetupWizard() {
     currencyCode: "USD",
     stateCode: "",
     birthYear: "",
+    dependents: "0",
+    filingStatus: "single",
     housingType: "",
     monthlyRent: "",
     mortgagePayment: "",
@@ -230,6 +235,66 @@ export default function SetupWizard() {
     autoBackupInterval: "off",
   });
   const hasPremiumAiAccess = userHasUnlockedProAccess || !shouldShowGating();
+  const isDraftIncome = (value: unknown): value is Partial<SetupWizardIncomeState> =>
+    Boolean(value && typeof value === "object" && !Array.isArray(value));
+  const isDraftSpending = (value: unknown): value is Partial<SetupWizardSpendingState> =>
+    Boolean(value && typeof value === "object" && !Array.isArray(value));
+  const normalizeDraftStep = (value: unknown): number | null => {
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed >= TOTAL) return null;
+    return parsed;
+  };
+  const applySetupDraft = useCallback((draft: unknown): boolean => {
+    if (!draft || typeof draft !== "object" || Array.isArray(draft)) return false;
+    const candidate = draft as Partial<{
+      step: unknown;
+      fastTrack: unknown;
+      income: unknown;
+      spending: unknown;
+      bankAccounts: unknown;
+      cards: unknown;
+      renewals: unknown;
+    }>;
+    const draftStep = normalizeDraftStep(candidate.step);
+    if (draftStep == null || !isDraftIncome(candidate.income) || !isDraftSpending(candidate.spending)) return false;
+    const draftIncome = candidate.income;
+    const draftSpending = candidate.spending;
+    setIncome((prev) => ({ ...prev, ...draftIncome }));
+    setSpending((prev) => ({ ...prev, ...draftSpending }));
+    setFastTrack(Boolean(candidate.fastTrack));
+    if (Array.isArray(candidate.bankAccounts)) setBankAccounts(candidate.bankAccounts as BankAccount[]);
+    if (Array.isArray(candidate.cards)) setCards(candidate.cards as Card[]);
+    if (Array.isArray(candidate.renewals)) setRenewals(candidate.renewals as Renewal[]);
+    setStep(draftStep);
+    return true;
+  }, []);
+  const persistSetupDraft = useCallback(
+    (overrides: Partial<{
+      step: number;
+      fastTrack: boolean;
+      income: SetupWizardIncomeState;
+      spending: SetupWizardSpendingState;
+      bankAccounts: BankAccount[];
+      cards: Card[];
+      renewals: Renewal[];
+    }> = {}) => {
+      const draft = {
+        step: overrides.step ?? step,
+        fastTrack: overrides.fastTrack ?? fastTrack,
+        income: overrides.income ?? income,
+        spending: overrides.spending ?? spending,
+        bankAccounts: overrides.bankAccounts ?? bankAccounts,
+        cards: overrides.cards ?? cards,
+        renewals: overrides.renewals ?? renewals,
+        updatedAt: new Date().toISOString(),
+      };
+      void db.set(SETUP_WIZARD_DRAFT_KEY, draft);
+    },
+    [bankAccounts, cards, fastTrack, income, renewals, spending, step]
+  );
+  const clearSetupDraft = useCallback(() => {
+    void db.del(SETUP_WIZARD_DRAFT_KEY);
+  }, []);
 
   const hydrateWizardFromStorage = useCallback(
     async (options: { syncContexts?: boolean } = {}): Promise<void> => {
@@ -242,6 +307,8 @@ export default function SetupWizard() {
         storedCards,
         storedRenewals,
         storedBackupInterval,
+        onboardingComplete,
+        setupDraft,
       ] = await Promise.all([
         db.get("financial-config"),
         db.get("ai-provider"),
@@ -251,6 +318,8 @@ export default function SetupWizard() {
         db.get("card-portfolio"),
         db.get("renewals"),
         db.get("auto-backup-interval"),
+        db.get("onboarding-complete"),
+        db.get(SETUP_WIZARD_DRAFT_KEY),
       ]);
 
       const typedConfig = (config || null) as CatalystCashConfig | null;
@@ -278,6 +347,8 @@ export default function SetupWizard() {
           currencyCode: typedConfig.currencyCode ?? prev.currencyCode,
           stateCode: typedConfig.stateCode ?? prev.stateCode,
           birthYear: typedConfig.birthYear != null ? String(typedConfig.birthYear) : prev.birthYear,
+          dependents: String(typedConfig.dependents ?? prev.dependents ?? "0"),
+          filingStatus: typedConfig.filingStatus ?? prev.filingStatus ?? "single",
           housingType: typedConfig.housingType ?? prev.housingType,
           monthlyRent: String(typedConfig.monthlyRent ?? prev.monthlyRent),
           mortgagePayment: String(typedConfig.mortgagePayment ?? prev.mortgagePayment),
@@ -333,8 +404,13 @@ export default function SetupWizard() {
         aiProvider: (prov as string | null) ?? prev.aiProvider,
         aiModel: normalizeModelForTier(tierId, (mod as string | null) ?? prev.aiModel, (prov as string | null) ?? prev.aiProvider),
       }));
+      if (onboardingComplete) {
+        clearSetupDraft();
+      } else if (setupDraft && !applySetupDraft(setupDraft)) {
+        clearSetupDraft();
+      }
     },
-    [setContextBankAccounts, setContextCards, setContextRenewals, setFinancialConfig, userHasUnlockedProAccess]
+    [applySetupDraft, clearSetupDraft, setContextBankAccounts, setContextCards, setContextRenewals, setFinancialConfig, userHasUnlockedProAccess]
   );
 
   useEffect(() => {
@@ -367,17 +443,23 @@ export default function SetupWizard() {
   const updateSecurity: SetupWizardUpdate<SetupWizardSecurityState> = (key, value) =>
     setSecurity((prev) => ({ ...prev, [key]: value }));
 
-  const next = (): void => setStep((current) => Math.min(current + 1, TOTAL - 1));
-  const back = (): void => setStep((current) => Math.max(current - 1, 0));
+  const goToStep = (nextStep: number, overrides: Partial<{ fastTrack: boolean; income: SetupWizardIncomeState; spending: SetupWizardSpendingState }> = {}): void => {
+    const boundedStep = Math.max(0, Math.min(nextStep, TOTAL - 1));
+    persistSetupDraft({ step: boundedStep, ...overrides });
+    setStep(boundedStep);
+  };
+  const next = (): void => goToStep(step + 1);
+  const back = (): void => goToStep(step - 1);
   const skip = (): void => next();
   const startFast = (): void => {
-    setIncome((prev) => ({
-      ...prev,
-      incomeType: prev.incomeType || "salary",
-      paycheckDepositAccount: prev.paycheckDepositAccount || "checking",
-    }));
+    const nextIncome = {
+      ...income,
+      incomeType: income.incomeType || "salary",
+      paycheckDepositAccount: income.paycheckDepositAccount || "checking",
+    };
+    setIncome(nextIncome);
     setFastTrack(true);
-    setStep(PAGES.findIndex((page) => page.id === "pass1"));
+    goToStep(PAGES.findIndex((page) => page.id === "pass1"), { fastTrack: true, income: nextIncome });
   };
 
   const skipToDashboard = async (): Promise<void> => {
@@ -386,6 +468,7 @@ export default function SetupWizard() {
       await db.set("ai-provider", ai.aiProvider);
       await db.set("ai-model", ai.aiModel);
       await db.set("onboarding-complete", true);
+      clearSetupDraft();
       setOnboardingComplete(true);
       setIsLocked?.(false);
       void trackFunnel("setup_completed");
@@ -424,6 +507,8 @@ export default function SetupWizard() {
         currencyCode: income.currencyCode || existing.currencyCode || "USD",
         stateCode: income.stateCode || existing.stateCode || "",
         birthYear: income.birthYear ? Number(income.birthYear) : (existing.birthYear ?? null),
+        dependents: parseInt(income.dependents || "", 10) || 0,
+        filingStatus: income.filingStatus || existing.filingStatus || "single",
         housingType: income.housingType || existing.housingType || "",
         monthlyRent: parseMoneyInput(income.monthlyRent, existing.monthlyRent),
         mortgagePayment: parseMoneyInput(income.mortgagePayment, existing.mortgagePayment),
@@ -493,6 +578,7 @@ export default function SetupWizard() {
       setLockTimeout?.(security.lockTimeout);
       await db.set("auto-backup-interval", security.autoBackupInterval || "off");
       await db.set("onboarding-complete", true);
+      clearSetupDraft();
       setOnboardingComplete(true);
       setIsLocked?.(false);
       void trackFunnel("setup_completed");
@@ -519,6 +605,7 @@ export default function SetupWizard() {
       await db.set("auto-backup-interval", security.autoBackupInterval || "off");
       setLockTimeout?.(security.lockTimeout);
       await db.set("onboarding-complete", true);
+      clearSetupDraft();
       setOnboardingComplete(true);
       setIsLocked?.(false);
       void trackFunnel("setup_completed");
@@ -531,6 +618,7 @@ export default function SetupWizard() {
 
   const handleFinish = (): void => {
     void db.set("onboarding-complete", true);
+    clearSetupDraft();
     setOnboardingComplete(true);
     setIsLocked?.(false);
     void trackFunnel("setup_completed");

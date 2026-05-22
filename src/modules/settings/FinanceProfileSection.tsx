@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { HousingType, IncomeType, Payday, PayFrequency } from "../../types/index.js";
+import type { CatalystCashConfig, HousingType, IncomeType, Payday, PayFrequency } from "../../types/index.js";
 import { T } from "../constants.js";
 import { Badge, Label, NoticeBanner } from "../ui.js";
 import { ChevronDown, Layers, RefreshCw, Save } from "../icons";
@@ -448,6 +448,10 @@ export function FinanceProfileSection({
     const val = String(raw || "").replace(/[^0-9.]/g, "");
     setFinancialConfig((prev: Record<string, any>) => ({ ...prev, [field]: val ? parseFloat(val) : 0 }));
   };
+  const setIntegerField = (field: string, raw: string) => {
+    const digits = String(raw || "").replace(/[^0-9]/g, "");
+    setFinancialConfig((prev: Record<string, any>) => ({ ...prev, [field]: digits ? parseInt(digits, 10) : 0 }));
+  };
 
   const setDirectField = (field: string, value: any) => {
     setFinancialConfig((prev: Record<string, any>) => ({ ...prev, [field]: value }));
@@ -469,6 +473,7 @@ export function FinanceProfileSection({
   const profileChecks = [
     Boolean(financialConfig?.preferredName),
     Boolean(financialConfig?.stateCode || financialConfig?.currencyCode),
+    Boolean(financialConfig?.filingStatus),
     Boolean(financialConfig?.payFrequency && financialConfig?.payday),
     incomeReady,
     Boolean(financialConfig?.housingType),
@@ -598,6 +603,29 @@ export function FinanceProfileSection({
               ]}
             />
           </FieldBlock>
+          <div style={{ display: "grid", gridTemplateColumns: isCompactPhone ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+            <FieldBlock label="Filing Status" detail="Used for tax-aware FIRE and investing estimates.">
+              <SelectShell
+                value={financialConfig?.filingStatus || "single"}
+                onChange={(value) => setDirectField("filingStatus", value as CatalystCashConfig["filingStatus"])}
+                ariaLabel="Filing Status"
+                options={[
+                  { value: "single", label: "Single" },
+                  { value: "married_filing_jointly", label: "Married Filing Jointly" },
+                ]}
+              />
+            </FieldBlock>
+            <FieldBlock label="Dependents" detail="Used for family protection and estate-planning context.">
+              <TextField
+                value={financialConfig?.dependents ?? 0}
+                onChange={(value) => setIntegerField("dependents", value)}
+                ariaLabel="Dependents"
+                placeholder="0"
+                inputMode="numeric"
+                fullWidth
+              />
+            </FieldBlock>
+          </div>
         </div>
       </SectionCard>
 

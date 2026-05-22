@@ -210,6 +210,8 @@ export function buildSnapshotMessage({
     `Date: ${form.date} ${form.time}`,
     `Timezone: ${tzLabel}`,
     `Pay Frequency: ${activeConfig.payFrequency || "bi-weekly"}`,
+    `Filing Status: ${activeConfig.filingStatus === "married_filing_jointly" ? "married_filing_jointly" : "single"}`,
+    `Dependents: ${Number.isFinite(Number(activeConfig.dependents)) ? Math.max(0, Number(activeConfig.dependents)) : 0}`,
     `Paycheck: ${form.autoPaycheckAdd ? "Auto-Add (pre-paycheck)" : "Included in Checking"}`,
   ];
   if (activeConfig.trackChecking !== false && (effectiveChecking || form.checking)) {

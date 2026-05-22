@@ -9,13 +9,6 @@ import {
   WizardSection,
 } from "./primitives.js";
 
-const frameStyle: CSSProperties = {
-  background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-  border: `1px solid ${T.border.subtle}`,
-  borderRadius: 20,
-  boxShadow: `${T.shadow.card}, inset 0 1px 0 rgba(255,255,255,${T._mode === "light" ? "0.7" : "0.04"})`,
-};
-
 const iconTileStyle: CSSProperties = {
   width: 34,
   height: 34,
@@ -36,10 +29,10 @@ export function PageWelcome({ onNext, onStartFast }: { onNext: () => void; onSta
   return (
     <div>
       <WizardPageLead eyebrow="Built for weekly money clarity" title={<>Get set up once.<br />Let the app think every week.</>}>
-        We’ll get your first audit ready in a few short steps. Optional setup can wait until later.
+        Full setup gives Catalyst the cleanest context for your first audit. Quick Start is still here if you want to move fast and add detail later.
       </WizardPageLead>
 
-      <WizardSection style={{ ...frameStyle, marginBottom: 16 }}>
+      <WizardSection>
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
           <img
             src="./icon-512.png"
@@ -49,7 +42,6 @@ export function PageWelcome({ onNext, onStartFast }: { onNext: () => void; onSta
               height: 58,
               borderRadius: 16,
               border: `1px solid ${T.border.subtle}`,
-              boxShadow: T.shadow.sm,
             }}
           />
         </div>
@@ -95,7 +87,7 @@ export function PageWelcome({ onNext, onStartFast }: { onNext: () => void; onSta
               style={{
                 padding: "6px 9px",
                 borderRadius: 999,
-                background: T.bg.elevated,
+                background: "transparent",
                 border: `1px solid ${T.border.subtle}`,
                 fontSize: 10,
                 color: T.text.secondary,
@@ -108,7 +100,7 @@ export function PageWelcome({ onNext, onStartFast }: { onNext: () => void; onSta
         </div>
       </WizardCallout>
 
-      <WizardSection style={{ ...frameStyle, marginTop: 16, marginBottom: 16 }}>
+      <WizardSection style={{ marginTop: 16, marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
           <div
             onClick={() => setAccepted(!accepted)}
@@ -146,11 +138,11 @@ export function PageWelcome({ onNext, onStartFast }: { onNext: () => void; onSta
       <div style={{ fontSize: 10, color: T.text.dim, marginBottom: 10, textAlign: "center" }}>You can change any of this later in Settings.</div>
 
       <WizardActionRow style={{ display: "grid", gap: 10 }}>
-        <WizBtn onClick={onStartFast} disabled={!accepted} style={{ width: "100%", fontSize: 15 }}>
-          Quick Start →
-        </WizBtn>
-        <WizBtn onClick={onNext} disabled={!accepted} variant="ghost" style={{ width: "100%", fontSize: 14 }}>
+        <WizBtn onClick={onNext} disabled={!accepted} style={{ width: "100%", fontSize: 15 }}>
           Full Setup →
+        </WizBtn>
+        <WizBtn onClick={onStartFast} disabled={!accepted} variant="ghost" style={{ width: "100%", fontSize: 14 }}>
+          I’ll add detail later
         </WizBtn>
       </WizardActionRow>
     </div>

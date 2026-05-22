@@ -824,6 +824,8 @@ export interface CatalystCashConfigCore {
   currencyCode: string;
   stateCode: string;
   birthYear: number | null;
+  dependents?: number;
+  filingStatus?: "single" | "married_filing_jointly";
   housingType: HousingType;
   monthlyRent: number;
   mortgagePayment: number;

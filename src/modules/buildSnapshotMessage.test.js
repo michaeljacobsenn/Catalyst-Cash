@@ -69,6 +69,17 @@ describe("buildSnapshotMessage", () => {
     expect(msg).toContain("Savings: $1000");
   });
 
+  it("includes filing status and dependents for tax and family-planning context", () => {
+    const params = baseParams();
+    params.activeConfig.filingStatus = "married_filing_jointly";
+    params.activeConfig.dependents = 2;
+
+    const msg = buildSnapshotMessage(params);
+
+    expect(msg).toContain("Filing Status: married_filing_jointly");
+    expect(msg).toContain("Dependents: 2");
+  });
+
   it("includes debts section", () => {
     const msg = buildSnapshotMessage(baseParams());
     expect(msg).toContain("Snapshot Debt Overrides:");
