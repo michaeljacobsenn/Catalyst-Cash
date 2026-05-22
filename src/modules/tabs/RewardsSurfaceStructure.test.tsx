@@ -255,8 +255,8 @@ describe("Rewards surface structure", () => {
 
   it("Welcome bonuses uses the approved purple open-section divider rhythm", async () => {
     const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
-    const frameSource = await readText("src/modules/tabs/rewardsSectionFrame.ts");
-    const openSectionHelper = sliceHelper(frameSource, "rewardsOpenSectionStyle");
+    const frameSource = await readText("src/modules/sectionFrame.ts");
+    const openSectionHelper = sliceHelper(frameSource, "sectionOpenStyle");
 
     expect(source).toContain("rewardsOpenSectionStyle(T.status.purple");
     expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple ? "52" : "32";');
@@ -268,8 +268,8 @@ describe("Rewards surface structure", () => {
 
   it("Activated offers uses the approved green open-section divider rhythm", async () => {
     const source = await readText("src/modules/tabs/RewardOffersPanel.tsx");
-    const frameSource = await readText("src/modules/tabs/rewardsSectionFrame.ts");
-    const openSectionHelper = sliceHelper(frameSource, "rewardsOpenSectionStyle");
+    const frameSource = await readText("src/modules/sectionFrame.ts");
+    const openSectionHelper = sliceHelper(frameSource, "sectionOpenStyle");
 
     expect(source).toContain("rewardsOpenSectionStyle(T.status.green");
     expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple ? "52" : "32";');
@@ -334,8 +334,8 @@ describe("Rewards surface structure", () => {
   });
 
   it("shared rewards row helper no longer encodes gradient mini-card styling", async () => {
-    const frameSource = await readText("src/modules/tabs/rewardsSectionFrame.ts");
-    const rowHelper = sliceHelper(frameSource, "rewardsListRowStyle");
+    const frameSource = await readText("src/modules/sectionFrame.ts");
+    const rowHelper = sliceHelper(frameSource, "sectionListRowStyle");
 
     expect(rowHelper).not.toContain("linear-gradient");
     expect(rowHelper).not.toContain("inset 0 1px");
@@ -345,8 +345,8 @@ describe("Rewards surface structure", () => {
   });
 
   it("Rewards form well keeps only a bordered non-elevated input affordance", async () => {
-    const frameSource = await readText("src/modules/tabs/rewardsSectionFrame.ts");
-    const formHelper = sliceHelper(frameSource, "rewardsFormWellStyle");
+    const frameSource = await readText("src/modules/sectionFrame.ts");
+    const formHelper = sliceHelper(frameSource, "sectionFormWellStyle");
 
     expect(formHelper).toContain("background: T.bg.surface");
     expect(formHelper).toContain("border: `1px solid ${T.border.subtle}`");
@@ -381,8 +381,8 @@ describe("Rewards surface structure", () => {
   });
 
   it("metric cell helper encodes flat cell treatment only", async () => {
-    const frameSource = await readText("src/modules/tabs/rewardsSectionFrame.ts");
-    const metricHelper = sliceHelper(frameSource, "rewardsMetricCellStyle");
+    const frameSource = await readText("src/modules/sectionFrame.ts");
+    const metricHelper = sliceHelper(frameSource, "sectionMetricCellStyle");
 
     expect(metricHelper).toContain("borderTop: `1px solid ${T.border.subtle}`");
     expect(metricHelper).toContain('background: "transparent"');
