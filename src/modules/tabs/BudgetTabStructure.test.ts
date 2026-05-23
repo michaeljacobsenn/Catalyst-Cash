@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 import type { BudgetLine } from "../contexts/BudgetContext.js";
+import { T } from "../constants.js";
 import { getActualSpendForLines } from "../budgetEngine.js";
 import { getDemoAuditPayload } from "../demoAudit.js";
 import { buildBudgetPresentationModel, getBudgetPerformanceStatus } from "./BudgetTab.js";
@@ -39,6 +40,7 @@ function getBudgetCommandCenterSource(source: string) {
   const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
   expect(commandStart).toBeGreaterThanOrEqual(0);
   const commandEndCandidates = [
+    populatedSource.indexOf("data-budget-adjust-reveal={adjustPlanRevealed", commandStart),
     populatedSource.indexOf('data-budget-no-audit-advisory="true"', commandStart),
     populatedSource.indexOf('data-budget-populated-pro-banner="compact"', commandStart),
     populatedSource.indexOf('data-budget-drivers="open"', commandStart),
@@ -76,7 +78,29 @@ describe("Budget tab presentation model", () => {
     expect(model.monthProgressPct).toBe(52);
     expect(model.fundedPct).toBe(94);
     expect(model.status).toBe("over");
+    expect(model.statusTone).toBe(T.status.red);
+    expect(model.statusTitle).toBe("Over budget");
+    expect(model.statusDetail).toBe("1 category is above plan. Start with Dining.");
     expect(model.topDriver?.line.name).toBe("Dining");
+  });
+
+  it("keeps entries ranked for the Top movers command-center view", () => {
+    const model = buildBudgetPresentationModel({
+      lines: budgetLines,
+      actualSpendByLine: {
+        dining: 125,
+        groceries: 25,
+        rent: 880,
+        emergency: 75,
+      },
+      hasAudit: true,
+      totalAssigned: 1500,
+      readyToAssign: 100,
+      cycleIncome: 1600,
+      now: new Date("2026-05-16T12:00:00"),
+    });
+
+    expect(model.entries.map((entry) => entry.line.id)).toEqual(["groceries", "emergency", "dining", "rent"]);
   });
 
   it("groups categories into over-budget, watchlist, and on-track performance lanes", () => {
@@ -114,6 +138,8 @@ describe("Budget tab presentation model", () => {
 
     expect(model.isEmpty).toBe(true);
     expect(model.status).toBe("needs-setup");
+    expect(model.statusTitle).toBe("Budget needs setup");
+    expect(model.statusDetail).toBe("Add a few planned lines or build from bills to start seeing budget guidance.");
     expect(model.groups.over).toHaveLength(0);
     expect(model.totalSpent).toBe(0);
   });
@@ -235,10 +261,12 @@ describe("Budget tab structure", () => {
     expect(source).toContain('data-budget-command-center="true"');
     expect(source).toContain('data-budget-summary="flat-metric-row"');
     expect(source).toContain('data-budget-priority-insight="inline-flat"');
+    expect(source).toContain('data-budget-command-view-toggle="true"');
+    expect(source).toContain('data-budget-top-movers="true"');
     expect(source).toContain("Monthly budget status");
-    expect(source).toContain("budgetStatusTitle");
+    expect(source).toContain("commandCenter.statusTitle");
     expect(commandSource).toContain('background: "transparent"');
-    expect(commandSource).toContain("sectionOpenStyle(budgetStatusTone");
+    expect(commandSource).toContain("sectionOpenStyle(commandCenter.statusTone");
     expect(commandSource).not.toContain("boxShadow");
     expect(commandSource).not.toContain("radial-gradient");
     expect(commandSource).not.toContain("linear-gradient(180deg");
@@ -324,17 +352,20 @@ describe("Budget tab structure", () => {
     expect(emptySource).toContain("<AddLineForm");
   });
 
-  it("keeps Budget less panel-heavy by making drivers, performance, and builder open sections", async () => {
+  it("keeps Budget less panel-heavy by making drivers, performance, and the top add panel open sections", async () => {
     const source = await readBudgetSource();
+    const commandStart = source.indexOf('data-budget-command-center="true"');
     const driversStart = source.indexOf('data-budget-drivers="open"');
     const performanceStart = source.indexOf('data-budget-category-performance="true"');
     const promptStart = source.indexOf("{showTrackedBillPrompt");
-    const builderStart = source.indexOf("data-budget-adjust-reveal={adjustPlanRevealed");
+    const builderStart = source.indexOf("{addLineRevealPanel}");
     const performanceSource = source.slice(performanceStart, promptStart);
 
+    expect(commandStart).toBeGreaterThanOrEqual(0);
+    expect(builderStart).toBeGreaterThan(commandStart);
+    expect(builderStart).toBeLessThan(driversStart);
     expect(driversStart).toBeGreaterThanOrEqual(0);
     expect(performanceStart).toBeGreaterThan(driversStart);
-    expect(builderStart).toBeGreaterThan(performanceStart);
     expect(source.slice(driversStart, performanceStart)).not.toContain("<Card");
     expect(performanceSource).toContain("data-budget-performance-group={group.id}");
     expect(performanceSource).not.toContain("variant=\"glass\"");
@@ -351,6 +382,9 @@ describe("Budget tab structure", () => {
     expect(toolbarSource).toContain("{lines.length} Budget");
     expect(toolbarSource).toContain("{seedPending ? \"Syncing\" : \"Sync\"}");
     expect(toolbarSource).toContain("Add line");
+    expect(toolbarSource).toContain("data-budget-add-line-trigger={adjustPlanRevealed ? \"open\" : \"closed\"}");
+    expect(toolbarSource).toContain("onClick={handleAddLineToolbarToggle}");
+    expect(toolbarSource).toContain("aria-expanded={adjustPlanRevealed}");
   });
 
   it("populated state command center uses HeroMetric for the lead value", async () => {
@@ -490,20 +524,27 @@ describe("Budget tab structure", () => {
     expect(populatedSource).toContain("<BudgetLineRow");
   });
 
-  it("populated state Adjust the plan renders as a collapsed reveal, not an always-open section", async () => {
-    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+  it("populated state add-line panel is controlled by the toolbar trigger", async () => {
+    const source = await readBudgetSource();
 
-    expect(populatedSource).toContain("data-budget-adjust-reveal={adjustPlanRevealed ? \"expanded\" : \"collapsed\"}");
-    expect(populatedSource).toContain("aria-expanded={adjustPlanRevealed}");
-    expect(populatedSource).toContain("Add or edit lines");
-    expect(populatedSource).not.toContain('data-budget-builder="true"');
+    expect(source).toContain("data-budget-adjust-reveal={adjustPlanRevealed ? \"expanded\" : \"collapsed\"}");
+    expect(source).toContain("aria-hidden={!adjustPlanRevealed}");
+    expect(source).toContain('display: adjustPlanRevealed ? "grid" : "none"');
+    expect(source).not.toContain("Add or edit lines");
+    expect(source).not.toContain('data-budget-builder="true"');
   });
 
-  it("populated state Adjust the plan reveal expands to bucket chips and AddLineForm", async () => {
-    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
-    const revealStart = populatedSource.indexOf("data-budget-adjust-reveal={adjustPlanRevealed");
-    const revealSource = populatedSource.slice(revealStart, populatedSource.indexOf('data-budget-populated-pro-banner="compact"', revealStart));
+  it("populated state add-line reveal renders near the command center with bucket chips and AddLineForm", async () => {
+    const source = await readBudgetSource();
+    const populatedSource = getPopulatedBranchSource(source);
+    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+    const revealMountStart = populatedSource.indexOf("{addLineRevealPanel}");
+    const proBannerStart = populatedSource.indexOf('data-budget-populated-pro-banner="compact"', revealMountStart);
+    const revealStart = source.indexOf("const addLineRevealPanel");
+    const revealSource = source.slice(revealStart, source.indexOf('  return (\n    <div className="page-body"', revealStart));
 
+    expect(revealMountStart).toBeGreaterThan(commandStart);
+    expect(proBannerStart).toBeGreaterThan(revealMountStart);
     expect(revealSource).toContain('data-budget-adjust-reveal-panel="true"');
     expect(revealSource).toContain("data-budget-adjust-bucket-chip={bucket}");
     expect(revealSource).toContain("<AddLineForm");

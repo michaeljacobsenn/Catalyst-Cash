@@ -14,7 +14,6 @@ import { haptic } from "../haptics.js";
 import {
   AlertTriangle,
   CheckCircle,
-  ChevronDown,
   PiggyBank,
   Plus,
   RefreshCw,
@@ -28,7 +27,7 @@ import UiGlyph from "../UiGlyph.js";
 import { Badge, Card } from "../ui.js";
 import { fmt } from "../utils.js";
 import { buildBudgetCoach } from "../budgetCoach.js";
-import { sectionOpenStyle } from "../sectionFrame.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import { BUCKET_CONFIG, getActualSpendForLines } from "../budgetEngine.js";
 import { BUDGET_BUCKET_ORDER, DEFAULT_BUDGET_ICONS } from "../budgetBuckets.js";
 import ProBanner from "./ProBanner.js";
@@ -38,6 +37,7 @@ const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 type Bucket = BudgetLine["bucket"];
 const BUCKET_ORDER = BUDGET_BUCKET_ORDER as readonly Bucket[];
 const DEFAULT_ICONS = DEFAULT_BUDGET_ICONS as Record<Bucket, string>;
+type BudgetCommandCenterView = "all" | "top";
 
 function formatBudgetMoney(value: number) {
   return fmt(Number(value) || 0);
@@ -115,6 +115,7 @@ interface BudgetPresentationInput {
   totalAssigned: number;
   readyToAssign: number;
   cycleIncome: number;
+  cycleLabel?: string;
   now?: Date;
 }
 
@@ -129,6 +130,7 @@ export function getBudgetPerformanceStatus(line: Pick<BudgetLine, "amount" | "ne
 
 export function buildBudgetPresentationModel(input: BudgetPresentationInput) {
   const now = input.now ?? new Date();
+  const cycleLabel = input.cycleLabel ?? "cycle";
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const monthProgressPct = Math.max(0, Math.min(100, Math.round((now.getDate() / Math.max(daysInMonth, 1)) * 100)));
   const entries: BudgetPerformanceEntry[] = input.lines
@@ -179,6 +181,38 @@ export function buildBudgetPresentationModel(input: BudgetPresentationInput) {
             : input.readyToAssign < 0
               ? "over-assigned"
               : "planned";
+  const statusTone =
+    status === "over" || status === "over-assigned"
+      ? T.status.red
+      : status === "watch"
+        ? T.status.amber
+        : status === "needs-setup"
+          ? T.text.secondary
+          : T.status.green;
+  const statusTitle =
+    status === "needs-setup"
+      ? "Budget needs setup"
+      : status === "over"
+        ? "Over budget"
+        : status === "watch"
+          ? "Watchlist active"
+          : status === "over-assigned"
+            ? "Over-assigned"
+            : status === "planned"
+              ? "Plan ready"
+              : "On track";
+  const statusDetail =
+    status === "needs-setup"
+      ? "Add a few planned lines or build from bills to start seeing budget guidance."
+      : status === "over"
+        ? `${groups.over.length} ${groups.over.length === 1 ? "category is" : "categories are"} above plan. Start with ${groups.over[0]?.line.name || "the largest miss"}.`
+        : status === "watch"
+          ? `${groups.watch.length} ${groups.watch.length === 1 ? "category is" : "categories are"} close to plan. Check them before the next purchase.`
+          : status === "over-assigned"
+            ? `${formatBudgetMoney(Math.abs(input.readyToAssign))} more is assigned than this ${cycleLabel} cycle can cover.`
+            : input.hasAudit
+              ? "Current audit actuals are inside the plan. Keep watching the categories with the highest burn."
+              : "Run an audit to compare this plan with actual category spending.";
 
   return {
     entries,
@@ -188,6 +222,9 @@ export function buildBudgetPresentationModel(input: BudgetPresentationInput) {
     monthProgressPct,
     topDriver,
     status,
+    statusTone,
+    statusTitle,
+    statusDetail,
     isEmpty: input.lines.length === 0,
     fundedPct: input.cycleIncome > 0 ? Math.min(140, Math.round((input.totalAssigned / input.cycleIncome) * 100)) : 0,
   };
@@ -643,6 +680,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
   const [seedPending, setSeedPending] = useState(false);
   const [, setDismissed] = useState(false);
   const [dismissedTrackedBillPromptKey, setDismissedTrackedBillPromptKey] = useState("");
+  const [commandCenterView, setCommandCenterView] = useState<BudgetCommandCenterView>("all");
 
   const auditCategories = (current?.parsed?.categories ?? null) as Record<string, { total?: number }> | null;
   const hasAudit = !!auditCategories;
@@ -716,23 +754,31 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
     haptic.success();
   }, [clearBudget, lines.length]);
 
-  const linesByBucket = useMemo(() => {
-    const map: Record<Bucket, BudgetLine[]> = { bills: [], needs: [], wants: [], savings: [] };
-    for (const line of lines) map[line.bucket as Bucket]?.push(line);
-    return map;
-  }, [lines]);
-
   const actualSpendByLine = useMemo(
     () => auditCategories ? getActualSpendForLines(auditCategories, lines, financialConfig.payFrequency) as Record<string, number> : {},
     [auditCategories, financialConfig.payFrequency, lines]
   );
+  const cycleLabel = financialConfig.payFrequency?.replace("-", " ") ?? "Per paycheck";
+  const commandCenter = useMemo(
+    () =>
+      buildBudgetPresentationModel({
+        lines,
+        actualSpendByLine,
+        hasAudit,
+        totalAssigned,
+        readyToAssign,
+        cycleIncome,
+        cycleLabel,
+      }),
+    [actualSpendByLine, cycleIncome, cycleLabel, hasAudit, lines, readyToAssign, totalAssigned]
+  );
 
   const bucketSummaries = useMemo(() => {
     return BUCKET_ORDER.map((bucket) => {
-      const bucketLines = linesByBucket[bucket] ?? [];
-      const assigned = bucketLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
-      const actual = auditCategories
-        ? bucketLines.reduce((sum, line) => sum + (actualSpendByLine[line.id] || 0), 0)
+      const bucketEntries = commandCenter.entries.filter((entry) => entry.line.bucket === bucket);
+      const assigned = bucketEntries.reduce((sum, entry) => sum + (Number(entry.line.amount) || 0), 0);
+      const actual = hasAudit
+        ? bucketEntries.reduce((sum, entry) => sum + entry.actual, 0)
         : 0;
       const remaining = assigned - actual;
       const progress = assigned > 0 ? Math.min(actual / assigned, 1) : 0;
@@ -740,7 +786,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
       return {
         bucket,
         config: BUCKET_CONFIG[bucket],
-        lineCount: bucketLines.length,
+        lineCount: bucketEntries.length,
         assigned,
         actual,
         remaining,
@@ -748,10 +794,9 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
         share,
       };
     });
-  }, [actualSpendByLine, auditCategories, linesByBucket, totalAssigned]);
+  }, [commandCenter.entries, hasAudit, totalAssigned]);
 
   const fundedBuckets = bucketSummaries.filter((bucket) => bucket.assigned > 0).length;
-  const cycleLabel = financialConfig.payFrequency?.replace("-", " ") ?? "Per paycheck";
   const allocationMix = [
     { label: "Bills", value: totalBills, tone: BUCKET_CONFIG.bills.color },
     { label: "Needs", value: totalNeeds, tone: BUCKET_CONFIG.needs.color },
@@ -762,50 +807,6 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
     () => buildBudgetCoach({ totalBills, totalNeeds, totalWants, totalSavings, totalAssigned, readyToAssign }, lines),
     [lines, readyToAssign, totalAssigned, totalBills, totalNeeds, totalWants, totalSavings]
   );
-  const commandCenter = useMemo(
-    () =>
-      buildBudgetPresentationModel({
-        lines,
-        actualSpendByLine,
-        hasAudit,
-        totalAssigned,
-        readyToAssign,
-        cycleIncome,
-      }),
-    [actualSpendByLine, cycleIncome, hasAudit, lines, readyToAssign, totalAssigned]
-  );
-  const budgetStatusTone =
-    commandCenter.status === "over" || commandCenter.status === "over-assigned"
-      ? T.status.red
-      : commandCenter.status === "watch"
-        ? T.status.amber
-        : commandCenter.status === "needs-setup"
-          ? T.text.secondary
-          : T.status.green;
-  const budgetStatusTitle =
-    commandCenter.status === "needs-setup"
-      ? "Budget needs setup"
-      : commandCenter.status === "over"
-        ? "Over budget"
-        : commandCenter.status === "watch"
-          ? "Watchlist active"
-          : commandCenter.status === "over-assigned"
-            ? "Over-assigned"
-            : commandCenter.status === "planned"
-              ? "Plan ready"
-              : "On track";
-  const budgetStatusDetail =
-    commandCenter.status === "needs-setup"
-      ? "Add a few planned lines or build from bills to start seeing budget guidance."
-      : commandCenter.status === "over"
-        ? `${commandCenter.groups.over.length} ${commandCenter.groups.over.length === 1 ? "category is" : "categories are"} above plan. Start with ${commandCenter.groups.over[0]?.line.name || "the largest miss"}.`
-        : commandCenter.status === "watch"
-          ? `${commandCenter.groups.watch.length} ${commandCenter.groups.watch.length === 1 ? "category is" : "categories are"} close to plan. Check them before the next purchase.`
-          : commandCenter.status === "over-assigned"
-            ? `${formatBudgetMoney(Math.abs(readyToAssign))} more is assigned than this ${cycleLabel} cycle can cover.`
-            : hasAudit
-              ? "Current audit actuals are inside the plan. Keep watching the categories with the highest burn."
-              : "Run an audit to compare this plan with actual category spending.";
   const isDemoBudget = Boolean(current?.isTest);
   const cycleVariance = hasAudit ? commandCenter.remainingVsActual : readyToAssign;
   const cycleVarianceIsOver = hasAudit && cycleVariance < 0;
@@ -843,7 +844,77 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
   const budgetDrivers = commandCenter.entries
     .filter((entry) => entry.actual > 0)
     .slice(0, 4);
+  const topMoverEntries = commandCenter.entries.slice(0, 5);
+  const topMoverMaxVariance = Math.max(1, ...topMoverEntries.map((entry) => entry.varianceMagnitude));
   const liftBudgetToolbarIntoHeader = embedded && !isNarrowPhone;
+  const handleAddLineToolbarToggle = () => {
+    const nextOpen = !adjustPlanRevealed;
+    if (nextOpen) {
+      setAddingBucket((budgetCoach.bucket as Bucket) || "bills");
+    }
+    setAdjustPlanRevealed(nextOpen);
+    haptic.selection();
+  };
+  const addLineRevealPanel = (
+    <section
+      data-budget-adjust-reveal={adjustPlanRevealed ? "expanded" : "collapsed"}
+      aria-hidden={!adjustPlanRevealed}
+      style={{
+        ...sectionOpenStyle(SECTION_TONES.primary, { gap: 12, padding: isNarrowPhone ? "12px 2px" : "14px 2px" }),
+        padding: isNarrowPhone ? "12px 2px" : "14px 2px",
+        display: adjustPlanRevealed ? "grid" : "none",
+        gap: 12,
+      }}
+    >
+      <div data-budget-adjust-reveal-panel="true" style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {BUCKET_ORDER.map((bucket) => {
+            const selected = addingBucket === bucket;
+            return (
+              <button
+                key={bucket}
+                type="button"
+                data-budget-adjust-bucket-chip={bucket}
+                onClick={() => {
+                  setAddingBucket(selected ? null : bucket);
+                  haptic.light();
+                }}
+                aria-pressed={selected}
+                style={{
+                  minHeight: 38,
+                  padding: "0 13px",
+                  borderRadius: 999,
+                  border: `1px solid ${BUCKET_CONFIG[bucket].color}30`,
+                  background: selected ? `${BUCKET_CONFIG[bucket].color}18` : T.bg.surface,
+                  color: selected ? BUCKET_CONFIG[bucket].color : T.text.secondary,
+                  fontSize: 12,
+                  fontWeight: 850,
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 7,
+                }}
+              >
+                <UiGlyph glyph={BUCKET_CONFIG[bucket].emoji} size={13} color={selected ? BUCKET_CONFIG[bucket].color : T.text.dim} />
+                {BUCKET_CONFIG[bucket].label}
+              </button>
+            );
+          })}
+        </div>
+        {addingBucket ? (
+          <AddLineForm
+            bucket={addingBucket}
+            onAdd={async (line) => {
+              await addLine(line);
+              setAddingBucket(null);
+              setAdjustPlanRevealed(false);
+            }}
+            onCancel={() => setAddingBucket(null)}
+          />
+        ) : null}
+      </div>
+    </section>
+  );
   return (
     <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
       <div style={{ width: "100%", maxWidth: isLargeTablet ? 1024 : 860, display: "flex", flexDirection: "column", gap: 16 }}>
@@ -1022,7 +1093,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                gap: 10,
+                gap: 8,
                 flexWrap: "wrap",
                 alignSelf: liftBudgetToolbarIntoHeader ? "flex-end" : "stretch",
                 width: liftBudgetToolbarIntoHeader ? "auto" : "100%",
@@ -1036,66 +1107,68 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               <Badge
                 variant="outline"
                 style={{
-                  minHeight: 34,
+                  minHeight: 28,
+                  padding: "0 11px",
                   justifyContent: "center",
                   background: T.bg.elevated,
                   borderColor: T.border.default,
                   color: T.text.secondary,
-                  fontSize: 12,
+                  fontSize: 10.5,
                   fontWeight: 850,
+                  lineHeight: 1,
                 }}
               >
                 {lines.length} Budget {lines.length === 1 ? "Line" : "Lines"}
               </Badge>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginLeft: "auto" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginLeft: "auto" }}>
                 <button
                   type="button"
                   onClick={handleSyncCurrentExpenses}
                   disabled={!hasSeedSources || seedPending}
                   style={{
-                    minHeight: 36,
-                    padding: "0 13px",
+                    minHeight: 28,
+                    height: 28,
+                    padding: "0 11px",
                     borderRadius: 999,
                     border: `1px solid ${T.border.default}`,
                     background: T.bg.elevated,
                     color: hasSeedSources ? T.text.primary : T.text.dim,
-                    fontSize: 12,
+                    fontSize: 10.5,
                     fontWeight: 900,
                     cursor: hasSeedSources && !seedPending ? "pointer" : "not-allowed",
                     opacity: hasSeedSources && !seedPending ? 1 : 0.62,
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    gap: 7,
+                    gap: 5,
                   }}
                 >
-                  <RefreshCw size={14} />
+                  <RefreshCw size={12} />
                   {seedPending ? "Syncing" : "Sync"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAdjustPlanRevealed(true);
-                    setAddingBucket((budgetCoach.bucket as Bucket) || "bills");
-                    haptic.selection();
-                  }}
+                  aria-expanded={adjustPlanRevealed}
+                  data-budget-add-line-trigger={adjustPlanRevealed ? "open" : "closed"}
+                  onClick={handleAddLineToolbarToggle}
                   style={{
-                    minHeight: 36,
-                    padding: "0 13px",
+                    minHeight: 28,
+                    height: 28,
+                    padding: "0 11px",
                     borderRadius: 999,
-                    border: `1px solid ${T.border.default}`,
-                    background: T.bg.elevated,
-                    color: T.text.primary,
-                    fontSize: 12,
+                    border: `1px solid ${adjustPlanRevealed ? `${T.accent.primary}55` : T.border.default}`,
+                    background: adjustPlanRevealed ? `${T.accent.primary}18` : T.bg.elevated,
+                    color: adjustPlanRevealed ? T.accent.primary : T.text.primary,
+                    fontSize: 10.5,
                     fontWeight: 900,
                     cursor: "pointer",
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    gap: 7,
+                    gap: 5,
                   }}
                 >
-                  <Plus size={14} />
+                  <Plus size={12} />
                   Add line
                 </button>
               </div>
@@ -1105,7 +1178,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               className="slide-up"
               data-budget-command-center="true"
               style={{
-                ...sectionOpenStyle(budgetStatusTone, { gap: 16, padding: isNarrowPhone ? "16px 2px 18px" : "18px 2px 20px" }),
+                ...sectionOpenStyle(commandCenter.statusTone, { gap: 16, padding: isNarrowPhone ? "16px 2px 18px" : "18px 2px 20px" }),
                 padding: isNarrowPhone ? "16px 2px 18px" : "18px 2px 20px",
                 background: "transparent",
                 borderBottom: `1px solid ${T.border.subtle}`,
@@ -1120,12 +1193,12 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 <DynamicFitText
                   dataRole="budget-monthly-status"
                   steps={isNarrowPhone ? [T.type["4xl"], T.type["3xl"], T.type["2xl"]] : [T.type.heroLg, T.type["4xl"], T.type["3xl"], T.type["2xl"]]}
-                  style={{ fontWeight: 950, color: budgetStatusTone, letterSpacing: 0, fontFamily: T.font.display }}
+                  style={{ fontWeight: 950, color: commandCenter.statusTone, letterSpacing: 0, fontFamily: T.font.display }}
                 >
-                  {budgetStatusTitle === "Budget needs setup" ? "Plan ready" : budgetStatusTitle}
+                  {commandCenter.statusTitle === "Budget needs setup" ? "Plan ready" : commandCenter.statusTitle}
                 </DynamicFitText>
                 <div style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.5, maxWidth: 620 }}>
-                  {budgetStatusDetail}
+                  {commandCenter.statusDetail}
                 </div>
               </div>
 
@@ -1184,6 +1257,114 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 />
               </div>
 
+              <div
+                data-budget-command-view-toggle="true"
+                role="tablist"
+                aria-label="Budget command center view"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifySelf: "start",
+                  maxWidth: "100%",
+                  padding: 3,
+                  borderRadius: 999,
+                  border: `1px solid ${T.border.subtle}`,
+                  background: "transparent",
+                  gap: 3,
+                }}
+              >
+                {([
+                  { id: "all", label: "All categories" },
+                  { id: "top", label: "Top movers" },
+                ] as Array<{ id: BudgetCommandCenterView; label: string }>).map((view) => {
+                  const selected = commandCenterView === view.id;
+                  return (
+                    <button
+                      key={view.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => {
+                        setCommandCenterView(view.id);
+                        haptic.selection();
+                      }}
+                      style={{
+                        minHeight: 28,
+                        padding: "0 11px",
+                        borderRadius: 999,
+                        border: "none",
+                        background: selected ? `${commandCenter.statusTone}18` : "transparent",
+                        color: selected ? commandCenter.statusTone : T.text.secondary,
+                        fontSize: 10.5,
+                        fontWeight: 900,
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {view.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {commandCenterView === "top" ? (
+                <div data-budget-top-movers="true" style={{ display: "grid", gap: 0, borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}` }}>
+                  {topMoverEntries.map((entry, index) => {
+                    const tone = entry.status === "over" ? T.status.red : entry.status === "watch" ? T.status.amber : entry.status === "planned" ? T.accent.primary : T.status.green;
+                    const spendBase = hasAudit ? commandCenter.totalSpent : totalAssigned;
+                    const spendValue = hasAudit ? entry.actual : Number(entry.line.amount) || 0;
+                    const spendPct = spendBase > 0 ? Math.round((spendValue / spendBase) * 100) : 0;
+                    const varianceLabel = hasAudit
+                      ? entry.remaining < 0
+                        ? `${formatBudgetMoney(Math.abs(entry.remaining))} over`
+                        : `${formatBudgetMoney(Math.abs(entry.remaining))} left`
+                      : `${formatBudgetMoney(Number(entry.line.amount) || 0)} planned`;
+                    return (
+                      <div
+                        key={entry.line.id}
+                        data-budget-top-mover-row={entry.line.id}
+                        style={{
+                          minWidth: 0,
+                          display: "grid",
+                          gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto",
+                          gap: isNarrowPhone ? 8 : 14,
+                          alignItems: "center",
+                          padding: isNarrowPhone ? "11px 0" : "12px 0",
+                          borderTop: index === 0 ? "none" : `1px solid ${T.border.subtle}`,
+                        }}
+                      >
+                        <div style={{ minWidth: 0, display: "grid", gap: 7 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                            <UiGlyph glyph={entry.line.icon} size={14} color={tone} />
+                            <div style={{ minWidth: 0, color: T.text.primary, fontSize: 13, fontWeight: 900, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                              {entry.line.name}
+                            </div>
+                          </div>
+                          <div style={{ width: "100%", height: 6, borderRadius: 999, background: T.bg.surface, border: `1px solid ${T.border.subtle}`, overflow: "hidden" }}>
+                            <div
+                              style={{
+                                width: `${Math.max(8, Math.min(100, (entry.varianceMagnitude / topMoverMaxVariance) * 100))}%`,
+                                height: "100%",
+                                borderRadius: 999,
+                                background: `linear-gradient(90deg, ${tone}, ${T.accent.primary})`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "baseline", gap: 10, justifyContent: isNarrowPhone ? "space-between" : "flex-end", flexWrap: "wrap" }}>
+                          <div style={{ color: tone, fontSize: 13, fontWeight: 950, fontFamily: T.font.mono, fontVariantNumeric: "tabular-nums" }}>
+                            {varianceLabel}
+                          </div>
+                          <div style={{ color: T.text.secondary, fontSize: 11, fontWeight: 800, whiteSpace: "nowrap" }}>
+                            {spendPct}% {hasAudit ? "of spend" : "of plan"}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+
               <div data-budget-allocation-row="flat" style={{ display: "grid", gap: 8 }}>
                 <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
                   Allocation mix
@@ -1232,10 +1413,10 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                       marginTop: 1,
                     }}
                   >
-                    {commandCenter.status === "over" || commandCenter.status === "watch" || commandCenter.status === "over-assigned" ? <AlertTriangle size={16} color={budgetStatusTone} /> : <CheckCircle size={16} color={budgetStatusTone} />}
+                    {commandCenter.status === "over" || commandCenter.status === "watch" || commandCenter.status === "over-assigned" ? <AlertTriangle size={16} color={commandCenter.statusTone} /> : <CheckCircle size={16} color={commandCenter.statusTone} />}
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 10, fontWeight: 800, color: budgetStatusTone, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 5 }}>
+                    <div style={{ fontSize: 10, fontWeight: 800, color: commandCenter.statusTone, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 5 }}>
                       Next best budget move
                     </div>
                     <div style={{ fontSize: 15, fontWeight: 900, color: T.text.primary, lineHeight: 1.22 }}>
@@ -1246,30 +1427,6 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                     </div>
                   </div>
                 </div>
-                {budgetCoach.bucket && BUCKET_CONFIG[budgetCoach.bucket as Bucket] ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdjustPlanRevealed(true);
-                      setAddingBucket(budgetCoach.bucket as Bucket);
-                      haptic.selection();
-                    }}
-                    style={{
-                      minHeight: 40,
-                      padding: "0 14px",
-                      borderRadius: 999,
-                      border: `1px solid ${budgetStatusTone}30`,
-                      background: "transparent",
-                      color: budgetStatusTone,
-                      fontSize: 11,
-                      fontWeight: 900,
-                      cursor: "pointer",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Add to {BUCKET_CONFIG[budgetCoach.bucket as Bucket].label}
-                  </button>
-                ) : null}
               </div>
 
               <div
@@ -1312,6 +1469,8 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               </div>
             </section>
 
+            {addLineRevealPanel}
+
             {!hasAudit && lines.length > 0 && (
               <div data-budget-no-audit-advisory="true" style={{ padding: "2px 2px 8px", color: T.text.secondary, fontSize: 13, lineHeight: 1.55, display: "flex", alignItems: "center", gap: 8 }}>
                 <TrendingUp size={15} color={T.text.dim} />
@@ -1325,7 +1484,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               </section>
             ) : null}
 
-            {budgetDrivers.length > 0 && (
+            {commandCenterView === "all" && budgetDrivers.length > 0 && (
               <section
                 data-budget-drivers="open"
                 style={{
@@ -1382,7 +1541,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               </section>
             )}
 
-            {lines.length > 0 && (
+            {commandCenterView === "all" && lines.length > 0 && (
               <section data-budget-category-performance="true" style={{ display: "grid", gap: 12 }}>
                 <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "0 2px" }}>
                   <div style={{ minWidth: 0 }}>
@@ -1393,31 +1552,6 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                       Categories are grouped by what needs attention first: over budget, watchlist, then on track.
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdjustPlanRevealed(true);
-                      setAddingBucket((budgetCoach.bucket as Bucket) || "bills");
-                      haptic.selection();
-                    }}
-                    style={{
-                      minHeight: 38,
-                      padding: "0 14px",
-                      borderRadius: 999,
-                      border: `1px solid ${T.border.default}`,
-                      background: T.bg.elevated,
-                      color: T.text.primary,
-                      fontSize: 12,
-                      fontWeight: 900,
-                      cursor: "pointer",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 7,
-                    }}
-                  >
-                    <Plus size={14} />
-                    Add line
-                  </button>
                 </div>
 
                 {performanceGroupConfigs.map((group) => {
@@ -1552,101 +1686,6 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 </div>
               </Card>
             )}
-
-            <section
-              data-budget-adjust-reveal={adjustPlanRevealed ? "expanded" : "collapsed"}
-              style={{
-                ...sectionOpenStyle(T.accent.primary, { gap: 12, padding: isNarrowPhone ? "12px 2px" : "14px 2px" }),
-                padding: isNarrowPhone ? "12px 2px" : "14px 2px",
-                display: "grid",
-                gap: 12,
-              }}
-            >
-              <button
-                type="button"
-                aria-expanded={adjustPlanRevealed}
-                onClick={() => {
-                  setAdjustPlanRevealed((value) => !value);
-                  haptic.light();
-                }}
-                style={{
-                  minHeight: 42,
-                  padding: "0 2px",
-                  border: "none",
-                  background: "transparent",
-                  color: T.text.primary,
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  textAlign: "left",
-                }}
-              >
-                <span style={{ minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 16, fontWeight: 950, color: T.text.primary }}>
-                    Add or edit lines
-                  </span>
-                  <span style={{ display: "block", fontSize: 12, color: T.text.secondary, lineHeight: 1.45, marginTop: 3 }}>
-                    Add a planned line to any bucket. Existing rows stay editable above.
-                  </span>
-                </span>
-                <ChevronDown
-                  size={18}
-                  color={T.text.secondary}
-                  style={{ transform: adjustPlanRevealed ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", flexShrink: 0 }}
-                />
-              </button>
-              {adjustPlanRevealed ? (
-                <div data-budget-adjust-reveal-panel="true" style={{ display: "grid", gap: 12 }}>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {BUCKET_ORDER.map((bucket) => {
-                      const selected = addingBucket === bucket;
-                      return (
-                        <button
-                          key={bucket}
-                          type="button"
-                          data-budget-adjust-bucket-chip={bucket}
-                          onClick={() => {
-                            setAddingBucket(selected ? null : bucket);
-                            haptic.light();
-                          }}
-                          aria-pressed={selected}
-                          style={{
-                            minHeight: 38,
-                            padding: "0 13px",
-                            borderRadius: 999,
-                            border: `1px solid ${BUCKET_CONFIG[bucket].color}30`,
-                            background: selected ? `${BUCKET_CONFIG[bucket].color}18` : T.bg.surface,
-                            color: selected ? BUCKET_CONFIG[bucket].color : T.text.secondary,
-                            fontSize: 12,
-                            fontWeight: 850,
-                            cursor: "pointer",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 7,
-                          }}
-                        >
-                          <UiGlyph glyph={BUCKET_CONFIG[bucket].emoji} size={13} color={selected ? BUCKET_CONFIG[bucket].color : T.text.dim} />
-                          {BUCKET_CONFIG[bucket].label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {addingBucket ? (
-                    <AddLineForm
-                      bucket={addingBucket}
-                      onAdd={async (line) => {
-                        await addLine(line);
-                        setAddingBucket(null);
-                        setAdjustPlanRevealed(false);
-                      }}
-                      onCancel={() => setAddingBucket(null)}
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-            </section>
 
           </>
         )}

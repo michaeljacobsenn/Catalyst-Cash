@@ -142,3 +142,7 @@ DerivedData/
 *.sqlite
 *.sqlite3
 *.db
+
+# ── Local agent config (Cline rules / opencode) ──
+.clinerules/
+.opencode/
