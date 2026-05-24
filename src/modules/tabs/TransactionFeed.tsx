@@ -3,7 +3,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { EmptyState } from "../components.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import BrandMark from "../components/BrandMark.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -870,6 +870,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         inset: embedded ? undefined : 0,
         zIndex: embedded ? undefined : 50,
         width: "100%",
+        maxWidth: embedded && visibleTransactions.length === 0 ? EMPTY_STATE_STAGE_MAX_WIDTH : undefined,
+        margin: embedded && visibleTransactions.length === 0 ? "0 auto" : undefined,
         height: "100%",
         minHeight: 0,
         background: embedded ? "transparent" : T.bg.base,
@@ -1102,14 +1104,14 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       )}
 
       {embedded && isFreeLedgerPreview && !isDemoLedger ? (
-        <div style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+        <EmptyStateProBannerFrame>
           <ProBanner
             compact
             onUpgrade={() => setShowPaywall(true)}
             label="Full Ledger"
             sublabel="Pro unlocks all synced transactions, exports, and deeper filters"
           />
-        </div>
+        </EmptyStateProBannerFrame>
       ) : null}
 
       {/* ─── EXPORT DROPDOWN ─── */}
@@ -1671,6 +1673,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                         className="hover-lift btn-secondary"
                         style={{
                           padding: "12px 20px",
+                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
+                          minHeight: 44,
                           borderRadius: T.radius.md,
                           fontSize: 13,
                           fontWeight: 800,
@@ -1694,6 +1698,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                         className="hover-lift btn-secondary"
                         style={{
                           padding: "12px 20px",
+                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
+                          minHeight: 44,
                           borderRadius: T.radius.md,
                           fontSize: 13,
                           fontWeight: 800,

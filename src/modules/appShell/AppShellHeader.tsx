@@ -21,7 +21,7 @@ interface AppShellHeaderProps {
   onSelectDemoStage?: (stageId: string) => void | Promise<void>;
 }
 
-const HEADER_SIDE_WIDTH = 96;
+const HEADER_SIDE_WIDTH = 86;
 const DEMO_CHIP_HEIGHT = 28;
 const DEMO_CHIP_VERTICAL_PADDING = 0;
 const DEMO_CHIP_HORIZONTAL_PADDING = 8;
@@ -135,16 +135,87 @@ export default function AppShellHeader({
         willChange: "transform",
       }}
     >
+      <style>{`
+        .app-shell-header-icon {
+          width: 44px;
+          height: 44px;
+          appearance: none;
+          -webkit-appearance: none;
+          border: 0;
+          border-radius: 999px;
+          background: transparent;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+          color: ${T.accent.primary};
+          cursor: pointer;
+          position: relative;
+          transition: color .18s cubic-bezier(.16,1,.3,1), opacity .18s cubic-bezier(.16,1,.3,1), transform .18s cubic-bezier(.16,1,.3,1), background-color .18s cubic-bezier(.16,1,.3,1);
+          -webkit-tap-highlight-color: transparent;
+        }
+        .app-shell-header-icon::before {
+          content: "";
+          position: absolute;
+          inset: 6px;
+          border-radius: inherit;
+          background: transparent;
+          transform: scale(.82);
+          opacity: 0;
+          transition: opacity .18s cubic-bezier(.16,1,.3,1), transform .18s cubic-bezier(.16,1,.3,1), background-color .18s cubic-bezier(.16,1,.3,1);
+        }
+        .app-shell-header-icon:hover {
+          color: ${T.accent.primary};
+        }
+        .app-shell-header-icon:hover::before {
+          opacity: 1;
+          transform: scale(1);
+          background: ${T.bg.surface}80;
+        }
+        .app-shell-header-icon:active {
+          transform: scale(.94);
+          color: ${T.accent.primary};
+        }
+        .app-shell-header-icon:focus-visible {
+          outline: 2px solid ${T.border.focus};
+          outline-offset: -4px;
+        }
+        .app-shell-header-icon svg {
+          position: relative;
+          z-index: 1;
+        }
+        .app-shell-header-icon[data-active="true"] {
+          color: ${T.accent.primary};
+        }
+        .app-shell-header-icon[data-primary="true"] {
+          color: ${T.accent.primary};
+        }
+        .app-shell-header-icon[data-danger="true"] {
+          color: ${T.accent.primary};
+        }
+        .app-shell-header-icon[data-danger="true"]:hover::before {
+          background: ${T.accent.primaryDim};
+        }
+        .app-shell-header-icon:disabled {
+          cursor: default;
+          color: ${T.accent.primary};
+          opacity: .34;
+          transform: none;
+        }
+        .app-shell-header-icon:disabled::before {
+          opacity: 0;
+        }
+      `}</style>
       <header
         role="banner"
         className="gesture-glass gesture-shadow-soft"
         style={{
           position: "relative",
           display: "grid",
-          gridTemplateColumns: `minmax(${HEADER_SIDE_WIDTH}px, 1fr) minmax(0, auto) minmax(${HEADER_SIDE_WIDTH}px, 1fr)`,
+          gridTemplateColumns: `${HEADER_SIDE_WIDTH}px minmax(0, 1fr) ${HEADER_SIDE_WIDTH}px`,
           columnGap: 8,
           alignItems: "center",
-          padding: `calc(env(safe-area-inset-top, 0px) + 6px) 16px 10px 16px`,
+          padding: `calc(env(safe-area-inset-top, 0px) + 7px) 16px 10px 16px`,
           background: T.bg.navGlass,
           backdropFilter: "blur(28px) saturate(1.45)",
           WebkitBackdropFilter: "blur(28px) saturate(1.45)",
@@ -166,56 +237,25 @@ export default function AppShellHeader({
             minWidth: HEADER_SIDE_WIDTH,
             display: "flex",
             alignItems: "center",
-            gap: 8,
+            gap: 4,
             justifyContent: "flex-start",
           }}
         >
           <button type="button"
-            onClick={tab === "chat" ? requestClearAiChat : () => setShowGuide((prev) => !prev)}
-            disabled={clearChatDisabled}
-            className="gesture-glass"
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 14,
-              border: `1px solid ${tab === "chat" ? T.border.default : showGuide ? T.border.focus : T.border.default}`,
-              background: tab === "chat" ? T.bg.glass : showGuide ? T.bg.surface : T.bg.glass,
-              backdropFilter: "blur(14px)",
-              WebkitBackdropFilter: "blur(14px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: clearChatDisabled ? "default" : "pointer",
-              color: tab === "chat" ? T.text.dim : showGuide ? T.accent.primary : T.text.dim,
-              transition: "color .2s, border-color .2s",
-              opacity: clearChatDisabled ? 0.45 : 1,
-            }}
-            aria-label={tab === "chat" ? "Clear chat" : showGuide ? "Close Guide" : "Open Guide"}
-            title={tab === "chat" && !hasAiChatMessages ? "Chat is empty" : undefined}
+            onClick={() => setShowGuide((prev) => !prev)}
+            className="app-shell-header-icon"
+            data-active={showGuide ? "true" : undefined}
+            aria-label={showGuide ? "Close Guide" : "Open Guide"}
           >
-            {tab === "chat" ? <Trash2 size={18} strokeWidth={1.8} /> : <Info size={18} strokeWidth={1.8} />}
+            <Info size={19} strokeWidth={1.9} />
           </button>
           <button type="button"
             onClick={() => setPrivacyMode((prev) => !prev)}
-            className="gesture-glass"
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 14,
-              border: `1px solid ${privacyMode ? T.border.focus : T.border.default}`,
-              background: privacyMode ? T.bg.surface : T.bg.glass,
-              backdropFilter: "blur(14px)",
-              WebkitBackdropFilter: "blur(14px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              color: privacyMode ? T.accent.primary : T.text.dim,
-              transition: "color .2s, border-color .2s",
-            }}
+            className="app-shell-header-icon"
+            data-active={privacyMode ? "true" : undefined}
             aria-label={privacyMode ? "Disable Privacy Mode" : "Enable Privacy Mode"}
           >
-            {privacyMode ? <EyeOff size={18} strokeWidth={1.8} /> : <Eye size={18} strokeWidth={1.8} />}
+            {privacyMode ? <EyeOff size={19} strokeWidth={1.9} /> : <Eye size={19} strokeWidth={1.9} />}
           </button>
         </div>
 
@@ -228,7 +268,7 @@ export default function AppShellHeader({
             minWidth: 0,
             textAlign: "center",
             pointerEvents: "none",
-            padding: "0 4px",
+            padding: "0 2px",
           }}
         >
           <div
@@ -237,39 +277,46 @@ export default function AppShellHeader({
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              gap: 2,
+              gap: 3,
               minWidth: 0,
+              width: "100%",
             }}
           >
             <div
               style={{
-                fontSize: 9,
-                fontWeight: 800,
-                color: T.text.dim,
-                letterSpacing: "0.12em",
+                order: 2,
+                fontSize: 8.5,
+                fontWeight: 850,
+                color: T.text.muted,
+                letterSpacing: "0.075em",
                 textTransform: "uppercase",
-                fontFamily: T.font.mono,
-                opacity: 0.9,
-                lineHeight: 1.1,
+                fontFamily: T.font.display,
+                opacity: 0.82,
+                lineHeight: 1,
+                width: "100%",
                 maxWidth: "100%",
-                whiteSpace: "normal",
-                overflowWrap: "anywhere",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
               }}
             >
               {getHeaderEyebrow(tab)}
             </div>
             <div
               style={{
+                order: 1,
                 fontSize: 17,
-                fontWeight: 850,
+                fontWeight: 900,
                 color: T.text.primary,
-                letterSpacing: getTracking(16, "bold"),
-                textShadow: `0 2px 10px ${T.accent.primaryGlow}`,
+                letterSpacing: getTracking(17, "bold"),
+                textShadow: "none",
                 fontFamily: T.font.display,
-                lineHeight: 1.1,
+                lineHeight: 1.04,
+                width: "100%",
                 maxWidth: "100%",
-                whiteSpace: "normal",
-                overflowWrap: "anywhere",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
               }}
             >
               {getHeaderTitle(tab)}
@@ -282,31 +329,29 @@ export default function AppShellHeader({
             minWidth: HEADER_SIDE_WIDTH,
             display: "flex",
             alignItems: "center",
-            gap: 8,
+            gap: 4,
             justifyContent: "flex-end",
           }}
         >
+          {tab === "chat" ? (
+            <button type="button"
+              onClick={requestClearAiChat}
+              disabled={clearChatDisabled}
+              className="app-shell-header-icon"
+              data-danger={hasAiChatMessages ? "true" : undefined}
+              aria-label="Clear chat"
+              title={!hasAiChatMessages ? "Chat is empty" : "Clear chat"}
+            >
+              <Trash2 size={18} strokeWidth={1.9} />
+            </button>
+          ) : null}
           <button type="button"
             onClick={() => navTo("settings")}
-            className="gesture-glass"
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 14,
-              border: `1px solid ${T.accent.primarySoft}`,
-              background: `linear-gradient(180deg, ${T.accent.primaryDim}, ${T.bg.card})`,
-              backdropFilter: "blur(14px)",
-              WebkitBackdropFilter: "blur(14px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              color: T.accent.primary,
-              transition: "color .2s, border-color .2s",
-            }}
+            className="app-shell-header-icon"
+            data-primary="true"
             aria-label="Open Settings"
           >
-            <Settings size={18} strokeWidth={1.8} />
+            <Settings size={19} strokeWidth={2} />
           </button>
         </div>
       </header>

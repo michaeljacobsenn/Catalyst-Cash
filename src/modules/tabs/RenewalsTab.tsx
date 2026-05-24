@@ -15,7 +15,7 @@ import type { CatalystCashConfig, Renewal } from "../../types/index.js";
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import { EmptyState as UIEmptyState, Mono as UIMono } from "../components.js";
 import { Button } from "../components/Button.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import { SignalCard, type SignalCardProps, type SignalSeverity } from "../components/SignalCard.js";
 import { StatusPanel, type StatusPanelAction } from "../components/StatusPanel.js";
 import { SubscriptionRow } from "../components/SubscriptionRow.js";
@@ -1242,17 +1242,14 @@ export default memo(function RenewalsTab({
   const hasRenewalContent = stackGroups.length > 0 || grouped.some((cat) => cat.items.some((item) => !stackedRenewalKeys.has(String(item.originalIndex ?? `${item.name}-${item.nextDue || ""}-${item.amount || 0}`))));
   const showProUpsell = shouldShowGating() && !proEnabled;
   const proUpsell = showProUpsell ? (
-    <div
-      data-renewals-pro-banner={hasRenewalContent ? "populated" : "empty"}
-      style={{ padding: "8px 16px 0", flexShrink: 0 }}
-    >
+    <EmptyStateProBannerFrame data-renewals-pro-banner={hasRenewalContent ? "populated" : "empty"}>
       <ProBanner
         compact
         onUpgrade={() => setShowPaywall(true)}
         label={hasRenewalContent ? "Find bills you forgot to track" : "Find bills automatically"}
-        sublabel={hasRenewalContent ? "Auto-detect subscriptions, export clean records, and keep the cash-flow audit complete." : "Pro scans connected accounts for recurring expenses so you can confirm them instead of entering each one."}
+        sublabel={hasRenewalContent ? "Auto-detect subscriptions, export clean records, and keep the cash-flow audit complete." : "Pro scans your accounts for recurring expenses so you just confirm them"}
       />
-    </div>
+    </EmptyStateProBannerFrame>
   ) : null;
   const auditSnapshotNote = (
     <div data-renewals-audit-note="true" style={{ padding: "8px 16px", flexShrink: 0 }}>
@@ -1839,8 +1836,8 @@ export default memo(function RenewalsTab({
   return (
     <>
       <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1, minHeight: 0 }}>
-        <div style={{ width: "100%", maxWidth: 1120, display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
-          <div style={{ height: embedded ? 10 : 16 }} />
+        <div style={{ width: "100%", maxWidth: hasRenewalContent || showAdd ? 1120 : EMPTY_STATE_STAGE_MAX_WIDTH, display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+          <div style={{ height: hasRenewalContent || showAdd ? (embedded ? 10 : 16) : 0 }} />
 
         <div
           style={{

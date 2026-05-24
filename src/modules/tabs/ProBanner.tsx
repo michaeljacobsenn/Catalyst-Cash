@@ -19,6 +19,8 @@ function UpgradeArrow() {
         color: T.accent.primary,
         fontFamily: T.font.mono,
         letterSpacing: "0.05em",
+        whiteSpace: "nowrap",
+        flexShrink: 0,
       }}
     >
       PRO →
@@ -85,7 +87,9 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
             {sublabel || buildPromoLine(["audits", "chats", "ledger"])}
           </div>
         </div>
-        <UpgradeArrow />
+        <span style={{ minWidth: 54, display: "inline-flex", justifyContent: "flex-end", flexShrink: 0 }}>
+          <UpgradeArrow />
+        </span>
       </button>
     );
   }

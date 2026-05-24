@@ -686,9 +686,8 @@ describe("RenewalsTab redesign", () => {
     const text = container?.textContent || "";
     expect(text).toContain("Track Every Dollar");
     expect(text).toContain("Find bills automatically");
-    expect(text).toContain("Changes here are included in your audit snapshot");
+    expect(text).not.toContain("Changes here are included in your audit snapshot");
     expect(text.indexOf("Find bills automatically")).toBeLessThan(text.indexOf("Track Every Dollar"));
-    expect(text.indexOf("Changes here are included in your audit snapshot")).toBeLessThan(text.indexOf("Track Every Dollar"));
   });
 
   it("places the PRO upsell near the status layer before the audit banner when populated", async () => {

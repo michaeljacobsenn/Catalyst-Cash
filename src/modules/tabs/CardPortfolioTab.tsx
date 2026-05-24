@@ -34,7 +34,7 @@ import BankAccountsSection from "../portfolio/BankAccountsSection.js";
 import CreditCardsSection from "../portfolio/CreditCardsSection.js";
 import CreditUtilizationWidget from "../portfolio/CreditUtilizationWidget.js";
 import EmptyState from "../components/EmptyState.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import {
   formatPlaidSyncDateTimeLabel,
   getLatestPlaidSyncDate,
@@ -729,14 +729,14 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   };
   const showVaultSyncToolbar = hasPlaidLinkedItems && ((lastPlaidSyncLabel && syncState.phase === "idle") || ENABLE_PLAID);
   const vaultProBanner = shouldShowGating() && !proEnabled ? (
-    <div data-vault-pro-banner={hasAnyPortfolioItems ? "populated" : "empty"} style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+    <EmptyStateProBannerFrame data-vault-pro-banner={hasAnyPortfolioItems ? "populated" : "empty"}>
       <ProBanner
         compact
         onUpgrade={() => setShowPaywall(true)}
         label="Vault Pro"
-        sublabel="Pro unlocks more Plaid links, richer sync coverage, and deeper portfolio guidance"
+        sublabel="Pro unlocks more Plaid links and deeper portfolio guidance"
       />
-    </div>
+    </EmptyStateProBannerFrame>
   ) : null;
 
   // ── CREDIT UTILIZATION WIDGET (Moved to separate module) ──
@@ -1376,7 +1376,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             </div>
           );
         })()}
-        <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column" }}>
+        <div style={{ width: "100%", maxWidth: hasAnyPortfolioItems ? 768 : EMPTY_STATE_STAGE_MAX_WIDTH, display: "flex", flexDirection: "column" }}>
         <style>{`
             @keyframes spin { 100% { transform: rotate(360deg); } }
             .spin { animation: spin 1s linear infinite; }
@@ -1421,6 +1421,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                   style={{
                     minHeight: 44,
                     height: 44,
+                    minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
                     padding: "0 18px",
                     borderRadius: 20,
                     border: `1px solid ${T.accent.emerald}30`,
@@ -1446,6 +1447,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                   style={{
                     minHeight: 44,
                     height: 44,
+                    minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
                     padding: "0 18px",
                     borderRadius: 20,
                     border: `1px solid ${T.border.default}`,

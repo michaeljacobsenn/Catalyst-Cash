@@ -5,7 +5,7 @@
   import { DynamicFitText } from "../components/DynamicFitText.js";
   import BrandMark from "../components/BrandMark.js";
   import EmptyState from "../components/EmptyState.js";
-  import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
+  import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { HeroMetric } from "../components/HeroMetric.js";
   import { StatCard } from "../components/StatCard.js";
   import { T } from "../constants.js";
@@ -1619,22 +1619,21 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       ? "Pro unlocks bonus tracking, offer strategy, and deeper rewards guidance"
       : "Pro unlocks every ranked card, missed rewards, and smarter purchase guidance";
     return (
-      <div className="safe-scroll-body page-body" style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", flex: 1 }}>
+      <div className="safe-scroll-body page-body" style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", maxWidth: EMPTY_STATE_STAGE_MAX_WIDTH, margin: "0 auto", flex: 1 }}>
         {showPaywall && (
           <Suspense fallback={null}>
             <LazyProPaywall onClose={() => setShowPaywall(false)} source={mode === "rewards" ? "rewards" : "cardwizard"} />
           </Suspense>
         )}
         {!proEnabled ? (
-          <div
+          <EmptyStateProBannerFrame
             data-best-card-empty-pro-banner={mode === "best-card" ? "compact" : undefined}
             data-rewards-empty-pro-banner={mode === "rewards" ? "compact" : undefined}
-            style={{ padding: "8px 16px 0", flexShrink: 0 }}
           >
             <Suspense fallback={null}>
               <LazyProBanner compact onUpgrade={() => setShowPaywall(true)} label={emptyProLabel} sublabel={emptyProSublabel} />
             </Suspense>
-          </div>
+          </EmptyStateProBannerFrame>
         ) : null}
         <EmptyStateTopAnchor>
             <EmptyState
@@ -1653,6 +1652,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     style={{
                       minHeight: 44,
                       height: 44,
+                      minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
                       padding: "0 18px",
                       borderRadius: 20,
                       border: `1px solid ${T.accent.emerald}30`,
@@ -1677,6 +1677,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     style={{
                       minHeight: 44,
                       height: 44,
+                      minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
                       padding: "0 18px",
                       borderRadius: 20,
                       border: `1px solid ${T.border.default}`,

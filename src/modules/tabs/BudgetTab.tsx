@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, Suspense, lazy, useCallback, useMemo, u
 
 import { DynamicFitText } from "../components/DynamicFitText.js";
 import EmptyState from "../components/EmptyState.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import { HeroMetric } from "../components/HeroMetric.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
@@ -918,7 +918,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
   );
   return (
     <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1, minHeight: 0 }}>
-      <div style={{ width: "100%", maxWidth: isLargeTablet ? 1024 : 860, display: "flex", flexDirection: "column", gap: 16, flex: 1, minHeight: 0 }}>
+      <div style={{ width: "100%", maxWidth: isEmptyBudget ? EMPTY_STATE_STAGE_MAX_WIDTH : isLargeTablet ? 1024 : 860, display: "flex", flexDirection: "column", gap: 16, flex: 1, minHeight: 0 }}>
         {!embedded && (
           <div style={{ paddingTop: 20, paddingBottom: 2 }}>
             <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
@@ -942,9 +942,9 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
         {isEmptyBudget ? (
           <div style={{ width: "100%" }}>
             {shouldShowGating() && !proEnabled ? (
-              <div data-budget-empty-pro-banner="compact" style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+              <EmptyStateProBannerFrame data-budget-empty-pro-banner="compact">
                 <ProBanner compact onUpgrade={() => setShowPaywall(true)} label="Paycheck CFO Budget" sublabel="Pro unlocks AI-seeded budgets and overspend alerts" />
-              </div>
+              </EmptyStateProBannerFrame>
             ) : null}
 
             <section data-budget-empty-state-branch="true" data-budget-empty-start-card="true" style={{ display: "block", width: "100%" }}>
@@ -985,7 +985,8 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                         style={{
                           minHeight: hasSeedSources ? 48 : 44,
                           height: hasSeedSources ? undefined : 44,
-                          padding: hasSeedSources ? "0 18px" : "0 22px",
+                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
+                          padding: "0 18px",
                           borderRadius: 20,
                           border: `1px solid ${T.accent.primary}28`,
                           background: T.accent.gradient,

@@ -244,13 +244,13 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(getResultsHeading(page)).toBeVisible();
     await page.getByRole("button", { name: "Back" }).first().click();
     await expect(page.getByRole("tab", { name: "Audit", selected: true })).toBeVisible();
-    await expect(page.getByText("Audit Archive").first()).toBeVisible();
+    await expect(page.getByText("Recent Audits").first()).toBeVisible();
     await expect(getStoredAuditEntry(page, 96)).toBeVisible();
     await page.getByRole("tab", { name: "Home" }).click();
     await expect(page.getByText("Money Snapshot").first()).toBeVisible();
 
     await page.getByRole("tab", { name: "Audit" }).click();
-    await expect(page.getByText("Audit Archive").first()).toBeVisible();
+    await expect(page.getByText("Recent Audits").first()).toBeVisible();
     const latestAuditEntry = getStoredAuditEntry(page, 96);
     await expect(latestAuditEntry).toBeVisible();
     await latestAuditEntry.click({ force: true });
@@ -352,7 +352,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expectNextActionCopy(page, NORMALIZED_AUDIT_NEXT_ACTION);
 
     await page.getByRole("button", { name: "Back", exact: true }).first().click();
-    await expect(page.getByText("Audit Archive").first()).toBeVisible();
+    await expect(page.getByText("Recent Audits").first()).toBeVisible();
     const latestAuditEntry = getStoredAuditEntry(page, 86);
     await expect(latestAuditEntry).toBeVisible();
     await expect(getStoredAuditEntry(page, 96)).toBeVisible();

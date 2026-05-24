@@ -1,7 +1,7 @@
   import { lazy,memo,Suspense,useState } from "react";
   import type { AuditRecord } from "../../types/index.js";
   import { EmptyState } from "../components.js";
-  import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
+  import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { T } from "../constants.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { useNavigation } from "../contexts/NavigationContext.js";
@@ -137,7 +137,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
 
   return (
     <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1, minHeight: 0 }}>
-      <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+      <div style={{ width: "100%", maxWidth: showFirstRun ? EMPTY_STATE_STAGE_MAX_WIDTH : 768, display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
 
         {showPaywall && (
           <Suspense fallback={null}>
@@ -147,14 +147,14 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
         {showFirstRun ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 0, flex: 1, minHeight: 0 }}>
             {showProUpsell && (
-              <div style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+              <EmptyStateProBannerFrame>
                 <ProBanner
                   compact
                   onUpgrade={() => setShowPaywall(true)}
                   label="Weekly Briefing Pro"
-                  sublabel="20 audits/month, broader account coverage, and a deeper retained archive when weekly checks become a habit."
+                  sublabel="20 audits/month, broader coverage, and a deeper retained archive"
                 />
-              </div>
+              </EmptyStateProBannerFrame>
             )}
 
             <EmptyStateTopAnchor>
@@ -172,13 +172,15 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                         onClick={onRunAudit}
                         className="hover-btn"
                         style={{
-                          minHeight: 50,
-                          padding: "0 24px",
-                          borderRadius: T.radius.lg,
+                          minHeight: 44,
+                          height: 44,
+                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
+                          padding: "0 18px",
+                          borderRadius: 20,
                           border: `1px solid ${SECTION_TONES.primary}46`,
                           background: T.accent.gradient,
                           color: "#fff",
-                          fontSize: 14,
+                          fontSize: 13,
                           fontWeight: 900,
                           cursor: "pointer",
                           display: "inline-flex",
@@ -186,7 +188,6 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                           justifyContent: "center",
                           gap: 10,
                           width: "auto",
-                          minWidth: 204,
                           maxWidth: "100%",
                           boxShadow: `0 12px 28px ${T.accent.primary}24`,
                           transition: "transform .2s cubic-bezier(.16,1,.3,1), opacity .2s cubic-bezier(.16,1,.3,1), background-color .2s cubic-bezier(.16,1,.3,1), border-color .2s cubic-bezier(.16,1,.3,1), color .2s cubic-bezier(.16,1,.3,1), box-shadow .2s cubic-bezier(.16,1,.3,1)",
