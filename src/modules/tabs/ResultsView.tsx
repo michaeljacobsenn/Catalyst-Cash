@@ -5,6 +5,7 @@ import { Md as UIMd, Mono as UIMono, MoveRow as UIMoveRow } from "../components.
 import { Button } from "../components/Button.js";
 import EmptyState from "../components/EmptyState.js";
 import { T } from "../constants.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -239,7 +240,7 @@ function formatAuditDateLabel(value: string) {
 }
 
 function parseScoreValue(score: string) {
-  const value = Number(score);
+  const value = Number(String(score || "").match(/-?\d+(?:\.\d+)?/)?.[0]);
   return Number.isFinite(value) ? value : null;
 }
 
@@ -362,6 +363,92 @@ const PlainSectionHeading = ({
     ) : null}
   </div>
 );
+
+function getMetricToneColor(tone: "green" | "amber" | "red" | "blue" | "neutral") {
+  switch (tone) {
+    case "green":
+      return T.status.green;
+    case "amber":
+      return T.status.amber;
+    case "red":
+      return T.status.red;
+    case "blue":
+      return T.status.blue;
+    default:
+      return T.text.primary;
+  }
+}
+
+function ScoreRing({
+  score,
+  color,
+  size = 104,
+}: {
+  score: number | null;
+  color: string;
+  size?: number;
+}) {
+  const normalized = Math.max(0, Math.min(100, score ?? 0));
+  const stroke = 8;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (normalized / 100) * circumference;
+
+  return (
+    <div
+      aria-label={`Score ${score ?? "not available"} out of 100`}
+      style={{
+        width: size,
+        height: size,
+        position: "relative",
+        flexShrink: 0,
+      }}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={T.border.subtle}
+          strokeWidth={stroke}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </svg>
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          color,
+          fontFamily: T.font.display,
+          fontWeight: 950,
+          letterSpacing: 0,
+          lineHeight: 1,
+        }}
+      >
+        <span style={{ fontSize: 30 }}>{score ?? "—"}</span>
+        <span style={{ marginTop: 3, color: T.text.secondary, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850 }}>
+          /100
+        </span>
+      </div>
+    </div>
+  );
+}
 
 function AlertFindingsContent({
   lines,
@@ -646,6 +733,8 @@ export default memo(function ResultsView({
       })),
     [history, resultsOverview.metrics]
   );
+  const heroMetricCards = keyMetricCards.slice(0, isSmallPhone ? 2 : 3);
+  const priorityFinding = findings.find((finding) => finding.severity === "critical") || findings.find((finding) => finding.severity === "warning") || findings[0] || null;
 
   const handleExitResults = (): void => {
     if (onBack) return onBack();
@@ -796,6 +885,7 @@ export default memo(function ResultsView({
       <section
         aria-label="Audit summary"
         style={{
+          ...sectionOpenStyle(scoreToneStyles.color),
           padding: isSmallPhone ? "12px 0 18px" : "16px 0 22px",
           borderBottom: `1px solid ${T.border.subtle}`,
         }}
@@ -806,28 +896,63 @@ export default memo(function ResultsView({
           icon={FileText}
           meta={`Grade ${resultsOverview.grade}`}
         />
-        <div style={{ display: "grid", gridTemplateColumns: isNarrowResultsLayout ? "1fr" : "minmax(0, 0.72fr) minmax(0, 1fr)", gap: 18, alignItems: "end" }}>
-          <div>
-            <div style={{ color: scoreToneStyles.color, fontFamily: T.font.display, fontSize: "clamp(54px, 18vw, 88px)", lineHeight: 0.9, fontWeight: 950, letterSpacing: 0 }}>
-              {scoreValue ?? resultsOverview.score}
-            </div>
-            <div style={{ marginTop: 8, color: T.text.secondary, fontSize: 12, lineHeight: 1.45 }}>
-              Financial readiness · {resultsOverview.statusLabel}
+        <div style={{ display: "grid", gridTemplateColumns: isNarrowResultsLayout ? "1fr" : "minmax(0, 0.56fr) minmax(0, 1fr)", gap: isSmallPhone ? 14 : 18, alignItems: "center" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0 }}>
+            <ScoreRing score={scoreValue} color={scoreToneStyles.color} size={isSmallPhone ? 96 : 108} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ color: scoreToneStyles.color, fontFamily: T.font.mono, fontSize: 10.5, fontWeight: 900, letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                Freedom score
+              </div>
+              <div style={{ marginTop: 4, color: T.text.primary, fontSize: "clamp(22px, 6vw, 30px)", fontFamily: T.font.display, fontWeight: 900, lineHeight: 1.05, letterSpacing: 0 }}>
+                {resultsOverview.grade}
+              </div>
+              <div style={{ marginTop: 6, color: T.text.secondary, fontSize: 12, lineHeight: 1.45 }}>
+                {resultsOverview.statusLabel}
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", marginTop: 10, color: T.text.dim, fontFamily: T.font.mono, fontSize: 10, fontWeight: 800 }}>
+                <span>{resultsOverview.modeLabel}</span>
+                {resultsOverview.confidenceLabel ? <span>{resultsOverview.confidenceLabel}</span> : null}
+              </div>
             </div>
           </div>
-          <div style={{ color: T.text.secondary, fontSize: 14, lineHeight: 1.6 }}>
-            <p style={{ margin: 0 }}>{resultsOverview.summary}</p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 12, color: T.text.dim, fontFamily: T.font.mono, fontSize: 10.5, fontWeight: 800 }}>
-              <span>{resultsOverview.modeLabel}</span>
-              {resultsOverview.confidenceLabel ? <span>{resultsOverview.confidenceLabel}</span> : null}
-              <span>{resultsOverview.statusLabel}</span>
-            </div>
+          <div style={{ display: "grid", gridTemplateColumns: isSmallPhone ? "1fr" : "repeat(auto-fit, minmax(136px, 1fr))", gap: isSmallPhone ? 0 : 16, minWidth: 0 }}>
+            {heroMetricCards.map((metric) => (
+              <div
+                key={`hero-${metric.label}`}
+                style={{
+                  minWidth: 0,
+                  padding: isSmallPhone ? "10px 0" : "10px 0 12px",
+                  borderTop: `1px solid ${getMetricToneColor(metric.tone)}32`,
+                  borderBottom: isSmallPhone ? `1px solid ${T.border.subtle}` : "none",
+                }}
+              >
+                <div style={{ color: T.text.dim, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850, letterSpacing: "0.05em", textTransform: "uppercase", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {metric.label}
+                </div>
+                <div style={{ marginTop: 6, color: getMetricToneColor(metric.tone), fontFamily: T.font.mono, fontSize: "clamp(14px, 3.8vw, 18px)", fontWeight: 900, lineHeight: 1.15, overflowWrap: "anywhere" }}>
+                  {formatAuditDisplayText(metric.value)}
+                </div>
+              </div>
+            ))}
+            <p style={{ gridColumn: "1 / -1", margin: heroMetricCards.length ? "4px 0 0" : 0, color: T.text.secondary, fontSize: 13, lineHeight: 1.55 }}>
+              {resultsOverview.summary}
+            </p>
           </div>
         </div>
       </section>
 
-      <section aria-label="Findings" style={{ padding: "18px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
+      <section aria-label="Findings" style={{ ...sectionOpenStyle(SECTION_TONES.watch), padding: "18px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
         <PlainSectionHeading title="Findings" color={T.status.amber} icon={AlertTriangle} meta={`${findings.length} signal${findings.length === 1 ? "" : "s"}`} />
+        {priorityFinding ? (
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "0 0 10px", borderBottom: `1px solid ${T.border.subtle}`, minWidth: 0 }}>
+            <span style={{ color: T.status.amber, fontFamily: T.font.mono, fontSize: 10, fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.05em", whiteSpace: "nowrap" }}>
+              Top signal
+            </span>
+            <span style={{ color: T.text.primary, fontSize: 13, fontWeight: 800, lineHeight: 1.35, overflowWrap: "anywhere" }}>
+              {priorityFinding.title}
+            </span>
+          </div>
+        ) : null}
         <div style={{ display: "grid", gap: 0 }}>
           {findings.map((finding) => (
             <div
@@ -854,7 +979,7 @@ export default memo(function ResultsView({
         </div>
       </section>
 
-      <section aria-label="Key Metrics" style={{ padding: "18px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
+      <section aria-label="Key Metrics" style={{ ...sectionOpenStyle(SECTION_TONES.primary), padding: "18px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
         <PlainSectionHeading title="Key Metrics" color={T.accent.primary} icon={TrendingUp} meta={`${keyMetricCards.length + (isDegraded ? 3 : 0)} metrics`} />
         <div style={{ display: "grid", gap: 0 }}>
           {keyMetricCards.map((metric) => (
@@ -1127,7 +1252,7 @@ export default memo(function ResultsView({
           badge="where you stand"
         />
         {displayMoveItems.length > 0 && (
-          <section aria-label="Tactical Playbook" style={{ padding: "22px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
+          <section aria-label="Tactical Playbook" style={{ ...sectionOpenStyle(SECTION_TONES.action), padding: "22px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
             <PlainSectionHeading title="Recommended Steps" icon={CheckSquare} color={T.accent.primary} meta={`${Object.values(moveChecks).filter(Boolean).length}/${displayMoveItems.length} complete`} />
             {tacticalPlaybook.fallbackSource && (
               <div
