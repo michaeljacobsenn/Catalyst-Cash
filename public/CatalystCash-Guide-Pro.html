@@ -119,8 +119,8 @@
       position: fixed;
       inset: 0;
       pointer-events: none;
-      background: radial-gradient(circle at 16% 0%, var(--accent-dim), transparent 34%), radial-gradient(circle at 92% 12%, var(--success-soft), transparent 30%);
-      opacity: 0.62;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 44%, transparent), transparent 34%);
+      opacity: 0.38;
     }
     .shell {
       width: min(768px, 100%);
@@ -144,15 +144,17 @@
     .hero-panel {
       overflow: hidden;
       position: relative;
-      background: radial-gradient(circle at 0% 0%, var(--accent-dim), transparent 42%), radial-gradient(circle at 100% 0%, var(--success-soft), transparent 36%);
-      border-radius: var(--radius-lg);
-      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--card) 88%, transparent);
+      border-radius: 0;
+      border: 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border-subtle);
     }
     .hero-panel::after {
       content: "";
       position: absolute;
       inset: 0;
-      background: linear-gradient(135deg, var(--accent-dim) 0%, transparent 48%);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 42%, transparent), transparent 64%);
       pointer-events: none;
     }
     .hero-top {
@@ -172,14 +174,14 @@
       align-items: center;
       justify-self: flex-start;
       gap: 8px;
-      padding: 5px 10px;
+      padding: 0;
       border-radius: 999px;
-      border: 1px solid var(--border-focus);
+      border: 0;
       background: transparent;
       color: var(--accent);
       font-family: var(--font-mono);
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 850;
       letter-spacing: 0.08em;
       text-transform: uppercase;
     }
@@ -236,7 +238,7 @@
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
-      padding-top: 2px;
+      padding-top: 4px;
     }
     .cta-button,
     .ghost-button,
@@ -246,30 +248,41 @@
       cursor: pointer;
       text-decoration: none;
       font: inherit;
-      transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), background 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .cta-button,
+    .ghost-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 9px 2px;
+      border-radius: 0;
+      background: transparent;
+      border-top: 1px solid color-mix(in srgb, var(--accent) 58%, transparent);
+      border-bottom: 1px solid color-mix(in srgb, var(--accent) 58%, transparent);
+      color: var(--accent);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: 0;
+      white-space: nowrap;
     }
     .cta-button {
-      min-height: 36px;
-      padding: 8px 13px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, var(--accent), var(--success));
-      color: #fff;
-      font-weight: 800;
-      box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 22%, transparent);
+      color: var(--purple);
+      border-color: color-mix(in srgb, var(--purple) 58%, transparent);
     }
     .cta-button:hover,
-    .ghost-button:hover,
-    .nav-chip:hover {
-      transform: translateY(-1px);
-      border-color: var(--border-focus);
+    .ghost-button:hover {
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+      opacity: 0.92;
     }
-    .ghost-button {
-      min-height: 36px;
-      padding: 8px 13px;
-      border-radius: 999px;
-      background: transparent;
-      color: var(--text);
-      border: 1px solid var(--border-subtle);
+    .cta-button:hover {
+      background: color-mix(in srgb, var(--purple) 9%, transparent);
+    }
+    .nav-chip:hover {
+      border-color: var(--border-focus);
     }
     .hero-stats {
       display: grid;
@@ -334,6 +347,20 @@
     .panel {
       padding: clamp(16px, 2.4vw, 20px) 2px;
       margin-bottom: 0;
+      --section-accent: var(--accent);
+      --section-soft: var(--accent-dim);
+    }
+    .panel[data-tone="green"] {
+      --section-accent: var(--success);
+      --section-soft: var(--success-soft);
+    }
+    .panel[data-tone="purple"] {
+      --section-accent: var(--purple);
+      --section-soft: var(--purple-soft);
+    }
+    .panel[data-tone="amber"] {
+      --section-accent: var(--warning);
+      --section-soft: var(--warning-soft);
     }
     .section-head {
       display: flex;
@@ -345,7 +372,7 @@
     }
     .section-kicker {
       display: inline-block;
-      color: var(--accent);
+      color: var(--section-accent);
       font-family: var(--font-mono);
       font-size: 10px;
       letter-spacing: 0.07em;
@@ -378,6 +405,46 @@
     .info-card-locked {
       background: color-mix(in srgb, var(--warning-soft) 24%, var(--card));
       border-color: color-mix(in srgb, var(--warning) 34%, var(--border));
+    }
+    .flat-list {
+      display: grid;
+      gap: 0;
+      border-top: 1px solid color-mix(in srgb, var(--section-accent) 34%, var(--border-subtle));
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .flat-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 14px;
+      align-items: start;
+      padding: 14px 0;
+      border-top: 1px solid var(--border-subtle);
+      background: transparent;
+    }
+    .flat-card:first-child {
+      border-top: none;
+    }
+    .flat-card-locked {
+      border-top-color: color-mix(in srgb, var(--warning) 34%, var(--border-subtle));
+    }
+    .flat-card-copy {
+      display: grid;
+      gap: 5px;
+      min-width: 0;
+    }
+    .flat-card h3 {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.22;
+      letter-spacing: 0;
+      color: var(--text);
+      font-weight: 850;
+    }
+    .flat-card p {
+      margin: 0;
+      color: var(--text2);
+      font-size: 14px;
+      line-height: 1.45;
     }
     .card-top {
       display: flex;
@@ -652,13 +719,13 @@
           
     <div class="stat-card">
       <div class="stat-label">Audit access</div>
-      <div class="stat-value">20 audits / month</div>
+      <div class="stat-value">20 audits per month</div>
     </div>
   
           
     <div class="stat-card">
       <div class="stat-label">Ask AI</div>
-      <div class="stat-value">30 Ask AI / day</div>
+      <div class="stat-value">30 AskAI per day</div>
     </div>
   
           
@@ -695,43 +762,43 @@
     </header>
 
     <main class="content">
-      <section class="panel" id="overview">
+      <section class="panel" id="overview" data-tone="purple">
         <div class="section-head">
           <div>
             <span class="section-kicker">Overview</span>
             <h2>What Catalyst Cash is for</h2>
           </div>
         </div>
-        <div class="card-grid">
+        <div class="flat-list">
           
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Use it before decisions</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Open Catalyst before payday planning, a large purchase, a card payment, or a subscription cleanup. It turns balances, bills, and recent context into a short action list.</p>
       </div>
-      <p>Open Catalyst before payday planning, a large purchase, a card payment, or a subscription cleanup. It turns balances, bills, and recent context into a short action list.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Start small</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>You do not need a perfect setup. A few balances, your main bills, and one audit are enough to make the app useful. Add detail when it helps answer a real question.</p>
       </div>
-      <p>You do not need a perfect setup. A few balances, your main bills, and one audit are enough to make the app useful. Add detail when it helps answer a real question.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Come back weekly</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>The app is most helpful as a weekly rhythm. Each audit gives you a snapshot; repeated warnings show where to focus.</p>
       </div>
-      <p>The app is most helpful as a weekly rhythm. Each audit gives you a snapshot; repeated warnings show where to focus.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
         </div>
       </section>
 
-      <section class="panel" id="start">
+      <section class="panel" id="start" data-tone="green">
         <div class="section-head">
           <div>
             <span class="section-kicker">Start</span>
@@ -775,7 +842,7 @@
         </div>
       </section>
 
-      <section class="panel" id="routine">
+      <section class="panel" id="routine" data-tone="purple">
         <div class="section-head">
           <div>
             <span class="section-kicker">Routine</span>
@@ -819,119 +886,119 @@
         </div>
       </section>
 
-      <section class="panel" id="dashboard">
+      <section class="panel" id="dashboard" data-tone="green">
         <div class="section-head">
           <div>
             <span class="section-kicker">Results</span>
             <h2>How to read your results</h2>
           </div>
         </div>
-        <div class="card-grid">
+        <div class="flat-list">
           
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Health score</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>A quick read on pressure across cash, debt, utilization, bills, and momentum. Use it as a signal, not a grade.</p>
       </div>
-      <p>A quick read on pressure across cash, debt, utilization, bills, and momentum. Use it as a signal, not a grade.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Safe-to-spend</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>This starts with available cash, then subtracts bills, debt obligations, and the buffer you want to protect. Check it before flexible spending.</p>
       </div>
-      <p>This starts with available cash, then subtracts bills, debt obligations, and the buffer you want to protect. Check it before flexible spending.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Next move</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>This is the action that matters most right now: debt, cash protection, bill timing, or a spending pause.</p>
       </div>
-      <p>This is the action that matters most right now: debt, cash protection, bill timing, or a spending pause.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Trend</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>One audit tells you where you are. Several audits show direction across score, debt, cash, and repeated warnings.</p>
       </div>
-      <p>One audit tells you where you are. Several audits show direction across score, debt, cash, and repeated warnings.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
         </div>
       </section>
 
-      <section class="panel" id="tools">
+      <section class="panel" id="tools" data-tone="purple">
         <div class="section-head">
           <div>
             <span class="section-kicker">Tools</span>
             <h2>Tools by job, not by tab</h2>
           </div>
         </div>
-        <div class="card-grid">
+        <div class="flat-list">
           
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Can I spend this?</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Use Dashboard and Cash Flow. Check safe-to-spend, upcoming bills, and the next few days before you say yes.</p>
       </div>
-      <p>Use Dashboard and Cash Flow. Check safe-to-spend, upcoming bills, and the next few days before you say yes.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>What should I fix first?</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Run an audit. It ranks the next move from your current numbers and explains the recommendation.</p>
       </div>
-      <p>Run an audit. It ranks the next move from your current numbers and explains the recommendation.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>What bill is next?</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Use Cash Flow and Bills. Track due dates, subscriptions, and recurring charges so you are not surprised.</p>
       </div>
-      <p>Use Cash Flow and Bills. Track due dates, subscriptions, and recurring charges so you are not surprised.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Which card should I use?</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Use Rewards. Catalyst matches your wallet to categories and merchants, then points you toward the better card.</p>
       </div>
-      <p>Use Rewards. Catalyst matches your wallet to categories and merchants, then points you toward the better card.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Where did my money go?</h3>
-        <span class="status-pill status-pro">Pro unlock</span>
+        <p>Use the transaction tools. Pro can search and export recent activity so you can find charges and patterns.</p>
       </div>
-      <p>Use the transaction tools. Pro can search and export recent activity so you can find charges and patterns.</p>
+      <span class="status-pill status-pro">Pro unlock</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Can I ask a follow-up?</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Use Ask AI. Ask plain questions tied to a decision: debt order, score changes, or a purchase tradeoff.</p>
       </div>
-      <p>Use Ask AI. Ask plain questions tied to a decision: debt order, score changes, or a purchase tradeoff.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>How do I recover my setup?</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Use Settings. Turn on passcode, choose backups, create encrypted exports, and manage restore options.</p>
       </div>
-      <p>Use Settings. Turn on passcode, choose backups, create encrypted exports, and manage restore options.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
         </div>
       </section>
 
-      <section class="panel" id="plans">
+      <section class="panel" id="plans" data-tone="amber">
         <div class="section-head">
           <div>
             <span class="section-kicker">Plans</span>
@@ -995,7 +1062,7 @@
     <div class="matrix-row">
       <div class="matrix-label"><span>💵</span>Pricing</div>
       <div class="matrix-free">$0</div>
-      <div class="matrix-pro">$12.99/mo / $119.99/yr / $249.99 once</div>
+      <div class="matrix-pro">$12.99/mo | $119.99/yr | $249.99 once</div>
     </div>
   
         </div>
@@ -1028,119 +1095,119 @@
         </div>
       </section>
 
-      <section class="panel" id="logic">
+      <section class="panel" id="logic" data-tone="green">
         <div class="section-head">
           <div>
             <span class="section-kicker">Logic</span>
             <h2>How recommendations work</h2>
           </div>
         </div>
-        <div class="card-grid">
+        <div class="flat-list">
           
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Cash timing</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>A bill is riskier when it lands before payday. Catalyst weighs due dates, paycheck timing, and your buffer before it calls money safe to spend. That is why the same balance can be safe one week and risky the next.</p>
       </div>
-      <p>A bill is riskier when it lands before payday. Catalyst weighs due dates, paycheck timing, and your buffer before it calls money safe to spend. That is why the same balance can be safe one week and risky the next.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Debt cost</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>High-interest balances usually get priority because they keep charging you. Extra payments go further when they hit the most expensive debt first. The app still checks cash pressure before suggesting aggressive payoff. Liquidity comes first when bills are close.</p>
       </div>
-      <p>High-interest balances usually get priority because they keep charging you. Extra payments go further when they hit the most expensive debt first. The app still checks cash pressure before suggesting aggressive payoff. Liquidity comes first when bills are close.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Credit utilization</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Large card balances can matter even when you pay on time. The app watches balances against limits and flags pressure before it becomes harder to manage. Utilization warnings are about room to breathe, not blame.</p>
       </div>
-      <p>Large card balances can matter even when you pay on time. The app watches balances against limits and flags pressure before it becomes harder to manage. Utilization warnings are about room to breathe, not blame.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Recurring drag</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Subscriptions and bills are future claims on your cash. Catalyst treats them as commitments, then helps you decide what to keep, cut, or renegotiate. A small recurring charge can matter if it repeats every month.</p>
       </div>
-      <p>Subscriptions and bills are future claims on your cash. Catalyst treats them as commitments, then helps you decide what to keep, cut, or renegotiate. A small recurring charge can matter if it repeats every month.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Progress over time</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Recommendations use recent audits as context. The goal is fewer warnings and better choices week after week.</p>
       </div>
-      <p>Recommendations use recent audits as context. The goal is fewer warnings and better choices week after week.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
         </div>
       </section>
 
-      <section class="panel" id="privacy">
+      <section class="panel" id="privacy" data-tone="purple">
         <div class="section-head">
           <div>
             <span class="section-kicker">Privacy</span>
             <h2>Privacy, backups, and restore</h2>
           </div>
         </div>
-        <div class="card-grid">
+        <div class="flat-list">
           
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Local-first storage</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Your setup, balances, bills, and audit history are stored on your device first. Features that need AI or bank syncing may send the minimum needed for that job. You can use the app manually if you do not want to connect a bank.</p>
       </div>
-      <p>Your setup, balances, bills, and audit history are stored on your device first. Features that need AI or bank syncing may send the minimum needed for that job. You can use the app manually if you do not want to connect a bank.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>AI data controls</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Audits and Ask AI use your financial context to answer. Sensitive fields are scrubbed where possible, and AI Data Consent explains what is sent. Ask AI is most useful when the app has current numbers.</p>
       </div>
-      <p>Audits and Ask AI use your financial context to answer. Sensitive fields are scrubbed where possible, and AI Data Consent explains what is sent. Ask AI is most useful when the app has current numbers.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Privacy Mode</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>When Privacy Mode is on, Ask AI conversations are not saved. The app still uses in-session messages so the current chat can work. Turn it on when you want a private session without saved chat continuity.</p>
       </div>
-      <p>When Privacy Mode is on, Ask AI conversations are not saved. The app still uses in-session messages so the current chat can work. Turn it on when you want a private session without saved chat continuity.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Bank connections</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Plaid handles bank linking. Your phone keeps account metadata and balances for the app experience; bank credentials are not stored on the device. Free supports 1 institution. Pro supports up to 8.</p>
       </div>
-      <p>Plaid handles bank linking. Your phone keeps account metadata and balances for the app experience; bank credentials are not stored on the device. Free supports 1 institution. Pro supports up to 8.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Backups</h3>
-        <span class="status-pill status-native">Native iPhone</span>
+        <p>Auto-Backup defaults to off and requires an App Passcode. You can turn it on in Settings. You can also create manual encrypted exports. Pick a passphrase you can store safely outside the app. Do not store it only in Catalyst.</p>
       </div>
-      <p>Auto-Backup defaults to off and requires an App Passcode. You can turn it on in Settings. You can also create manual encrypted exports. Pick a passphrase you can store safely outside the app. Do not store it only in Catalyst.</p>
+      <span class="status-pill status-native">Native iPhone</span>
     </article>
   
-    <article class="info-card">
-      <div class="card-top">
+    <article class="flat-card">
+      <div class="flat-card-copy">
         <h3>Restore</h3>
-        <span class="status-pill status-all">All plans</span>
+        <p>Recovery options live in Settings. Keep recovery keys and passphrases outside the app so a backup can actually help later.</p>
       </div>
-      <p>Recovery options live in Settings. Keep recovery keys and passphrases outside the app so a backup can actually help later.</p>
+      <span class="status-pill status-all">All plans</span>
     </article>
   
         </div>
       </section>
 
-      <section class="panel" id="faq">
+      <section class="panel" id="faq" data-tone="green">
         <div class="section-head">
           <div>
             <span class="section-kicker">Common questions</span>

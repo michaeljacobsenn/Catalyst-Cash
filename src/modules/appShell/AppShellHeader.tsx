@@ -22,9 +22,10 @@ interface AppShellHeaderProps {
 }
 
 const HEADER_SIDE_WIDTH = 86;
-const DEMO_CHIP_HEIGHT = 24;
+const DEMO_CHIP_HEIGHT = 22;
 const DEMO_CHIP_VERTICAL_PADDING = 0;
-const DEMO_CHIP_HORIZONTAL_PADDING = 6;
+const DEMO_CHIP_HORIZONTAL_PADDING = 5;
+const DEMO_PHASE_CONTROL_WIDTH = 58;
 
 export function SkipToContentLink() {
   return (
@@ -205,6 +206,33 @@ export default function AppShellHeader({
         .app-shell-header-icon:disabled::before {
           opacity: 0;
         }
+        .demo-phase-control {
+          position: relative;
+          height: ${DEMO_CHIP_HEIGHT}px;
+          width: ${DEMO_PHASE_CONTROL_WIDTH}px;
+          min-width: ${DEMO_PHASE_CONTROL_WIDTH}px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 999px;
+          color: ${T.status.amber};
+          transition: color .18s cubic-bezier(.16,1,.3,1), background-color .18s cubic-bezier(.16,1,.3,1), box-shadow .18s cubic-bezier(.16,1,.3,1);
+        }
+        .demo-phase-control:hover {
+          background: ${T.status.amberDim};
+        }
+        .demo-phase-control:focus-within {
+          box-shadow: 0 0 0 2px ${T.status.amber}28;
+        }
+        .demo-phase-control__label {
+          pointer-events: none;
+          font-family: ${T.font.mono};
+          font-size: 9px;
+          font-weight: 900;
+          line-height: 1;
+          letter-spacing: 0;
+          white-space: nowrap;
+        }
       `}</style>
       <header
         role="banner"
@@ -361,11 +389,11 @@ export default function AppShellHeader({
           role="status"
           aria-label="Demo mode active"
           style={{
-            minHeight: 30,
+            minHeight: 28,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            padding: "3px 14px",
+            padding: "3px clamp(8px, 3vw, 14px)",
             background: `linear-gradient(180deg, ${T.status.amberDim}, ${T.bg.navGlass})`,
             borderBottom: `1px solid ${T.status.amber}24`,
             color: T.status.amber,
@@ -380,7 +408,7 @@ export default function AppShellHeader({
               display: "grid",
               gridTemplateColumns: "auto minmax(0, 1fr) auto",
               alignItems: "center",
-              gap: 7,
+              gap: 6,
             }}
           >
             <span
@@ -395,7 +423,7 @@ export default function AppShellHeader({
                 background: "transparent",
                 color: T.status.amber,
                 fontFamily: T.font.mono,
-                fontSize: 8.5,
+                fontSize: 8,
                 fontWeight: 900,
                 letterSpacing: "0.06em",
                 textTransform: "uppercase",
@@ -428,45 +456,54 @@ export default function AppShellHeader({
               }}
             >
               {hasDemoStagePicker ? (
-                <select
-                  aria-label="Select demo phase"
-                  data-demo-phase-select
-                  value={demoStageId || ""}
-                  onChange={(event) => {
-                    const nextStageId = event.currentTarget.value;
-                    if (!nextStageId || nextStageId === demoStageId) return;
-                    void onSelectDemoStage?.(nextStageId);
-                  }}
-                  title={currentDemoStageIndex >= 0 ? demoStages[currentDemoStageIndex]?.name : "Demo phase"}
-                  style={{
-                    height: DEMO_CHIP_HEIGHT,
-                    minHeight: DEMO_CHIP_HEIGHT,
-                    width: 72,
-                    boxSizing: "border-box",
-                    appearance: "none",
-                    WebkitAppearance: "none",
-                    border: "none",
-                    background: "transparent",
-                    color: T.status.amber,
-                    borderRadius: 999,
-                    fontFamily: T.font.mono,
-                    fontSize: 9,
-                    fontWeight: 900,
-                    lineHeight: 1,
-                    letterSpacing: 0,
-                    padding: `${DEMO_CHIP_VERTICAL_PADDING}px 4px`,
-                    cursor: "pointer",
-                    whiteSpace: "nowrap",
-                    textAlign: "center",
-                    textAlignLast: "center",
-                  }}
-                >
-                  {demoStages.map((stage) => (
-                    <option key={stage.id} value={stage.id}>
-                      {stage.stageLabel}
-                    </option>
-                  ))}
-                </select>
+                <span className="demo-phase-control">
+                  <span className="demo-phase-control__label">
+                    {currentDemoStageIndex >= 0 ? demoStages[currentDemoStageIndex]?.stageLabel : "Phase"}
+                  </span>
+                  <select
+                    aria-label="Select demo phase"
+                    data-demo-phase-select
+                    value={demoStageId || ""}
+                    onChange={(event) => {
+                      const nextStageId = event.currentTarget.value;
+                      if (!nextStageId || nextStageId === demoStageId) return;
+                      void onSelectDemoStage?.(nextStageId);
+                    }}
+                    title={currentDemoStageIndex >= 0 ? demoStages[currentDemoStageIndex]?.name : "Demo phase"}
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      height: DEMO_CHIP_HEIGHT,
+                      minHeight: DEMO_CHIP_HEIGHT,
+                      width: DEMO_PHASE_CONTROL_WIDTH,
+                      minWidth: 0,
+                      boxSizing: "border-box",
+                      appearance: "none",
+                      WebkitAppearance: "none",
+                      border: "none",
+                      background: "transparent",
+                      color: T.status.amber,
+                      borderRadius: 999,
+                      fontFamily: T.font.mono,
+                      fontSize: 9,
+                      fontWeight: 900,
+                      lineHeight: 1,
+                      letterSpacing: 0,
+                      opacity: 0,
+                      padding: `${DEMO_CHIP_VERTICAL_PADDING}px 4px`,
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                      textAlign: "center",
+                      textAlignLast: "center",
+                    }}
+                  >
+                    {demoStages.map((stage) => (
+                      <option key={stage.id} value={stage.id}>
+                        {stage.stageLabel}
+                      </option>
+                    ))}
+                  </select>
+                </span>
               ) : null}
               <button
                 type="button"
@@ -476,6 +513,7 @@ export default function AppShellHeader({
                   height: DEMO_CHIP_HEIGHT,
                   minHeight: DEMO_CHIP_HEIGHT,
                   minWidth: 0,
+                  width: "auto",
                   boxSizing: "border-box",
                   appearance: "none",
                   WebkitAppearance: "none",
@@ -484,7 +522,7 @@ export default function AppShellHeader({
                   color: T.status.amber,
                   borderRadius: 999,
                   fontFamily: T.font.mono,
-                  fontSize: 9,
+                  fontSize: 8.5,
                   fontWeight: 900,
                   lineHeight: 1,
                   letterSpacing: 0,

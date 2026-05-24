@@ -7,8 +7,8 @@ describe("renderGuideHtml", () => {
   it("renders the free guide with current limits and upgrade CTA", () => {
     const html = renderGuideHtml("free");
 
-    expect(html).toContain("2 audits / week");
-    expect(html).toContain("5 Ask AI / day");
+    expect(html).toContain("2 audits per week");
+    expect(html).toContain("5 AskAI per day");
     expect(html).toContain("1 Plaid institution");
     expect(html).toContain("See what Pro unlocks");
     expect(html).toContain("Catalyst AI");
@@ -21,8 +21,8 @@ describe("renderGuideHtml", () => {
   it("renders the pro guide with all pricing tiers", () => {
     const html = renderGuideHtml("pro");
 
-    expect(html).toContain("20 audits / month");
-    expect(html).toContain("30 Ask AI / day");
+    expect(html).toContain("20 audits per month");
+    expect(html).toContain("30 AskAI per day");
     expect(html).toContain("Up to 8 Plaid institutions");
     expect(html).toContain("$12.99/mo");
     expect(html).toContain("$119.99/yr");

@@ -55,7 +55,7 @@ export const PAYWALL_FEATURES = [
   { label: "Transactions", free: "Preview", pro: "Search + export", icon: "📒" },
   { label: "Rewards", free: "Best card pick", pro: "Rankings + bonuses", icon: "💳" },
   { label: "Bills", free: "Track bills", pro: "Cancel + negotiation help", icon: "🔁" },
-  { label: "Pricing", free: "$0", pro: `${PRICING_FACTS.monthly} / ${PRICING_FACTS.yearly} / ${PRICING_FACTS.lifetime}`, icon: "💵" },
+  { label: "Pricing", free: "$0", pro: `${PRICING_FACTS.monthly} | ${PRICING_FACTS.yearly} | ${PRICING_FACTS.lifetime}`, icon: "💵" },
 ];
 
 export const OVERVIEW_CARDS = [

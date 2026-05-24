@@ -118,34 +118,24 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
   const loadingBackground = guideTheme === "light" ? "#F8FBFF" : "#06080F";
   const headerPalette = proEnabled
     ? {
-        surface: guideTheme === "light"
-          ? "#FFFAEF"
-          : "#232228",
-        line: guideTheme === "light" ? "rgba(168,122,42,0.22)" : "rgba(248,231,161,0.22)",
-        glow: guideTheme === "light" ? "rgba(220,177,91,0.15)" : "rgba(248,231,161,0.16)",
-        textPrimary: guideTheme === "light" ? "#17202C" : "#FFF8E5",
-        textSecondary: guideTheme === "light" ? "rgba(60,69,82,0.74)" : "rgba(255,244,214,0.74)",
-        textTertiary: guideTheme === "light" ? "rgba(92,103,119,0.66)" : "rgba(255,244,214,0.52)",
-        badgeColor: guideTheme === "light" ? "#9B6A16" : "#F8E7A1",
-        badgeBg: guideTheme === "light" ? "rgba(220,177,91,0.16)" : "rgba(248,231,161,0.12)",
-        badgeBorder: guideTheme === "light" ? "rgba(168,122,42,0.24)" : "rgba(248,231,161,0.26)",
-        closeBg: guideTheme === "light" ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.06)",
-        closeBorder: guideTheme === "light" ? "rgba(168,122,42,0.16)" : "rgba(248,231,161,0.18)",
+        surface: guideTheme === "light" ? "#FBFAF6" : "#080A12",
+        line: guideTheme === "light" ? "rgba(168,122,42,0.18)" : "rgba(248,231,161,0.16)",
+        textPrimary: guideTheme === "light" ? "#17202C" : "#F9FAFB",
+        textSecondary: guideTheme === "light" ? "rgba(60,69,82,0.74)" : "rgba(236,239,245,0.72)",
+        textTertiary: guideTheme === "light" ? "rgba(92,103,119,0.66)" : "rgba(236,239,245,0.48)",
+        badgeColor: guideTheme === "light" ? "#8B651B" : "#EAC36A",
+        badgeBg: "transparent",
+        badgeBorder: guideTheme === "light" ? "rgba(168,122,42,0.24)" : "rgba(234,195,106,0.28)",
       }
     : {
-        surface: guideTheme === "light"
-          ? "#F6FDFB"
-          : "#0F272C",
-        line: guideTheme === "light" ? `${T.accent.emerald}30` : `${T.accent.emerald}26`,
-        glow: `${T.accent.emerald}18`,
-        textPrimary: guideTheme === "light" ? "#17202C" : "#F2FCFF",
-        textSecondary: guideTheme === "light" ? "rgba(60,69,82,0.74)" : "rgba(220,242,247,0.76)",
-        textTertiary: guideTheme === "light" ? "rgba(92,103,119,0.66)" : "rgba(220,242,247,0.52)",
-        badgeColor: guideTheme === "light" ? "#238963" : "#86EAD4",
-        badgeBg: guideTheme === "light" ? "rgba(64,217,164,0.13)" : "rgba(134,234,212,0.12)",
-        badgeBorder: guideTheme === "light" ? "rgba(35,137,99,0.22)" : "rgba(134,234,212,0.26)",
-        closeBg: guideTheme === "light" ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.06)",
-        closeBorder: guideTheme === "light" ? "rgba(35,137,99,0.15)" : "rgba(134,234,212,0.16)",
+        surface: guideTheme === "light" ? "#F8FBFA" : "#080A12",
+        line: guideTheme === "light" ? "rgba(35,137,99,0.16)" : "rgba(134,234,212,0.14)",
+        textPrimary: guideTheme === "light" ? "#17202C" : "#F9FAFB",
+        textSecondary: guideTheme === "light" ? "rgba(60,69,82,0.74)" : "rgba(236,239,245,0.72)",
+        textTertiary: guideTheme === "light" ? "rgba(92,103,119,0.66)" : "rgba(236,239,245,0.48)",
+        badgeColor: guideTheme === "light" ? "#237A5A" : "#58DDAA",
+        badgeBg: "transparent",
+        badgeBorder: guideTheme === "light" ? "rgba(35,137,99,0.24)" : "rgba(88,221,170,0.28)",
       };
 
   useEffect(() => {
@@ -210,40 +200,19 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
             onPan={handleHeaderPan}
             onPanEnd={handleHeaderPanEnd}
             style={{
-              padding: `calc(env(safe-area-inset-top, 20px) + 8px) 20px 16px 20px`,
+              padding: `calc(env(safe-area-inset-top, 20px) + 7px) 18px 13px 18px`,
               background: headerPalette.surface,
               borderBottom: `1px solid ${headerPalette.line}`,
               flexShrink: 0,
-              display: "flex",
-              alignItems: "flex-start",
-              gap: 12,
+              display: "grid",
+              gridTemplateColumns: "40px minmax(0, 1fr) 40px",
+              alignItems: "start",
+              gap: 10,
               userSelect: "none",
               touchAction: "none",
               position: "relative",
-              overflow: "hidden",
             }}
           >
-            <div
-              aria-hidden="true"
-              style={{
-                position: "absolute",
-                inset: 0,
-                background: `radial-gradient(circle at top center, ${headerPalette.glow} 0%, transparent 56%)`,
-                pointerEvents: "none",
-              }}
-            />
-            <div
-              aria-hidden="true"
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                bottom: -1,
-                height: 1,
-                background: `linear-gradient(90deg, transparent, ${headerPalette.line}, transparent)`,
-                pointerEvents: "none",
-              }}
-            />
             <div
               style={{
                 flex: 1,
@@ -253,6 +222,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                 gap: 10,
                 cursor: "grab",
                 touchAction: "none",
+                gridColumn: "2",
               }}
             >
               <div style={{ display: "flex", justifyContent: "center" }}>
@@ -261,28 +231,28 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                     width: 38,
                     height: 5,
                     borderRadius: 999,
-                    background: "rgba(255,255,255,0.18)",
-                    boxShadow: "0 1px 0 rgba(255,255,255,0.05)",
+                    background: guideTheme === "light" ? "rgba(23,32,44,0.16)" : "rgba(255,255,255,0.16)",
                   }}
                 />
               </div>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
-                  <h1 style={{ fontSize: 22, fontWeight: 800, color: headerPalette.textPrimary, margin: 0, letterSpacing: "-0.01em" }}>
-                    {proEnabled ? "Pro Guide" : "Free Guide"}
+              <div style={{ minWidth: 0, textAlign: "center" }}>
+                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 9, flexWrap: "wrap", marginBottom: 6 }}>
+                  <h1 style={{ fontSize: 20, fontWeight: 820, color: headerPalette.textPrimary, margin: 0, letterSpacing: 0, lineHeight: 1.05 }}>
+                    Catalyst Cash Guide
                   </h1>
                   <span
                     style={{
                       fontSize: 9,
                       color: headerPalette.badgeColor,
                       fontFamily: T.font.mono,
-                      fontWeight: 700,
-                      letterSpacing: "0.08em",
+                      fontWeight: 800,
+                      letterSpacing: "0.09em",
                       textTransform: "uppercase",
                       border: `1px solid ${headerPalette.badgeBorder}`,
                       background: headerPalette.badgeBg,
-                      padding: "3px 8px",
+                      padding: "2px 7px",
                       borderRadius: 999,
+                      lineHeight: 1.2,
                     }}
                   >
                     {plan.label}
@@ -290,14 +260,15 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                 </div>
                 <span
                   style={{
+                    display: "block",
                     fontSize: 10,
                     color: headerPalette.textTertiary,
                     fontFamily: T.font.mono,
-                    fontWeight: 600,
-                    letterSpacing: "1px",
+                    fontWeight: 700,
+                    letterSpacing: "0.08em",
                   }}
                 >
-                  CATALYST CASH v{APP_VERSION} · {plan.audits} · {plan.chats}
+                  CATALYST CASH v{APP_VERSION} | {plan.audits} | {plan.chats}
                 </span>
               </div>
             </div>
@@ -307,20 +278,22 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
               onTouchStart={(event) => event.stopPropagation()}
               onMouseDown={(event) => event.stopPropagation()}
               style={{
-                width: 32,
-                height: 32,
-                borderRadius: 10,
-                border: `1px solid ${headerPalette.closeBorder}`,
-                background: headerPalette.closeBg,
+                width: 40,
+                height: 40,
+                borderRadius: 999,
+                border: "none",
+                background: "transparent",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 cursor: "pointer",
                 color: headerPalette.textSecondary,
-                transition: "background 0.2s, border-color 0.2s",
+                transition: "opacity 0.18s, color 0.18s, background 0.18s",
                 flexShrink: 0,
                 position: "relative",
                 zIndex: 1,
+                gridColumn: "3",
+                justifySelf: "end",
               }}
             >
               <X size={16} />

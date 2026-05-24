@@ -59,15 +59,15 @@ export const IAP_PRICING = {
 
 export const PLAN_DISPLAY = {
   free: {
-    audits: `${FREE_AUDIT_LIMIT} audits / week`,
-    chats: `${FREE_CHAT_LIMIT} Ask AI / day`,
+    audits: `${FREE_AUDIT_LIMIT} audits per week`,
+    chats: `${FREE_CHAT_LIMIT} AskAI per day`,
     models: "Catalyst AI essentials",
     plaid: `${INSTITUTION_LIMITS.free} Plaid institution`,
     history: `Last ${FREE_HISTORY_LIMIT} audits`,
   },
   pro: {
-    audits: `${PRO_MONTHLY_AUDIT_CAP} audits / month`,
-    chats: `${PRO_DAILY_CHAT_CAP} Ask AI / day`,
+    audits: `${PRO_MONTHLY_AUDIT_CAP} audits per month`,
+    chats: `${PRO_DAILY_CHAT_CAP} AskAI per day`,
     models: "Catalyst AI with deeper planning modes",
     plaid: `Up to ${INSTITUTION_LIMITS.pro} Plaid institutions`,
     history: "Full audit archive",

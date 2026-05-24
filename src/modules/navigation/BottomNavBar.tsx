@@ -1,4 +1,5 @@
 import {
+    useEffect,
     useMemo,
     useRef,
     useState,
@@ -31,6 +32,7 @@ export default function BottomNavBar({
 }: BottomNavBarProps) {
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showQuickMenu, setShowQuickMenu] = useState(false);
+  const navHidden = showGuide || hidden;
 
   const navItems: Array<{ id: AppTab; label: string; icon: typeof Home; isCenter?: boolean }> = useMemo(
     () => [
@@ -44,20 +46,40 @@ export default function BottomNavBar({
   );
   const activeIndex = Math.max(0, navItems.findIndex((item) => item.id === tab));
 
+  useEffect(() => {
+    if (navHidden) setShowQuickMenu(false);
+  }, [navHidden]);
+
   return (
-    <nav
-      aria-label="Main navigation"
-      style={{
-        position: "relative",
-        flexShrink: 0,
-        padding: "8px 16px calc(env(safe-area-inset-bottom, 16px) + 8px)",
-        zIndex: 200,
-        display: showGuide || hidden ? "none" : undefined,
-        pointerEvents: loading ? "none" : "auto",
-        opacity: loading ? 0.45 : 1,
-        transition: "opacity .3s ease",
-      }}
-    >
+    <>
+      <div
+        aria-hidden="true"
+        style={{
+          flexShrink: 0,
+          height: "calc(env(safe-area-inset-bottom, 16px) + 96px)",
+          display: navHidden ? "none" : undefined,
+        }}
+      />
+      <nav
+        aria-label="Main navigation"
+        style={{
+          position: "fixed",
+          left: "50%",
+          right: "auto",
+          bottom: 0,
+          transform: "translateX(-50%)",
+          width: "min(100vw, 800px)",
+          maxWidth: 800,
+          boxSizing: "border-box",
+          flexShrink: 0,
+          padding: "8px 16px calc(env(safe-area-inset-bottom, 16px) + 8px)",
+          zIndex: 200,
+          display: navHidden ? "none" : undefined,
+          pointerEvents: loading ? "none" : "auto",
+          opacity: loading ? 0.45 : 1,
+          transition: "opacity .3s ease",
+        }}
+      >
       {showQuickMenu && (
         <>
           <div
@@ -341,7 +363,8 @@ export default function BottomNavBar({
           );
         })}
       </div>
-    </nav>
+      </nav>
+    </>
   );
 }
 

@@ -73,6 +73,19 @@ function renderCard(card, pageTier) {
   `;
 }
 
+function renderFlatCard(card, pageTier) {
+  const locked = pageTier === "free" && card.status === "pro";
+  return `
+    <article class="flat-card${locked ? " flat-card-locked" : ""}">
+      <div class="flat-card-copy">
+        <h3>${escapeHtml(card.title)}</h3>
+        <p>${escapeHtml(card.body)}</p>
+      </div>
+      ${renderStatus(card.status || "all", pageTier)}
+    </article>
+  `;
+}
+
 function renderStep(step, index) {
   return `
     <div class="step-row">
@@ -180,8 +193,8 @@ function renderGuideCss() {
       position: fixed;
       inset: 0;
       pointer-events: none;
-      background: radial-gradient(circle at 16% 0%, var(--accent-dim), transparent 34%), radial-gradient(circle at 92% 12%, var(--success-soft), transparent 30%);
-      opacity: 0.62;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 44%, transparent), transparent 34%);
+      opacity: 0.38;
     }
     .shell {
       width: min(768px, 100%);
@@ -205,15 +218,17 @@ function renderGuideCss() {
     .hero-panel {
       overflow: hidden;
       position: relative;
-      background: radial-gradient(circle at 0% 0%, var(--accent-dim), transparent 42%), radial-gradient(circle at 100% 0%, var(--success-soft), transparent 36%);
-      border-radius: var(--radius-lg);
-      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--card) 88%, transparent);
+      border-radius: 0;
+      border: 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border-subtle);
     }
     .hero-panel::after {
       content: "";
       position: absolute;
       inset: 0;
-      background: linear-gradient(135deg, var(--accent-dim) 0%, transparent 48%);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 42%, transparent), transparent 64%);
       pointer-events: none;
     }
     .hero-top {
@@ -233,14 +248,14 @@ function renderGuideCss() {
       align-items: center;
       justify-self: flex-start;
       gap: 8px;
-      padding: 5px 10px;
+      padding: 0;
       border-radius: 999px;
-      border: 1px solid var(--border-focus);
+      border: 0;
       background: transparent;
       color: var(--accent);
       font-family: var(--font-mono);
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 850;
       letter-spacing: 0.08em;
       text-transform: uppercase;
     }
@@ -297,7 +312,7 @@ function renderGuideCss() {
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
-      padding-top: 2px;
+      padding-top: 4px;
     }
     .cta-button,
     .ghost-button,
@@ -307,30 +322,41 @@ function renderGuideCss() {
       cursor: pointer;
       text-decoration: none;
       font: inherit;
-      transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), background 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .cta-button,
+    .ghost-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 9px 2px;
+      border-radius: 0;
+      background: transparent;
+      border-top: 1px solid color-mix(in srgb, var(--accent) 58%, transparent);
+      border-bottom: 1px solid color-mix(in srgb, var(--accent) 58%, transparent);
+      color: var(--accent);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: 0;
+      white-space: nowrap;
     }
     .cta-button {
-      min-height: 36px;
-      padding: 8px 13px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, var(--accent), var(--success));
-      color: #fff;
-      font-weight: 800;
-      box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 22%, transparent);
+      color: var(--purple);
+      border-color: color-mix(in srgb, var(--purple) 58%, transparent);
     }
     .cta-button:hover,
-    .ghost-button:hover,
-    .nav-chip:hover {
-      transform: translateY(-1px);
-      border-color: var(--border-focus);
+    .ghost-button:hover {
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+      opacity: 0.92;
     }
-    .ghost-button {
-      min-height: 36px;
-      padding: 8px 13px;
-      border-radius: 999px;
-      background: transparent;
-      color: var(--text);
-      border: 1px solid var(--border-subtle);
+    .cta-button:hover {
+      background: color-mix(in srgb, var(--purple) 9%, transparent);
+    }
+    .nav-chip:hover {
+      border-color: var(--border-focus);
     }
     .hero-stats {
       display: grid;
@@ -395,6 +421,20 @@ function renderGuideCss() {
     .panel {
       padding: clamp(16px, 2.4vw, 20px) 2px;
       margin-bottom: 0;
+      --section-accent: var(--accent);
+      --section-soft: var(--accent-dim);
+    }
+    .panel[data-tone="green"] {
+      --section-accent: var(--success);
+      --section-soft: var(--success-soft);
+    }
+    .panel[data-tone="purple"] {
+      --section-accent: var(--purple);
+      --section-soft: var(--purple-soft);
+    }
+    .panel[data-tone="amber"] {
+      --section-accent: var(--warning);
+      --section-soft: var(--warning-soft);
     }
     .section-head {
       display: flex;
@@ -406,7 +446,7 @@ function renderGuideCss() {
     }
     .section-kicker {
       display: inline-block;
-      color: var(--accent);
+      color: var(--section-accent);
       font-family: var(--font-mono);
       font-size: 10px;
       letter-spacing: 0.07em;
@@ -439,6 +479,46 @@ function renderGuideCss() {
     .info-card-locked {
       background: color-mix(in srgb, var(--warning-soft) 24%, var(--card));
       border-color: color-mix(in srgb, var(--warning) 34%, var(--border));
+    }
+    .flat-list {
+      display: grid;
+      gap: 0;
+      border-top: 1px solid color-mix(in srgb, var(--section-accent) 34%, var(--border-subtle));
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .flat-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 14px;
+      align-items: start;
+      padding: 14px 0;
+      border-top: 1px solid var(--border-subtle);
+      background: transparent;
+    }
+    .flat-card:first-child {
+      border-top: none;
+    }
+    .flat-card-locked {
+      border-top-color: color-mix(in srgb, var(--warning) 34%, var(--border-subtle));
+    }
+    .flat-card-copy {
+      display: grid;
+      gap: 5px;
+      min-width: 0;
+    }
+    .flat-card h3 {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.22;
+      letter-spacing: 0;
+      color: var(--text);
+      font-weight: 850;
+    }
+    .flat-card p {
+      margin: 0;
+      color: var(--text2);
+      font-size: 14px;
+      line-height: 1.45;
     }
     .card-top {
       display: flex;
@@ -757,19 +837,19 @@ ${renderGuideCss().trimEnd()}
     </header>
 
     <main class="content">
-      <section class="panel" id="overview">
+      <section class="panel" id="overview" data-tone="purple">
         <div class="section-head">
           <div>
             <span class="section-kicker">Overview</span>
             <h2>What Catalyst Cash is for</h2>
           </div>
         </div>
-        <div class="card-grid">
-          ${OVERVIEW_CARDS.map(card => renderCard({ ...card, status: "all" }, tier)).join("")}
+        <div class="flat-list">
+          ${OVERVIEW_CARDS.map(card => renderFlatCard({ ...card, status: "all" }, tier)).join("")}
         </div>
       </section>
 
-      <section class="panel" id="start">
+      <section class="panel" id="start" data-tone="green">
         <div class="section-head">
           <div>
             <span class="section-kicker">Start</span>
@@ -781,7 +861,7 @@ ${renderGuideCss().trimEnd()}
         </div>
       </section>
 
-      <section class="panel" id="routine">
+      <section class="panel" id="routine" data-tone="purple">
         <div class="section-head">
           <div>
             <span class="section-kicker">Routine</span>
@@ -793,31 +873,31 @@ ${renderGuideCss().trimEnd()}
         </div>
       </section>
 
-      <section class="panel" id="dashboard">
+      <section class="panel" id="dashboard" data-tone="green">
         <div class="section-head">
           <div>
             <span class="section-kicker">Results</span>
             <h2>How to read your results</h2>
           </div>
         </div>
-        <div class="card-grid">
-          ${DASHBOARD_GUIDE_CARDS.map(card => renderCard({ ...card, status: "all" }, tier)).join("")}
+        <div class="flat-list">
+          ${DASHBOARD_GUIDE_CARDS.map(card => renderFlatCard({ ...card, status: "all" }, tier)).join("")}
         </div>
       </section>
 
-      <section class="panel" id="tools">
+      <section class="panel" id="tools" data-tone="purple">
         <div class="section-head">
           <div>
             <span class="section-kicker">Tools</span>
             <h2>Tools by job, not by tab</h2>
           </div>
         </div>
-        <div class="card-grid">
-          ${TAB_GUIDE_CARDS.map(card => renderCard(card, tier)).join("")}
+        <div class="flat-list">
+          ${TAB_GUIDE_CARDS.map(card => renderFlatCard(card, tier)).join("")}
         </div>
       </section>
 
-      <section class="panel" id="plans">
+      <section class="panel" id="plans" data-tone="amber">
         <div class="section-head">
           <div>
             <span class="section-kicker">Plans</span>
@@ -842,31 +922,31 @@ ${renderGuideCss().trimEnd()}
         </div>
       </section>
 
-      <section class="panel" id="logic">
+      <section class="panel" id="logic" data-tone="green">
         <div class="section-head">
           <div>
             <span class="section-kicker">Logic</span>
             <h2>How recommendations work</h2>
           </div>
         </div>
-        <div class="card-grid">
-          ${FINANCE_LOGIC_CARDS.map(card => renderCard({ ...card, status: "all" }, tier)).join("")}
+        <div class="flat-list">
+          ${FINANCE_LOGIC_CARDS.map(card => renderFlatCard({ ...card, status: "all" }, tier)).join("")}
         </div>
       </section>
 
-      <section class="panel" id="privacy">
+      <section class="panel" id="privacy" data-tone="purple">
         <div class="section-head">
           <div>
             <span class="section-kicker">Privacy</span>
             <h2>Privacy, backups, and restore</h2>
           </div>
         </div>
-        <div class="card-grid">
-          ${PRIVACY_CARDS.map(card => renderCard(card, tier)).join("")}
+        <div class="flat-list">
+          ${PRIVACY_CARDS.map(card => renderFlatCard(card, tier)).join("")}
         </div>
       </section>
 
-      <section class="panel" id="faq">
+      <section class="panel" id="faq" data-tone="green">
         <div class="section-head">
           <div>
             <span class="section-kicker">Common questions</span>
