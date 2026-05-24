@@ -5,7 +5,7 @@
   import { DynamicFitText } from "../components/DynamicFitText.js";
   import BrandMark from "../components/BrandMark.js";
   import EmptyState from "../components/EmptyState.js";
-  import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
+  import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { HeroMetric } from "../components/HeroMetric.js";
   import { StatCard } from "../components/StatCard.js";
   import { T } from "../constants.js";
@@ -14,6 +14,7 @@
   import { log } from "../logger.js";
   import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
+  import { useAudit } from "../contexts/AuditContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
   import { getBestRewardOfferBoost, normalizeRewardOffers } from "../rewardOffers.js";
   import type { RewardOffer } from "../rewardOffers.js";
@@ -293,6 +294,7 @@ interface CardWizardTabProps {
   embedded?: boolean;
   privacyMode?: boolean;
   mode?: "best-card" | "rewards";
+  onDemoAudit?: () => void;
 }
 
 type UsedCaps = Record<string, number | "">;
@@ -677,8 +679,9 @@ function readRewardsRuntimeStatus() {
   };
 }
 
-export default function CardWizardTab({ proEnabled = false, embedded = false, mode = "best-card" }: CardWizardTabProps) {
+export default function CardWizardTab({ proEnabled = false, embedded = false, mode = "best-card", onDemoAudit }: CardWizardTabProps) {
   const { cards } = usePortfolio();
+  const { current } = useAudit();
   const { financialConfig, setFinancialConfig, aiConsent, setShowAiConsent } = useSettings();
 
   const [showPaywall, setShowPaywall] = useState(false);
@@ -1645,57 +1648,60 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
               title={emptyTitle}
               description={emptyDescription}
               action={
-                <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    onClick={openVaultForAccounts}
-                    style={{
-                      minHeight: 44,
-                      height: 44,
-                      minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                      padding: "0 18px",
-                      borderRadius: 20,
-                      border: `1px solid ${T.accent.emerald}30`,
-                      background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
-                      color: "#fff",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: 13,
-                      fontWeight: 900,
-                      lineHeight: 1,
-                      cursor: "pointer",
-                      boxShadow: "0 14px 32px rgba(0,0,0,0.22)",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Add an account
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openVaultForPlaid}
-                    style={{
-                      minHeight: 44,
-                      height: 44,
-                      minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                      padding: "0 18px",
-                      borderRadius: 20,
-                      border: `1px solid ${T.border.default}`,
-                      background: T.bg.elevated,
-                      color: T.text.primary,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: 13,
-                      fontWeight: 900,
-                      lineHeight: 1,
-                      cursor: "pointer",
-                      boxShadow: "0 14px 32px rgba(0,0,0,0.16)",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Link with Plaid
-                  </button>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9 }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={openVaultForAccounts}
+                      style={{
+                        minHeight: 44,
+                        height: 44,
+                        minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
+                        padding: "0 18px",
+                        borderRadius: 20,
+                        border: `1px solid ${T.accent.emerald}30`,
+                        background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
+                        color: "#fff",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 13,
+                        fontWeight: 900,
+                        lineHeight: 1,
+                        cursor: "pointer",
+                        boxShadow: "0 14px 32px rgba(0,0,0,0.22)",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      Add an account
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openVaultForPlaid}
+                      style={{
+                        minHeight: 44,
+                        height: 44,
+                        minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
+                        padding: "0 18px",
+                        borderRadius: 20,
+                        border: `1px solid ${T.border.default}`,
+                        background: T.bg.elevated,
+                        color: T.text.primary,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 13,
+                        fontWeight: 900,
+                        lineHeight: 1,
+                        cursor: "pointer",
+                        boxShadow: "0 14px 32px rgba(0,0,0,0.16)",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      Link with Plaid
+                    </button>
+                  </div>
+                  <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={Boolean(current?.isTest)} />
                 </div>
               }
             />

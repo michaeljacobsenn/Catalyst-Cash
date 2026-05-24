@@ -15,7 +15,7 @@ import type { CatalystCashConfig, Renewal } from "../../types/index.js";
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import { EmptyState as UIEmptyState, Mono as UIMono } from "../components.js";
 import { Button } from "../components/Button.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import { SignalCard, type SignalCardProps, type SignalSeverity } from "../components/SignalCard.js";
 import { StatusPanel, type StatusPanelAction } from "../components/StatusPanel.js";
 import { SubscriptionRow } from "../components/SubscriptionRow.js";
@@ -113,6 +113,7 @@ interface RenewalsTabProps {
   embedded?: boolean;
   privacyMode?: boolean;
   themeTick?: number;
+  onDemoAudit?: () => void;
 }
 
 interface NegotiationSheetState {
@@ -228,6 +229,7 @@ interface EmptyStateProps {
   iconFrame?: boolean;
   iconSize?: number;
   topPadding?: number;
+  action?: ReactNode;
   primaryAction?: { label: string; onClick: () => void };
   secondaryAction?: { label: string; onClick: () => void };
   teachingHint?: ReactNode;
@@ -427,6 +429,7 @@ export default memo(function RenewalsTab({
   embedded = false,
   privacyMode: _privacyModeTick = false,
   themeTick = 0,
+  onDemoAudit,
 }: RenewalsTabProps) {
   const privacyMode = usePrivacyMode();
   void _privacyModeTick;
@@ -2020,13 +2023,21 @@ export default memo(function RenewalsTab({
               topPadding={EMPTY_STATE_FLUSH_TOP_PADDING}
               title="Track Every Dollar"
               description="Add your recurring bills and subscriptions to see a clear monthly forecast across all accounts."
-              primaryAction={{
-                label: "Add an Expense",
-                onClick: () => {
-                  setAddStep(0);
-                  setShowAdd(true);
-                },
-              }}
+              action={
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9 }}>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      setAddStep(0);
+                      setShowAdd(true);
+                    }}
+                    style={{ minHeight: 44, height: 44, minWidth: 176, borderRadius: 20, fontSize: 13 }}
+                  >
+                    Add an Expense
+                  </Button>
+                  <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={isDemo} />
+                </div>
+              }
               teachingHint="Tip: Catalyst auto-detects most bills if you connect your bank."
             />
           </EmptyStateTopAnchor>

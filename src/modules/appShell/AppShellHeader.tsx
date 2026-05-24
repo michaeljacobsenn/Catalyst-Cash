@@ -22,9 +22,9 @@ interface AppShellHeaderProps {
 }
 
 const HEADER_SIDE_WIDTH = 86;
-const DEMO_CHIP_HEIGHT = 28;
+const DEMO_CHIP_HEIGHT = 24;
 const DEMO_CHIP_VERTICAL_PADDING = 0;
-const DEMO_CHIP_HORIZONTAL_PADDING = 8;
+const DEMO_CHIP_HORIZONTAL_PADDING = 6;
 
 export function SkipToContentLink() {
   return (
@@ -361,11 +361,11 @@ export default function AppShellHeader({
           role="status"
           aria-label="Demo mode active"
           style={{
-            minHeight: 32,
+            minHeight: 30,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            padding: "4px 16px",
+            padding: "3px 14px",
             background: `linear-gradient(180deg, ${T.status.amberDim}, ${T.bg.navGlass})`,
             borderBottom: `1px solid ${T.status.amber}24`,
             color: T.status.amber,
@@ -380,7 +380,7 @@ export default function AppShellHeader({
               display: "grid",
               gridTemplateColumns: "auto minmax(0, 1fr) auto",
               alignItems: "center",
-              gap: 8,
+              gap: 7,
             }}
           >
             <span
@@ -391,13 +391,13 @@ export default function AppShellHeader({
                 padding: `${DEMO_CHIP_VERTICAL_PADDING}px ${DEMO_CHIP_HORIZONTAL_PADDING}px`,
                 boxSizing: "border-box",
                 borderRadius: 999,
-                border: `1px solid ${T.status.amber}35`,
-                background: T.status.amberDim,
+                border: "none",
+                background: "transparent",
                 color: T.status.amber,
                 fontFamily: T.font.mono,
-                fontSize: 9,
+                fontSize: 8.5,
                 fontWeight: 900,
-                letterSpacing: "0.08em",
+                letterSpacing: "0.06em",
                 textTransform: "uppercase",
                 whiteSpace: "nowrap",
               }}
@@ -408,7 +408,7 @@ export default function AppShellHeader({
               style={{
                 minWidth: 0,
                 color: T.text.secondary,
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: 750,
                 lineHeight: 1.2,
                 overflow: "hidden",
@@ -423,7 +423,7 @@ export default function AppShellHeader({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "flex-end",
-                gap: 6,
+                gap: 4,
                 minWidth: 0,
               }}
             >
@@ -441,20 +441,20 @@ export default function AppShellHeader({
                   style={{
                     height: DEMO_CHIP_HEIGHT,
                     minHeight: DEMO_CHIP_HEIGHT,
-                    width: 92,
+                    width: 72,
                     boxSizing: "border-box",
                     appearance: "none",
                     WebkitAppearance: "none",
-                    border: `1px solid ${T.status.amber}32`,
-                    background: T.bg.navGlass,
+                    border: "none",
+                    background: "transparent",
                     color: T.status.amber,
                     borderRadius: 999,
                     fontFamily: T.font.mono,
-                    fontSize: 10,
+                    fontSize: 9,
                     fontWeight: 900,
                     lineHeight: 1,
                     letterSpacing: 0,
-                    padding: `${DEMO_CHIP_VERTICAL_PADDING}px 12px`,
+                    padding: `${DEMO_CHIP_VERTICAL_PADDING}px 4px`,
                     cursor: "pointer",
                     whiteSpace: "nowrap",
                     textAlign: "center",
@@ -475,19 +475,20 @@ export default function AppShellHeader({
                 style={{
                   height: DEMO_CHIP_HEIGHT,
                   minHeight: DEMO_CHIP_HEIGHT,
+                  minWidth: 0,
                   boxSizing: "border-box",
                   appearance: "none",
                   WebkitAppearance: "none",
-                  border: `1px solid ${T.status.amber}30`,
+                  border: "none",
                   background: "transparent",
                   color: T.status.amber,
                   borderRadius: 999,
                   fontFamily: T.font.mono,
-                  fontSize: 10,
+                  fontSize: 9,
                   fontWeight: 900,
                   lineHeight: 1,
                   letterSpacing: 0,
-                  padding: `${DEMO_CHIP_VERTICAL_PADDING}px 10px`,
+                  padding: `${DEMO_CHIP_VERTICAL_PADDING}px 4px`,
                   cursor: "pointer",
                   whiteSpace: "nowrap",
                 }}

@@ -16,6 +16,7 @@ const LEGACY_PORTFOLIO_VIEW_STORAGE_KEY = "portfolio-active-view";
 interface PortfolioTabProps {
   onViewTransactions?: (() => void) | undefined;
   onConnectPlaid?: (() => Promise<void>) | undefined;
+  onDemoAudit?: (() => void) | undefined;
   proEnabled?: boolean;
   privacyMode?: boolean;
   themeTick?: number;
@@ -37,6 +38,7 @@ interface CardPortfolioTabProps {
   embedded?: boolean;
   privacyMode?: boolean;
   themeTick?: number;
+  onDemoAudit?: (() => void) | undefined;
 }
 
 interface CardWizardTabProps {
@@ -44,6 +46,7 @@ interface CardWizardTabProps {
   embedded?: boolean;
   privacyMode?: boolean;
   mode?: "best-card" | "rewards";
+  onDemoAudit?: (() => void) | undefined;
 }
 
 interface TransactionFeedProps {
@@ -51,6 +54,7 @@ interface TransactionFeedProps {
   proEnabled?: boolean;
   embedded?: boolean;
   onConnectPlaid?: () => void | Promise<void>;
+  onDemoAudit?: (() => void) | undefined;
 }
 
 const TypedViewToggle = ViewToggle as unknown as (props: ViewToggleProps) => React.ReactNode;
@@ -71,7 +75,7 @@ const PortfolioViewFallback = () => (
   </div>
 );
 
-export default function PortfolioTab({ onConnectPlaid, proEnabled = false, privacyMode = false, themeTick = 0 }: PortfolioTabProps) {
+export default function PortfolioTab({ onConnectPlaid, onDemoAudit, proEnabled = false, privacyMode = false, themeTick = 0 }: PortfolioTabProps) {
   const [activeView, setActiveView] = useState<PortfolioView>("vault");
   const _portfolioTypesAnchor: { cards?: Card[]; bankAccounts?: BankAccount[] } = {};
   void _portfolioTypesAnchor;
@@ -143,17 +147,17 @@ export default function PortfolioTab({ onConnectPlaid, proEnabled = false, priva
       <div style={{ flex: 1, position: "relative", display: "flex", flexDirection: "column", minHeight: 0 }}>
         <div style={{ display: activeView === "vault" ? "flex" : "none", flex: 1, minHeight: 0 }}>
           <Suspense fallback={<PortfolioViewFallback />}>
-            <TypedCardPortfolioTab proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} />
+            <TypedCardPortfolioTab proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} onDemoAudit={onDemoAudit} />
           </Suspense>
         </div>
         <div style={{ display: activeView === "bestCard" ? "flex" : "none", flex: 1, minHeight: 0, width: "100%" }}>
           <Suspense fallback={<PortfolioViewFallback />}>
-            <TypedCardWizardTab proEnabled={proEnabled} embedded privacyMode={privacyMode} mode="best-card" />
+            <TypedCardWizardTab proEnabled={proEnabled} embedded privacyMode={privacyMode} mode="best-card" onDemoAudit={onDemoAudit} />
           </Suspense>
         </div>
         <div style={{ display: activeView === "rewards" ? "flex" : "none", flex: 1, minHeight: 0, width: "100%" }}>
           <Suspense fallback={<PortfolioViewFallback />}>
-            <TypedCardWizardTab proEnabled={proEnabled} embedded privacyMode={privacyMode} mode="rewards" />
+            <TypedCardWizardTab proEnabled={proEnabled} embedded privacyMode={privacyMode} mode="rewards" onDemoAudit={onDemoAudit} />
           </Suspense>
         </div>
         <div style={{ display: activeView === "ledger" ? "flex" : "none", flex: 1, minHeight: 0, width: "100%" }}>
@@ -162,6 +166,7 @@ export default function PortfolioTab({ onConnectPlaid, proEnabled = false, priva
               proEnabled={proEnabled}
               embedded
               {...(onConnectPlaid ? { onConnectPlaid } : {})}
+              onDemoAudit={onDemoAudit}
               onClose={() => handleViewChange("vault")}
             />
           </Suspense>

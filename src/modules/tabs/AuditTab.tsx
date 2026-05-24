@@ -1,7 +1,7 @@
   import { lazy,memo,Suspense,useState } from "react";
   import type { AuditRecord } from "../../types/index.js";
   import { EmptyState } from "../components.js";
-  import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
+  import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { T } from "../constants.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { useNavigation } from "../contexts/NavigationContext.js";
@@ -197,32 +197,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                         {online ? "Run New Audit" : "Prepare Next Audit"}
                       </button>
 
-                      {typeof onDemoAudit === "function" && (
-                        <button
-                          type="button"
-                          onClick={() => { haptic.light(); onDemoAudit(); }}
-                          className="hover-btn"
-                          style={{
-                            padding: 0,
-                            borderRadius: 0,
-                            border: "none",
-                            borderBottom: `1px solid ${T.accent.primary}66`,
-                            background: "transparent",
-                            color: T.accent.primary,
-                            fontSize: 10.5,
-                            fontWeight: 800,
-                            cursor: "pointer",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 5,
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          <Zap size={12} strokeWidth={2.2} />
-                          {demoCtaLabel}
-                        </button>
-                      )}
+                      <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={Boolean(current?.isTest)} />
 
                       {(remaining != null && limit != null) || !online ? (
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap", textAlign: "center" }}>

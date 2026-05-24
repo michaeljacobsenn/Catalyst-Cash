@@ -173,7 +173,7 @@ export default function TabRenderer({
             <ErrorBoundary name="Cashflow">
               <Suspense fallback={<TabFallback />}>
                 {t === "cashflow" && shouldMount && (
-                  <CashflowTab themeTick={themeTick} onRunAudit={handleDemoAudit} toast={toast} proEnabled={proEnabled} privacyMode={privacyMode} />
+                  <CashflowTab themeTick={themeTick} onRunAudit={handleDemoAudit} onDemoAudit={handleDemoAudit} toast={toast} proEnabled={proEnabled} privacyMode={privacyMode} />
                 )}
               </Suspense>
             </ErrorBoundary>
@@ -181,7 +181,7 @@ export default function TabRenderer({
             <ErrorBoundary name="Portfolio">
               <Suspense fallback={<TabFallback />}>
                 {t === "portfolio" && shouldMount && (
-                  <PortfolioTab themeTick={themeTick} onViewTransactions={() => setTransactionFeedTab(t)} onConnectPlaid={handleConnectAccount} proEnabled={proEnabled} privacyMode={privacyMode} />
+                  <PortfolioTab themeTick={themeTick} onViewTransactions={() => setTransactionFeedTab(t)} onConnectPlaid={handleConnectAccount} onDemoAudit={handleDemoAudit} proEnabled={proEnabled} privacyMode={privacyMode} />
                 )}
               </Suspense>
             </ErrorBoundary>

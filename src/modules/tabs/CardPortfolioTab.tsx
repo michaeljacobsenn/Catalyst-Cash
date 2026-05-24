@@ -34,7 +34,7 @@ import BankAccountsSection from "../portfolio/BankAccountsSection.js";
 import CreditCardsSection from "../portfolio/CreditCardsSection.js";
 import CreditUtilizationWidget from "../portfolio/CreditUtilizationWidget.js";
 import EmptyState from "../components/EmptyState.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import {
   formatPlaidSyncDateTimeLabel,
   getLatestPlaidSyncDate,
@@ -141,6 +141,7 @@ interface CardPortfolioTabProps {
   embedded?: boolean;
   privacyMode?: boolean;
   themeTick?: number;
+  onDemoAudit?: () => void;
 }
 
 interface PlaidConnectionLike {
@@ -167,7 +168,7 @@ function getSyncIssueBadge(message = "") {
   return "Cached";
 }
 
-export default memo(function CardPortfolioTab({ proEnabled = false, embedded = false, privacyMode: _privacyModeTick = false, themeTick: _themeTick = 0 }: CardPortfolioTabProps) {
+export default memo(function CardPortfolioTab({ proEnabled = false, embedded = false, privacyMode: _privacyModeTick = false, themeTick: _themeTick = 0, onDemoAudit }: CardPortfolioTabProps) {
   const privacyMode = usePrivacyMode();
   void _privacyModeTick;
   void _themeTick;
@@ -1412,62 +1413,67 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
               topPadding={EMPTY_STATE_FLUSH_TOP_PADDING}
               title="Build Your Vault"
               description="Add checking, savings, cards, investments, or debts so Portfolio can track balances and power better recommendations."
-              action={ENABLE_PLAID ? (
-                <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  onClick={() => openSheet()}
-                  className="hover-lift"
-                  style={{
-                    minHeight: 44,
-                    height: 44,
-                    minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                    padding: "0 18px",
-                    borderRadius: 20,
-                    border: `1px solid ${T.accent.emerald}30`,
-                    background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
-                    color: "#fff",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 13,
-                    fontWeight: 900,
-                    lineHeight: 1,
-                    cursor: "pointer",
-                    boxShadow: "none",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  Add an account
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { void handlePlaidConnect(); }}
-                  className="hover-lift"
-                  style={{
-                    minHeight: 44,
-                    height: 44,
-                    minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                    padding: "0 18px",
-                    borderRadius: 20,
-                    border: `1px solid ${T.border.default}`,
-                    background: T.bg.surface,
-                    color: T.text.primary,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 13,
-                    fontWeight: 900,
-                    lineHeight: 1,
-                    cursor: "pointer",
-                    boxShadow: "none",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  Link with Plaid
-                </button>
+              action={(
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9 }}>
+                  {ENABLE_PLAID ? (
+                    <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        onClick={() => openSheet()}
+                        className="hover-lift"
+                        style={{
+                          minHeight: 44,
+                          height: 44,
+                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
+                          padding: "0 18px",
+                          borderRadius: 20,
+                          border: `1px solid ${T.accent.emerald}30`,
+                          background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
+                          color: "#fff",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: 13,
+                          fontWeight: 900,
+                          lineHeight: 1,
+                          cursor: "pointer",
+                          boxShadow: "none",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        Add an account
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { void handlePlaidConnect(); }}
+                        className="hover-lift"
+                        style={{
+                          minHeight: 44,
+                          height: 44,
+                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
+                          padding: "0 18px",
+                          borderRadius: 20,
+                          border: `1px solid ${T.border.default}`,
+                          background: T.bg.surface,
+                          color: T.text.primary,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: 13,
+                          fontWeight: 900,
+                          lineHeight: 1,
+                          cursor: "pointer",
+                          boxShadow: "none",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        Link with Plaid
+                      </button>
+                    </div>
+                  ) : null}
+                  <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={Boolean(isTest)} />
                 </div>
-              ) : undefined}
+              )}
               teachingHint={
                 <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, flexWrap: "wrap" }}>
                   <CreditCard size={13} strokeWidth={2.2} /> Cards unlock Best Card and Rewards guidance.

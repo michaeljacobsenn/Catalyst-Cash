@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, Suspense, lazy, useCallback, useMemo, u
 
 import { DynamicFitText } from "../components/DynamicFitText.js";
 import EmptyState from "../components/EmptyState.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import { HeroMetric } from "../components/HeroMetric.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
@@ -648,9 +648,10 @@ interface BudgetTabProps {
   embedded?: boolean;
   proEnabled?: boolean;
   privacyMode?: boolean;
+  onDemoAudit?: () => void;
 }
 
-export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _pm = false }: BudgetTabProps) {
+export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _pm = false, onDemoAudit }: BudgetTabProps) {
   void _pm;
   const { isNarrowPhone, isTablet, isLargeTablet } = useResponsiveLayout();
   const {
@@ -1022,6 +1023,9 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                           Add Manually
                         </button>
                       ) : null}
+                      <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "center" }}>
+                        <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={isDemoBudget} />
+                      </div>
                     </div>
                     }
                   />
@@ -1112,13 +1116,13 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
               <Badge
                 variant="outline"
                 style={{
-                  minHeight: 28,
-                  padding: "0 11px",
+                  minHeight: 24,
+                  padding: "0 2px",
                   justifyContent: "center",
-                  background: T.bg.elevated,
-                  borderColor: T.border.default,
+                  background: "transparent",
+                  borderColor: "transparent",
                   color: T.text.secondary,
-                  fontSize: 10.5,
+                  fontSize: 10,
                   fontWeight: 850,
                   lineHeight: 1,
                 }}
@@ -1133,11 +1137,11 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   style={{
                     minHeight: 28,
                     height: 28,
-                    padding: "0 11px",
+                    padding: "0 4px",
                     borderRadius: 999,
-                    border: `1px solid ${T.border.default}`,
-                    background: T.bg.elevated,
-                    color: hasSeedSources ? T.text.primary : T.text.dim,
+                    border: "none",
+                    background: "transparent",
+                    color: hasSeedSources ? T.accent.primary : T.text.dim,
                     fontSize: 10.5,
                     fontWeight: 900,
                     cursor: hasSeedSources && !seedPending ? "pointer" : "not-allowed",
@@ -1159,11 +1163,11 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   style={{
                     minHeight: 28,
                     height: 28,
-                    padding: "0 11px",
+                    padding: "0 4px",
                     borderRadius: 999,
-                    border: `1px solid ${adjustPlanRevealed ? `${T.accent.primary}55` : T.border.default}`,
-                    background: adjustPlanRevealed ? `${T.accent.primary}18` : T.bg.elevated,
-                    color: adjustPlanRevealed ? T.accent.primary : T.text.primary,
+                    border: "none",
+                    background: "transparent",
+                    color: T.accent.primary,
                     fontSize: 10.5,
                     fontWeight: 900,
                     cursor: "pointer",

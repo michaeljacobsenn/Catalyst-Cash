@@ -167,12 +167,11 @@ function renderGuideCss() {
     body {
       margin: 0;
       font-family: var(--font-sans);
-      background:
-        radial-gradient(circle at 50% -18%, var(--accent-glow) 0%, transparent 38%),
-        linear-gradient(180deg, var(--bg2) 0%, var(--bg) 42%, var(--bg) 100%);
+      background: var(--bg);
       color: var(--text);
       line-height: 1.5;
       padding-bottom: 72px;
+      overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
     }
@@ -181,16 +180,13 @@ function renderGuideCss() {
       position: fixed;
       inset: 0;
       pointer-events: none;
-      background:
-        linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px),
-        linear-gradient(180deg, color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px);
-      background-size: 28px 28px;
-      mask-image: linear-gradient(180deg, rgba(0,0,0,0.42), transparent 76%);
-      opacity: 0.16;
+      background: linear-gradient(180deg, var(--accent-dim), transparent 36%);
+      opacity: 0.42;
     }
     .shell {
-      width: min(768px, calc(100vw - 24px));
+      width: min(768px, 100%);
       margin: 0 auto;
+      padding: 0 12px;
       position: relative;
       z-index: 1;
     }
@@ -202,20 +198,18 @@ function renderGuideCss() {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-card);
+      box-shadow: none;
     }
     .hero-panel {
       overflow: hidden;
       position: relative;
-      background: linear-gradient(180deg, var(--card), var(--bg2));
+      background: var(--card);
     }
     .hero-panel::after {
       content: "";
       position: absolute;
       inset: 0;
-      background:
-        linear-gradient(135deg, var(--accent-dim) 0%, transparent 48%),
-        radial-gradient(circle at 16% 0%, var(--accent-glow) 0%, transparent 42%);
+      background: linear-gradient(135deg, var(--accent-dim) 0%, transparent 48%);
       pointer-events: none;
     }
     .hero-top {
@@ -235,13 +229,13 @@ function renderGuideCss() {
       align-items: center;
       justify-self: flex-start;
       gap: 8px;
-      padding: 7px 12px;
+      padding: 5px 10px;
       border-radius: 999px;
       border: 1px solid var(--border-focus);
-      background: var(--accent-dim);
+      background: transparent;
       color: var(--accent);
       font-family: var(--font-mono);
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
@@ -253,28 +247,28 @@ function renderGuideCss() {
       display: flex;
       align-items: flex-start;
       justify-content: flex-end;
-      padding: 10px 12px;
+      padding: 5px 0;
       border-radius: var(--radius-md);
-      border: 1px solid var(--border-subtle);
-      background: linear-gradient(180deg, var(--surface), var(--card));
+      border: 0;
+      background: transparent;
       color: var(--text3);
       font-family: var(--font-mono);
-      font-size: 11px;
+      font-size: 10px;
       letter-spacing: 0;
       text-transform: uppercase;
       text-align: right;
-      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+      box-shadow: none;
     }
     h1 {
       margin: 0;
       font-family: var(--font-display);
-      font-size: clamp(36px, 8vw, 44px);
-      line-height: 0.98;
+      font-size: clamp(32px, 6.5vw, 42px);
+      line-height: 1;
       letter-spacing: 0;
       max-width: 22ch;
       color: var(--text-prominent);
       font-weight: 950;
-      text-shadow: 0 2px 18px var(--accent-glow);
+      text-shadow: none;
     }
     .hero-copy {
       grid-column: 1 / -1;
@@ -318,7 +312,7 @@ function renderGuideCss() {
       background: var(--accent);
       color: #fff;
       font-weight: 800;
-      box-shadow: var(--shadow-glow);
+      box-shadow: none;
     }
     .cta-button:hover,
     .ghost-button:hover,
@@ -330,7 +324,7 @@ function renderGuideCss() {
       min-height: 36px;
       padding: 8px 13px;
       border-radius: var(--radius-md);
-      background: var(--surface-hover);
+      background: transparent;
       color: var(--text);
       border: 1px solid var(--border);
     }
@@ -347,12 +341,12 @@ function renderGuideCss() {
       min-width: 0;
       display: grid;
       gap: 4px;
-      background: linear-gradient(180deg, var(--surface), var(--card));
+      background: var(--card);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-md);
       padding: 10px 11px;
       min-height: 104px;
-      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+      box-shadow: none;
     }
     .stat-label {
       font-family: var(--font-mono);
@@ -387,7 +381,7 @@ function renderGuideCss() {
       background: var(--card);
       color: var(--text2);
       font-size: 12px;
-      box-shadow: var(--shadow-sm);
+      box-shadow: none;
     }
     .content {
       display: grid;
@@ -431,15 +425,15 @@ function renderGuideCss() {
       gap: 10px;
     }
     .info-card {
-      background: linear-gradient(180deg, var(--surface), var(--card));
+      background: var(--card);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-md);
       padding: 14px;
       min-height: 124px;
-      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+      box-shadow: none;
     }
     .info-card-locked {
-      background: linear-gradient(180deg, var(--card), var(--warning-soft));
+      background: color-mix(in srgb, var(--warning-soft) 24%, var(--card));
       border-color: color-mix(in srgb, var(--warning) 34%, var(--border));
     }
     .card-top {
@@ -462,11 +456,11 @@ function renderGuideCss() {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-height: 25px;
-      padding: 5px 9px;
+      min-height: 22px;
+      padding: 4px 8px;
       border-radius: 999px;
       font-family: var(--font-mono);
-      font-size: 10px;
+      font-size: 9px;
       font-weight: 700;
       letter-spacing: 0.05em;
       text-transform: uppercase;
@@ -524,8 +518,8 @@ function renderGuideCss() {
       overflow: hidden;
       border-radius: var(--radius-lg);
       border: 1px solid var(--border-subtle);
-      background: linear-gradient(180deg, var(--surface), var(--card));
-      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+      background: var(--card);
+      box-shadow: none;
     }
     .matrix-header,
     .matrix-row {
@@ -582,9 +576,9 @@ function renderGuideCss() {
     .faq-item {
       border-radius: var(--radius-md);
       border: 1px solid var(--border-subtle);
-      background: linear-gradient(180deg, var(--surface), var(--card));
+      background: var(--card);
       padding: 13px 15px;
-      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+      box-shadow: none;
     }
     .faq-item summary {
       cursor: pointer;
@@ -603,9 +597,9 @@ function renderGuideCss() {
     .coming-card {
       border-radius: var(--radius-md);
       border: 1px solid var(--border-subtle);
-      background: linear-gradient(180deg, var(--surface), var(--card));
+      background: var(--card);
       padding: 15px;
-      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+      box-shadow: none;
     }
     .coming-icon {
       width: 42px;
@@ -637,11 +631,12 @@ function renderGuideCss() {
     }
     @media (max-width: 640px) {
       .shell {
-        width: min(100vw - 14px, 960px);
+        width: 100%;
+        padding: 0 8px;
       }
       .hero-top,
       .panel {
-        padding: 16px;
+        padding: 14px;
       }
       .hero-top {
         grid-template-columns: 1fr;

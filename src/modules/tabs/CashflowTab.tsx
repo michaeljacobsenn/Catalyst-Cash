@@ -15,6 +15,7 @@ interface ToastApi {
 
 interface CashflowTabProps {
   onRunAudit?: (() => void) | undefined;
+  onDemoAudit?: (() => void) | undefined;
   toast?: ToastApi | undefined;
   proEnabled?: boolean;
   privacyMode?: boolean;
@@ -34,6 +35,7 @@ interface ViewToggleProps {
 
 interface BudgetTabProps {
   onRunAudit?: (() => void) | undefined;
+  onDemoAudit?: (() => void) | undefined;
   toast?: ToastApi | undefined;
   embedded?: boolean;
   proEnabled?: boolean;
@@ -45,13 +47,14 @@ interface RenewalsTabProps {
   embedded?: boolean;
   privacyMode?: boolean;
   themeTick?: number;
+  onDemoAudit?: (() => void) | undefined;
 }
 
 const TypedViewToggle = ViewToggle as unknown as (props: ViewToggleProps) => React.ReactNode;
 const TypedBudgetTab = BudgetTab as unknown as (props: BudgetTabProps) => React.ReactNode;
 const TypedRenewalsTab = RenewalsTab as unknown as (props: RenewalsTabProps) => React.ReactNode;
 
-export default function CashflowTab({ onRunAudit, toast, proEnabled = false, privacyMode = false, themeTick = 0 }: CashflowTabProps) {
+export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled = false, privacyMode = false, themeTick = 0 }: CashflowTabProps) {
   const [activeView, setActiveView] = useState<CashflowView>("renewals");
   const _cashflowTypesAnchor: {
     cards?: Card[];
@@ -97,10 +100,10 @@ export default function CashflowTab({ onRunAudit, toast, proEnabled = false, pri
 
       <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <div style={{ display: activeView === "budget" ? "block" : "none", height: "100%", minHeight: 0 }}>
-          <TypedBudgetTab onRunAudit={onRunAudit} toast={toast} embedded proEnabled={proEnabled} privacyMode={privacyMode} />
+          <TypedBudgetTab onRunAudit={onRunAudit} onDemoAudit={onDemoAudit} toast={toast} embedded proEnabled={proEnabled} privacyMode={privacyMode} />
         </div>
         <div style={{ display: activeView === "renewals" ? "block" : "none", height: "100%", minHeight: 0 }}>
-          <TypedRenewalsTab proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} />
+          <TypedRenewalsTab proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} onDemoAudit={onDemoAudit} />
         </div>
       </div>
     </div>

@@ -3,7 +3,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { EmptyState } from "../components.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import BrandMark from "../components/BrandMark.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -242,6 +242,7 @@ interface TransactionFeedProps {
   proEnabled?: boolean;
   onConnectPlaid?: () => void;
   embedded?: boolean;
+  onDemoAudit?: () => void;
 }
 
 const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
@@ -271,7 +272,7 @@ const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
   Wrench,
   Zap,
 };
-export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid, embedded = false }: TransactionFeedProps) {
+export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid, embedded = false, onDemoAudit }: TransactionFeedProps) {
   const [showPaywall, setShowPaywall] = useState(false);
   const { cards, bankAccounts } = usePortfolio();
   const { financialConfig } = useSettings();
@@ -983,14 +984,16 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
               style={{
                 width: 40,
                 height: 40,
-                borderRadius: 12,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.elevated,
+                minHeight: 40,
+                minWidth: 40,
+                borderRadius: 999,
+                border: "none",
+                background: "transparent",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 cursor: "pointer",
-                color: T.text.secondary,
+                color: T.accent.primary,
               }}
             >
               <Download size={17} strokeWidth={2} />
@@ -1004,15 +1007,18 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             style={{
               width: 40,
               height: 40,
-              borderRadius: 12,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
+              minHeight: 40,
+              minWidth: 40,
+              borderRadius: 999,
+              border: "none",
+              background: "transparent",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               cursor: "pointer",
-              color: refreshing ? T.accent.primary : T.text.secondary,
-              transition: "color 0.2s",
+              color: T.accent.primary,
+              opacity: refreshing ? 0.72 : 1,
+              transition: "color 0.2s, opacity 0.2s, transform 0.2s",
             }}
           >
             <RefreshCw
@@ -1059,14 +1065,16 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                 style={{
                   width: 34,
                   height: 34,
-                  borderRadius: 12,
-                  border: `1px solid ${T.border.subtle}`,
-                  background: T.bg.elevated,
+                  minHeight: 34,
+                  minWidth: 34,
+                  borderRadius: 999,
+                  border: "none",
+                  background: "transparent",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                   cursor: "pointer",
-                  color: T.text.secondary,
+                  color: T.accent.primary,
                 }}
               >
                 <Download size={15} strokeWidth={2} />
@@ -1080,15 +1088,18 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
               style={{
                 width: 34,
                 height: 34,
-                borderRadius: 12,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.elevated,
+                minHeight: 34,
+                minWidth: 34,
+                borderRadius: 999,
+                border: "none",
+                background: "transparent",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 cursor: "pointer",
-                color: refreshing ? T.accent.primary : T.text.secondary,
-                transition: "color 0.2s",
+                color: T.accent.primary,
+                opacity: refreshing ? 0.72 : 1,
+                transition: "color 0.2s, opacity 0.2s, transform 0.2s",
               }}
             >
               <RefreshCw
@@ -1407,9 +1418,9 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         {!loading && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
           <div
             style={{
-              padding: "12px 16px",
+              padding: "10px 16px",
               borderBottom: `1px solid ${T.border.subtle}`,
-              background: `linear-gradient(180deg, ${T.bg.base}, ${T.bg.surface}66)`,
+              background: T.bg.base,
             }}
           >
             <div
@@ -1418,32 +1429,33 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                 display: "flex",
                 flexDirection: "column",
                 gap: 10,
-                borderRadius: 18,
-                border: `1px solid ${showFilters || hasFilters ? T.accent.primary + "2F" : T.border.subtle}`,
-                background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})`,
-                boxShadow: showFilters || hasFilters ? `0 18px 42px ${T.accent.primary}10` : "0 12px 30px rgba(0,0,0,0.16)",
-                padding: 10,
+                borderRadius: 0,
+                border: "none",
+                background: "transparent",
+                boxShadow: "none",
+                padding: 0,
               }}
             >
-              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 44px", gap: 8, alignItems: "center" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 36px", gap: 6, alignItems: "center" }}>
                 <div
                   style={{
                     display: "flex",
                     alignItems: "center",
-                    gap: 10,
-                    background: `${T.bg.base}AA`,
-                    borderRadius: 14,
-                    padding: "11px 12px",
-                    border: `1px solid ${T.border.subtle}`,
+                    gap: 8,
+                    background: "transparent",
+                    borderRadius: 0,
+                    padding: "10px 0",
+                    border: "none",
+                    borderBottom: `1px solid ${showFilters || hasFilters || searchQuery ? T.accent.primary + "42" : T.border.subtle}`,
                     minWidth: 0,
                   }}
                 >
-                  <Search size={17} color={T.text.dim} style={{ flexShrink: 0 }} />
+                  <Search size={16} color={T.text.dim} style={{ flexShrink: 0 }} />
                   <input
                     ref={searchRef}
                     className="txn-search-input"
                     type="text"
-                    placeholder="Search merchant, category, or account"
+                    placeholder="Search merchant, category, account"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
                     style={{ color: T.text.primary }}
@@ -1453,13 +1465,13 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                       onClick={() => setSearchQuery("")}
                       aria-label="Clear transaction search"
                       style={{
-                        background: `${T.border.subtle}`,
+                        background: "transparent",
                         border: "none",
                         borderRadius: 999,
                         cursor: "pointer",
                         padding: 4,
                         display: "flex",
-                        color: T.text.dim,
+                        color: T.accent.primary,
                         flexShrink: 0,
                       }}
                     >
@@ -1474,18 +1486,21 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                   }}
                   aria-label={showFilters ? "Hide transaction filters" : "Show transaction filters"}
                   style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 14,
-                    border: `1px solid ${showFilters || hasFilters ? T.accent.primary + "55" : T.border.subtle}`,
-                    background: showFilters || hasFilters ? `linear-gradient(135deg, ${T.accent.primaryDim}, ${T.accent.primary}18)` : T.bg.elevated,
+                    width: 36,
+                    height: 36,
+                    minWidth: 36,
+                    minHeight: 36,
+                    borderRadius: 999,
+                    border: "none",
+                    background: "transparent",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     cursor: "pointer",
-                    color: showFilters || hasFilters ? T.accent.primary : T.text.dim,
-                    boxShadow: showFilters || hasFilters ? `0 0 22px ${T.accent.primary}18` : "none",
-                    transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
+                    color: T.accent.primary,
+                    opacity: showFilters || hasFilters ? 1 : 0.72,
+                    boxShadow: "none",
+                    transition: "transform 0.2s, opacity 0.2s, color 0.2s",
                   }}
                 >
                   <Filter size={18} strokeWidth={2.2} />
@@ -1665,53 +1680,56 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                 iconFrame={false}
                 topPadding={EMPTY_STATE_FLUSH_TOP_PADDING}
                 action={
-                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
-                    {hasPlaidConnections && !needsReconnectOnly && (
-                      <button type="button"
-                        onClick={handleRefresh}
-                        disabled={refreshing}
-                        className="hover-lift btn-secondary"
-                        style={{
-                          padding: "12px 20px",
-                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                          minHeight: 44,
-                          borderRadius: T.radius.md,
-                          fontSize: 13,
-                          fontWeight: 800,
-                          opacity: refreshing ? 0.7 : 1,
-                        }}
-                      >
-                        {refreshing ? "Syncing..." : "Sync Transactions"}
-                      </button>
-                    )}
-                    {onConnectPlaid && (
-                      <button type="button"
-                        onClick={async () => {
-                          haptic.light();
-                          await onConnectPlaid();
-                          const connections = (await getConnections()) as PlaidConnection[];
-                          setPlaidConnections(connections || []);
-                          if ((connections || []).length > 0) {
-                            void handleRefresh();
-                          }
-                        }}
-                        className="hover-lift btn-secondary"
-                        style={{
-                          padding: "12px 20px",
-                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                          minHeight: 44,
-                          borderRadius: T.radius.md,
-                          fontSize: 13,
-                          fontWeight: 800,
-                          border: "none",
-                          background: T.accent.gradient,
-                          color: "#fff",
-                          boxShadow: T.shadow.card,
-                        }}
-                      >
-                        {hasPlaidConnections ? "Connect Another Plaid Account" : "Connect with Plaid"}
-                      </button>
-                    )}
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9 }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
+                      {hasPlaidConnections && !needsReconnectOnly && (
+                        <button type="button"
+                          onClick={handleRefresh}
+                          disabled={refreshing}
+                          className="hover-lift btn-secondary"
+                          style={{
+                            padding: "12px 20px",
+                            minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
+                            minHeight: 44,
+                            borderRadius: T.radius.md,
+                            fontSize: 13,
+                            fontWeight: 800,
+                            opacity: refreshing ? 0.7 : 1,
+                          }}
+                        >
+                          {refreshing ? "Syncing..." : "Sync Transactions"}
+                        </button>
+                      )}
+                      {onConnectPlaid && (
+                        <button type="button"
+                          onClick={async () => {
+                            haptic.light();
+                            await onConnectPlaid();
+                            const connections = (await getConnections()) as PlaidConnection[];
+                            setPlaidConnections(connections || []);
+                            if ((connections || []).length > 0) {
+                              void handleRefresh();
+                            }
+                          }}
+                          className="hover-lift btn-secondary"
+                          style={{
+                            padding: "12px 20px",
+                            minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
+                            minHeight: 44,
+                            borderRadius: T.radius.md,
+                            fontSize: 13,
+                            fontWeight: 800,
+                            border: "none",
+                            background: T.accent.gradient,
+                            color: "#fff",
+                            boxShadow: T.shadow.card,
+                          }}
+                        >
+                          {hasPlaidConnections ? "Connect Another Plaid Account" : "Connect with Plaid"}
+                        </button>
+                      )}
+                    </div>
+                    <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={Boolean((financialConfig as { isDemoConfig?: boolean } | null | undefined)?.isDemoConfig)} />
                   </div>
                 }
               />

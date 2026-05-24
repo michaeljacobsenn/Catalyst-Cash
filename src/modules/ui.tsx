@@ -624,22 +624,25 @@ export const Badge = ({ variant = "gray", children, style, size = "md" }: BadgeP
     success: { bg: T.status.greenDim, c: T.status.green },
   };
   const s = m[variant] || m.gray;
-  const padding = size === "sm" ? "2px 7px" : size === "lg" ? "4px 11px" : "3px 9px";
-  const fontSize = size === "sm" ? 9 : size === "lg" ? 11 : 10;
+  const padding = size === "sm" ? "1px 6px" : size === "lg" ? "3px 9px" : "2px 8px";
+  const fontSize = size === "sm" ? 8.5 : size === "lg" ? 10.5 : 9.5;
+  const minHeight = size === "sm" ? 18 : size === "lg" ? 24 : 21;
   return (
     <span
       style={{
         display: "inline-flex",
         alignItems: "center",
         gap: T.spacing.xs - 1,
+        minHeight,
         padding,
         borderRadius: 999,
         fontSize,
         fontWeight: 700,
-        background: s.bg,
+        background: variant === "outline" ? "transparent" : s.bg,
         color: s.c,
         fontFamily: T.font.mono,
-        letterSpacing: "0.06em",
+        letterSpacing: "0.04em",
+        lineHeight: 1,
         textTransform: "uppercase",
         whiteSpace: "nowrap",
         border: `1px solid ${s.c}18`,
