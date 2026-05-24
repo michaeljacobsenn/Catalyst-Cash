@@ -27,7 +27,7 @@ describe("renderGuideHtml", () => {
     expect(html).toContain("$12.99/mo");
     expect(html).toContain("$119.99/yr");
     expect(html).toContain("$249.99 once");
-    expect(html).toContain("Catalyst AI with advanced planning modes");
+    expect(html).toContain("Catalyst AI with deeper planning modes");
     expect(html).toContain("500-entry audit archive");
     expect(html).toContain("Tools by job, not by tab");
   });

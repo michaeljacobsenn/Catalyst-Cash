@@ -22,15 +22,15 @@ import {
 
 const PAGE_CONFIG = {
   free: {
-    eyebrow: "Free Guide",
+    eyebrow: "Free guide",
     lead:
-      "A lean guide to setup, weekly checks, results, tools, privacy, and plan limits.",
+      "Setup, weekly checks, tools, privacy, and plan limits in one clean reference.",
     secondaryCta: true,
   },
   pro: {
-    eyebrow: "Pro Guide",
+    eyebrow: "Pro guide",
     lead:
-      "A lean guide to the full workspace: more checks, more connected accounts, transaction tools, and the retained archive.",
+      "More checks, connected accounts, transaction tools, and retained history in one clean reference.",
     secondaryCta: false,
   },
 };
@@ -180,8 +180,8 @@ function renderGuideCss() {
       position: fixed;
       inset: 0;
       pointer-events: none;
-      background: linear-gradient(180deg, var(--accent-dim), transparent 36%);
-      opacity: 0.42;
+      background: radial-gradient(circle at 16% 0%, var(--accent-dim), transparent 34%), radial-gradient(circle at 92% 12%, var(--success-soft), transparent 30%);
+      opacity: 0.62;
     }
     .shell {
       width: min(768px, 100%);
@@ -195,15 +195,19 @@ function renderGuideCss() {
     }
     .hero-panel,
     .panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
+      background: transparent;
+      border: 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
       box-shadow: none;
     }
     .hero-panel {
       overflow: hidden;
       position: relative;
-      background: var(--card);
+      background: radial-gradient(circle at 0% 0%, var(--accent-dim), transparent 42%), radial-gradient(circle at 100% 0%, var(--success-soft), transparent 36%);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
     }
     .hero-panel::after {
       content: "";
@@ -308,11 +312,11 @@ function renderGuideCss() {
     .cta-button {
       min-height: 36px;
       padding: 8px 13px;
-      border-radius: var(--radius-md);
-      background: var(--accent);
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--accent), var(--success));
       color: #fff;
       font-weight: 800;
-      box-shadow: none;
+      box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 22%, transparent);
     }
     .cta-button:hover,
     .ghost-button:hover,
@@ -323,17 +327,17 @@ function renderGuideCss() {
     .ghost-button {
       min-height: 36px;
       padding: 8px 13px;
-      border-radius: var(--radius-md);
+      border-radius: 999px;
       background: transparent;
       color: var(--text);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-subtle);
     }
     .hero-stats {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 8px;
+      gap: 6px;
       background: transparent;
-      padding: 12px;
+      padding: 10px 12px 12px;
       position: relative;
       z-index: 1;
     }
@@ -341,11 +345,11 @@ function renderGuideCss() {
       min-width: 0;
       display: grid;
       gap: 4px;
-      background: var(--card);
+      background: transparent;
       border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 10px 11px;
-      min-height: 104px;
+      border-radius: 14px;
+      padding: 9px 10px;
+      min-height: 68px;
       box-shadow: none;
     }
     .stat-label {
@@ -378,7 +382,7 @@ function renderGuideCss() {
       padding: 8px 12px;
       border-radius: 999px;
       border: 1px solid var(--border);
-      background: var(--card);
+      background: transparent;
       color: var(--text2);
       font-size: 12px;
       box-shadow: none;
@@ -389,8 +393,8 @@ function renderGuideCss() {
       margin-top: 12px;
     }
     .panel {
-      padding: clamp(15px, 2.4vw, 18px);
-      margin-bottom: 2px;
+      padding: clamp(16px, 2.4vw, 20px) 2px;
+      margin-bottom: 0;
     }
     .section-head {
       display: flex;
@@ -425,11 +429,11 @@ function renderGuideCss() {
       gap: 10px;
     }
     .info-card {
-      background: var(--card);
+      background: color-mix(in srgb, var(--surface) 72%, transparent);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-md);
-      padding: 14px;
-      min-height: 124px;
+      padding: 13px;
+      min-height: 108px;
       box-shadow: none;
     }
     .info-card-locked {
@@ -508,7 +512,7 @@ function renderGuideCss() {
       border-radius: var(--radius-md);
       display: grid;
       place-items: center;
-      background: var(--accent-dim);
+      background: transparent;
       border: 1px solid var(--border-focus);
       color: var(--accent);
       font-weight: 800;
@@ -734,7 +738,7 @@ ${renderGuideCss().trimEnd()}
         <div class="hero-stats">
           ${renderStat("Audit access", plan.audits)}
           ${renderStat("Ask AI", plan.chats)}
-          ${renderStat("AI models", plan.models)}
+          ${renderStat("AI help", plan.models)}
           ${renderStat("Plaid", plan.plaid)}
           ${renderStat("History", plan.history)}
         </div>
@@ -817,7 +821,7 @@ ${renderGuideCss().trimEnd()}
         <div class="section-head">
           <div>
             <span class="section-kicker">Plans</span>
-            <h2>Free vs Pro</h2>
+            <h2>Free vs. Pro</h2>
           </div>
           <div class="price-strip">
             <span>${escapeHtml(PRICING_FACTS.monthly)}</span>
@@ -865,7 +869,7 @@ ${renderGuideCss().trimEnd()}
       <section class="panel" id="faq">
         <div class="section-head">
           <div>
-            <span class="section-kicker">Common Questions</span>
+            <span class="section-kicker">Common questions</span>
             <h2>Quick answers to things people usually ask</h2>
           </div>
         </div>

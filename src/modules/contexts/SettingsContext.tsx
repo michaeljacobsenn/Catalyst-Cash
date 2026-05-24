@@ -32,6 +32,7 @@ export type PersonaMode = "coach" | "nerd" | null;
 export type BackupInterval = "off" | "daily" | "weekly" | "monthly";
 export type NotificationPermissionState = "granted" | "denied" | "prompt";
 export type ThemeMode = "system" | "light" | "dark";
+export const DEFAULT_THEME_MODE: ThemeMode = "dark";
 
 interface SettingsProviderProps {
   children: ReactNode;
@@ -113,7 +114,7 @@ const SETTINGS_BOOT_TIMEOUT_MS = 1500;
 const SETTINGS_STORAGE_BOOT_TIMEOUT_MS = 4200;
 
 export function resolveStoredThemeMode(savedTheme: ThemeMode | null | undefined, pendingOverride: ThemeMode | null | undefined): ThemeMode {
-  return pendingOverride || savedTheme || "system";
+  return pendingOverride || savedTheme || DEFAULT_THEME_MODE;
 }
 
 function sanitizeStoredPersona(value: unknown): PersonaMode {
@@ -286,7 +287,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   const [aiConsent, setAiConsent] = useState<boolean>(false);
   const [showAiConsent, setShowAiConsent] = useState<boolean>(false);
   const [showNotifPrePrompt, setShowNotifPrePrompt] = useState<boolean>(false);
-  const [themeMode, setThemeModeRaw] = useState<ThemeMode>("system");
+  const [themeMode, setThemeModeRaw] = useState<ThemeMode>(DEFAULT_THEME_MODE);
   const [themeTick, forceRender] = useState<number>(0);
   const pendingThemeOverrideRef = useRef<ThemeMode | null>(null);
   const isSettingsReadyRef = useRef(false);

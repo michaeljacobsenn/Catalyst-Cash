@@ -32,6 +32,8 @@ export function ReferralCard() {
   const [copied, setCopied] = useState(false);
   const privacyMode = usePrivacyMode();
   const settingsRowAccent = T.accent.settingsRow || T.status.blue;
+  const referralGold = "#F6C86A";
+  const referralGreen = T.accent.emerald;
 
   useEffect(() => {
     let active = true;
@@ -95,6 +97,17 @@ export function ReferralCard() {
 
   return (
     <div>
+      <style>{`
+        @keyframes catalystReferralGoldGlow {
+          0%, 100% { opacity: 0.56; transform: translate3d(-10%, -6%, 0) scale(0.96); }
+          50% { opacity: 0.92; transform: translate3d(4%, 5%, 0) scale(1.04); }
+        }
+        @keyframes catalystReferralGoldSheen {
+          0% { transform: translateX(-130%); opacity: 0; }
+          35% { opacity: 0.34; }
+          70%, 100% { transform: translateX(130%); opacity: 0; }
+        }
+      `}</style>
       <span
         style={{
           fontSize: 12,
@@ -111,30 +124,58 @@ export function ReferralCard() {
       </span>
       <div
         style={{
-          background: "transparent",
-          borderTop: `1px solid ${settingsColorAlpha(settingsRowAccent, "32")}`,
-          borderBottom: `1px solid ${T.border.subtle}`,
+          position: "relative",
+          overflow: "hidden",
+          background: `radial-gradient(circle at 14% 0%, ${settingsColorAlpha(referralGold, "24")}, transparent 34%), radial-gradient(circle at 88% 18%, ${settingsColorAlpha(referralGreen, "18")}, transparent 30%), radial-gradient(circle at 50% 100%, ${settingsColorAlpha(settingsRowAccent, "20")}, transparent 34%)`,
+          borderTop: `1px solid ${settingsColorAlpha(referralGold, "54")}`,
+          borderBottom: `1px solid ${settingsColorAlpha(referralGold, "2E")}`,
           padding: "16px 2px 14px",
+          boxShadow: `0 0 34px ${settingsColorAlpha(referralGold, "14")}`,
         }}
       >
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: "-35% -20%",
+            background: `radial-gradient(circle at 50% 50%, ${settingsColorAlpha(referralGold, "20")}, transparent 40%)`,
+            animation: "catalystReferralGoldGlow 4.8s ease-in-out infinite",
+            pointerEvents: "none",
+          }}
+        />
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: 0,
+            width: "34%",
+            background: `linear-gradient(90deg, transparent, ${settingsColorAlpha(referralGold, "24")}, transparent)`,
+            animation: "catalystReferralGoldSheen 5.8s ease-in-out infinite",
+            pointerEvents: "none",
+          }}
+        />
+        <div style={{ position: "relative", zIndex: 1 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
           <div
             style={{
               width: 36,
               height: 36,
-              borderRadius: 12,
-              background: settingsColorAlpha(settingsRowAccent, "14"),
-              border: `1px solid ${settingsColorAlpha(settingsRowAccent, "16")}`,
+              borderRadius: 999,
+              background: settingsColorAlpha(referralGold, "16"),
+              border: "none",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               flexShrink: 0,
+              boxShadow: `0 0 22px ${settingsColorAlpha(referralGold, "28")}`,
             }}
           >
-            <UiGlyph glyph="🎁" size={18} color={settingsRowAccent} />
+            <UiGlyph glyph="🎁" size={18} color={referralGold} />
           </div>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary }}>
+            <div style={{ fontSize: 15, fontWeight: 900, color: referralGold, letterSpacing: 0 }}>
               Give a month, get a month
             </div>
             <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.4, marginTop: 2 }}>
@@ -159,9 +200,9 @@ export function ReferralCard() {
             style={{
               flex: 1,
               padding: "10px 14px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
+              borderRadius: 999,
+              border: `1px solid ${settingsColorAlpha(referralGold, "36")}`,
+              background: "transparent",
               color: T.text.primary,
               opacity: privacyMode ? 0.72 : 1,
               fontSize: 16,
@@ -170,6 +211,7 @@ export function ReferralCard() {
               letterSpacing: "0.1em",
               textAlign: "center",
               cursor: privacyMode ? "not-allowed" : "pointer",
+              boxShadow: `inset 0 0 0 1px ${settingsColorAlpha(referralGold, "0F")}`,
               transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
             }}
           >
@@ -184,10 +226,10 @@ export function ReferralCard() {
             style={{
               width: 44,
               height: 44,
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.elevated,
-              color: T.text.primary,
+              borderRadius: 999,
+              border: "none",
+              background: "transparent",
+              color: referralGold,
               cursor: privacyMode ? "not-allowed" : "pointer",
               opacity: privacyMode ? 0.55 : 1,
               display: "flex",
@@ -244,6 +286,7 @@ export function ReferralCard() {
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
@@ -468,24 +511,26 @@ export function RootSettingsSection({
                 localStorage.setItem("setup-progress-dismissed", "1");
                 setSetupDismissed(true);
               }}
+              className="hover-btn"
               style={{
                 position: "absolute",
-                top: 10,
-                right: 10,
-                width: 24,
-                height: 24,
-                borderRadius: "50%",
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.surface,
-                color: T.text.muted,
+                top: 6,
+                right: 4,
+                width: 44,
+                height: 44,
+                borderRadius: 999,
+                border: "none",
+                background: "transparent",
+                color: T.accent.primary,
                 cursor: "pointer",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                fontSize: 12,
-                fontWeight: 700,
+                fontSize: 18,
+                fontWeight: 800,
                 lineHeight: 1,
                 padding: 0,
+                transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
               }}
             >
               ×
@@ -579,15 +624,21 @@ export function RootSettingsSection({
                         navTo(nextTab);
                         if (step.menu) onSelectMenu(step.menu);
                       }}
+                      className="hover-btn"
                       style={{
+                        minHeight: 36,
                         fontSize: 11,
-                        fontWeight: 800,
-                        color: T.text.primary,
-                        background: T.bg.card,
-                        border: `1px solid ${T.border.subtle}`,
+                        fontWeight: 900,
+                        color: T.accent.primary,
+                        background: "transparent",
+                        border: "none",
                         cursor: "pointer",
-                        padding: "6px 12px",
+                        padding: "0 2px",
                         borderRadius: 999,
+                        fontFamily: T.font.mono,
+                        letterSpacing: "0.04em",
+                        textTransform: "uppercase",
+                        transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
                       }}
                     >
                       Set up →

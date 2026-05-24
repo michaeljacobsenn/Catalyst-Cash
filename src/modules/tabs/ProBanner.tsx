@@ -95,6 +95,7 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
   }
 
   const visibleBenefits = PRO_BANNER_BENEFITS.slice(0, 3);
+  const emerald = T.accent.emerald;
 
   return (
     <button type="button"
@@ -104,10 +105,10 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
       onClick={handleClick}
       style={{
         width: "100%",
-        padding: "18px 18px 16px",
-        borderRadius: 24,
+        padding: "18px 18px 18px",
+        borderRadius: 20,
         border: `1px solid ${T.accent.primary}28`,
-        background: "transparent",
+        background: `radial-gradient(circle at 0% 0%, ${T.accent.primary}1F, transparent 36%), radial-gradient(circle at 100% 15%, ${emerald}18, transparent 34%)`,
         cursor: "pointer",
         display: "flex",
         flexDirection: "column",
@@ -118,6 +119,19 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
         overflow: "hidden",
       }}
     >
+      <div
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 18,
+          right: 18,
+          height: 2,
+          borderRadius: 999,
+          background: `linear-gradient(90deg, ${T.accent.primary}, ${emerald})`,
+          opacity: 0.7,
+        }}
+      />
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, position: "relative", zIndex: 1 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 10, fontWeight: 900, color: T.accent.primary, letterSpacing: "0.10em", fontFamily: T.font.mono, marginBottom: 6 }}>
@@ -134,8 +148,8 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
           style={{
             padding: "6px 10px",
             borderRadius: 999,
-            border: `1px solid ${T.accent.primary}20`,
-            background: `${T.accent.primary}10`,
+            border: "none",
+            background: `linear-gradient(135deg, ${T.accent.primary}1F, ${emerald}18)`,
             color: T.accent.primary,
             fontSize: 10,
             fontWeight: 900,
@@ -169,7 +183,7 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
               padding: "6px 6px",
               borderRadius: 999,
               background: "transparent",
-              border: `1px solid ${T.border.subtle}`,
+              border: "none",
               fontSize: 10.5,
               fontWeight: 800,
               color: T.text.secondary,

@@ -104,12 +104,12 @@ export const WizBtn = ({
     gap: 8,
     minHeight: 48,
     padding: "12px 18px",
-    borderRadius: T.radius.md,
+    borderRadius: 999,
     fontWeight: 800,
     fontSize: 13,
     lineHeight: 1.2,
     cursor: disabled ? "not-allowed" : "pointer",
-    border: `1px solid ${T.border.default}`,
+    border: "none",
     transition: "background .18s ease, border-color .18s ease, color .18s ease, opacity .18s ease, transform .18s ease",
     opacity: disabled ? 0.5 : 1,
     fontFamily: T.font.sans,
@@ -119,12 +119,13 @@ export const WizBtn = ({
   };
   const variants = {
     primary: {
-      background: T.accent.primary,
+      background: T.accent.gradient,
       color: T._mode === "light" ? "#fff" : T.text.prominent,
-      border: `1px solid ${T.accent.primary}`,
+      border: "none",
+      boxShadow: `0 12px 28px ${T.accent.primary}1F`,
     },
-    ghost: { background: T.bg.surface, color: T.text.secondary, border: `1px solid ${T.border.subtle}` },
-    skip: { background: "transparent", color: T.text.dim, border: `1px solid transparent`, fontSize: 12, padding: "8px 10px", minHeight: 40 },
+    ghost: { background: "transparent", color: T.accent.primary, border: "none" },
+    skip: { background: "transparent", color: T.text.dim, border: "none", fontSize: 12, padding: "8px 10px", minHeight: 40 },
   };
   return (
     <button

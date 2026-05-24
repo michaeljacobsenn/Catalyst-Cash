@@ -33,10 +33,10 @@ function render(element: React.ReactNode) {
 }
 
 const demoStages = [
-  { id: "everyday_momentum", name: "Maya Chen - Month 1", stageLabel: "Phase 1" },
-  { id: "debt_reset", name: "Maya Chen - Month 3", stageLabel: "Phase 2" },
-  { id: "steady_builder", name: "Maya Chen - Month 5", stageLabel: "Phase 3" },
-  { id: "wealth_builder", name: "Maya Chen - Month 6", stageLabel: "Phase 4" },
+  { id: "everyday_momentum", name: "John Smith - Month 1", stageLabel: "Phase 1" },
+  { id: "debt_reset", name: "John Smith - Month 3", stageLabel: "Phase 2" },
+  { id: "steady_builder", name: "John Smith - Month 5", stageLabel: "Phase 3" },
+  { id: "wealth_builder", name: "John Smith - Month 6", stageLabel: "Phase 4" },
 ];
 
 describe("AppShellHeader", () => {

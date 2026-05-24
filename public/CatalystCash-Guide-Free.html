@@ -119,8 +119,8 @@
       position: fixed;
       inset: 0;
       pointer-events: none;
-      background: linear-gradient(180deg, var(--accent-dim), transparent 36%);
-      opacity: 0.42;
+      background: radial-gradient(circle at 16% 0%, var(--accent-dim), transparent 34%), radial-gradient(circle at 92% 12%, var(--success-soft), transparent 30%);
+      opacity: 0.62;
     }
     .shell {
       width: min(768px, 100%);
@@ -134,15 +134,19 @@
     }
     .hero-panel,
     .panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
+      background: transparent;
+      border: 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
       box-shadow: none;
     }
     .hero-panel {
       overflow: hidden;
       position: relative;
-      background: var(--card);
+      background: radial-gradient(circle at 0% 0%, var(--accent-dim), transparent 42%), radial-gradient(circle at 100% 0%, var(--success-soft), transparent 36%);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
     }
     .hero-panel::after {
       content: "";
@@ -247,11 +251,11 @@
     .cta-button {
       min-height: 36px;
       padding: 8px 13px;
-      border-radius: var(--radius-md);
-      background: var(--accent);
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--accent), var(--success));
       color: #fff;
       font-weight: 800;
-      box-shadow: none;
+      box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 22%, transparent);
     }
     .cta-button:hover,
     .ghost-button:hover,
@@ -262,17 +266,17 @@
     .ghost-button {
       min-height: 36px;
       padding: 8px 13px;
-      border-radius: var(--radius-md);
+      border-radius: 999px;
       background: transparent;
       color: var(--text);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-subtle);
     }
     .hero-stats {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 8px;
+      gap: 6px;
       background: transparent;
-      padding: 12px;
+      padding: 10px 12px 12px;
       position: relative;
       z-index: 1;
     }
@@ -280,11 +284,11 @@
       min-width: 0;
       display: grid;
       gap: 4px;
-      background: var(--card);
+      background: transparent;
       border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 10px 11px;
-      min-height: 104px;
+      border-radius: 14px;
+      padding: 9px 10px;
+      min-height: 68px;
       box-shadow: none;
     }
     .stat-label {
@@ -317,7 +321,7 @@
       padding: 8px 12px;
       border-radius: 999px;
       border: 1px solid var(--border);
-      background: var(--card);
+      background: transparent;
       color: var(--text2);
       font-size: 12px;
       box-shadow: none;
@@ -328,8 +332,8 @@
       margin-top: 12px;
     }
     .panel {
-      padding: clamp(15px, 2.4vw, 18px);
-      margin-bottom: 2px;
+      padding: clamp(16px, 2.4vw, 20px) 2px;
+      margin-bottom: 0;
     }
     .section-head {
       display: flex;
@@ -364,11 +368,11 @@
       gap: 10px;
     }
     .info-card {
-      background: var(--card);
+      background: color-mix(in srgb, var(--surface) 72%, transparent);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-md);
-      padding: 14px;
-      min-height: 124px;
+      padding: 13px;
+      min-height: 108px;
       box-shadow: none;
     }
     .info-card-locked {
@@ -447,7 +451,7 @@
       border-radius: var(--radius-md);
       display: grid;
       place-items: center;
-      background: var(--accent-dim);
+      background: transparent;
       border: 1px solid var(--border-focus);
       color: var(--accent);
       font-weight: 800;
@@ -631,13 +635,13 @@
       <div class="hero-panel">
         <div class="hero-top">
           <div class="eyebrow-row">
-            <span class="eyebrow">Free Guide</span>
+            <span class="eyebrow">Free guide</span>
             <span class="eyebrow-sub">Included · Free Plan</span>
           </div>
           <div class="hero-copy">
-            <h1>A simple weekly money check-in.</h1>
-            <p>Catalyst Cash helps you answer the money questions that come up every week: what can I spend, what bill is next, which card should I use, and what should I fix first?</p>
-            <p>A lean guide to setup, weekly checks, results, tools, privacy, and plan limits.</p>
+            <h1>A focused weekly money check-in.</h1>
+            <p>Catalyst Cash helps you answer the weekly money questions that actually change decisions: what can I spend, what bill is next, which card should I use, and what should I fix first?</p>
+            <p>Setup, weekly checks, tools, privacy, and plan limits in one clean reference.</p>
           </div>
           <div class="hero-actions">
             <a class="ghost-button" href="#overview">Start with the overview</a>
@@ -659,8 +663,8 @@
   
           
     <div class="stat-card">
-      <div class="stat-label">AI models</div>
-      <div class="stat-value">OpenAI-powered Catalyst AI</div>
+      <div class="stat-label">AI help</div>
+      <div class="stat-value">Catalyst AI essentials</div>
     </div>
   
           
@@ -705,7 +709,7 @@
         <h3>Use it before decisions</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Open Catalyst before payday planning, a large purchase, a card payment, or a subscription cleanup. It turns your balances, bills, and recent context into a short action list. The goal is not to track every penny. The goal is to know what matters next and what can wait.</p>
+      <p>Open Catalyst before payday planning, a large purchase, a card payment, or a subscription cleanup. It turns balances, bills, and recent context into a short action list.</p>
     </article>
   
     <article class="info-card">
@@ -713,7 +717,7 @@
         <h3>Start small</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>You do not need a perfect setup. A few balances, your main bills, and one audit are enough to make the dashboard useful. Add more accounts and details when they help answer a real question. Keep setup practical, current, simple, useful, and easy to maintain.</p>
+      <p>You do not need a perfect setup. A few balances, your main bills, and one audit are enough to make the app useful. Add detail when it helps answer a real question.</p>
     </article>
   
     <article class="info-card">
@@ -721,7 +725,7 @@
         <h3>Come back weekly</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>The app is most helpful when it becomes a rhythm. Each audit gives you a snapshot. The archive shows whether your choices are working. If the same warning keeps appearing, that is the place to focus.</p>
+      <p>The app is most helpful as a weekly rhythm. Each audit gives you a snapshot; repeated warnings show where to focus.</p>
     </article>
   
         </div>
@@ -740,7 +744,7 @@
       <div class="step-index">1</div>
       <div>
         <h3>Add your core money picture</h3>
-        <p>Start with checking, savings, the credit cards you use, and any debt that affects your monthly cash. Manual entry is fine. Plaid can save time later. Do not worry about edge cases on day one. Get the accounts that drive normal spending and bills.</p>
+        <p>Start with checking, savings, the credit cards you use, and debt that affects monthly cash. Manual entry is fine; Plaid can save time later.</p>
       </div>
     </div>
   
@@ -748,7 +752,7 @@
       <div class="step-index">2</div>
       <div>
         <h3>Add bills and subscriptions</h3>
-        <p>Enter rent, loans, insurance, subscriptions, and minimum card payments. Dates matter because the app watches timing, not just totals. A small bill can still create stress if it lands before income and after other drafts.</p>
+        <p>Enter rent, loans, insurance, subscriptions, and minimum card payments. Dates matter because timing can matter as much as the total.</p>
       </div>
     </div>
   
@@ -756,7 +760,7 @@
       <div class="step-index">3</div>
       <div>
         <h3>Set your safety numbers</h3>
-        <p>Add a checking buffer, emergency floor, weekly spend allowance, and any savings goals you care about. These numbers shape safe-to-spend and alerts. Choose numbers you can actually follow. You can tighten them later as your routine improves.</p>
+        <p>Add a checking buffer, emergency floor, weekly spend allowance, and key savings goals. Choose numbers you can actually follow.</p>
       </div>
     </div>
   
@@ -764,7 +768,7 @@
       <div class="step-index">4</div>
       <div>
         <h3>Run the first audit</h3>
-        <p>Run an audit once the basics are in. You will get a score, warnings, a safe-to-spend read, and a short list of next moves. Treat the first audit as a baseline. The next one will be more useful after you update what changed. Save the result so your trend starts today and history can compare clearly later too.</p>
+        <p>Run an audit once the basics are in. Treat the first result as a baseline; the next one gets sharper after you update what changed.</p>
       </div>
     </div>
   
@@ -784,7 +788,7 @@
       <div class="step-index">1</div>
       <div>
         <h3>Refresh what changed</h3>
-        <p>After payday or bill day, update balances or sync connected accounts. The cleaner the input, the clearer the audit. This usually means checking cash, card balances, and bills that posted since your last visit. It also means removing bills you no longer pay.</p>
+        <p>After payday or bill day, update balances or sync connected accounts. Cleaner inputs make the audit clearer.</p>
       </div>
     </div>
   
@@ -792,7 +796,7 @@
       <div class="step-index">2</div>
       <div>
         <h3>Read the top warning first</h3>
-        <p>Start with the status, health score, and first move. If something is urgent, handle that before browsing details. The first warning is designed to answer: what could hurt me soon if I ignore it? That keeps the routine fast and focused.</p>
+        <p>Start with the status, health score, and first move. If something is urgent, handle that before browsing details.</p>
       </div>
     </div>
   
@@ -800,7 +804,7 @@
       <div class="step-index">3</div>
       <div>
         <h3>Check cash timing</h3>
-        <p>Look at upcoming bills, safe-to-spend, and the next few days of cash flow. This prevents small timing problems from becoming overdrafts or card debt. If the week looks tight, delay flexible spending before touching your buffer. Timing is often the issue.</p>
+        <p>Look at upcoming bills, safe-to-spend, and the next few days of cash flow. If the week looks tight, protect the buffer first.</p>
       </div>
     </div>
   
@@ -808,7 +812,7 @@
       <div class="step-index">4</div>
       <div>
         <h3>Act, then update</h3>
-        <p>If you pay a card, cancel a subscription, or move cash, update the app. Your next audit should start from what is true now. The loop is simple: refresh, read, act, update, and compare next week. Do not wait for a perfect spreadsheet or every receipt. Consistency beats precision here for most people.</p>
+        <p>If you pay a card, cancel a subscription, or move cash, update the app. The loop is simple: refresh, read, act, update, compare.</p>
       </div>
     </div>
   
@@ -829,7 +833,7 @@
         <h3>Health score</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>A quick read on risk. It looks at cash, debt, utilization, bills, and momentum. Use it as a signal, not a grade on your life. A lower score means the app sees pressure you should inspect. A higher score means fewer urgent constraints. Tap into details when the score surprises you.</p>
+      <p>A quick read on pressure across cash, debt, utilization, bills, and momentum. Use it as a signal, not a grade.</p>
     </article>
   
     <article class="info-card">
@@ -837,7 +841,7 @@
         <h3>Safe-to-spend</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>This is the daily number. It starts with available cash, then subtracts bills, debt obligations, and the buffer you want to protect. If this number feels too high or too low, adjust your bills, buffer, or balances before trusting it. This is the number to check before flexible spending, dining out, extra shopping, travel, gifts, upgrades, errands, or weekend splurges.</p>
+      <p>This starts with available cash, then subtracts bills, debt obligations, and the buffer you want to protect. Check it before flexible spending.</p>
     </article>
   
     <article class="info-card">
@@ -845,7 +849,7 @@
         <h3>Next move</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>This is the action the app thinks matters most right now. It may be paying debt, protecting cash, checking a bill, or pausing spending. Do this first when you want a practical place to start. It is meant to cut through the noise.</p>
+      <p>This is the action that matters most right now: debt, cash protection, bill timing, or a spending pause.</p>
     </article>
   
     <article class="info-card">
@@ -853,7 +857,7 @@
         <h3>Trend</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>One audit tells you where you are. Several audits show direction. Watch whether score, debt, cash, and warnings are moving the right way. A small steady improvement is often more useful than one perfect week. Use trend when a single week feels weird or unusually expensive.</p>
+      <p>One audit tells you where you are. Several audits show direction across score, debt, cash, and repeated warnings.</p>
     </article>
   
         </div>
@@ -873,7 +877,7 @@
         <h3>Can I spend this?</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Use Dashboard and Cash Flow. Check safe-to-spend, upcoming bills, and the next few days before you say yes to a purchase. If a bill is close, protect that cash first. If the week is clear, the decision is easier. This is the fastest everyday workflow for spending calls and tradeoffs.</p>
+      <p>Use Dashboard and Cash Flow. Check safe-to-spend, upcoming bills, and the next few days before you say yes.</p>
     </article>
   
     <article class="info-card">
@@ -881,7 +885,7 @@
         <h3>What should I fix first?</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Run an Audit. It ranks the next move from your current numbers, then gives you the context behind the recommendation. This is the best starting point when everything feels equally important.</p>
+      <p>Run an audit. It ranks the next move from your current numbers and explains the recommendation.</p>
     </article>
   
     <article class="info-card">
@@ -889,7 +893,7 @@
         <h3>What bill is next?</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Use Cash Flow and Bills. Track due dates, subscriptions, and recurring charges so you are not surprised by a drawdown. Pro can also help draft cancel, downgrade, or negotiation messages.</p>
+      <p>Use Cash Flow and Bills. Track due dates, subscriptions, and recurring charges so you are not surprised.</p>
     </article>
   
     <article class="info-card">
@@ -897,7 +901,7 @@
         <h3>Which card should I use?</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Use Rewards. Catalyst matches your wallet to categories and 450+ merchants, then points you toward the better card for that purchase. It can account for rewards, caps, and bonus progress.</p>
+      <p>Use Rewards. Catalyst matches your wallet to categories and merchants, then points you toward the better card.</p>
     </article>
   
     <article class="info-card info-card-locked">
@@ -905,7 +909,7 @@
         <h3>Where did my money go?</h3>
         <span class="status-pill status-pro status-locked">Pro unlock</span>
       </div>
-      <p>Use the transaction tools. Pro can search and export up to about 395 recent transactions so you can find charges and patterns. Use this when a balance changed and you need the trail behind it. It is also useful before subscription cleanup.</p>
+      <p>Use the transaction tools. Pro can search and export recent activity so you can find charges and patterns.</p>
     </article>
   
     <article class="info-card">
@@ -913,7 +917,7 @@
         <h3>Can I ask a follow-up?</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Use Ask AI. Ask plain questions like which debt to pay first, why your score changed, or how a purchase affects your week. Good questions are specific and tied to a decision.</p>
+      <p>Use Ask AI. Ask plain questions tied to a decision: debt order, score changes, or a purchase tradeoff.</p>
     </article>
   
     <article class="info-card">
@@ -921,7 +925,7 @@
         <h3>How do I recover my setup?</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Use Settings. Turn on passcode, enable backups if you want them, create encrypted exports, and manage restore options. Recovery works best when you set it up before you need it.</p>
+      <p>Use Settings. Turn on passcode, choose backups, create encrypted exports, and manage restore options.</p>
     </article>
   
         </div>
@@ -931,7 +935,7 @@
         <div class="section-head">
           <div>
             <span class="section-kicker">Plans</span>
-            <h2>Free vs Pro</h2>
+            <h2>Free vs. Pro</h2>
           </div>
           <div class="price-strip">
             <span>$12.99/mo</span>
@@ -947,7 +951,7 @@
           </div>
           
     <div class="matrix-row">
-      <div class="matrix-label"><span>📊</span>AI Audits</div>
+      <div class="matrix-label"><span>📊</span>Audits</div>
       <div class="matrix-free">2 / week</div>
       <div class="matrix-pro">20 / month</div>
     </div>
@@ -965,27 +969,27 @@
     </div>
   
     <div class="matrix-row">
-      <div class="matrix-label"><span>📜</span>Audit History</div>
-      <div class="matrix-free">See last 12; archive retained</div>
-      <div class="matrix-pro">Full retained archive, up to 500</div>
+      <div class="matrix-label"><span>📜</span>History</div>
+      <div class="matrix-free">Latest 12 visible</div>
+      <div class="matrix-pro">Full archive, up to 500</div>
     </div>
   
     <div class="matrix-row">
       <div class="matrix-label"><span>📒</span>Transactions</div>
-      <div class="matrix-free">Small preview</div>
-      <div class="matrix-pro">Up to about 395 with search + export</div>
+      <div class="matrix-free">Preview</div>
+      <div class="matrix-pro">Search + export</div>
     </div>
   
     <div class="matrix-row">
       <div class="matrix-label"><span>💳</span>Rewards</div>
       <div class="matrix-free">Best card pick</div>
-      <div class="matrix-pro">Ranking stack + bonus tracking</div>
+      <div class="matrix-pro">Rankings + bonuses</div>
     </div>
   
     <div class="matrix-row">
       <div class="matrix-label"><span>🔁</span>Bills</div>
       <div class="matrix-free">Track bills</div>
-      <div class="matrix-pro">Cancel, negotiate, and email scripts</div>
+      <div class="matrix-pro">Cancel + negotiation help</div>
     </div>
   
     <div class="matrix-row">
@@ -1070,7 +1074,7 @@
         <h3>Progress over time</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Recommendations use recent audits as context. The goal is not one perfect score. The goal is fewer warnings and better choices week after week. When history grows, trend matters more than a single snapshot. This is why retained history matters for upgrade continuity and review later.</p>
+      <p>Recommendations use recent audits as context. The goal is fewer warnings and better choices week after week.</p>
     </article>
   
         </div>
@@ -1130,7 +1134,7 @@
         <h3>Restore</h3>
         <span class="status-pill status-all">All plans</span>
       </div>
-      <p>Recovery options live in Settings. Keep recovery keys and passphrases outside the app. A backup only helps if you can unlock it later. Test your recovery habits before relying on them during a phone change. Treat recovery as part of setup, not cleanup later on purpose.</p>
+      <p>Recovery options live in Settings. Keep recovery keys and passphrases outside the app so a backup can actually help later.</p>
     </article>
   
         </div>
@@ -1139,7 +1143,7 @@
       <section class="panel" id="faq">
         <div class="section-head">
           <div>
-            <span class="section-kicker">Common Questions</span>
+            <span class="section-kicker">Common questions</span>
             <h2>Quick answers to things people usually ask</h2>
           </div>
         </div>

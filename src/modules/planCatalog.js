@@ -61,14 +61,14 @@ export const PLAN_DISPLAY = {
   free: {
     audits: `${FREE_AUDIT_LIMIT} audits / week`,
     chats: `${FREE_CHAT_LIMIT} Ask AI / day`,
-    models: "OpenAI-powered Catalyst AI",
+    models: "Catalyst AI essentials",
     plaid: `${INSTITUTION_LIMITS.free} Plaid institution`,
     history: `Last ${FREE_HISTORY_LIMIT} audits`,
   },
   pro: {
     audits: `${PRO_MONTHLY_AUDIT_CAP} audits / month`,
     chats: `${PRO_DAILY_CHAT_CAP} Ask AI / day`,
-    models: "Catalyst AI with advanced planning modes",
+    models: "Catalyst AI with deeper planning modes",
     plaid: `Up to ${INSTITUTION_LIMITS.pro} Plaid institutions`,
     history: "Full audit archive",
   },
@@ -81,13 +81,13 @@ export const PROMO_FACTS = {
   plaid: PLAN_DISPLAY.pro.plaid,
   ledger: "full ledger",
   rewards: "full card ranking",
-  models: "premium AI models",
+  models: "deeper planning modes",
   renewals: "auto-detect + AI scripts",
 };
 
 export const PRO_BANNER_BENEFITS = [
   { emoji: "📊", text: `${PRO_MONTHLY_AUDIT_CAP} audits/mo` },
-  { emoji: "💬", text: `${PRO_DAILY_CHAT_CAP} AskAI/day` },
+  { emoji: "💬", text: `${PRO_DAILY_CHAT_CAP} Ask AI/day` },
   { emoji: "📈", text: "Full archive" },
   { emoji: "🏦", text: `${INSTITUTION_LIMITS.pro} Plaid institutions` },
 ];

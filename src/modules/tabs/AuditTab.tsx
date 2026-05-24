@@ -320,9 +320,14 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                 </div>
                 <button type="button"
                   onClick={onOpenHistory}
+                  className="hover-btn"
                   style={{
-                    padding: 0,
+                    minHeight: 40,
+                    padding: "8px 0",
                     border: "none",
+                    borderTop: `1px solid ${SECTION_TONES.primary}4A`,
+                    borderBottom: `1px solid ${SECTION_TONES.primary}4A`,
+                    borderRadius: 0,
                     background: "transparent",
                     color: SECTION_TONES.primary,
                     fontSize: 12,
@@ -330,7 +335,9 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                     cursor: "pointer",
                     display: "inline-flex",
                     alignItems: "center",
+                    justifyContent: "center",
                     gap: 5,
+                    transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
                   }}
                 >
                   View all

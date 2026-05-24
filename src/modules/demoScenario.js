@@ -34,7 +34,7 @@ function buildHolding(bucket, index, scenarioId, holding = {}) {
 export const DEMO_SCENARIO_ORDER = ["everyday_momentum", "debt_reset", "steady_builder", "wealth_builder"];
 
 const DEMO_PERSONA = {
-  preferredName: "Maya Chen",
+  preferredName: "John Smith",
   incomeSource: "Product manager salary",
   checking: { bank: "Capital One", name: "360 Checking", accountType: "checking", mask: "2190" },
   emergencySavings: { bank: "Ally", name: "Emergency Fund", accountType: "savings", mask: "3301" },
@@ -234,7 +234,7 @@ function buildStagePreset({
       taxBracketPercent: 22,
       _demoStage: id,
       notes:
-        "Maya Chen is using Catalyst to move from high-interest card debt toward a healthier cash buffer and steady long-term investing.",
+        "John Smith is using Catalyst to move from high-interest card debt toward a healthier cash buffer and steady long-term investing.",
     },
     formNotes,
     personalRules,
@@ -244,7 +244,7 @@ function buildStagePreset({
 const DEMO_SCENARIO_PRESETS = {
   everyday_momentum: buildStagePreset({
     id: "everyday_momentum",
-    name: "Maya Chen - Month 1",
+    name: "John Smith - Month 1",
     description: "Starting point: high card debt, thin liquidity, no active investing, and one clear payoff priority.",
     stageIndex: 1,
     currentOffsetWeeks: -21,
@@ -273,13 +273,13 @@ const DEMO_SCENARIO_PRESETS = {
       { name: "Home Down Payment", targetAmount: 12000, currentAmount: 450, targetDateOffset: 420 },
     ],
     formNotes:
-      "Maya is current on bills but carrying high-interest card debt. Protect the checking floor, then send true surplus to the SavorOne balance first.",
+      "John is current on bills but carrying high-interest card debt. Protect the checking floor, then send true surplus to the SavorOne balance first.",
     personalRules:
       "Keep the advice practical and nonjudgmental. Protect the floor, avoid draining savings, and focus true surplus on the highest-APR card.",
   }),
   debt_reset: buildStagePreset({
     id: "debt_reset",
-    name: "Maya Chen - Month 3",
+    name: "John Smith - Month 3",
     description: "Debt reset: card balances are down and the emergency fund is starting to recover.",
     stageIndex: 2,
     currentOffsetWeeks: -14,
@@ -308,13 +308,13 @@ const DEMO_SCENARIO_PRESETS = {
       { name: "Home Down Payment", targetAmount: 12000, currentAmount: 650, targetDateOffset: 400 },
     ],
     formNotes:
-      "Maya has reduced the balances but the payoff plan still matters. Keep the floor intact and route this week's surplus to SavorOne before adding new investing.",
+      "John has reduced the balances but the payoff plan still matters. Keep the floor intact and route this week's surplus to SavorOne before adding new investing.",
     personalRules:
       "Celebrate progress without overstating it. Keep paying down high-APR debt while rebuilding the cash buffer.",
   }),
   steady_builder: buildStagePreset({
     id: "steady_builder",
-    name: "Maya Chen - Month 5",
+    name: "John Smith - Month 5",
     description: "Steady builder: liquidity is improving, investments are still minimal, and card debt is low enough to see the finish line.",
     stageIndex: 3,
     currentOffsetWeeks: -7,
@@ -344,13 +344,13 @@ const DEMO_SCENARIO_PRESETS = {
       { name: "Home Down Payment", targetAmount: 12000, currentAmount: 1000, targetDateOffset: 380 },
     ],
     formNotes:
-      "Maya's buffer is growing and the remaining balances are manageable. Finish the high-APR payoff before increasing Roth contributions.",
+      "John's buffer is growing and the remaining balances are manageable. Finish the high-APR payoff before increasing Roth contributions.",
     personalRules:
       "The tone should feel constructive: low card debt, better liquidity, and one more payoff push before investing ramps.",
   }),
   wealth_builder: buildStagePreset({
     id: "wealth_builder",
-    name: "Maya Chen - Month 6",
+    name: "John Smith - Month 6",
     description: "Wealth builder: revolving debt is cleared, liquidity is healthy, and the next step is Roth investing.",
     stageIndex: 4,
     currentOffsetWeeks: 0,
@@ -380,7 +380,7 @@ const DEMO_SCENARIO_PRESETS = {
       { name: "Home Down Payment", targetAmount: 12000, currentAmount: 1500, targetDateOffset: 360 },
     ],
     formNotes:
-      "Maya has cleared revolving debt and protected the operating floor. Use this week's true surplus to restart Roth progress while the emergency fund continues building.",
+      "John has cleared revolving debt and protected the operating floor. Use this week's true surplus to restart Roth progress while the emergency fund continues building.",
     personalRules:
       "Do not call this perfect. The debt is handled, liquidity is healthy, and the smart next move is a measured Roth contribution plus continued reserve building.",
   }),

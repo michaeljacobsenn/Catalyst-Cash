@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 describe("demo audit payload", () => {
-  it("loads the first Maya Chen demo stage with payoff-first guidance", () => {
+  it("loads the first John Smith demo stage with payoff-first guidance", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-17T12:00:00.000Z"));
     globalThis.window = globalThis.window || {};
@@ -59,7 +59,7 @@ describe("demo audit payload", () => {
     expect(payload.audit.parsed.degraded).toBeNull();
     expect(payload.audit.parsed.status).toBe("RED");
     expect(payload.audit.demoScenarioId).toBe(getDefaultDemoScenarioId());
-    expect(payload.audit.demoScenarioName).toBe("Maya Chen - Month 1");
+    expect(payload.audit.demoScenarioName).toBe("John Smith - Month 1");
     expect(payload.audit.moveChecks).toEqual({});
     expect(payload.audit.demoPortfolio?.cards).toHaveLength(payload.demoCards.length);
     expect(payload.audit.demoPortfolio?.bankAccounts).toHaveLength(payload.demoBankAccounts.length);
@@ -174,7 +174,7 @@ describe("demo audit payload", () => {
     expect(Object.keys(payload.audit.parsed.categories || {})).toEqual(Object.keys(scenario.budgetActuals || {}));
   });
 
-  it("models one Maya Chen persona progressing across the four curated demo stages", () => {
+  it("models one John Smith persona progressing across the four curated demo stages", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-17T12:00:00.000Z"));
     const referenceDate = new Date("2026-05-17T12:00:00.000Z");
@@ -188,7 +188,7 @@ describe("demo audit payload", () => {
     const bankIdentity = (scenario) => scenario.bankAccounts.map((account) => [account.bank, account.name, account.accountType, account.mask]);
     const goalIdentity = (scenario) => scenario.financialConfig.savingsGoals.map((goal) => goal.name);
 
-    expect(stages.map(({ scenario }) => scenario.financialConfig.preferredName)).toEqual(["Maya Chen", "Maya Chen", "Maya Chen", "Maya Chen"]);
+    expect(stages.map(({ scenario }) => scenario.financialConfig.preferredName)).toEqual(["John Smith", "John Smith", "John Smith", "John Smith"]);
     for (const { scenario } of stages.slice(1)) {
       expect(cardIdentity(scenario)).toEqual(cardIdentity(first));
       expect(bankIdentity(scenario)).toEqual(bankIdentity(first));
@@ -201,10 +201,10 @@ describe("demo audit payload", () => {
     expect(stages.map(({ payload }) => payload.audit.parsed.healthScore?.score)).toEqual([71, 77, 84, 89]);
     expect(stages.map(({ payload }) => payload.audit.parsed.healthScore?.grade)).toEqual(["C-", "C+", "B", "B+"]);
     expect(stages.map(({ payload }) => payload.audit.demoScenarioName)).toEqual([
-      "Maya Chen - Month 1",
-      "Maya Chen - Month 3",
-      "Maya Chen - Month 5",
-      "Maya Chen - Month 6",
+      "John Smith - Month 1",
+      "John Smith - Month 3",
+      "John Smith - Month 5",
+      "John Smith - Month 6",
     ]);
     expect(stages.map(({ payload }) => payload.audit.parsed.structured.nextAction?.title)).toEqual([
       "Move $422.00 from Checking to SavorOne today.",
@@ -290,8 +290,8 @@ describe("demo audit payload", () => {
     const payload = getDemoAuditPayload({}, [], "steady_builder");
 
     expect(payload.audit.demoScenarioId).toBe("steady_builder");
-    expect(payload.audit.demoScenarioName).toBe("Maya Chen - Month 5");
-    expect(payload.demoScenarioMeta.name).toBe("Maya Chen - Month 5");
+    expect(payload.audit.demoScenarioName).toBe("John Smith - Month 5");
+    expect(payload.demoScenarioMeta.name).toBe("John Smith - Month 5");
     expect(payload.demoConfig._demoStage).toBe("steady_builder");
     expect(payload.audit.parsed.healthScore?.score).toBe(84);
     expect(payload.demoCards.find((card) => card.nickname === "SavorOne")?.balance).toBe(1800);
@@ -311,7 +311,7 @@ describe("demo audit payload", () => {
     const payload = getDemoAuditPayload({}, [], "debt_reset");
 
     expect(payload.audit.demoScenarioId).toBe("debt_reset");
-    expect(payload.audit.demoScenarioName).toBe("Maya Chen - Month 3");
+    expect(payload.audit.demoScenarioName).toBe("John Smith - Month 3");
     expect(payload.audit.parsed.healthScore?.score).toBe(77);
     expect(payload.audit.parsed.healthScore?.grade).toBe("C+");
     expect(payload.audit.parsed.status).toBe("YELLOW");

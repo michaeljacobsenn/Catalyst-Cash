@@ -13,7 +13,7 @@ describe("resolveStoredThemeMode", () => {
     expect(resolveStoredThemeMode("system", undefined)).toBe("system");
   });
 
-  it("defaults to system when nothing is stored yet", () => {
-    expect(resolveStoredThemeMode(null, null)).toBe("system");
+  it("defaults to dark when nothing is stored yet", () => {
+    expect(resolveStoredThemeMode(null, null)).toBe("dark");
   });
 });

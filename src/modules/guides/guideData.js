@@ -13,9 +13,9 @@ export const PLAN_FACTS = {
     id: "free",
     label: "Free Plan",
     badge: "Included",
-    heroTitle: "A simple weekly money check-in.",
+    heroTitle: "A focused weekly money check-in.",
     heroBody:
-      "Catalyst Cash helps you answer the money questions that come up every week: what can I spend, what bill is next, which card should I use, and what should I fix first?",
+      "Catalyst Cash helps you answer the weekly money questions that actually change decisions: what can I spend, what bill is next, which card should I use, and what should I fix first?",
     audits: PLAN_DISPLAY.free.audits,
     chats: PLAN_DISPLAY.free.chats,
     models: PLAN_DISPLAY.free.models,
@@ -28,7 +28,7 @@ export const PLAN_FACTS = {
     badge: "Unlocked",
     heroTitle: "More checks, more accounts, more context.",
     heroBody:
-      "Pro is for people who want a broader view of their money. Connect more institutions, ask more questions, search recent transactions, and keep a 500-entry audit archive. Use it when one weekly check is not enough each month.",
+      "Pro expands the workspace with more connected institutions, more questions, transaction search, and a retained audit archive for trend review.",
     audits: PLAN_DISPLAY.pro.audits,
     chats: PLAN_DISPLAY.pro.chats,
     models: PLAN_DISPLAY.pro.models,
@@ -48,13 +48,13 @@ export const PRICING_FACTS = {
 };
 
 export const PAYWALL_FEATURES = [
-  { label: "AI Audits", free: `${FREE_AUDIT_LIMIT} / week`, pro: `${PRO_MONTHLY_AUDIT_CAP} / month`, icon: "📊" },
+  { label: "Audits", free: `${FREE_AUDIT_LIMIT} / week`, pro: `${PRO_MONTHLY_AUDIT_CAP} / month`, icon: "📊" },
   { label: "Ask AI", free: `${FREE_CHAT_LIMIT} / day`, pro: `${PRO_DAILY_CHAT_CAP} / day`, icon: "💬" },
   { label: "Plaid", free: `${INSTITUTION_LIMITS.free} institution`, pro: `${INSTITUTION_LIMITS.pro} institutions`, icon: "🏦" },
-  { label: "Audit History", free: "See last 12; archive retained", pro: "Full retained archive, up to 500", icon: "📜" },
-  { label: "Transactions", free: "Small preview", pro: "Up to about 395 with search + export", icon: "📒" },
-  { label: "Rewards", free: "Best card pick", pro: "Ranking stack + bonus tracking", icon: "💳" },
-  { label: "Bills", free: "Track bills", pro: "Cancel, negotiate, and email scripts", icon: "🔁" },
+  { label: "History", free: "Latest 12 visible", pro: "Full archive, up to 500", icon: "📜" },
+  { label: "Transactions", free: "Preview", pro: "Search + export", icon: "📒" },
+  { label: "Rewards", free: "Best card pick", pro: "Rankings + bonuses", icon: "💳" },
+  { label: "Bills", free: "Track bills", pro: "Cancel + negotiation help", icon: "🔁" },
   { label: "Pricing", free: "$0", pro: `${PRICING_FACTS.monthly} / ${PRICING_FACTS.yearly} / ${PRICING_FACTS.lifetime}`, icon: "💵" },
 ];
 
@@ -62,17 +62,17 @@ export const OVERVIEW_CARDS = [
   {
     title: "Use it before decisions",
     body:
-      "Open Catalyst before payday planning, a large purchase, a card payment, or a subscription cleanup. It turns your balances, bills, and recent context into a short action list. The goal is not to track every penny. The goal is to know what matters next and what can wait.",
+      "Open Catalyst before payday planning, a large purchase, a card payment, or a subscription cleanup. It turns balances, bills, and recent context into a short action list.",
   },
   {
     title: "Start small",
     body:
-      "You do not need a perfect setup. A few balances, your main bills, and one audit are enough to make the dashboard useful. Add more accounts and details when they help answer a real question. Keep setup practical, current, simple, useful, and easy to maintain.",
+      "You do not need a perfect setup. A few balances, your main bills, and one audit are enough to make the app useful. Add detail when it helps answer a real question.",
   },
   {
     title: "Come back weekly",
     body:
-      "The app is most helpful when it becomes a rhythm. Each audit gives you a snapshot. The archive shows whether your choices are working. If the same warning keeps appearing, that is the place to focus.",
+      "The app is most helpful as a weekly rhythm. Each audit gives you a snapshot; repeated warnings show where to focus.",
   },
 ];
 
@@ -80,22 +80,22 @@ export const FIRST_ACTION_STEPS = [
   {
     title: "Add your core money picture",
     body:
-      "Start with checking, savings, the credit cards you use, and any debt that affects your monthly cash. Manual entry is fine. Plaid can save time later. Do not worry about edge cases on day one. Get the accounts that drive normal spending and bills.",
+      "Start with checking, savings, the credit cards you use, and debt that affects monthly cash. Manual entry is fine; Plaid can save time later.",
   },
   {
     title: "Add bills and subscriptions",
     body:
-      "Enter rent, loans, insurance, subscriptions, and minimum card payments. Dates matter because the app watches timing, not just totals. A small bill can still create stress if it lands before income and after other drafts.",
+      "Enter rent, loans, insurance, subscriptions, and minimum card payments. Dates matter because timing can matter as much as the total.",
   },
   {
     title: "Set your safety numbers",
     body:
-      "Add a checking buffer, emergency floor, weekly spend allowance, and any savings goals you care about. These numbers shape safe-to-spend and alerts. Choose numbers you can actually follow. You can tighten them later as your routine improves.",
+      "Add a checking buffer, emergency floor, weekly spend allowance, and key savings goals. Choose numbers you can actually follow.",
   },
   {
     title: "Run the first audit",
     body:
-      "Run an audit once the basics are in. You will get a score, warnings, a safe-to-spend read, and a short list of next moves. Treat the first audit as a baseline. The next one will be more useful after you update what changed. Save the result so your trend starts today and history can compare clearly later too.",
+      "Run an audit once the basics are in. Treat the first result as a baseline; the next one gets sharper after you update what changed.",
   },
 ];
 
@@ -103,22 +103,22 @@ export const WORKFLOW_STEPS = [
   {
     title: "Refresh what changed",
     body:
-      "After payday or bill day, update balances or sync connected accounts. The cleaner the input, the clearer the audit. This usually means checking cash, card balances, and bills that posted since your last visit. It also means removing bills you no longer pay.",
+      "After payday or bill day, update balances or sync connected accounts. Cleaner inputs make the audit clearer.",
   },
   {
     title: "Read the top warning first",
     body:
-      "Start with the status, health score, and first move. If something is urgent, handle that before browsing details. The first warning is designed to answer: what could hurt me soon if I ignore it? That keeps the routine fast and focused.",
+      "Start with the status, health score, and first move. If something is urgent, handle that before browsing details.",
   },
   {
     title: "Check cash timing",
     body:
-      "Look at upcoming bills, safe-to-spend, and the next few days of cash flow. This prevents small timing problems from becoming overdrafts or card debt. If the week looks tight, delay flexible spending before touching your buffer. Timing is often the issue.",
+      "Look at upcoming bills, safe-to-spend, and the next few days of cash flow. If the week looks tight, protect the buffer first.",
   },
   {
     title: "Act, then update",
     body:
-      "If you pay a card, cancel a subscription, or move cash, update the app. Your next audit should start from what is true now. The loop is simple: refresh, read, act, update, and compare next week. Do not wait for a perfect spreadsheet or every receipt. Consistency beats precision here for most people.",
+      "If you pay a card, cancel a subscription, or move cash, update the app. The loop is simple: refresh, read, act, update, compare.",
   },
 ];
 
@@ -126,22 +126,22 @@ export const DASHBOARD_GUIDE_CARDS = [
   {
     title: "Health score",
     body:
-      "A quick read on risk. It looks at cash, debt, utilization, bills, and momentum. Use it as a signal, not a grade on your life. A lower score means the app sees pressure you should inspect. A higher score means fewer urgent constraints. Tap into details when the score surprises you.",
+      "A quick read on pressure across cash, debt, utilization, bills, and momentum. Use it as a signal, not a grade.",
   },
   {
     title: "Safe-to-spend",
     body:
-      "This is the daily number. It starts with available cash, then subtracts bills, debt obligations, and the buffer you want to protect. If this number feels too high or too low, adjust your bills, buffer, or balances before trusting it. This is the number to check before flexible spending, dining out, extra shopping, travel, gifts, upgrades, errands, or weekend splurges.",
+      "This starts with available cash, then subtracts bills, debt obligations, and the buffer you want to protect. Check it before flexible spending.",
   },
   {
     title: "Next move",
     body:
-      "This is the action the app thinks matters most right now. It may be paying debt, protecting cash, checking a bill, or pausing spending. Do this first when you want a practical place to start. It is meant to cut through the noise.",
+      "This is the action that matters most right now: debt, cash protection, bill timing, or a spending pause.",
   },
   {
     title: "Trend",
     body:
-      "One audit tells you where you are. Several audits show direction. Watch whether score, debt, cash, and warnings are moving the right way. A small steady improvement is often more useful than one perfect week. Use trend when a single week feels weird or unusually expensive.",
+      "One audit tells you where you are. Several audits show direction across score, debt, cash, and repeated warnings.",
   },
 ];
 
@@ -150,43 +150,43 @@ export const TAB_GUIDE_CARDS = [
     title: "Can I spend this?",
     status: "all",
     body:
-      "Use Dashboard and Cash Flow. Check safe-to-spend, upcoming bills, and the next few days before you say yes to a purchase. If a bill is close, protect that cash first. If the week is clear, the decision is easier. This is the fastest everyday workflow for spending calls and tradeoffs.",
+      "Use Dashboard and Cash Flow. Check safe-to-spend, upcoming bills, and the next few days before you say yes.",
   },
   {
     title: "What should I fix first?",
     status: "all",
     body:
-      "Run an Audit. It ranks the next move from your current numbers, then gives you the context behind the recommendation. This is the best starting point when everything feels equally important.",
+      "Run an audit. It ranks the next move from your current numbers and explains the recommendation.",
   },
   {
     title: "What bill is next?",
     status: "all",
     body:
-      "Use Cash Flow and Bills. Track due dates, subscriptions, and recurring charges so you are not surprised by a drawdown. Pro can also help draft cancel, downgrade, or negotiation messages.",
+      "Use Cash Flow and Bills. Track due dates, subscriptions, and recurring charges so you are not surprised.",
   },
   {
     title: "Which card should I use?",
     status: "all",
     body:
-      "Use Rewards. Catalyst matches your wallet to categories and 450+ merchants, then points you toward the better card for that purchase. It can account for rewards, caps, and bonus progress.",
+      "Use Rewards. Catalyst matches your wallet to categories and merchants, then points you toward the better card.",
   },
   {
     title: "Where did my money go?",
     status: "pro",
     body:
-      "Use the transaction tools. Pro can search and export up to about 395 recent transactions so you can find charges and patterns. Use this when a balance changed and you need the trail behind it. It is also useful before subscription cleanup.",
+      "Use the transaction tools. Pro can search and export recent activity so you can find charges and patterns.",
   },
   {
     title: "Can I ask a follow-up?",
     status: "all",
     body:
-      "Use Ask AI. Ask plain questions like which debt to pay first, why your score changed, or how a purchase affects your week. Good questions are specific and tied to a decision.",
+      "Use Ask AI. Ask plain questions tied to a decision: debt order, score changes, or a purchase tradeoff.",
   },
   {
     title: "How do I recover my setup?",
     status: "all",
     body:
-      "Use Settings. Turn on passcode, enable backups if you want them, create encrypted exports, and manage restore options. Recovery works best when you set it up before you need it.",
+      "Use Settings. Turn on passcode, choose backups, create encrypted exports, and manage restore options.",
   },
 ];
 
@@ -214,7 +214,7 @@ export const FINANCE_LOGIC_CARDS = [
   {
     title: "Progress over time",
     body:
-      "Recommendations use recent audits as context. The goal is not one perfect score. The goal is fewer warnings and better choices week after week. When history grows, trend matters more than a single snapshot. This is why retained history matters for upgrade continuity and review later.",
+      "Recommendations use recent audits as context. The goal is fewer warnings and better choices week after week.",
   },
 ];
 
@@ -253,7 +253,7 @@ export const PRIVACY_CARDS = [
     title: "Restore",
     status: "all",
     body:
-      "Recovery options live in Settings. Keep recovery keys and passphrases outside the app. A backup only helps if you can unlock it later. Test your recovery habits before relying on them during a phone change. Treat recovery as part of setup, not cleanup later on purpose.",
+      "Recovery options live in Settings. Keep recovery keys and passphrases outside the app so a backup can actually help later.",
   },
 ];
 

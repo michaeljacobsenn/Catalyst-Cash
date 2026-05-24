@@ -30,6 +30,25 @@ export default function InsightsBoardCard({
   if (!visible) return null;
 
   const auditSummary = summary || insightSentences[0] || fallbackSummary;
+  const ruleButtonStyle = {
+    minHeight: 40,
+    padding: "8px 0",
+    border: "none",
+    borderTop: `1px solid ${T.accent.primary}4A`,
+    borderBottom: `1px solid ${T.accent.primary}4A`,
+    borderRadius: 0,
+    background: "transparent",
+    color: T.accent.primary,
+    fontSize: 12,
+    fontWeight: 850,
+    cursor: "pointer",
+    lineHeight: 1.35,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
+  } as const;
 
   return (
     <section
@@ -61,17 +80,9 @@ export default function InsightsBoardCard({
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         {onViewFullAudit && (
           <button type="button"
+            className="hover-btn"
             onClick={onViewFullAudit}
-            style={{
-              padding: 0,
-              border: "none",
-              background: "transparent",
-              color: T.accent.primary,
-              fontSize: 12,
-              fontWeight: 800,
-              cursor: "pointer",
-              lineHeight: 1.35,
-            }}
+            style={ruleButtonStyle}
           >
             View full audit →
           </button>
@@ -81,18 +92,7 @@ export default function InsightsBoardCard({
             className="hover-btn"
             onClick={onDiscussWithCFO}
             style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-              padding: "9px 12px",
-              borderRadius: T.radius.md,
-              background: T.bg.surface,
-              border: `1px solid ${T.border.default}`,
-              color: T.accent.primary,
-              fontSize: 12,
-              fontWeight: 800,
-              cursor: "pointer",
+              ...ruleButtonStyle,
               marginLeft: "auto",
             }}
           >

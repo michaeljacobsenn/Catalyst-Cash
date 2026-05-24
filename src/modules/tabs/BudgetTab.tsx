@@ -963,11 +963,12 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                     action={
                       <div
                         style={{
-                          display: hasSeedSources ? "grid" : "inline-flex",
+                          display: "grid",
                           gridTemplateColumns: isNarrowPhone || !hasSeedSources ? "1fr" : "minmax(0, 1fr) auto",
                           gap: 10,
-                          width: hasSeedSources ? (isNarrowPhone ? "min(100%, calc(100vw - 48px))" : "min(620px, calc(100vw - 96px))") : "auto",
+                          width: hasSeedSources ? (isNarrowPhone ? "min(100%, calc(100vw - 48px))" : "min(620px, calc(100vw - 96px))") : "min(100%, 360px)",
                           alignItems: "center",
+                          justifyItems: "center",
                           justifyContent: "center",
                         }}
                       >
@@ -1113,46 +1114,51 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 zIndex: liftBudgetToolbarIntoHeader ? 2 : undefined,
               }}
             >
-              <Badge
-                variant="outline"
+              <span
                 style={{
-                  minHeight: 24,
-                  padding: "0 2px",
-                  justifyContent: "center",
+                  minHeight: 32,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: 0,
                   background: "transparent",
-                  borderColor: "transparent",
                   color: T.text.secondary,
-                  fontSize: 10,
-                  fontWeight: 850,
+                  fontSize: 10.5,
+                  fontWeight: 900,
                   lineHeight: 1,
+                  fontFamily: T.font.mono,
+                  letterSpacing: "0.07em",
+                  textTransform: "uppercase",
+                  whiteSpace: "nowrap",
                 }}
               >
                 {lines.length} Budget {lines.length === 1 ? "Line" : "Lines"}
-              </Badge>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginLeft: "auto" }}>
+              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginLeft: "auto" }}>
                 <button
                   type="button"
                   onClick={handleSyncCurrentExpenses}
                   disabled={!hasSeedSources || seedPending}
+                  className="hover-btn"
                   style={{
-                    minHeight: 28,
-                    height: 28,
-                    padding: "0 4px",
+                    minHeight: 32,
+                    height: 32,
+                    padding: 0,
                     borderRadius: 999,
                     border: "none",
                     background: "transparent",
                     color: hasSeedSources ? T.accent.primary : T.text.dim,
-                    fontSize: 10.5,
+                    fontSize: 11.5,
                     fontWeight: 900,
                     cursor: hasSeedSources && !seedPending ? "pointer" : "not-allowed",
                     opacity: hasSeedSources && !seedPending ? 1 : 0.62,
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    gap: 5,
+                    gap: 6,
+                    transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
                   }}
                 >
-                  <RefreshCw size={12} />
+                  <RefreshCw size={14} />
                   {seedPending ? "Syncing" : "Sync"}
                 </button>
                 <button
@@ -1160,24 +1166,26 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   aria-expanded={adjustPlanRevealed}
                   data-budget-add-line-trigger={adjustPlanRevealed ? "open" : "closed"}
                   onClick={handleAddLineToolbarToggle}
+                  className="hover-btn"
                   style={{
-                    minHeight: 28,
-                    height: 28,
-                    padding: "0 4px",
+                    minHeight: 32,
+                    height: 32,
+                    padding: 0,
                     borderRadius: 999,
                     border: "none",
                     background: "transparent",
                     color: T.accent.primary,
-                    fontSize: 10.5,
+                    fontSize: 11.5,
                     fontWeight: 900,
                     cursor: "pointer",
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    gap: 5,
+                    gap: 6,
+                    transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
                   }}
                 >
-                  <Plus size={12} />
+                  <Plus size={14} />
                   Add line
                 </button>
               </div>

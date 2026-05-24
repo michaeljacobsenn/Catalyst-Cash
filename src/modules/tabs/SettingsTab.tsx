@@ -1189,17 +1189,19 @@ export default function SettingsTab({
               }
             }}
             aria-label={menu ? "Back to Settings" : "Close Settings"}
+            className="hover-btn"
             style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              border: `1px solid ${T.border.default}`,
-              background: T.bg.elevated,
-              color: T.text.secondary,
+              width: 44,
+              height: 44,
+              borderRadius: 999,
+              border: "none",
+              background: "transparent",
+              color: T.accent.primary,
               cursor: "pointer",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
+              transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
             }}
           >
             <ArrowLeft size={16} />

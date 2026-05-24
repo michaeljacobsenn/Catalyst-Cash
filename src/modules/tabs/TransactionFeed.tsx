@@ -902,13 +902,13 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             style={{
               width: 32,
               height: 32,
-              borderRadius: 16,
-              background: T.bg.elevated,
-              border: `1px solid ${T.border.default}`,
+              borderRadius: 999,
+              background: "transparent",
+              border: "none",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              boxShadow: T.shadow.card,
+              boxShadow: "none",
             }}
           >
             <RefreshCw
@@ -943,17 +943,19 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             haptic.light();
             onClose();
           }}
+          className="hover-btn"
           style={{
-            width: 40,
-            height: 40,
-            borderRadius: 12,
-            border: `1px solid ${T.border.subtle}`,
-            background: T.bg.elevated,
+            width: 44,
+            height: 44,
+            borderRadius: 999,
+            border: "none",
+            background: "transparent",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             cursor: "pointer",
-            color: T.text.secondary,
+            color: T.accent.primary,
+            transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
           }}
         >
           <ArrowLeft size={18} strokeWidth={2} />
@@ -1115,7 +1117,14 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       )}
 
       {embedded && isFreeLedgerPreview && !isDemoLedger ? (
-        <EmptyStateProBannerFrame>
+        <EmptyStateProBannerFrame
+          style={{
+            width: "min(calc(100% - 48px), 960px)",
+            maxWidth: 960,
+            paddingLeft: 0,
+            paddingRight: 0,
+          }}
+        >
           <ProBanner
             compact
             onUpgrade={() => setShowPaywall(true)}
