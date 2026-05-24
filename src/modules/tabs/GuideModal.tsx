@@ -115,12 +115,12 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
   const guideUrl = `${proEnabled ? "/CatalystCash-Guide-Pro.html" : "/CatalystCash-Guide-Free.html"}?theme=${guideTheme}`;
   const plan = proEnabled ? PLAN_FACTS.pro : PLAN_FACTS.free;
   const sheetBackground = guideTheme === "light" ? "#F5F8FC" : "#06080F";
-  const loadingBackground = guideTheme === "light" ? "linear-gradient(180deg, #F8FBFF, #EEF4FA)" : "linear-gradient(180deg, #071019, #06080F)";
+  const loadingBackground = guideTheme === "light" ? "#F8FBFF" : "#06080F";
   const headerPalette = proEnabled
     ? {
         surface: guideTheme === "light"
-          ? "linear-gradient(180deg, rgba(255,250,239,0.98) 0%, rgba(247,240,226,0.96) 58%, rgba(240,235,226,0.94) 100%)"
-          : "linear-gradient(180deg, rgba(35,34,40,0.98) 0%, rgba(24,24,30,0.96) 58%, rgba(16,17,22,0.94) 100%)",
+          ? "#FFFAEF"
+          : "#232228",
         line: guideTheme === "light" ? "rgba(168,122,42,0.22)" : "rgba(248,231,161,0.22)",
         glow: guideTheme === "light" ? "rgba(220,177,91,0.15)" : "rgba(248,231,161,0.16)",
         textPrimary: guideTheme === "light" ? "#17202C" : "#FFF8E5",
@@ -134,8 +134,8 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
       }
     : {
         surface: guideTheme === "light"
-          ? "linear-gradient(180deg, rgba(246,253,251,0.98) 0%, rgba(237,247,248,0.96) 55%, rgba(229,239,246,0.94) 100%)"
-          : `linear-gradient(180deg, rgba(15,39,44,0.98) 0%, rgba(14,28,36,0.96) 55%, rgba(10,16,24,0.94) 100%)`,
+          ? "#F6FDFB"
+          : "#0F272C",
         line: guideTheme === "light" ? `${T.accent.emerald}30` : `${T.accent.emerald}26`,
         glow: `${T.accent.emerald}18`,
         textPrimary: guideTheme === "light" ? "#17202C" : "#F2FCFF",
@@ -213,7 +213,6 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
               padding: `calc(env(safe-area-inset-top, 20px) + 8px) 20px 16px 20px`,
               background: headerPalette.surface,
               borderBottom: `1px solid ${headerPalette.line}`,
-              boxShadow: `0 12px 34px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.05)`,
               flexShrink: 0,
               display: "flex",
               alignItems: "flex-start",
@@ -352,7 +351,6 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                     background: guideTheme === "light" ? "rgba(255,255,255,0.76)" : "rgba(255,255,255,0.04)",
                     display: "grid",
                     placeItems: "center",
-                    boxShadow: "0 12px 28px rgba(0,0,0,0.28)",
                   }}
                 >
                   <div
