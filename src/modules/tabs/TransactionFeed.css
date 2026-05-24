@@ -181,13 +181,13 @@
 
 .txn-active-chip {
   display: inline-flex;
-  min-height: 22px;
+  min-height: 28px;
   align-items: center;
   border-radius: 999px;
   border: 1px solid rgba(139, 92, 246, 0.28);
   background: rgba(139, 92, 246, 0.11);
   color: #c4b5fd;
-  padding: 3px 8px;
+  padding: 5px 8px;
   font-size: 9.5px;
   font-weight: 850;
   line-height: 1;
@@ -324,12 +324,12 @@
 
 .txn-filter-inline-clear {
   margin-left: auto;
-  min-height: 22px;
+  min-height: 28px;
   border-radius: 999px;
   border: 1px solid rgba(248, 113, 113, 0.22);
   background: rgba(248, 113, 113, 0.08);
   color: #fca5a5;
-  padding: 3px 8px;
+  padding: 5px 8px;
   font-size: 9px;
   font-weight: 900;
   cursor: pointer;

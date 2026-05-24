@@ -22,7 +22,7 @@ interface AppShellHeaderProps {
 }
 
 const HEADER_SIDE_WIDTH = 96;
-const DEMO_CHIP_HEIGHT = 24;
+const DEMO_CHIP_HEIGHT = 28;
 const DEMO_CHIP_VERTICAL_PADDING = 0;
 const DEMO_CHIP_HORIZONTAL_PADDING = 8;
 

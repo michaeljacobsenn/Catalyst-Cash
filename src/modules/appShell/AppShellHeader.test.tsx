@@ -234,7 +234,7 @@ describe("AppShellHeader", () => {
     const picker = container?.querySelector('select[aria-label="Select demo phase"]') as HTMLSelectElement | null;
     const resetButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent === "Reset") as HTMLButtonElement | undefined;
 
-    expect(demoBadge?.style.height).toBe("24px");
+    expect(demoBadge?.style.height).toBe("28px");
     expect(picker?.style.height).toBe(demoBadge?.style.height);
     expect(resetButton?.style.height).toBe(demoBadge?.style.height);
     expect(picker?.style.minHeight).toBe(demoBadge?.style.height);

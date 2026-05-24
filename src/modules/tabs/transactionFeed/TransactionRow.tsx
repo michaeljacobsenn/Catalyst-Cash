@@ -247,8 +247,8 @@ export function TransactionRow({
                     aria-expanded={isReviewing}
                     title="Fix the card or bank account Catalyst matched to this transaction"
                     style={{
-                      padding: "3px 7px",
-                      minHeight: 22,
+                      padding: "5px 8px",
+                      minHeight: 28,
                       borderRadius: 999,
                       border: `1px solid ${isReviewing ? T.accent.primary : T.border.default}`,
                       background: isReviewing ? T.accent.primaryDim : T.bg.surface,

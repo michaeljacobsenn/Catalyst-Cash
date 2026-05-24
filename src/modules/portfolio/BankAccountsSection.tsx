@@ -308,7 +308,7 @@ export default function BankAccountsSection({
                             {balanceMeta}
                         </div>
                     </div>
-                    <button type="button" onClick={() => startEditBank(acct)} style={{ width: 22, height: 22, borderRadius: 7, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }} className="hover-btn"><Edit3 size={10} /></button>
+                    <button type="button" onClick={() => startEditBank(acct)} style={{ width: 28, height: 28, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }} className="hover-btn"><Edit3 size={11} /></button>
                 </div>
             );
             const accountMeta = (

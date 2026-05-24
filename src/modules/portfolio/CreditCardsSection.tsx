@@ -579,7 +579,7 @@ export default function CreditCardsSection({
 	                                        )}
 	                                        <button type="button"
 	                                            onClick={() => startEdit(card)}
-	                                            style={{ minHeight: 26, padding: "3px 8px", borderRadius: 9, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, flexShrink: 0, fontSize: 9, fontWeight: 750 }}
+	                                            style={{ minHeight: 28, padding: "5px 8px", borderRadius: 9, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, flexShrink: 0, fontSize: 9, fontWeight: 750 }}
 	                                        >
 	                                            <Edit3 size={10} /> Edit
 	                                        </button>
