@@ -17,7 +17,7 @@ function functionBody(source: string, name: string) {
 }
 
 describe("Best Card surface structure", () => {
-  it("consolidates the result around HeroMetric winnerValueLabel and three StatCards", async () => {
+  it("consolidates the result around HeroMetric winnerValueLabel and three flat metric cells", async () => {
     const source = await readBestCardSource();
     const resultStart = source.indexOf('data-best-card-consolidated-result="true"');
     const resultEnd = source.indexOf("{/* Controversial Merchant Warning */}", resultStart);
@@ -26,20 +26,24 @@ describe("Best Card surface structure", () => {
     expect(resultSource).toContain("<HeroMetric");
     expect(resultSource).toContain('value={winnerReturn ? `$${winnerReturn}` : winnerValueLabel}');
     expect(resultSource).toContain("winnerRateDetail");
-    expect(resultSource.match(/<StatCard/g)).toHaveLength(3);
-    expect(resultSource).toContain('label="Lead over backup"');
-    expect(resultSource).toContain('label="Estimated return"');
-    expect(resultSource).toContain('label="Effective yield"');
+    expect(resultSource).not.toContain("<StatCard");
+    expect(resultSource).toContain("sectionMetricCellStyle");
+    expect(resultSource).toContain("Lead over backup");
+    expect(resultSource).toContain("Estimated return");
+    expect(resultSource).toContain("Effective yield");
   });
 
-  it("keeps one winner token instance inside the consolidated result", async () => {
+  it("keeps a BrandMark winner icon and one real card face inside the consolidated result", async () => {
     const source = await readBestCardSource();
     const resultStart = source.indexOf('data-best-card-consolidated-result="true"');
     const resultEnd = source.indexOf("{/* Controversial Merchant Warning */}", resultStart);
     const resultSource = source.slice(resultStart, resultEnd);
 
-    expect(resultSource.match(/data-best-card-result-token/g)).toHaveLength(1);
-    expect(resultSource.match(/<RewardCardToken card={winner}/g)).toHaveLength(1);
+    expect(resultSource.match(/data-best-card-result-card-face/g)).toHaveLength(1);
+    expect(resultSource).not.toContain("<CardBrandVisual");
+    expect(resultSource).toContain("<BrandMark");
+    expect(resultSource).toContain("winnerLastFour");
+    expect(resultSource).not.toContain("<RewardCardToken");
   });
 
   it("keeps modernFrameStyle as pass-through and eliminates modernInsetStyle", async () => {
@@ -57,10 +61,18 @@ describe("Best Card surface structure", () => {
     const quickStart = source.indexOf('data-best-card-quick-picks="true"');
     const quickEnd = source.indexOf("{/* Rewards snapshot", quickStart);
     const quickSource = source.slice(quickStart, quickEnd);
+    const tileStart = quickSource.indexOf('data-best-card-quick-pick-tile="true"');
+    const tileEnd = quickSource.indexOf("{leader.label}", tileStart);
+    const tileSource = quickSource.slice(tileStart, tileEnd);
 
     expect(quickSource).toContain('data-best-card-quick-pick-tile="true"');
     expect(quickSource).toContain("leader.effectiveYield.toFixed(1)");
     expect(quickSource).toContain("leader.winner?.name");
+    expect(tileSource).not.toContain("<BrandMark");
+    expect(tileSource).toContain("background: `${leader.color}08`");
+    expect(tileSource).toContain("boxShadow: \"none\"");
+    expect(tileSource).not.toContain("linear-gradient(180deg");
+    expect(tileSource).not.toContain("inset 0 1px 0");
     expect(quickSource).toContain("T.font.mono");
   });
 

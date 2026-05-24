@@ -3,6 +3,7 @@
   import { classifyMerchant } from "../api.js";
   import { getShortCardLabel } from "../cards.js";
   import { DynamicFitText } from "../components/DynamicFitText.js";
+  import BrandMark from "../components/BrandMark.js";
   import EmptyState from "../components/EmptyState.js";
   import { HeroMetric } from "../components/HeroMetric.js";
   import { StatCard } from "../components/StatCard.js";
@@ -61,7 +62,7 @@ import { getHydratedStoredTransactions, STORED_TRANSACTIONS_UPDATED_EVENT } from
   import { db } from "../utils.js";
   import { estimateRewardCapUsage, getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
   import { analyzeTransactionRewards } from "./transactionFeed/derived";
-  import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
+  import { SECTION_TONES, sectionMetricCellStyle, sectionOpenStyle } from "../sectionFrame.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const LazyProBanner = lazy(() => import("./ProBanner.js"));
@@ -2155,11 +2156,12 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       minHeight: categoryTileHeight,
                       padding: 0,
                       borderRadius: T.radius.md,
-                      border: `1px solid ${T.border.subtle}`,
-                      background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
+                      border: `1px solid ${leader.color}22`,
+                      borderTop: `2px solid ${leader.color}66`,
+                      background: `${leader.color}08`,
                       textAlign: "left",
                       cursor: "pointer",
-                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.025)",
+                      boxShadow: "none",
                       overflow: "hidden",
                     }}
                   >
@@ -2505,7 +2507,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
         {!rewardsTrackerOnly && resolvedCategory && recommendations.length > 0 && winner && !isTyping && !categorizing && (
           <div className="stagger-container" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
-            <Card style={{ display: "grid", gap: 16 }}>
+            <Card
+              style={{
+                border: "none",
+                borderRadius: 0,
+                marginBottom: T.spacing.md,
+                ...sectionOpenStyle(SECTION_TONES.primary, { gap: 16, padding: "18px 0 0" }),
+              }}
+            >
               <div data-best-card-consolidated-result="true" style={{ display: "grid", gap: 16 }}>
               <div style={{ display: "grid", gridTemplateColumns: isTablet ? "minmax(0, 1fr) 164px" : "1fr", gap: 14, alignItems: "start" }}>
                 <div style={{ minWidth: 0, display: "grid", gap: 12 }}>
@@ -2525,7 +2534,26 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   </div>
 
                   <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto", alignItems: "center", gap: 12 }}>
-                    <div style={{ minWidth: 0 }}>
+                    <div style={{ minWidth: 0, display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: 11, alignItems: "center" }}>
+                      <BrandMark
+                        identifier={winner.issuer || winner.institution || winner.name}
+                        kind="issuer"
+                        size="md"
+                        fallback={winner.institution || winner.name}
+                        imageFit="contain"
+                        imageLoading="eager"
+                        imagePadding={0}
+                        style={{
+                          width: isNarrowPhone ? 38 : 40,
+                          height: isNarrowPhone ? 38 : 40,
+                          minWidth: isNarrowPhone ? 38 : 40,
+                          minHeight: isNarrowPhone ? 38 : 40,
+                          borderRadius: T.radius.sm,
+                          border: "none",
+                          background: "transparent",
+                          boxShadow: "none",
+                        }}
+                      />
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <span style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
                           {winner.institution || "Credit Card"}
@@ -2534,18 +2562,78 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                           <Check size={10} style={{ marginRight: 4 }} />
                           Best pick
                         </Badge>
+                        <DynamicFitText
+                          dataRole="best-card-name"
+                          steps={[{ fontSize: isNarrowPhone ? 22 : 24, lineHeight: 1.05 }, T.type.xl, T.type.lg, T.type.base]}
+                          style={{ flexBasis: "100%", marginTop: 0, fontWeight: 950, color: T.text.primary, letterSpacing: 0, fontFamily: T.font.display }}
+                        >
+                          {winnerLabel || winner.name}
+                        </DynamicFitText>
                       </div>
-                      <DynamicFitText
-                        dataRole="best-card-name"
-                        steps={[{ fontSize: isNarrowPhone ? 22 : 24, lineHeight: 1.05 }, T.type.xl, T.type.lg, T.type.base]}
-                        style={{ marginTop: 5, fontWeight: 950, color: T.text.primary, letterSpacing: 0, fontFamily: T.font.display }}
-                      >
-                        {winnerLabel || winner.name}
-                      </DynamicFitText>
                     </div>
-                    <div data-best-card-result-token="true" style={{ justifySelf: isNarrowPhone ? "start" : "end" }}>
-                      <RewardCardToken card={winner} compact={isNarrowPhone} />
-                    </div>
+                    {(() => {
+                      const cardFaceAccent = getCardAccent(winner);
+                      const winnerLastFour = String(winner.last4 || winner.mask || "").replace(/\D/g, "").slice(-4);
+                      const cardIssuer = winner.issuer || winner.institution || winner.name;
+                      return (
+                        <div
+                          data-best-card-result-card-face="true"
+                          aria-hidden="true"
+                          style={{
+                            justifySelf: isNarrowPhone ? "start" : "end",
+                            width: isNarrowPhone ? 128 : 154,
+                            height: isNarrowPhone ? 78 : 92,
+                            borderRadius: T.radius.lg,
+                            border: `1px solid ${cardFaceAccent}30`,
+                            background: `linear-gradient(135deg, ${cardFaceAccent}20, ${T.bg.surface} 54%, ${cardFaceAccent}10)`,
+                            boxShadow: "none",
+                            overflow: "hidden",
+                            position: "relative",
+                          }}
+                        >
+                          <div style={{ position: "absolute", inset: 0, borderTop: `2px solid ${cardFaceAccent}55` }} />
+                          <div style={{ position: "relative", zIndex: 1, height: "100%", padding: isNarrowPhone ? "11px 12px" : "12px 14px", display: "grid", alignContent: "space-between", gap: 8 }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                              <BrandMark
+                                identifier={cardIssuer}
+                                kind="issuer"
+                                size="sm"
+                                fallback={cardIssuer}
+                                imageFit="contain"
+                                imageLoading="eager"
+                                imagePadding={0}
+                                style={{
+                                  width: 24,
+                                  height: 24,
+                                  minWidth: 24,
+                                  minHeight: 24,
+                                  borderRadius: 8,
+                                  border: "none",
+                                  background: "transparent",
+                                  boxShadow: "none",
+                                }}
+                              />
+                              <span style={{ color: cardFaceAccent, fontSize: 8.5, fontWeight: 900, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
+                                Card
+                              </span>
+                            </div>
+                            <div style={{ display: "grid", gap: 5, minWidth: 0 }}>
+                              <span style={{ color: T.text.primary, fontSize: isNarrowPhone ? 10.5 : 11, fontWeight: 900, lineHeight: 1.15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {winnerLabel || winner.name}
+                              </span>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                                <span style={{ width: 34, height: 3, borderRadius: 999, background: `${cardFaceAccent}38` }} />
+                                {winnerLastFour.length === 4 ? (
+                                  <span style={{ color: T.text.secondary, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850, fontVariantNumeric: "tabular-nums" }}>
+                                    •••• {winnerLastFour}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -2564,32 +2652,61 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   size={isNarrowPhone ? "md" : "lg"}
                   gradient
                   emphasis="high"
-                  backgroundAccent
                 />
               </div>
 
               <div data-best-card-result-stats="true" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-                <StatCard
-                  label="Lead over backup"
-                  value={runnerUp ? `${winnerEdge.toFixed(1)}%` : "Only option"}
-                  descriptor={runnerUp ? rewardGap ? `About $${rewardGap} more than ${runnerUpLabel || runnerUp.name}.` : `${runnerUpLabel || runnerUp.name} is next in line.` : "No second card in this wallet."}
-                  tone={winnerEdge > 0 ? "success" : "neutral"}
-                  variant="compact"
-                />
-                <StatCard
-                  label="Estimated return"
-                  value={winnerReturn ? `$${winnerReturn}` : "Add spend"}
-                  descriptor={winnerReturn ? `On a ${formatCompactCurrency(spendAmountValue)} purchase.` : "Add an amount for dollar estimates."}
-                  tone={winnerReturn ? "primary" : "neutral"}
-                  variant="compact"
-                />
-                <StatCard
-                  label="Effective yield"
-                  value={`${formatRewardNumber(winner.effectiveYield)}%`}
-                  descriptor={winner.signupBonusYield ? "Includes bonus value" : formatRewardRate(winner.currentMultiplier, winner.currency)}
-                  tone={winner.signupBonusYield ? "primary" : "success"}
-                  variant="compact"
-                />
+                <div
+                  style={{
+                    ...sectionMetricCellStyle(winnerEdge > 0 ? SECTION_TONES.cash : SECTION_TONES.neutral),
+                    borderTop: `1px solid ${winnerEdge > 0 ? T.status.green : T.border.subtle}`,
+                  }}
+                >
+                  <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850, lineHeight: T.type.xs.lineHeight, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
+                    Lead over backup
+                  </div>
+                  <div style={{ marginTop: 6, color: winnerEdge > 0 ? T.status.green : T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+                    {runnerUp ? `${winnerEdge.toFixed(1)}%` : "Only option"}
+                  </div>
+                  <div style={{ marginTop: 5, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: 1.35 }}>
+                    {runnerUp ? rewardGap ? `About $${rewardGap} more than ${runnerUpLabel || runnerUp.name}.` : `${runnerUpLabel || runnerUp.name} is next in line.` : "No second card in this wallet."}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    ...sectionMetricCellStyle(winnerReturn ? SECTION_TONES.primary : SECTION_TONES.neutral),
+                    borderTop: `1px solid ${winnerReturn ? T.accent.primary : T.border.subtle}`,
+                  }}
+                >
+                  <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850, lineHeight: T.type.xs.lineHeight, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
+                    Estimated return
+                  </div>
+                  <div style={{ marginTop: 6, color: winnerReturn ? T.accent.primary : T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+                    {winnerReturn ? `$${winnerReturn}` : "Add spend"}
+                  </div>
+                  <div style={{ marginTop: 5, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: 1.35 }}>
+                    {winnerReturn ? `On a ${formatCompactCurrency(spendAmountValue)} purchase.` : "Add an amount for dollar estimates."}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    ...sectionMetricCellStyle(winner.signupBonusYield ? SECTION_TONES.primary : SECTION_TONES.cash),
+                    borderTop: `1px solid ${winner.signupBonusYield ? T.accent.primary : T.status.green}`,
+                  }}
+                >
+                  <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850, lineHeight: T.type.xs.lineHeight, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
+                    Effective yield
+                  </div>
+                  <div style={{ marginTop: 6, color: winner.signupBonusYield ? T.accent.primary : T.status.green, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+                    {`${formatRewardNumber(winner.effectiveYield)}%`}
+                  </div>
+                  <div aria-hidden="true" style={{ marginTop: 7, height: 4, borderRadius: 999, background: T.bg.surface, overflow: "hidden" }}>
+                    <div style={{ width: `${Math.min(100, Math.max(6, winner.effectiveYield * 12))}%`, height: "100%", borderRadius: 999, background: T.accent.gradient }} />
+                  </div>
+                  <div style={{ marginTop: 5, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: 1.35 }}>
+                    {winner.signupBonusYield ? "Includes bonus value" : formatRewardRate(winner.currentMultiplier, winner.currency)}
+                  </div>
+                </div>
               </div>
               </div>
             </Card>

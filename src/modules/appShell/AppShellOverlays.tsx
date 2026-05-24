@@ -314,8 +314,8 @@ export function LoadingScreen() {
           width: "min(310px, 78vw)",
           borderRadius: 30,
           border: `1px solid ${palette.border}`,
-          background: `linear-gradient(160deg, ${palette.card}, ${palette.elevated})`,
-          boxShadow: palette.shadow,
+          background: palette.base,
+          boxShadow: "none",
           padding: "26px 24px 22px",
           display: "grid",
           justifyItems: "center",
@@ -337,9 +337,7 @@ export function LoadingScreen() {
             animation: "launchPulse 1.7s ease-in-out infinite",
             willChange: "transform, opacity",
             overflow: "hidden",
-            boxShadow: prefersLight
-              ? "0 14px 34px rgba(65, 78, 102, 0.12)"
-              : `0 16px 38px ${T.accent.primary}18`,
+            boxShadow: "none",
           }}
         >
           <img
