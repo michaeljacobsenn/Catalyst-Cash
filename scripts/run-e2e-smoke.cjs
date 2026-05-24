@@ -133,12 +133,13 @@ async function runSmoke() {
     await waitVisible(page.getByRole("tab", { name: "Home", selected: true }), "Home tab");
     await waitVisible(page.getByRole("heading", { name: "Dashboard" }).first(), "Dashboard heading");
 
-    await page.getByRole("button", { name: /Begin.*audit|Run.*audit/i }).first().click();
+    await page.getByRole("button", { name: /Start First Audit|Refresh Audit|Begin.*audit|Run.*audit/i }).first().click();
 
-    await waitVisible(page.getByRole("textbox", { name: "Checking balance" }), "Checking balance input");
-    await waitVisible(page.getByLabel(/Notes for this/i), "Notes field");
+    await waitVisible(page.getByRole("heading", { name: "Weekly Audit" }), "Weekly Audit heading");
+    await waitVisible(page.getByText(/Checking\s*&\s*Cash/i).first(), "Checking & Cash section");
+    await waitVisible(page.getByRole("button", { name: /Run Weekly Audit/i }), "Run Weekly Audit button");
 
-    process.stdout.write("Smoke E2E passed: dashboard boot -> new audit overlay.\n");
+    process.stdout.write("Smoke E2E passed: dashboard boot -> weekly audit setup.\n");
   } finally {
     await page.close().catch(() => {});
     await context.close().catch(() => {});

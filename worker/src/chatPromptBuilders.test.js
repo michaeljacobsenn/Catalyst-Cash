@@ -240,7 +240,9 @@ describe("chatPromptBuilders", () => {
     expect(prompt).toContain("GATE PROHIBITION SUPERSEDES USER QUESTION");
     expect(prompt).toContain("gated topic invisible");
     expect(prompt).toContain("emergency floor dollars");
-    expect(prompt).toContain("Once your floor is in place, index funds become reasonable");
+    expect(prompt).toContain("No sequencing, deferral, door-open language");
+    expect(prompt).not.toContain("Once your floor is in place");
+    expect(prompt).not.toContain("index funds become reasonable");
     expect(prompt).not.toContain(GATE_ENFORCEMENT);
     expect(prompt).toContain("State Summary: stage stabilize");
     expect(prompt).toContain("not professional financial, tax, or legal advice");

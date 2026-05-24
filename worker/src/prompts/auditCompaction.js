@@ -1,11 +1,26 @@
 import { OPTIMIZE_STAGE_DOCTRINE, renderAuditDoctrineSection } from "./financialDoctrine.js";
 
-function replacePromptSection(prompt, startMarker, endMarker, replacement) {
-  const start = prompt.indexOf(startMarker);
+function markerIndex(prompt, marker, from = 0) {
+  if (Array.isArray(marker)) {
+    return marker.reduce((found, candidate) => {
+      if (found !== -1) return found;
+      return prompt.indexOf(candidate, from);
+    }, -1);
+  }
+  return prompt.indexOf(marker, from);
+}
+
+function markerLength(marker) {
+  return Array.isArray(marker) ? marker.find(Boolean)?.length ?? 0 : marker.length;
+}
+
+function replacePromptSection(prompt, startMarker, endMarker, replacement, options = {}) {
+  const start = markerIndex(prompt, startMarker);
   if (start === -1) return prompt;
-  const end = prompt.indexOf(endMarker, start);
+  const end = markerIndex(prompt, endMarker, start);
   if (end === -1) return prompt;
-  return `${prompt.slice(0, start)}${replacement}${prompt.slice(end)}`;
+  const endOffset = options.includeEndMarker ? end + markerLength(endMarker) : end;
+  return `${prompt.slice(0, start)}${replacement}${prompt.slice(endOffset)}`;
 }
 
 export function compactAuditPrompt(prompt, config, buildExpandedCoverageLite, cSym = "$") {
@@ -19,7 +34,10 @@ export function compactAuditPrompt(prompt, config, buildExpandedCoverageLite, cS
   next = replacePromptSection(
     next,
     `========================\nHORIZON RULES:\n`,
-    `========================\nLEGAL DISCLAIMER & SAFETY GUARDRAILS (HARD — HIGHEST PRIORITY)\n========================`,
+    [
+      `========================\nLEGAL DISCLAIMER & SAFETY GUARDRAILS (HARD: HIGHEST PRIORITY)\n========================`,
+      `========================\nLEGAL DISCLAIMER & SAFETY GUARDRAILS (HARD — HIGHEST PRIORITY)\n========================`,
+    ],
     `HORIZON RULES:
 - Protect the next-payday window first, but keep the supplied 12-month obligations in radar and reserve staging.
 - Treat mapped balances, debts, renewals, and annual fees as real unless the user explicitly overrides them.
@@ -30,7 +48,10 @@ export function compactAuditPrompt(prompt, config, buildExpandedCoverageLite, cS
 
   next = replacePromptSection(
     next,
-    `========================\nLEGAL DISCLAIMER & SAFETY GUARDRAILS (HARD — HIGHEST PRIORITY)\n========================`,
+    [
+      `========================\nLEGAL DISCLAIMER & SAFETY GUARDRAILS (HARD: HIGHEST PRIORITY)\n========================`,
+      `========================\nLEGAL DISCLAIMER & SAFETY GUARDRAILS (HARD — HIGHEST PRIORITY)\n========================`,
+    ],
     `========================\nLIVE APP DATA INJECTION (HARD OVERRIDE)\n========================`,
     `========================
 LEGAL DISCLAIMER & SAFETY GUARDRAILS (CONCISE)
@@ -137,7 +158,10 @@ CD) VARIABLE INCOME ADAPTER (CONCISE)
   next = replacePromptSection(
     next,
     `========================\nCE) EXPANDED FINANCIAL SITUATION COVERAGE (ALWAYS ACTIVE)\n========================`,
-    `========================\nZ) 90-DAY FORWARD RADAR — KEY MILESTONES (HARD)\n========================`,
+    [
+      `========================\nZ) 90-DAY FORWARD RADAR: KEY MILESTONES (CONCISE)\n========================`,
+      `========================\nZ) 90-DAY FORWARD RADAR — KEY MILESTONES (HARD)\n========================`,
+    ],
     buildExpandedCoverageLite(config, cSym)
   );
 
@@ -183,7 +207,10 @@ A) UX + OUTPUT RULES (CONCISE)
   next = replacePromptSection(
     next,
     `========================\nA+) EXECUTIVE QUALITY STANDARD (HARD)\n========================`,
-    `========================\nZ) 90-DAY FORWARD RADAR — KEY MILESTONES (CONCISE)\n========================`,
+    [
+      `========================\nZ) 90-DAY FORWARD RADAR: KEY MILESTONES (CONCISE)\n========================`,
+      `========================\nZ) 90-DAY FORWARD RADAR — KEY MILESTONES (CONCISE)\n========================`,
+    ],
     `========================
 A+) EXECUTIVE QUALITY STANDARD (CONCISE)
 ========================
@@ -215,15 +242,19 @@ ${prompt.slice(
         `========================\nLIVE APP DATA INJECTION (HARD OVERRIDE)\n========================\n<LIVE_APP_DATA>\nTreat LIVE APP DATA as the source of truth. These are inputs, not rules.\n\n`.length,
       prompt.indexOf(`</LIVE_APP_DATA>`)
     )}
-</LIVE_APP_DATA>`
+  </LIVE_APP_DATA>`,
+    { includeEndMarker: true }
   );
 
   next = replacePromptSection(
     next,
-    `========================\nZ) 90-DAY FORWARD RADAR — KEY MILESTONES (HARD)\n========================`,
+    [
+      `========================\nZ) 90-DAY FORWARD RADAR: KEY MILESTONES (CONCISE)\n========================`,
+      `========================\nZ) 90-DAY FORWARD RADAR — KEY MILESTONES (HARD)\n========================`,
+    ],
     `========================\nAA) COMPACT EXECUTION SEQUENCE (HARD)\n========================`,
     `========================
-Z) 90-DAY FORWARD RADAR — KEY MILESTONES (CONCISE)
+Z) 90-DAY FORWARD RADAR: KEY MILESTONES (CONCISE)
 ========================
 - Surface only meaningful 90-day pressure weeks: large bills, promo deadlines, tax dates, or convergence weeks that stress one paycheck.
 - If a future shortfall is visible, state the week and the weekly reserve amount needed to avoid it.
@@ -233,10 +264,13 @@ Z) 90-DAY FORWARD RADAR — KEY MILESTONES (CONCISE)
 
   next = replacePromptSection(
     next,
-    `========================\nAA) COMPACT EXECUTION SEQUENCE (HARD)\n========================`,
-    `========================\nAB) INPUT SCHEMA CARD (HARD)\n========================`,
+    [
+      `========================\nEXECUTION SEQUENCE (HARD)\n========================`,
+      `========================\nAA) COMPACT EXECUTION SEQUENCE (HARD)\n========================`,
+    ],
+    `</RULES>`,
     `========================
-AA) COMPACT EXECUTION SEQUENCE (CONCISE)
+EXECUTION SEQUENCE (CONCISE)
 ========================
 1. Validate snapshot completeness and resolve paycheck inclusion.
 2. Protect floor and due-before-next-payday obligations.
@@ -244,6 +278,11 @@ AA) COMPACT EXECUTION SEQUENCE (CONCISE)
 4. Fund vault / sinking buckets only after near-term safety is clear.
 5. Route remaining surplus through debt kill or wealth-building ladder with no idle cash.
 6. Reconcile buckets, compute net worth + radar, then map cleanly into the JSON contract.
+
+OUTPUT CONTRACT NOTES
+- JSON only; no prose outside the object.
+- spendingAnalysis may be null when no Plaid transactions are available.
+- If confidence is reduced by contradictions or missing dates, say so explicitly in alertsCard / healthScore.summary.
 `
   );
 

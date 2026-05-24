@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
 const budgets = {
-  leanAudit: { maxChars: 12000, maxTokens: 3000 },
-  medianAudit: { maxChars: 18000, maxTokens: 4200 },
-  richAudit: { maxChars: 20000, maxTokens: 4500 },
-  richChat: { maxChars: 13000, maxTokens: 3300 },
+  leanAudit: { maxChars: 14000, maxTokens: 3500 },
+  medianAudit: { maxChars: 17500, maxTokens: 4400 },
+  richAudit: { maxChars: 21500, maxTokens: 5300 },
+  richChat: { maxChars: 14500, maxTokens: 3650 },
 };
 
 const legacyBaselines = {

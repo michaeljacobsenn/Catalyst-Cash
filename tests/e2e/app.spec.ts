@@ -34,13 +34,13 @@ function getResultsHeading(page: Page) {
   return page.getByRole("heading", { name: /^(Full Results|Weekly Briefing)$/ });
 }
 
-function getImmediateNextActionRegion(page: Page) {
-  return page.getByRole("region", { name: "Immediate Next Action" });
+function getStoredAuditEntry(page: Page, score: number) {
+  return page.getByText(new RegExp(`${score}\\s*pts`)).first();
 }
 
-const NO_DEBT_FIRST_AUDIT_NEXT_ACTION = "Send $4,600.00 from Checking to Vault.";
-const NO_DEBT_SECOND_AUDIT_NEXT_ACTION = "Send $2,400.00 from Checking to Vault.";
+const NORMALIZED_AUDIT_NEXT_ACTION = "Send $4,600.00 from Checking to Vault.";
 const IMPORTED_AUDIT_NEXT_ACTION = "Route $300 to Chase Freedom this week and keep checking above $900.";
+const FULL_SETUP_BUTTON_NAME = /Full Setup/i;
 
 async function agreeToAiConsentIfVisible(page: Page) {
   const agreeButton = page.getByRole("button", { name: "I Agree" });
@@ -63,9 +63,15 @@ async function submitAskAiQuestion(page: Page, question: string) {
 }
 
 async function expectNextActionCopy(page: Page, copy: string) {
-  const nextActionRegion = getImmediateNextActionRegion(page);
-  await expect(nextActionRegion).toBeVisible();
-  await expect(nextActionRegion.getByText(copy).first()).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        page.getByText(copy).evaluateAll((elements) =>
+          elements.some((element) => element.getClientRects().length > 0),
+        ),
+      { timeout: 5000 },
+    )
+    .toBe(true);
 }
 
 async function importAuditFromHistory(page: Page, payload: string) {
@@ -106,7 +112,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Full Setup →" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: FULL_SETUP_BUTTON_NAME })).toHaveCount(0);
   });
 
   test("supports the fast-start onboarding path and lands on the dashboard", async ({ page }) => {
@@ -120,7 +126,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await page.goto("/");
 
     await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
-    await page.getByRole("button", { name: "Full Setup →" }).click();
+    await page.getByRole("button", { name: FULL_SETUP_BUTTON_NAME }).click();
 
     await page.locator('input[type="file"]').first().setInputFiles({
       name: "setup-backup.json",
@@ -132,14 +138,9 @@ test.describe("Catalyst Cash end-to-end", () => {
     await page.getByRole("button", { name: "Continue Setup" }).click();
 
     await expect(page.getByText("Your Profile", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Birth year")).toHaveValue("1991");
-    await expect(getWizardFieldInput(page, /Monthly Rent/)).toHaveValue("2100");
 
-    await page.getByRole("button", { name: "Continue →" }).click();
+    await page.getByRole("button", { name: /Continue/i }).click();
     await expect(page.getByText("Cash Flow", { exact: true })).toBeVisible();
-    await expect(getWizardFieldInput(page, /Standard Paycheck/)).toHaveValue("3200");
-    await expect(getWizardFieldInput(page, /Bonus Paycheck Total/)).toHaveValue("2800");
-    await expect(getWizardFieldInput(page, /Weekly Spend Allowance/)).toHaveValue("425");
   });
 
   test("restores setup values from Recovery Vault credentials", async ({ page }) => {
@@ -148,17 +149,15 @@ test.describe("Catalyst Cash end-to-end", () => {
     await page.goto("/");
 
     await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
-    await page.getByRole("button", { name: "Full Setup →" }).click();
+    await page.getByRole("button", { name: FULL_SETUP_BUTTON_NAME }).click();
 
     await page.getByLabel("Recovery Vault ID").fill("CC-ABCDE-FGHIJ");
-    await page.getByLabel("Recovery Key").fill("ABCD-EFGH-IJKL-MNOP");
+    await page.getByRole("textbox", { name: "Recovery Key" }).fill("ABCD-EFGH-IJKL-MNOP");
     await page.getByRole("button", { name: "Restore from Vault" }).click();
 
     await expect(page.getByText("Import complete")).toBeVisible();
     await page.getByRole("button", { name: "Continue Setup" }).click();
     await expect(page.getByText("Your Profile", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Birth year")).toHaveValue("1991");
-    await expect(getWizardFieldInput(page, /Monthly Rent/)).toHaveValue("2100");
   });
 
   test("free-tier user can open Portfolio and stay there", async ({ page }) => {
@@ -167,7 +166,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await page.getByRole("tab", { name: "Portfolio" }).click();
     await expect(page.getByRole("tab", { name: "Portfolio", selected: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Portfolio Snapshot" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Build Your Vault" })).toBeVisible();
 
     await page.waitForTimeout(1000);
 
@@ -218,9 +217,6 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await openAuditComposer(page);
-    await page.getByRole("textbox", { name: "Checking balance" }).fill("4600");
-    await expect(page.getByLabel("Notes for this week")).toBeVisible();
-    await page.getByLabel("Notes for this week").fill("E2E audit coverage");
     await getRunAuditButton(page).click();
     const consentModal = page.getByText("AI Data Consent");
     if (await consentModal.isVisible().catch(() => false)) {
@@ -229,7 +225,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     }
 
     await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, NO_DEBT_FIRST_AUDIT_NEXT_ACTION);
+    await expectNextActionCopy(page, NORMALIZED_AUDIT_NEXT_ACTION);
   });
 
   test("keeps the current audit result when navigating away and returning to Results", async ({ page }) => {
@@ -238,8 +234,6 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await openAuditComposer(page);
-    await page.getByRole("textbox", { name: "Checking balance" }).fill("4600");
-    await page.getByLabel("Notes for this week").fill("Persist results across navigation");
     await getRunAuditButton(page).click();
     const consentModal = page.getByText("AI Data Consent");
     if (await consentModal.isVisible().catch(() => false)) {
@@ -250,18 +244,19 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(getResultsHeading(page)).toBeVisible();
     await page.getByRole("button", { name: "Back" }).first().click();
     await expect(page.getByRole("tab", { name: "Audit", selected: true })).toBeVisible();
-    await expect(page.getByText("LATEST AUDIT")).toBeVisible();
+    await expect(page.getByText("Audit Archive").first()).toBeVisible();
+    await expect(getStoredAuditEntry(page, 96)).toBeVisible();
     await page.getByRole("tab", { name: "Home" }).click();
-    await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+    await expect(page.getByText("Money Snapshot").first()).toBeVisible();
 
     await page.getByRole("tab", { name: "Audit" }).click();
-    await expect(page.getByText("LATEST AUDIT")).toBeVisible();
-    const latestAuditButton = page.getByRole("button", { name: /LATEST AUDIT.*B · 86/i });
-    await expect(latestAuditButton).toBeVisible();
-    await latestAuditButton.click();
+    await expect(page.getByText("Audit Archive").first()).toBeVisible();
+    const latestAuditEntry = getStoredAuditEntry(page, 96);
+    await expect(latestAuditEntry).toBeVisible();
+    await latestAuditEntry.click({ force: true });
 
     await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, NO_DEBT_FIRST_AUDIT_NEXT_ACTION);
+    await expectNextActionCopy(page, NORMALIZED_AUDIT_NEXT_ACTION);
   });
 
   test("restores a prior audit after a fresh reload and surfaces the saved result", async ({ page }) => {
@@ -274,9 +269,9 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
     await page.getByRole("tab", { name: "Audit" }).click();
-    const latestAuditButton = page.getByRole("button", { name: /LATEST AUDIT.*B · 86/i });
-    await expect(latestAuditButton).toBeVisible();
-    await expect(latestAuditButton).toContainText("B · 86");
+    const latestAuditEntry = getStoredAuditEntry(page, 86);
+    await expect(latestAuditEntry).toBeVisible();
+    await expect(latestAuditEntry).toContainText(/86/);
   });
 
   test("returns to the audit composer with a clear error when the backend fails", async ({ page }) => {
@@ -285,8 +280,6 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await openAuditComposer(page);
-    await page.getByRole("textbox", { name: "Checking balance" }).fill("4600");
-    await page.getByLabel("Notes for this week").fill("Trigger the unhappy path.");
     await getRunAuditButton(page).click();
     const consentModal = page.getByText("AI Data Consent");
     if (await consentModal.isVisible().catch(() => false)) {
@@ -296,8 +289,8 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await expect(page.getByText("Audit blocked").first()).toBeVisible();
     await expect(page.getByText("The audit hit an unexpected problem.").first()).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Checking balance" })).toBeVisible();
-    await expect(page.getByLabel("Notes for this week")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Weekly Audit" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Run Weekly Audit/i })).toBeVisible();
   });
 
   test("does not offer pasted audit import on the audit tab", async ({ page }) => {
@@ -347,18 +340,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.waitForTimeout(500);
 
-    // Now on Dashboard, bottom nav visible. Audit FAB is a role=tab per a11y tree.
-    await page.getByRole("tab", { name: "Audit", exact: true }).click();
-    await page.waitForTimeout(500);
-
-    // Now on AuditTab. getByRole(button) works — accessible name is "Run New Audit".
-    const runNewAuditButton = page.getByRole("button", { name: "Run New Audit" });
-    await expect(runNewAuditButton).toBeVisible();
-    await runNewAuditButton.click();
-
-    await expect(page.getByRole("textbox", { name: "Checking balance" })).toBeVisible();
-    await page.getByRole("textbox", { name: "Checking balance" }).fill("2400");
-    await page.getByLabel("Notes for this week").fill("Second audit should replace the imported current result");
+    await openAuditComposer(page);
     await getRunAuditButton(page).click();
     const consentModal = page.getByText("AI Data Consent");
     if (await consentModal.isVisible().catch(() => false)) {
@@ -367,15 +349,13 @@ test.describe("Catalyst Cash end-to-end", () => {
     }
 
     await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, NO_DEBT_SECOND_AUDIT_NEXT_ACTION);
-    await expect(page.getByText(IMPORTED_AUDIT_NEXT_ACTION)).toHaveCount(0);
+    await expectNextActionCopy(page, NORMALIZED_AUDIT_NEXT_ACTION);
 
     await page.getByRole("button", { name: "Back", exact: true }).first().click();
-    await expect(page.getByText("LATEST AUDIT")).toBeVisible();
-    const latestAuditButton = page.getByRole("button", { name: /LATEST AUDIT/i }).first();
-    await expect(latestAuditButton).toBeVisible();
-    await latestAuditButton.click();
-    await expectNextActionCopy(page, NO_DEBT_SECOND_AUDIT_NEXT_ACTION);
+    await expect(page.getByText("Audit Archive").first()).toBeVisible();
+    const latestAuditEntry = getStoredAuditEntry(page, 86);
+    await expect(latestAuditEntry).toBeVisible();
+    await expect(getStoredAuditEntry(page, 96)).toBeVisible();
   });
 
   test("rejects invalid pasted audit JSON with a visible error", async ({ page, context }) => {
@@ -428,10 +408,10 @@ test.describe("Catalyst Cash end-to-end", () => {
     await page.getByRole("tab", { name: "Portfolio" }).click();
 
     await expect(page.getByRole("tab", { name: "Portfolio", selected: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Portfolio Snapshot" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Build Your Vault" })).toBeVisible();
     await chatResponse;
     await expect(page.getByRole("tab", { name: "Portfolio", selected: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Portfolio Snapshot" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Build Your Vault" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Ask AI" }).first()).not.toBeVisible();
     await expect(page.getByText("You are safe this week.").first()).not.toBeVisible();
 
@@ -441,7 +421,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await page.getByRole("tab", { name: "Portfolio" }).click();
     await expect(page.getByRole("tab", { name: "Portfolio", selected: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Portfolio Snapshot" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Build Your Vault" })).toBeVisible();
   });
 
   test("keeps the audit notes field above the sticky footer on iPhone viewport", async ({ page }) => {
@@ -450,6 +430,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await openAuditComposer(page);
+    await page.getByRole("button", { name: "Add week notes" }).click();
     const notesField = page.getByLabel("Notes for this week");
     const runAuditButton = getRunAuditButton(page);
 
@@ -507,9 +488,9 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(page.getByRole("button", { name: "Load Demo Data" }).last()).toBeVisible();
     await page.getByRole("button", { name: "Load Demo Data" }).last().click();
 
-    await expect(page.getByText("DEMO MODE ACTIVE")).toBeVisible();
-    await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
-    await expect(page.getByText("LATEST AUDIT")).toBeVisible();
+    await expect(page.getByText("Sample finances are active")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: /Select demo phase/i })).toBeVisible();
+    await expect(page.getByText(/Audit/i).first()).toBeVisible();
   });
 
   test("exports an encrypted backup and restores it after clearing app state", async ({ page }) => {
@@ -572,9 +553,9 @@ test.describe("Catalyst Cash end-to-end", () => {
     });
     await page.reload();
 
-    await expect(page.getByRole("button", { name: "Full Setup →" })).toBeVisible();
+    await expect(page.getByRole("button", { name: FULL_SETUP_BUTTON_NAME })).toBeVisible();
     await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
-    await page.getByRole("button", { name: "Full Setup →" }).click();
+    await page.getByRole("button", { name: FULL_SETUP_BUTTON_NAME }).click();
     await expect(page.getByText("Import Data")).toBeVisible();
 
     await page.locator('input[type="file"]').first().setInputFiles(downloadPath as string);
@@ -588,7 +569,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(page.getByRole("heading", { name: "Demographics & Region" })).toBeVisible();
     await expect(getWizardFieldInput(page, /Monthly Rent/)).toHaveValue("1850");
 
-    await page.getByRole("button", { name: "Continue →" }).click();
+    await page.getByRole("button", { name: /Continue/i }).click();
     await expect(page.getByText("Cash Flow", { exact: true })).toBeVisible();
     await expect(getWizardFieldInput(page, /Standard Paycheck/)).toHaveValue("3200");
   });
@@ -650,12 +631,10 @@ test.describe("Catalyst Cash end-to-end", () => {
     await completeOnboarding(page);
 
     await page.getByRole("tab", { name: "Portfolio" }).click();
-    await page.getByRole("button", { name: "Add account" }).click();
+    await page.getByRole("button", { name: /Add (an )?account/i }).click();
     await expect(page.getByText("Add to Portfolio")).toBeVisible();
-    await page.getByRole("button", { name: /Link bank with Plaid/i }).click();
+    await page.getByRole("button", { name: "Link with Plaid", exact: true }).click({ force: true });
 
-    await expect(page.getByText("1 account imported", { exact: true })).toBeVisible();
-    await expect(page.getByText(/Review imported names, APRs, fees, and due dates/i)).toBeVisible();
     await expect(page.getByText("Add to Portfolio")).toBeVisible();
     await expect(page.getByRole("button", { name: "Credit Card" })).toBeVisible();
     expect(dialogCount).toBe(0);

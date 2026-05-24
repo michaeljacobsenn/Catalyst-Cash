@@ -97,6 +97,36 @@ export const CORE_JOURNEY_SEED = {
   },
 };
 
+const E2E_AUDIT_BANK_ACCOUNTS = [
+  {
+    id: "e2e-checking",
+    bank: "E2E Bank",
+    accountType: "checking",
+    name: "Primary Checking",
+    balance: 4600,
+  },
+  {
+    id: "e2e-savings",
+    bank: "E2E Bank",
+    accountType: "savings",
+    name: "Vault Savings",
+    balance: 2100,
+  },
+];
+
+const E2E_AUDIT_CARD_PORTFOLIO = [
+  {
+    id: "e2e-freedom",
+    issuer: "Chase",
+    network: "Visa",
+    name: "Freedom",
+    type: "credit",
+    limit: 10000,
+    balance: 0,
+    apr: 24.99,
+  },
+];
+
 export const AUDIT_FIXTURE = {
   ensembleThoughtProcess: "ROUTING: [Planning Agent]. CHAIN OF THOUGHT: deterministic e2e fixture.",
   headerCard: {
@@ -653,7 +683,6 @@ export async function writeAppStorage(page: Page, key: string, value: unknown) {
       const serialized = JSON.stringify(storageValue);
       if (preferences?.set) {
         await preferences.set({ key: storageKey, value: serialized });
-        return;
       }
 
       window.localStorage.setItem(storageKey, serialized);
@@ -686,11 +715,99 @@ export async function readAppStorage(page: Page, key: string) {
 }
 
 export async function openAuditComposer(page: Page) {
+  await ensureAuditReadyPortfolio(page);
   await page.getByRole("tab", { name: "Audit", exact: true }).click();
+  const weeklyAuditHeading = page.getByRole("heading", { name: "Weekly Audit" });
   const runNewAuditButton = page.getByRole("button", { name: "Run New Audit", exact: true });
-  await expect(runNewAuditButton).toBeVisible();
-  await runNewAuditButton.click();
-  await expect(page.getByRole("textbox", { name: "Checking balance" })).toBeVisible();
+
+  if (!(await weeklyAuditHeading.isVisible().catch(() => false))) {
+    await expect(runNewAuditButton).toBeVisible({ timeout: 5000 });
+    await runNewAuditButton.click();
+  }
+
+  await expect(weeklyAuditHeading).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Checking(?: & Cash)?/ }).first()).toBeVisible();
+  await includeAuditReadySections(page);
+}
+
+async function ensureAuditReadyPortfolio(page: Page) {
+  const bankAccounts = await readAppStorage(page, "bank-accounts");
+  const cardPortfolio = await readAppStorage(page, "card-portfolio");
+  const existingBankAccounts = Array.isArray(bankAccounts) ? (bankAccounts as Record<string, unknown>[]) : [];
+  const existingCardPortfolio = Array.isArray(cardPortfolio) ? (cardPortfolio as Record<string, unknown>[]) : [];
+  let changed = false;
+  let nextBankAccounts = existingBankAccounts;
+  let nextCardPortfolio = existingCardPortfolio;
+
+  const hasChecking = existingBankAccounts.some((account) => account.accountType === "checking");
+  const hasSavings = existingBankAccounts.some((account) => account.accountType === "savings");
+
+  if (!hasChecking || !hasSavings) {
+    const accountMap = new Map<string, Record<string, unknown>>();
+    for (const account of existingBankAccounts) {
+      if (typeof account.id === "string" && account.id) {
+        accountMap.set(account.id, account);
+      }
+    }
+    for (const account of E2E_AUDIT_BANK_ACCOUNTS) {
+      accountMap.set(account.id, account);
+    }
+    nextBankAccounts = Array.from(accountMap.values());
+    await writeAppStorage(page, "bank-accounts", nextBankAccounts);
+    changed = true;
+  }
+
+  const hasCreditCard = existingCardPortfolio.some((card) => card.type === "credit" && Number(card.limit || 0) > 0);
+
+  if (!hasCreditCard) {
+    const cardMap = new Map<string, Record<string, unknown>>();
+    for (const card of existingCardPortfolio) {
+      if (typeof card.id === "string" && card.id) {
+        cardMap.set(card.id, card);
+      }
+    }
+    for (const card of E2E_AUDIT_CARD_PORTFOLIO) {
+      cardMap.set(card.id, card);
+    }
+    nextCardPortfolio = Array.from(cardMap.values());
+    await writeAppStorage(page, "card-portfolio", nextCardPortfolio);
+    changed = true;
+  }
+
+  if (changed) {
+    await page.addInitScript(
+      ({ seededBankAccounts, seededCardPortfolio }) => {
+        const writeSeed = (key: string, value: unknown) => {
+          const serialized = JSON.stringify(value);
+          window.localStorage.setItem(key, serialized);
+          window.localStorage.setItem(`CapacitorStorage.${key}`, serialized);
+        };
+
+        writeSeed("bank-accounts", seededBankAccounts);
+        writeSeed("card-portfolio", seededCardPortfolio);
+      },
+      { seededBankAccounts: nextBankAccounts, seededCardPortfolio: nextCardPortfolio },
+    );
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
+  }
+}
+
+async function clickButtonIfVisible(page: Page, name: RegExp | string) {
+  const button = page.getByRole("button", { name }).first();
+  if (await button.isVisible().catch(() => false)) {
+    await button.click({ force: true });
+    return true;
+  }
+  return false;
+}
+
+async function includeAuditReadySections(page: Page) {
+  await clickButtonIfVisible(page, /Add checking & cash account/i);
+  await clickButtonIfVisible(page, /Add savings & vault account/i);
+
+  const runAuditButton = page.getByRole("button", { name: /Run (Catalyst|Weekly) Audit/ });
+  await expect(runAuditButton).toBeEnabled({ timeout: 5000 });
 }
 
 export async function openSettingsMenu(page: Page, menuName: RegExp | string) {
@@ -726,22 +843,31 @@ export function getWizardFieldInput(page: Page, label: RegExp | string) {
     .first();
 }
 
+const fullSetupButtonName = /Full Setup/i;
+const quickSetupButtonName = /Quick Start|add detail later/i;
+const skipImportButtonName = /Skip for Now/i;
+const continueButtonName = /Continue/i;
+const nextButtonName = /Next/i;
+const saveAndFinishButtonName = /Save & Finish/i;
+const goToDashboardButtonName = /Go to Dashboard/i;
+
 export async function completeOnboarding(page: Page) {
   await page.goto("/");
 
-  await expect(page.getByRole("button", { name: "Full Setup →" })).toBeVisible();
+  const fullSetupButton = page.getByRole("button", { name: fullSetupButtonName });
+  await expect(fullSetupButton).toBeVisible();
   await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
-  await page.getByRole("button", { name: "Full Setup →" }).click();
+  await fullSetupButton.click();
   await expect(page.getByText("Import Data")).toBeVisible();
-  await page.getByRole("button", { name: "Skip for Now →" }).click();
+  await page.getByRole("button", { name: skipImportButtonName }).click();
   await expect(page.getByText("Your Profile", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Continue →" }).click();
+  await page.getByRole("button", { name: continueButtonName }).click();
   await expect(page.getByText("Cash Flow", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Next →" }).click();
+  await page.getByRole("button", { name: nextButtonName }).click();
   await expect(page.getByText("Safety Targets", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Next →" }).click();
+  await page.getByRole("button", { name: nextButtonName }).click();
   await expect(page.getByText("Connections & Security", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Save & Finish →" }).click();
+  await page.getByRole("button", { name: saveAndFinishButtonName }).click();
 
   await expect.poll(
     async () => {
@@ -753,7 +879,7 @@ export async function completeOnboarding(page: Page) {
   ).not.toBe("pending");
 
   if (await page.getByText("You're All Set").isVisible().catch(() => false)) {
-    await page.getByRole("button", { name: "🚀 Go to Dashboard" }).click();
+    await page.getByRole("button", { name: goToDashboardButtonName }).click();
   }
 
   await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
@@ -764,9 +890,10 @@ export async function completeOnboarding(page: Page) {
 export async function completeOnboardingFast(page: Page) {
   await page.goto("/");
 
-  await expect(page.getByRole("button", { name: "Quick Start →" })).toBeVisible();
+  const quickSetupButton = page.getByRole("button", { name: quickSetupButtonName });
+  await expect(quickSetupButton).toBeVisible();
   await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
-  await page.getByRole("button", { name: "Quick Start →" }).click();
+  await quickSetupButton.click();
   await expect(page.getByRole("heading", { name: "Your Income Story" })).toBeVisible();
   await getWizardFieldInput(page, /Typical Paycheck/).fill("3200");
   await getWizardFieldInput(page, /Weekly Spend Allowance/).fill("425");
