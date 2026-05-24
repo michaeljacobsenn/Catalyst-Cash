@@ -5,6 +5,7 @@
   import { DynamicFitText } from "../components/DynamicFitText.js";
   import BrandMark from "../components/BrandMark.js";
   import EmptyState from "../components/EmptyState.js";
+  import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
   import { HeroMetric } from "../components/HeroMetric.js";
   import { StatCard } from "../components/StatCard.js";
   import { T } from "../constants.js";
@@ -1635,13 +1636,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             </Suspense>
           </div>
         ) : null}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", flex: 1 }}>
-          <div className="fade-in" style={{ width: "min(100%, 520px)", margin: "0 auto" }}>
+        <EmptyStateTopAnchor>
             <EmptyState
               icon={mode === "rewards" ? Sparkles : CreditCard}
               variant="firstUse"
               glowTone={mode === "rewards" ? "green" : "purple"}
               iconFrame={false}
+              topPadding={EMPTY_STATE_FLUSH_TOP_PADDING}
               title={emptyTitle}
               description={emptyDescription}
               action={
@@ -1697,8 +1698,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                 </div>
               }
             />
-          </div>
-        </div>
+        </EmptyStateTopAnchor>
       </div>
     );
   }

@@ -26,6 +26,7 @@ interface EmptyStateProps {
   glowTone?: EmptyStateGlowTone;
   iconFrame?: boolean;
   iconSize?: number;
+  topPadding?: number;
   delay?: number;
 }
 
@@ -52,6 +53,7 @@ export default function EmptyState({
   glowTone = "green",
   iconFrame = true,
   iconSize,
+  topPadding,
   delay = 0,
 }: EmptyStateProps) {
   const tone = variant === "firstUse"
@@ -65,6 +67,7 @@ export default function EmptyState({
   const glowAccentSoft = isPurpleGlow ? "rgba(155,108,255,0.075)" : "rgba(67,241,154,0.075)";
   const glowTop = `radial-gradient(ellipse 62% 46% at 38% 16%, ${tone}1A 0%, ${tone}0C 46%, transparent 82%)`;
   const glowBottom = `radial-gradient(ellipse 72% 56% at 62% 72%, ${glowAccentDim} 0%, ${glowAccentSoft} 46%, transparent 82%)`;
+  const resolvedTopPadding = topPadding ?? (T.spacing["2xl"] + T.spacing.xl);
 
   return (
     <div
@@ -72,7 +75,7 @@ export default function EmptyState({
       data-empty-state-variant={variant}
       style={{
         textAlign: "center",
-        padding: `${T.spacing["2xl"] + T.spacing.xl}px ${T.spacing.xl}px ${T.spacing["2xl"] + T.spacing.lg}px`,
+        padding: `${resolvedTopPadding}px ${T.spacing.xl}px ${T.spacing["2xl"] + T.spacing.lg}px`,
         animationDelay: `${delay}ms`,
         display: "flex",
         flexDirection: "column",

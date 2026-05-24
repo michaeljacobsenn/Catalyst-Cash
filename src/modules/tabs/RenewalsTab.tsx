@@ -15,6 +15,7 @@ import type { CatalystCashConfig, Renewal } from "../../types/index.js";
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import { EmptyState as UIEmptyState, Mono as UIMono } from "../components.js";
 import { Button } from "../components/Button.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
 import { SignalCard, type SignalCardProps, type SignalSeverity } from "../components/SignalCard.js";
 import { StatusPanel, type StatusPanelAction } from "../components/StatusPanel.js";
 import { SubscriptionRow } from "../components/SubscriptionRow.js";
@@ -226,6 +227,7 @@ interface EmptyStateProps {
   glowTone?: "green" | "purple";
   iconFrame?: boolean;
   iconSize?: number;
+  topPadding?: number;
   primaryAction?: { label: string; onClick: () => void };
   secondaryAction?: { label: string; onClick: () => void };
   teachingHint?: ReactNode;
@@ -1836,16 +1838,19 @@ export default memo(function RenewalsTab({
 
   return (
     <>
-      <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-        <div style={{ width: "100%", maxWidth: 1120, display: "flex", flexDirection: "column" }}>
+      <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1, minHeight: 0 }}>
+        <div style={{ width: "100%", maxWidth: 1120, display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
           <div style={{ height: embedded ? 10 : 16 }} />
 
         <div
           style={{
-            display: "grid",
+            display: hasRenewalContent || showAdd ? "grid" : "flex",
+            flexDirection: "column",
             gridTemplateColumns: "1fr",
             gap: T.spacing.lg,
             alignItems: "start",
+            flex: 1,
+            minHeight: 0,
           }}
         >
           {hasRenewalContent || showAdd ? (
@@ -2007,15 +2012,15 @@ export default memo(function RenewalsTab({
         )}
 
         {!hasRenewalContent ? proUpsell : null}
-        {!hasRenewalContent ? auditSnapshotNote : null}
 
         {!hasRenewalContent ? (
-          <div style={{ marginTop: -T.spacing.lg, marginBottom: -T.spacing.xl }}>
+          <EmptyStateTopAnchor>
             <EmptyState
               icon={ReceiptText}
               variant="firstUse"
               glowTone="green"
               iconFrame={false}
+              topPadding={EMPTY_STATE_FLUSH_TOP_PADDING}
               title="Track Every Dollar"
               description="Add your recurring bills and subscriptions to see a clear monthly forecast across all accounts."
               primaryAction={{
@@ -2027,7 +2032,7 @@ export default memo(function RenewalsTab({
               }}
               teachingHint="Tip: Catalyst auto-detects most bills if you connect your bank."
             />
-          </div>
+          </EmptyStateTopAnchor>
         ) : null}
 
         {hasRenewalContent ? proUpsell : null}

@@ -34,6 +34,7 @@ import BankAccountsSection from "../portfolio/BankAccountsSection.js";
 import CreditCardsSection from "../portfolio/CreditCardsSection.js";
 import CreditUtilizationWidget from "../portfolio/CreditUtilizationWidget.js";
 import EmptyState from "../components/EmptyState.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
 import {
   formatPlaidSyncDateTimeLabel,
   getLatestPlaidSyncDate,
@@ -728,7 +729,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   };
   const showVaultSyncToolbar = hasPlaidLinkedItems && ((lastPlaidSyncLabel && syncState.phase === "idle") || ENABLE_PLAID);
   const vaultProBanner = shouldShowGating() && !proEnabled ? (
-    <div data-vault-pro-banner={hasAnyPortfolioItems ? "populated" : "empty"} style={{ padding: "8px 16px", flexShrink: 0 }}>
+    <div data-vault-pro-banner={hasAnyPortfolioItems ? "populated" : "empty"} style={{ padding: "8px 16px 0", flexShrink: 0 }}>
       <ProBanner
         compact
         onUpgrade={() => setShowPaywall(true)}
@@ -811,7 +812,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
 
       {/* ─── Top Level Credit Health ─── */}
       <CreditUtilizationWidget />
-      {!showVaultSyncToolbar && (
+      {!showVaultSyncToolbar && !vaultProBanner && (
         <div style={{ height: embedded ? 12 : 14, flexShrink: 0 }} aria-hidden="true" />
       )}
 
@@ -1332,7 +1333,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     <PortfolioContext.Provider value={demoOverrideContext}>
       <div
         className="page-body"
-        style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: 0, overflowY: "auto", WebkitOverflowScrolling: "touch" }}
+        style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", flex: 1, minHeight: 0, height: "100%" }}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
@@ -1402,16 +1403,17 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       {hasAnyPortfolioItems ? headerSection : null}
       {vaultProBanner}
       {!hasAnyPortfolioItems ? (
-        <div style={{ marginTop: 8, marginBottom: 14 }}>
-          <EmptyState
-            icon={Vault}
-            variant="firstUse"
-            glowTone="green"
-            iconFrame={false}
-            title="Build Your Vault"
-            description="Add checking, savings, cards, investments, or debts so Portfolio can track balances and power better recommendations."
-            action={ENABLE_PLAID ? (
-              <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+        <EmptyStateTopAnchor>
+            <EmptyState
+              icon={Vault}
+              variant="firstUse"
+              glowTone="green"
+              iconFrame={false}
+              topPadding={EMPTY_STATE_FLUSH_TOP_PADDING}
+              title="Build Your Vault"
+              description="Add checking, savings, cards, investments, or debts so Portfolio can track balances and power better recommendations."
+              action={ENABLE_PLAID ? (
+                <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={() => openSheet()}
@@ -1462,15 +1464,15 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                 >
                   Link with Plaid
                 </button>
-              </div>
-            ) : undefined}
-            teachingHint={
-              <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, flexWrap: "wrap" }}>
-                <CreditCard size={13} strokeWidth={2.2} /> Cards unlock Best Card and Rewards guidance.
-              </span>
-            }
-          />
-        </div>
+                </div>
+              ) : undefined}
+              teachingHint={
+                <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, flexWrap: "wrap" }}>
+                  <CreditCard size={13} strokeWidth={2.2} /> Cards unlock Best Card and Rewards guidance.
+                </span>
+              }
+            />
+        </EmptyStateTopAnchor>
       ) : null}
       {bankAccountsSectionContent}
       {creditCardsSection}

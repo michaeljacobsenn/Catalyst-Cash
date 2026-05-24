@@ -3,6 +3,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { EmptyState } from "../components.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import BrandMark from "../components/BrandMark.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -1024,7 +1025,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       </header>
       )}
 
-      {embedded && (
+      {embedded && visibleTransactions.length > 0 && (
         <div
           style={{
             display: "flex",
@@ -1185,6 +1186,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           overscrollBehavior: "contain",
           WebkitOverflowScrolling: "touch",
           paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)",
+          display: !loading && visibleTransactions.length === 0 ? "flex" : undefined,
+          flexDirection: !loading && visibleTransactions.length === 0 ? "column" : undefined,
         }}
       >
         {/* ─── SUMMARY BAR ─── */}
@@ -1650,61 +1653,63 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           </div>
         ) : visibleTransactions.length === 0 ? (
           /* Empty State */
-          <div style={{ minHeight: 400, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <EmptyState
-              icon={FileText}
-              title={emptyStateTitle}
-              message={emptyStateMessage}
-              glowTone="purple"
-              iconFrame={false}
-              action={
-                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
-                  {hasPlaidConnections && !needsReconnectOnly && (
-                    <button type="button"
-                      onClick={handleRefresh}
-                      disabled={refreshing}
-                      className="hover-lift btn-secondary"
-                      style={{
-                        padding: "12px 20px",
-                        borderRadius: T.radius.md,
-                        fontSize: 13,
-                        fontWeight: 800,
-                        opacity: refreshing ? 0.7 : 1,
-                      }}
-                    >
-                      {refreshing ? "Syncing..." : "Sync Transactions"}
-                    </button>
-                  )}
-                  {onConnectPlaid && (
-                    <button type="button"
-                      onClick={async () => {
-                        haptic.light();
-                        await onConnectPlaid();
-                        const connections = (await getConnections()) as PlaidConnection[];
-                        setPlaidConnections(connections || []);
-                        if ((connections || []).length > 0) {
-                          void handleRefresh();
-                        }
-                      }}
-                      className="hover-lift btn-secondary"
-                      style={{
-                        padding: "12px 20px",
-                        borderRadius: T.radius.md,
-                        fontSize: 13,
-                        fontWeight: 800,
-                        border: "none",
-                        background: T.accent.gradient,
-                        color: "#fff",
-                        boxShadow: T.shadow.card,
-                      }}
-                    >
-                      {hasPlaidConnections ? "Connect Another Plaid Account" : "Connect with Plaid"}
-                    </button>
-                  )}
-                </div>
-              }
-            />
-          </div>
+          <EmptyStateTopAnchor>
+              <EmptyState
+                icon={FileText}
+                variant="firstUse"
+                title={emptyStateTitle}
+                message={emptyStateMessage}
+                glowTone="purple"
+                iconFrame={false}
+                topPadding={EMPTY_STATE_FLUSH_TOP_PADDING}
+                action={
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
+                    {hasPlaidConnections && !needsReconnectOnly && (
+                      <button type="button"
+                        onClick={handleRefresh}
+                        disabled={refreshing}
+                        className="hover-lift btn-secondary"
+                        style={{
+                          padding: "12px 20px",
+                          borderRadius: T.radius.md,
+                          fontSize: 13,
+                          fontWeight: 800,
+                          opacity: refreshing ? 0.7 : 1,
+                        }}
+                      >
+                        {refreshing ? "Syncing..." : "Sync Transactions"}
+                      </button>
+                    )}
+                    {onConnectPlaid && (
+                      <button type="button"
+                        onClick={async () => {
+                          haptic.light();
+                          await onConnectPlaid();
+                          const connections = (await getConnections()) as PlaidConnection[];
+                          setPlaidConnections(connections || []);
+                          if ((connections || []).length > 0) {
+                            void handleRefresh();
+                          }
+                        }}
+                        className="hover-lift btn-secondary"
+                        style={{
+                          padding: "12px 20px",
+                          borderRadius: T.radius.md,
+                          fontSize: 13,
+                          fontWeight: 800,
+                          border: "none",
+                          background: T.accent.gradient,
+                          color: "#fff",
+                          boxShadow: T.shadow.card,
+                        }}
+                      >
+                        {hasPlaidConnections ? "Connect Another Plaid Account" : "Connect with Plaid"}
+                      </button>
+                    )}
+                  </div>
+                }
+              />
+          </EmptyStateTopAnchor>
         ) : filtered.length === 0 ? (
           /* No Results */
           <div

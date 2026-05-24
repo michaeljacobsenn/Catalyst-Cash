@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, Suspense, lazy, useCallback, useMemo, u
 
 import { DynamicFitText } from "../components/DynamicFitText.js";
 import EmptyState from "../components/EmptyState.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING } from "../components/EmptyStateTopAnchor.js";
 import { HeroMetric } from "../components/HeroMetric.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
@@ -916,8 +917,8 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
     </section>
   );
   return (
-    <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-      <div style={{ width: "100%", maxWidth: isLargeTablet ? 1024 : 860, display: "flex", flexDirection: "column", gap: 16 }}>
+    <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1, minHeight: 0 }}>
+      <div style={{ width: "100%", maxWidth: isLargeTablet ? 1024 : 860, display: "flex", flexDirection: "column", gap: 16, flex: 1, minHeight: 0 }}>
         {!embedded && (
           <div style={{ paddingTop: 20, paddingBottom: 2 }}>
             <div style={{ fontSize: 11, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
@@ -939,88 +940,91 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
         )}
 
         {isEmptyBudget ? (
-          <>
+          <div style={{ width: "100%" }}>
             {shouldShowGating() && !proEnabled ? (
               <div data-budget-empty-pro-banner="compact" style={{ padding: "8px 16px 0", flexShrink: 0 }}>
                 <ProBanner compact onUpgrade={() => setShowPaywall(true)} label="Paycheck CFO Budget" sublabel="Pro unlocks AI-seeded budgets and overspend alerts" />
               </div>
             ) : null}
 
-            <section data-budget-empty-state-branch="true" data-budget-empty-start-card="true">
-              <EmptyState
-                icon={Target}
-                variant="firstUse"
-                glowTone="purple"
-                iconFrame={false}
-                title="Build Your First Budget"
-                description={hasSeedSources
-                  ? "Use your tracked bills and recent audit to seed a starter plan. Every line is editable."
-                  : "Start with a single line in any bucket. Add more as you go."}
-                action={
-                  <div
-                    style={{
-                      display: hasSeedSources ? "grid" : "inline-flex",
-                      gridTemplateColumns: isNarrowPhone || !hasSeedSources ? "1fr" : "minmax(0, 1fr) auto",
-                      gap: 10,
-                      width: hasSeedSources ? (isNarrowPhone ? "min(100%, calc(100vw - 48px))" : "min(620px, calc(100vw - 96px))") : "auto",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                  <button
-                    type="button"
-                    data-budget-empty-primary="true"
-                    onClick={() => {
-                      if (hasSeedSources) {
-                        void handleSeed();
-                        return;
-                      }
-                      setManualRevealed(true);
-                      haptic.selection();
-                    }}
-                    disabled={hasSeedSources && seedPending}
-                    style={{
-                      minHeight: hasSeedSources ? 48 : 44,
-                      height: hasSeedSources ? undefined : 44,
-                      padding: hasSeedSources ? "0 18px" : "0 22px",
-                      borderRadius: 20,
-                      border: `1px solid ${T.accent.primary}28`,
-                      background: T.accent.gradient,
-                      color: "#fff",
-                      fontSize: 13,
-                      fontWeight: 900,
-                      cursor: hasSeedSources && seedPending ? "not-allowed" : "pointer",
-                      opacity: hasSeedSources && seedPending ? 0.72 : 1,
-                    }}
-                  >
-                    {hasSeedSources ? (seedPending ? "Building Starter Budget..." : "Build Starter Budget") : "Add First Budget Line"}
-                  </button>
-                  {hasSeedSources ? (
-                    <button
-                      type="button"
-                      data-budget-empty-manual="true"
-                      onClick={() => {
-                        setManualRevealed(true);
-                        haptic.light();
-                      }}
-                      style={{
-                        minHeight: 48,
-                        padding: "0 18px",
-                        borderRadius: 15,
-                        border: `1px solid ${T.border.default}`,
-                        background: "transparent",
-                        color: T.text.secondary,
-                        fontSize: 13,
-                        fontWeight: 800,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Add Manually
-                    </button>
-                  ) : null}
-                </div>
-                }
-              />
+            <section data-budget-empty-state-branch="true" data-budget-empty-start-card="true" style={{ display: "block", width: "100%" }}>
+              <EmptyStateTopAnchor>
+                  <EmptyState
+                    icon={Target}
+                    variant="firstUse"
+                    glowTone="purple"
+                    iconFrame={false}
+                    topPadding={EMPTY_STATE_FLUSH_TOP_PADDING}
+                    title="Build Your First Budget"
+                    description={hasSeedSources
+                      ? "Use your tracked bills and recent audit to seed a starter plan. Every line is editable."
+                      : "Start with a single line in any bucket. Add more as you go."}
+                    action={
+                      <div
+                        style={{
+                          display: hasSeedSources ? "grid" : "inline-flex",
+                          gridTemplateColumns: isNarrowPhone || !hasSeedSources ? "1fr" : "minmax(0, 1fr) auto",
+                          gap: 10,
+                          width: hasSeedSources ? (isNarrowPhone ? "min(100%, calc(100vw - 48px))" : "min(620px, calc(100vw - 96px))") : "auto",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                      <button
+                        type="button"
+                        data-budget-empty-primary="true"
+                        onClick={() => {
+                          if (hasSeedSources) {
+                            void handleSeed();
+                            return;
+                          }
+                          setManualRevealed(true);
+                          haptic.selection();
+                        }}
+                        disabled={hasSeedSources && seedPending}
+                        style={{
+                          minHeight: hasSeedSources ? 48 : 44,
+                          height: hasSeedSources ? undefined : 44,
+                          padding: hasSeedSources ? "0 18px" : "0 22px",
+                          borderRadius: 20,
+                          border: `1px solid ${T.accent.primary}28`,
+                          background: T.accent.gradient,
+                          color: "#fff",
+                          fontSize: 13,
+                          fontWeight: 900,
+                          cursor: hasSeedSources && seedPending ? "not-allowed" : "pointer",
+                          opacity: hasSeedSources && seedPending ? 0.72 : 1,
+                        }}
+                      >
+                        {hasSeedSources ? (seedPending ? "Building Starter Budget..." : "Build Starter Budget") : "Add First Budget Line"}
+                      </button>
+                      {hasSeedSources ? (
+                        <button
+                          type="button"
+                          data-budget-empty-manual="true"
+                          onClick={() => {
+                            setManualRevealed(true);
+                            haptic.light();
+                          }}
+                          style={{
+                            minHeight: 48,
+                            padding: "0 18px",
+                            borderRadius: 15,
+                            border: `1px solid ${T.border.default}`,
+                            background: "transparent",
+                            color: T.text.secondary,
+                            fontSize: 13,
+                            fontWeight: 800,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Add Manually
+                        </button>
+                      ) : null}
+                    </div>
+                    }
+                  />
+              </EmptyStateTopAnchor>
               {manualRevealed ? (
                 <Card
                   variant="glass"
@@ -1083,7 +1087,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 </Card>
               ) : null}
             </section>
-          </>
+          </div>
         ) : (
           <>
             <div
