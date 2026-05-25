@@ -72,6 +72,10 @@ type ProviderModel = (typeof AI_PROVIDERS)[number]["models"][number];
 type ProviderConfig = (typeof AI_PROVIDERS)[number];
 type SettingsActiveSegment = "app";
 type SettingsMenu = "finance" | "profile" | "ai" | "backup" | "dev" | "security" | "plaid" | "trust" | null;
+type SettingsSetupTarget = {
+  settingsMenu?: SettingsMenu;
+  settingsHighlight?: string | null;
+};
 
 interface PassphraseModalState {
   open: boolean;
@@ -157,7 +161,7 @@ export default function SettingsTab({
     setRenewals,
     refreshLiabilities,
   } = usePortfolio();
-  const { navTo, overlaySourceTab, lastCenterTab } = useNavigation();
+  const { navTo, overlaySourceTab, lastCenterTab, navState, clearNavState } = useNavigation();
 
   // Auth Plugins state management
   const [lastBackupTS, setLastBackupTS] = useState<number | null>(null);
@@ -362,6 +366,7 @@ export default function SettingsTab({
   const [isCheckingRestoreReadiness, setIsCheckingRestoreReadiness] = useState(false);
   const [activeSegment] = useState<SettingsActiveSegment>("app");
   const [activeMenu, setActiveMenu] = useState<SettingsMenu>(null);
+  const [highlightedSettingsTarget, setHighlightedSettingsTarget] = useState<string | null>(null);
   const [rawTierId, setRawTierId] = useState<"free" | "pro">("free");
   const [ppModal, setPpModal] = useState<PassphraseModalState>({ open: false, mode: "export", label: "", resolve: null, value: "" });
   const [setupDismissed, setSetupDismissed] = useState(() => !!localStorage.getItem("setup-progress-dismissed"));
@@ -785,6 +790,31 @@ export default function SettingsTab({
       activeBodyRef.current.scrollTop = 0;
     }
   }, [activeMenu, activeSegment]);
+
+  useEffect(() => {
+    const requested = navState as SettingsSetupTarget | null;
+    if (!requested?.settingsMenu) return;
+    skipRootTransitionRef.current = true;
+    navDir.current = "forward";
+    setActiveMenu(requested.settingsMenu);
+    setHighlightedSettingsTarget(requested.settingsHighlight || null);
+    clearNavState();
+  }, [clearNavState, navState]);
+
+  useEffect(() => {
+    const handleHighlightTarget = (event: Event) => {
+      const target = String((event as CustomEvent<string>).detail || "").trim();
+      if (target) setHighlightedSettingsTarget(target);
+    };
+    window.addEventListener("catalyst:settings-highlight-target", handleHighlightTarget);
+    return () => window.removeEventListener("catalyst:settings-highlight-target", handleHighlightTarget);
+  }, []);
+
+  useEffect(() => {
+    if (!highlightedSettingsTarget) return undefined;
+    const timer = window.setTimeout(() => setHighlightedSettingsTarget(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [highlightedSettingsTarget]);
 
   useEffect(() => {
     if (activeMenu) return undefined;
@@ -1272,6 +1302,7 @@ export default function SettingsTab({
             proEnabled={proEnabled}
             setFinancialConfig={setFinancialConfig}
             setShowPaywall={setShowPaywall}
+            highlightedTarget={highlightedSettingsTarget}
           />
         </Suspense>
       )}

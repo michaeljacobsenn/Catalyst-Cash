@@ -290,7 +290,7 @@ export default function CashFlowCalendar({ config, cards = [], renewals = [], ch
             {timeline.minBalance < 0
               ? " Deficit risk detected."
               : timeline.minBalance < (config.emergencyFloor || 0)
-                ? " Drops below emergency floor."
+                ? " Drops below liquid cash floor."
                 : " Floor is protected."}
           </div>
         </div>

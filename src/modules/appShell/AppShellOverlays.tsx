@@ -276,10 +276,10 @@ export function LoadingScreen() {
         base: "#f6f8fc",
         card: "#ffffff",
         elevated: "#edf2f8",
-        border: "rgba(144, 155, 175, 0.28)",
+        border: "rgba(144, 155, 175, 0.22)",
         text: "#121826",
         secondary: "#68758a",
-        shadow: "0 28px 80px rgba(65, 78, 102, 0.16)",
+        shadow: "none",
       }
     : {
         base: T.bg.base,
@@ -288,7 +288,7 @@ export function LoadingScreen() {
         border: T.border.default,
         text: T.text.primary,
         secondary: T.text.secondary,
-        shadow: "0 28px 80px rgba(0,0,0,.32)",
+        shadow: "none",
       };
   return (
     <div
@@ -298,7 +298,7 @@ export function LoadingScreen() {
         alignItems: "center",
         justifyContent: "center",
         height: "100dvh",
-        background: `radial-gradient(circle at 50% 34%, ${T.accent.primary}12, transparent 32%), ${palette.base}`,
+        background: palette.base,
         position: "relative",
         overflow: "hidden",
         padding: "32px",
@@ -306,20 +306,21 @@ export function LoadingScreen() {
     >
       <GlobalStyles />
       <style>{`
-@keyframes launchPulse { 0%, 100% { opacity: .72; transform: scale(.985); } 50% { opacity: 1; transform: scale(1); } }
-@keyframes launchBar { 0% { transform: translateX(-72%); } 100% { transform: translateX(112%); } }
+@keyframes launchBar { 0% { transform: translateX(-62%); } 100% { transform: translateX(116%); } }
       `}</style>
       <div
         style={{
-          width: "min(310px, 78vw)",
-          borderRadius: 30,
-          border: `1px solid ${palette.border}`,
-          background: palette.base,
+          width: "min(320px, 78vw)",
+          borderRadius: 0,
+          border: "none",
+          borderTop: `1px solid ${palette.border}`,
+          borderBottom: `1px solid ${palette.border}`,
+          background: "transparent",
           boxShadow: "none",
-          padding: "26px 24px 22px",
+          padding: "26px 4px 24px",
           display: "grid",
           justifyItems: "center",
-          gap: 14,
+          gap: 16,
           transform: "translateZ(0)",
         }}
       >
@@ -327,15 +328,13 @@ export function LoadingScreen() {
           style={{
             width: 66,
             height: 66,
-            borderRadius: 22,
-            border: `1px solid ${T.accent.primary}32`,
+            borderRadius: 18,
+            border: `1px solid ${palette.border}`,
             background: palette.card,
             color: palette.text,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            animation: "launchPulse 1.7s ease-in-out infinite",
-            willChange: "transform, opacity",
             overflow: "hidden",
             boxShadow: "none",
           }}
@@ -373,7 +372,7 @@ export function LoadingScreen() {
               lineHeight: 1.35,
             }}
           >
-            Preparing your private workspace
+            Opening your private workspace
           </div>
         </div>
         <div

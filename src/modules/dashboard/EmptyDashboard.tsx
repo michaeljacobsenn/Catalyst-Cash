@@ -8,6 +8,7 @@ import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { deriveEmptyDashboardSetupState } from "./emptyDashboardModel.js";
 import { haptic } from "../haptics.js";
 import { Activity } from "../icons";
+import { deferInputNavigation } from "../navigation/deferredNavigation.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import { Card, Label } from "../ui.js";
 
@@ -34,18 +35,18 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
   const { navTo, setSetupReturnTab } = useNavigation();
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
 
-  const onRunAudit = () => navTo("input");
-  const onGoSettings = () => {
+  const onRunAudit = () => deferInputNavigation(navTo);
+  const onGoSettings = (settingsHighlight: string) => {
     setSetupReturnTab("dashboard");
-    navTo("settings");
+    navTo("settings", { settingsMenu: "finance", settingsHighlight });
   };
   const onGoCards = () => {
     setSetupReturnTab("dashboard");
-    navTo("portfolio");
+    navTo("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" });
   };
   const onGoRenewals = () => {
     setSetupReturnTab("dashboard");
-    navTo("cashflow");
+    navTo("cashflow", { cashflowView: "renewals", setupHighlight: "cashflow-renewals" });
   };
 
   const {
@@ -74,21 +75,21 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
       title: "Connect Income",
       desc: "Add paycheck or income basics.",
       done: hasIncome,
-      action: onGoSettings,
+      action: () => onGoSettings("finance-income"),
     },
     {
       id: "spending",
       title: "Set Spending Limit",
       desc: "Tell Catalyst your weekly spending target.",
       done: hasWeeklySpendingLimit,
-      action: onGoSettings,
+      action: () => onGoSettings("finance-weekly-spending"),
     },
     {
       id: "floor",
-      title: "Set Cash Floor",
-      desc: "Protect the minimum balance you want to keep.",
+      title: "Set Liquid Cash Floor",
+      desc: "Protect accessible checking and savings cash before investments count.",
       done: hasEmergencyFloor,
-      action: onGoSettings,
+      action: () => onGoSettings("finance-liquid-cash-floor"),
     },
     {
       id: "cards",

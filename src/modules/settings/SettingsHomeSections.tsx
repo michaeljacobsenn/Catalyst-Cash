@@ -296,8 +296,9 @@ type SettingsMenu = "finance" | "profile" | "ai" | "backup" | "dev" | "security"
 type SetupStep = {
   label: string;
   done: boolean;
-  nav?: "input" | "portfolio";
+  nav?: "input" | "portfolio" | "cashflow";
   menu?: Exclude<SettingsMenu, null>;
+  highlight?: string;
 };
 
 interface RootSettingsSectionProps {
@@ -312,7 +313,7 @@ interface RootSettingsSectionProps {
   financialConfig: Record<string, any>;
   cards: Array<any>;
   renewals: Array<any>;
-  navTo: (tab: "input" | "portfolio") => void;
+  navTo: (tab: "input" | "portfolio" | "cashflow") => void;
   setupDismissed: boolean;
   setSetupDismissed: (value: boolean) => void;
   rawTierId: "free" | "pro";
@@ -366,11 +367,11 @@ export function RootSettingsSection({
   const daysSinceInstall = installTs ? (Date.now() - installTs) / 86400000 : 0;
   const fc = financialConfig || {};
   const steps: SetupStep[] = [
-    { label: "Connect your income", done: !!(fc.paycheckStandard || fc.hourlyRateNet || fc.averagePaycheck), nav: "input" },
-    { label: "Set weekly spending limit", done: !!fc.weeklySpendAllowance, nav: "input" },
-    { label: "Set a minimum cash floor", done: !!fc.emergencyFloor, nav: "input" },
+    { label: "Connect your income", done: !!(fc.paycheckStandard || fc.hourlyRateNet || fc.averagePaycheck), menu: "finance", highlight: "finance-income" },
+    { label: "Set weekly spending limit", done: !!fc.weeklySpendAllowance, menu: "finance", highlight: "finance-weekly-spending" },
+    { label: "Set liquid cash floor", done: !!fc.emergencyFloor, menu: "finance", highlight: "finance-liquid-cash-floor" },
     { label: "Track your credit cards", done: (cards || []).length > 0, nav: "portfolio" },
-    { label: "Add recurring bills", done: (renewals || []).length > 0, nav: "portfolio" },
+    { label: "Add recurring bills", done: (renewals || []).length > 0, nav: "cashflow" },
   ];
   const done = steps.filter((step) => step.done).length;
   const total = steps.length;
@@ -616,13 +617,17 @@ export function RootSettingsSection({
                       {step.label}
                     </span>
                   </div>
-                  {!step.done && step.nav && (
+                  {!step.done && (step.nav || step.menu) && (
                     <button type="button"
                       onClick={() => {
                         const nextTab = step.nav;
-                        if (!nextTab) return;
-                        navTo(nextTab);
-                        if (step.menu) onSelectMenu(step.menu);
+                        if (step.menu) {
+                          onSelectMenu(step.menu);
+                          if (step.highlight) {
+                            window.dispatchEvent(new CustomEvent("catalyst:settings-highlight-target", { detail: step.highlight }));
+                          }
+                        }
+                        if (nextTab) navTo(nextTab);
                       }}
                       className="hover-btn"
                       style={{
@@ -653,7 +658,7 @@ export function RootSettingsSection({
                 compact
                 style={{ marginTop: 12 }}
                 title="Finish The Foundation"
-                message="The app already looks polished, but the strongest UX comes from complete data. Income, spending floor, bills, and cards make the dashboard materially sharper."
+                message="Income, weekly spending, a liquid cash floor, bills, and cards make Catalyst materially sharper. The floor is checking and savings only; investments stay out of protected cash."
               />
             )}
           </div>

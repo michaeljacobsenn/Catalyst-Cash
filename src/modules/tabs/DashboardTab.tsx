@@ -394,9 +394,9 @@ export default memo(function DashboardTab({
     portfolioReady: isPortfolioReady,
   });
 
-  const onGoSettings = () => {
+  const onGoSettings = (settingsHighlight: string) => {
     setSetupReturnTab("dashboard");
-    navTo("settings");
+    navTo("settings", { settingsMenu: "finance", settingsHighlight });
   };
 
   const p = current?.parsed;
@@ -461,7 +461,7 @@ export default memo(function DashboardTab({
       title: "Connect Income",
       desc: "Add paycheck or income basics.",
       done: hasIncome,
-      action: onGoSettings,
+      action: () => onGoSettings("finance-income"),
       Icon: Building2,
     },
     {
@@ -469,15 +469,15 @@ export default memo(function DashboardTab({
       title: "Set Spending Limit",
       desc: "Tell Catalyst your weekly spending target.",
       done: hasWeeklySpendingLimit,
-      action: onGoSettings,
+      action: () => onGoSettings("finance-weekly-spending"),
       Icon: Settings,
     },
     {
       id: "floor",
-      title: "Set Cash Floor",
-      desc: "Protect the minimum balance you want to keep.",
+      title: "Set Liquid Cash Floor",
+      desc: "Protect accessible checking and savings cash before investments count.",
       done: hasEmergencyFloor,
-      action: onGoSettings,
+      action: () => onGoSettings("finance-liquid-cash-floor"),
       Icon: Shield,
     },
     {
@@ -485,7 +485,7 @@ export default memo(function DashboardTab({
       title: "Track Credit Cards",
       desc: "Add cards for balances, limits, and rewards.",
       done: hasTrackedCards,
-      action: () => { setSetupReturnTab("dashboard"); navTo("portfolio"); },
+      action: () => { setSetupReturnTab("dashboard"); navTo("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" }); },
       Icon: Building2,
     },
     {
@@ -493,7 +493,7 @@ export default memo(function DashboardTab({
       title: "Add Recurring Bills",
       desc: "Track subscriptions, rent, loans, and renewals.",
       done: hasRenewals,
-      action: () => { setSetupReturnTab("dashboard"); navTo("cashflow"); },
+      action: () => { setSetupReturnTab("dashboard"); navTo("cashflow", { cashflowView: "renewals", setupHighlight: "cashflow-renewals" }); },
       Icon: CalendarClock,
     }
   ];

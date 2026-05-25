@@ -1512,7 +1512,7 @@ export default memo(function ResultsView({
               <strong>
                 1. <InlineTooltip>Floor</InlineTooltip> Protection:
               </strong>{" "}
-              We subtract your global floor and buffers from your checking balance to find your <em><InlineTooltip term="Available">Available Capital</InlineTooltip></em>.
+              We subtract your protected liquid cash floor and buffers from accessible cash to find your <em><InlineTooltip term="Available">Available Capital</InlineTooltip></em>.
             </p>
             <p>
               <strong>2. Time-Critical Bills:</strong> We scan radar for bills due before your next payday and reserve those funds immediately.

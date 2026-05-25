@@ -823,9 +823,9 @@ export const Skeleton = ({ width = "100%", height = 24, borderRadius = 8, style,
 
 export const InlineTooltip = ({ term, children }: InlineTooltipProps) => {
   const descriptions: Record<string, string> = {
-    Floor: "The absolute minimum balance you require in your checking account after all obligations.",
-    Available: "Cash technically in your account, but potentially reserved by upcoming bills or floors.",
-    "Available Capital": "Your checking balance minus your global floor and buffers.",
+    Floor: "Your protected liquid cash floor across accessible checking and savings, excluding investments.",
+    Available: "Cash technically in your account, but potentially reserved by upcoming bills or your liquid cash floor.",
+    "Available Capital": "Your liquid checking and savings cash minus your protected floor and buffers.",
     "Promo sprint":
       "Accelerated payoff of a 0% APR card right before the promo period ends to avoid deferred interest.",
     "Sinking fund": "Money incrementally saved for a known future expense.",

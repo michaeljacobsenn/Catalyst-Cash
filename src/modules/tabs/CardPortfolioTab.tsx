@@ -122,6 +122,7 @@ function remapRenewalPaymentIds(
 }
 
 import { useAudit } from "../contexts/AuditContext.js";
+import { useNavigation } from "../contexts/NavigationContext.js";
 import { PortfolioContext,usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import useDashboardData from "../dashboard/useDashboardData.js";
@@ -175,6 +176,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   void privacyMode;
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
   const { current } = useAudit();
+  const { navState, clearNavState } = useNavigation();
   const portfolioContext = usePortfolio();
   const isTest = current?.isTest;
 
@@ -190,6 +192,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   const { financialConfig = {} as CatalystCashConfig, setFinancialConfig } = useSettings();
   const [plaidReconnectStatus, setPlaidReconnectStatus] = useState<Map<string, boolean>>(new Map());
   const [showPaywall, setShowPaywall] = useState(false);
+  const [showSetupGlow, setShowSetupGlow] = useState(false);
   const plaidInvestments = useMemo(
     () => (Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : []),
     [financialConfig?.plaidInvestments]
@@ -217,6 +220,19 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     Number(financialConfig?.hsaBalance || 0) > 0
   );
   const hasAnyPortfolioItems = hasManualPortfolioItems || hasPlaidLinkedItems;
+
+  useEffect(() => {
+    const requested = navState as { setupHighlight?: string | null } | null;
+    if (requested?.setupHighlight !== "portfolio-vault") return;
+    setShowSetupGlow(true);
+    clearNavState();
+  }, [clearNavState, navState]);
+
+  useEffect(() => {
+    if (!showSetupGlow) return undefined;
+    const timer = window.setTimeout(() => setShowSetupGlow(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, [showSetupGlow]);
 
   // Bring in unified master metrics globally calculated
   const { portfolioMetrics, movePlan } = useDashboardData();
@@ -728,7 +744,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     display: "block",
     lineHeight: 1.05,
   };
-  const showVaultSyncToolbar = hasPlaidLinkedItems && ((lastPlaidSyncLabel && syncState.phase === "idle") || ENABLE_PLAID);
+  const showVaultHeaderRefresh = ENABLE_PLAID && hasPlaidLinkedItems;
+  const showVaultSyncToolbar = hasPlaidLinkedItems && lastPlaidSyncLabel && syncState.phase === "idle";
   const vaultProBanner = shouldShowGating() && !proEnabled ? (
     <EmptyStateProBannerFrame data-vault-pro-banner={hasAnyPortfolioItems ? "populated" : "empty"}>
       <ProBanner
@@ -770,6 +787,34 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
           </div>
 
           <div style={{ display: "flex", gap: 8, alignItems: "center", justifySelf: "end" }}>
+            {showVaultHeaderRefresh && (
+              <button type="button"
+                onClick={handleRefreshPlaid}
+                disabled={plaidRefreshing}
+                className="hover-btn card-press"
+                aria-label={plaidRefreshing ? "Refreshing balances" : "Refresh balances"}
+                title={plaidRefreshing ? "Refreshing balances" : "Refresh balances"}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: isTablet ? 38 : 36,
+                  height: isTablet ? 38 : 36,
+                  borderRadius: 999,
+                  background: T.bg.elevated,
+                  color: plaidRefreshing ? T.accent.primary : T.text.secondary,
+                  border: `1px solid ${T.border.subtle}`,
+                  cursor: plaidRefreshing ? "wait" : "pointer",
+                  opacity: plaidRefreshing ? 0.76 : 1,
+                }}
+              >
+                <RefreshCw
+                  size={16}
+                  strokeWidth={2.4}
+                  style={plaidRefreshing ? { animation: "spin .8s linear infinite", transformOrigin: "center" } : undefined}
+                />
+              </button>
+            )}
             <button type="button"
               onClick={() => openSheet()}
               className="hover-btn card-press"
@@ -830,7 +875,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             padding: "0 4px",
           }}
         >
-          {hasPlaidLinkedItems && lastPlaidSyncLabel && syncState.phase === "idle" && (
+          {showVaultSyncToolbar && (
             <div
               style={{
                 display: "inline-flex",
@@ -853,40 +898,6 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             >
               Latest <span style={{ color: T.text.primary }}>{lastPlaidSyncDateShort || lastPlaidSyncLabel}</span>
             </div>
-          )}
-          {ENABLE_PLAID && hasPlaidLinkedItems && (
-            <button type="button"
-              onClick={handleRefreshPlaid}
-              disabled={plaidRefreshing}
-              className="hover-btn"
-              aria-label={plaidRefreshing ? "Refreshing balances" : "Refresh balances"}
-              title={plaidRefreshing ? "Refreshing balances" : "Refresh balances"}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-                height: VAULT_SYNC_CONTROL_HEIGHT,
-                minHeight: VAULT_SYNC_CONTROL_HEIGHT,
-                padding: "0 11px",
-                borderRadius: 16,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.elevated,
-                color: plaidRefreshing ? T.accent.primary : T.text.secondary,
-                fontSize: 10,
-                fontWeight: 800,
-                fontFamily: T.font.mono,
-                letterSpacing: "0.03em",
-                cursor: plaidRefreshing ? "wait" : undefined,
-              }}
-            >
-              <RefreshCw
-                size={13}
-                strokeWidth={2.3}
-                style={plaidRefreshing ? { animation: "spin .8s linear infinite", transformOrigin: "center" } : undefined}
-              />
-              {plaidRefreshing ? "Refreshing" : "Refresh"}
-            </button>
           )}
         </div>
       )}
@@ -1334,7 +1345,19 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     <PortfolioContext.Provider value={demoOverrideContext}>
       <div
         className="page-body"
-        style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", flex: 1, minHeight: 0, height: "100%" }}
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          width: "100%",
+          gap: 0,
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch",
+          flex: 1,
+          minHeight: 0,
+          height: "100%",
+          animation: showSetupGlow ? "setupSurfaceGlow 2.1s ease-out 1" : undefined,
+        }}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
@@ -1393,6 +1416,15 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             }
             .hover-lift { transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) !important; cursor: pointer; }
             .hover-lift:hover { transform: translateY(-2px) scale(1.01); box-shadow: none !important; z-index: 5; }
+            @keyframes setupSurfaceGlow {
+              0%, 100% { box-shadow: none; }
+              18%, 72% {
+                box-shadow:
+                  inset 0 1px 0 ${T.accent.emerald}32,
+                  inset 0 -1px 0 ${T.accent.emerald}22,
+                  inset 0 0 34px ${T.accent.emerald}0F;
+              }
+            }
         `}</style>
 
       {showPaywall ? (

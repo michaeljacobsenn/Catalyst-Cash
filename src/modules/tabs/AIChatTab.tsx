@@ -1056,6 +1056,7 @@ export default memo(function AIChatTab({
     promptClamp,
   } = getChatViewportDensity({ embedded, viewport });
   const visibleSuggestions = suggestions;
+  const suggestionHeaderHeight = ultraDenseEmbedded ? 26 : denseEmbedded ? 28 : 30;
 
   return (
     <div
@@ -1197,8 +1198,10 @@ export default memo(function AIChatTab({
                 position: "relative",
                 width: "100%",
                 margin: compactEmbedded ? "0 -8px" : "0 -10px",
-                padding: compactEmbedded ? "0 8px" : "0 10px",
+                paddingTop: 0,
+                paddingRight: compactEmbedded ? 8 : 10,
                 paddingBottom: ultraDenseEmbedded ? 10 : denseEmbedded ? 12 : 16,
+                paddingLeft: compactEmbedded ? 8 : 10,
               }}
             >
               <div
@@ -1221,7 +1224,8 @@ export default memo(function AIChatTab({
                   disabled={isStreaming || (isGatingEnforced() && !chatQuota.allowed)}
                   style={{
                     display: "grid",
-                    gridTemplateRows: "auto 1fr",
+                    gridTemplateRows: `${suggestionHeaderHeight}px auto`,
+                    alignContent: "start",
                     alignItems: "start",
                     gap: denseEmbedded ? 8 : 10,
                     padding: ultraDenseEmbedded ? "11px" : denseEmbedded ? "12px" : compactEmbedded ? "13px" : "15px",
@@ -1247,13 +1251,16 @@ export default memo(function AIChatTab({
                       alignItems: "center",
                       justifyContent: "space-between",
                       gap: 8,
+                      alignSelf: "start",
+                      height: suggestionHeaderHeight,
                       minWidth: 0,
+                      width: "100%",
                     }}
                   >
                     <span
                       style={{
-                        width: ultraDenseEmbedded ? 26 : denseEmbedded ? 28 : 30,
-                        height: ultraDenseEmbedded ? 26 : denseEmbedded ? 28 : 30,
+                        width: suggestionHeaderHeight,
+                        height: suggestionHeaderHeight,
                         borderRadius: T.radius.sm,
                         border: `1px solid ${s.color}24`,
                         background: `${s.color}12`,
@@ -1290,9 +1297,11 @@ export default memo(function AIChatTab({
                   <span
                     style={{
                       display: "block",
+                      alignSelf: "start",
                       overflow: "visible",
                       lineHeight: 1.28,
                       minHeight: promptClamp > 0 ? `${promptClamp * 1.28}em` : undefined,
+                      paddingTop: ultraDenseEmbedded ? 0 : 1,
                       whiteSpace: "normal",
                       wordBreak: "break-word",
                       textWrap: "pretty",

@@ -14,6 +14,7 @@
     Zap
   } from "../icons";
   import { useOnlineStatus } from "../onlineStatus.js";
+  import { deferInputNavigation } from "../navigation/deferredNavigation.js";
   import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
   import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
   import { shouldShowGating } from "../subscription.js";
@@ -117,7 +118,10 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
   const showFirstRun = !hasAudits;
   const showProUpsell = shouldShowGating() && !proEnabled;
 
-  const onRunAudit = () => { haptic.medium(); navTo("input"); };
+  const onRunAudit = () => {
+    haptic.medium();
+    deferInputNavigation(navTo);
+  };
   const onOpenHistory = () => {
     haptic.light();
     navTo("history");

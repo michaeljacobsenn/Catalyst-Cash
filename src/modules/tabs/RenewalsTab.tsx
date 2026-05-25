@@ -1884,6 +1884,7 @@ export default memo(function RenewalsTab({
               order: 2,
               display: "flex",
               flexDirection: "column",
+              width: "100%",
               minWidth: 0,
             }}
           >

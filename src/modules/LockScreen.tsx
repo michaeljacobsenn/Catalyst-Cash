@@ -211,31 +211,31 @@ export default function LockScreen() {
     ? {
         base: "#f6f8fc",
         veil: "rgba(246, 248, 252, 0.82)",
-        card: "rgba(255, 255, 255, 0.66)",
+        card: "#ffffff",
         cardStrong: "#ffffff",
         border: "rgba(144, 155, 175, 0.30)",
         text: "#121826",
         secondary: "#657184",
         muted: "#8b96a8",
-        key: "transparent",
-        keySoft: "transparent",
-        keyBorder: "transparent",
-        shadow: "0 32px 90px rgba(65, 78, 102, 0.13)",
+        key: "#ffffff",
+        keySoft: "rgba(237, 242, 248, 0.8)",
+        keyBorder: "rgba(144, 155, 175, 0.28)",
+        shadow: "none",
         keyShadow: "none",
       }
     : {
         base: "#070D14",
         veil: "rgba(7, 13, 20, 0.82)",
-        card: "rgba(14, 22, 34, 0.76)",
+        card: "#090F18",
         cardStrong: "rgba(19, 29, 44, 0.92)",
         border: "rgba(148, 163, 184, 0.22)",
         text: "#F8FAFC",
         secondary: "#B3BED0",
         muted: "#7F8A9E",
-        key: "transparent",
-        keySoft: "transparent",
-        keyBorder: "transparent",
-        shadow: "0 30px 90px rgba(0,0,0,0.46), inset 0 1px 0 rgba(255,255,255,0.10)",
+        key: "rgba(17, 26, 40, 0.82)",
+        keySoft: "rgba(17, 26, 40, 0.52)",
+        keyBorder: "rgba(148, 163, 184, 0.18)",
+        shadow: "none",
         keyShadow: "none",
       };
   const statusTone =
@@ -265,13 +265,11 @@ export default function LockScreen() {
   const digitButtonStyle: CSSProperties = {
     width: 70,
     height: 58,
-    borderRadius: 0,
-    border: "none",
-    borderTop: `1px solid ${palette.border}`,
-    borderBottom: `1px solid ${palette.border}`,
+    borderRadius: 20,
+    border: `1px solid ${palette.keyBorder}`,
     background: palette.key,
     color: palette.text,
-    fontSize: 27,
+    fontSize: 25,
     fontWeight: 780,
     display: "flex",
     alignItems: "center",
@@ -283,10 +281,8 @@ export default function LockScreen() {
   const quietButtonStyle: CSSProperties = {
     width: 70,
     height: 58,
-    borderRadius: 0,
-    border: "none",
-    borderTop: `1px solid ${palette.border}`,
-    borderBottom: `1px solid ${palette.border}`,
+    borderRadius: 20,
+    border: `1px solid ${palette.keyBorder}`,
     background: palette.keySoft,
     color: palette.secondary,
     display: "flex",
@@ -312,42 +308,21 @@ export default function LockScreen() {
         justifyContent: "center",
         padding: "calc(env(safe-area-inset-top, 0px) + 18px) 22px calc(env(safe-area-inset-bottom, 0px) + 22px)",
         color: palette.text,
-        background:
-          `radial-gradient(circle at 50% 34%, ${T.accent.primary}10, transparent 33%), ` +
-          `radial-gradient(circle at 50% 72%, ${T.accent.emerald}0c, transparent 34%), ${palette.base}`,
+        background: palette.base,
       }}
     >
       <style>{`
-	@keyframes ccLockSweep { 0% { transform: translateX(-44%) rotate(8deg); opacity: 0; } 35% { opacity: .22; } 100% { transform: translateX(44%) rotate(8deg); opacity: 0; } }
 	@keyframes ccPinDotPop { 0% { transform: scale(.55); } 65% { transform: scale(1.22); } 100% { transform: scale(1); } }
 @keyframes ccPinShake { 0%, 100% { transform: translateX(0); } 22%, 66% { transform: translateX(-7px); } 44%, 88% { transform: translateX(7px); } }
       `}</style>
 
       <div
         aria-hidden="true"
-        style={{
-          position: "absolute",
-          inset: 0,
-          background: prefersLight
-            ? "linear-gradient(180deg, rgba(255,255,255,0.62), rgba(255,255,255,0.16))"
-            : `linear-gradient(115deg, transparent 0%, ${T.accent.emerald}0f 45%, transparent 74%)`,
-          pointerEvents: "none",
-        }}
+        style={{ display: "none" }}
       />
       <div
         aria-hidden="true"
-        style={{
-          position: "absolute",
-          top: "-10%",
-          bottom: "-10%",
-          width: "52%",
-          background: prefersLight
-            ? "linear-gradient(90deg, transparent, rgba(255,255,255,0.72), transparent)"
-            : "linear-gradient(90deg, transparent, rgba(255,255,255,0.11), transparent)",
-          filter: "blur(28px)",
-          animation: "ccLockSweep 7s ease-in-out infinite",
-          pointerEvents: "none",
-        }}
+        style={{ display: "none" }}
       />
 
       <section
@@ -358,15 +333,13 @@ export default function LockScreen() {
           maxHeight: "100%",
           overflowY: "auto",
           WebkitOverflowScrolling: "touch",
-          borderRadius: 0,
-          border: "none",
-          borderTop: `1px solid ${T.accent.primary}42`,
-          borderBottom: `1px solid ${T.accent.emerald}34`,
-          background: `linear-gradient(180deg, ${palette.card}, transparent)`,
+          borderRadius: 28,
+          border: `1px solid ${palette.border}`,
+          background: palette.card,
           boxShadow: "none",
           backdropFilter: "none",
           WebkitBackdropFilter: "none",
-          padding: "22px 22px 20px",
+          padding: "22px 22px 24px",
         }}
       >
         <div style={{ display: "grid", justifyItems: "center", gap: 9, marginBottom: 22, textAlign: "center" }}>
@@ -376,9 +349,9 @@ export default function LockScreen() {
               placeItems: "center",
               width: 68,
               height: 68,
-              borderRadius: 0,
+              borderRadius: 22,
               background: "transparent",
-              border: "none",
+              border: `1px solid ${palette.border}`,
               boxShadow: "none",
               overflow: "hidden",
             }}
@@ -387,7 +360,7 @@ export default function LockScreen() {
               style={{
                 width: 56,
                 height: 56,
-                borderRadius: 14,
+                borderRadius: 18,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -413,7 +386,7 @@ export default function LockScreen() {
               )}
             </div>
           </div>
-          <div style={{ fontSize: 10.5, fontFamily: T.font.mono, fontWeight: 850, color: palette.muted, letterSpacing: "0.12em", textTransform: "uppercase" }}>
+          <div style={{ fontSize: 10.5, fontFamily: T.font.mono, fontWeight: 850, color: palette.muted, letterSpacing: "0.08em", textTransform: "uppercase" }}>
             Catalyst Cash
           </div>
           <div style={{ fontSize: 23, fontWeight: 900, color: palette.text, letterSpacing: "-0.025em", lineHeight: 1.05 }}>
@@ -426,15 +399,13 @@ export default function LockScreen() {
               justifyContent: "center",
               gap: 7,
               minHeight: 30,
-              padding: "0 3px",
-              borderRadius: 0,
-              fontSize: 11,
+              padding: "0 12px",
+              borderRadius: 999,
+              fontSize: 11.5,
               fontWeight: 800,
               color: statusTone,
-              background: "transparent",
-              border: "none",
-              borderTop: `1px solid ${statusTone}5C`,
-              borderBottom: `1px solid ${statusTone}5C`,
+              background: `${statusTone}12`,
+              border: `1px solid ${statusTone}34`,
               boxShadow: "none",
             }}
           >
@@ -459,12 +430,10 @@ export default function LockScreen() {
               style={{
                 marginTop: 12,
                 minHeight: 36,
-                padding: "0 3px",
-                borderRadius: 0,
-                border: "none",
-                borderTop: `1px solid ${statusTone}5C`,
-                borderBottom: `1px solid ${statusTone}5C`,
-                background: "transparent",
+                padding: "0 14px",
+                borderRadius: 999,
+                border: `1px solid ${statusTone}34`,
+                background: `${statusTone}12`,
                 color: statusTone,
                 display: "inline-flex",
                 alignItems: "center",
@@ -522,7 +491,7 @@ export default function LockScreen() {
                 display: "grid",
                 gridTemplateColumns: "repeat(3, 70px)",
                 justifyContent: "center",
-                gap: "9px 20px",
+                gap: "10px 16px",
                 width: "100%",
               }}
             >

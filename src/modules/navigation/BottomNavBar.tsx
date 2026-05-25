@@ -10,6 +10,7 @@ import {
   import type { AppTab,NavViewState } from "../contexts/NavigationContext.js";
   import { haptic } from "../haptics.js";
   import { Clock,CreditCard,Home,MessageCircle,Plus,Settings,Wallet,Zap } from "../icons";
+  import { deferInputNavigation } from "./deferredNavigation.js";
 
 interface BottomNavBarProps {
   tab: AppTab;
@@ -112,7 +113,7 @@ export default function BottomNavBar({
             <button type="button"
               onClick={() => {
                 setShowQuickMenu(false);
-                navTo("input");
+                deferInputNavigation(navTo);
               }}
               style={quickMenuButtonStyle}
             >

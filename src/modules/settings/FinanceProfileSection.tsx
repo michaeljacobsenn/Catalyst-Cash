@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
 import type { CatalystCashConfig, HousingType, IncomeType, Payday, PayFrequency } from "../../types/index.js";
 import { T } from "../constants.js";
 import { Badge, Label, NoticeBanner } from "../ui.js";
@@ -19,12 +19,15 @@ interface FinanceProfileSectionProps {
   proEnabled: boolean;
   setFinancialConfig: (value: any) => void;
   setShowPaywall: (value: boolean) => void;
+  highlightedTarget?: string | null;
 }
 
 const SECTION_MARGIN = "0 16px";
 const BASELINE_CONFIG_KEY = "financial-config-baseline";
 const FIELD_HEIGHT = 52;
 const FIELD_X_PADDING = 14;
+const GUIDED_FOCUS_ACCENT = T.accent.emerald;
+const INCOME_ACCENT = T.accent.emerald;
 const fieldCardStyle = {
   borderRadius: T.radius.md,
   border: `1px solid ${T.border.default}`,
@@ -39,6 +42,14 @@ const flatSectionStyle = (accent: string): CSSProperties => ({
   background: "transparent",
 });
 
+const highlightStyle = (accent: string = GUIDED_FOCUS_ACCENT): CSSProperties => ({
+  "--setup-target-border": `${accent}32`,
+  "--setup-target-rail": accent,
+  "--setup-target-glow": `${accent}20`,
+  "--setup-target-bg": `${accent}08`,
+  "--setup-target-radius": `${T.radius.lg}px`,
+} as CSSProperties);
+
 function SectionCard({
   id,
   eyebrow,
@@ -47,6 +58,7 @@ function SectionCard({
   children,
   action,
   accent = T.accent.primary,
+  highlighted = false,
 }: {
   id?: string;
   eyebrow?: string;
@@ -55,10 +67,14 @@ function SectionCard({
   children: ReactNode;
   action?: ReactNode;
   accent?: string;
+  highlighted?: boolean;
 }) {
   return (
     <div id={id} style={{ scrollMarginTop: 96 }}>
-    <section style={flatSectionStyle(accent)}>
+    <section
+      className={highlighted ? "setup-target-focus" : undefined}
+      style={{ ...flatSectionStyle(accent), ...(highlighted ? highlightStyle() : null) }}
+    >
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
         <div style={{ minWidth: 0 }}>
           {eyebrow ? (
@@ -144,7 +160,7 @@ function ProfileOverviewCard({
 
 function ProfileNavPills({ items }: { items: Array<{ id: string; label: string; accent: string }> }) {
   return (
-    <div style={{ margin: SECTION_MARGIN, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+    <div style={{ margin: SECTION_MARGIN, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(92px, 1fr))", gap: 8 }}>
       {items.map((item) => (
         <button
           key={item.id}
@@ -365,16 +381,26 @@ function TextField({
 }
 
 function FieldBlock({
+  id,
   label,
   detail,
   children,
+  highlighted = false,
+  accent = T.accent.emerald,
 }: {
+  id?: string;
   label: string;
   detail?: string;
   children: React.ReactNode;
+  highlighted?: boolean;
+  accent?: string;
 }) {
   return (
-    <div style={{ display: "grid", gap: 8, minWidth: 0 }}>
+    <div
+      id={id}
+      className={highlighted ? "setup-target-focus setup-target-focus-field" : undefined}
+      style={{ display: "grid", gap: 8, minWidth: 0, scrollMarginTop: 112, ...(highlighted ? highlightStyle(accent) : null) }}
+    >
       <div>
         <Label style={{ marginBottom: 0 }}>{label}</Label>
         {detail ? (
@@ -441,9 +467,8 @@ export function FinanceProfileSection({
   proEnabled,
   setFinancialConfig,
   setShowPaywall,
+  highlightedTarget,
 }: FinanceProfileSectionProps) {
-  if (activeMenu !== "finance") return null;
-
   const setNumericField = (field: string, raw: string) => {
     const val = String(raw || "").replace(/[^0-9.]/g, "");
     setFinancialConfig((prev: Record<string, any>) => ({ ...prev, [field]: val ? parseFloat(val) : 0 }));
@@ -476,19 +501,106 @@ export function FinanceProfileSection({
     Boolean(financialConfig?.filingStatus),
     Boolean(financialConfig?.payFrequency && financialConfig?.payday),
     incomeReady,
+    Number(financialConfig?.weeklySpendAllowance) > 0,
+    Number(financialConfig?.emergencyFloor) > 0,
     Boolean(financialConfig?.housingType),
   ];
   const readyCount = profileChecks.filter(Boolean).length;
   const completionText = readyCount >= 4 ? "Profile is audit-ready" : "Finish the core inputs";
   const profileNavItems = [
     { id: "finance-context", label: "Context", accent: T.accent.emerald },
-    { id: "finance-income", label: "Income", accent: T.status.blue },
+    { id: "finance-income", label: "Income", accent: INCOME_ACCENT },
+    { id: "finance-liquidity", label: "Cash floor", accent: T.accent.emerald },
     { id: "finance-housing", label: "Housing", accent: T.accent.primary },
     { id: "finance-sandbox", label: "What-if", accent: T.status.amber },
   ];
 
+  useEffect(() => {
+    if (!highlightedTarget) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(highlightedTarget)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [highlightedTarget]);
+
+  if (activeMenu !== "finance") return null;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "16px 0 28px" }}>
+      <style>{`
+.setup-target-focus {
+  position: relative;
+  overflow: visible;
+  isolation: isolate;
+  border-radius: var(--setup-target-radius, 20px);
+  --setup-target-inset-block: -8px;
+  --setup-target-inset-inline: -12px;
+  --setup-target-rail-offset: -18px;
+  --setup-target-rail-top: 8px;
+  --setup-target-rail-bottom: 8px;
+}
+.setup-target-focus > * {
+  position: relative;
+  z-index: 1;
+}
+.setup-target-focus::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: var(--setup-target-inset-block) var(--setup-target-inset-inline);
+  border-radius: var(--setup-target-radius, 20px);
+  pointer-events: none;
+  animation: setupTargetGlow 2.35s ease-out 1;
+}
+.setup-target-focus::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: var(--setup-target-rail-offset);
+  top: var(--setup-target-rail-top);
+  bottom: var(--setup-target-rail-bottom);
+  width: 3px;
+  border-radius: 999px;
+  background: var(--setup-target-rail, ${GUIDED_FOCUS_ACCENT});
+  box-shadow: 0 0 18px var(--setup-target-glow, rgba(67, 241, 154, 0.13));
+  opacity: 0;
+  transform: scaleY(.72);
+  transform-origin: center;
+  animation: setupTargetRail 2.35s ease-out 1;
+}
+.setup-target-focus-field {
+  --setup-target-inset-block: -12px;
+  --setup-target-inset-inline: -14px;
+  --setup-target-rail-offset: -14px;
+  --setup-target-rail-top: -4px;
+  --setup-target-rail-bottom: -4px;
+}
+.setup-target-focus-field::before {
+  width: 4px;
+}
+@keyframes setupTargetGlow {
+  0%, 100% {
+    box-shadow: none;
+    background: transparent;
+  }
+  16%, 70% {
+    box-shadow:
+      inset 0 0 0 1px var(--setup-target-border, rgba(67, 241, 154, .20)),
+      0 0 30px var(--setup-target-glow, rgba(67, 241, 154, .12));
+    background: var(--setup-target-bg, rgba(67, 241, 154, .05));
+  }
+}
+@keyframes setupTargetRail {
+  0%, 100% {
+    opacity: 0;
+    transform: scaleY(.72);
+  }
+  16%, 70% {
+    opacity: .95;
+    transform: scaleY(1);
+  }
+}
+      `}</style>
       <ProfileOverviewCard
         summaryItems={financeSummaryItems}
         completionText={completionText}
@@ -634,7 +746,8 @@ export function FinanceProfileSection({
         eyebrow="Income"
         title="Income profile"
         description="How money lands, so Catalyst can sequence bills, buffers, and weekly moves correctly."
-        accent={T.status.blue}
+        accent={INCOME_ACCENT}
+        highlighted={highlightedTarget === "finance-income"}
       >
         <div style={{ display: "grid", gap: 14 }}>
           <div>
@@ -741,6 +854,55 @@ export function FinanceProfileSection({
               />
             </FieldBlock>
           ) : null}
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        id="finance-liquidity"
+        eyebrow="Liquidity"
+        title="Liquid cash guardrails"
+        description="Set the cash you want Catalyst to protect before it recommends spending, investing, or debt acceleration."
+        accent={T.accent.emerald}
+      >
+        <div style={{ display: "grid", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: isCompactPhone ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+            <FieldBlock
+              id="finance-weekly-spending"
+              label="Weekly Spending Limit"
+              detail="Your normal weekly discretionary target. Bills and debt payments are tracked separately."
+              highlighted={highlightedTarget === "finance-weekly-spending"}
+            >
+              <TextField
+                value={financialConfig?.weeklySpendAllowance || ""}
+                onChange={(value) => setNumericField("weeklySpendAllowance", value)}
+                ariaLabel="Weekly Spending Limit"
+                placeholder="0"
+                prefix="$"
+                fullWidth
+              />
+            </FieldBlock>
+            <FieldBlock
+              id="finance-liquid-cash-floor"
+              label="Liquid Cash Floor"
+              detail="Minimum accessible cash to keep in checking or savings. Investments are excluded, even if they are part of net worth."
+              highlighted={highlightedTarget === "finance-liquid-cash-floor"}
+            >
+              <TextField
+                value={financialConfig?.emergencyFloor || ""}
+                onChange={(value) => setNumericField("emergencyFloor", value)}
+                ariaLabel="Liquid Cash Floor"
+                placeholder="0"
+                prefix="$"
+                fullWidth
+              />
+            </FieldBlock>
+          </div>
+          <NoticeBanner
+            tone="info"
+            compact
+            title="Liquid means spendable soon"
+            message="Catalyst treats this as your protected checking and savings cushion. Brokerage, retirement, home equity, and other investments do not count toward this floor."
+          />
         </div>
       </SectionCard>
 

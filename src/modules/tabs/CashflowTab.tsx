@@ -1,5 +1,7 @@
   import React,{ useState,type Dispatch,type SetStateAction } from "react";
   import type { BankAccount,Card,CatalystCashConfig,Renewal } from "../../types/index.js";
+  import { T } from "../constants.js";
+  import { useNavigation } from "../contexts/NavigationContext.js";
   import { ViewToggle } from "../ui.js";
   import BudgetTab from "./BudgetTab.js";
   import RenewalsTab from "./RenewalsTab.js";
@@ -56,6 +58,8 @@ const TypedRenewalsTab = RenewalsTab as unknown as (props: RenewalsTabProps) => 
 
 export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled = false, privacyMode = false, themeTick = 0 }: CashflowTabProps) {
   const [activeView, setActiveView] = useState<CashflowView>("renewals");
+  const [highlightedView, setHighlightedView] = useState<string | null>(null);
+  const { navState, clearNavState } = useNavigation();
   const _cashflowTypesAnchor: {
     cards?: Card[];
     bankAccounts?: BankAccount[];
@@ -76,8 +80,34 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
     return () => window.removeEventListener("switch-cashflow-view", handleSwitch);
   }, []);
 
+  React.useEffect(() => {
+    const requested = navState as { cashflowView?: CashflowView; setupHighlight?: string | null } | null;
+    if (requested?.cashflowView === "budget" || requested?.cashflowView === "renewals") {
+      setActiveView(requested.cashflowView);
+      setHighlightedView(requested.setupHighlight || null);
+      clearNavState();
+    }
+  }, [clearNavState, navState]);
+
+  React.useEffect(() => {
+    if (!highlightedView) return undefined;
+    const timer = window.setTimeout(() => setHighlightedView(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [highlightedView]);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, position: "relative" }}>
+      <style>{`
+@keyframes setupSurfaceGlow {
+  0%, 100% { box-shadow: none; }
+  18%, 72% {
+    box-shadow:
+      inset 0 1px 0 ${T.accent.emerald}32,
+      inset 0 -1px 0 ${T.accent.emerald}22,
+      inset 0 0 34px ${T.accent.emerald}0F;
+  }
+}
+      `}</style>
       <div
         style={{
           padding: "4px 16px 0 16px",
@@ -102,7 +132,7 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
         <div style={{ display: activeView === "budget" ? "block" : "none", height: "100%", minHeight: 0 }}>
           <TypedBudgetTab onRunAudit={onRunAudit} onDemoAudit={onDemoAudit} toast={toast} embedded proEnabled={proEnabled} privacyMode={privacyMode} />
         </div>
-        <div style={{ display: activeView === "renewals" ? "block" : "none", height: "100%", minHeight: 0 }}>
+        <div style={{ display: activeView === "renewals" ? "block" : "none", height: "100%", minHeight: 0, animation: highlightedView === "cashflow-renewals" ? "setupSurfaceGlow 2.1s ease-out 1" : undefined }}>
           <TypedRenewalsTab proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} onDemoAudit={onDemoAudit} />
         </div>
       </div>
