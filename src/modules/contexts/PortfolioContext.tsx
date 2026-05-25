@@ -22,6 +22,7 @@
   import { ensureCardIds,getCardLabel } from "../cards.js";
   import { loadCardCatalog } from "../issuerCards.js";
 import { log } from "../logger.js";
+import { hasDemoRecords, stripDemoRecords } from "../demoReset.js";
 import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { fetchMarketPrices } from "../marketData.js";
   import { relinkRenewalPaymentMethods } from "../renewalPaymentLinking.js";
@@ -188,6 +189,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
   const persistPortfolioSlice = useCallback((key: "card-portfolio" | "bank-accounts" | "renewals", value: unknown) => {
     if (!isPortfolioReadyRef.current || isRehydratingPortfolioRef.current) return;
+    if (hasDemoRecords(value)) return;
     void db.set(key, value).catch((error) => {
       void log.warn("portfolio", "Immediate portfolio persistence failed", {
         key,
@@ -225,6 +227,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
   const flushPortfolioState = useCallback(async () => {
     if (!isPortfolioReadyRef.current || isRehydratingPortfolioRef.current) return;
+    if (hasDemoRecords(cardsRef.current) || hasDemoRecords(bankAccountsRef.current) || hasDemoRecords(renewalsRef.current)) return;
     await Promise.all([
       db.set("card-portfolio", cardsRef.current),
       db.set("bank-accounts", bankAccountsRef.current),
@@ -315,6 +318,29 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
       let activeCards: Card[] = cp || [];
       let activeBankAccounts: BankAccount[] = ba || [];
+      let cardsChanged = false;
+      let banksChanged = false;
+      const preDemoPortfolio = (financialConfig as {
+        _preDemoPortfolioSnapshot?: {
+          cards?: Card[];
+          bankAccounts?: BankAccount[];
+          renewals?: Renewal[];
+        };
+      } | null)?._preDemoPortfolioSnapshot;
+      if (hasDemoRecords(activeCards) || hasDemoRecords(activeBankAccounts) || hasDemoRecords(activeRenewals)) {
+        if (preDemoPortfolio) {
+          activeCards = Array.isArray(preDemoPortfolio.cards) ? preDemoPortfolio.cards : [];
+          activeBankAccounts = Array.isArray(preDemoPortfolio.bankAccounts) ? preDemoPortfolio.bankAccounts : [];
+          activeRenewals = Array.isArray(preDemoPortfolio.renewals) ? preDemoPortfolio.renewals : [];
+        } else {
+          activeCards = stripDemoRecords(activeCards);
+          activeBankAccounts = stripDemoRecords(activeBankAccounts);
+          activeRenewals = stripDemoRecords(activeRenewals);
+        }
+        cardsChanged = true;
+        banksChanged = true;
+        renewalsChanged = true;
+      }
       renewalsRef.current = activeRenewals;
       cardsRef.current = activeCards;
       bankAccountsRef.current = activeBankAccounts;
@@ -326,8 +352,6 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       setIsPortfolioReady(true);
 
       let activePlaidInvestments = Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
-      let cardsChanged = false;
-      let banksChanged = false;
       let plaidHelpers: Awaited<ReturnType<typeof loadPlaidHelpers>> | null = null;
       const getPlaidHelpers = async () => {
         plaidHelpers ||= await loadPlaidHelpers();
@@ -532,15 +556,15 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   }, []);
 
   useEffect(() => {
-    if (isPortfolioReady && !isRehydratingPortfolioRef.current) db.set("renewals", renewals);
+    if (isPortfolioReady && !isRehydratingPortfolioRef.current && !hasDemoRecords(renewals)) db.set("renewals", renewals);
   }, [renewals, isPortfolioReady]);
 
   useEffect(() => {
-    if (isPortfolioReady && !isRehydratingPortfolioRef.current) db.set("card-portfolio", cards);
+    if (isPortfolioReady && !isRehydratingPortfolioRef.current && !hasDemoRecords(cards)) db.set("card-portfolio", cards);
   }, [cards, isPortfolioReady]);
 
   useEffect(() => {
-    if (isPortfolioReady && !isRehydratingPortfolioRef.current) db.set("bank-accounts", bankAccounts);
+    if (isPortfolioReady && !isRehydratingPortfolioRef.current && !hasDemoRecords(bankAccounts)) db.set("bank-accounts", bankAccounts);
   }, [bankAccounts, isPortfolioReady]);
 
   useEffect(() => {

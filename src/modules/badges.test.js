@@ -1,8 +1,9 @@
 // ═══════════════════════════════════════════════════════════════
 // BADGE EVALUATION TESTS
 // ═══════════════════════════════════════════════════════════════
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { evaluateBadges } from "./badges.js";
+import { db } from "./utils.js";
 
 // Mock db for badge persistence — always returns empty so badges appear "new"
 vi.mock("./utils.js", () => ({
@@ -13,6 +14,10 @@ vi.mock("./utils.js", () => ({
 }));
 
 describe("evaluateBadges", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   const makeAudit = (overrides = {}) => ({
     date: "2024-06-01",
     ts: Date.now(),
@@ -33,6 +38,19 @@ describe("evaluateBadges", () => {
   it("unlocks first_audit badge on first real audit", async () => {
     const result = await evaluateBadges(baseArgs);
     expect(result.newlyUnlocked).toContain("first_audit");
+  });
+
+  it("does not permanently unlock badges while demo mode is active", async () => {
+    const demoAudit = makeAudit({ isTest: true, form: { checking: 5000, ally: 12000, debts: [] }, parsed: { status: "GREEN", healthScore: { score: 94 } } });
+    const result = await evaluateBadges({
+      ...baseArgs,
+      history: [demoAudit],
+      financialConfig: { isDemoConfig: true, paycheckStandard: 5000, emergencyFloor: 5000 },
+      current: demoAudit,
+    });
+
+    expect(result.newlyUnlocked).toEqual([]);
+    expect(db.set).not.toHaveBeenCalled();
   });
 
   it("unlocks budget_boss on 4 consecutive GREEN audits", async () => {

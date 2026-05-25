@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 
+import { shouldBlockDemoDbSet } from "../demoReset.js";
 import { log } from "../logger.js";
 
 const NativeFaceId = registerPlugin("FaceId");
@@ -46,6 +47,10 @@ export const db = {
     }
   },
   async set(key, value) {
+    if (shouldBlockDemoDbSet(key, value)) {
+      void log.warn("storage", "Blocked demo data from persistent storage", { key });
+      return false;
+    }
     try {
       await withPrefsTimeout(Preferences.set({ key, value: JSON.stringify(value) }));
       return true;

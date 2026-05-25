@@ -98,7 +98,7 @@ export function shouldRunAutoBackup(interval, lastBackupTs, now = Date.now()) {
 }
 
 function isDemoCard(card) {
-  return String(card?.id || "").startsWith("demo-card-");
+  return String(card?.id || "").startsWith("demo-");
 }
 
 function isDemoBankAccount(account) {
@@ -106,7 +106,27 @@ function isDemoBankAccount(account) {
 }
 
 function isDemoRenewal(renewal) {
-  return String(renewal?.id || "").startsWith("demo-ren-");
+  return String(renewal?.id || "").startsWith("demo-");
+}
+
+function isDemoAudit(audit) {
+  return Boolean(audit?.isTest || audit?.isDemoHistory);
+}
+
+function sanitizeDemoFinancialConfig(financialConfig) {
+  if (!financialConfig || typeof financialConfig !== "object" || !financialConfig.isDemoConfig) {
+    return financialConfig;
+  }
+  const source = financialConfig._preDemoSnapshot && typeof financialConfig._preDemoSnapshot === "object"
+    ? financialConfig._preDemoSnapshot
+    : null;
+  if (!source) return undefined;
+  const restored = { ...source };
+  delete restored.isDemoConfig;
+  delete restored._demoStage;
+  delete restored._preDemoSnapshot;
+  delete restored._preDemoPortfolioSnapshot;
+  return restored;
 }
 
 export function sanitizeBackupPortfolioData({
@@ -324,6 +344,19 @@ export async function buildBackupPayload({ personalRules = "", exportedAt = new 
   if ("card-portfolio" in backup.data) backup.data["card-portfolio"] = sanitizedPortfolio.cards;
   if ("bank-accounts" in backup.data) backup.data["bank-accounts"] = sanitizedPortfolio.bankAccounts;
   if ("renewals" in backup.data) backup.data["renewals"] = sanitizedPortfolio.renewals;
+  if (Array.isArray(backup.data["audit-history"])) {
+    backup.data["audit-history"] = backup.data["audit-history"].filter((audit) => !isDemoAudit(audit));
+  }
+  if (isDemoAudit(backup.data["current-audit"])) {
+    const latestRealAudit = Array.isArray(backup.data["audit-history"]) ? backup.data["audit-history"][0] : null;
+    if (latestRealAudit) backup.data["current-audit"] = latestRealAudit;
+    else delete backup.data["current-audit"];
+  }
+  if ("financial-config" in backup.data) {
+    const sanitizedFinancialConfig = sanitizeDemoFinancialConfig(backup.data["financial-config"]);
+    if (sanitizedFinancialConfig) backup.data["financial-config"] = sanitizedFinancialConfig;
+    else delete backup.data["financial-config"];
+  }
 
   applyDisconnectedPlaidCleanup(backup.data, await getDisconnectedPlaidItemIdList());
 

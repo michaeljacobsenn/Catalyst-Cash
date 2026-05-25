@@ -214,6 +214,7 @@ export function useSimulatedGeofenceNotification(
 interface AutoBackupParams {
   ready: boolean;
   autoBackupInterval: "off" | "daily" | "weekly" | "monthly";
+  demoActive?: boolean;
   history: AuditRecord[];
   renewals: Renewal[];
   cards: CardType[];
@@ -266,6 +267,7 @@ function buildAutoBackupFingerprint({
 export function useAutoICloudBackup({
   ready,
   autoBackupInterval,
+  demoActive = false,
   history,
   renewals,
   cards,
@@ -280,6 +282,7 @@ export function useAutoICloudBackup({
   const lastFingerprintRef = useRef<string | null>(null);
   const latestBackupInputRef = useRef({
     autoBackupInterval,
+    demoActive,
     personalRules,
     appPasscode,
   });
@@ -287,14 +290,15 @@ export function useAutoICloudBackup({
   useEffect(() => {
     latestBackupInputRef.current = {
       autoBackupInterval,
+      demoActive,
       personalRules,
       appPasscode,
     };
-  }, [autoBackupInterval, history, renewals, cards, bankAccounts, financialConfig, personalRules, appPasscode]);
+  }, [autoBackupInterval, demoActive, history, renewals, cards, bankAccounts, financialConfig, personalRules, appPasscode]);
 
   const runImportantBackup = useCallback(async (reason: string) => {
     const latest = latestBackupInputRef.current;
-    if (!ready || latest.autoBackupInterval === "off" || !latest.appPasscode) return;
+    if (!ready || latest.demoActive || latest.autoBackupInterval === "off" || !latest.appPasscode) return;
     const now = Date.now();
     if (now - lastImportantBackupAt.current < IMPORTANT_AUTO_BACKUP_MIN_INTERVAL_MS) return;
     lastImportantBackupAt.current = now;
@@ -329,11 +333,12 @@ export function useAutoICloudBackup({
     }
     if (lastFingerprintRef.current === fingerprint) return;
     lastFingerprintRef.current = fingerprint;
+    if (demoActive) return;
     queueImportantBackup("local-data-changed");
-  }, [ready, history, renewals, cards, bankAccounts, financialConfig, queueImportantBackup]);
+  }, [ready, demoActive, history, renewals, cards, bankAccounts, financialConfig, queueImportantBackup]);
 
   useEffect(() => {
-    if (!ready || typeof window === "undefined") return;
+    if (!ready || demoActive || typeof window === "undefined") return;
     const handler = (event: Event) => {
       const reason = event instanceof CustomEvent ? String(event.detail?.reason || "important-change") : "important-change";
       queueImportantBackup(reason);
@@ -343,10 +348,11 @@ export function useAutoICloudBackup({
       window.removeEventListener(AUTO_BACKUP_IMPORTANT_CHANGE_EVENT, handler);
       if (importantBackupTimer.current) clearTimeout(importantBackupTimer.current);
     };
-  }, [ready, queueImportantBackup]);
+  }, [ready, demoActive, queueImportantBackup]);
 
   useEffect(() => {
     if (!ready) return;
+    if (demoActive) return;
     if (autoBackupInterval === "off") return;
 
     if (iCloudSyncTimer.current) clearTimeout(iCloudSyncTimer.current);
@@ -354,7 +360,7 @@ export function useAutoICloudBackup({
     iCloudSyncTimer.current = setTimeout(async () => {
       try {
         const latest = latestBackupInputRef.current;
-        if (latest.autoBackupInterval === "off") return;
+        if (latest.demoActive || latest.autoBackupInterval === "off") return;
         const { performAutoICloudBackup } = await import("../autoICloudBackup.js");
         await performAutoICloudBackup({
           passphrase: latest.appPasscode || null,
@@ -370,12 +376,13 @@ export function useAutoICloudBackup({
     return () => {
       if (iCloudSyncTimer.current) clearTimeout(iCloudSyncTimer.current);
     };
-  }, [ready, autoBackupInterval]);
+  }, [ready, demoActive, autoBackupInterval]);
 }
 
 interface RecoveryVaultSyncParams {
   ready: boolean;
   online: boolean;
+  demoActive?: boolean;
   history: AuditRecord[];
   renewals: Renewal[];
   cards: CardType[];
@@ -386,6 +393,7 @@ interface RecoveryVaultSyncParams {
 export function useRecoveryVaultSync({
   ready,
   online,
+  demoActive = false,
   history,
   renewals,
   cards,
@@ -396,6 +404,7 @@ export function useRecoveryVaultSync({
 
   useEffect(() => {
     if (!ready || !online) return;
+    if (demoActive) return;
 
     if (recoveryVaultSyncTimer.current) clearTimeout(recoveryVaultSyncTimer.current);
     recoveryVaultSyncTimer.current = setTimeout(async () => {
@@ -416,12 +425,13 @@ export function useRecoveryVaultSync({
     return () => {
       if (recoveryVaultSyncTimer.current) clearTimeout(recoveryVaultSyncTimer.current);
     };
-  }, [ready, online, history, renewals, cards, financialConfig, personalRules]);
+  }, [ready, online, demoActive, history, renewals, cards, financialConfig, personalRules]);
 }
 
 interface HouseholdSyncParams {
   ready: boolean;
   online: boolean;
+  demoActive?: boolean;
   history: AuditRecord[];
   renewals: Renewal[];
   cards: CardType[];
@@ -434,6 +444,7 @@ interface HouseholdSyncParams {
 export function useHouseholdSync({
   ready,
   online,
+  demoActive = false,
   history,
   renewals,
   cards,
@@ -445,6 +456,7 @@ export function useHouseholdSync({
   const householdSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const syncHouseholdState = useCallback(async (): Promise<boolean> => {
+    if (demoActive) return false;
     const { getHouseholdCredentials, migrateHouseholdCredentials } = await import("../householdSecrets.js");
     await migrateHouseholdCredentials();
     const { householdId, passcode } = await getHouseholdCredentials();
@@ -464,10 +476,11 @@ export function useHouseholdSync({
       );
     }
     return true;
-  }, [refreshAppState, toast]);
+  }, [demoActive, refreshAppState, toast]);
 
   useEffect(() => {
     if (!ready || !online) return;
+    if (demoActive) return;
 
     if (householdSyncTimer.current) clearTimeout(householdSyncTimer.current);
     householdSyncTimer.current = setTimeout(async () => {
@@ -488,7 +501,7 @@ export function useHouseholdSync({
     return () => {
       if (householdSyncTimer.current) clearTimeout(householdSyncTimer.current);
     };
-  }, [ready, online, history, renewals, cards, financialConfig, personalRules]);
+  }, [ready, online, demoActive, history, renewals, cards, financialConfig, personalRules]);
 
   useEffect(() => {
     const doPull = async () => {

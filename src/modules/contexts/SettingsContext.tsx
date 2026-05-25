@@ -14,6 +14,7 @@ import {
   } from "react";
   import type { CatalystCashConfig } from "../../types/index.js";
   import { setActiveCurrencyCode } from "../currency.js";
+  import { isDemoFinancialConfig } from "../demoReset.js";
   import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { log } from "../logger.js";
   import { cancelPaydayReminder,getNotificationPermission,requestNotificationPermission,schedulePaydayReminder } from "../notifications.js";
@@ -305,6 +306,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
 
   const persistFinancialConfig = useCallback((nextConfig: CatalystCashConfig) => {
     if (!isSettingsReadyRef.current) return;
+    if (isDemoFinancialConfig(nextConfig)) return;
     void db.set("financial-config", nextConfig).catch((error: unknown) => {
       void log.warn("settings", "Failed to persist financial config immediately", {
         error: error instanceof Error ? error.message : String(error),
@@ -314,6 +316,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
 
   const flushFinancialConfig = useCallback(async () => {
     if (!isSettingsReadyRef.current) return;
+    if (isDemoFinancialConfig(financialConfigRef.current)) return;
     await db.set("financial-config", financialConfigRef.current).catch((error: unknown) => {
       void log.warn("settings", "Financial config persistence flush failed", {
         error: error instanceof Error ? error.message : String(error),
@@ -472,6 +475,10 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       setThemeModeRaw(resolvedTheme);
 
       if (finConf) {
+        if (isDemoFinancialConfig(finConf) && !(finConf as { _preDemoSnapshot?: unknown })._preDemoSnapshot) {
+          await db.del("financial-config");
+          return;
+        }
         const merged: CatalystCashConfig = { ...DEFAULT_FINANCIAL_CONFIG, ...finConf };
         const currentYear = new Date().getFullYear();
         const lastResetYear = (await db.get("ytd-reset-year")) as number | null;
@@ -522,7 +529,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
 
   useEffect(() => {
     if (isSettingsReady) {
-      db.set("financial-config", financialConfig);
+      if (!isDemoFinancialConfig(financialConfig)) db.set("financial-config", financialConfig);
       setActiveCurrencyCode(financialConfig.currencyCode || "USD");
     }
   }, [financialConfig, isSettingsReady]);

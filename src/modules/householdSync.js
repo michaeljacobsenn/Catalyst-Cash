@@ -56,6 +56,48 @@ function getPayloadPlaidInvestments(data = {}) {
   return Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
 }
 
+function isDemoRecord(record) {
+  return String(record?.id || "").startsWith("demo-");
+}
+
+function isDemoAudit(audit) {
+  return Boolean(audit?.isTest || audit?.isDemoHistory);
+}
+
+function sanitizeDemoFinancialConfig(financialConfig) {
+  if (!financialConfig || typeof financialConfig !== "object" || !financialConfig.isDemoConfig) return financialConfig;
+  const source = financialConfig._preDemoSnapshot && typeof financialConfig._preDemoSnapshot === "object"
+    ? financialConfig._preDemoSnapshot
+    : null;
+  if (!source) return undefined;
+  const restored = { ...source };
+  delete restored.isDemoConfig;
+  delete restored._demoStage;
+  delete restored._preDemoSnapshot;
+  delete restored._preDemoPortfolioSnapshot;
+  return restored;
+}
+
+function cleanupDemoPayloadData(data = {}) {
+  if (!data || typeof data !== "object") return;
+  for (const key of ["card-portfolio", "bank-accounts", "renewals"]) {
+    if (Array.isArray(data[key])) data[key] = data[key].filter((record) => !isDemoRecord(record));
+  }
+  if (Array.isArray(data["audit-history"])) {
+    data["audit-history"] = data["audit-history"].filter((audit) => !isDemoAudit(audit));
+  }
+  if (isDemoAudit(data["current-audit"])) {
+    const latestRealAudit = Array.isArray(data["audit-history"]) ? data["audit-history"][0] : null;
+    if (latestRealAudit) data["current-audit"] = latestRealAudit;
+    else delete data["current-audit"];
+  }
+  if ("financial-config" in data) {
+    const sanitizedFinancialConfig = sanitizeDemoFinancialConfig(data["financial-config"]);
+    if (sanitizedFinancialConfig) data["financial-config"] = sanitizedFinancialConfig;
+    else delete data["financial-config"];
+  }
+}
+
 function cleanupDisconnectedPlaidPayloadData(data = {}, disconnectedItemIds = []) {
   const ids = normalizeDisconnectedIds(disconnectedItemIds);
   if (!data || typeof data !== "object" || ids.length === 0) return;
@@ -175,6 +217,7 @@ async function collectSyncPayload() {
   }
 
   const disconnectedItemIds = await getDisconnectedPlaidItemIdList();
+  cleanupDemoPayloadData(payload.data);
   cleanupDisconnectedPlaidPayloadData(payload.data, disconnectedItemIds);
 
   const plaidConns = await db.get("plaid-connections");
@@ -376,6 +419,7 @@ export async function mergeHouseholdState(remotePayload, remoteVersion = 0) {
     ...(Array.isArray(remoteData["plaid-disconnected-item-ids"]) ? remoteData["plaid-disconnected-item-ids"] : []),
   ]);
   cleanupDisconnectedPlaidPayloadData(remoteData, disconnectedItemIds);
+  cleanupDemoPayloadData(remoteData);
   if (Array.isArray(remoteData["plaid-connections-sanitized"])) {
     remoteData["plaid-connections-sanitized"] = filterSanitizedPlaidConnections(
       remoteData["plaid-connections-sanitized"],

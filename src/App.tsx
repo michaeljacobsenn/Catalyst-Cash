@@ -27,7 +27,12 @@
   import FirstRunRestoreGate from "./modules/appShell/FirstRunRestoreGate.js";
   import { refreshAppState as refreshAppStateModel,resetAppState } from "./modules/appRefreshModel.js";
   import { normalizeAuditHistoryNextAction, normalizeAuditRecordNextAction } from "./modules/auditPersistence.js";
-  import { buildPreDemoFinancialConfigRestoreAction } from "./modules/demoReset.js";
+  import {
+    buildPreDemoFinancialConfigRestoreAction,
+    isDemoFinancialConfig,
+    setDemoPersistenceGuardActive,
+    withDemoPersistenceBypass,
+  } from "./modules/demoReset.js";
   import { DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getDemoScenarioMeta, getNextDemoScenarioId } from "./modules/demoScenario.js";
   import { applyManualMoveCompletion } from "./modules/manualMoveCompletion.js";
   import { getMoveAssignmentOptions } from "./modules/moveSemantics.js";
@@ -418,9 +423,19 @@ function CatalystCashShell() {
     cards,
     extendedFinancialConfig.valuations
   );
+  const demoActive = Boolean(current?.isTest || isDemoFinancialConfig(financialConfig));
+
+  useEffect(() => {
+    setDemoPersistenceGuardActive(demoActive);
+    return () => {
+      if (demoActive) setDemoPersistenceGuardActive(false);
+    };
+  }, [demoActive]);
+
   useAutoICloudBackup({
     ready,
     autoBackupInterval,
+    demoActive,
     history,
     renewals,
     cards,
@@ -432,6 +447,7 @@ function CatalystCashShell() {
   const { handleRestoreComplete, handleHouseholdSyncConfigured } = useHouseholdSync({
     ready,
     online,
+    demoActive,
     history,
     renewals,
     cards,
@@ -443,6 +459,7 @@ function CatalystCashShell() {
   useRecoveryVaultSync({
     ready,
     online,
+    demoActive,
     history,
     renewals,
     cards,
@@ -598,6 +615,7 @@ function CatalystCashShell() {
 
     // ── 6. SET ALL REACT STATE SYNCHRONOUSLY (before awaits) ───
     // This ensures the dashboard renders immediately with full data
+    setDemoPersistenceGuardActive(true);
     setCurrent(safeAudit);
     setViewing(null);
     setHistory(safeHistory);
@@ -606,97 +624,78 @@ function CatalystCashShell() {
     setBankAccounts(demoBankAccounts);
     setRenewals(safeRenewals);
 
-    // ── 7. PERSIST TO DB (async, non-blocking) ─────────────────
-    await db.set("current-audit", safeAudit);
-    await db.set("audit-history", safeHistory);
-
-    // Seed demo badges
-    const existingBadges = (await db.get("unlocked-badges")) || {};
-    const demoBadges = {
-      ...existingBadges,
-      first_audit: existingBadges.first_audit || Date.now(),
-      profile_complete: existingBadges.profile_complete || Date.now(),
-      score_80: existingBadges.score_80 || Date.now(),
-      savings_5k: existingBadges.savings_5k || Date.now(),
-      savings_10k: existingBadges.savings_10k || Date.now(),
-      net_worth_positive: existingBadges.net_worth_positive || Date.now(),
-      investor: existingBadges.investor || Date.now(),
-    };
-    await db.set("unlocked-badges", demoBadges);
-    await db.set("card-portfolio", demoCards);
-    await db.set("bank-accounts", demoBankAccounts);
-    await db.set("renewals", demoRenewals);
-
     toast.success(`Demo loaded: ${payload.demoScenarioMeta?.name || "Scenario"}`);
     haptic.majorSave();
   };
 
   const restorePreDemoState = useCallback(
     async ({ preserveRealAudit = true, suppressToast = false }: { preserveRealAudit?: boolean; suppressToast?: boolean } = {}) => {
-      const cleanedHistory = normalizeAuditHistoryNextAction(history.filter(a => !a.isTest && !a.isDemoHistory)) as AuditRecord[];
-      setHistory(cleanedHistory);
-      await db.set("audit-history", cleanedHistory);
+      await withDemoPersistenceBypass(async () => {
+        const cleanedHistory = normalizeAuditHistoryNextAction(history.filter(a => !a.isTest && !a.isDemoHistory)) as AuditRecord[];
+        setHistory(cleanedHistory);
+        await db.set("audit-history", cleanedHistory);
 
-      const realAudit = preserveRealAudit && cleanedHistory.length > 0
-        ? normalizeAuditRecordNextAction(cleanedHistory[0]) as AuditRecord
-        : null;
-      if (realAudit) {
-        setCurrent(realAudit);
-        setMoveChecks(realAudit.moveChecks || {});
-        await db.set("current-audit", realAudit);
-        await db.set("move-states", realAudit.moveChecks || {});
-        if (!suppressToast) toast.success("Dashboard restored to your latest real audit");
-      } else {
-        setCurrent(null);
-        setMoveChecks({});
-        await db.del("current-audit");
-        await db.del("move-states");
-        if (!suppressToast) toast.success("Demo cleared — run your first real audit!");
-      }
-
-      const restoredFinancialConfigAction = buildPreDemoFinancialConfigRestoreAction(extendedFinancialConfig);
-      if (restoredFinancialConfigAction) {
-        setFinancialConfig(restoredFinancialConfigAction);
-        await db.set("financial-config", restoredFinancialConfigAction.payload);
-      }
-
-      const preDemoPortfolio = extendedFinancialConfig._preDemoPortfolioSnapshot;
-      if (preDemoPortfolio) {
-        let restoredCards = Array.isArray(preDemoPortfolio.cards) ? preDemoPortfolio.cards : [];
-        let restoredBankAccounts = Array.isArray(preDemoPortfolio.bankAccounts) ? preDemoPortfolio.bankAccounts : [];
-        const restoredRenewals = Array.isArray(preDemoPortfolio.renewals) ? preDemoPortfolio.renewals : [];
-        const disconnectedPlaidItemIds = Array.from(await getDisconnectedPlaidItemIds().catch(() => new Set<string>()));
-        if (disconnectedPlaidItemIds.length > 0) {
-          const cleanup = removeDisconnectedPlaidPortfolioRecords(
-            restoredCards,
-            restoredBankAccounts,
-            [],
-            disconnectedPlaidItemIds,
-            { removeDetachedManualFallbacks: true }
-          );
-          restoredCards = cleanup.updatedCards;
-          restoredBankAccounts = cleanup.updatedBankAccounts;
+        const realAudit = preserveRealAudit && cleanedHistory.length > 0
+          ? normalizeAuditRecordNextAction(cleanedHistory[0]) as AuditRecord
+          : null;
+        if (realAudit) {
+          setCurrent(realAudit);
+          setMoveChecks(realAudit.moveChecks || {});
+          await db.set("current-audit", realAudit);
+          await db.set("move-states", realAudit.moveChecks || {});
+          if (!suppressToast) toast.success("Dashboard restored to your latest real audit");
+        } else {
+          setCurrent(null);
+          setMoveChecks({});
+          await db.del("current-audit");
+          await db.del("move-states");
+          if (!suppressToast) toast.success("Demo cleared — run your first real audit!");
         }
-        setCards(restoredCards);
-        setBankAccounts(restoredBankAccounts);
-        setRenewals(restoredRenewals);
-        await db.set("card-portfolio", restoredCards);
-        await db.set("bank-accounts", restoredBankAccounts);
-        await db.set("renewals", restoredRenewals);
-      } else {
-        const currentCards = cards || [];
-        const currentBankAccounts = bankAccounts || [];
-        const currentRenewals = renewals || [];
-        const realCards = currentCards.filter(c => !c.id?.startsWith("demo-"));
-        const realBankAccounts = currentBankAccounts.filter(account => !account.id?.startsWith("demo-"));
-        const realRenewals = currentRenewals.filter(r => !r.id?.startsWith("demo-"));
-        setCards(realCards);
-        setBankAccounts(realBankAccounts);
-        setRenewals(realRenewals);
-        await db.set("card-portfolio", realCards);
-        await db.set("bank-accounts", realBankAccounts);
-        await db.set("renewals", realRenewals);
-      }
+
+        const restoredFinancialConfigAction = buildPreDemoFinancialConfigRestoreAction(extendedFinancialConfig);
+        if (restoredFinancialConfigAction) {
+          setFinancialConfig(restoredFinancialConfigAction);
+          await db.set("financial-config", restoredFinancialConfigAction.payload);
+        }
+
+        const preDemoPortfolio = extendedFinancialConfig._preDemoPortfolioSnapshot;
+        if (preDemoPortfolio) {
+          let restoredCards = Array.isArray(preDemoPortfolio.cards) ? preDemoPortfolio.cards : [];
+          let restoredBankAccounts = Array.isArray(preDemoPortfolio.bankAccounts) ? preDemoPortfolio.bankAccounts : [];
+          const restoredRenewals = Array.isArray(preDemoPortfolio.renewals) ? preDemoPortfolio.renewals : [];
+          const disconnectedPlaidItemIds = Array.from(await getDisconnectedPlaidItemIds().catch(() => new Set<string>()));
+          if (disconnectedPlaidItemIds.length > 0) {
+            const cleanup = removeDisconnectedPlaidPortfolioRecords(
+              restoredCards,
+              restoredBankAccounts,
+              [],
+              disconnectedPlaidItemIds,
+              { removeDetachedManualFallbacks: true }
+            );
+            restoredCards = cleanup.updatedCards;
+            restoredBankAccounts = cleanup.updatedBankAccounts;
+          }
+          setCards(restoredCards);
+          setBankAccounts(restoredBankAccounts);
+          setRenewals(restoredRenewals);
+          await db.set("card-portfolio", restoredCards);
+          await db.set("bank-accounts", restoredBankAccounts);
+          await db.set("renewals", restoredRenewals);
+        } else {
+          const currentCards = cards || [];
+          const currentBankAccounts = bankAccounts || [];
+          const currentRenewals = renewals || [];
+          const realCards = currentCards.filter(c => !c.id?.startsWith("demo-"));
+          const realBankAccounts = currentBankAccounts.filter(account => !account.id?.startsWith("demo-"));
+          const realRenewals = currentRenewals.filter(r => !r.id?.startsWith("demo-"));
+          setCards(realCards);
+          setBankAccounts(realBankAccounts);
+          setRenewals(realRenewals);
+          await db.set("card-portfolio", realCards);
+          await db.set("bank-accounts", realBankAccounts);
+          await db.set("renewals", realRenewals);
+        }
+      });
     },
     [
       bankAccounts,

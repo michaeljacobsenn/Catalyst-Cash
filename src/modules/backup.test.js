@@ -359,7 +359,7 @@ describe("backup utilities", () => {
 
     it("strips demo portfolio records and relinks imported renewals before backup export", async () => {
       dbStore.set("card-portfolio", [
-        { id: "demo-card-1", institution: "Chase", name: "Chase Sapphire Preferred" },
+        { id: "demo-everyday-momentum-card-1", institution: "Chase", name: "Chase Sapphire Preferred" },
         {
           id: "plaid_live_delta",
           institution: "American Express",
@@ -372,7 +372,7 @@ describe("backup utilities", () => {
         { id: "bank_live_1", bank: "Ally", name: "Primary Checking", accountType: "checking" },
       ]);
       dbStore.set("renewals", [
-        { id: "demo-ren-1", name: "Netflix", chargedTo: "Checking", chargedToId: "" },
+        { id: "demo-everyday-momentum-ren-1", name: "Netflix", chargedTo: "Checking", chargedToId: "" },
         {
           id: "ren_1",
           name: "Google AI Pro",
@@ -424,6 +424,32 @@ describe("backup utilities", () => {
       expect(backup.data["financial-config"]).toEqual({ income: 1000 });
       expect(backup.data["personal-rules"]).toBe("stay conservative");
       expect(backup.data["full-profile-qa-seed-active"]).toBeUndefined();
+    });
+
+    it("removes demo audit state and restores the pre-demo financial snapshot from backup payloads", async () => {
+      dbStore.set("financial-config", {
+        preferredName: "Demo User",
+        isDemoConfig: true,
+        _demoStage: "wealth_builder",
+        _preDemoSnapshot: {
+          preferredName: "Maya",
+          paycheckStandard: 2400,
+          isDemoConfig: true,
+          _demoStage: "stale",
+        },
+      });
+      dbStore.set("current-audit", { ...legacyAudit("demo-current"), isTest: true });
+      dbStore.set("audit-history", [
+        { ...legacyAudit("demo-history"), isDemoHistory: true },
+        legacyAudit("real-history"),
+      ]);
+
+      const backup = await buildBackupPayload();
+
+      expect(backup.data["financial-config"]).toEqual({ preferredName: "Maya", paycheckStandard: 2400 });
+      expect(backup.data["current-audit"].ts).toBe("real-history");
+      expect(backup.data["audit-history"]).toHaveLength(1);
+      expect(backup.data["audit-history"][0].ts).toBe("real-history");
     });
 
     it("persists structured nextAction as canonical fields in current audit and history payloads", async () => {
@@ -957,7 +983,7 @@ describe("backup utilities", () => {
         exportedAt: "2026-03-26T15:00:00.000Z",
         data: {
           "card-portfolio": [
-            { id: "demo-card-1", institution: "Chase", name: "Chase Sapphire Preferred" },
+            { id: "demo-everyday-momentum-card-1", institution: "Chase", name: "Chase Sapphire Preferred" },
             {
               id: "plaid_live_delta",
               institution: "American Express",
@@ -1049,9 +1075,9 @@ describe("backup utilities", () => {
   describe("sanitizeBackupPortfolioData", () => {
     it("removes demo records even before persistence", () => {
       const result = sanitizeBackupPortfolioData({
-        cards: [{ id: "demo-card-1" }, { id: "live-card-1" }],
+        cards: [{ id: "demo-everyday-momentum-card-1" }, { id: "live-card-1" }],
         bankAccounts: [{ id: "demo-chk-1" }, { id: "bank-1" }],
-        renewals: [{ id: "demo-ren-1", chargedTo: "Checking" }, { id: "ren-1", chargedTo: "Checking" }],
+        renewals: [{ id: "demo-everyday-momentum-ren-1", chargedTo: "Checking" }, { id: "ren-1", chargedTo: "Checking" }],
       });
 
       expect(result.cards).toEqual([{ id: "live-card-1" }]);

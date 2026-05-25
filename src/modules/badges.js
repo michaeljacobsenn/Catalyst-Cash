@@ -82,6 +82,9 @@ const TIER_COLORS = {
 // ═══════════════════════════════════════════════════════════════
 export async function evaluateBadges({ history, streak, financialConfig, persona, current }) {
   const existing = (await db.get("unlocked-badges")) || {};
+  if (current?.isTest || financialConfig?.isDemoConfig) {
+    return { unlocked: existing, newlyUnlocked: [] };
+  }
   const newlyUnlocked = [];
 
   const check = id => {

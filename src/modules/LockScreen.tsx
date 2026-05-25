@@ -224,17 +224,17 @@ export default function LockScreen() {
         keyShadow: "none",
       }
     : {
-        base: "#070D14",
+        base: "#050911",
         veil: "rgba(7, 13, 20, 0.82)",
-        card: "#090F18",
-        cardStrong: "rgba(19, 29, 44, 0.92)",
-        border: "rgba(148, 163, 184, 0.22)",
+        card: "#080D17",
+        cardStrong: "#101827",
+        border: "rgba(148, 163, 184, 0.18)",
         text: "#F8FAFC",
         secondary: "#B3BED0",
         muted: "#7F8A9E",
-        key: "rgba(17, 26, 40, 0.82)",
-        keySoft: "rgba(17, 26, 40, 0.52)",
-        keyBorder: "rgba(148, 163, 184, 0.18)",
+        key: "#111827",
+        keySoft: "#0C1320",
+        keyBorder: "rgba(148, 163, 184, 0.20)",
         shadow: "none",
         keyShadow: "none",
       };
@@ -263,9 +263,9 @@ export default function LockScreen() {
             ? "Use Face ID again or enter your passcode."
             : "Your data stays on this iPhone behind your app lock.";
   const digitButtonStyle: CSSProperties = {
-    width: 70,
-    height: 58,
-    borderRadius: 20,
+    width: 74,
+    height: 62,
+    borderRadius: 18,
     border: `1px solid ${palette.keyBorder}`,
     background: palette.key,
     color: palette.text,
@@ -279,9 +279,9 @@ export default function LockScreen() {
     boxShadow: palette.keyShadow,
   };
   const quietButtonStyle: CSSProperties = {
-    width: 70,
-    height: 58,
-    borderRadius: 20,
+    width: 74,
+    height: 62,
+    borderRadius: 18,
     border: `1px solid ${palette.keyBorder}`,
     background: palette.keySoft,
     color: palette.secondary,
@@ -306,7 +306,7 @@ export default function LockScreen() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        padding: "calc(env(safe-area-inset-top, 0px) + 18px) 22px calc(env(safe-area-inset-bottom, 0px) + 22px)",
+        padding: "calc(env(safe-area-inset-top, 0px) + 16px) 20px calc(env(safe-area-inset-bottom, 0px) + 20px)",
         color: palette.text,
         background: palette.base,
       }}
@@ -329,29 +329,39 @@ export default function LockScreen() {
         className={failed ? "cc-lock-card-failed" : undefined}
         style={{
           position: "relative",
-          width: "min(100%, 360px)",
+          width: "min(100%, 382px)",
           maxHeight: "100%",
           overflowY: "auto",
           WebkitOverflowScrolling: "touch",
-          borderRadius: 28,
+          borderRadius: 26,
           border: `1px solid ${palette.border}`,
-          background: palette.card,
+          background: `linear-gradient(180deg, ${palette.cardStrong} 0%, ${palette.card} 30%, ${palette.card} 100%)`,
           boxShadow: "none",
           backdropFilter: "none",
           WebkitBackdropFilter: "none",
-          padding: "22px 22px 24px",
+          padding: "24px 22px 24px",
         }}
       >
-        <div style={{ display: "grid", justifyItems: "center", gap: 9, marginBottom: 22, textAlign: "center" }}>
+        <div
+          aria-hidden="true"
+          style={{
+            height: 2,
+            width: "100%",
+            borderRadius: 999,
+            marginBottom: 24,
+            background: `linear-gradient(90deg, ${T.accent.primary}, ${T.accent.emerald})`,
+          }}
+        />
+        <div style={{ display: "grid", justifyItems: "center", gap: 10, marginBottom: 24, textAlign: "center" }}>
           <div
             style={{
               display: "grid",
               placeItems: "center",
-              width: 68,
-              height: 68,
-              borderRadius: 22,
-              background: "transparent",
-              border: `1px solid ${palette.border}`,
+              width: 72,
+              height: 72,
+              borderRadius: 24,
+              background: "#0B111D",
+              border: `1px solid ${T.accent.emerald}24`,
               boxShadow: "none",
               overflow: "hidden",
             }}
@@ -389,7 +399,7 @@ export default function LockScreen() {
           <div style={{ fontSize: 10.5, fontFamily: T.font.mono, fontWeight: 850, color: palette.muted, letterSpacing: "0.08em", textTransform: "uppercase" }}>
             Catalyst Cash
           </div>
-          <div style={{ fontSize: 23, fontWeight: 900, color: palette.text, letterSpacing: "-0.025em", lineHeight: 1.05 }}>
+          <div style={{ fontSize: 25, fontWeight: 900, color: palette.text, letterSpacing: 0, lineHeight: 1.05 }}>
             Private workspace
           </div>
           <div
@@ -404,7 +414,7 @@ export default function LockScreen() {
               fontSize: 11.5,
               fontWeight: 800,
               color: statusTone,
-              background: `${statusTone}12`,
+              background: "#0D1A18",
               border: `1px solid ${statusTone}34`,
               boxShadow: "none",
             }}
@@ -414,11 +424,11 @@ export default function LockScreen() {
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 16 }}>
-          <h1 style={{ margin: "0 0 6px", fontSize: 24, fontWeight: 900, color: palette.text, letterSpacing: "-0.025em", lineHeight: 1.08 }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 18 }}>
+          <h1 style={{ margin: "0 0 8px", fontSize: 27, fontWeight: 900, color: palette.text, letterSpacing: 0, lineHeight: 1.08 }}>
             {statusTitle}
           </h1>
-          <p style={{ margin: 0, maxWidth: 292, fontSize: 13, lineHeight: 1.45, color: palette.secondary }}>
+          <p style={{ margin: 0, maxWidth: 300, fontSize: 14, lineHeight: 1.45, color: palette.secondary }}>
             {statusSubtitle}
           </p>
           {showPinPad && useFaceId && (
@@ -433,7 +443,7 @@ export default function LockScreen() {
                 padding: "0 14px",
                 borderRadius: 999,
                 border: `1px solid ${statusTone}34`,
-                background: `${statusTone}12`,
+                background: "#0D1A18",
                 color: statusTone,
                 display: "inline-flex",
                 alignItems: "center",
@@ -489,9 +499,9 @@ export default function LockScreen() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(3, 70px)",
+                gridTemplateColumns: "repeat(3, 74px)",
                 justifyContent: "center",
-                gap: "10px 16px",
+                gap: "12px 17px",
                 width: "100%",
               }}
             >
