@@ -1146,7 +1146,7 @@ export default memo(function AIChatTab({
                 fontWeight: 850,
                 color: T.text.primary,
                 marginBottom: denseEmbedded ? 3 : 4,
-                letterSpacing: "-0.04em",
+                letterSpacing: 0,
               }}
             >
               Ask Anything
@@ -1191,7 +1191,7 @@ export default memo(function AIChatTab({
               </span>
             </div>
 
-            {/* Elite Horizontally Scrolling Suggestion Chips */}
+            {/* Suggestion quick picks */}
             <div
               style={{
                 position: "relative",
@@ -1220,20 +1220,20 @@ export default memo(function AIChatTab({
                   onClick={() => sendMessage(s.text)}
                   disabled={isStreaming || (isGatingEnforced() && !chatQuota.allowed)}
                   style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: denseEmbedded ? 6 : 8,
-                    padding: ultraDenseEmbedded ? "10px" : denseEmbedded ? "11px" : compactEmbedded ? "13px" : "16px",
-                    borderRadius: 16,
-                    border: `1px solid ${T.border.subtle}`,
-                    background: T.bg.card,
+                    display: "grid",
+                    gridTemplateRows: "auto 1fr",
+                    alignItems: "start",
+                    gap: denseEmbedded ? 8 : 10,
+                    padding: ultraDenseEmbedded ? "11px" : denseEmbedded ? "12px" : compactEmbedded ? "13px" : "15px",
+                    borderRadius: T.radius.md,
+                    border: `1px solid ${s.color}22`,
+                    borderTop: `2px solid ${s.color}72`,
+                    background: `${s.color}08`,
                     color: T.text.primary,
-                    fontSize: denseEmbedded ? 12 : 13,
-                    fontWeight: 600,
+                    fontSize: denseEmbedded ? 12.5 : 13.5,
+                    fontWeight: 780,
                     cursor: "pointer",
-                    textAlign: "center",
+                    textAlign: "left",
                     lineHeight: 1.3,
                     width: "100%",
                     minHeight: suggestionCardMinHeight,
@@ -1241,22 +1241,62 @@ export default memo(function AIChatTab({
                     animation: `chatBubbleIn .5s cubic-bezier(.16,1,.3,1) ${i * 0.08}s both`,
                   }}
                 >
-                  <UiGlyph
-                    glyph={s.emoji}
-                    size={denseEmbedded ? 16 : 18}
-                    color={T.accent.primary}
-                    style={{ flexShrink: 0 }}
-                  />
+                  <span
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      minWidth: 0,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: ultraDenseEmbedded ? 26 : denseEmbedded ? 28 : 30,
+                        height: ultraDenseEmbedded ? 26 : denseEmbedded ? 28 : 30,
+                        borderRadius: T.radius.sm,
+                        border: `1px solid ${s.color}24`,
+                        background: `${s.color}12`,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <UiGlyph
+                        glyph={s.emoji}
+                        size={ultraDenseEmbedded ? 14 : denseEmbedded ? 15 : 17}
+                        color={s.color}
+                      />
+                    </span>
+                    <span
+                      style={{
+                        color: s.color,
+                        fontFamily: T.font.mono,
+                        fontSize: ultraDenseEmbedded ? 8.5 : denseEmbedded ? 9 : 10,
+                        fontWeight: 900,
+                        letterSpacing: 0,
+                        lineHeight: 1,
+                        minWidth: 0,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        textTransform: "uppercase",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {s.label}
+                    </span>
+                  </span>
                   <span
                     style={{
                       display: "block",
                       overflow: "visible",
-                      lineHeight: 1.35,
-                      minHeight: promptClamp > 0 ? `${promptClamp * 1.35}em` : undefined,
+                      lineHeight: 1.28,
+                      minHeight: promptClamp > 0 ? `${promptClamp * 1.28}em` : undefined,
                       whiteSpace: "normal",
                       wordBreak: "break-word",
                       textWrap: "pretty",
-                      textAlign: "center",
+                      textAlign: "left",
                       width: "100%",
                     }}
                   >
