@@ -97,10 +97,11 @@ function MoneyConfigInput({
         className="app-input"
         style={{
           width: "100%",
-          padding: "12px 14px 12px 28px",
-          borderRadius: T.radius.md,
-          border: `1.5px solid ${T.border.default}`,
-          background: T.bg.elevated,
+          padding: "10px 0 10px 24px",
+          borderRadius: 0,
+          border: "none",
+          borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "35")}`,
+          background: "transparent",
           color: T.text.primary,
           fontSize: 14,
           boxSizing: "border-box",
@@ -152,6 +153,10 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
         margin: 0,
         ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0, padding: "0" }),
         borderBottom: `1px solid ${T.border.subtle}`,
+        background: showConfig
+          ? `linear-gradient(90deg, ${vaultColorAlpha(T.accent.primary, "10")} 0%, ${vaultColorAlpha(T.accent.primary, "04")} 42%, transparent 88%)`
+          : "transparent",
+        boxShadow: showConfig ? `inset 2px 0 0 ${vaultColorAlpha(T.accent.primary, "34")}` : "none",
       }}
     >
       <button type="button"
@@ -178,12 +183,14 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
       >
         <div
           style={{
-            minWidth: 54,
-            height: 26,
-            padding: "0 10px",
-            borderRadius: 999,
-            background: showConfig ? vaultColorAlpha(T.accent.primary, "18") : T.bg.elevated,
-            border: `1px solid ${showConfig ? vaultColorAlpha(T.accent.primary, "28") : T.border.subtle}`,
+            minWidth: 58,
+            height: 24,
+            padding: 0,
+            paddingRight: 12,
+            borderRadius: 0,
+            background: "transparent",
+            border: "none",
+            borderRight: `1px solid ${vaultColorAlpha(T.accent.primary, showConfig ? "38" : "22")}`,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -219,11 +226,11 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            width: 32,
-            height: 32,
-            borderRadius: 999,
-            background: showConfig ? vaultColorAlpha(T.accent.primary, "12") : T.bg.elevated,
-            border: `1px solid ${showConfig ? vaultColorAlpha(T.accent.primary, "28") : T.border.subtle}`,
+            width: 28,
+            height: 28,
+            borderRadius: 0,
+            background: "transparent",
+            border: "none",
             color: showConfig ? T.accent.primary : T.text.muted,
             flexShrink: 0,
           }}
@@ -246,7 +253,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
 
       {showConfig && (
         <div style={{ animation: "fadeInUp 0.32s ease-out both", padding: "12px 0 0" }}>
-          <div style={{ marginBottom: 10, ...sectionOpenStyle(SECTION_TONES.cash, { gap: 10, padding: "12px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 12 }}>
+          <div style={{ marginBottom: 10, ...sectionOpenStyle(SECTION_TONES.cash, { gap: 10, padding: "12px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 12, background: "transparent", borderRadius: 0 }}>
             <Label>Income & Cash Flow</Label>
             <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
               {(["salary", "hourly", "variable", "commission"] as const).map((type) => (
@@ -258,15 +265,16 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                   }}
                   style={{
                     flex: 1,
-                    padding: "10px 0",
-                    borderRadius: T.radius.sm,
-                    border: `1px solid ${typedFinancialConfig?.incomeType === type ? T.accent.primary : T.border.default}`,
-                    background: typedFinancialConfig?.incomeType === type ? `${T.accent.primary}15` : T.bg.elevated,
+                    padding: "8px 0",
+                    borderRadius: 0,
+                    border: "none",
+                    borderBottom: `2px solid ${typedFinancialConfig?.incomeType === type ? T.accent.primary : T.border.subtle}`,
+                    background: "transparent",
                     color: typedFinancialConfig?.incomeType === type ? T.accent.primary : T.text.secondary,
                     fontSize: 12,
                     fontWeight: 700,
                     textTransform: "capitalize",
-                    transition: "transform .2s, opacity .2s, background-color .2s, border-color .2s, color .2s, box-shadow .2s",
+                    transition: "opacity .2s, border-color .2s, color .2s",
                   }}
                 >
                   {type}
@@ -301,10 +309,11 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                   className="app-input"
                   style={{
                     width: "100%",
-                    padding: "12px 14px 12px 28px",
-                    borderRadius: T.radius.md,
-                    border: `1.5px solid ${T.border.default}`,
-                    background: T.bg.elevated,
+                    padding: "10px 0 10px 24px",
+                    borderRadius: 0,
+                    border: "none",
+                    borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "35")}`,
+                    background: "transparent",
                     color: T.text.primary,
                     fontSize: 14,
                     boxSizing: "border-box",
@@ -342,10 +351,11 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                     className="app-input"
                     style={{
                       width: "100%",
-                      padding: "12px 14px 12px 28px",
-                      borderRadius: T.radius.md,
-                      border: `1.5px solid ${T.border.default}`,
-                      background: T.bg.elevated,
+                      padding: "10px 0 10px 24px",
+                      borderRadius: 0,
+                      border: "none",
+                      borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "35")}`,
+                      background: "transparent",
                       color: T.text.primary,
                       fontSize: 14,
                       boxSizing: "border-box",
@@ -366,10 +376,11 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                     className="app-input"
                     style={{
                       width: "100%",
-                      padding: "12px 14px",
-                      borderRadius: T.radius.md,
-                      border: `1.5px solid ${T.border.default}`,
-                      background: T.bg.elevated,
+                      padding: "10px 0",
+                      borderRadius: 0,
+                      border: "none",
+                      borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "35")}`,
+                      background: "transparent",
                       color: T.text.primary,
                       fontSize: 14,
                       boxSizing: "border-box",
@@ -419,10 +430,12 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                   marginTop: 12,
                   display: "grid",
                   gap: 10,
-                  padding: "10px 12px",
-                  borderRadius: T.radius.md,
-                  border: `1px solid ${showBonusPaycheck ? `${T.accent.primary}38` : T.border.subtle}`,
-                  background: showBonusPaycheck ? `${T.accent.primary}10` : T.bg.elevated,
+                  padding: "10px 0",
+                  borderRadius: 0,
+                  border: "none",
+                  borderTop: `1px solid ${showBonusPaycheck ? vaultColorAlpha(T.accent.primary, "34") : T.border.subtle}`,
+                  borderBottom: `1px solid ${showBonusPaycheck ? vaultColorAlpha(T.accent.primary, "34") : T.border.subtle}`,
+                  background: "transparent",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
@@ -449,9 +462,10 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                       minWidth: 54,
                       height: 30,
                       padding: "0 12px",
-                      borderRadius: 999,
-                      border: `1px solid ${showBonusPaycheck ? `${T.accent.primary}72` : T.border.default}`,
-                      background: showBonusPaycheck ? T.accent.primaryDim : T.bg.card,
+                      borderRadius: 0,
+                      border: "none",
+                      borderLeft: `1px solid ${vaultColorAlpha(T.accent.primary, "34")}`,
+                      background: "transparent",
                       color: showBonusPaycheck ? T.accent.primary : T.text.secondary,
                       fontSize: 11,
                       fontWeight: 850,
@@ -476,10 +490,11 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                       style={{
                         width: "100%",
                         minHeight: 42,
-                        padding: "0 12px",
-                        borderRadius: T.radius.md,
-                        border: `1.5px solid ${T.border.default}`,
-                        background: T.bg.elevated,
+                        padding: "0 0 0 12px",
+                        borderRadius: 0,
+                        border: "none",
+                        borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "35")}`,
+                        background: "transparent",
                         color: T.accent.primary,
                         fontSize: 12,
                         fontWeight: 800,
@@ -505,10 +520,12 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                   gridTemplateColumns: "minmax(0, 1fr) auto",
                   alignItems: "center",
                   gap: 10,
-                  padding: "10px 12px",
-                  borderRadius: T.radius.md,
-                  border: `1px solid ${paycheckPlan.enabled ? `${T.accent.primary}38` : T.border.subtle}`,
-                  background: paycheckPlan.enabled ? `${T.accent.primary}10` : T.bg.elevated,
+                  padding: "10px 0",
+                  borderRadius: 0,
+                  border: "none",
+                  borderTop: `1px solid ${paycheckPlan.enabled ? vaultColorAlpha(T.accent.primary, "34") : T.border.subtle}`,
+                  borderBottom: `1px solid ${paycheckPlan.enabled ? vaultColorAlpha(T.accent.primary, "34") : T.border.subtle}`,
+                  background: "transparent",
                   transition: "background-color .2s ease, border-color .2s ease",
                 }}
               >
@@ -580,10 +597,11 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                 style={{
                   width: "100%",
                   minHeight: 84,
-                  padding: "12px",
-                  borderRadius: T.radius.md,
-                  border: `1.5px solid ${T.border.default}`,
-                  background: T.bg.elevated,
+                  padding: "10px 0",
+                  borderRadius: 0,
+                  border: "none",
+                  borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "35")}`,
+                  background: "transparent",
                   color: T.text.primary,
                   fontSize: 13,
                   fontFamily: T.font.sans,
@@ -610,10 +628,11 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
               style={{
                 width: "100%",
                 height: 80,
-                padding: "12px",
-                borderRadius: T.radius.md,
-                border: `1.5px solid ${T.border.default}`,
-                background: T.bg.elevated,
+                padding: "10px 0",
+                borderRadius: 0,
+                border: "none",
+                borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "35")}`,
+                background: "transparent",
                 color: T.text.primary,
                 fontSize: 13,
                 fontFamily: T.font.sans,

@@ -48,14 +48,14 @@ export const PRICING_FACTS = {
 };
 
 export const PAYWALL_FEATURES = [
-  { label: "Audits", free: `${FREE_AUDIT_LIMIT} / week`, pro: `${PRO_MONTHLY_AUDIT_CAP} / month`, icon: "📊" },
-  { label: "Ask AI", free: `${FREE_CHAT_LIMIT} / day`, pro: `${PRO_DAILY_CHAT_CAP} / day`, icon: "💬" },
+  { label: "Audits", free: `${FREE_AUDIT_LIMIT} per week`, pro: `${PRO_MONTHLY_AUDIT_CAP} per month`, icon: "📊" },
+  { label: "AskAI", free: `${FREE_CHAT_LIMIT} per day`, pro: `${PRO_DAILY_CHAT_CAP} per day`, icon: "💬" },
   { label: "Plaid", free: `${INSTITUTION_LIMITS.free} institution`, pro: `${INSTITUTION_LIMITS.pro} institutions`, icon: "🏦" },
   { label: "History", free: "Latest 12 visible", pro: "Full archive, up to 500", icon: "📜" },
   { label: "Transactions", free: "Preview", pro: "Search + export", icon: "📒" },
   { label: "Rewards", free: "Best card pick", pro: "Rankings + bonuses", icon: "💳" },
   { label: "Bills", free: "Track bills", pro: "Cancel + negotiation help", icon: "🔁" },
-  { label: "Pricing", free: "$0", pro: `${PRICING_FACTS.monthly} | ${PRICING_FACTS.yearly} | ${PRICING_FACTS.lifetime}`, icon: "💵" },
+  { label: "Pricing", free: "$0", pro: `${PRICING_FACTS.monthly}, ${PRICING_FACTS.yearly}, or ${PRICING_FACTS.lifetime}`, icon: "💵" },
 ];
 
 export const OVERVIEW_CARDS = [

@@ -348,8 +348,12 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
               </div>
             )}
             <iframe
+              key={guideUrl}
               src={guideUrl}
-              onLoad={() => setIframeReady(true)}
+              onLoad={(event) => {
+                event.currentTarget.contentWindow?.scrollTo(0, 0);
+                setIframeReady(true);
+              }}
               style={{
                 position: "absolute",
                 inset: 0,

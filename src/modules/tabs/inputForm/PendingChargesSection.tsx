@@ -1,9 +1,11 @@
-import type { ChangeEvent, ReactNode } from "react";
-import { CustomSelect as UICustomSelect, DI as UIDI } from "../../components.js";
+import type { CSSProperties, ReactNode } from "react";
+import { CustomSelect as UICustomSelect } from "../../components.js";
 import { T } from "../../constants.js";
 import { AlertTriangle, CheckCircle, Plus, Trash2 } from "../../icons";
+import { vaultColorAlpha } from "../../portfolio/vaultHeaderStyles.js";
 import { SECTION_TONES, sectionIconTileStyle, sectionOpenStyle } from "../../sectionFrame.js";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout.js";
+import { InlineOverrideMoneyInput } from "./InlineOverrideMoneyInput";
 import { sanitizeDollar, toNumber, type MoneyInput } from "./utils.js";
 import type { PendingCharge } from "./model.js";
 
@@ -15,13 +17,6 @@ interface SelectOption {
 interface SelectGroup {
   label: string;
   options: SelectOption[];
-}
-
-interface DollarInputProps {
-  value: MoneyInput | "";
-  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
-  placeholder?: string;
-  label?: string;
 }
 
 interface CustomSelectProps {
@@ -44,11 +39,9 @@ interface PendingChargesSectionProps {
   onToggleConfirmed: (index: number) => void;
 }
 
-const DI = UIDI as unknown as (props: DollarInputProps) => ReactNode;
 const CustomSelect = UICustomSelect as unknown as (props: CustomSelectProps) => ReactNode;
 const AUDIT_SECTION_HEADER_PADDING = `${T.spacing.sm}px ${T.spacing.md}px`;
 const AUDIT_ACTION_HEIGHT = 24;
-const AUDIT_ADD_BUTTON_WIDTH = 78;
 
 export function PendingChargesSection({
   pendingCharges,
@@ -61,14 +54,63 @@ export function PendingChargesSection({
   onToggleConfirmed,
 }: PendingChargesSectionProps) {
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
-  const confirmedChargeCount = pendingCharges.filter((charge) => toNumber(charge.amount) > 0).length;
+  const stackHeaderActions = isNarrowPhone || isTablet;
   const pendingChargeTotal = pendingCharges.reduce((sum, charge) => sum + toNumber(charge.amount), 0);
   const chargeRowGrid = isNarrowPhone
-    ? "minmax(0, 1fr) 36px"
+    ? "minmax(0, 1fr) 28px"
     : isTablet
-      ? "minmax(0, 1fr) minmax(132px, 176px) 36px"
-      : "minmax(0, 1fr) minmax(112px, 148px) 36px";
+      ? "minmax(0, 1fr) minmax(120px, 156px) 28px"
+      : "minmax(0, 1fr) minmax(108px, 136px) 28px";
   const hasPendingCharges = pendingCharges.length > 0;
+  const childRowPadding = isNarrowPhone ? "12px 0 12px 36px" : "12px 0 12px 46px";
+  const actionClusterStyle = {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 10,
+    flexWrap: "wrap",
+    flexShrink: 0,
+    gridColumn: stackHeaderActions ? "2 / -1" : undefined,
+    justifyContent: stackHeaderActions ? "flex-start" : "flex-end",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties;
+  const auditBadgeStyle = {
+    height: AUDIT_ACTION_HEIGHT,
+    padding: 0,
+    border: "none",
+    borderRadius: 0,
+    background: "transparent",
+    color: T._mode === "light" ? T.text.dim : SECTION_TONES.watch,
+    fontSize: 9,
+    fontWeight: 850,
+    fontFamily: T.font.mono,
+    letterSpacing: "0.05em",
+    textTransform: "uppercase",
+    display: "inline-flex",
+    alignItems: "center",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+  } satisfies CSSProperties;
+  const flatActionButton = {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: T.spacing.xs,
+    width: "auto",
+    height: AUDIT_ACTION_HEIGHT,
+    minHeight: AUDIT_ACTION_HEIGHT,
+    padding: 0,
+    paddingLeft: 10,
+    border: "none",
+    borderLeft: `1px solid ${vaultColorAlpha(SECTION_TONES.watch, "34")}`,
+    borderRadius: 0,
+    background: "transparent",
+    color: T._mode === "light" ? T.text.primary : SECTION_TONES.watch,
+    fontSize: 11,
+    fontWeight: 850,
+    whiteSpace: "nowrap",
+    boxShadow: "none",
+    flexShrink: 0,
+  } satisfies CSSProperties;
 
   return (
     <div
@@ -85,11 +127,12 @@ export function PendingChargesSection({
           minHeight: 70,
           padding: AUDIT_SECTION_HEADER_PADDING,
           display: "grid",
-          gridTemplateColumns: "34px minmax(0, 1fr) auto",
-          alignItems: "center",
+          gridTemplateColumns: stackHeaderActions ? "34px minmax(0, 1fr)" : "34px minmax(0, 1fr) auto",
+          alignItems: stackHeaderActions ? "start" : "center",
           gap: T.spacing.sm,
-          background: "transparent",
+          background: `linear-gradient(90deg, ${vaultColorAlpha(SECTION_TONES.watch, "10")} 0%, ${vaultColorAlpha(SECTION_TONES.watch, "05")} 42%, transparent 86%)`,
           borderBottom: hasPendingCharges ? `1px solid ${T.border.subtle}` : "none",
+          boxShadow: `inset 2px 0 0 ${vaultColorAlpha(SECTION_TONES.watch, "34")}`,
         }}
       >
         <div style={sectionIconTileStyle(SECTION_TONES.watch)}>
@@ -120,49 +163,14 @@ export function PendingChargesSection({
               : "Optional: add charges that have not posted yet so this week’s audit reflects real spending pressure."}
           </div>
         </div>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: T.spacing.sm, flexShrink: 0 }}>
-          <span
-            style={{
-              height: AUDIT_ACTION_HEIGHT,
-              padding: `0 ${T.spacing.sm}px`,
-              borderRadius: 999,
-              border: `1px solid ${T._mode === "light" ? T.border.subtle : `${SECTION_TONES.watch}35`}`,
-              background: T._mode === "light" ? T.bg.surface : `${SECTION_TONES.watch}10`,
-              color: T._mode === "light" ? T.text.dim : SECTION_TONES.watch,
-              fontSize: 9,
-              fontWeight: 850,
-              fontFamily: T.font.mono,
-              letterSpacing: "0.05em",
-              textTransform: "uppercase",
-              display: "inline-flex",
-              alignItems: "center",
-              whiteSpace: "nowrap",
-              flexShrink: 0,
-            }}
-          >
+        <div style={actionClusterStyle}>
+          <span style={auditBadgeStyle}>
             {pendingCharges.length} in audit
           </span>
           <button type="button"
             onClick={onAddCharge}
             aria-label="Add pending charge to audit"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: T.spacing.xs,
-              width: AUDIT_ADD_BUTTON_WIDTH,
-              height: AUDIT_ACTION_HEIGHT,
-              minHeight: AUDIT_ACTION_HEIGHT,
-              padding: 0,
-              borderRadius: 999,
-              border: `1px solid ${T._mode === "light" ? T.border.default : `${SECTION_TONES.watch}38`}`,
-              background: T._mode === "light" ? T.bg.surface : `${SECTION_TONES.watch}12`,
-              color: T._mode === "light" ? T.text.primary : SECTION_TONES.watch,
-              fontSize: 11,
-              fontWeight: 850,
-              whiteSpace: "nowrap",
-              boxShadow: "none",
-            }}
+            style={flatActionButton}
           >
             <Plus size={13} />
             Add
@@ -175,10 +183,10 @@ export function PendingChargesSection({
         <div
           key={index}
           className="slide-up"
-            style={{
-              background: charge.confirmed ? `${T.status.green}08` : "transparent",
+          style={{
+            background: charge.confirmed ? vaultColorAlpha(T.status.green, "07") : "transparent",
             borderRadius: 0,
-            padding: isNarrowPhone ? "9px 10px" : "10px 12px",
+            padding: childRowPadding,
             border: "none",
             borderBottom: index < pendingCharges.length - 1 ? `1px solid ${T.border.subtle}` : "none",
             transition: "border-color .2s",
@@ -189,7 +197,7 @@ export function PendingChargesSection({
             style={{
               display: "grid",
               gridTemplateColumns: chargeRowGrid,
-              gap: 8,
+              gap: 10,
               alignItems: isNarrowPhone ? "start" : "center",
               marginBottom: 6,
             }}
@@ -210,19 +218,24 @@ export function PendingChargesSection({
                 gridRow: isNarrowPhone ? "2 / 3" : undefined,
               }}
             >
-              <DI
+              <InlineOverrideMoneyInput
+                label={`Pending charge amount ${index + 1}`}
                 value={charge.amount}
                 onChange={(event) => onChangeAmount(index, sanitizeDollar(event.target.value))}
+                placeholder="0.00"
+                resetVisible={false}
+                accentColor={SECTION_TONES.watch}
+                autoFocus={charge.amount === ""}
               />
             </div>
             <button type="button"
               onClick={() => onRemoveCharge(index)}
               style={{
-                width: 36,
-                height: 36,
-                borderRadius: T.radius.sm,
+                width: 28,
+                height: 28,
+                borderRadius: 0,
                 border: "none",
-                background: T.status.redDim,
+                background: "transparent",
                 color: T.status.red,
                 display: "flex",
                 alignItems: "center",
@@ -254,19 +267,23 @@ export function PendingChargesSection({
                 flex: 1,
                 width: "100%",
                 boxSizing: "border-box",
-                padding: "7px 10px",
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.default}`,
-                background: T.bg.card,
+                padding: "8px 0",
+                borderRadius: 0,
+                border: "none",
+                borderBottom: `1.5px solid ${vaultColorAlpha(SECTION_TONES.watch, "35")}`,
+                background: "transparent",
                 color: T.text.primary,
                 fontSize: 11,
+                outline: "none",
               }}
             />
             <button type="button"
               onClick={() => onToggleConfirmed(index)}
               style={{
-                padding: "7px 12px",
-                borderRadius: T.radius.md,
+                padding: 0,
+                paddingLeft: isNarrowPhone ? 0 : 10,
+                minHeight: AUDIT_ACTION_HEIGHT,
+                borderRadius: 0,
                 fontSize: 10,
                 fontWeight: 800,
                 fontFamily: T.font.mono,
@@ -277,15 +294,16 @@ export function PendingChargesSection({
                 justifyContent: "center",
                 width: isNarrowPhone ? "100%" : undefined,
                 whiteSpace: "nowrap",
-                border: charge.confirmed ? `1px solid ${T.status.green}30` : `1px solid ${T.status.amber}40`,
-                background: charge.confirmed ? T.status.greenDim : T.status.amberDim,
+                border: "none",
+                borderLeft: isNarrowPhone ? "none" : `1px solid ${vaultColorAlpha(charge.confirmed ? T.status.green : SECTION_TONES.watch, "34")}`,
+                background: "transparent",
                 color: charge.confirmed ? T.status.green : T.status.amber,
               }}
             >
               {charge.confirmed ? (
                 <>
                   <CheckCircle size={11} />
-                  OK
+                  Saved
                 </>
               ) : (
                 <>
@@ -297,13 +315,6 @@ export function PendingChargesSection({
           </div>
         </div>
       ))}
-        </div>
-      )}
-      {confirmedChargeCount > 1 && (
-        <div
-          style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.secondary, textAlign: "right", marginTop: 2 }}
-        >
-          {confirmedChargeCount} active pending items
         </div>
       )}
     </div>

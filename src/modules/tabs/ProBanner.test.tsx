@@ -30,8 +30,8 @@ describe("ProBanner", () => {
     render(<ProBanner compact label="Rewards Wallet Pro" sublabel="Pro unlocks bonus tracking, offer strategy, and deeper rewards guidance" />);
 
     const banner = container?.querySelector('[role="banner"]') as HTMLElement | null;
-    expect(banner?.style.height).toBe("76px");
-    expect(banner?.style.minHeight).toBe("76px");
+    expect(banner?.style.height).toBe("72px");
+    expect(banner?.style.minHeight).toBe("72px");
     expect(banner?.style.boxSizing).toBe("border-box");
     expect(banner?.style.overflow).toBe("hidden");
     expect(banner?.style.margin).toBe("0px");

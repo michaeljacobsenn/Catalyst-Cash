@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { T } from "../../constants.js";
 import { X } from "../../icons.js";
 import { vaultColorAlpha } from "../../portfolio/vaultHeaderStyles.js";
@@ -9,13 +9,13 @@ interface InlineOverrideMoneyInputProps {
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
   placeholder?: string;
   label?: string;
-  onReset: () => void;
+  onReset?: () => void;
   resetVisible?: boolean;
   tone?: "primary" | "danger";
   accentColor?: string;
+  autoFocus?: boolean;
+  onCommit?: () => void;
 }
-
-let overrideInputIdCounter = 0;
 
 export function InlineOverrideMoneyInput({
   value,
@@ -26,44 +26,144 @@ export function InlineOverrideMoneyInput({
   resetVisible = true,
   tone = "primary",
   accentColor,
+  autoFocus = false,
+  onCommit,
 }: InlineOverrideMoneyInputProps) {
-  const [id] = useState(() => `override-di-${++overrideInputIdCounter}`);
-  const [focused, setFocused] = useState(false);
+  const [editing, setEditing] = useState(autoFocus);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const toneColor = accentColor || (tone === "danger" ? T.status.red : T.accent.primary);
-  const toneBackground = vaultColorAlpha(toneColor, tone === "danger" ? "12" : "10");
   const toneBorder = vaultColorAlpha(toneColor, "70");
-  const toneResetBackground = vaultColorAlpha(toneColor, "18");
-  const toneResetBorder = vaultColorAlpha(toneColor, "40");
+  const hasValue = String(value || "").trim().length > 0;
+  const displayValue = hasValue ? String(value) : placeholder;
+  const canReset = resetVisible && Boolean(onReset);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    setEditing(true);
+  }, [autoFocus]);
+
+  useEffect(() => {
+    if (!editing) return;
+    const handle = window.setTimeout(() => {
+      inputRef.current?.focus({ preventScroll: true });
+      inputRef.current?.select();
+    }, 0);
+    return () => window.clearTimeout(handle);
+  }, [editing]);
+
+  const commit = () => {
+    setEditing(false);
+    onCommit?.();
+  };
+
+  if (!editing) {
+    return (
+      <div
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          gap: T.spacing.sm,
+          minWidth: 0,
+          width: "100%",
+        }}
+      >
+        {canReset ? (
+          <button
+            type="button"
+            onClick={onReset}
+            aria-label={`Reset ${label} to live value`}
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: 0,
+              border: "none",
+              background: "transparent",
+              color: toneColor,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              padding: 0,
+            }}
+          >
+            <X size={11} color={toneColor} strokeWidth={2.5} />
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          aria-label={`Edit ${label}`}
+          style={{
+            minWidth: 0,
+            width: "100%",
+            minHeight: 30,
+            padding: "0 2px",
+            border: "none",
+            background: "transparent",
+            borderRadius: 0,
+            color: hasValue ? T.text.secondary : T.text.dim,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: 5,
+            fontFamily: T.font.mono,
+            fontSize: 12.5,
+            fontWeight: 850,
+            lineHeight: 1.1,
+            letterSpacing: 0,
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
+          <span aria-hidden="true" style={{ color: toneColor }}>
+            $
+          </span>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{displayValue}</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr) 30px",
+        gridTemplateColumns: canReset ? "24px minmax(0, 1fr)" : "minmax(0, 1fr)",
         gap: T.spacing.sm,
         alignItems: "center",
         minWidth: 0,
       }}
     >
-      <label
-        htmlFor={id}
-        style={{
-          position: "absolute",
-          width: 1,
-          height: 1,
-          overflow: "hidden",
-          clip: "rect(0,0,0,0)",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {label}
-      </label>
+      {canReset ? (
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onReset}
+          aria-label={`Reset ${label} to live value`}
+          style={{
+            width: 24,
+            height: 30,
+            borderRadius: 0,
+            border: "none",
+            background: "transparent",
+            color: toneColor,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+            padding: 0,
+          }}
+        >
+          <X size={11} color={toneColor} strokeWidth={2.5} />
+        </button>
+      ) : null}
       <div style={{ position: "relative", minWidth: 0 }}>
         <span
           aria-hidden="true"
           style={{
             position: "absolute",
-            left: 12,
+            left: 2,
             top: "50%",
             transform: "translateY(-50%)",
             color: toneColor,
@@ -77,69 +177,44 @@ export function InlineOverrideMoneyInput({
           $
         </span>
         <input
-          id={id}
+          ref={inputRef}
           type="text"
           inputMode="decimal"
-          pattern="[0-9]*[.,]?[0-9]*"
           enterKeyHint="done"
+          autoFocus={autoFocus}
           value={value}
           placeholder={placeholder}
           onChange={onChange}
-          onFocus={() => {
-            setFocused(true);
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.currentTarget.blur();
+            }
           }}
-          onBlur={() => setFocused(false)}
           aria-label={label}
           className="app-input"
           style={{
             width: "100%",
             minWidth: 0,
-            height: 38,
-            padding: "11px 12px 11px 26px",
-            borderRadius: T.radius.md,
-            background: toneBackground,
-            border: `1.5px solid ${focused ? toneColor : toneBorder}`,
+            height: 34,
+            padding: "8px 2px 8px 18px",
+            borderRadius: 0,
+            background: "transparent",
+            border: "none",
+            borderBottom: `1.5px solid ${toneBorder}`,
             color: T.text.primary,
-            fontSize: 16,
+            fontSize: 14,
             outline: "none",
             boxSizing: "border-box",
-            transition: "background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease",
+            transition: "border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease",
             fontFamily: T.font.mono,
             fontWeight: 800,
             lineHeight: 1.1,
-            letterSpacing: "-0.02em",
-            boxShadow: focused ? `0 0 0 2px ${vaultColorAlpha(toneColor, "18")}` : "none",
+            letterSpacing: 0,
+            boxShadow: "none",
           }}
         />
       </div>
-      {resetVisible ? (
-        <button
-          type="button"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onReset}
-          aria-label={`Reset ${label} to live value`}
-          style={{
-            width: 30,
-            height: 30,
-            borderRadius: 999,
-            border: `1px solid ${toneResetBorder}`,
-            background: toneResetBackground,
-            color: toneColor,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 11,
-            fontWeight: 900,
-            lineHeight: 1,
-            boxShadow: `0 2px 10px ${vaultColorAlpha(toneColor, "12")}`,
-            flexShrink: 0,
-          }}
-        >
-          <X size={11} color={toneColor} strokeWidth={2.5} />
-        </button>
-      ) : (
-        <span aria-hidden="true" style={{ width: 30, height: 30 }} />
-      )}
     </div>
   );
 }

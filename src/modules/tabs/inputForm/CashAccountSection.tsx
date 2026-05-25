@@ -39,7 +39,7 @@ const AUDIT_SECTION_GAP = T.spacing.md;
 const CASH_SECTION_HEADER_MIN_HEIGHT = 64;
 const CASH_SECTION_HEADER_PADDING = `${T.spacing.md}px ${AUDIT_SECTION_GAP}px ${T.spacing.sm}px`;
 const AUDIT_ACTION_HEIGHT = 24;
-const AUDIT_ADD_BUTTON_WIDTH = 78;
+const AUDIT_ACTION_WIDTH = 96;
 
 export function CashAccountSection({
   meta,
@@ -59,8 +59,8 @@ export function CashAccountSection({
   const hasLinkedAccounts = hasAccounts || hiddenAccounts.length > 0;
   const visibleCount = meta.accounts.length;
   const effectiveTotal = getEffectiveCashAccountTotal(meta, accountOverrides);
-  const anyAccountOverridden = hasAccounts && meta.accounts.some((account) => accountOverrides[account.id] !== undefined);
   const rowActionSize = isTablet ? 36 : 34;
+  const stackHeaderActions = isTablet || isNarrowPhone;
   const accountRowGrid = isNarrowPhone
     ? `minmax(0, 1fr) auto ${rowActionSize}px`
     : isTablet
@@ -73,6 +73,9 @@ export function CashAccountSection({
   const summaryPillHeight = isTablet ? 34 : 30;
   const summaryPillPadding = isNarrowPhone ? "0 10px" : "0 12px";
   const summaryMonoSize = isNarrowPhone ? 11.5 : 12.5;
+  const childRowPadding = isNarrowPhone
+    ? `${T.spacing.md}px 0 ${T.spacing.md}px 36px`
+    : `${T.spacing.md}px 0 ${T.spacing.md}px 46px`;
   const isCheckingSection = title.toLowerCase().includes("checking");
   const HeaderIcon = isCheckingSection ? Landmark : Vault;
   const displayTitle = isNarrowPhone ? (isCheckingSection ? "Checking" : "Savings") : title;
@@ -85,16 +88,20 @@ export function CashAccountSection({
   const actionClusterStyle: CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
-    gap: T.spacing.sm,
+    gap: 10,
+    flexWrap: "wrap",
     flexShrink: 0,
     whiteSpace: "nowrap",
+    justifyContent: stackHeaderActions ? "flex-start" : "flex-end",
+    gridColumn: stackHeaderActions ? "2 / -1" : undefined,
   };
   const auditBadgeStyle: CSSProperties = {
     height: AUDIT_ACTION_HEIGHT,
-    padding: `0 ${T.spacing.sm}px`,
-    borderRadius: 999,
-    border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(toneColor, "35")}`,
-    background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(toneColor, "10"),
+    width: "auto",
+    padding: 0,
+    borderRadius: 0,
+    border: "none",
+    background: "transparent",
     color: T._mode === "light" ? T.text.dim : toneColor,
     fontSize: 9,
     fontWeight: 850,
@@ -107,14 +114,15 @@ export function CashAccountSection({
     flexShrink: 0,
   };
   const addButtonStyle: CSSProperties = {
-    width: AUDIT_ADD_BUTTON_WIDTH,
+    width: "auto",
     height: AUDIT_ACTION_HEIGHT,
     minHeight: AUDIT_ACTION_HEIGHT,
     maxHeight: AUDIT_ACTION_HEIGHT,
     padding: 0,
-    borderRadius: 999,
-    border: `1px solid ${T._mode === "light" ? T.border.default : vaultColorAlpha(toneColor, "38")}`,
-    background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(toneColor, "12"),
+    border: "none",
+    borderLeft: `1px solid ${vaultColorAlpha(toneColor, "34")}`,
+    borderRadius: 0,
+    background: "transparent",
     color: T._mode === "light" ? T.text.primary : toneColor,
     display: "inline-flex",
     alignItems: "center",
@@ -143,11 +151,12 @@ export function CashAccountSection({
           minHeight: CASH_SECTION_HEADER_MIN_HEIGHT,
           padding: CASH_SECTION_HEADER_PADDING,
           display: "grid",
-          gridTemplateColumns: "34px minmax(0, 1fr) auto",
-          alignItems: "center",
+          gridTemplateColumns: stackHeaderActions ? "34px minmax(0, 1fr)" : "34px minmax(0, 1fr) auto",
+          alignItems: stackHeaderActions ? "start" : "center",
           gap: T.spacing.sm,
-          background: "transparent",
+          background: `linear-gradient(90deg, ${vaultColorAlpha(toneColor, "10")} 0%, ${vaultColorAlpha(toneColor, "05")} 42%, transparent 86%)`,
           borderBottom: hasAccounts || hasLinkedAccounts || effectiveTotal !== null ? `1px solid ${T.border.subtle}` : "none",
+          boxShadow: `inset 2px 0 0 ${vaultColorAlpha(toneColor, "34")}`,
         }}
       >
         <div style={sectionIconTileStyle(toneColor)}>
@@ -165,9 +174,9 @@ export function CashAccountSection({
               letterSpacing: 0,
               lineHeight: 1.12,
               minWidth: 0,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
+              overflow: "visible",
+              textOverflow: "clip",
+              whiteSpace: "normal",
             }}
           >
             {displayTitle}
@@ -181,9 +190,12 @@ export function CashAccountSection({
               style={{
                 minHeight: summaryPillHeight,
                 padding: summaryPillPadding,
-                borderRadius: 999,
-                border: `1px solid ${T._mode === "light" ? T.border.subtle : anyAccountOverridden ? vaultColorAlpha(toneColor, "35") : T.border.subtle}`,
-                background: T._mode === "light" ? T.bg.surface : anyAccountOverridden ? vaultColorAlpha(toneColor, "10") : T.bg.surface,
+                width: "auto",
+                paddingLeft: 10,
+                borderRadius: 0,
+                border: "none",
+                borderLeft: `1px solid ${vaultColorAlpha(toneColor, "34")}`,
+                background: "transparent",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -191,7 +203,7 @@ export function CashAccountSection({
                 whiteSpace: "nowrap",
               }}
             >
-              <Mono size={summaryMonoSize} weight={800} color={anyAccountOverridden ? toneColor : T.text.primary}>
+              <Mono size={summaryMonoSize} weight={800} color={T._mode === "light" ? T.text.primary : toneColor}>
                 {fmt(effectiveTotal)}
               </Mono>
             </div>
@@ -206,12 +218,12 @@ export function CashAccountSection({
               onSelect={onRestoreAccount}
               iconOnly={false}
               controlHeight={AUDIT_ACTION_HEIGHT}
-              controlWidth={AUDIT_ADD_BUTTON_WIDTH}
+              controlWidth={AUDIT_ACTION_WIDTH}
             />
           ) : onAddAccount ? (
             <button
               type="button"
-              aria-label={`Add ${title.toLowerCase()} account`}
+              aria-label={`Open new account sheet for ${title.toLowerCase()}`}
               className="hover-btn"
               onClick={onAddAccount}
               style={addButtonStyle}
@@ -239,7 +251,7 @@ export function CashAccountSection({
                   gridTemplateColumns: accountRowGrid,
                   alignItems: isNarrowPhone ? "start" : "center",
                   gap: T.spacing.md,
-                  padding: `${T.spacing.md}px`,
+                  padding: childRowPadding,
                   borderRadius: 0,
                   background: isOverridden ? vaultColorAlpha(toneColor, "08") : "transparent",
                   boxShadow: "none",
@@ -289,13 +301,13 @@ export function CashAccountSection({
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: "center",
+                        justifyContent: "flex-end",
                         width: "fit-content",
-                        minHeight: rowActionSize + 2,
-                        background: vaultColorAlpha(toneColor, "0C"),
-                        border: `1px solid ${vaultColorAlpha(toneColor, "30")}`,
-                        borderRadius: T.radius.md,
-                        padding: "0 14px",
+                        minHeight: rowActionSize,
+                        background: "transparent",
+                        border: "none",
+                        borderRadius: 0,
+                        padding: "0 4px",
                         whiteSpace: "nowrap",
                         flexShrink: 0,
                         justifySelf: "end",
@@ -303,7 +315,7 @@ export function CashAccountSection({
                         transition: "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
                       }}
                     >
-                      <Mono size={12.5} weight={800} color={toneColor}>
+                      <Mono size={12.5} weight={800} color={T.text.secondary}>
                         {fmt(account.amount)}
                       </Mono>
                     </button>
@@ -312,9 +324,9 @@ export function CashAccountSection({
                       style={{
                         width: rowActionSize,
                         height: rowActionSize,
-                        borderRadius: T.radius.sm,
+                        borderRadius: 0,
                         border: "none",
-                        background: vaultColorAlpha(toneColor, "14"),
+                        background: "transparent",
                         color: toneColor,
                         display: "flex",
                         alignItems: "center",
@@ -344,6 +356,7 @@ export function CashAccountSection({
                         placeholder={fmt(account.amount)}
                         onReset={() => onResetAccount(account.id)}
                         accentColor={toneColor}
+                        autoFocus={overrideValue === ""}
                       />
                     </div>
                     <button type="button"
@@ -351,9 +364,9 @@ export function CashAccountSection({
                       style={{
                         width: rowActionSize,
                         height: rowActionSize,
-                        borderRadius: T.radius.sm,
+                        borderRadius: 0,
                         border: "none",
-                        background: vaultColorAlpha(toneColor, "14"),
+                        background: "transparent",
                         color: toneColor,
                         display: "flex",
                         alignItems: "center",
@@ -379,6 +392,7 @@ export function CashAccountSection({
                           placeholder={fmt(account.amount)}
                           onReset={() => onResetAccount(account.id)}
                           accentColor={toneColor}
+                          autoFocus={overrideValue === ""}
                         />
                       </div>
                     ) : (
@@ -387,18 +401,18 @@ export function CashAccountSection({
                         style={{
                           display: "flex",
                           alignItems: "center",
-                          justifyContent: "center",
-                          width: "100%",
-                          minHeight: rowActionSize + 2,
-                          background: vaultColorAlpha(toneColor, "0C"),
-                          border: `1px solid ${vaultColorAlpha(toneColor, "30")}`,
-                          borderRadius: T.radius.md,
-                          padding: "0 12px",
+                        justifyContent: "flex-end",
+                        width: "100%",
+                        minHeight: rowActionSize + 2,
+                          background: "transparent",
+                          border: "none",
+                          borderRadius: 0,
+                          padding: "0 4px",
                           flexShrink: 0,
                           transition: "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
                         }}
                       >
-                        <Mono size={12.5} weight={800} color={toneColor}>
+                        <Mono size={12.5} weight={800} color={T.text.secondary}>
                           {fmt(account.amount)}
                         </Mono>
                       </button>
@@ -408,9 +422,9 @@ export function CashAccountSection({
                       style={{
                         width: rowActionSize,
                         height: rowActionSize,
-                        borderRadius: T.radius.sm,
+                        borderRadius: 0,
                         border: "none",
-                        background: vaultColorAlpha(toneColor, "14"),
+                        background: "transparent",
                         color: toneColor,
                         display: "flex",
                         alignItems: "center",
@@ -431,6 +445,7 @@ export function CashAccountSection({
           <div
             style={{
               padding: "12px 14px",
+              paddingLeft: isNarrowPhone ? 36 : 46,
               borderRadius: 0,
               background: "transparent",
               border: "none",

@@ -392,9 +392,9 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
         position: "fixed",
         inset: 0,
         zIndex: 99999,
-        background: "rgba(0,0,0,0.7)",
-        backdropFilter: "blur(12px)",
-        WebkitBackdropFilter: "blur(12px)",
+        background: "rgba(0,0,0,0.78)",
+        backdropFilter: "blur(18px)",
+        WebkitBackdropFilter: "blur(18px)",
         display: "flex",
         alignItems: "flex-end",
         justifyContent: "center",
@@ -417,13 +417,15 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
         onTouchEnd={onTouchEnd}
         style={{
           width: "100%",
-          maxWidth: 440,
-          maxHeight: "92vh",
+          maxWidth: 520,
+          maxHeight: "94vh",
           overflowY: "auto",
           pointerEvents: "auto",
-          background: T.bg.base,
-          borderRadius: "24px 24px 0 0",
-          padding: "24px 20px calc(env(safe-area-inset-bottom, 24px) + 28px)",
+          background: `linear-gradient(180deg, ${T.accent.primary}08, transparent 190px), ${T.bg.base}`,
+          borderRadius: "22px 22px 0 0",
+          border: `1px solid ${T.border.subtle}`,
+          borderBottom: "none",
+          padding: "22px 22px calc(env(safe-area-inset-bottom, 24px) + 28px)",
           transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
           transition: dragY > 0 ? "none" : "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
           animation: closing
@@ -451,11 +453,11 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             position: "absolute",
             top: 16,
             right: 16,
-            width: 32,
-            height: 32,
+            width: 40,
+            height: 40,
             borderRadius: 16,
-            background: T.bg.elevated,
-            border: `1px solid ${T.border.subtle}`,
+            background: "transparent",
+            border: "none",
             color: T.text.secondary,
             cursor: "pointer",
             display: "flex",
@@ -472,21 +474,21 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
         </button>
 
         {/* Hero */}
-        <div style={{ textAlign: "center", marginBottom: 20 }}>
+        <div style={{ textAlign: "center", marginBottom: 18, padding: "0 10px" }}>
           <div
             style={{
-              width: 56,
-              height: 56,
+              width: 42,
+              height: 42,
               margin: "0 auto 12px",
-              borderRadius: 18,
-              background: `${T.accent.primary}14`,
-              border: `1px solid ${T.accent.primary}20`,
+              borderRadius: 14,
+              background: "transparent",
+              border: `1px solid ${T.accent.primary}24`,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <Sparkles size={24} color={T.accent.primary} />
+            <Sparkles size={19} color={T.accent.primary} />
           </div>
           <div
             style={{
@@ -500,10 +502,10 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           >
             {context.eyebrow}
           </div>
-          <h2 style={{ fontSize: 24, fontWeight: 850, letterSpacing: "-0.04em", margin: "0 0 8px", color: T.text.primary }}>
+          <h2 style={{ fontSize: 25, fontWeight: 880, letterSpacing: 0, margin: "0 0 9px", color: T.text.primary, lineHeight: 1.08 }}>
             {context.title}
           </h2>
-          <p style={{ fontSize: 13, color: T.text.dim, margin: "0 0 12px", lineHeight: 1.55, maxWidth: 340, marginInline: "auto" }}>
+          <p style={{ fontSize: 13, color: T.text.secondary, margin: "0 0 12px", lineHeight: 1.55, maxWidth: 390, marginInline: "auto" }}>
             {context.body}
           </p>
           <div
@@ -511,12 +513,13 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
               display: "inline-flex",
               alignItems: "center",
               gap: 6,
-              padding: "5px 12px",
-              borderRadius: 99,
-              background: `${T.accent.primary}10`,
-              border: `1px solid ${T.accent.primary}20`,
+              padding: "6px 2px",
+              borderRadius: 0,
+              background: "transparent",
+              borderTop: `1px solid ${T.accent.primary}42`,
+              borderBottom: `1px solid ${T.accent.primary}42`,
               fontSize: 11,
-              fontWeight: 700,
+              fontWeight: 800,
               color: T.accent.primary,
               fontFamily: T.font.mono,
             }}
@@ -538,14 +541,13 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           </div>
         </div>
 
-        <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
+        <div style={{ display: "grid", gap: 0, marginBottom: 18, borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}` }}>
           {PRO_VALUE_PILLARS.map((pillar, index) => (
-            <Card
+            <div
               key={pillar.title}
               style={{
-                padding: "14px 14px 13px",
-                background: T.bg.card,
-                border: `1px solid ${T.border.subtle}`,
+                padding: "14px 0",
+                borderTop: index === 0 ? "none" : `1px solid ${T.border.subtle}`,
                 animation: `fadeInUp .28s ease-out ${index * 0.04}s both`,
               }}
             >
@@ -557,9 +559,9 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                   style={{
                     width: 34,
                     height: 34,
-                    borderRadius: 12,
-                    background: `${T.accent.primary}12`,
-                    border: `1px solid ${T.accent.primary}18`,
+                    borderRadius: 0,
+                    background: "transparent",
+                    border: "none",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -579,7 +581,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                   </div>
                 </div>
               </div>
-            </Card>
+            </div>
           ))}
         </div>
 
@@ -612,15 +614,15 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                 }}
                 style={{
                   padding: "0 8px 12px",
-                  borderRadius: 20,
+                  borderRadius: 16,
                   cursor: "pointer",
                   border: active
-                    ? `2px solid ${accent}`
-                    : `1.5px solid ${isYearly ? `${accent}40` : T.border.default}`,
+                    ? `1.5px solid ${accent}`
+                    : `1px solid ${isYearly ? `${accent}40` : T.border.default}`,
                   background: active
-                    ? `linear-gradient(168deg, ${accent}18, ${T.bg.card} 60%, ${accent}0A)`
+                    ? `linear-gradient(180deg, ${accent}12, ${T.bg.card} 54%, transparent)`
                     : isYearly
-                      ? `linear-gradient(168deg, ${accent}0C, ${T.bg.card} 50%, ${accent}06)`
+                      ? `linear-gradient(180deg, ${accent}08, ${T.bg.card} 52%, transparent)`
                       : T.bg.card,
                   textAlign: "center",
                   position: "relative",
@@ -634,10 +636,10 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                   height: "100%",
                   boxSizing: "border-box",
                   boxShadow: active
-                    ? `0 8px 32px ${accent}35, 0 0 0 1px ${accent}20, inset 0 1px 0 rgba(255,255,255,0.06)`
+                    ? `0 0 0 1px ${accent}18, inset 0 1px 0 rgba(255,255,255,0.04)`
                     : "inset 0 1px 0 rgba(255,255,255,0.03)",
                   transition: "transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease",
-                  transform: active ? "translateY(-4px) scale(1.045)" : "scale(0.97)",
+                  transform: active ? "translateY(-2px)" : "none",
                   transformOrigin: "center bottom",
                   willChange: "transform",
                   zIndex: active ? 2 : 1,
@@ -650,7 +652,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                       position: "absolute",
                       inset: 0,
                       overflow: "hidden",
-                      borderRadius: 20,
+                      borderRadius: 16,
                       pointerEvents: "none",
                       zIndex: 0,
                     }}
@@ -683,7 +685,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                       alignItems: "center",
                       justifyContent: "center",
                       gap: 6,
-                      borderRadius: "18px 18px 0 0",
+                      borderRadius: "14px 14px 0 0",
                       position: "relative",
                       zIndex: 1,
                       boxSizing: "border-box",
@@ -944,9 +946,12 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
         <Card
           style={{
             marginBottom: 16,
-            padding: "16px 16px 14px",
-            background: T.bg.card,
-            border: `1px solid ${T.border.subtle}`,
+            padding: "16px 0 14px",
+            background: "transparent",
+            border: "none",
+            borderTop: `1px solid ${T.border.subtle}`,
+            borderBottom: `1px solid ${T.border.subtle}`,
+            borderRadius: 0,
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
@@ -980,15 +985,17 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             className="hover-btn"
             style={{
               width: "100%",
-              padding: "17px 20px",
-              borderRadius: 16,
+              padding: "15px 20px",
+              borderRadius: 0,
               border: "none",
+              borderTop: `1px solid ${plan === "yearly" ? T.accent.emerald : plan === "lifetime" ? T.status.amber : T.accent.primary}`,
+              borderBottom: `1px solid ${plan === "yearly" ? T.accent.emerald : plan === "lifetime" ? T.status.amber : T.accent.primary}`,
               background: plan === "yearly"
-                ? `linear-gradient(135deg, ${T.accent.emerald}, ${T.accent.emerald}D0)`
+                ? `${T.accent.emerald}12`
                 : plan === "lifetime"
-                  ? `linear-gradient(135deg, ${T.status.amber}, ${T.status.amber}D0)`
-                  : T.accent.primary,
-              color: plan === "yearly" || plan === "lifetime" ? "rgba(0,0,0,0.8)" : "#fff",
+                  ? `${T.status.amber}12`
+                  : `${T.accent.primary}12`,
+              color: plan === "yearly" ? T.accent.emerald : plan === "lifetime" ? T.status.amber : T.accent.primary,
               fontSize: 15,
               fontWeight: 850,
               letterSpacing: "-0.01em",
@@ -998,10 +1005,10 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
               transition: "all 0.25s cubic-bezier(0.16, 1, 0.3, 1)",
               fontFamily: T.font.sans,
               boxShadow: plan === "yearly"
-                ? `0 6px 24px ${T.accent.emerald}40`
+                ? `0 0 24px ${T.accent.emerald}18`
                 : plan === "lifetime"
-                  ? `0 6px 24px ${T.status.amber}35`
-                  : `0 6px 24px ${T.accent.primary}40`,
+                  ? `0 0 24px ${T.status.amber}14`
+                  : `0 0 24px ${T.accent.primary}16`,
             }}
           >
             {purchasing
@@ -1042,7 +1049,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           </p>
         </Card>
 
-        <Card style={{ marginBottom: 12, padding: "16px 16px 14px", overflow: "hidden" }}>
+        <Card style={{ marginBottom: 12, padding: "16px 0 14px", overflow: "hidden", background: "transparent", border: "none", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}`, borderRadius: 0 }}>
           <div style={{ marginBottom: 12 }}>
             <div style={{ fontSize: 11, color: T.accent.primary, fontWeight: 850, fontFamily: T.font.mono, letterSpacing: "0.06em" }}>
               WHAT PRO ADDS
@@ -1059,7 +1066,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                   key={feature.title}
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "32px 1fr",
+                    gridTemplateColumns: "28px 1fr",
                     gap: 10,
                     alignItems: "flex-start",
                     padding: "10px 0",
@@ -1069,11 +1076,11 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                 >
                   <div
                     style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: 12,
-                      background: `${T.accent.primary}10`,
-                      border: `1px solid ${T.accent.primary}18`,
+                      width: 28,
+                      height: 28,
+                      borderRadius: 0,
+                      background: "transparent",
+                      border: "none",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",

@@ -20,6 +20,7 @@ import SafetySnapshotCard from "../dashboard/SafetySnapshotCard.js";
 import SetupChecklistCard, { type DashboardSetupStep } from "../dashboard/SetupChecklistCard.js";
 import { useDashboardChrome } from "../dashboard/useDashboardChrome.js";
 import useDashboardData from "../dashboard/useDashboardData.js";
+import { DEMO_SCENARIO_ORDER, buildDemoScenario } from "../demoScenario.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
@@ -116,6 +117,13 @@ interface MoneySnapshotTrendPoint {
   time: number;
   capital: number | null;
   score: number | null;
+  debt?: number | null;
+  reserves?: number | null;
+  investments?: number | null;
+  label?: string;
+  stage?: string;
+  isCurrent?: boolean;
+  isFuture?: boolean;
 }
 
 function buildMoneySnapshotTrend(
@@ -123,6 +131,7 @@ function buildMoneySnapshotTrend(
     date?: string | null;
     ts?: string | number | null;
     freedomScore?: number | null;
+    form?: Record<string, unknown> | null;
     parsed?: { netWorth?: unknown } | null;
   }>,
   latest?: { capital?: number | null; score?: number | null }
@@ -133,7 +142,13 @@ function buildMoneySnapshotTrend(
     const score = typeof audit?.freedomScore === "number" ? audit.freedomScore : null;
     if (capital == null && score == null) return;
     const time = getAuditTrendTime(audit);
-    byKey.set(String(audit.ts || audit.date || index), { capital, score, time });
+    const form = audit.form || {};
+    const debts = Array.isArray(form.debts) ? form.debts : [];
+    const debt = debts.reduce((sum, entry) => sum + (parseTrendCurrency((entry as { balance?: unknown })?.balance) || 0), 0);
+    const reserves = (parseTrendCurrency(form.savings) || 0) + (parseTrendCurrency(form.ally) || 0);
+    const investments = getTrendInvestmentTotal({ form });
+    const label = typeof audit.date === "string" && audit.date ? audit.date.slice(5).replace("-", "/") : `#${index + 1}`;
+    byKey.set(String(audit.ts || audit.date || index), { capital, debt, investments, label, reserves, score, time });
   });
   const points = Array.from(byKey.values())
     .sort((a, b) => a.time - b.time)
@@ -156,55 +171,74 @@ function buildMoneySnapshotTrend(
   return points;
 }
 
+function buildDemoJourneyTrend(currentScenarioId?: string | null) {
+  const fallbackScenarioId = DEMO_SCENARIO_ORDER[0] || "everyday_momentum";
+  const currentIndex = Math.max(0, DEMO_SCENARIO_ORDER.indexOf(currentScenarioId || fallbackScenarioId));
+  return DEMO_SCENARIO_ORDER.map((scenarioId, index) => {
+    const scenario = buildDemoScenario(new Date(), scenarioId);
+    const debts = Array.isArray(scenario.form?.debts) ? scenario.form.debts : [];
+    const score = computeFreedomScore({
+      debts,
+      savings: parseTrendCurrency(scenario.form?.ally) || 0,
+      weeklySpendAllowance: scenario.financialConfig?.weeklySpendAllowance,
+      emergencyFloor: scenario.financialConfig?.emergencyFloor,
+      financialConfig: scenario.financialConfig,
+      auditHistory: [],
+      budgetActuals: scenario.form?.budgetActuals,
+      investmentTotal: scenario.investmentTotal,
+      cards: scenario.cards,
+    }).score;
+    return {
+      time: index,
+      capital: scenario.netWorth,
+      debt: scenario.debtTotal,
+      reserves: scenario.bankAccounts
+        .filter((account) => account.accountType === "savings")
+        .reduce((sum, account) => sum + (Number(account.balance) || 0), 0),
+      investments: scenario.investmentTotal,
+      score,
+      label: `M${scenario.scenarioMeta?.name?.match(/Month\s+(\d+)/)?.[1] || index + 1}`,
+      stage:
+        index === 0 ? "Stabilize"
+        : index === 1 ? "Pay down"
+        : index === 2 ? "Build"
+        : "Invest",
+      isCurrent: index === currentIndex,
+      isFuture: index > currentIndex,
+    } satisfies MoneySnapshotTrendPoint;
+  });
+}
+
 function getTrendDelta(values: number[]) {
   if (values.length < 2) return 0;
   return (values[values.length - 1] ?? 0) - (values[0] ?? 0);
 }
 
-function getCapitalTrendScale(values: number[]) {
-  const finite = values.filter(Number.isFinite);
-  const rawMin = finite.length ? Math.min(...finite) : 0;
-  const rawMax = finite.length ? Math.max(...finite) : 0;
-  const maxAbs = Math.max(Math.abs(rawMin), Math.abs(rawMax), 100);
-  let min = Math.min(rawMin, 0);
-  let max = Math.max(rawMax, 0);
-  const range = Math.max(max - min, maxAbs);
-  const padding = Math.max(range * 0.08, maxAbs * 0.025, 25);
-  min = min < 0 ? min - padding : -padding * 0.5;
-  max = max > 0 ? max + padding : padding * 0.5;
-  return { min, max };
-}
-
 function MoneySnapshotTrendChart({
   points,
-  capitalColor,
-  scoreColor,
+  journeyColor,
   privacyMode,
 }: {
   points: MoneySnapshotTrendPoint[];
-  capitalColor: string;
-  scoreColor: string;
+  journeyColor: string;
   privacyMode: boolean;
 }) {
   if (points.length < 2) return null;
-  const capitalValues = points.map((point) => point.capital).filter((value): value is number => typeof value === "number");
   const scoreValues = points.map((point) => point.score).filter((value): value is number => typeof value === "number");
-  const showCapital = capitalValues.length >= 2;
   const showScore = scoreValues.length >= 2;
-  if (!showCapital && !showScore) return null;
+  if (!showScore) return null;
 
   const width = 320;
-  const height = 82;
+  const height = 104;
   const padX = 12;
-  const padY = 12;
+  const padY = 14;
   const step = (width - padX * 2) / Math.max(1, points.length - 1);
-  const capitalScale = getCapitalTrendScale(capitalValues);
   const scoreScale = { min: 0, max: 100 };
   const yForValue = (value: number, scale: { min: number; max: number }) => {
     const range = Math.max(1, scale.max - scale.min);
-    return height - padY - ((value - scale.min) / range) * (height - padY * 2);
+    return height - 28 - ((value - scale.min) / range) * (height - padY * 2 - 18);
   };
-  const buildLine = (key: "capital" | "score", scale: { min: number; max: number }) => {
+  const buildLine = (key: "score", scale: { min: number; max: number }) => {
     return points
       .map((point, index) => {
         const value = point[key];
@@ -215,49 +249,63 @@ function MoneySnapshotTrendChart({
       })
       .filter((point): point is string => Boolean(point));
   };
-  const capitalLine = showCapital ? buildLine("capital", capitalScale) : [];
   const scoreLine = showScore ? buildLine("score", scoreScale) : [];
   const renderDots = (linePoints: string[], color: string) => linePoints.map((point, index) => {
     const [cx, cy] = point.split(",").map(Number);
-    const isLast = index === linePoints.length - 1;
+    const sourcePoint = points[index];
+    const isCurrent = Boolean(sourcePoint?.isCurrent) || (!points.some((candidate) => candidate.isCurrent) && index === linePoints.length - 1);
+    const isFuture = Boolean(sourcePoint?.isFuture);
     return (
-      <circle
-        key={`${point}-${index}`}
-        cx={cx}
-        cy={cy}
-        r={isLast ? 3.25 : 2}
-        fill={isLast ? color : T.bg.card}
-        stroke={color}
-        strokeWidth={isLast ? 2 : 1.25}
-        opacity={isLast ? 1 : 0.72}
-      />
+      <g key={`${point}-${index}`} opacity={isFuture ? 0.42 : 1}>
+        <circle
+          cx={cx}
+          cy={cy}
+          r={isCurrent ? 4.3 : 2.4}
+          fill={isCurrent ? color : T.bg.card}
+          stroke={color}
+          strokeWidth={isCurrent ? 2.4 : 1.35}
+        />
+        {isCurrent ? (
+          <circle cx={cx} cy={cy} r="8" fill="none" stroke={color} strokeWidth="1" opacity="0.26" />
+        ) : null}
+      </g>
     );
   });
-  const displayCapitalColor = privacyMode ? T.text.dim : capitalColor;
-  const displayScoreColor = privacyMode ? T.text.dim : scoreColor;
-  const latestCapital = capitalValues[capitalValues.length - 1] ?? 0;
-  const capitalDelta = getTrendDelta(capitalValues);
+  const displayJourneyColor = privacyMode ? T.text.dim : journeyColor;
+  const currentPoint =
+    points.find((point) => point.isCurrent) ||
+    points[points.length - 1] ||
+    null;
+  const previousPoint =
+    currentPoint ? points[Math.max(0, points.indexOf(currentPoint) - 1)] : null;
   const latestScore = scoreValues[scoreValues.length - 1] ?? 0;
   const scoreDelta = getTrendDelta(scoreValues);
   const formatScoreDelta = (value: number) => `${value >= 0 ? "+" : ""}${Math.round(value)}`;
-  const formatCapitalDelta = (value: number) => `${value >= 0 ? "+" : ""}${fmt(value)}`;
-  const capitalZeroY = yForValue(0, capitalScale);
-  const capitalTrendLabel =
-    latestCapital < 0 ? "Below $0"
-    : capitalDelta < 0 ? "Above $0, down"
-    : "Above $0";
-  const scoreTrendLabel =
-    latestScore >= 75 ? "Strong"
-    : latestScore >= 55 ? "Building"
-    : "Needs focus";
+  const currentScore = currentPoint?.score ?? latestScore;
+  const currentScoreDelta = currentPoint?.score != null && previousPoint?.score != null ? currentPoint.score - previousPoint.score : scoreDelta;
+  const storyLabel =
+    currentPoint?.stage ? `${currentPoint.stage} phase`
+    : currentScore >= 75 ? "Strong phase"
+    : currentScore >= 55 ? "Building phase"
+    : "Stabilizing phase";
+  const metric = (label: string, value: number | null | undefined, color: string) => (
+    <span style={{ display: "inline-flex", alignItems: "baseline", gap: 5, whiteSpace: "nowrap" }}>
+      <span style={{ color: T.text.dim }}>{label}</span>
+      <span style={{ color: privacyMode ? T.text.dim : color }}>{privacyMode ? maskCurrencyText(fmt(value || 0)) : fmt(value || 0)}</span>
+    </span>
+  );
+  const lineColor = displayJourneyColor;
+  const visibleLinePoints = scoreLine.filter((_, index) => !points[index]?.isFuture);
+  const currentIndex = Math.max(0, points.findIndex((point) => point.isCurrent));
+  const futureLinePoints = scoreLine.filter((_, index) => index >= currentIndex && (points[index]?.isFuture || points[index]?.isCurrent));
 
   return (
     <div
-      aria-label="Recent Money Snapshot trend for capital position and freedom score"
+      aria-label="Money Snapshot journey through debt payoff, cash buffer, investing progress, and freedom score"
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: 7,
+        gap: 9,
         minWidth: 0,
         width: "100%",
         maxWidth: "100%",
@@ -267,47 +315,47 @@ function MoneySnapshotTrendChart({
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
         <span style={{ display: "inline-flex", flexDirection: "column", gap: 2 }}>
           <span style={{ fontSize: 9, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
-            Last {points.length} snapshots
+            Money journey
           </span>
           <span style={{ fontSize: 8.5, fontWeight: 800, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: 0 }}>
-            Capital vs $0 · Freedom 0-100
+            Debt pressure · Buffer · Investing
           </span>
         </span>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: "6px 10px", flexWrap: "wrap" }}>
-          {showCapital && (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 9, color: displayCapitalColor, fontFamily: T.font.mono, fontWeight: 850, whiteSpace: "nowrap" }}>
-              <span aria-hidden="true" style={{ width: 14, height: 2, borderRadius: 2, background: displayCapitalColor }} />
-              Capital {privacyMode ? maskCurrencyText(fmt(latestCapital)) : fmt(latestCapital)} ({privacyMode ? "••" : formatCapitalDelta(capitalDelta)}) · {capitalTrendLabel}
-            </span>
-          )}
           {showScore && (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 9, color: displayScoreColor, fontFamily: T.font.mono, fontWeight: 850, whiteSpace: "nowrap" }}>
-              <span aria-hidden="true" style={{ width: 14, height: 2, borderRadius: 2, borderTop: `2px dashed ${displayScoreColor}` }} />
-              Freedom {Math.round(latestScore)}/100 ({formatScoreDelta(scoreDelta)}) · {scoreTrendLabel}
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 9, color: displayJourneyColor, fontFamily: T.font.mono, fontWeight: 850, whiteSpace: "nowrap" }}>
+              <span aria-hidden="true" style={{ width: 14, height: 2, borderRadius: 2, background: displayJourneyColor }} />
+              {Math.round(currentScore)}/100 ({formatScoreDelta(currentScoreDelta)}) · {storyLabel}
             </span>
           )}
         </div>
       </div>
       <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-hidden="true" preserveAspectRatio="none" style={{ display: "block", overflow: "visible" }}>
-        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke={T.border.subtle} strokeWidth="1" opacity="0.54" />
+        <line x1={padX} y1={height - 28} x2={width - padX} y2={height - 28} stroke={T.border.subtle} strokeWidth="1" opacity="0.54" />
         <line x1={padX} y1={padY} x2={width - padX} y2={padY} stroke={T.border.subtle} strokeWidth="1" opacity="0.38" />
-        {showCapital ? (
-          <line
-            x1={padX}
-            y1={capitalZeroY}
-            x2={width - padX}
-            y2={capitalZeroY}
-            stroke={displayCapitalColor}
-            strokeWidth="1"
-            strokeDasharray="2 4"
-            opacity="0.34"
-          />
-        ) : null}
-        {showCapital && <polyline points={capitalLine.join(" ")} fill="none" stroke={displayCapitalColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
-        {showScore && <polyline points={scoreLine.join(" ")} fill="none" stroke={displayScoreColor} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 5" />}
-        {showCapital ? renderDots(capitalLine, displayCapitalColor) : null}
-        {showScore ? renderDots(scoreLine, displayScoreColor) : null}
+        <line x1={padX} y1={yForValue(75, scoreScale)} x2={width - padX} y2={yForValue(75, scoreScale)} stroke={T.status.green} strokeWidth="1" strokeDasharray="3 5" opacity="0.22" />
+        <line x1={padX} y1={yForValue(55, scoreScale)} x2={width - padX} y2={yForValue(55, scoreScale)} stroke={T.status.amber} strokeWidth="1" strokeDasharray="3 5" opacity="0.2" />
+        {visibleLinePoints.length > 1 && <polyline points={visibleLinePoints.join(" ")} fill="none" stroke={lineColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
+        {futureLinePoints.length > 1 && <polyline points={futureLinePoints.join(" ")} fill="none" stroke={lineColor} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 6" opacity="0.45" />}
+        {showScore ? renderDots(scoreLine, lineColor) : null}
+        {points.map((point, index) => {
+          const x = padX + index * step;
+          return (
+            <g key={`${point.label || index}-label`} opacity={point.isFuture ? 0.46 : 1}>
+              <text x={x} y={height - 9} textAnchor="middle" fill={point.isCurrent ? lineColor : T.text.dim} fontSize="7.5" fontWeight="850" fontFamily={T.font.mono}>
+                {point.label || index + 1}
+              </text>
+            </g>
+          );
+        })}
       </svg>
+      {currentPoint ? (
+        <div style={{ display: "flex", alignItems: "center", gap: "7px 12px", flexWrap: "wrap", fontSize: 9, lineHeight: 1.35, fontWeight: 850, fontFamily: T.font.mono }}>
+          {metric("Debt", currentPoint.debt, T.status.red)}
+          {metric("Buffer", currentPoint.reserves, T.status.amber)}
+          {metric("Investing", currentPoint.investments, T.status.green)}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -504,6 +552,10 @@ export default memo(function DashboardTab({
     : T.status.red;
   const moneySnapshotTrend = useMemo(
     () => {
+      if (current?.isTest) {
+        const demoStage = (financialConfig as CatalystCashConfig & { _demoStage?: string })?._demoStage;
+        return buildDemoJourneyTrend(current.demoScenarioId || demoStage || null);
+      }
       const auditRecords = [...(history || []), ...(current ? [current] : [])];
       const trendRecords = auditRecords.map((audit) => {
         const auditForm = (audit as { form?: Record<string, unknown> | null })?.form || null;
@@ -520,7 +572,7 @@ export default memo(function DashboardTab({
               investmentTotal: getTrendInvestmentTotal({ form: auditForm }),
               cards: Array.isArray(auditCards) ? auditCards : cards,
             }).score
-          : null;
+          : (typeof audit?.parsed?.healthScore?.score === "number" ? audit.parsed.healthScore.score : null);
         return { ...audit, freedomScore: trendScore };
       });
       return buildMoneySnapshotTrend(trendRecords, { capital: latestCapitalPosition, score: latestFreedomScore });
@@ -660,7 +712,7 @@ export default memo(function DashboardTab({
                </div>
              </div>
              <div style={{ marginTop: isSmallPhone ? 12 : 16, maxWidth: "100%" }}>
-               <MoneySnapshotTrendChart points={moneySnapshotTrend} capitalColor={capitalTrendColor} scoreColor={freedomScoreColor} privacyMode={privacyMode} />
+               <MoneySnapshotTrendChart points={moneySnapshotTrend} journeyColor={current?.isTest ? freedomScoreColor : capitalTrendColor} privacyMode={privacyMode} />
              </div>
            </section>
 

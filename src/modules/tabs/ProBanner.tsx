@@ -16,7 +16,7 @@ function UpgradeArrow() {
       style={{
         fontSize: 12,
         fontWeight: 900,
-        color: T.accent.primary,
+        color: "currentColor",
         fontFamily: T.font.mono,
         letterSpacing: "0.05em",
         whiteSpace: "nowrap",
@@ -43,13 +43,14 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
         onClick={handleClick}
         style={{
           width: "100%",
-          height: 76,
-          minHeight: 76,
-          padding: "12px 14px",
+          height: 72,
+          minHeight: 72,
+          padding: "12px 16px",
           boxSizing: "border-box",
-          borderRadius: 18,
-          border: `1px solid ${T.accent.primary}28`,
-          background: "transparent",
+          borderRadius: 16,
+          border: `1px solid ${T.accent.primary}24`,
+          borderLeft: `2px solid ${T.accent.emerald}`,
+          background: `linear-gradient(90deg, ${T.accent.primary}08, transparent 46%), linear-gradient(180deg, ${T.bg.card}33, transparent)`,
           cursor: "pointer",
           display: "flex",
           alignItems: "center",
@@ -61,17 +62,17 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
         }}
       >
         <div style={{ minWidth: 0, flex: "1 1 auto" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
             <span
               style={{
                 width: 8,
                 height: 8,
                 borderRadius: "50%",
-                background: T.accent.primary,
+                background: T.accent.emerald,
                 flexShrink: 0,
               }}
             />
-            <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <div style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, letterSpacing: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {label || "Unlock Catalyst Cash Pro"}
             </div>
           </div>
@@ -87,7 +88,7 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
             {sublabel || buildPromoLine(["audits", "chats", "ledger"])}
           </div>
         </div>
-        <span style={{ minWidth: 54, display: "inline-flex", justifyContent: "flex-end", flexShrink: 0 }}>
+        <span style={{ minWidth: 54, display: "inline-flex", justifyContent: "flex-end", flexShrink: 0, color: T.accent.emerald }}>
           <UpgradeArrow />
         </span>
       </button>

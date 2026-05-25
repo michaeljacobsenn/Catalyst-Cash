@@ -1,5 +1,5 @@
-import { useMemo, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
-import { CustomSelect as UICustomSelect, DI as UIDI, Mono as UIMono } from "../../components.js";
+import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { CustomSelect as UICustomSelect, Mono as UIMono } from "../../components.js";
 import { T } from "../../constants.js";
 import { CreditCard, Plus, Trash2 } from "../../icons";
 import { vaultColorAlpha } from "../../portfolio/vaultHeaderStyles.js";
@@ -29,13 +29,6 @@ interface MonoProps {
   style?: CSSProperties;
 }
 
-interface DollarInputProps {
-  value: MoneyInput | "";
-  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
-  placeholder?: string;
-  label?: string;
-}
-
 interface CustomSelectProps {
   value: string;
   onChange: (value: string) => void;
@@ -63,12 +56,11 @@ interface DebtBalancesSectionProps {
 }
 
 const Mono = UIMono as unknown as (props: MonoProps) => ReactNode;
-const DI = UIDI as unknown as (props: DollarInputProps) => ReactNode;
 const CustomSelect = UICustomSelect as unknown as (props: CustomSelectProps) => ReactNode;
 const DEBT_ROW_GRID = "minmax(0, 1fr) minmax(112px, 168px) 34px";
 const AUDIT_SECTION_HEADER_PADDING = `${T.spacing.sm}px ${T.spacing.md}px`;
 const AUDIT_ACTION_HEIGHT = 24;
-const AUDIT_ADD_BUTTON_WIDTH = 78;
+const AUDIT_ADD_BUTTON_WIDTH = 96;
 
 export function DebtBalancesSection({
   debts,
@@ -88,6 +80,7 @@ export function DebtBalancesSection({
 }: DebtBalancesSectionProps) {
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
   const rowActionSize = isTablet ? 36 : 34;
+  const stackHeaderActions = isTablet || isNarrowPhone;
   const debtRowGrid = isNarrowPhone
     ? `minmax(0, 1fr) auto ${rowActionSize}px`
     : isTablet
@@ -108,6 +101,9 @@ export function DebtBalancesSection({
   const summaryPillHeight = isTablet ? 34 : 30;
   const summaryPillPadding = isNarrowPhone ? "0 10px" : "0 12px";
   const summaryMonoSize = isNarrowPhone ? 11.5 : 12.5;
+  const childRowPadding = isNarrowPhone
+    ? `${T.spacing.md}px 0 ${T.spacing.md}px 36px`
+    : `${T.spacing.md}px 0 ${T.spacing.md}px 46px`;
   const sectionTitle = isNarrowPhone ? "Credit Cards" : "Credit Card Balances";
   const sectionAccent = T.accent.portfolioDebt || T.status.amber;
   const sectionSubtitle = debts.length > 0
@@ -118,16 +114,19 @@ export function DebtBalancesSection({
   const actionClusterStyle: CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
-    gap: T.spacing.sm,
+    gap: 10,
+    flexWrap: "wrap",
     flexShrink: 0,
     whiteSpace: "nowrap",
+    justifyContent: stackHeaderActions ? "flex-start" : "flex-end",
+    gridColumn: stackHeaderActions ? "2 / -1" : undefined,
   };
   const auditBadgeStyle: CSSProperties = {
     height: AUDIT_ACTION_HEIGHT,
-    padding: `0 ${T.spacing.sm}px`,
-    borderRadius: 999,
-    border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(sectionAccent, "35")}`,
-    background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(sectionAccent, "10"),
+    padding: 0,
+    borderRadius: 0,
+    border: "none",
+    background: "transparent",
     color: T._mode === "light" ? T.text.dim : sectionAccent,
     fontSize: 9,
     fontWeight: 850,
@@ -140,14 +139,15 @@ export function DebtBalancesSection({
     flexShrink: 0,
   };
   const addButtonStyle: CSSProperties = {
-    width: AUDIT_ADD_BUTTON_WIDTH,
+    width: "auto",
     height: AUDIT_ACTION_HEIGHT,
     minHeight: AUDIT_ACTION_HEIGHT,
     maxHeight: AUDIT_ACTION_HEIGHT,
     padding: 0,
-    borderRadius: 999,
-    border: `1px solid ${T._mode === "light" ? T.border.default : vaultColorAlpha(sectionAccent, "38")}`,
-    background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(sectionAccent, "12"),
+    borderRadius: 0,
+    border: "none",
+    borderLeft: `1px solid ${vaultColorAlpha(sectionAccent, "34")}`,
+    background: "transparent",
     color: T._mode === "light" ? T.text.primary : sectionAccent,
     display: "inline-flex",
     alignItems: "center",
@@ -176,11 +176,12 @@ export function DebtBalancesSection({
           minHeight: 70,
           padding: AUDIT_SECTION_HEADER_PADDING,
           display: "grid",
-          gridTemplateColumns: "34px minmax(0, 1fr) auto",
-          alignItems: "center",
+          gridTemplateColumns: stackHeaderActions ? "34px minmax(0, 1fr)" : "34px minmax(0, 1fr) auto",
+          alignItems: stackHeaderActions ? "start" : "center",
           gap: T.spacing.sm,
-          background: "transparent",
+          background: `linear-gradient(90deg, ${vaultColorAlpha(sectionAccent, "10")} 0%, ${vaultColorAlpha(sectionAccent, "05")} 42%, transparent 86%)`,
           borderBottom: `1px solid ${T.border.subtle}`,
+          boxShadow: `inset 2px 0 0 ${vaultColorAlpha(sectionAccent, "34")}`,
         }}
       >
         <div style={sectionIconTileStyle(sectionAccent)}>
@@ -196,9 +197,9 @@ export function DebtBalancesSection({
               letterSpacing: 0,
               lineHeight: 1.12,
               minWidth: 0,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
+              overflow: "visible",
+              textOverflow: "clip",
+              whiteSpace: "normal",
             }}
           >
             {sectionTitle}
@@ -212,9 +213,11 @@ export function DebtBalancesSection({
               style={{
                 minHeight: summaryPillHeight,
                 padding: summaryPillPadding,
-                borderRadius: 999,
-                border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(sectionAccent, "35")}`,
-                background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(sectionAccent, "10"),
+                paddingLeft: 10,
+                borderRadius: 0,
+                border: "none",
+                borderLeft: `1px solid ${vaultColorAlpha(sectionAccent, "34")}`,
+                background: "transparent",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -272,7 +275,7 @@ export function DebtBalancesSection({
                   gridTemplateColumns: debtRowGrid,
                   alignItems: isNarrowPhone ? "start" : "center",
                   gap: 10,
-                  padding: isNarrowPhone ? "9px 10px" : "10px 12px",
+                  padding: childRowPadding,
                   borderRadius: 0,
                   background: isOverridden ? vaultColorAlpha(sectionAccent, "08") : "transparent",
                   boxShadow: "none",
@@ -352,10 +355,10 @@ export function DebtBalancesSection({
                         justifyContent: "center",
                         width: "fit-content",
                         minHeight: rowActionSize + 2,
-                        background: vaultColorAlpha(sectionAccent, "0C"),
-                        border: `1px solid ${vaultColorAlpha(sectionAccent, "30")}`,
-                        borderRadius: T.radius.md,
-                        padding: "0 14px",
+                        background: "transparent",
+                        border: "none",
+                        borderRadius: 0,
+                        padding: "0 4px",
                         whiteSpace: "nowrap",
                         transition:
                           "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
@@ -374,9 +377,9 @@ export function DebtBalancesSection({
                       style={{
                         width: rowActionSize,
                         height: rowActionSize,
-                        borderRadius: T.radius.sm,
+                        borderRadius: 0,
                         border: "none",
-                        background: vaultColorAlpha(sectionAccent, "14"),
+                        background: "transparent",
                         color: sectionAccent,
                         display: "flex",
                         alignItems: "center",
@@ -406,16 +409,21 @@ export function DebtBalancesSection({
                           onChange={(event) => onChangeDebtBalance(index, sanitizeDollar(event.target.value))}
                           placeholder={`${fmt(liveBalance)}`}
                           tone="danger"
-                          onReset={() => onResetDebtOverride(index, debt.cardId, liveBalance)}
-                          accentColor={sectionAccent}
-                        />
+                        onReset={() => onResetDebtOverride(index, debt.cardId, liveBalance)}
+                        accentColor={sectionAccent}
+                        autoFocus={debt.balance === ""}
+                      />
                       </div>
                     ) : (
                       <div style={{ flex: "0 1 208px", minWidth: 0, maxWidth: 208 }}>
-                        <DI
+                        <InlineOverrideMoneyInput
+                          label={`Debt balance ${index + 1}`}
                           value={debt.balance}
                           onChange={(event) => onChangeDebtBalance(index, sanitizeDollar(event.target.value))}
                           placeholder={hasLiveBalance ? `${fmt(liveBalance)}` : "0.00"}
+                          resetVisible={false}
+                          accentColor={sectionAccent}
+                          autoFocus={debt.balance === ""}
                         />
                       </div>
                     )}
@@ -425,9 +433,9 @@ export function DebtBalancesSection({
                       style={{
                         width: rowActionSize,
                         height: rowActionSize,
-                        borderRadius: T.radius.sm,
+                        borderRadius: 0,
                         border: "none",
-                        background: vaultColorAlpha(sectionAccent, "14"),
+                        background: "transparent",
                         color: sectionAccent,
                         display: "flex",
                         alignItems: "center",
@@ -469,10 +477,10 @@ export function DebtBalancesSection({
                             minWidth: isNarrowPhone ? 132 : undefined,
                             maxWidth: isNarrowPhone ? "100%" : undefined,
                             minHeight: rowActionSize + 2,
-                            background: vaultColorAlpha(sectionAccent, "0C"),
-                            border: `1px solid ${vaultColorAlpha(sectionAccent, "30")}`,
-                            borderRadius: T.radius.md,
-                            padding: "0 12px",
+                            background: "transparent",
+                            border: "none",
+                            borderRadius: 0,
+                            padding: "0 4px",
                             transition:
                               "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
                             justifySelf: isNarrowPhone ? "start" : undefined,
@@ -491,12 +499,17 @@ export function DebtBalancesSection({
                           tone="danger"
                           onReset={() => onResetDebtOverride(index, debt.cardId, liveBalance)}
                           accentColor={sectionAccent}
+                          autoFocus={debt.balance === ""}
                         />
                       ) : (
-                        <DI
+                        <InlineOverrideMoneyInput
+                          label={`Debt balance ${index + 1}`}
                           value={debt.balance}
                           onChange={(event) => onChangeDebtBalance(index, sanitizeDollar(event.target.value))}
                           placeholder={hasLiveBalance ? `${fmt(liveBalance)}` : "0.00"}
+                          resetVisible={false}
+                          accentColor={sectionAccent}
+                          autoFocus={debt.balance === ""}
                         />
                       )}
                     </div>
@@ -507,9 +520,9 @@ export function DebtBalancesSection({
                       style={{
                         width: rowActionSize,
                         height: rowActionSize,
-                        borderRadius: T.radius.sm,
+                        borderRadius: 0,
                         border: "none",
-                        background: vaultColorAlpha(sectionAccent, "14"),
+                        background: "transparent",
                         color: sectionAccent,
                         display: "flex",
                         alignItems: "center",

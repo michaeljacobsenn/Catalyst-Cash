@@ -34,7 +34,7 @@ export function vaultSectionFrameStyle(tone: string = SECTION_TONES.neutral): CS
     ...sectionOpenStyle(tone, { gap: 0, padding: "0" }),
     overflow: "hidden",
     position: "relative",
-    borderBottom: `1px solid ${T.border.subtle}`,
+    borderBottom: `1px solid ${vaultColorAlpha(T.border.subtle, "66")}`,
   };
 }
 
@@ -49,7 +49,7 @@ export function vaultHeaderRowStyle(color: string, collapsed: boolean): CSSPrope
     cursor: "pointer",
     userSelect: "none",
     background: vaultHeaderSurfaceBackground(color),
-    borderBottom: collapsed ? "none" : `1px solid ${T.border.subtle}`,
+    borderBottom: collapsed ? "none" : `1px solid ${vaultColorAlpha(T.border.subtle, "66")}`,
   };
 }
 
@@ -103,7 +103,7 @@ export function vaultLeafRowStyle(last = false): CSSProperties {
     paddingRight: 12,
     paddingBottom: 7,
     paddingLeft: VAULT_ROW_LEFT,
-    borderBottom: last ? "none" : `1px solid ${T.border.subtle}40`,
+    borderBottom: last ? "none" : `1px solid ${vaultColorAlpha(T.border.subtle, "40")}`,
   };
 }
 

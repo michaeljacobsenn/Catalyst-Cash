@@ -1119,10 +1119,9 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       {embedded && isFreeLedgerPreview && !isDemoLedger ? (
         <EmptyStateProBannerFrame
           style={{
-            width: "min(calc(100% - 48px), 960px)",
-            maxWidth: 960,
-            paddingLeft: 0,
-            paddingRight: 0,
+            width: "calc(100% - 28px)",
+            maxWidth: EMPTY_STATE_STAGE_MAX_WIDTH - 28,
+            marginTop: T.spacing.md,
           }}
         >
           <ProBanner

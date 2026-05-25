@@ -1,11 +1,12 @@
-import { useMemo, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
-import { DI as UIDI, Mono as UIMono } from "../../components.js";
+import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { Mono as UIMono } from "../../components.js";
 import { T } from "../../constants.js";
 import { Trash2, TrendingUp } from "../../icons";
-import { vaultColorAlpha, vaultHeaderSurfaceBackground, vaultIconTileStyle, vaultSectionFrameStyle } from "../../portfolio/vaultHeaderStyles.js";
-import { Badge, Card, Label } from "../../ui.js";
+import { vaultColorAlpha } from "../../portfolio/vaultHeaderStyles.js";
+import { sectionIconTileStyle, sectionListRowStyle, sectionOpenStyle } from "../../sectionFrame.js";
 import { fmt } from "../../utils.js";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout.js";
+import { InlineOverrideMoneyInput } from "./InlineOverrideMoneyInput";
 import { SectionAddControl } from "./SectionAddControl";
 import type { InputFormState, InvestmentAuditSource } from "./model.js";
 import { sanitizeDollar, toNumber, type MoneyInput } from "./utils.js";
@@ -16,13 +17,6 @@ interface MonoProps {
   size?: number;
   weight?: number;
   style?: CSSProperties;
-}
-
-interface DollarInputProps {
-  value: MoneyInput | "";
-  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
-  placeholder?: string;
-  label?: string;
 }
 
 interface InvestmentBalancesSectionProps {
@@ -36,8 +30,9 @@ interface InvestmentBalancesSectionProps {
 }
 
 const Mono = UIMono as unknown as (props: MonoProps) => ReactNode;
-const DI = UIDI as unknown as (props: DollarInputProps) => ReactNode;
 const INVESTMENT_ROW_GRID = "minmax(0, 1fr) minmax(112px, 168px) 34px";
+const AUDIT_ACTION_HEIGHT = 24;
+const AUDIT_ACTION_WIDTH = 96;
 
 export function InvestmentBalancesSection({
   visibleSources,
@@ -50,6 +45,7 @@ export function InvestmentBalancesSection({
 }: InvestmentBalancesSectionProps) {
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
   const rowActionSize = isTablet ? 36 : 34;
+  const stackHeaderActions = isTablet || isNarrowPhone;
   const investmentRowGrid = isNarrowPhone
     ? `minmax(0, 1fr) auto ${rowActionSize}px`
     : isTablet
@@ -70,22 +66,48 @@ export function InvestmentBalancesSection({
     if (!source) return;
     onRestoreSource(source);
   };
-  const summaryPillHeight = isTablet ? 34 : 30;
-  const summaryPillPadding = isNarrowPhone ? "0 10px" : "0 12px";
   const summaryMonoSize = isNarrowPhone ? 11.5 : 12.5;
-  const compactAdd = !isTablet;
+  const childRowPadding = isNarrowPhone
+    ? `${T.spacing.md}px 0 ${T.spacing.md}px 36px`
+    : `${T.spacing.md}px 0 ${T.spacing.md}px 46px`;
   const sectionTitle = isNarrowPhone ? "Investments" : "Investment Balances";
   const sectionAccent = T.accent.portfolioAsset || T.status.green;
+  const actionClusterStyle: CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 10,
+    flexWrap: "wrap",
+    flexShrink: 0,
+    whiteSpace: "nowrap",
+    justifyContent: stackHeaderActions ? "flex-start" : "flex-end",
+    gridColumn: stackHeaderActions ? "2 / -1" : undefined,
+  };
+  const auditBadgeStyle: CSSProperties = {
+    height: AUDIT_ACTION_HEIGHT,
+    padding: 0,
+    borderRadius: 0,
+    border: "none",
+    background: "transparent",
+    color: T._mode === "light" ? T.text.dim : sectionAccent,
+    fontSize: 9,
+    fontWeight: 850,
+    fontFamily: T.font.mono,
+    letterSpacing: "0.05em",
+    textTransform: "uppercase",
+    display: "inline-flex",
+    alignItems: "center",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+  };
 
   return (
-    <Card
+    <div
       style={{
         marginBottom: 0,
         position: "relative",
-        ...vaultSectionFrameStyle(),
-        borderRadius: 18,
-        background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.card})`,
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035), 0 10px 24px rgba(0,0,0,0.12)",
+        overflow: "hidden",
+        ...sectionOpenStyle(sectionAccent, { gap: 0, padding: "0" }),
+        borderBottom: `1px solid ${T.border.subtle}`,
       }}
     >
       <div
@@ -93,72 +115,56 @@ export function InvestmentBalancesSection({
           minHeight: 70,
           padding: "12px 12px",
           display: "grid",
-          gridTemplateColumns: "34px minmax(0, 1fr) auto auto",
-          alignItems: "center",
+          gridTemplateColumns: stackHeaderActions ? "34px minmax(0, 1fr)" : "34px minmax(0, 1fr) auto",
+          alignItems: stackHeaderActions ? "start" : "center",
           gap: 8,
-          background: vaultHeaderSurfaceBackground(sectionAccent),
+          background: `linear-gradient(90deg, ${vaultColorAlpha(sectionAccent, "10")} 0%, ${vaultColorAlpha(sectionAccent, "05")} 42%, transparent 86%)`,
           borderBottom: `1px solid ${T.border.subtle}`,
+          boxShadow: `inset 2px 0 0 ${vaultColorAlpha(sectionAccent, "34")}`,
         }}
       >
-        <div style={vaultIconTileStyle(sectionAccent)}>
+        <div style={sectionIconTileStyle(sectionAccent)}>
           <TrendingUp size={14} color={sectionAccent} />
         </div>
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
+            display: "grid",
+            gap: T.spacing.xs,
             minWidth: 0,
           }}
         >
-          <Label
+          <h2
             style={{
-              marginBottom: 0,
-              fontWeight: 800,
+              margin: 0,
+              fontSize: 16.5,
+              fontWeight: 850,
+              color: T.text.prominent || T.text.primary,
+              letterSpacing: 0,
+              lineHeight: 1.12,
               minWidth: 0,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
+              overflow: "visible",
+              textOverflow: "clip",
+              whiteSpace: "normal",
             }}
           >
             {sectionTitle}
-          </Label>
+          </h2>
+          <div style={{ fontSize: 11, color: T.text.muted, lineHeight: 1.45 }}>
+            Investment balances are included in your capital position.
+          </div>
         </div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            flexShrink: 0,
-            whiteSpace: "nowrap",
-          }}
-        >
-          {visibleSources.length > 0 && (
-            <Badge
-              variant="outline"
-              style={{
-                fontSize: 9,
-                height: summaryPillHeight,
-                minHeight: summaryPillHeight,
-                display: "inline-flex",
-                alignItems: "center",
-                color: sectionAccent,
-                borderColor: T._mode === "light" ? T.border.subtle : vaultColorAlpha(sectionAccent, "35"),
-                background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(sectionAccent, "10"),
-                flexShrink: 0,
-              }}
-            >
-              {visibleSources.length} {visibleSources.length === 1 ? "SOURCE" : "SOURCES"}
-            </Badge>
-          )}
+        <div style={actionClusterStyle}>
+          <span style={auditBadgeStyle}>{visibleSources.length} in audit</span>
           {visibleSources.length > 0 && (
             <div
               style={{
-                minHeight: summaryPillHeight,
-                padding: summaryPillPadding,
-                borderRadius: 999,
-                border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(sectionAccent, "35")}`,
-                background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(sectionAccent, "10"),
+                minHeight: AUDIT_ACTION_HEIGHT,
+                padding: 0,
+                paddingLeft: 10,
+                borderRadius: 0,
+                border: "none",
+                borderLeft: `1px solid ${vaultColorAlpha(sectionAccent, "34")}`,
+                background: "transparent",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -171,17 +177,18 @@ export function InvestmentBalancesSection({
               </Mono>
             </div>
           )}
+          <SectionAddControl
+            accent={sectionAccent}
+            buttonAriaLabel="Add investment balance to audit"
+            options={addableFields}
+            pickerLabel="Choose investment source"
+            placeholder="Select balance…"
+            onSelect={handleAddField}
+            iconOnly={false}
+            controlHeight={AUDIT_ACTION_HEIGHT}
+            controlWidth={AUDIT_ACTION_WIDTH}
+          />
         </div>
-        <SectionAddControl
-          accent={sectionAccent}
-          buttonAriaLabel="Add investment balance to audit"
-          options={addableFields}
-          pickerLabel="Choose investment source"
-          placeholder="Select balance…"
-          onSelect={handleAddField}
-          iconOnly={compactAdd}
-          controlHeight={summaryPillHeight}
-        />
       </div>
       <div style={{ display: "flex", flexDirection: "column" }}>
         {visibleSources.length === 0 && (
@@ -213,11 +220,12 @@ export function InvestmentBalancesSection({
               key={source.id}
               className="slide-up"
               style={{
+                ...sectionListRowStyle(),
                 display: "grid",
                 gridTemplateColumns: investmentRowGrid,
                 alignItems: isNarrowPhone ? "start" : "center",
                 gap: 10,
-                padding: isNarrowPhone ? "9px 10px" : "10px 12px",
+              padding: childRowPadding,
                 background: "transparent",
                 borderRadius: 0,
                 borderBottom: index < visibleSources.length - 1 ? `1px solid ${T.border.subtle}` : "none",
@@ -247,10 +255,10 @@ export function InvestmentBalancesSection({
                       justifyContent: "center",
                       width: "fit-content",
                       minHeight: rowActionSize + 2,
-                      background: vaultColorAlpha(sectionAccent, "0C"),
-                      border: `1px solid ${vaultColorAlpha(sectionAccent, "30")}`,
-                      borderRadius: T.radius.md,
-                      padding: "0 14px",
+                      background: "transparent",
+                      border: "none",
+                      borderRadius: 0,
+                      padding: "0 4px",
                       whiteSpace: "nowrap",
                       transition: "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
                       justifySelf: "end",
@@ -258,7 +266,7 @@ export function InvestmentBalancesSection({
                       flexShrink: 0,
                     }}
                   >
-                    <Mono size={12.5} weight={800} color={sectionAccent}>
+                    <Mono size={12.5} weight={800} color={T.text.secondary}>
                       {fmt(resolvedDisplayValue)}
                     </Mono>
                   </div>
@@ -267,9 +275,9 @@ export function InvestmentBalancesSection({
                     style={{
                       width: rowActionSize,
                       height: rowActionSize,
-                      borderRadius: T.radius.sm,
-                      border: "none",
-                      background: vaultColorAlpha(sectionAccent, "14"),
+                    borderRadius: 0,
+                    border: "none",
+                    background: "transparent",
                       color: sectionAccent,
                       display: "flex",
                       alignItems: "center",
@@ -292,10 +300,14 @@ export function InvestmentBalancesSection({
                   }}
                 >
                   <div style={{ flex: "0 1 208px", minWidth: 0, maxWidth: 208 }}>
-                    <DI
+                    <InlineOverrideMoneyInput
+                      label={`${source.label} value`}
                       value={inputValue}
                       onChange={(event) => onChangeField(source.formKey as "roth" | "brokerage" | "k401Balance", sanitizeDollar(event.target.value))}
                       placeholder="Enter value"
+                      resetVisible={false}
+                      accentColor={sectionAccent}
+                      autoFocus={inputValue === ""}
                     />
                   </div>
                   <button type="button"
@@ -303,9 +315,9 @@ export function InvestmentBalancesSection({
                     style={{
                       width: rowActionSize,
                       height: rowActionSize,
-                      borderRadius: T.radius.sm,
-                      border: "none",
-                      background: vaultColorAlpha(sectionAccent, "14"),
+                    borderRadius: 0,
+                    border: "none",
+                    background: "transparent",
                       color: sectionAccent,
                       display: "flex",
                       alignItems: "center",
@@ -324,10 +336,14 @@ export function InvestmentBalancesSection({
                         minWidth: 0,
                       }}
                     >
-                      <DI
+                      <InlineOverrideMoneyInput
+                        label={`${source.label} value`}
                         value={inputValue}
                         onChange={(event) => onChangeField(source.formKey as "roth" | "brokerage" | "k401Balance", sanitizeDollar(event.target.value))}
                         placeholder="Enter value"
+                        resetVisible={false}
+                        accentColor={sectionAccent}
+                        autoFocus={inputValue === ""}
                       />
                     </div>
                   ) : (
@@ -338,15 +354,15 @@ export function InvestmentBalancesSection({
                         justifyContent: "center",
                         width: "100%",
                         minHeight: rowActionSize + 2,
-                        background: vaultColorAlpha(sectionAccent, "0C"),
-                        border: `1px solid ${vaultColorAlpha(sectionAccent, "30")}`,
-                        borderRadius: T.radius.md,
-                        padding: "0 12px",
+                        background: "transparent",
+                        border: "none",
+                        borderRadius: 0,
+                        padding: "0 4px",
                         transition: "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
                         flexShrink: 0,
                       }}
                     >
-                      <Mono size={12.5} weight={800} color={sectionAccent}>
+                      <Mono size={12.5} weight={800} color={T.text.secondary}>
                         {fmt(resolvedDisplayValue)}
                       </Mono>
                     </div>
@@ -356,9 +372,9 @@ export function InvestmentBalancesSection({
                     style={{
                       width: rowActionSize,
                       height: rowActionSize,
-                      borderRadius: T.radius.sm,
-                      border: "none",
-                      background: vaultColorAlpha(sectionAccent, "14"),
+                    borderRadius: 0,
+                    border: "none",
+                    background: "transparent",
                       color: sectionAccent,
                       display: "flex",
                       alignItems: "center",
@@ -374,6 +390,6 @@ export function InvestmentBalancesSection({
           );
         })}
       </div>
-    </Card>
+    </div>
   );
 }

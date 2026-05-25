@@ -17,6 +17,7 @@
     Target,
     Trash2,
     Wallet,
+    X,
     Zap,
     type LucideIcon,
   } from "../icons";
@@ -47,6 +48,7 @@
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import type { PersonaMode,SetFinancialConfig } from "../contexts/SettingsContext.js";
   import { haptic } from "../haptics.js";
+  import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
   import { useOnlineStatus } from "../onlineStatus.js";
   import { getPlaidAutoFill } from "../plaid/autoFill.js";
   import { isGatingEnforced } from "../subscription/gating.js";
@@ -151,6 +153,7 @@ interface AuditContextItemsSectionProps {
     name: string;
     amountLabel: string;
     detailLabel: string;
+    amountTone?: "accent" | "muted";
   }>;
   hiddenItems: Array<{
     id: string;
@@ -174,17 +177,67 @@ function AuditContextItemsSection({
   onRestore,
   onAdd,
 }: AuditContextItemsSectionProps) {
+  const { isNarrowPhone, isTablet } = useResponsiveLayout();
   if (items.length === 0 && hiddenItems.length === 0 && !onAdd) return null;
   const isEmpty = items.length === 0 && hiddenItems.length === 0;
+  const childRowPadding = isNarrowPhone ? "12px 0 12px 36px" : "12px 0 12px 46px";
+  const stackHeaderActions = isNarrowPhone || isTablet;
   const rowStyle: CSSProperties = {
     ...sectionListRowStyle(),
     display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr) auto 34px",
-    alignItems: "center",
+    gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr) 34px" : "minmax(0, 1fr) auto 34px",
+    alignItems: isNarrowPhone ? "start" : "center",
     gap: T.spacing.sm,
-    padding: `${T.spacing.sm}px 0`,
+    padding: childRowPadding,
     borderRadius: 0,
     background: "transparent",
+  };
+  const actionClusterStyle: CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 10,
+    flexWrap: "wrap",
+    flexShrink: 0,
+    gridColumn: stackHeaderActions ? "2 / -1" : undefined,
+    justifyContent: stackHeaderActions ? "flex-start" : "flex-end",
+    whiteSpace: "nowrap",
+  };
+  const auditBadgeStyle: CSSProperties = {
+    height: AUDIT_SETUP_ACTION_HEIGHT,
+    padding: 0,
+    border: "none",
+    borderRadius: 0,
+    background: "transparent",
+    color: T._mode === "light" ? T.text.dim : accent,
+    fontSize: 9,
+    fontWeight: 850,
+    fontFamily: T.font.mono,
+    letterSpacing: "0.05em",
+    textTransform: "uppercase",
+    display: "inline-flex",
+    alignItems: "center",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+  };
+  const flatActionButton: CSSProperties = {
+    height: AUDIT_SETUP_ACTION_HEIGHT,
+    minHeight: AUDIT_SETUP_ACTION_HEIGHT,
+    padding: 0,
+    paddingLeft: 10,
+    border: "none",
+    borderLeft: `1px solid ${vaultColorAlpha(accent, "34")}`,
+    borderRadius: 0,
+    background: "transparent",
+    color: T._mode === "light" ? T.text.primary : accent,
+    display: "inline-flex",
+    alignItems: "center",
+    gap: T.spacing.xs,
+    fontSize: 11,
+    fontWeight: 850,
+    cursor: "pointer",
+    boxShadow: "none",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
   };
   return (
     <div
@@ -199,11 +252,12 @@ function AuditContextItemsSection({
           minHeight: isEmpty ? AUDIT_SETUP_COMPACT_HEADER_MIN_HEIGHT : 70,
           padding: AUDIT_SETUP_HEADER_PADDING,
           display: "grid",
-          gridTemplateColumns: "34px minmax(0, 1fr) auto",
-          alignItems: "center",
+          gridTemplateColumns: stackHeaderActions ? "34px minmax(0, 1fr)" : "34px minmax(0, 1fr) auto",
+          alignItems: stackHeaderActions ? "start" : "center",
           gap: T.spacing.sm,
-          background: "transparent",
+          background: `linear-gradient(90deg, ${vaultColorAlpha(accent, "10")} 0%, ${vaultColorAlpha(accent, "05")} 42%, transparent 86%)`,
           borderBottom: isEmpty ? "none" : `1px solid ${T.border.subtle}`,
+          boxShadow: `inset 2px 0 0 ${vaultColorAlpha(accent, "34")}`,
         }}
       >
         <div style={sectionIconTileStyle(accent)}>
@@ -215,26 +269,10 @@ function AuditContextItemsSection({
           </h2>
           <div style={{ fontSize: 11, color: T.text.muted, lineHeight: 1.45 }}>{subtitle}</div>
         </div>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: T.spacing.sm, flexShrink: 0 }}>
-          <span
-            style={{
-              height: AUDIT_SETUP_ACTION_HEIGHT,
-              padding: `0 ${T.spacing.sm}px`,
-              borderRadius: 999,
-              border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(accent, "35")}`,
-              background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(accent, "10"),
-              color: T._mode === "light" ? T.text.dim : accent,
-              fontSize: 9,
-              fontWeight: 850,
-              fontFamily: T.font.mono,
-              letterSpacing: "0.05em",
-              textTransform: "uppercase",
-              display: "inline-flex",
-              alignItems: "center",
-              whiteSpace: "nowrap",
-              flexShrink: 0,
-            }}
-          >
+        <div
+          style={actionClusterStyle}
+        >
+          <span style={auditBadgeStyle}>
             {items.length} in audit
           </span>
           {onAdd && (
@@ -245,25 +283,7 @@ function AuditContextItemsSection({
                 haptic.medium();
                 onAdd();
               }}
-              style={{
-                width: AUDIT_SETUP_ADD_BUTTON_WIDTH,
-                height: AUDIT_SETUP_ACTION_HEIGHT,
-                minHeight: AUDIT_SETUP_ACTION_HEIGHT,
-                maxHeight: AUDIT_SETUP_ACTION_HEIGHT,
-                padding: 0,
-                borderRadius: 999,
-                boxSizing: "border-box",
-                border: `1px solid ${T._mode === "light" ? T.border.default : vaultColorAlpha(accent, "38")}`,
-                background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(accent, "12"),
-                color: T._mode === "light" ? T.text.primary : accent,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: T.spacing.xs,
-                fontSize: 11,
-                fontWeight: 850,
-                cursor: "pointer",
-                boxShadow: "none",
-              }}
+              style={flatActionButton}
             >
               <Plus size={13} /> Add
             </button>
@@ -280,9 +300,9 @@ function AuditContextItemsSection({
                     fontSize: 12.5,
                     fontWeight: 800,
                     color: T.text.primary,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    overflow: "visible",
+                    textOverflow: "clip",
+                    whiteSpace: "normal",
                   }}
                 >
                   {item.name}
@@ -291,7 +311,17 @@ function AuditContextItemsSection({
                   {item.detailLabel}
                 </div>
               </div>
-              <div style={{ fontSize: 12.5, fontWeight: 850, color: accent, fontFamily: T.font.mono }}>
+              <div
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 850,
+                  color: item.amountTone === "muted" ? T.text.secondary : accent,
+                  fontFamily: T.font.mono,
+                  whiteSpace: "nowrap",
+                  justifySelf: isNarrowPhone ? "start" : undefined,
+                  gridColumn: isNarrowPhone ? "1 / 2" : undefined,
+                }}
+              >
                 {item.amountLabel}
               </div>
               <button
@@ -302,12 +332,12 @@ function AuditContextItemsSection({
                   onRemove(item.id);
                 }}
                 style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 10,
-                  border: `1px solid ${T.border.subtle}`,
-                  background: T.bg.surface,
-                  color: T.text.dim,
+                  width: 28,
+                  height: 28,
+                  borderRadius: 0,
+                  border: "none",
+                  background: "transparent",
+                  color: T.status.red,
                   display: "grid",
                   placeItems: "center",
                 }}
@@ -317,7 +347,7 @@ function AuditContextItemsSection({
             </div>
           ))}
           {hiddenItems.length > 0 && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: T.spacing.sm, paddingTop: items.length ? T.spacing.xs : 0 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: T.spacing.sm, padding: childRowPadding }}>
               {hiddenItems.map((item) => (
                 <button
                   key={item.id}
@@ -328,10 +358,10 @@ function AuditContextItemsSection({
                   }}
                   style={{
                     minHeight: 28,
-                    padding: `0 ${T.spacing.sm}px`,
-                    borderRadius: 999,
-                    border: `1px solid ${vaultColorAlpha(accent, "32")}`,
-                    background: vaultColorAlpha(accent, "0F"),
+                    padding: 0,
+                    borderRadius: 0,
+                    border: "none",
+                    background: "transparent",
                     color: accent,
                     display: "inline-flex",
                     alignItems: "center",
@@ -424,7 +454,6 @@ const AUDIT_SETUP_HEADER_PADDING = `${T.spacing.md}px ${T.spacing.md}px ${T.spac
 const AUDIT_SETUP_BODY_PADDING = `${AUDIT_SETUP_HEADER_BODY_GAP}px ${T.spacing.md}px ${T.spacing.md}px`;
 const AUDIT_SETUP_COMPACT_HEADER_MIN_HEIGHT = 64;
 const AUDIT_SETUP_ACTION_HEIGHT = 24;
-const AUDIT_SETUP_ADD_BUTTON_WIDTH = 78;
 
 function getLocalDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -455,6 +484,7 @@ export default function InputForm({
   const { error } = useAudit();
   const { setCards, setBankAccounts } = usePortfolio();
   const online = useOnlineStatus();
+  const { isNarrowPhone, isTablet } = useResponsiveLayout();
   const initialToday = useMemo(() => new Date(), []);
   const typedFinancialConfig = getTypedFinancialConfig(financialConfig) as InputFormConfig;
   const setTypedFinancialConfig = setFinancialConfig as unknown as (
@@ -1113,7 +1143,7 @@ export default function InputForm({
         alignItems: "center",
         width: "100%",
         paddingTop: 0,
-        ["--page-bottom-clearance" as string]: "calc(env(safe-area-inset-bottom, 0px) + 168px)",
+        ["--page-bottom-clearance" as string]: "calc(env(safe-area-inset-bottom, 0px) + 72px)",
       }}
     >
       <header
@@ -1468,6 +1498,7 @@ export default function InputForm({
                 name: goal.name,
                 amountLabel: `${fmt(goal.currentAmount)} / ${fmt(goal.targetAmount)}`,
                 detailLabel: `${pct}% funded${goal.targetDate ? ` · target ${goal.targetDate}` : ""}`,
+                amountTone: "muted" as const,
               };
             })}
             hiddenItems={hiddenSavingsGoals.map((goal: AuditSetupGoal) => ({
@@ -1498,6 +1529,7 @@ export default function InputForm({
               name: asset.name,
               amountLabel: fmt(asset.value),
               detailLabel: asset.liquid ? "Liquid / accessible asset" : "Illiquid or manually tracked asset",
+              amountTone: "muted" as const,
             }))}
             hiddenItems={hiddenOtherAssets.map((asset: AuditSetupOtherAsset) => ({
               id: asset.id,
@@ -1541,11 +1573,12 @@ export default function InputForm({
             minHeight: 70,
             padding: AUDIT_SETUP_HEADER_PADDING,
             display: "grid",
-            gridTemplateColumns: "34px minmax(0, 1fr) auto",
-            alignItems: "center",
+            gridTemplateColumns: isNarrowPhone || isTablet ? "34px minmax(0, 1fr)" : "34px minmax(0, 1fr) auto",
+            alignItems: isNarrowPhone || isTablet ? "start" : "center",
             gap: 8,
-            background: "transparent",
+            background: `linear-gradient(90deg, ${vaultColorAlpha(SECTION_TONES.action, "10")} 0%, ${vaultColorAlpha(SECTION_TONES.action, "05")} 42%, transparent 86%)`,
             borderBottom: `1px solid ${T.border.subtle}`,
+            boxShadow: `inset 2px 0 0 ${vaultColorAlpha(SECTION_TONES.action, "34")}`,
           }}
         >
           <div style={sectionIconTileStyle(SECTION_TONES.action)}>
@@ -1559,14 +1592,24 @@ export default function InputForm({
               Add only what changed this week: paid bills, reimbursements, skipped purchases.
             </p>
           </div>
-          <div style={{ display: "inline-flex", alignItems: "center", gap: T.spacing.sm, flexShrink: 0 }}>
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: T.spacing.sm,
+              flexWrap: "wrap",
+              flexShrink: 0,
+              gridColumn: isNarrowPhone || isTablet ? "2 / -1" : undefined,
+              justifyContent: isNarrowPhone || isTablet ? "flex-start" : "flex-end",
+            }}
+          >
             <span
               style={{
                 height: AUDIT_SETUP_ACTION_HEIGHT,
-                padding: `0 ${T.spacing.sm}px`,
-                borderRadius: 999,
-                border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(T.accent.primary, "35")}`,
-                background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(T.accent.primary, "10"),
+                padding: 0,
+                borderRadius: 0,
+                border: "none",
+                background: "transparent",
                 color: T._mode === "light" ? T.text.dim : T.accent.primary,
                 fontSize: 9,
                 fontFamily: T.font.mono,
@@ -1580,7 +1623,7 @@ export default function InputForm({
             >
               Optional
             </span>
-            {!weekNotesVisible && (
+            {!weekNotesVisible ? (
               <button
                 type="button"
                 aria-label="Add week notes"
@@ -1589,14 +1632,15 @@ export default function InputForm({
                   setShowWeekNotesInput(true);
                 }}
                 style={{
-                  width: AUDIT_SETUP_ADD_BUTTON_WIDTH,
                   height: AUDIT_SETUP_ACTION_HEIGHT,
                   minHeight: AUDIT_SETUP_ACTION_HEIGHT,
                   maxHeight: AUDIT_SETUP_ACTION_HEIGHT,
                   padding: 0,
-                  borderRadius: 999,
-                  border: `1px solid ${T._mode === "light" ? T.border.default : vaultColorAlpha(T.accent.primary, "38")}`,
-                  background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(T.accent.primary, "12"),
+                  paddingLeft: 10,
+                  borderRadius: 0,
+                  border: "none",
+                  borderLeft: `1px solid ${vaultColorAlpha(T.accent.primary, "34")}`,
+                  background: "transparent",
                   color: T._mode === "light" ? T.text.primary : T.accent.primary,
                   display: "inline-flex",
                   alignItems: "center",
@@ -1611,6 +1655,38 @@ export default function InputForm({
               >
                 <Plus size={13} /> Add
               </button>
+            ) : (
+              <button
+                type="button"
+                aria-label={form.notes ? "Clear week notes" : "Close week notes"}
+                onClick={() => {
+                  haptic.medium();
+                  if (form.notes) s("notes", "");
+                  setShowWeekNotesInput(false);
+                }}
+                style={{
+                  height: AUDIT_SETUP_ACTION_HEIGHT,
+                  minHeight: AUDIT_SETUP_ACTION_HEIGHT,
+                  padding: 0,
+                  paddingLeft: 10,
+                  borderRadius: 0,
+                  border: "none",
+                  borderLeft: `1px solid ${vaultColorAlpha(T.accent.primary, "34")}`,
+                  background: "transparent",
+                  color: T.accent.primary,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: T.spacing.xs,
+                  fontSize: 11,
+                  fontWeight: 850,
+                  cursor: "pointer",
+                  boxShadow: "none",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                <X size={13} /> {form.notes ? "Clear" : "Close"}
+              </button>
             )}
           </div>
         </div>
@@ -1623,11 +1699,12 @@ export default function InputForm({
               placeholder="e.g. Rent is already paid. $200 reimbursement arrives Friday."
               style={{
                 width: "100%",
-                minHeight: 78,
-                padding: "12px",
-                borderRadius: T.radius.md,
-                border: `1.5px solid ${T.border.default}`,
-                background: T.bg.elevated,
+                minHeight: 72,
+                padding: "10px 0",
+                borderRadius: 0,
+                border: "none",
+                borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "35")}`,
+                background: "transparent",
                 color: T.text.primary,
                 fontSize: 13,
                 fontFamily: T.font.sans,

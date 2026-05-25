@@ -98,13 +98,22 @@ function renderStep(step, index) {
   `;
 }
 
-function renderMatrixRow(row) {
+function renderPlanFeature(row) {
   return `
-    <div class="matrix-row">
-      <div class="matrix-label"><span>${escapeHtml(row.icon)}</span>${escapeHtml(row.label)}</div>
-      <div class="matrix-free">${escapeHtml(row.free)}</div>
-      <div class="matrix-pro">${escapeHtml(row.pro)}</div>
-    </div>
+    <article class="plan-feature-row">
+      <div class="plan-feature-name">
+        <span aria-hidden="true"></span>
+        <h3>${escapeHtml(row.label)}</h3>
+      </div>
+      <div class="plan-feature-value">
+        <span>Free</span>
+        <strong>${escapeHtml(row.free)}</strong>
+      </div>
+      <div class="plan-feature-value plan-feature-value-pro">
+        <span>Pro</span>
+        <strong>${escapeHtml(row.pro)}</strong>
+      </div>
+    </article>
   `;
 }
 
@@ -204,7 +213,7 @@ function renderGuideCss() {
       z-index: 1;
     }
     .hero {
-      padding: 14px 0 0;
+      padding: clamp(18px, 3.8vw, 30px) 0 0;
     }
     .hero-panel,
     .panel {
@@ -218,7 +227,7 @@ function renderGuideCss() {
     .hero-panel {
       overflow: hidden;
       position: relative;
-      background: color-mix(in srgb, var(--card) 88%, transparent);
+      background: color-mix(in srgb, var(--card) 78%, transparent);
       border-radius: 0;
       border: 0;
       border-top: 1px solid var(--border);
@@ -232,7 +241,7 @@ function renderGuideCss() {
       pointer-events: none;
     }
     .hero-top {
-      padding: clamp(15px, 2.4vw, 18px);
+      padding: clamp(18px, 3vw, 24px) clamp(14px, 3vw, 20px) clamp(16px, 2.8vw, 22px);
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(174px, 0.42fr);
       gap: 12px;
@@ -281,12 +290,12 @@ function renderGuideCss() {
     h1 {
       margin: 0;
       font-family: var(--font-display);
-      font-size: clamp(32px, 6.5vw, 42px);
-      line-height: 1;
+      font-size: clamp(28px, 5.8vw, 38px);
+      line-height: 1.04;
       letter-spacing: 0;
-      max-width: 22ch;
+      max-width: 20ch;
       color: var(--text-prominent);
-      font-weight: 950;
+      font-weight: 920;
       text-shadow: none;
     }
     .hero-copy {
@@ -361,22 +370,31 @@ function renderGuideCss() {
     .hero-stats {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 6px;
+      gap: 0;
       background: transparent;
-      padding: 10px 12px 12px;
+      padding: 0 clamp(14px, 3vw, 20px) clamp(12px, 2.5vw, 16px);
       position: relative;
       z-index: 1;
+      border-top: 1px solid var(--border-subtle);
     }
     .stat-card {
       min-width: 0;
       display: grid;
       gap: 4px;
       background: transparent;
-      border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 9px 10px;
-      min-height: 68px;
+      border: 0;
+      border-left: 1px solid var(--border-subtle);
+      border-radius: 0;
+      padding: 13px 10px 11px;
+      min-height: 62px;
       box-shadow: none;
+    }
+    .stat-card:first-child {
+      border-left: none;
+      padding-left: 0;
+    }
+    .stat-card:last-child {
+      padding-right: 0;
     }
     .stat-label {
       font-family: var(--font-mono);
@@ -598,45 +616,123 @@ function renderGuideCss() {
       font-weight: 800;
       font-family: var(--font-mono);
     }
-    .matrix {
-      overflow: hidden;
-      border-radius: var(--radius-lg);
-      border: 1px solid var(--border-subtle);
-      background: var(--card);
-      box-shadow: none;
-    }
-    .matrix-header,
-    .matrix-row {
+    .plan-summary {
       display: grid;
-      grid-template-columns: minmax(0, 1.8fr) minmax(110px, 0.8fr) minmax(130px, 0.9fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 10px;
-      align-items: center;
-      padding: 12px 14px;
+      margin-bottom: 14px;
     }
-    .matrix-header {
-      background: var(--surface-hover);
-      font-family: var(--font-mono);
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--text3);
-    }
-    .matrix-row {
+    .plan-card {
+      display: grid;
+      gap: 8px;
+      padding: 14px 0;
       border-top: 1px solid var(--border-subtle);
-      font-size: 13px;
-      background: color-mix(in srgb, var(--card) 84%, transparent);
+      border-bottom: 1px solid var(--border-subtle);
+      background: transparent;
     }
-    .matrix-label {
+    .plan-card-pro {
+      border-color: color-mix(in srgb, var(--purple) 48%, var(--border-subtle));
+    }
+    .plan-card h3 {
+      margin: 0;
+      color: var(--text);
+      font-size: 16px;
+      line-height: 1.2;
+      font-weight: 880;
+      letter-spacing: 0;
+    }
+    .plan-card p {
+      margin: 0;
+      color: var(--text2);
+      font-size: 13px;
+      line-height: 1.42;
+    }
+    .plan-price {
+      color: var(--purple);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 850;
+      letter-spacing: 0;
+    }
+    .plan-card-pro .section-kicker,
+    .plan-card-pro .plan-price {
+      color: var(--success);
+    }
+    .plan-card-pro {
+      border-color: color-mix(in srgb, var(--success) 42%, var(--border-subtle));
+    }
+    .plan-feature-list {
+      display: grid;
+      gap: 0;
+      border-top: 1px solid color-mix(in srgb, var(--section-accent) 38%, var(--border-subtle));
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .plan-feature-row {
+      display: grid;
+      grid-template-columns: minmax(94px, 0.72fr) minmax(0, 1fr) minmax(0, 1fr);
+      gap: 8px;
+      align-items: center;
+      padding: 11px 0;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .plan-feature-row:first-child {
+      border-top: none;
+    }
+    .plan-feature-name {
       display: flex;
       align-items: center;
-      gap: 9px;
-      font-weight: 700;
+      gap: 7px;
       color: var(--text);
+      min-width: 0;
     }
-    .matrix-free { color: var(--text2); }
-    .matrix-pro {
-      color: var(--accent);
-      font-weight: 700;
+    .plan-feature-name span {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--section-accent);
+      flex-shrink: 0;
+    }
+    .plan-feature-name h3 {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.2;
+      font-weight: 850;
+      letter-spacing: 0;
+      min-width: 0;
+    }
+    .plan-feature-value {
+      min-width: 0;
+      display: grid;
+      gap: 2px;
+      color: var(--text2);
+      padding-left: 9px;
+      border-left: 1px solid color-mix(in srgb, var(--purple) 30%, var(--border-subtle));
+      min-height: 34px;
+      align-content: center;
+    }
+    .plan-feature-value-pro {
+      border-left-color: color-mix(in srgb, var(--success) 36%, var(--border-subtle));
+    }
+    .plan-feature-value span {
+      color: var(--text3);
+      font-family: var(--font-mono);
+      font-size: 8px;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+    }
+    .plan-feature-value strong {
+      min-width: 0;
+      color: var(--purple);
+      font-size: clamp(10px, 2.25vw, 12.5px);
+      line-height: 1.25;
+      font-weight: 820;
+      letter-spacing: 0;
+      overflow-wrap: anywhere;
+    }
+    .plan-feature-value-pro strong {
+      color: var(--success);
+      font-weight: 850;
     }
     .price-strip {
       display: flex;
@@ -709,7 +805,8 @@ function renderGuideCss() {
     @media (max-width: 900px) {
       .hero-stats,
       .card-grid,
-      .coming-grid {
+      .coming-grid,
+      .plan-summary {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
@@ -745,28 +842,52 @@ function renderGuideCss() {
       .hero-stats,
       .card-grid,
       .coming-grid,
-      .matrix-header,
-      .matrix-row {
+      .plan-summary {
         grid-template-columns: 1fr;
       }
-      .matrix-header {
-        gap: 4px;
+      .hero-stats {
+        padding-top: 2px;
       }
-      .matrix-row {
+      .stat-card {
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+        padding: 12px 0;
+        min-height: 0;
+      }
+      .stat-card:first-child {
+        border-top: none;
+      }
+      .plan-feature-row {
+        grid-template-columns: minmax(74px, 0.62fr) minmax(0, 1fr) minmax(0, 1fr);
         gap: 6px;
+        padding: 10px 0;
       }
-      .matrix-free::before,
-      .matrix-pro::before {
-        display: inline-block;
-        margin-right: 8px;
-        font-family: var(--font-mono);
-        font-size: 10px;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--text3);
+      .plan-feature-value {
+        padding: 0 0 0 7px;
+        border: 0;
+        border-left: 1px solid color-mix(in srgb, var(--purple) 30%, var(--border-subtle));
+        min-height: 30px;
       }
-      .matrix-free::before { content: "Free"; }
-      .matrix-pro::before { content: "Pro"; }
+      .plan-feature-value-pro {
+        border-left-color: color-mix(in srgb, var(--success) 36%, var(--border-subtle));
+      }
+      .plan-feature-name {
+        gap: 5px;
+      }
+      .plan-feature-name h3 {
+        font-size: clamp(10.5px, 2.9vw, 12px);
+      }
+      .plan-feature-name span {
+        width: 5px;
+        height: 5px;
+      }
+      .plan-feature-value span {
+        font-size: 7.5px;
+        letter-spacing: 0.05em;
+      }
+      .plan-feature-value strong {
+        font-size: clamp(9px, 2.7vw, 11px);
+      }
     }
   `;
 }
@@ -897,25 +1018,29 @@ ${renderGuideCss().trimEnd()}
         </div>
       </section>
 
-      <section class="panel" id="plans" data-tone="amber">
+      <section class="panel" id="plans" data-tone="purple">
         <div class="section-head">
           <div>
             <span class="section-kicker">Plans</span>
-            <h2>Free vs. Pro</h2>
-          </div>
-          <div class="price-strip">
-            <span>${escapeHtml(PRICING_FACTS.monthly)}</span>
-            <span>${escapeHtml(PRICING_FACTS.yearly)} (${escapeHtml(PRICING_FACTS.trial)})</span>
-            <span>${escapeHtml(PRICING_FACTS.lifetime)}</span>
+            <h2>Choose the right amount of workspace</h2>
           </div>
         </div>
-        <div class="matrix">
-          <div class="matrix-header">
-            <div>Feature</div>
-            <div>Free</div>
-            <div>Pro</div>
-          </div>
-          ${PAYWALL_FEATURES.map(renderMatrixRow).join("")}
+        <div class="plan-summary">
+          <article class="plan-card">
+            <span class="section-kicker">${escapeHtml(PLAN_FACTS.free.label)}</span>
+            <h3>Start with the essentials</h3>
+            <p>Manual setup, weekly audits, AskAI basics, one bank connection, and your most recent audit history.</p>
+            <div class="plan-price">$0</div>
+          </article>
+          <article class="plan-card plan-card-pro">
+            <span class="section-kicker">${escapeHtml(PLAN_FACTS.pro.label)}</span>
+            <h3>Expand when the app is part of your routine</h3>
+            <p>More audits, more AskAI, more connected institutions, full ledger tools, and retained history.</p>
+            <div class="plan-price">Monthly ${escapeHtml(PRICING_FACTS.monthly)} · Annual ${escapeHtml(PRICING_FACTS.yearly)} · Lifetime ${escapeHtml(PRICING_FACTS.lifetime)}</div>
+          </article>
+        </div>
+        <div class="plan-feature-list">
+          ${PAYWALL_FEATURES.map(renderPlanFeature).join("")}
         </div>
         <div class="card-grid" style="margin-top:16px;">
           ${(tier === "free" ? FREE_UPGRADE_CARDS : PRO_PLAYBOOK).map(card => renderCard({ ...card, status: tier === "free" ? "pro" : "all" }, tier)).join("")}

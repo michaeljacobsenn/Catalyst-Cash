@@ -475,7 +475,7 @@ describe("Budget tab structure", () => {
 
     expect(commandSource).toContain('data-budget-allocation-row="flat"');
     expect(commandSource).toContain("allocationMix.map");
-    expect(commandSource).toContain("display: \"flex\"");
+    expect(commandSource).toContain("gridTemplateColumns: isNarrowPhone ? \"repeat(2, minmax(0, 1fr))\" : \"repeat(4, minmax(0, 1fr))\"");
   });
 
   it("populated state allocation mix chips have no nested panel background", async () => {
@@ -507,12 +507,14 @@ describe("Budget tab structure", () => {
     expect(prioritySource).not.toContain("border: `1px solid ${budgetStatusTone}24`");
   });
 
-  it("populated state renders Budget drivers section when entries exist", async () => {
+  it("populated state renders Budget insights with a Drivers view when entries exist", async () => {
     const populatedSource = getPopulatedBranchSource(await readBudgetSource());
 
-    expect(populatedSource).toContain("budgetDrivers.length > 0");
+    expect(populatedSource).toContain('data-budget-insights-panel={budgetDetailView}');
+    expect(populatedSource).toContain("Budget insights");
+    expect(populatedSource).toContain("Drivers");
+    expect(populatedSource).toContain("budgetDrivers.length");
     expect(populatedSource).toContain('data-budget-drivers="open"');
-    expect(populatedSource).toContain("Budget drivers");
   });
 
   it("populated state renders Category performance with grouped rows", async () => {

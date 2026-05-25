@@ -110,7 +110,6 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
   const { navTo, setResultsBackTarget } = useNavigation();
   const [showPaywall, setShowPaywall] = useState(false);
   const [pendingDeleteAudit, setPendingDeleteAudit] = useState<AuditRecord | null>(null);
-  const demoCtaLabel = current?.isTest ? "Load next demo" : "Load demo data";
 
   const visibleAudits = getTierVisibleAuditHistory(audits, proEnabled);
   const previewAudits = visibleAudits.slice(0, 3);
@@ -197,7 +196,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                         {online ? "Run New Audit" : "Prepare Next Audit"}
                       </button>
 
-                      <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={Boolean(current?.isTest)} />
+                      {current?.isTest ? null : <EmptyStateDemoAction onDemoAudit={onDemoAudit} />}
 
                       {(remaining != null && limit != null) || !online ? (
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap", textAlign: "center" }}>
@@ -259,7 +258,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                     {remaining} of {limit} audits remaining
                   </span>
                 )}
-                {typeof onDemoAudit === "function" && (
+                {typeof onDemoAudit === "function" && !current?.isTest && (
                   <button type="button"
                     onClick={() => { haptic.light(); onDemoAudit(); }}
                     style={{
@@ -277,7 +276,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                     }}
                   >
                     <Zap size={12} strokeWidth={2.2} />
-                    {demoCtaLabel}
+                    Load demo data
                   </button>
                 )}
               </div>
