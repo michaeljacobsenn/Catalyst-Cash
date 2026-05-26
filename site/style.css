@@ -3000,18 +3000,41 @@ nav {
 .home-control-orb {
   width: 164px;
   height: 164px;
-  border-radius: 24px;
-  background: var(--bg-card);
-  border: 1px solid rgba(52, 241, 163, 0.24);
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid rgba(52, 241, 163, 0.42);
+  border-bottom: 1px solid rgba(154, 114, 255, 0.42);
   box-shadow: none;
 }
 
 .home-control-orb::before {
-  display: none;
+  display: block;
+  content: "";
+  position: absolute;
+  inset: 28px;
+  border-radius: 0;
+  border-top: 1px solid rgba(154, 114, 255, 0.34);
+  border-bottom: 1px solid rgba(52, 241, 163, 0.34);
+  box-shadow: none;
+}
+
+.home-control-orb::after {
+  content: "CC";
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 2.35rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: transparent;
+  background: linear-gradient(135deg, #34f1a3 0%, #67a3ff 52%, #a877ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 
 .home-control-orb img {
-  border-radius: 20px;
+  display: none;
 }
 
 .hero-device-stage {
