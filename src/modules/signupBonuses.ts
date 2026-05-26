@@ -64,6 +64,7 @@ export interface SignupBonusProgressCacheEntry {
 export type SignupBonusProgressCache = Record<string, SignupBonusProgressCacheEntry>;
 
 export const SIGNUP_BONUS_PROGRESS_CACHE_KEY = "cw-signup-bonus-progress-cache";
+export const SIGNUP_BONUS_ARCHIVE_KEY = "cw-signup-bonus-archive";
 
 function toNumber(value: unknown) {
   const number = typeof value === "string" ? Number(value.replace(/[^0-9.-]/g, "")) : Number(value);

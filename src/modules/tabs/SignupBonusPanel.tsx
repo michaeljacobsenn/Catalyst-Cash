@@ -12,6 +12,7 @@ import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
 import SearchableSelect from "../SearchableSelect.js";
 import type { SignupBonus } from "../signupBonuses.js";
 import {
+  SIGNUP_BONUS_ARCHIVE_KEY,
   SIGNUP_BONUS_PROGRESS_CACHE_KEY,
   buildSignupBonusProgressCacheEntry,
   buildSignupBonusProgressList,
@@ -43,6 +44,7 @@ interface SignupBonusPanelProps {
 }
 
 const SIGNUP_BONUS_NOTIFIED_KEY = "cw-signup-bonus-notified";
+const MAX_ARCHIVED_SIGNUP_BONUSES = 50;
 const EMPTY_BONUS_FORM = {
   cardId: "",
   rewardAmount: "",
@@ -154,6 +156,10 @@ function formatDate(value?: string | null) {
   const date = new Date(`${value}T00:00:00`);
   if (!Number.isFinite(date.getTime())) return value;
   return formatIsoDateMmDdYyyy(value, value);
+}
+
+function normalizeArchiveEntries(value: unknown) {
+  return Array.isArray(value) ? value.filter((entry) => entry && typeof entry === "object") : [];
 }
 
 function formatCardDisplayName(cards: PortfolioCard[], card?: PortfolioCard | null, fallback = "Card bonus") {
@@ -336,6 +342,39 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
     onChange(nextBonuses);
     resetForm();
     setShowForm(false);
+    haptic.success();
+  };
+
+  const archiveBonus = async (item: ReturnType<typeof buildSignupBonusProgressList>[number]) => {
+    const archivedAt = new Date().toISOString();
+    const archiveStatus = item.status === "expired" ? "expired" : "completed";
+    const cardName = formatCardDisplayName(activeCreditCards, item.card, item.bonus.cardName || "Card bonus");
+    const archiveEntry = {
+      id: `${item.bonus.id}-${archiveStatus}-${archivedAt}`,
+      bonusId: item.bonus.id,
+      cardId: item.bonus.cardId,
+      cardName,
+      rewardAmount: item.bonus.rewardAmount,
+      rewardCurrency: item.bonus.rewardCurrency,
+      rewardValue: item.rewardValue,
+      spendRequired: item.bonus.spendRequired,
+      totalSpend: item.totalSpend,
+      remainingSpend: item.remainingSpend,
+      progressPct: item.progressPct,
+      status: archiveStatus,
+      deadline: item.bonus.endDate || null,
+      archivedAt,
+      completedAt: archiveStatus === "completed" ? archivedAt : null,
+      expiredAt: archiveStatus === "expired" ? archivedAt : null,
+      note: item.bonus.notes || null,
+    };
+    const existing = normalizeArchiveEntries(await db.get(SIGNUP_BONUS_ARCHIVE_KEY).catch(() => []));
+    const nextArchive = [
+      archiveEntry,
+      ...existing.filter((entry) => String((entry as { bonusId?: unknown }).bonusId || "") !== item.bonus.id),
+    ].slice(0, MAX_ARCHIVED_SIGNUP_BONUSES);
+    await db.set(SIGNUP_BONUS_ARCHIVE_KEY, nextArchive);
+    onChange(bonuses.filter((bonus) => bonus.id !== item.bonus.id));
     haptic.success();
   };
 
@@ -560,12 +599,18 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                       {item.status === "completed"
                         ? "Catalyst keeps it out of Best Card scoring now that the spend target is met."
                         : "Archive it, or edit the deadline and spend terms if the issuer renewed the offer."}
+                      {" "}Archived trackers stay in your local reward history without counting as active value.
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) minmax(0, 1fr)", gap: 8 }}>
                       <button type="button" onClick={() => startEditBonus(item.bonus)} style={secondaryActionStyle}>
                         Edit terms
                       </button>
-                      <button type="button" onClick={() => { onChange(bonuses.filter((bonus) => bonus.id !== item.bonus.id)); haptic.success(); }} style={primaryActionStyle}>
+                      <button
+                        type="button"
+                        data-rewards-bonus-archive-action="true"
+                        onClick={() => { void archiveBonus(item); }}
+                        style={primaryActionStyle}
+                      >
                         {item.status === "completed" ? "Confirm & archive" : "Archive expired"}
                       </button>
                     </div>

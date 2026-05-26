@@ -78,4 +78,51 @@ describe("promptBuilders", () => {
     expect(prompt).toContain("values shaped as { total: monthlyDollarNumber }");
     expect(prompt).toContain("MONTHLY dollars spent, not weekly or cycle-based");
   });
+
+  it("treats completed and expired welcome bonuses as cleanup instead of active reward value", () => {
+    const prompt = getSystemPromptCore(
+      { currencyCode: "USD" },
+      [],
+      [],
+      "",
+      null,
+      {
+        rewardDecisionContext: {
+          activeWelcomeBonusCount: 1,
+          retiredWelcomeBonusCount: 2,
+          welcomeBonuses: [
+            {
+              cardName: "Freedom Unlimited",
+              reward: "200 CASH",
+              rewardValue: 200,
+              remainingSpend: 150,
+              status: "on-track",
+            },
+          ],
+          retiredWelcomeBonuses: [
+            {
+              cardName: "SavorOne",
+              reward: "200 CASH",
+              rewardValue: 200,
+              status: "completed",
+              deadline: "2026-07-01",
+            },
+            {
+              cardName: "Venture",
+              reward: "75,000 CAPITAL_ONE",
+              rewardValue: 750,
+              status: "expired",
+              deadline: "2026-05-01",
+            },
+          ],
+        },
+      }
+    );
+
+    expect(prompt).toContain("Welcome bonus follow-up queue: 2");
+    expect(prompt).toContain("confirm issuer posted reward, then archive");
+    expect(prompt).toContain("archive expired tracker unless issuer renewed terms");
+    expect(prompt).toContain("Completed bonuses should be verification/archive tasks");
+    expect(prompt).toContain("expired offers or bonuses should not count as active opportunity value");
+  });
 });

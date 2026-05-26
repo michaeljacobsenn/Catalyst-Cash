@@ -123,7 +123,12 @@ export function buildRewardDecisionPromptContext({
     note: offer.notes || null,
   }));
 
-  const welcomeBonuses = (Array.isArray(signupBonusProgress) ? signupBonusProgress : []).slice(0, 8).map((progress) => ({
+  const progressItems = Array.isArray(signupBonusProgress) ? signupBonusProgress : [];
+  const isRetiredBonus = (progress: { status?: unknown }) => {
+    const status = String(progress?.status || "").toLowerCase();
+    return status === "completed" || status === "expired";
+  };
+  const mapWelcomeBonus = (progress: typeof progressItems[number]) => ({
     cardId: progress.bonus.cardId,
     cardName: progress.card?.name || progress.bonus.cardName || "Card",
     reward: `${Math.round(progress.bonus.rewardAmount).toLocaleString("en-US")} ${progress.bonus.rewardCurrency}`,
@@ -137,17 +142,21 @@ export function buildRewardDecisionPromptContext({
     status: progress.status,
     dataStatus: progress.dataStatus,
     deadline: progress.bonus.endDate || null,
-  }));
+  });
+  const welcomeBonuses = progressItems.filter((progress) => !isRetiredBonus(progress)).slice(0, 8).map(mapWelcomeBonus);
+  const retiredWelcomeBonuses = progressItems.filter(isRetiredBonus).slice(0, 6).map(mapWelcomeBonus);
 
   const hasMissedRewards = Number(missedRewards?.totalMissedValue || 0) > 0;
-  if (offers.length === 0 && welcomeBonuses.length === 0 && !hasMissedRewards) return null;
+  if (offers.length === 0 && welcomeBonuses.length === 0 && retiredWelcomeBonuses.length === 0 && !hasMissedRewards) return null;
   return {
     activeOfferCount: offers.length,
     activeWelcomeBonusCount: welcomeBonuses.length,
+    retiredWelcomeBonusCount: retiredWelcomeBonuses.length,
     rankingInstruction:
-      "When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending.",
+      "When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending. Completed or expired welcome bonuses are follow-up cleanup items, not active ranking value.",
     offers,
     welcomeBonuses,
+    retiredWelcomeBonuses,
     missedRewards: hasMissedRewards
       ? {
           lookbackDays: missedRewards?.lookbackDays || 90,

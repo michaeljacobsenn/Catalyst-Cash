@@ -66,4 +66,57 @@ describe("rewards decision context", () => {
     });
     expect(context?.rankingInstruction).toContain("does not encourage unnecessary spending");
   });
+
+  it("keeps completed and expired welcome bonuses out of active ranking value", () => {
+    const context = buildRewardDecisionPromptContext({
+      signupBonusProgress: [
+        {
+          bonus: {
+            id: "bonus-complete",
+            cardId: "card-1",
+            cardName: "SavorOne",
+            rewardAmount: 200,
+            rewardCurrency: "CASH",
+            spendRequired: 500,
+            endDate: "2026-07-01",
+          },
+          card: { id: "card-1", name: "SavorOne", institution: "Capital One" },
+          rewardValue: 200,
+          remainingSpend: 0,
+          progressPct: 100,
+          daysLeft: 30,
+          requiredDailySpend: 0,
+          bonusYield: 40,
+          status: "completed",
+        } as never,
+        {
+          bonus: {
+            id: "bonus-active",
+            cardId: "card-2",
+            cardName: "Freedom",
+            rewardAmount: 200,
+            rewardCurrency: "CASH",
+            spendRequired: 500,
+            endDate: "2026-08-01",
+          },
+          card: { id: "card-2", name: "Freedom", institution: "Chase" },
+          rewardValue: 200,
+          remainingSpend: 200,
+          progressPct: 60,
+          daysLeft: 60,
+          requiredDailySpend: 3.34,
+          bonusYield: 40,
+          status: "on-track",
+        } as never,
+      ],
+    });
+
+    expect(context).toMatchObject({
+      activeWelcomeBonusCount: 1,
+      retiredWelcomeBonusCount: 1,
+      welcomeBonuses: [expect.objectContaining({ cardName: "Freedom" })],
+      retiredWelcomeBonuses: [expect.objectContaining({ cardName: "SavorOne", status: "completed" })],
+    });
+    expect(context?.rankingInstruction).toContain("Completed or expired welcome bonuses are follow-up cleanup items");
+  });
 });

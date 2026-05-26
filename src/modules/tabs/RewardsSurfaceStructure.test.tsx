@@ -36,6 +36,7 @@ vi.mock("../haptics.js", () => ({
 import { buildRewardsOperationalSummary, RewardsTrackerHeader } from "./CardWizardTab.js";
 import SignupBonusPanel from "./SignupBonusPanel.js";
 import RewardOffersPanel from "./RewardOffersPanel.js";
+import { SIGNUP_BONUS_ARCHIVE_KEY } from "../signupBonuses.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -165,6 +166,43 @@ describe("Rewards surface structure", () => {
     expect(container?.textContent).toContain("Active value");
     expect(container?.textContent).toContain("Remaining spend");
     expect(container?.textContent).toContain("Next deadline");
+  });
+
+  it("archives completed welcome bonuses into retained local history before removing active tracking", async () => {
+    const onChange = vi.fn();
+    await render(
+      <SignupBonusPanel
+        activeCreditCards={[sampleCard]}
+        bonuses={[{ ...sampleBonus, manualSpent: 500 }]}
+        transactions={[]}
+        isNarrowPhone={false}
+        proEnabled
+        onChange={onChange}
+      />,
+    );
+    await flushEffects();
+
+    const archiveButton = container?.querySelector("[data-rewards-bonus-archive-action='true']") as HTMLButtonElement | null;
+    expect(archiveButton).toBeTruthy();
+    await act(async () => {
+      archiveButton?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const archive = dbStore.get(SIGNUP_BONUS_ARCHIVE_KEY) as Array<Record<string, unknown>>;
+    expect(archive?.[0]).toMatchObject({
+      bonusId: "bonus-1",
+      cardId: "card-1",
+      cardName: "Freedom",
+      rewardAmount: 200,
+      status: "completed",
+      totalSpend: 500,
+      remainingSpend: 0,
+    });
+    expect(archive?.[0]?.completedAt).toEqual(expect.any(String));
+    expect(onChange).toHaveBeenCalledWith([]);
+    expect(hapticSuccess).toHaveBeenCalled();
   });
 
   it("renders Activated offers as an open section with flat metric cells", async () => {

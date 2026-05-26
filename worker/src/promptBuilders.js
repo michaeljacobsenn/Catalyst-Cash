@@ -134,10 +134,11 @@ function buildRewardsDecisionData(rewardDecisionContext = null, cSym = "$") {
   if (!rewardDecisionContext || typeof rewardDecisionContext !== "object") return null;
   const offers = Array.isArray(rewardDecisionContext.offers) ? rewardDecisionContext.offers : [];
   const welcomeBonuses = Array.isArray(rewardDecisionContext.welcomeBonuses) ? rewardDecisionContext.welcomeBonuses : [];
+  const retiredWelcomeBonuses = Array.isArray(rewardDecisionContext.retiredWelcomeBonuses) ? rewardDecisionContext.retiredWelcomeBonuses : [];
   const missedRewards = rewardDecisionContext.missedRewards && typeof rewardDecisionContext.missedRewards === "object"
     ? rewardDecisionContext.missedRewards
     : null;
-  if (offers.length === 0 && welcomeBonuses.length === 0 && !(Number(missedRewards?.totalMissedValue) > 0)) return null;
+  if (offers.length === 0 && welcomeBonuses.length === 0 && retiredWelcomeBonuses.length === 0 && !(Number(missedRewards?.totalMissedValue) > 0)) return null;
 
   const lines = [];
   if (offers.length > 0) {
@@ -171,6 +172,26 @@ function buildRewardsDecisionData(rewardDecisionContext = null, cSym = "$") {
       lines.push(`  - ${details}`);
     });
   }
+  if (retiredWelcomeBonuses.length > 0) {
+    lines.push(`  Welcome bonus follow-up queue: ${rewardDecisionContext.retiredWelcomeBonusCount ?? retiredWelcomeBonuses.length}`);
+    retiredWelcomeBonuses.slice(0, 4).forEach((bonus) => {
+      const status = String(bonus?.status || "").toLowerCase();
+      const action = status === "completed"
+        ? "confirm issuer posted reward, then archive"
+        : status === "expired"
+          ? "archive expired tracker unless issuer renewed terms"
+          : "review tracker";
+      const details = [
+        bonus?.cardName || "Card",
+        bonus?.reward ? `reward ${bonus.reward}` : null,
+        bonus?.rewardValue != null ? `value ${cSym}${Number(bonus.rewardValue).toFixed(2)}` : null,
+        bonus?.deadline ? `deadline ${bonus.deadline}` : null,
+        status ? `status ${status}` : null,
+        action,
+      ].filter(Boolean).join(", ");
+      lines.push(`  - ${details}`);
+    });
+  }
   if (Number(missedRewards?.totalMissedValue) > 0) {
     lines.push(
       `  Missed rewards last ${missedRewards.lookbackDays || 90} days: ${cSym}${Number(missedRewards.totalMissedValue).toFixed(2)} across ${Number(missedRewards.missedTransactionCount) || 0} transaction(s).`
@@ -191,7 +212,7 @@ function buildRewardsDecisionData(rewardDecisionContext = null, cSym = "$") {
       });
     }
   }
-  lines.push("  Rule: include offers and welcome bonuses only when eligible and practical; never recommend unnecessary spending to chase rewards.");
+  lines.push("  Rule: include offers and active welcome bonuses only when eligible and practical; never recommend unnecessary spending to chase rewards. Completed bonuses should be verification/archive tasks; expired offers or bonuses should not count as active opportunity value.");
   return lines.join("\n");
 }
 
