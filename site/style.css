@@ -2783,6 +2783,330 @@ footer {
   text-decoration-color: rgba(16, 185, 129, 0.5);
 }
 
+/* Professional flat marketing pass */
+:root {
+  --bg: #050812;
+  --bg-card: #0b111d;
+  --bg-panel: #0d1422;
+  --line: rgba(185, 206, 230, 0.12);
+  --line-strong: rgba(185, 206, 230, 0.22);
+  --muted: #b8c5d4;
+  --dim: #8290a3;
+  --green: #34f1a3;
+  --purple: #9a72ff;
+  --shadow: none;
+  --shadow-glow: none;
+  --radius-xl: 22px;
+  --radius-lg: 18px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+}
+
+html {
+  background-color: var(--bg);
+  background-image: none;
+}
+
+body {
+  background:
+    linear-gradient(180deg, #070b14 0%, #050812 34%, #050812 100%);
+}
+
+body::before,
+.home-hero-glow,
+.hero-device-stage::before,
+.home-hero-aside::before {
+  display: none;
+}
+
+.accent-line {
+  height: 2px;
+  background: linear-gradient(90deg, var(--green) 0%, #67e8f9 52%, var(--purple) 100%);
+}
+
+nav {
+  top: 2px;
+  background: rgba(5, 8, 18, 0.96);
+  border-bottom-color: rgba(185, 206, 230, 0.11);
+}
+
+.page {
+  padding-top: 82px;
+}
+
+.shell {
+  width: min(calc(100% - 36px), 1200px);
+}
+
+.eyebrow {
+  padding: 0 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--green);
+  justify-content: flex-start;
+  font-size: 10px;
+  letter-spacing: 0.20em;
+}
+
+.eyebrow::before,
+.system-points li::before {
+  box-shadow: none;
+}
+
+.nav-cta,
+.button-primary,
+.button-secondary {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.nav-cta,
+.button-primary {
+  background: var(--green);
+  color: #03120c;
+}
+
+.button-secondary {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.nav-cta:hover,
+.button-primary:hover,
+.button-secondary:hover {
+  transform: translateY(-1px);
+}
+
+.home-page h1 span {
+  text-shadow: none;
+}
+
+.home-page .section {
+  padding: 84px 0;
+}
+
+.home-hero {
+  padding: 50px 0 34px;
+}
+
+.home-hero-inner {
+  grid-template-columns: minmax(430px, 0.92fr) minmax(520px, 1.08fr);
+  min-height: min(640px, calc(100vh - 118px));
+}
+
+.home-page h1 {
+  max-width: 13.5ch;
+  font-size: clamp(3.25rem, 4.4vw, 5.05rem);
+  letter-spacing: -0.052em;
+}
+
+.home-hero-copy .hero-sub {
+  color: #c2cedd;
+}
+
+.hero-trust-chip,
+.home-strip-grid,
+.home-control-panel,
+.system-row,
+.surface-item,
+.surface-proof-card,
+.trust-card,
+.trust-footer-panel,
+.pricing-note-box,
+.price-card,
+.faq-card,
+.panel,
+.glass-card,
+.fit-card,
+.app-map-card,
+.guide-stat-card,
+.summary-card,
+.policy-card,
+.term-card,
+.compare-summary-card,
+.comp-card,
+.decision-table-wrap,
+.adv-card,
+.honesty-card,
+.resource-card,
+.compare-price-card,
+.compare-proof-card,
+.faq-search-panel,
+.faq-item {
+  background: var(--bg-card) !important;
+  border-color: var(--line) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.home-strip-grid,
+.home-control-panel,
+.trust-footer-panel,
+.surface-proof-card,
+.price-card,
+.decision-table-wrap,
+.faq-search-panel {
+  border-top-color: rgba(52, 241, 163, 0.26) !important;
+}
+
+.system-row,
+.surface-item,
+.trust-card,
+.fit-card,
+.app-map-card,
+.guide-stat-card,
+.summary-card,
+.policy-card,
+.term-card,
+.faq-card,
+.comp-card,
+.honesty-card,
+.resource-card,
+.compare-summary-card {
+  border-radius: 16px !important;
+}
+
+.system-grid,
+.trust-grid,
+.fit-grid,
+.app-map-grid,
+.competitor-grid,
+.adv-grid,
+.compare-summary-strip {
+  gap: 14px !important;
+}
+
+.hero-trust-chip {
+  border-left: 2px solid rgba(52, 241, 163, 0.38);
+}
+
+.hero-trust-icon,
+.home-strip-icon,
+.pricing-note-icon,
+.system-index,
+.adv-icon,
+.faq-toggle {
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+.home-control-orb {
+  width: 164px;
+  height: 164px;
+  border-radius: 24px;
+  background: var(--bg-card);
+  border: 1px solid rgba(52, 241, 163, 0.24);
+  box-shadow: none;
+}
+
+.home-control-orb::before {
+  display: none;
+}
+
+.home-control-orb img {
+  border-radius: 20px;
+}
+
+.hero-device-stage {
+  grid-template-columns: minmax(292px, 0.88fr) minmax(230px, 0.72fr);
+}
+
+.hero-phone {
+  background: linear-gradient(92deg, #111827 0%, #202939 48%, #070a12 100%);
+  border-color: rgba(222, 232, 245, 0.24);
+  box-shadow:
+    0 44px 76px rgba(0, 0, 0, 0.56),
+    18px 8px 24px rgba(0, 0, 0, 0.36),
+    inset -10px 0 18px rgba(255, 255, 255, 0.08),
+    inset 8px 0 18px rgba(0, 0, 0, 0.54);
+  transform: translateX(-18px) rotate(7deg) perspective(900px) rotateY(-10deg);
+}
+
+.hero-phone-side {
+  display: block;
+  background: rgba(222, 232, 245, 0.20);
+}
+
+.hero-phone::before {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.hero-phone-glass {
+  background: #030712;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+}
+
+.hero-phone-screen {
+  background: #030712;
+  box-shadow: none;
+}
+
+.hero-phone-status {
+  background: linear-gradient(180deg, #050912 0%, #050912 72%, rgba(5, 9, 18, 0.92));
+}
+
+.hero-phone-island {
+  background: #01030a;
+  box-shadow: inset 0 -1px 1px rgba(255, 255, 255, 0.06);
+}
+
+.hero-insight-card {
+  background: #0b111d;
+  border-color: var(--line);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.hero-chat-ai {
+  background: #111827;
+  border-color: rgba(185, 206, 230, 0.12);
+}
+
+.hero-chat-user,
+.lifetime-badge,
+.lifetime-saving {
+  background: var(--green);
+  color: #03120c;
+}
+
+.price-card.pro,
+.cta-band,
+.comp-card.highlight {
+  background: #0d1422 !important;
+}
+
+.comp-card.highlight::before {
+  background: var(--green) !important;
+  color: #03120c !important;
+  border-radius: 8px !important;
+}
+
+.decision-table-wrap {
+  border-radius: 18px !important;
+}
+
+.decision-table th,
+.decision-table td {
+  border-bottom-color: var(--line) !important;
+}
+
+.compare-verdict,
+.compare-price-option,
+.compare-proof-point {
+  background: var(--bg-card) !important;
+  border-color: var(--line) !important;
+  box-shadow: none !important;
+}
+
+.compare-price-option.featured,
+.honesty-card {
+  background: #0d1422 !important;
+  border-color: rgba(52, 241, 163, 0.24) !important;
+}
+
 @media (max-width: 1180px) {
   .home-hero-inner,
   .surface-layout,
@@ -2887,11 +3211,11 @@ footer {
   }
 
   .home-hero {
-    padding-top: 42px;
+    padding-top: 32px;
   }
 
   .home-hero-inner {
-    gap: 22px;
+    gap: 18px;
   }
 
   .hero-floating-cards {
@@ -2899,7 +3223,19 @@ footer {
   }
 
   .home-page h1 {
-    font-size: clamp(3.1rem, 14vw, 4.3rem);
+    font-size: clamp(2.82rem, 12.5vw, 3.75rem);
+    max-width: 11.5ch;
+    margin: 12px 0 18px;
+  }
+
+  .home-hero-copy .hero-sub {
+    font-size: 0.98rem;
+    line-height: 1.55;
+    margin-bottom: 18px;
+  }
+
+  .home-hero-copy .button-stack {
+    margin: 18px 0 8px;
   }
 
   .hero-metrics {
@@ -2931,7 +3267,7 @@ footer {
 
   .hero-trust-chip {
     grid-template-columns: 1fr;
-    padding: 10px 8px;
+    padding: 9px 8px;
     text-align: center;
   }
 
@@ -4286,14 +4622,15 @@ p.lead {
 .faq-hero,
 .legal-hero-split,
 .compare-hero {
-  padding: clamp(74px, 8vw, 108px) 0 28px;
+  display: grid;
+  padding: clamp(58px, 6vw, 86px) 0 28px;
   grid-template-columns: minmax(0, 1.02fr) minmax(280px, 0.78fr);
   gap: clamp(28px, 4vw, 64px);
   align-items: center;
 }
 
 .compare-hero {
-  padding-top: clamp(86px, 8.8vw, 118px);
+  padding-top: clamp(60px, 6.5vw, 92px);
 }
 
 .guide-hero-copy,
