@@ -2980,7 +2980,11 @@ nav {
 }
 
 .hero-trust-chip {
-  border-left: 2px solid rgba(52, 241, 163, 0.38);
+  padding: 8px 0 8px 14px;
+  border: 0 !important;
+  border-left: 1px solid rgba(52, 241, 163, 0.36) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
 }
 
 .hero-trust-icon,
@@ -3054,14 +3058,16 @@ nav {
 }
 
 .hero-insight-card {
-  background: #0b111d;
-  border-color: var(--line);
-  border-radius: 16px;
+  padding: 18px 0 18px 20px;
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
   box-shadow: none;
 }
 
 .hero-chat-ai {
-  background: #111827;
+  background: #0b111d;
   border-color: rgba(185, 206, 230, 0.12);
 }
 
@@ -3105,6 +3111,176 @@ nav {
 .honesty-card {
   background: #0d1422 !important;
   border-color: rgba(52, 241, 163, 0.24) !important;
+}
+
+/* Open-layout refinement: fewer boxes, clearer app-like rails. */
+.home-strip-grid {
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.home-strip-item {
+  padding-top: 18px;
+  padding-bottom: 18px;
+  border-top: 1px solid rgba(52, 241, 163, 0.20);
+  border-right-color: var(--line);
+}
+
+.home-control-panel {
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-radius: 0 !important;
+  padding-left: 0;
+  padding-right: 0;
+  background: transparent !important;
+}
+
+.system-grid {
+  grid-template-columns: 1fr;
+  gap: 0 !important;
+  border-top: 1px solid var(--line);
+}
+
+.system-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 22px;
+  padding: 30px 0;
+  border: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.system-index {
+  margin-bottom: 0;
+}
+
+.surface-layout {
+  gap: clamp(28px, 4vw, 56px);
+}
+
+.surface-rail {
+  gap: 0;
+  border-top: 1px solid var(--line);
+}
+
+.surface-item {
+  padding: 18px 0;
+  border: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.surface-proof-card {
+  border-left: 2px solid rgba(52, 241, 163, 0.36) !important;
+  border-right: 0 !important;
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+  border-radius: 0 !important;
+  padding: 4px 0 4px 28px;
+  background: transparent !important;
+}
+
+.surface-proof-tags span {
+  border-radius: 8px;
+  background: #0b111d;
+}
+
+.trust-grid {
+  gap: 0 !important;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.trust-card {
+  border: 0 !important;
+  border-right: 1px solid var(--line) !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.trust-footer-panel,
+.final-cta {
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.fit-grid,
+.app-map-grid,
+.honesty-grid,
+.resource-grid,
+.adv-grid,
+.competitor-grid {
+  gap: 0 !important;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.fit-card,
+.app-map-card,
+.honesty-card,
+.resource-card,
+.adv-card,
+.comp-card {
+  border: 0 !important;
+  border-right: 1px solid var(--line) !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.guide-stat-card,
+.compare-summary-card {
+  border-left: 2px solid rgba(52, 241, 163, 0.30) !important;
+  border-top: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.compare-verdict {
+  border-radius: 0 !important;
+  border-left: 2px solid rgba(52, 241, 163, 0.34) !important;
+  border-top: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  padding: 8px 0 8px 28px;
+}
+
+.compare-summary-strip {
+  gap: 20px !important;
+}
+
+.pricing {
+  gap: 18px;
+}
+
+.price-card {
+  border-radius: 18px !important;
+}
+
+.faq {
+  gap: 0;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.faq-card {
+  border: 0 !important;
+  border-right: 1px solid var(--line) !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
 }
 
 @media (max-width: 1180px) {
