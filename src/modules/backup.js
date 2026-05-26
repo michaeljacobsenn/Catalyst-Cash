@@ -26,7 +26,7 @@ import {
 import { sanitizeManualInvestmentHoldings } from "./investmentHoldings.js";
 import { FULL_PROFILE_QA_ACTIVE_KEY, shouldRecoverFromFullProfileQaSeed } from "./qaSeed.js";
 import { relinkRenewalPaymentMethods } from "./renewalPaymentLinking.js";
-import { filterDeletedRenewals, getDeletedRenewalKeys } from "./renewalTombstones.js";
+import { clearDeletedRenewal } from "./renewalTombstones.js";
 import { isSafeImportKey, isSecuritySensitiveKey, sanitizePlaidForBackup } from "./securityKeys.js";
 import { pruneSignupBonusReferencesForActiveCards } from "./signupBonusCleanup.js";
 import { db } from "./utils.js";
@@ -599,12 +599,11 @@ export async function restoreBackupPayload(backup) {
   }
   backup = normalizeBackupPayloadAuditRecords(backup);
   const existingAutoBackupInterval = await db.get("auto-backup-interval");
-  const deletedRenewalKeys = await getDeletedRenewalKeys();
 
   const sanitizedPortfolio = sanitizeBackupPortfolioData({
     cards: backup.data["card-portfolio"],
     bankAccounts: backup.data["bank-accounts"],
-    renewals: filterDeletedRenewals(backup.data["renewals"], deletedRenewalKeys),
+    renewals: backup.data["renewals"],
   });
   if ("card-portfolio" in backup.data) backup.data["card-portfolio"] = sanitizedPortfolio.cards;
   if ("bank-accounts" in backup.data) backup.data["bank-accounts"] = sanitizedPortfolio.bankAccounts;
@@ -639,6 +638,10 @@ export async function restoreBackupPayload(backup) {
     const restoredPlaid = await restoreSanitizedPlaidConnections(sanitizedPlaid);
     plaidReconnectCount = restoredPlaid.reconnectCount;
     count++;
+  }
+
+  if (Array.isArray(backup.data["renewals"])) {
+    await Promise.all(backup.data["renewals"].map((renewal) => clearDeletedRenewal(renewal).catch(() => undefined)));
   }
 
   const disconnectedIds = await getDisconnectedPlaidItemIdList();

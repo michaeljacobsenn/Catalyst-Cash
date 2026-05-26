@@ -706,7 +706,9 @@ export interface PlaidInvestmentAccount {
   _plaidAccountId: string;
   _plaidConnectionId: string;
   _plaidLastSync?: string | null;
+  _plaidHoldingsStatus?: "synced" | "empty" | "unavailable" | null;
   _plaidHoldingsLastSync?: string | null;
+  _plaidHoldingsUnavailableReason?: string | null;
 }
 
 export interface PlaidInvestmentHolding {

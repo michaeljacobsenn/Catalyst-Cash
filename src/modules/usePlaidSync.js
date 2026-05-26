@@ -16,9 +16,11 @@
     ensureConnectionAccountsPresent,
     fetchAllBalancesAndLiabilities,
     fetchAllTransactions,
+    fetchInvestmentHoldings,
     forceBackendSync,
     getConnections,
     maintainBackendSync,
+    mergeInvestmentHoldingsIntoPlaidInvestments,
     reconcilePlaidConnectionAccess,
     saveConnectionLinks,
   } from "./plaid.js";
@@ -393,13 +395,13 @@ function buildIssueWarningMessage(allIssues = []) {
   if (allIssues.length === 1) {
     return reconnectCount > 0
       ? `${issueNames || "This institution"} needs reconnect before live balances can resume.`
-      : `${issueNames || "This institution"} is still showing cached balances.`;
+      : `${issueNames || "This institution"} is showing saved balances until Plaid returns a fresh snapshot.`;
   }
 
-  const reconnectSuffix = reconnectCount > 0
-    ? ` ${reconnectCount} ${reconnectCount === 1 ? "institution needs" : "institutions need"} reconnect.`
-    : " Reconnect is only needed if marked below.";
-  return `${allIssues.length} linked institutions still need attention.${reconnectSuffix}`;
+  if (reconnectCount > 0) {
+    return `${allIssues.length} linked institutions need review. ${reconnectCount} ${reconnectCount === 1 ? "needs" : "need"} reconnect.`;
+  }
+  return `${allIssues.length} linked institutions are showing saved balances. No action needed unless reconnect is marked.`;
 }
 
 export async function refreshTransactionsAfterSync({
@@ -723,6 +725,28 @@ export function usePlaidSync({
           successCount++;
         } else if (res?._pendingSync) {
           pendingCount++;
+        }
+      }
+
+      const investmentConnectionIds = Array.from(new Set(
+        allInvests
+          .map(account => String(account?._plaidConnectionId || "").trim())
+          .filter(connectionId => connectionId && syncConnectionIds.includes(connectionId))
+      ));
+      if (!background && investmentConnectionIds.length > 0) {
+        try {
+          const holdingsResult = await fetchInvestmentHoldings({ connectionIds: investmentConnectionIds });
+          const mergedInvestments = mergeInvestmentHoldingsIntoPlaidInvestments(allInvests, holdingsResult);
+          const changed = mergedInvestments.length !== allInvests.length ||
+            mergedInvestments.some((account, index) => account !== allInvests[index]);
+          if (changed) {
+            allInvests = mergedInvestments;
+            investmentsChanged = true;
+          }
+        } catch (error) {
+          log.warn("sync", "Investment holdings sync did not complete", {
+            error: error instanceof Error ? error.message : String(error),
+          });
         }
       }
 

@@ -13,9 +13,11 @@ import { reviewPlaidDuplicateCandidates } from "../plaidDuplicateResolution.js";
     disconnectConnectionPortfolioRecords,
     ensureConnectionAccountsPresent,
     fetchBalancesAndLiabilities,
+    fetchInvestmentHoldings,
     forceBackendSync,
     getConnections,
     getPreferredFreeConnectionId,
+    mergeInvestmentHoldingsIntoPlaidInvestments,
     purgeStoredTransactionsForConnection,
     reconcilePlaidConnectionAccess,
     reconnectBank,
@@ -467,10 +469,22 @@ export default function PlaidSection({
           setCards(allCards);
           setBankAccounts(allBanks);
           if (syncData.updatedPlaidInvestments) {
+            let nextPlaidInvestments = syncData.updatedPlaidInvestments;
+            try {
+              const holdingsResult = await fetchInvestmentHoldings({ connectionId: connection.id });
+              nextPlaidInvestments = mergeInvestmentHoldingsIntoPlaidInvestments(
+                syncData.updatedPlaidInvestments,
+                holdingsResult
+              ) as PlaidInvestmentAccount[];
+            } catch (holdingsErr) {
+              void log.warn("plaid", "Investment holdings fetch after connect failed", {
+                error: holdingsErr instanceof Error ? holdingsErr.message : String(holdingsErr),
+              });
+            }
             setFinancialConfig({
               type: "SET_FIELD",
               field: "plaidInvestments",
-              value: syncData.updatedPlaidInvestments,
+              value: nextPlaidInvestments,
             });
           }
           await saveConnectionLinks(refreshed);

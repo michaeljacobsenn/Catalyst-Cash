@@ -224,7 +224,16 @@ export default function CreditUtilizationWidget() {
                             </div>
                         </div>
                     </div>
-                    <div style={{ position: "relative", width: gaugeSize, height: gaugeSize, justifySelf: "end", flexShrink: 0 }}>
+                    <div
+                        style={{
+                            position: "relative",
+                            width: gaugeSize,
+                            height: gaugeSize,
+                            justifySelf: "end",
+                            flexShrink: 0,
+                            marginTop: totalCreditLimit > 0 ? 30 : 14,
+                        }}
+                    >
                         <svg
                             width={gaugeSize}
                             height={gaugeSize}

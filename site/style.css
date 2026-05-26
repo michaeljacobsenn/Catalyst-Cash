@@ -4938,3 +4938,557 @@ p.lead {
     width: min(178px, 46vw);
   }
 }
+
+/* Final flat product-site polish
+   Keeps the marketing pages aligned with the app's crisp dark UI without
+   returning to heavy glass/card surfaces. */
+.system-row {
+  display: block !important;
+  grid-template-columns: none !important;
+  gap: 0 !important;
+}
+
+.system-copy {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.system-index {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  margin: 4px 0 0;
+  background: rgba(72, 129, 255, 0.13);
+  border-color: rgba(72, 129, 255, 0.28);
+  color: #67a3ff;
+}
+
+.system-row:nth-child(2) .system-index {
+  background: rgba(52, 241, 163, 0.11);
+  border-color: rgba(52, 241, 163, 0.26);
+  color: #34f1a3;
+}
+
+.system-row:nth-child(3) .system-index {
+  background: rgba(154, 114, 255, 0.13);
+  border-color: rgba(154, 114, 255, 0.28);
+  color: #a877ff;
+}
+
+.system-copy h3,
+.system-copy p,
+.system-points {
+  grid-column: 2;
+}
+
+.system-copy h3 {
+  max-width: 17ch;
+  margin-bottom: 10px;
+}
+
+.system-copy p,
+.system-points {
+  max-width: 48rem;
+}
+
+.system-row:nth-child(1) .system-copy h3,
+.guide-content .section-head:nth-of-type(1) h2 {
+  color: #eef6ff;
+}
+
+.system-row:nth-child(2) .system-copy h3 {
+  color: #f0fff8;
+}
+
+.system-row:nth-child(3) .system-copy h3 {
+  color: #f7f2ff;
+}
+
+.home-page .pricing,
+.guide-content .pricing {
+  position: relative;
+  gap: 0 !important;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.home-page .pricing::before,
+.guide-content .pricing::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: min(520px, 70vw);
+  height: 1px;
+  background: linear-gradient(90deg, rgba(154, 114, 255, 0.82), rgba(52, 241, 163, 0.76), rgba(52, 241, 163, 0));
+  pointer-events: none;
+}
+
+.home-page .price-card,
+.guide-content .price-card {
+  min-width: 0;
+  padding: clamp(28px, 4vw, 44px) clamp(24px, 4vw, 48px);
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.home-page .price-card + .price-card,
+.guide-content .price-card + .price-card {
+  border-left: 1px solid var(--line) !important;
+}
+
+.home-page .price-card.pro,
+.guide-content .price-card.pro {
+  background: linear-gradient(90deg, rgba(52, 241, 163, 0.045), transparent 48%) !important;
+}
+
+.price-amount strong,
+.yearly-price strong,
+.compare-price-option strong {
+  letter-spacing: -0.045em;
+}
+
+.price-card.free .price-amount strong {
+  color: #ffffff;
+}
+
+.price-card.pro h3,
+.price-card.pro li::before {
+  color: #34f1a3;
+}
+
+.price-card ul {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.price-card li {
+  margin-bottom: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(197, 219, 241, 0.075);
+}
+
+.yearly-highlight {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+  margin-top: 0;
+  padding: 22px 0;
+  border: 0;
+  border-top: 1px solid rgba(197, 219, 241, 0.13);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.yearly-highlight.monthly-highlight {
+  border-top-color: rgba(154, 114, 255, 0.34);
+}
+
+.yearly-badge,
+.monthly-badge,
+.price-badge,
+.compare-price-option span {
+  width: fit-content;
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--font-mono);
+  letter-spacing: 0.12em;
+}
+
+.yearly-badge {
+  color: #74e7ae;
+  border-color: rgba(52, 241, 163, 0.28);
+}
+
+.monthly-badge,
+.price-badge {
+  color: #a877ff;
+  border-color: rgba(154, 114, 255, 0.34);
+}
+
+.pricing-note-box {
+  margin-top: 26px;
+  padding: 22px 0 0;
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.pricing-note-icon {
+  background: rgba(52, 241, 163, 0.12);
+  color: #34f1a3;
+}
+
+.guide-content .section {
+  padding-top: clamp(56px, 6vw, 88px);
+  padding-bottom: clamp(18px, 3vw, 34px);
+}
+
+.guide-content .section-head {
+  max-width: 900px;
+}
+
+.home-page .section > .section-head,
+.guide-content .section > .section-head,
+.legal-content .section > .section-head,
+.faq-category-head,
+.compare-page .section-head {
+  position: relative;
+  padding-top: 26px;
+}
+
+.home-page .section > .section-head::before,
+.guide-content .section > .section-head::before,
+.legal-content .section > .section-head::before,
+.faq-category-head::before,
+.compare-page .section-head::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: min(420px, 62vw);
+  height: 1px;
+  background: linear-gradient(90deg, rgba(52, 241, 163, 0.78), rgba(154, 114, 255, 0.74), rgba(154, 114, 255, 0));
+}
+
+.home-page .section:nth-of-type(even) > .section-head::before,
+.guide-content .section:nth-of-type(even) > .section-head::before,
+.legal-content .section:nth-of-type(even) > .section-head::before,
+.faq-category:nth-child(even) .faq-category-head::before,
+.compare-page .section:nth-of-type(even) .section-head::before {
+  background: linear-gradient(90deg, rgba(154, 114, 255, 0.78), rgba(52, 241, 163, 0.72), rgba(52, 241, 163, 0));
+}
+
+.guide-content .section-head h2,
+.legal-content .section-head h2,
+.faq-category-head h2 {
+  max-width: 16ch;
+}
+
+.fit-grid,
+.steps,
+.app-map-grid,
+.summary-grid,
+.policy-grid,
+.term-grid,
+.adv-grid,
+.honesty-grid,
+.resource-grid,
+.competitor-grid,
+.compare-summary-strip,
+.compare-proof-grid {
+  gap: 0 !important;
+  border-top: 1px solid rgba(52, 241, 163, 0.24);
+  border-left: 1px solid var(--line);
+}
+
+.fit-card,
+.step-card,
+.app-map-card,
+.summary-card,
+.policy-card,
+.term-card,
+.adv-card,
+.honesty-card,
+.resource-card,
+.comp-card,
+.compare-summary-card,
+.compare-proof-point {
+  padding: clamp(24px, 3vw, 38px) !important;
+  border: 0 !important;
+  border-right: 1px solid var(--line) !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.step-card:nth-child(3n + 1),
+.fit-card:nth-child(3n + 1),
+.app-map-card:nth-child(3n + 1),
+.summary-card:nth-child(3n + 1),
+.policy-card:nth-child(3n + 1),
+.term-card:nth-child(3n + 1),
+.adv-card:nth-child(3n + 1),
+.comp-card:nth-child(3n + 1) {
+  border-top-color: rgba(103, 163, 255, 0.32) !important;
+}
+
+.step-card h3,
+.fit-card h3,
+.app-map-card h3,
+.summary-card h2,
+.policy-card h2,
+.term-card h2,
+.adv-card h3,
+.honesty-card h3,
+.resource-card h3,
+.comp-card h3 {
+  color: #f4f8ff !important;
+}
+
+.step-card h3::after,
+.fit-card h3::after,
+.app-map-card h3::after,
+.summary-card h2::after,
+.policy-card h2::after,
+.term-card h2::after,
+.adv-card h3::after,
+.honesty-card h3::after,
+.resource-card h3::after,
+.comp-card h3::after {
+  content: "";
+  display: block;
+  width: 34px;
+  height: 2px;
+  margin-top: 14px;
+  background: linear-gradient(90deg, #34f1a3, #9a72ff);
+}
+
+.step-index,
+.summary-card span,
+.policy-card span,
+.term-card span {
+  min-width: 0;
+  background: transparent !important;
+  border-color: rgba(154, 114, 255, 0.42) !important;
+  color: #a877ff !important;
+}
+
+.guide-stat-card,
+.panel,
+.compare-verdict,
+.compare-price-card {
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.guide-stat-card {
+  padding: 22px 0 !important;
+}
+
+.guide-stat-card span,
+.guide-stat-card strong {
+  color: #34f1a3;
+}
+
+.compare-price-card {
+  padding: clamp(26px, 4vw, 44px) 0 !important;
+}
+
+.compare-price-options {
+  position: relative;
+  gap: 0 !important;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.compare-price-options::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: min(520px, 70vw);
+  height: 1px;
+  background: linear-gradient(90deg, rgba(154, 114, 255, 0.82), rgba(52, 241, 163, 0.76), rgba(52, 241, 163, 0));
+  pointer-events: none;
+}
+
+.compare-price-option {
+  padding: 22px !important;
+  border: 0 !important;
+  border-right: 1px solid var(--line) !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.compare-price-option.featured {
+  background: linear-gradient(180deg, rgba(52, 241, 163, 0.05), transparent) !important;
+}
+
+.compare-proof-card {
+  padding: clamp(26px, 4vw, 44px) 0 0 !important;
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.faq-search-panel {
+  padding: 0 0 28px !important;
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.faq-search-top {
+  padding-top: 26px;
+}
+
+.faq-search-field input {
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  background: transparent;
+}
+
+.faq-chip,
+.faq-clear,
+.faq-summary-tag,
+.faq-toggle {
+  background: transparent;
+}
+
+.faq-search-results {
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  background: rgba(52, 241, 163, 0.045);
+}
+
+.faq-groups {
+  gap: clamp(46px, 5vw, 72px);
+}
+
+.faq-category {
+  padding-top: clamp(34px, 5vw, 58px);
+}
+
+.faq-accordion {
+  position: relative;
+  gap: 0;
+  border-top: 1px solid var(--line);
+}
+
+.faq-accordion::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: min(520px, 70vw);
+  height: 1px;
+  background: linear-gradient(90deg, rgba(52, 241, 163, 0.8), rgba(154, 114, 255, 0.74), rgba(154, 114, 255, 0));
+  pointer-events: none;
+}
+
+.faq-item {
+  border: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.faq-item summary {
+  padding: 22px 0;
+}
+
+.faq-answer {
+  padding: 0 0 22px;
+}
+
+.legal-content .meta {
+  border-radius: 0;
+  background: transparent;
+  border-left: 0;
+  border-right: 0;
+}
+
+.legal-content .summary-card p,
+.legal-content .policy-card p,
+.legal-content .term-card p,
+.legal-content .policy-card ul,
+.legal-content .term-card ul {
+  color: #aab6ca;
+}
+
+.legal-content .policy-card li,
+.legal-content .term-card li {
+  color: #aab6ca;
+}
+
+.cta-band,
+.final-cta {
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.button-primary,
+.button-secondary {
+  box-shadow: none;
+}
+
+@media (max-width: 980px) {
+  .home-page .price-card + .price-card,
+  .guide-content .price-card + .price-card {
+    border-left: 0 !important;
+    border-top: 1px solid var(--line) !important;
+  }
+
+  .system-copy {
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .system-index {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 720px) {
+  .system-copy {
+    grid-template-columns: 1fr;
+  }
+
+  .system-index,
+  .system-copy h3,
+  .system-copy p,
+  .system-points {
+    grid-column: auto;
+  }
+
+  .yearly-highlight {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .fit-grid,
+  .steps,
+  .app-map-grid,
+  .summary-grid,
+  .policy-grid,
+  .term-grid,
+  .adv-grid,
+  .honesty-grid,
+  .resource-grid,
+  .competitor-grid,
+  .compare-summary-strip,
+  .compare-proof-grid,
+  .compare-price-options {
+    grid-template-columns: 1fr !important;
+  }
+}

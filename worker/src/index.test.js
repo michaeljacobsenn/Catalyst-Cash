@@ -4308,7 +4308,7 @@ describe("Plaid transaction sync migration", () => {
         });
         expect(body.products).toBeUndefined();
         expect(body.optional_products).toBeUndefined();
-        expect(body.additional_consented_products).toBeUndefined();
+        expect(body.additional_consented_products).toEqual(["liabilities", "investments"]);
         return new Response(JSON.stringify({ link_token: "link-update-token" }), { status: 200 });
       }
       throw new Error(`Unexpected fetch ${url}`);
@@ -4361,7 +4361,7 @@ describe("Plaid transaction sync migration", () => {
     await expect(response.json()).resolves.toMatchObject({ link_token: "link-oauth-token" });
   });
 
-  it("requests only transactions plus liabilities consent for personal finance linking", async () => {
+  it("requests transactions plus liabilities and investments consent for personal finance linking", async () => {
     const env = makeEnv({ DB: new FakeD1() });
     const session = await issueSessionFor(env, { "X-Device-ID": "plaid-products-device" });
 
@@ -4371,13 +4371,13 @@ describe("Plaid transaction sync migration", () => {
         const body = JSON.parse(String(init?.body || "{}"));
         expect(body.products).toEqual(["transactions"]);
         expect(body.optional_products).toBeUndefined();
-        expect(body.additional_consented_products).toEqual(["liabilities"]);
+        expect(body.additional_consented_products).toEqual(["liabilities", "investments"]);
         const requestedProducts = [
           ...(body.products || []),
           ...(body.optional_products || []),
           ...(body.additional_consented_products || []),
         ];
-        expect(requestedProducts).not.toEqual(expect.arrayContaining(["identity", "auth", "income", "assets", "investments"]));
+        expect(requestedProducts).not.toEqual(expect.arrayContaining(["identity", "auth", "income", "assets"]));
         return new Response(JSON.stringify({ link_token: "link-products-token" }), { status: 200 });
       }
       throw new Error(`Unexpected fetch ${url}`);
@@ -4407,7 +4407,7 @@ describe("Plaid transaction sync migration", () => {
       if (url.endsWith("/link/token/create")) {
         const body = JSON.parse(String(init?.body || "{}"));
         if (fetchMock.mock.calls.length === 1) {
-          expect(body.additional_consented_products).toEqual(["liabilities"]);
+          expect(body.additional_consented_products).toEqual(["liabilities", "investments"]);
           return new Response(JSON.stringify({
             error_code: "INVALID_FIELD",
             error_message: "additional_consented_products contains a product that is not enabled",
@@ -4446,7 +4446,7 @@ describe("Plaid transaction sync migration", () => {
       if (url.endsWith("/link/token/create")) {
         const body = JSON.parse(String(init?.body || "{}"));
         if (fetchMock.mock.calls.length === 1) {
-          expect(body.additional_consented_products).toEqual(["liabilities"]);
+          expect(body.additional_consented_products).toEqual(["liabilities", "investments"]);
           return new Response(JSON.stringify({
             error_code: "INVALID_FIELD",
             error_message: "invalid field",

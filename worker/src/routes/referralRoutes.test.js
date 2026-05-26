@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleReferralRoute } from "./referralRoutes.js";
 
+function isoHoursAgo(hours) {
+  return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+}
+
+function sqlHoursAgo(hours) {
+  return isoHoursAgo(hours).slice(0, 19).replace("T", " ");
+}
+
 class ReferralD1 {
   constructor() {
     this.referrals = [];
@@ -103,7 +111,7 @@ class ReferralD1 {
         referee_revenuecat_app_user_id: revenueCatAppUserId,
         referee_code: refereeCode,
         status: "pending",
-        redeemed_at: "2026-04-26 04:00:00",
+        redeemed_at: sqlHoursAgo(24),
       });
       return;
     }
@@ -227,7 +235,7 @@ describe("referral routes", () => {
         entitlements: {
           "Catalyst Cash Pro": {
             expires_date: "2099-01-01T00:00:00Z",
-            purchase_date: "2026-04-26T04:01:00Z",
+            purchase_date: isoHoursAgo(23),
             product_identifier: "com.catalystcash.pro.monthly.v2",
           },
         },
@@ -262,7 +270,7 @@ describe("referral routes", () => {
         entitlements: {
           "Catalyst Cash Pro": {
             expires_date: "2099-01-01T00:00:00Z",
-            purchase_date: "2026-04-01T04:01:00Z",
+            purchase_date: isoHoursAgo(48),
             product_identifier: "com.catalystcash.pro.monthly.v2",
           },
         },

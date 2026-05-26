@@ -25,7 +25,9 @@ import {
   autoMatchAccounts,
   connectBank,
   fetchBalancesAndLiabilities,
+  fetchInvestmentHoldings,
   getConnections,
+  mergeInvestmentHoldingsIntoPlaidInvestments,
   purgeBrokenConnections,
   reassignStoredPlaidLink,
   saveConnectionLinks,
@@ -57,7 +59,6 @@ const AddAccountSheet = lazy(() => import("./AddAccountSheet.js"));
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 
 const ENABLE_PLAID = true;
-const VAULT_SYNC_CONTROL_HEIGHT = T.buttonHeight.sm - T.spacing.xs / 2;
 const BREAKDOWN_LABEL_STYLE = { fontSize: 10, fontWeight: 750, color: T.text.dim, letterSpacing: "0.08em", textTransform: "uppercase" as const, marginBottom: 3, fontFamily: T.font.mono };
 // One-time cleanup flag — runs once per app session
 let _purgeDone = false;
@@ -435,7 +436,16 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
               setCards(updatedCards);
               setBankAccounts(updatedBankAccounts);
               if (updatedPlaidInvestments) {
-                setFinancialConfig({ type: "SET_FIELD", field: "plaidInvestments", value: updatedPlaidInvestments });
+                let nextPlaidInvestments = updatedPlaidInvestments;
+                try {
+                  const holdingsResult = await fetchInvestmentHoldings({ connectionId: connection.id });
+                  nextPlaidInvestments = mergeInvestmentHoldingsIntoPlaidInvestments(updatedPlaidInvestments, holdingsResult) as PlaidInvestmentAccount[];
+                } catch (holdingsErr) {
+                  void log.warn("plaid", "Investment holdings fetch after connect failed", {
+                    error: holdingsErr instanceof Error ? holdingsErr.message : String(holdingsErr),
+                  });
+                }
+                setFinancialConfig({ type: "SET_FIELD", field: "plaidInvestments", value: nextPlaidInvestments });
               }
               await saveConnectionLinks(refreshed);
             }
@@ -745,7 +755,6 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     lineHeight: 1.05,
   };
   const showVaultHeaderRefresh = ENABLE_PLAID && hasPlaidLinkedItems;
-  const showVaultSyncToolbar = hasPlaidLinkedItems && lastPlaidSyncLabel && syncState.phase === "idle";
   const vaultProBanner = shouldShowGating() && !proEnabled ? (
     <EmptyStateProBannerFrame data-vault-pro-banner={hasAnyPortfolioItems ? "populated" : "empty"}>
       <ProBanner
@@ -858,48 +867,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
 
       {/* ─── Top Level Credit Health ─── */}
       <CreditUtilizationWidget />
-      {!showVaultSyncToolbar && !vaultProBanner && (
+      {!vaultProBanner && syncState.phase !== "syncing" && syncState.phase !== "warning" && (
         <div style={{ height: embedded ? 12 : 14, flexShrink: 0 }} aria-hidden="true" />
-      )}
-
-      {showVaultSyncToolbar && (
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            alignItems: "center",
-            gap: 7,
-            flexWrap: "wrap",
-            marginTop: embedded ? 10 : 12,
-            marginBottom: embedded ? 12 : 14,
-            padding: "0 4px",
-          }}
-        >
-          {showVaultSyncToolbar && (
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 5,
-                height: VAULT_SYNC_CONTROL_HEIGHT,
-                minHeight: VAULT_SYNC_CONTROL_HEIGHT,
-                padding: "0 11px",
-                borderRadius: 16,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.elevated,
-                color: T.text.secondary,
-                fontSize: 10,
-                fontWeight: 800,
-                fontFamily: T.font.mono,
-                letterSpacing: "0.03em",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Latest <span style={{ color: T.text.primary }}>{lastPlaidSyncDateShort || lastPlaidSyncLabel}</span>
-            </div>
-          )}
-        </div>
       )}
 
       {(syncState.phase === "syncing" || syncState.phase === "warning") && (
@@ -998,6 +967,15 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                     const issueMessage = issue?.message || "";
                     const issueAccent = getSyncIssueAccent(issueMessage);
                     const issueBadge = getSyncIssueBadge(issueMessage);
+                    const affectedNames = Array.isArray(issue.institutionNames) ? issue.institutionNames : [];
+                    const affectedPreview = affectedNames.slice(0, 4).join(", ");
+                    const affectedOverflow = Math.max(affectedNames.length - 4, 0);
+                    const issueTitle =
+                      issueBadge === "Reconnect"
+                        ? "Reconnect needed"
+                        : issueBadge === "Pending"
+                          ? "Refresh processing"
+                          : "Saved balance snapshot";
 
                     return (
                       <div
@@ -1011,7 +989,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                       >
                         <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "space-between", flexWrap: "wrap" }}>
                           <div style={{ fontSize: 11, fontWeight: 700, color: T.text.primary }}>
-                            {issue?.institutionName || "Bank"}
+                            {issueTitle}
                           </div>
                           <div
                             style={{
@@ -1030,15 +1008,9 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                         <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.4 }}>
                           {issueMessage || "Needs attention."}
                         </div>
-                        {issue.issueCount > 1 && (
-                          <div style={{ fontSize: 9.5, color: T.text.dim, lineHeight: 1.3 }}>
-                            Same status across {issue.issueCount} linked institutions.
-                          </div>
-                        )}
-                        {issue.cachedSnapshots.length > 0 && (
-                          <div style={{ fontSize: 9.5, color: T.text.dim, lineHeight: 1.35 }}>
-                            Recent cached snapshots: {issue.cachedSnapshots.slice(0, 2).join(", ")}
-                            {issue.cachedSnapshots.length > 2 ? `, +${issue.cachedSnapshots.length - 2} more` : ""}
+                        {affectedNames.length > 0 && (
+                          <div style={{ fontSize: 9.5, color: T.text.dim, lineHeight: 1.35, overflowWrap: "anywhere" }}>
+                            Affected: {affectedPreview}{affectedOverflow > 0 ? `, +${affectedOverflow} more` : ""}
                           </div>
                         )}
                       </div>

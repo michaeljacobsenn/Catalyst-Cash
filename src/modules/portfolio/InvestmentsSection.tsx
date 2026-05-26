@@ -489,6 +489,9 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                         const holdingsTotal = plaidHoldings.reduce((sum, holding) => sum + getPlaidHoldingValue(holding), 0);
                                                         const balanceRemainder = Number(pi._plaidBalance || 0) - holdingsTotal;
                                                         const hasHoldings = plaidHoldings.length > 0;
+                                                        const holdingsStatus = pi._plaidHoldingsStatus || null;
+                                                        const holdingsUnavailable = holdingsStatus === "unavailable";
+                                                        const holdingsEmptySynced = holdingsStatus === "empty";
                                                         const isHoldingsExpanded = Boolean(expandedPlaidHoldings[sourceId]);
                                                         const holdingsUpdatedLabel = formatPlaidHoldingsSyncDate(pi._plaidHoldingsLastSync);
                                                         const accountTypeLabel = getInvestmentAccountTypeLabel(pi, label);
@@ -528,14 +531,18 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                     <Mono size={12} weight={850} color={color}>
                                                                         {fmt(pi._plaidBalance)}
                                                                     </Mono>
-                                                                    <span style={investmentStatusChipStyle(hasHoldings ? T.status.blue : T.status.green)}>
-                                                                        {hasHoldings ? "Holdings" : "Balance only"}
+                                                                    <span style={investmentStatusChipStyle(hasHoldings ? T.status.blue : holdingsUnavailable ? T.status.amber : T.status.green)}>
+                                                                        {hasHoldings ? "Holdings" : holdingsUnavailable ? "Reconnect" : holdingsEmptySynced ? "No positions" : "Balance only"}
                                                                     </span>
                                                                 </div>
                                                                 <span style={{ fontSize: 8.5, color: T.text.muted, textAlign: "right", lineHeight: 1.3, maxWidth: 170 }}>
                                                                     {hasHoldings
                                                                         ? `${plaidHoldings.length} ${plaidHoldings.length === 1 ? "position" : "positions"}${holdingsUpdatedLabel ? ` · updated ${holdingsUpdatedLabel}` : ""}`
-                                                                        : "Awaiting holdings detail"}
+                                                                        : holdingsUnavailable
+                                                                            ? (pi._plaidHoldingsUnavailableReason || "Reconnect to enable positions.")
+                                                                            : holdingsEmptySynced
+                                                                                ? `No positions returned${holdingsUpdatedLabel ? ` · checked ${holdingsUpdatedLabel}` : ""}`
+                                                                                : "Sync to load holdings detail"}
                                                                 </span>
                                                                 <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
                                                                     <span style={investmentStatusChipStyle(color, isExcluded)}>

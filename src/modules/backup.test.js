@@ -536,6 +536,45 @@ describe("backup utilities", () => {
       expectCanonicalNextAction(dbStore.get("audit-history")[0]);
     });
 
+    it("restores backup renewals even when this device has matching deleted-renewal tombstones", async () => {
+      dbStore.set("deleted-renewal-keys-v1", [
+        "merchant:google ai pro|amount:2000",
+        "merchant:google ai pro|amount:2000|cadence:1:months",
+      ]);
+
+      await restoreBackupPayload({
+        app: "Catalyst Cash",
+        version: "2.0.0",
+        exportedAt: "2026-05-18T12:00:00.000Z",
+        data: {
+          renewals: [
+            {
+              id: "tracked-google-ai-pro",
+              name: "Google AI Pro",
+              amount: 20,
+              interval: 1,
+              intervalUnit: "months",
+              nextDue: "2026-06-22",
+            },
+            {
+              id: "icloud-plus",
+              name: "iCloud+",
+              amount: 2.99,
+              interval: 1,
+              intervalUnit: "months",
+              nextDue: "2026-06-10",
+            },
+          ],
+        },
+      });
+
+      expect(dbStore.get("renewals").map((renewal) => renewal.id)).toEqual([
+        "tracked-google-ai-pro",
+        "icloud-plus",
+      ]);
+      expect(dbStore.get("deleted-renewal-keys-v1")).toEqual([]);
+    });
+
     it("bounds restored audit history payloads to the 500-entry retention cap", async () => {
       await restoreBackupPayload({
         app: "Catalyst Cash",

@@ -211,30 +211,30 @@ export default function LockScreen() {
     ? {
         base: "#f6f8fc",
         veil: "rgba(246, 248, 252, 0.82)",
-        card: "#ffffff",
-        cardStrong: "#ffffff",
-        border: "rgba(144, 155, 175, 0.30)",
+        card: "transparent",
+        cardStrong: "transparent",
+        border: "transparent",
         text: "#121826",
         secondary: "#657184",
         muted: "#8b96a8",
-        key: "#ffffff",
-        keySoft: "rgba(237, 242, 248, 0.8)",
-        keyBorder: "rgba(144, 155, 175, 0.28)",
+        key: "transparent",
+        keySoft: "transparent",
+        keyBorder: "transparent",
         shadow: "none",
         keyShadow: "none",
       }
     : {
         base: "#050911",
         veil: "rgba(7, 13, 20, 0.82)",
-        card: "#080D17",
-        cardStrong: "#101827",
-        border: "rgba(148, 163, 184, 0.18)",
+        card: "transparent",
+        cardStrong: "transparent",
+        border: "transparent",
         text: "#F8FAFC",
         secondary: "#B3BED0",
         muted: "#7F8A9E",
-        key: "#111827",
-        keySoft: "#0C1320",
-        keyBorder: "rgba(148, 163, 184, 0.20)",
+        key: "transparent",
+        keySoft: "transparent",
+        keyBorder: "transparent",
         shadow: "none",
         keyShadow: "none",
       };
@@ -263,10 +263,10 @@ export default function LockScreen() {
             ? "Use Face ID again or enter your passcode."
             : "Your data stays on this iPhone behind your app lock.";
   const digitButtonStyle: CSSProperties = {
-    width: 74,
-    height: 62,
-    borderRadius: 18,
-    border: `1px solid ${palette.keyBorder}`,
+    width: 70,
+    height: 58,
+    borderRadius: 14,
+    border: "1px solid transparent",
     background: palette.key,
     color: palette.text,
     fontSize: 25,
@@ -279,10 +279,10 @@ export default function LockScreen() {
     boxShadow: palette.keyShadow,
   };
   const quietButtonStyle: CSSProperties = {
-    width: 74,
-    height: 62,
-    borderRadius: 18,
-    border: `1px solid ${palette.keyBorder}`,
+    width: 70,
+    height: 58,
+    borderRadius: 14,
+    border: "1px solid transparent",
     background: palette.keySoft,
     color: palette.secondary,
     display: "flex",
@@ -333,9 +333,9 @@ export default function LockScreen() {
           maxHeight: "100%",
           overflowY: "auto",
           WebkitOverflowScrolling: "touch",
-          borderRadius: 26,
-          border: `1px solid ${palette.border}`,
-          background: `linear-gradient(180deg, ${palette.cardStrong} 0%, ${palette.card} 30%, ${palette.card} 100%)`,
+          borderRadius: 0,
+          border: "none",
+          background: palette.card,
           boxShadow: "none",
           backdropFilter: "none",
           WebkitBackdropFilter: "none",
@@ -345,13 +345,19 @@ export default function LockScreen() {
         <div
           aria-hidden="true"
           style={{
-            height: 2,
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 4,
+            height: 3,
             width: "100%",
             borderRadius: 999,
             marginBottom: 24,
-            background: `linear-gradient(90deg, ${T.accent.primary}, ${T.accent.emerald})`,
+            overflow: "hidden",
           }}
-        />
+        >
+          <span style={{ background: T.accent.primary }} />
+          <span style={{ background: T.accent.emerald }} />
+        </div>
         <div style={{ display: "grid", justifyItems: "center", gap: 10, marginBottom: 24, textAlign: "center" }}>
           <div
             style={{
@@ -359,22 +365,22 @@ export default function LockScreen() {
               placeItems: "center",
               width: 72,
               height: 72,
-              borderRadius: 24,
-              background: "#0B111D",
-              border: `1px solid ${T.accent.emerald}24`,
+              borderRadius: 20,
+              background: `${T.accent.primary}0f`,
+              border: `1px solid ${T.accent.primary}28`,
               boxShadow: "none",
-              overflow: "hidden",
             }}
           >
             <div
               style={{
                 width: 56,
                 height: 56,
-                borderRadius: 18,
+                borderRadius: 16,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                overflow: "hidden",
+                background: `${T.accent.emerald}0f`,
+                border: `1px solid ${T.accent.emerald}24`,
               }}
             >
               {status === "unlocked" ? (
@@ -382,17 +388,7 @@ export default function LockScreen() {
               ) : failed || isLockedOut ? (
                 <AlertCircle size={25} color={T.status.red} strokeWidth={1.9} />
               ) : (
-                <img
-                  src="/icon-512.png"
-                  alt=""
-                  aria-hidden="true"
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                    display: "block",
-                  }}
-                />
+                <ShieldCheck size={27} color={T.accent.emerald} strokeWidth={1.85} />
               )}
             </div>
           </div>
@@ -414,7 +410,7 @@ export default function LockScreen() {
               fontSize: 11.5,
               fontWeight: 800,
               color: statusTone,
-              background: "#0D1A18",
+              background: `${statusTone}12`,
               border: `1px solid ${statusTone}34`,
               boxShadow: "none",
             }}
@@ -443,7 +439,7 @@ export default function LockScreen() {
                 padding: "0 14px",
                 borderRadius: 999,
                 border: `1px solid ${statusTone}34`,
-                background: "#0D1A18",
+                background: `${statusTone}12`,
                 color: statusTone,
                 display: "inline-flex",
                 alignItems: "center",
@@ -499,9 +495,9 @@ export default function LockScreen() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(3, 74px)",
+                gridTemplateColumns: "repeat(3, 70px)",
                 justifyContent: "center",
-                gap: "12px 17px",
+                gap: "10px 16px",
                 width: "100%",
               }}
             >

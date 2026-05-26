@@ -2624,9 +2624,10 @@ export default {
           }
           if (replacementItem?.access_token) {
             plaidBody.access_token = replacementItem.access_token;
+            plaidBody.additional_consented_products = ["liabilities", "investments"];
           } else {
             plaidBody.products = ["transactions"];
-            plaidBody.additional_consented_products = ["liabilities"];
+            plaidBody.additional_consented_products = ["liabilities", "investments"];
           }
           const plaidData = await createPlaidLinkTokenWithFallback(plaidDomain, env, plaidEndpoint, plaidBody);
           await markPlaidAction(env.DB, plaidActor.userId, "link-token", replaceItemId || "global");
@@ -2859,6 +2860,90 @@ export default {
             });
           }
           return new Response(JSON.stringify(plaidData), {
+            status: 200,
+            headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+          });
+        } else if (url.pathname === "/plaid/investments/holdings") {
+          if (!env.DB) {
+            return new Response(JSON.stringify({ error: "DB not configured" }), {
+              status: 500,
+              headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+            });
+          }
+
+          const requestedIds = [
+            reqBody.itemId,
+            reqBody.connectionId,
+            ...(Array.isArray(reqBody.itemIds) ? reqBody.itemIds : []),
+            ...(Array.isArray(reqBody.connectionIds) ? reqBody.connectionIds : []),
+          ]
+            .map(value => String(value || "").trim())
+            .filter(Boolean);
+          const requestedSet = new Set(requestedIds);
+          const { results: itemRows } = requestedSet.size > 0
+            ? await env.DB.prepare("SELECT access_token, item_id FROM plaid_items WHERE user_id = ?")
+                .bind(plaidActor.userId)
+                .all()
+            : await env.DB.prepare("SELECT access_token, item_id FROM plaid_items WHERE user_id = ?")
+                .bind(plaidActor.userId)
+                .all();
+          const targetRows = (itemRows || []).filter(row => {
+            const itemId = String(row?.item_id || "").trim();
+            return requestedSet.size === 0 || requestedSet.has(itemId);
+          });
+
+          if (!targetRows.length) {
+            return new Response(JSON.stringify({ error: "No Plaid investment items found" }), {
+              status: 404,
+              headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+            });
+          }
+
+          const holdingsByItem = {};
+          const unavailableItems = [];
+          const syncedAt = new Date().toISOString();
+
+          for (const row of targetRows) {
+            const itemId = String(row?.item_id || "").trim() || "default";
+            try {
+              const plaidData = await fetchPlaidJson(plaidDomain, "/investments/holdings/get", env, {
+                access_token: row.access_token,
+              });
+              holdingsByItem[itemId] = {
+                ...plaidData,
+                item_id: itemId,
+                last_synced_at: syncedAt,
+              };
+              await markPlaidDatasetTimestamp(env.DB, plaidActor.userId, itemId, "holdings");
+            } catch (err) {
+              const providerError = extractPlaidProviderError(err);
+              const detail = [
+                providerError.errorCode,
+                providerError.errorType,
+                providerError.rawMessage,
+              ].filter(Boolean).join(" ").toLowerCase();
+              const needsConsent = /product|consent|not enabled|not authorized|investments/.test(detail);
+              unavailableItems.push({
+                itemId,
+                reason: needsConsent ? "investment_consent_required" : "holdings_unavailable",
+                message: needsConsent
+                  ? "Reconnect this institution to enable investment positions."
+                  : "Plaid could not return positions for this institution yet.",
+              });
+              workerLog(env, "warn", "plaid-investments", "Investment holdings fetch failed", {
+                itemId,
+                errorCode: providerError.errorCode,
+                errorType: providerError.errorType,
+              });
+            }
+          }
+
+          return new Response(JSON.stringify({
+            success: Object.keys(holdingsByItem).length > 0,
+            holdingsByItem,
+            unavailableItems,
+            last_synced_at: syncedAt,
+          }), {
             status: 200,
             headers: buildHeaders(cors, { "Content-Type": "application/json" }),
           });
