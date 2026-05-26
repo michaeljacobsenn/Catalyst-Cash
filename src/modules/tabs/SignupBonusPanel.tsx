@@ -531,6 +531,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                 ? "Last known"
                 : item.status === "completed" ? "Goal hit" : item.status === "expired" ? "Expired" : item.status === "behind" ? "Needs more spend" : "On track";
             const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Pending" : formatMoney(item.totalSpend);
+            const isRetired = item.status === "completed" || item.status === "expired";
             return (
               <div key={item.bonus.id} data-rewards-list-row="welcome-bonus" style={rewardsListRowStyle()}>
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
@@ -550,10 +551,30 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                     <IconButton label="Remove bonus" onClick={() => { onChange(bonuses.filter((bonus) => bonus.id !== item.bonus.id)); haptic.warning(); }}><Trash2 size={13} /></IconButton>
                   </div>
                 </div>
+                {isRetired ? (
+                  <div style={{ borderRadius: 12, border: `1px solid ${tone}22`, background: `${tone}0f`, padding: "10px 11px", display: "grid", gap: 8 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 950, color: T.text.primary, lineHeight: 1.25 }}>
+                      {item.status === "completed" ? "Confirm the issuer posts the reward, then archive this tracker." : "This welcome offer window has passed."}
+                    </div>
+                    <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.4 }}>
+                      {item.status === "completed"
+                        ? "Catalyst keeps it out of Best Card scoring now that the spend target is met."
+                        : "Archive it, or edit the deadline and spend terms if the issuer renewed the offer."}
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) minmax(0, 1fr)", gap: 8 }}>
+                      <button type="button" onClick={() => startEditBonus(item.bonus)} style={secondaryActionStyle}>
+                        Edit terms
+                      </button>
+                      <button type="button" onClick={() => { onChange(bonuses.filter((bonus) => bonus.id !== item.bonus.id)); haptic.success(); }} style={primaryActionStyle}>
+                        {item.status === "completed" ? "Confirm & archive" : "Archive expired"}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 <div style={{ display: "grid", gap: 6 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8, color: T.text.secondary, fontSize: 10.5, fontWeight: 850 }}>
                     <span>{Math.round(item.progressPct)}% complete</span>
-                    <span>{formatMoney(item.remainingSpend)} left</span>
+                    <span>{item.status === "completed" ? "Target met" : `${formatMoney(item.remainingSpend)} left`}</span>
                   </div>
                   <div style={{ height: 8, borderRadius: 999, background: T.bg.surface, overflow: "hidden", border: `1px solid ${T.border.subtle}` }}>
                     <div style={{ width: `${item.progressPct}%`, height: "100%", borderRadius: 999, background: `linear-gradient(90deg, ${tone}, ${T.accent.primary})` }} />
@@ -561,8 +582,8 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))", gap: 8, paddingTop: 2 }}>
                   <MiniStat label="Spent" value={spentValue} />
-                  <MiniStat label="Left" value={formatMoney(item.remainingSpend)} />
-                  <MiniStat label="Pace" value={item.daysLeft === null ? "No deadline" : `${formatMoney(item.requiredDailySpend)}/day`} />
+                  <MiniStat label="Left" value={item.status === "completed" ? "Done" : formatMoney(item.remainingSpend)} />
+                  <MiniStat label="Pace" value={isRetired ? statusLabel : item.daysLeft === null ? "No deadline" : `${formatMoney(item.requiredDailySpend)}/day`} />
                   <MiniStat label="Bonus yield" value={`${item.bonusYield}%`} />
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -652,6 +673,13 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
 
 const formShellStyle = {
   ...rewardsFormWellStyle(),
+  borderRadius: 0,
+  border: "none",
+  borderTop: `1px solid ${T.accent.primary}34`,
+  borderBottom: `1px solid ${T.border.subtle}`,
+  background: "transparent",
+  boxShadow: "none",
+  padding: "14px 0",
 } as const;
 
 const formHeaderStyle = {
@@ -663,10 +691,12 @@ const formHeaderStyle = {
 
 const stepTabsStyle = {
   minHeight: 30,
-  padding: 3,
-  borderRadius: 999,
-  border: `1px solid ${T.border.subtle}`,
-  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+  padding: 0,
+  borderRadius: 0,
+  border: "none",
+  borderTop: `1px solid ${T.border.subtle}`,
+  borderBottom: `1px solid ${T.border.subtle}`,
+  background: "transparent",
   display: "flex",
   alignItems: "center",
   gap: 3,
@@ -675,7 +705,7 @@ const stepTabsStyle = {
 const stepTabStyle = {
   minHeight: 24,
   padding: "0 9px",
-  borderRadius: 999,
+  borderRadius: 0,
   border: "1px solid transparent",
   fontSize: 10,
   fontWeight: 900,
@@ -710,9 +740,11 @@ const linkButtonStyle = {
 
 const detectedCurrencyStyle = {
   minHeight: 44,
-  borderRadius: 12,
-  border: `1px solid ${T.border.default}`,
-  background: T.bg.surface,
+  borderRadius: 0,
+  border: "none",
+  borderTop: `1px solid ${T.border.subtle}`,
+  borderBottom: `1px solid ${T.border.subtle}`,
+  background: "transparent",
   color: T.text.primary,
   padding: "8px 12px",
   display: "grid",
@@ -722,9 +754,10 @@ const detectedCurrencyStyle = {
 
 const inputStyle = {
   minHeight: 42,
-  borderRadius: 13,
-  border: `1px solid ${T.border.default}`,
-  background: T.bg.surface,
+  borderRadius: 0,
+  border: "none",
+  borderBottom: `1px solid ${T.border.default}`,
+  background: "transparent",
   color: T.text.primary,
   padding: "0 12px",
   fontSize: 13,
@@ -742,10 +775,12 @@ const formActionRowStyle = {
 const primaryActionStyle = {
   minHeight: 42,
   padding: "0 14px",
-  borderRadius: 13,
+  borderRadius: 0,
   border: "none",
-  background: T.accent.primary,
-  color: "#fff",
+  borderTop: `1px solid ${T.accent.primary}55`,
+  borderBottom: `1px solid ${T.accent.primary}55`,
+  background: "transparent",
+  color: T.accent.primary,
   fontSize: 13,
   fontWeight: 900,
   cursor: "pointer",
@@ -754,9 +789,11 @@ const primaryActionStyle = {
 const secondaryActionStyle = {
   minHeight: 42,
   padding: "0 12px",
-  borderRadius: 13,
-  border: `1px solid ${T.border.default}`,
-  background: `${T.bg.surface}99`,
+  borderRadius: 0,
+  border: "none",
+  borderTop: `1px solid ${T.border.subtle}`,
+  borderBottom: `1px solid ${T.border.subtle}`,
+  background: "transparent",
   color: T.text.secondary,
   fontSize: 12,
   fontWeight: 900,

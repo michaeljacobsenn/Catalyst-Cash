@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import random
+import sys
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,12 +12,26 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIR = ROOT / "output" / "playwright" / "visual-pass-core-surfaces" / "iphone-max"
-OUTPUT_DIR = ROOT / "output" / "app-store-connect" / "ios-6.5"
-UPLOAD_DIR = ROOT / "output" / "app-store-connect" / "upload-ios-6.5"
+OUTPUT_ROOT = ROOT / "output" / "app-store-connect"
+OUTPUT_DIR = OUTPUT_ROOT / "ios-6.5"
+UPLOAD_DIR = OUTPUT_ROOT / "upload-ios-6.5"
 ICON_PATH = ROOT / "ios" / "App" / "App" / "public" / "icon-512.png"
 
 CANVAS = (1284, 2778)
 RNG = random.Random(4900)
+
+SIZE_PROFILES = {
+    "6.5": {
+        "canvas": (1284, 2778),
+        "output_dir": OUTPUT_ROOT / "ios-6.5",
+        "upload_dir": OUTPUT_ROOT / "upload-ios-6.5",
+    },
+    "6.9": {
+        "canvas": (1320, 2868),
+        "output_dir": OUTPUT_ROOT / "ios-6.9",
+        "upload_dir": OUTPUT_ROOT / "upload-ios-6.9",
+    },
+}
 
 
 @dataclass(frozen=True)
@@ -27,6 +42,7 @@ class Scene:
     title: str
     subtitle: str
     metric: str
+    proof: str
     colors: tuple[str, str, str, str]
     rotation: float
     phone_y: int
@@ -36,79 +52,122 @@ SCENES = [
     Scene(
         "01-safe-to-spend",
         "dashboard-top.png",
-        "WEEKLY MONEY SNAPSHOT",
-        "Know what is safe to spend",
-        "Bills, buffers, cash pressure, and the next move in one clean view.",
-        "A+  /  98",
+        "SAFE-TO-SPEND",
+        "Know what is safe before you spend",
+        "Catalyst turns cash, bills, buffers, and timing into one calm weekly money signal.",
+        "A+ SNAPSHOT",
+        "Clear next move",
         ("#050812", "#10233f", "#43f19a", "#9b6cff"),
         -3.0,
-        760,
+        805,
     ),
     Scene(
-        "02-weekly-audit",
-        "audit-home-top.png",
-        "FAST WEEKLY CHECK-IN",
-        "Run a real money audit",
-        "Turn balances, bills, and debt into a clear action plan for the week.",
-        "5 min",
-        ("#06080f", "#291842", "#9b6cff", "#43f19a"),
-        3.2,
-        775,
-    ),
-    Scene(
-        "03-bills-renewals",
+        "02-bills-renewals",
         "bills-top.png",
-        "UPCOMING PRESSURE",
-        "See bills before they hit",
-        "Track renewals, due dates, and shortfalls before they become stress.",
-        "$2.1k",
+        "BILLS + RENEWALS",
+        "Catch recurring spend before it catches you",
+        "See subscriptions, due dates, and monthly load before the account balance surprises you.",
+        "7 ACTIVE",
+        "No surprise bills",
         ("#06110f", "#102f26", "#43f19a", "#72d7ff"),
         -2.2,
-        775,
+        820,
+    ),
+    Scene(
+        "03-weekly-audit",
+        "audit-result-top.png",
+        "WEEKLY AUDIT",
+        "Turn the week into a clear money plan",
+        "Run a fast check-in, spot pressure points, and leave with one action worth taking.",
+        "A+ RESULT",
+        "Clear next move",
+        ("#06080f", "#291842", "#9b6cff", "#43f19a"),
+        3.2,
+        820,
     ),
     Scene(
         "04-budget-buckets",
         "budget-top.png",
-        "PRACTICAL BUDGETING",
-        "Plan every dollar without spreadsheets",
-        "Needs, wants, bills, and savings stay readable at a glance.",
-        "4 buckets",
+        "STARTER BUDGET",
+        "Build a plan that adapts to real life",
+        "Use tracked bills and audit context to seed editable buckets without spreadsheet work.",
+        "4 BUCKETS",
+        "Editable plan",
         ("#070b15", "#122a4b", "#72d7ff", "#9b6cff"),
         2.4,
-        775,
+        820,
     ),
     Scene(
         "05-card-rewards",
         "rewards-tracker-top.png",
-        "PAY SMARTER",
-        "Choose the right card before you pay",
-        "Compare rewards and balances before your next purchase decision.",
-        "Best card",
+        "CARD REWARDS",
+        "Know the card to use before you pay",
+        "Compare rewards, balances, bonuses, and offers before the purchase decision happens.",
+        "BEST CARD",
+        "Smarter checkout",
         ("#080711", "#2b1643", "#9b6cff", "#43f19a"),
         -3.4,
-        790,
+        835,
     ),
     Scene(
         "06-ask-ai",
         "chat-history-top.png",
-        "CONTEXT-AWARE AI",
-        "Ask about your money week",
-        "Get answers grounded in your audit, cash flow, and real constraints.",
-        "Ask AI",
+        "ASK AI",
+        "Ask sharper questions about your money",
+        "Get follow-up answers grounded in your audit, cash flow, cards, and real constraints.",
+        "PRIVATE AI",
+        "Useful every week",
         ("#050a13", "#132c43", "#72d7ff", "#9b6cff"),
         2.8,
-        770,
+        815,
     ),
     Scene(
         "07-private-backups",
         "backup-top.png",
-        "LOCAL-FIRST RECORDS",
-        "Backup and restore with confidence",
-        "Encrypted exports keep your money record portable and under control.",
-        "Encrypted",
+        "PRIVATE BACKUPS",
+        "Restore your money record with confidence",
+        "Encrypted exports help keep your bills, budgets, and setup portable and recoverable.",
+        "ENCRYPTED",
+        "Built to retain trust",
         ("#07090d", "#10241b", "#43f19a", "#72d7ff"),
         -2.7,
-        785,
+        830,
+    ),
+    Scene(
+        "08-vault",
+        "vault-middle.png",
+        "CONNECTED VAULT",
+        "See every institution in one clean view",
+        "Track cash, cards, investments, and holdings without losing the calm flat app feel.",
+        "FULL VAULT",
+        "Institutions visible",
+        ("#050812", "#10241b", "#43f19a", "#72d7ff"),
+        2.6,
+        825,
+    ),
+    Scene(
+        "09-audit-result",
+        "audit-result-top.png",
+        "AUDIT RESULT",
+        "Know exactly what changed this week",
+        "Readable results turn cash pressure, spending moves, and priorities into a usable plan.",
+        "A+ BRIEFING",
+        "Actionable summary",
+        ("#06080f", "#171f33", "#72d7ff", "#9b6cff"),
+        -2.4,
+        825,
+    ),
+    Scene(
+        "10-ledger",
+        "ledger-top.png",
+        "REWARDS LEDGER",
+        "Keep purchase history honest",
+        "Review recent transactions, missed rewards, and card choices from the same portfolio hub.",
+        "LIVE LEDGER",
+        "Spend record",
+        ("#050812", "#211736", "#9b6cff", "#43f19a"),
+        3.1,
+        825,
     ),
 ]
 
@@ -121,11 +180,15 @@ def hex_to_rgb(value: str) -> tuple[int, int, int]:
 def font(size: int, weight: str = "regular") -> ImageFont.FreeTypeFont:
     candidates = {
         "regular": [
+            "/System/Library/Fonts/SF-Pro-Text-Regular.otf",
+            "/System/Library/Fonts/Avenir Next.ttc",
             "/System/Library/Fonts/SFNS.ttf",
             "/System/Library/Fonts/HelveticaNeue.ttc",
             "/System/Library/Fonts/Helvetica.ttc",
         ],
         "bold": [
+            "/System/Library/Fonts/SF-Pro-Display-Bold.otf",
+            "/System/Library/Fonts/Avenir Next.ttc",
             "/System/Library/Fonts/SFNS.ttf",
             "/System/Library/Fonts/SFNSRounded.ttf",
             "/System/Library/Fonts/HelveticaNeue.ttc",
@@ -143,12 +206,15 @@ def font(size: int, weight: str = "regular") -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
-FONT_EYEBROW = font(28, "mono")
-FONT_TITLE = font(92, "bold")
-FONT_TITLE_SMALL = font(82, "bold")
-FONT_SUBTITLE = font(38)
-FONT_METRIC = font(32, "bold")
-FONT_BRAND = font(32, "bold")
+FONT_EYEBROW = font(24, "mono")
+FONT_TITLE = font(86, "bold")
+FONT_TITLE_SMALL = font(78, "bold")
+FONT_TITLE_TIGHT = font(70, "bold")
+FONT_SUBTITLE = font(34)
+FONT_METRIC = font(26, "bold")
+FONT_PROOF = font(24, "bold")
+FONT_BRAND = font(26, "bold")
+FONT_BRAND_META = font(17, "mono")
 
 
 def rounded_mask(size: tuple[int, int], radius: int) -> Image.Image:
@@ -188,16 +254,13 @@ def add_grain(img: Image.Image, opacity: int = 16) -> Image.Image:
 
 def draw_orbs(canvas: Image.Image, scene: Scene) -> None:
     _, _, accent, warm = scene.colors
-    for box, color, alpha in [
-        ((-180, 170, 490, 840), accent, 58),
-        ((790, 1180, 1550, 2040), warm, 42),
-        ((-140, 2260, 520, 2920), "#ffffff", 16),
-    ]:
-        layer = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
-        ld = ImageDraw.Draw(layer)
-        ld.ellipse(box, fill=(*hex_to_rgb(color), alpha))
-        layer = layer.filter(ImageFilter.GaussianBlur(80))
-        canvas.alpha_composite(layer)
+    layer = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    ld.rounded_rectangle((-70, 188, CANVAS[0] + 70, 520), radius=0, fill=(*hex_to_rgb(accent), 18))
+    ld.rounded_rectangle((-80, CANVAS[1] - 610, CANVAS[0] + 80, CANVAS[1] - 118), radius=0, fill=(*hex_to_rgb(warm), 16))
+    ld.line((72, 188, CANVAS[0] - 72, 188), fill=(*hex_to_rgb(warm), 52), width=1)
+    ld.line((72, CANVAS[1] - 610, CANVAS[0] - 72, CANVAS[1] - 610), fill=(*hex_to_rgb(accent), 42), width=1)
+    canvas.alpha_composite(layer)
 
 
 def text_wrap(draw: ImageDraw.ImageDraw, text: str, fnt: ImageFont.ImageFont, max_width: int) -> list[str]:
@@ -225,13 +288,30 @@ def draw_multiline(draw: ImageDraw.ImageDraw, xy: tuple[int, int], lines: list[s
     return y
 
 
+def draw_tracked_text(
+    draw: ImageDraw.ImageDraw,
+    xy: tuple[int, int],
+    text: str,
+    fnt: ImageFont.ImageFont,
+    fill,
+    tracking: int = 0,
+) -> int:
+    x, y = xy
+    for char in text:
+        draw.text((x, y), char, font=fnt, fill=fill)
+        bbox = draw.textbbox((x, y), char, font=fnt)
+        x += bbox[2] - bbox[0] + tracking
+    return x
+
+
 def icon_badge() -> Image.Image:
-    icon = Image.open(ICON_PATH).convert("RGBA").resize((76, 76), Image.Resampling.LANCZOS)
-    badge = Image.new("RGBA", (338, 108), (0, 0, 0, 0))
+    icon = Image.open(ICON_PATH).convert("RGBA").resize((58, 58), Image.Resampling.LANCZOS)
+    badge = Image.new("RGBA", (364, 92), (0, 0, 0, 0))
     d = ImageDraw.Draw(badge)
-    d.rounded_rectangle((0, 0, 338, 108), radius=54, fill=(255, 255, 255, 22), outline=(255, 255, 255, 42), width=2)
-    badge.alpha_composite(icon, (16, 16))
-    d.text((108, 35), "Catalyst Cash", font=FONT_BRAND, fill=(246, 250, 255, 245))
+    d.rounded_rectangle((0, 0, 92, 92), radius=28, fill=(255, 255, 255, 16), outline=(255, 255, 255, 36), width=2)
+    badge.alpha_composite(icon, (17, 17))
+    d.text((112, 21), "Catalyst Cash", font=FONT_BRAND, fill=(246, 250, 255, 250))
+    draw_tracked_text(d, (114, 55), "PRIVATE MONEY OS", FONT_BRAND_META, (195, 209, 229, 210), 2)
     return badge
 
 
@@ -289,20 +369,34 @@ def render_scene(scene: Scene) -> Path:
     draw = ImageDraw.Draw(canvas, "RGBA")
     draw_orbs(canvas, scene)
 
-    canvas.alpha_composite(icon_badge(), (64, 70))
+    margin_x = 72
+    canvas.alpha_composite(icon_badge(), (margin_x, 64))
 
     accent = hex_to_rgb(scene.colors[2])
     warm = hex_to_rgb(scene.colors[3])
-    pill_w = 250
-    draw.rounded_rectangle((970, 78, 970 + pill_w, 166), radius=44, fill=(*accent, 34), outline=(*accent, 90), width=2)
-    draw.text((1004, 105), scene.metric, font=FONT_METRIC, fill=(238, 255, 250, 245))
+    metric_text_w = draw.textbbox((0, 0), scene.metric, font=FONT_METRIC)[2]
+    pill_w = max(248, metric_text_w + 74)
+    pill_x = CANVAS[0] - margin_x - pill_w
+    draw.rounded_rectangle((pill_x, 74, pill_x + pill_w, 152), radius=39, fill=(*accent, 42), outline=(*accent, 118), width=2)
+    draw.ellipse((pill_x + 26, 104, pill_x + 42, 120), fill=(*warm, 245))
+    draw.text((pill_x + 58, 101), scene.metric, font=FONT_METRIC, fill=(244, 255, 250, 248))
 
-    draw.text((72, 250), scene.eyebrow, font=FONT_EYEBROW, fill=(*warm, 245))
-    title_font = FONT_TITLE if len(scene.title) <= 31 else FONT_TITLE_SMALL
-    title_lines = text_wrap(draw, scene.title, title_font, 1120)
-    title_bottom = draw_multiline(draw, (68, 300), title_lines, title_font, (248, 250, 255, 255), 12)
-    subtitle_lines = text_wrap(draw, scene.subtitle, FONT_SUBTITLE, 1040)
-    draw_multiline(draw, (72, title_bottom + 24), subtitle_lines, FONT_SUBTITLE, (205, 218, 232, 235), 10)
+    copy_y = 228
+    draw_tracked_text(draw, (margin_x, copy_y), scene.eyebrow, FONT_EYEBROW, (*warm, 250), 3)
+    accent_line_y = copy_y + 46
+    draw.rounded_rectangle((margin_x, accent_line_y, margin_x + 128, accent_line_y + 6), radius=3, fill=(*warm, 238))
+    draw.rounded_rectangle((margin_x + 140, accent_line_y, margin_x + 238, accent_line_y + 6), radius=3, fill=(*accent, 238))
+
+    title_font = FONT_TITLE if len(scene.title) <= 34 else FONT_TITLE_SMALL if len(scene.title) <= 43 else FONT_TITLE_TIGHT
+    title_lines = text_wrap(draw, scene.title, title_font, 1110)
+    title_bottom = draw_multiline(draw, (margin_x - 4, copy_y + 72), title_lines, title_font, (248, 250, 255, 255), 6)
+    subtitle_lines = text_wrap(draw, scene.subtitle, FONT_SUBTITLE, 980)
+    subtitle_bottom = draw_multiline(draw, (margin_x, title_bottom + 22), subtitle_lines, FONT_SUBTITLE, (213, 224, 239, 236), 9)
+
+    proof_y = subtitle_bottom + 24
+    proof_w = draw.textbbox((0, 0), scene.proof, font=FONT_PROOF)[2] + 58
+    draw.rounded_rectangle((margin_x, proof_y, margin_x + proof_w, proof_y + 54), radius=18, fill=(7, 12, 22, 184), outline=(*warm, 118), width=2)
+    draw.text((margin_x + 26, proof_y + 14), scene.proof, font=FONT_PROOF, fill=(*warm, 246))
 
     phone = perspective_phone(make_phone(SOURCE_DIR / scene.source), scene.rotation)
     x = (CANVAS[0] - phone.width) // 2
@@ -344,11 +438,44 @@ def render_contact_sheet(paths: list[Path]) -> Path:
     return target
 
 
-def main() -> None:
+def render_size(size_label: str) -> list[Path]:
+    global CANVAS, OUTPUT_DIR, UPLOAD_DIR
+
+    profile = SIZE_PROFILES[size_label]
+    CANVAS = profile["canvas"]
+    OUTPUT_DIR = profile["output_dir"]
+    UPLOAD_DIR = profile["upload_dir"]
+
+    for folder in (OUTPUT_DIR, UPLOAD_DIR):
+        folder.mkdir(parents=True, exist_ok=True)
+        for pattern in ("*.png", "*.jpg", "*.jpeg"):
+            for stale in folder.glob(pattern):
+                stale.unlink()
+
     generated = [render_scene(scene) for scene in SCENES]
     copy_upload_assets(generated)
     contact_sheet = render_contact_sheet(generated)
-    print("\n".join(str(path) for path in [*generated, contact_sheet]))
+    return [*generated, contact_sheet]
+
+
+def main() -> None:
+    requested = []
+    for arg in sys.argv[1:]:
+        if arg.startswith("--sizes="):
+            requested.extend(value.strip() for value in arg.split("=", 1)[1].split(",") if value.strip())
+        elif arg.startswith("--size="):
+            requested.append(arg.split("=", 1)[1].strip())
+
+    sizes = requested or ["6.5"]
+    unknown = [size for size in sizes if size not in SIZE_PROFILES]
+    if unknown:
+        raise SystemExit(f"Unsupported App Store screenshot size(s): {', '.join(unknown)}")
+
+    paths: list[Path] = []
+    for size in sizes:
+        paths.extend(render_size(size))
+
+    print("\n".join(str(path) for path in paths))
 
 
 if __name__ == "__main__":

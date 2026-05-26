@@ -812,10 +812,12 @@ export default memo(function RenewalsTab({
           <div
             style={{
               display: "flex",
-              borderRadius: T.radius.md,
-              background: `${T.bg.elevated}`,
-              border: `1px solid ${T.border.default}`,
-              padding: 2,
+              borderRadius: 0,
+              background: "transparent",
+              border: "none",
+              borderTop: `1px solid ${T.border.subtle}`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              padding: 0,
               position: "relative",
             }}
           >
@@ -826,7 +828,7 @@ export default memo(function RenewalsTab({
                 left: `calc(${editStep * 33.33}% + 2px)`,
                 width: "calc(33.33% - 4px)",
                 height: "calc(100% - 4px)",
-                borderRadius: T.radius.sm,
+                borderRadius: 0,
                 background: T.accent.primaryDim,
                 transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
                 zIndex: 0,
@@ -842,7 +844,7 @@ export default memo(function RenewalsTab({
                 }}
                 style={{
                   flex: 1,
-                  padding: "7px 0",
+                  padding: "8px 0",
                   border: "none",
                   background: "transparent",
                   color: editStep === idx ? T.accent.primary : T.text.dim,
@@ -915,9 +917,11 @@ export default memo(function RenewalsTab({
               style={{
                 flex: 1,
                 padding: 10,
-                borderRadius: T.radius.sm,
+                borderRadius: 0,
                 border: "none",
-                background: T.accent.primaryDim,
+                borderTop: `1px solid ${T.accent.primary}44`,
+                borderBottom: `1px solid ${T.accent.primary}44`,
+                background: "transparent",
                 color: T.accent.primary,
                 fontSize: 11,
                 fontWeight: 800,
@@ -1399,10 +1403,12 @@ export default memo(function RenewalsTab({
           <div
             style={{
               display: "flex",
-              borderRadius: T.radius.md,
-              background: `${T.bg.elevated}`,
-              border: `1px solid ${T.border.default}`,
-              padding: 2,
+              borderRadius: 0,
+              background: "transparent",
+              border: "none",
+              borderTop: `1px solid ${T.border.subtle}`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              padding: 0,
               position: "relative",
             }}
           >
@@ -1413,7 +1419,7 @@ export default memo(function RenewalsTab({
                 left: `calc(${addStep * 33.33}% + 2px)`,
                 width: "calc(33.33% - 4px)",
                 height: "calc(100% - 4px)",
-                borderRadius: T.radius.sm,
+                borderRadius: 0,
                 background: T.accent.primaryDim,
                 transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
                 zIndex: 0,
@@ -1429,7 +1435,7 @@ export default memo(function RenewalsTab({
                 }}
                 style={{
                   flex: 1,
-                  padding: "7px 0",
+                  padding: "8px 0",
                   border: "none",
                   background: "transparent",
                   color: addStep === idx ? T.accent.primary : T.text.dim,
@@ -1513,15 +1519,17 @@ export default memo(function RenewalsTab({
           style={{
             flex: 1,
             padding: 12,
-            borderRadius: T.radius.sm,
+            borderRadius: 0,
             border: "none",
+            borderTop: `1px solid ${T.accent.primary}44`,
+            borderBottom: `1px solid ${T.accent.primary}44`,
             background:
               addStep < 2 || (addForm.name.trim() && addForm.amount)
-                ? T.accent.primary
-                : T.bg.card,
+                ? "transparent"
+                : "transparent",
             color:
               addStep < 2 || (addForm.name.trim() && addForm.amount)
-                ? T.bg.base
+                ? T.accent.primary
                 : T.text.muted,
             fontSize: 11,
             fontWeight: 800,
@@ -2364,10 +2372,12 @@ export default memo(function RenewalsTab({
                               <div
                                 style={{
                                   display: "flex",
-                                  borderRadius: T.radius.md,
-                                  background: `${T.bg.elevated}`,
-                                  border: `1px solid ${T.border.default}`,
-                                  padding: 2,
+                                  borderRadius: 0,
+                                  background: "transparent",
+                                  border: "none",
+                                  borderTop: `1px solid ${T.border.subtle}`,
+                                  borderBottom: `1px solid ${T.border.subtle}`,
+                                  padding: 0,
                                   position: "relative",
                                 }}
                               >
@@ -2378,7 +2388,7 @@ export default memo(function RenewalsTab({
                                     left: `calc(${editStep * 33.33}% + 2px)`,
                                     width: "calc(33.33% - 4px)",
                                     height: "calc(100% - 4px)",
-                                    borderRadius: T.radius.sm,
+                                    borderRadius: 0,
                                     background: T.accent.primaryDim,
                                     transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
                                     zIndex: 0,
@@ -2393,7 +2403,7 @@ export default memo(function RenewalsTab({
                                     }}
                                     style={{
                                       flex: 1,
-                                      padding: "7px 0",
+                                      padding: "8px 0",
                                       border: "none",
                                       background: "transparent",
                                       color: editStep === idx ? T.accent.primary : T.text.dim,
@@ -2466,9 +2476,11 @@ export default memo(function RenewalsTab({
                               style={{
                                 flex: 1,
                                 padding: 10,
-                                borderRadius: T.radius.sm,
+                                borderRadius: 0,
                                 border: "none",
-                                background: T.accent.primaryDim,
+                                borderTop: `1px solid ${T.accent.primary}44`,
+                                borderBottom: `1px solid ${T.accent.primary}44`,
+                                background: "transparent",
                                 color: T.accent.primary,
                                 fontSize: 11,
                                 fontWeight: 800,

@@ -1,9 +1,11 @@
   import type { Dispatch,SetStateAction } from "react";
-  import { useEffect,useState } from "react";
+  import { useEffect,useMemo,useState } from "react";
   import { Mono } from "../components.js";
   import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
   import { T } from "../constants.js";
+  import { useSettings } from "../contexts/SettingsContext.js";
+  import { buildDemoTransactions } from "../demoScenario.js";
   import { ChevronDown,DollarSign } from "../icons";
   import { getHydratedStoredTransactions } from "../storedTransactions.js";
   import { Card } from "../ui.js";
@@ -44,6 +46,13 @@ interface TransactionsSectionProps {
 
 export default function TransactionsSection({ collapsedSections, setCollapsedSections, proEnabled = false }: TransactionsSectionProps) {
     const [plaidTxns, setPlaidTxns] = useState<StoredTransaction[]>([]);
+    const { financialConfig } = useSettings();
+    const isDemoLedger = Boolean((financialConfig as { isDemoConfig?: boolean } | null | undefined)?.isDemoConfig);
+    const demoLedgerTxns = useMemo(() => {
+        if (!isDemoLedger) return [];
+        const stage = String((financialConfig as { _demoStage?: string } | null | undefined)?._demoStage || "everyday_momentum");
+        return buildDemoTransactions(new Date(), stage) as StoredTransaction[];
+    }, [financialConfig, isDemoLedger]);
 
     useEffect(() => {
         const loadStoredTransactions = async () => {
@@ -57,7 +66,9 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
         void loadStoredTransactions();
     }, [proEnabled]);
 
-    if (plaidTxns.length === 0) return null;
+    const visibleTxns = isDemoLedger ? demoLedgerTxns.slice(0, proEnabled ? 15 : 8) : plaidTxns;
+
+    if (visibleTxns.length === 0) return null;
 
     return (
         <div style={{ marginTop: 16 }}>
@@ -75,7 +86,7 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
                         </h2>
                         <div style={vaultMetricRailStyle()}>
                             <span style={vaultMetricPillStyle(T.text.secondary, { muted: true, maxWidth: 92 })}>
-                                {plaidTxns.length} shown
+                                {visibleTxns.length} shown
                             </span>
                         </div>
                     </div>
@@ -93,7 +104,7 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
 
             {!collapsedSections.transactions && (
                 <Card animate variant="glass" style={{ padding: 0, overflow: "hidden", background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})` }}>
-                    {plaidTxns.map((txn, i) => {
+                    {visibleTxns.map((txn, i) => {
                         const isPositive = txn.amount < 0;
                         const merchant = txn.description || txn.name || "Unknown";
                         const amountColor = isPositive ? T.status.green : T.status.red;
@@ -153,7 +164,7 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
                                     padding: "12px 14px",
                                     border: 0,
                                     borderRadius: 0,
-                                    borderBottom: i < plaidTxns.length - 1 ? `1px solid ${T.border.subtle}` : "none",
+                                    borderBottom: i < visibleTxns.length - 1 ? `1px solid ${T.border.subtle}` : "none",
                                     background: i % 2 === 0 ? "transparent" : `${T.bg.surface}55`,
                                     boxShadow: "none",
                                     transform: "none",

@@ -39,10 +39,11 @@ describe("Best Card surface structure", () => {
     const resultEnd = source.indexOf("{/* Controversial Merchant Warning */}", resultStart);
     const resultSource = source.slice(resultStart, resultEnd);
 
-    expect(resultSource.match(/data-best-card-result-card-face/g)).toHaveLength(1);
+    expect(resultSource).toContain("<BestCardFace");
     expect(resultSource).not.toContain("<CardBrandVisual");
     expect(resultSource).toContain("<BrandMark");
-    expect(resultSource).toContain("winnerLastFour");
+    expect(source).toContain('data-best-card-result-card-face="true"');
+    expect(source).toContain("winnerLastFour");
     expect(resultSource).not.toContain("<RewardCardToken");
   });
 
@@ -76,26 +77,29 @@ describe("Best Card surface structure", () => {
     expect(quickSource).toContain("T.font.mono");
   });
 
-  it("uses StatCard for Rewards snapshot metrics", async () => {
+  it("uses flat action rows for Rewards snapshot metrics", async () => {
     const source = await readBestCardSource();
     const snapshotStart = source.indexOf('data-best-card-snapshot-stats="true"');
     const snapshotEnd = source.indexOf("Largest opportunity", snapshotStart);
     const snapshotSource = source.slice(snapshotStart, snapshotEnd);
 
-    expect(snapshotSource).toContain("<StatCard");
+    expect(snapshotSource).toContain("<button");
+    expect(source.slice(source.lastIndexOf("<section", snapshotStart), snapshotStart)).toContain("sectionOpenStyle");
+    expect(snapshotSource).not.toContain("<StatCard");
     expect(snapshotSource).toContain("metric.label");
     expect(snapshotSource).toContain("metric.value");
     expect(snapshotSource).toContain("metric.detail");
   });
 
-  it("keeps Largest opportunity out of the Rewards snapshot card", async () => {
+  it("keeps Largest opportunity in a separate flat section after Rewards snapshot", async () => {
     const source = await readBestCardSource();
     const snapshotStart = source.indexOf('data-best-card-rewards-snapshot="true"');
     const largestStart = source.indexOf('data-best-card-largest-opportunity="true"');
     const between = source.slice(snapshotStart, largestStart);
 
     expect(largestStart).toBeGreaterThan(snapshotStart);
-    expect(between).toContain("</Card>");
+    expect(between).toContain("</section>");
+    expect(between).not.toContain('data-best-card-largest-opportunity="true"');
   });
 
   it("keeps Search Nearby canonical with an inline range row", async () => {
@@ -109,21 +113,22 @@ describe("Best Card surface structure", () => {
     expect(cardSource).not.toContain("0 10px 26px");
   });
 
-  it("recedes Search Nearby behind a compact reveal by default", async () => {
+  it("places Search Nearby under point values and before the primary command", async () => {
     const source = await readBestCardSource();
     const commandStart = source.indexOf('data-best-card-command-area="true"');
-    const nearbyStart = source.indexOf("data-best-card-nearby-entry", commandStart);
-    const quickStart = source.indexOf('data-best-card-quick-picks="true"', nearbyStart);
+    const nearbyStart = source.indexOf("data-best-card-nearby-entry");
+    const quickStart = source.indexOf('data-best-card-quick-picks="true"', commandStart);
     const nearbySource = source.slice(nearbyStart, quickStart);
 
     expect(commandStart).toBeGreaterThanOrEqual(0);
-    expect(nearbyStart).toBeGreaterThan(commandStart);
-    expect(quickStart).toBeGreaterThan(nearbyStart);
+    expect(nearbyStart).toBeGreaterThanOrEqual(0);
+    expect(nearbyStart).toBeLessThan(commandStart);
+    expect(quickStart).toBeGreaterThan(commandStart);
     expect(nearbySource).toContain('data-best-card-nearby-toggle="true"');
     expect(nearbySource).toContain("Use my location");
     expect(nearbySource).toContain("aria-expanded={nearbySearchExpanded}");
     expect(nearbySource).toContain('data-best-card-nearby-reveal="true"');
-    expect(nearbySource).toContain("nearbySearchExpanded &&");
+    expect(nearbySource).toContain("!nearbySearchExpanded) return null");
     expect(nearbySource).toContain("handleSelectMerchant(merchant, \"nearby\")");
   });
 
@@ -149,13 +154,14 @@ describe("Best Card surface structure", () => {
   it("keeps the primary search command ahead of subordinate sections", async () => {
     const source = await readBestCardSource();
     const commandStart = source.indexOf('data-best-card-command-area="true"');
-    const nearbyStart = source.indexOf("data-best-card-nearby-entry", commandStart);
-    const quickStart = source.indexOf('data-best-card-quick-picks="true"', nearbyStart);
+    const nearbyStart = source.indexOf("data-best-card-nearby-entry");
+    const quickStart = source.indexOf('data-best-card-quick-picks="true"', commandStart);
     const rewardsStatusStart = source.indexOf("data-best-card-rewards-status-entry", quickStart);
 
     expect(commandStart).toBeGreaterThanOrEqual(0);
-    expect(nearbyStart).toBeGreaterThan(commandStart);
-    expect(quickStart).toBeGreaterThan(nearbyStart);
+    expect(nearbyStart).toBeGreaterThanOrEqual(0);
+    expect(nearbyStart).toBeLessThan(commandStart);
+    expect(quickStart).toBeGreaterThan(commandStart);
     expect(rewardsStatusStart).toBeGreaterThan(quickStart);
   });
 

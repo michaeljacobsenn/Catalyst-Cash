@@ -170,6 +170,7 @@ const SEEDED_AUDIT = {
   date: "2026-04-20",
   provider: "backend",
   model: "gemini-2.5-flash",
+  demoScenarioId: "wealth_builder",
   parsed: {
     headerCard: {
       status: "GREEN",
@@ -278,6 +279,51 @@ const SEEDED_STORAGE = {
     investmentRoth: 7200,
     k401Balance: 18400,
     hsaBalance: 2100,
+    isDemoConfig: true,
+    _demoStage: "wealth_builder",
+    _preDemoSnapshot: {
+      payFrequency: "bi-weekly",
+      paycheckStandard: 3200,
+      currencyCode: "USD",
+    },
+    plaidInvestments: [
+      {
+        id: "visual-fidelity-brokerage",
+        institution: "Fidelity",
+        name: "Brokerage",
+        bucket: "brokerage",
+        _plaidBalance: 18640,
+        _plaidAccountId: "visual-fidelity-brokerage-acct",
+        _plaidConnectionId: "visual-fidelity",
+        _plaidHoldingsStatus: "synced",
+        _plaidHoldingsLastSync: "2026-05-24T14:00:00.000Z",
+        holdings: [
+          { security_id: "vti", ticker_symbol: "VTI", name: "Vanguard Total Stock Market ETF", quantity: 42, institution_price: 274.18, value: 11515.56 },
+          { security_id: "vxus", ticker_symbol: "VXUS", name: "Vanguard Total International Stock ETF", quantity: 88, institution_price: 64.32, value: 5660.16 },
+        ],
+      },
+      {
+        id: "visual-vanguard-roth",
+        institution: "Vanguard",
+        name: "Roth IRA",
+        bucket: "roth",
+        _plaidBalance: 11280,
+        _plaidAccountId: "visual-vanguard-roth-acct",
+        _plaidConnectionId: "visual-vanguard",
+        _plaidHoldingsStatus: "synced",
+        _plaidHoldingsLastSync: "2026-05-24T14:00:00.000Z",
+        holdings: [
+          { security_id: "voo", ticker_symbol: "VOO", name: "Vanguard S&P 500 ETF", quantity: 20, institution_price: 514.75, value: 10295 },
+        ],
+      },
+    ],
+    holdings: {
+      roth: [],
+      k401: [{ id: "visual-401k", symbol: "TARGET 2060", shares: 1, manualValue: 18400 }],
+      brokerage: [],
+      crypto: [{ id: "visual-btc", symbol: "BTC-USD", shares: 0.18, manualValue: 12400 }],
+      hsa: [{ id: "visual-hsa", symbol: "HSA CASH", shares: 1, manualValue: 2100 }],
+    },
   },
   "card-portfolio": SEEDED_CARDS,
   "bank-accounts": SEEDED_BANKS,
@@ -648,7 +694,7 @@ async function captureSamples(page, outputDir, slug, { rootSelector } = {}) {
 async function captureDashboardState(page, outputDir) {
   await waitForAppShell(page);
   await clickMainTab(page, "Home");
-  await page.getByRole("heading", { name: "Dashboard" }).first().waitFor({ state: "visible", timeout: 15000 });
+  await page.getByText(/Money Snapshot|Run one audit and unlock the dashboard/i).first().waitFor({ state: "visible", timeout: 15000 });
   return captureSamples(page, outputDir, "dashboard", { rootSelector: MAIN_PAGE_SELECTOR });
 }
 
@@ -659,10 +705,16 @@ async function captureAuditState(page, outputDir) {
   await runButton.waitFor({ state: "visible", timeout: 15000 });
   const home = await captureSamples(page, outputDir, "audit-home", { rootSelector: MAIN_PAGE_SELECTOR });
 
+  await page.getByText("April 20, 2026").first().click();
+  await page.getByText("Audit Summary").first().waitFor({ state: "visible", timeout: 15000 });
+  const result = await captureSamples(page, outputDir, "audit-result", { rootSelector: MAIN_PAGE_SELECTOR });
+  await page.getByRole("button", { name: /back/i }).first().click().catch(() => {});
+  await page.waitForTimeout(350);
+
   await runButton.click();
   await page.getByText("Prepare Weekly Audit").first().waitFor({ state: "visible", timeout: 15000 });
   const composer = await captureSamples(page, outputDir, "audit-composer", { rootSelector: INPUT_PAGE_SELECTOR });
-  return { home, composer };
+  return { home, result, composer };
 }
 
 async function captureBudgetState(page, outputDir) {
@@ -677,7 +729,7 @@ async function captureBillsState(page, outputDir) {
   await waitForAppShell(page);
   await clickMainTab(page, "Cashflow");
   await page.getByRole("button", { name: "Bills", exact: true }).click();
-  await page.getByText(/Recurring commitments|Monthly Burn Rate/i).first().waitFor({ state: "visible", timeout: 15000 });
+  await page.getByText(/Recurring commitments|Monthly Burn Rate|Recurring Spend/i).first().waitFor({ state: "visible", timeout: 15000 });
   return captureSamples(page, outputDir, "bills", { rootSelector: MAIN_PAGE_SELECTOR });
 }
 
@@ -685,8 +737,12 @@ async function captureVaultState(page, outputDir) {
   await waitForAppShell(page);
   await clickMainTab(page, "Portfolio");
   await page.getByRole("button", { name: "Vault", exact: true }).click();
-  await page.getByText(/Portfolio Snapshot|Liquid Cash/i).first().waitFor({ state: "visible", timeout: 15000 });
-  return captureSamples(page, outputDir, "vault", { rootSelector: MAIN_PAGE_SELECTOR });
+  await page.waitForTimeout(900);
+  const samples = await captureSamples(page, outputDir, "vault", { rootSelector: MAIN_PAGE_SELECTOR });
+  await setSurfaceScroll(page, { rootSelector: MAIN_PAGE_SELECTOR, progress: 0.5 });
+  await screenshotSection(page, path.join(outputDir, "vault-middle.png"));
+  await setSurfaceScroll(page, { rootSelector: MAIN_PAGE_SELECTOR, progress: 0 });
+  return samples;
 }
 
 async function captureRewardsState(page, outputDir) {
@@ -709,7 +765,11 @@ async function captureRewardsState(page, outputDir) {
   await page.getByText("Bonuses and activated offers").waitFor({ state: "visible", timeout: 15000 });
   const tracker = await captureSamples(page, outputDir, "rewards-tracker", { rootSelector: MAIN_PAGE_SELECTOR });
 
-  return { home, result, tracker };
+  await page.getByRole("button", { name: "Ledger", exact: true }).click();
+  await page.waitForTimeout(900);
+  const ledger = await captureSamples(page, outputDir, "ledger", { rootSelector: MAIN_PAGE_SELECTOR });
+
+  return { home, result, tracker, ledger };
 }
 
 async function captureChatState(page, outputDir) {

@@ -917,7 +917,7 @@ export const InlineTooltip = ({ term, children }: InlineTooltipProps) => {
 
 export function FormGroup({ children, label, style }: FormGroupProps) {
   return (
-    <div style={{ marginBottom: 20, ...style }}>
+    <div style={{ marginBottom: 14, ...style }}>
       {label && (
         <div style={{
           fontSize: 11,
@@ -933,10 +933,12 @@ export function FormGroup({ children, label, style }: FormGroupProps) {
         </div>
       )}
       <div style={{
-        background: T.bg.elevated,
-        borderRadius: T.radius.lg,
-        border: `1px solid ${T.border.subtle}`,
-        overflow: "hidden",
+        background: "transparent",
+        borderRadius: 0,
+        border: "none",
+        borderTop: `1px solid ${T.border.subtle}`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        overflow: "visible",
       }}>
         {children}
       </div>

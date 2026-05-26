@@ -96,9 +96,9 @@ describe("ai chat model", () => {
       compactEmbedded: true,
       denseEmbedded: true,
       ultraDenseEmbedded: true,
-      promptClamp: 0,
-      suggestionColumns: 1,
-      orbSize: 40,
+      promptClamp: 3,
+      suggestionColumns: 2,
+      orbSize: 34,
     });
 
     expect(
@@ -108,7 +108,7 @@ describe("ai chat model", () => {
       })
     ).toMatchObject({
       compactEmbedded: false,
-      suggestionCardMinHeight: 84,
+      suggestionCardMinHeight: 76,
       promptClamp: 0,
       suggestionColumns: 1,
     });

@@ -1,5 +1,12 @@
 # Rewards Catalog Changelog
 
+## 2026-05-25
+
+- Marked the rewards catalog reviewed on 2026-05-25.
+- Expanded SavorOne Cash Rewards to include entertainment and Capital One Travel hotel/rental-car portal earning language.
+- Added explicit Citi Strata Premier EV charging wording to the catalog notes.
+- Kept Best Card accuracy corrections flowing through the backend-served OTA catalog path.
+
 ## 2026-05-13
 
 - Bumped catalog schema to `schemaVersion: 2` and marked the catalog reviewed on 2026-05-13.

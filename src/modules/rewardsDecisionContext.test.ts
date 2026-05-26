@@ -15,7 +15,7 @@ describe("rewards decision context", () => {
           percentBack: 10,
           minSpend: 50,
           maxReward: 12,
-          expiresAt: "2026-05-15",
+          expiresAt: "2026-07-15",
           notes: "One use",
         },
       ],

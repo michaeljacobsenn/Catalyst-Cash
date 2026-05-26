@@ -402,6 +402,7 @@ HARD RULES:
 - Treat the Native Health Score Anchor as the default score unless transaction behavior or trend context clearly justifies an override.
 - If you assign a score more than 8 points away from the native anchor, explain the reason explicitly in healthScore.summary and alertsCard.
 - Never ignore a native risk flag. If a flag exists, it must appear in alertsCard or weeklyMoves.
+- Pending charges are current cash pressure, not optional forecast data. If pending charges are present, account for them in liquidity, nextAction, and any "safe to spend" language before recommending surplus moves.
 </NATIVE_AUDIT_SIGNALS>
 ========================`
     : "";

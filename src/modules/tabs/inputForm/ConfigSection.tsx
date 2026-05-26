@@ -153,9 +153,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
         margin: 0,
         ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0, padding: "0" }),
         borderBottom: `1px solid ${T.border.subtle}`,
-        background: showConfig
-          ? `linear-gradient(90deg, ${vaultColorAlpha(T.accent.primary, "10")} 0%, ${vaultColorAlpha(T.accent.primary, "04")} 42%, transparent 88%)`
-          : "transparent",
+        background: showConfig ? vaultColorAlpha(T.accent.primary, "04") : "transparent",
         boxShadow: showConfig ? `inset 2px 0 0 ${vaultColorAlpha(T.accent.primary, "34")}` : "none",
       }}
     >
@@ -171,8 +169,8 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
           gridTemplateColumns: "auto minmax(0, 1fr) auto",
           alignItems: "center",
           gap: 12,
-          minHeight: 70,
-          padding: "12px 12px",
+          minHeight: 58,
+          padding: "10px 16px",
           borderRadius: 0,
           border: "none",
           borderBottom: showConfig ? `1px solid ${T.border.subtle}` : "none",
@@ -183,7 +181,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
       >
         <div
           style={{
-            minWidth: 58,
+            minWidth: 52,
             height: 24,
             padding: 0,
             paddingRight: 12,
@@ -252,10 +250,10 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
       </button>
 
       {showConfig && (
-        <div style={{ animation: "fadeInUp 0.32s ease-out both", padding: "12px 0 0" }}>
-          <div style={{ marginBottom: 10, ...sectionOpenStyle(SECTION_TONES.cash, { gap: 10, padding: "12px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 12, background: "transparent", borderRadius: 0 }}>
+        <div style={{ animation: "fadeInUp 0.32s ease-out both", padding: "8px 16px 0 18px" }}>
+          <div style={{ marginBottom: 8, ...sectionOpenStyle(SECTION_TONES.cash, { gap: 8, padding: "10px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 8, background: "transparent", borderRadius: 0 }}>
             <Label>Income & Cash Flow</Label>
-            <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+            <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
               {(["salary", "hourly", "variable", "commission"] as const).map((type) => (
                 <button type="button"
                   key={type}
@@ -429,8 +427,8 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                 style={{
                   marginTop: 12,
                   display: "grid",
-                  gap: 10,
-                  padding: "10px 0",
+                  gap: 7,
+                  padding: "8px 0",
                   borderRadius: 0,
                   border: "none",
                   borderTop: `1px solid ${showBonusPaycheck ? vaultColorAlpha(T.accent.primary, "34") : T.border.subtle}`,
@@ -460,8 +458,8 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                     }}
                     style={{
                       minWidth: 54,
-                      height: 30,
-                      padding: "0 12px",
+                      height: 32,
+                      padding: "0 14px",
                       borderRadius: 0,
                       border: "none",
                       borderLeft: `1px solid ${vaultColorAlpha(T.accent.primary, "34")}`,
@@ -520,7 +518,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                   gridTemplateColumns: "minmax(0, 1fr) auto",
                   alignItems: "center",
                   gap: 10,
-                  padding: "10px 0",
+                  padding: "8px 0",
                   borderRadius: 0,
                   border: "none",
                   borderTop: `1px solid ${paycheckPlan.enabled ? vaultColorAlpha(T.accent.primary, "34") : T.border.subtle}`,
@@ -584,7 +582,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
           </div>
 
           {showAuditNotes && (
-            <div style={{ marginBottom: 10, ...sectionOpenStyle(SECTION_TONES.primary, { gap: 10, padding: "12px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 12 }}>
+            <div style={{ marginBottom: 8, ...sectionOpenStyle(SECTION_TONES.primary, { gap: 7, padding: "8px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 9 }}>
               <Label>Notes for this week</Label>
               <p style={{ fontSize: 11, color: T.text.muted, marginBottom: 10, lineHeight: 1.4 }}>
                 Use this for week-specific facts the audit must respect, like bills already paid or reimbursements on the way.
@@ -596,8 +594,8 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                 placeholder="e.g. Rent already paid, $200 reimbursement coming, skip gas this paycheck."
                 style={{
                   width: "100%",
-                  minHeight: 84,
-                  padding: "10px 0",
+                  minHeight: 58,
+                  padding: "8px 0",
                   borderRadius: 0,
                   border: "none",
                   borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "35")}`,
@@ -615,7 +613,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
             </div>
           )}
 
-          <div style={{ marginBottom: children ? 10 : 0, ...sectionOpenStyle(SECTION_TONES.action, { gap: 10, padding: "12px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 12 }}>
+          <div style={{ marginBottom: children ? 8 : 0, ...sectionOpenStyle(SECTION_TONES.action, { gap: 7, padding: "8px 0 0" }), borderBottom: `1px solid ${T.border.subtle}`, paddingBottom: 9 }}>
             <Label>Custom AI Rules & Persona</Label>
             <p style={{ fontSize: 11, color: T.text.muted, marginBottom: 10, lineHeight: 1.4 }}>
               Use this for durable preferences and tone. Keep week-specific facts in Audit Notes above.
@@ -627,18 +625,19 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
               placeholder="e.g. Always remind me to save 20%. Be aggressive about my debt."
               style={{
                 width: "100%",
-                height: 80,
-                padding: "10px 0",
-                borderRadius: 0,
-                border: "none",
-                borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "35")}`,
-                background: "transparent",
+                height: 58,
+                padding: "10px 12px",
+                borderRadius: 8,
+                border: `1px solid ${vaultColorAlpha(T.accent.primary, "26")}`,
+                borderBottom: `1.5px solid ${vaultColorAlpha(T.accent.primary, "45")}`,
+                background: vaultColorAlpha(T.accent.primary, "05"),
                 color: T.text.primary,
                 fontSize: 13,
                 fontFamily: T.font.sans,
                 resize: "none",
                 boxSizing: "border-box",
                 outline: "none",
+                boxShadow: `inset 0 1px 0 ${vaultColorAlpha(T.accent.primary, "10")}`,
               }}
               className="app-input"
             />

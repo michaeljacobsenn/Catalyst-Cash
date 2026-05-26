@@ -10,6 +10,7 @@ export interface RewardOffer {
   fixedValue?: number | string | null;
   minSpend?: number | string | null;
   maxReward?: number | string | null;
+  usedValue?: number | string | null;
   expiresAt?: string | null;
   notes?: string | null;
 }
@@ -53,10 +54,27 @@ function normalizeDate(value: unknown) {
   return Number.isFinite(date.getTime()) ? text : null;
 }
 
-function isOfferExpired(offer: RewardOffer, referenceDate = new Date()) {
+export function isRewardOfferExpired(offer: RewardOffer, referenceDate = new Date()) {
   if (!offer.expiresAt) return false;
   const parsed = new Date(`${offer.expiresAt}T23:59:59`);
   return Number.isFinite(parsed.getTime()) && parsed.getTime() < referenceDate.getTime();
+}
+
+export function getRewardOfferUtilizationTarget(offer: RewardOffer) {
+  const maxReward = Math.max(0, toNumber(offer.maxReward));
+  if (maxReward > 0) return maxReward;
+  const fixedValue = Math.max(0, toNumber(offer.fixedValue));
+  return fixedValue > 0 ? fixedValue : 0;
+}
+
+export function isRewardOfferUtilized(offer: RewardOffer) {
+  const target = getRewardOfferUtilizationTarget(offer);
+  const used = Math.max(0, toNumber(offer.usedValue));
+  return target > 0 ? used >= target : used > 0;
+}
+
+export function isRewardOfferActionable(offer: RewardOffer, referenceDate = new Date()) {
+  return !isRewardOfferExpired(offer, referenceDate) && !isRewardOfferUtilized(offer);
 }
 
 export function normalizeRewardOffers(value: unknown): RewardOffer[] {
@@ -76,6 +94,7 @@ export function normalizeRewardOffers(value: unknown): RewardOffer[] {
         fixedValue: raw.fixedValue == null ? null : toNumber(raw.fixedValue),
         minSpend: raw.minSpend == null ? null : toNumber(raw.minSpend),
         maxReward: raw.maxReward == null ? null : toNumber(raw.maxReward),
+        usedValue: raw.usedValue == null ? null : Math.max(0, toNumber(raw.usedValue)),
         expiresAt: normalizeDate(raw.expiresAt),
         notes: raw.notes == null ? null : String(raw.notes),
       }];
@@ -101,7 +120,7 @@ export function rewardOfferMatches({
   merchantName?: string | null | undefined;
   referenceDate?: Date;
 }) {
-  if (!offer || !card || isOfferExpired(offer, referenceDate)) return false;
+  if (!offer || !card || !isRewardOfferActionable(offer, referenceDate)) return false;
 
   const offerCardId = String(offer.cardId || "").trim();
   const offerCardName = normalize(offer.cardName);

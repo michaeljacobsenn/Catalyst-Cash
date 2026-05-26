@@ -106,6 +106,18 @@ type BrandGlyphTheme = {
 };
 
 const BRAND_GLYPHS: Record<string, BrandGlyphTheme> = {
+  netflix: { label: "N", bg: "linear-gradient(135deg,#16070A,#3A0B12)", fg: "#E50914", border: "rgba(229,9,20,0.34)", shadow: "rgba(229,9,20,0.14)", weight: 950 },
+  xfinity: { label: "X", bg: "linear-gradient(135deg,#F5F7FB,#E7ECF6)", fg: "#5B667A", border: "rgba(91,102,122,0.24)", shadow: "rgba(91,102,122,0.10)", weight: 950 },
+  verizon: { label: "VZ", bg: "linear-gradient(135deg,#111827,#1F2937)", fg: "#EF4444", border: "rgba(239,68,68,0.26)", shadow: "rgba(239,68,68,0.12)", weight: 950 },
+  traderjoes: { label: "TJ", bg: "linear-gradient(135deg,#FFF7ED,#FEE2E2)", fg: "#B91C1C", border: "rgba(185,28,28,0.28)", shadow: "rgba(185,28,28,0.12)", weight: 950 },
+  wholefoods: { label: "WF", bg: "linear-gradient(135deg,#ECFDF5,#D1FAE5)", fg: "#047857", border: "rgba(4,120,87,0.28)", shadow: "rgba(4,120,87,0.12)", weight: 950 },
+  chipotle: { label: "CH", bg: "linear-gradient(135deg,#FFF7ED,#FEE2E2)", fg: "#7F1D1D", border: "rgba(127,29,29,0.28)", shadow: "rgba(127,29,29,0.12)", weight: 950 },
+  sweetgreen: { label: "SG", bg: "linear-gradient(135deg,#F0FDF4,#DCFCE7)", fg: "#15803D", border: "rgba(21,128,61,0.28)", shadow: "rgba(21,128,61,0.12)", weight: 950 },
+  shell: { label: "SH", bg: "linear-gradient(135deg,#FFF7D6,#FFE4A3)", fg: "#D71920", border: "rgba(215,25,32,0.26)", shadow: "rgba(215,25,32,0.12)", weight: 950 },
+  target: { label: "T", bg: "linear-gradient(135deg,#FFF1F2,#FFE4E6)", fg: "#CC0000", border: "rgba(204,0,0,0.28)", shadow: "rgba(204,0,0,0.12)", weight: 950 },
+  costco: { label: "CO", bg: "linear-gradient(135deg,#EFF6FF,#DBEAFE)", fg: "#1D4ED8", border: "rgba(29,78,216,0.28)", shadow: "rgba(29,78,216,0.12)", weight: 950 },
+  apple: { label: "A", bg: "linear-gradient(135deg,#F8FAFC,#E5E7EB)", fg: "#111827", border: "rgba(17,24,39,0.20)", shadow: "rgba(17,24,39,0.10)", weight: 950 },
+  amc: { label: "AMC", bg: "linear-gradient(135deg,#FFF7ED,#FFE4A3)", fg: "#B45309", border: "rgba(180,83,9,0.28)", shadow: "rgba(180,83,9,0.12)", weight: 950 },
   chatgpt: { label: "AI", subLabel: "GPT", bg: "linear-gradient(135deg,#0B1411,#12352B)", fg: "#F6FFFA", border: "rgba(16,185,129,0.34)", shadow: "rgba(16,185,129,0.18)" },
   openai: { label: "AI", bg: "linear-gradient(135deg,#0B1411,#12352B)", fg: "#F6FFFA", border: "rgba(16,185,129,0.34)", shadow: "rgba(16,185,129,0.18)" },
   google: { label: "G", bg: "linear-gradient(135deg,#FFFFFF,#EDF4FF)", fg: "#4285F4", border: "rgba(66,133,244,0.30)", shadow: "rgba(66,133,244,0.14)", weight: 950 },

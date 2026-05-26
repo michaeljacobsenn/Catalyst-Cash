@@ -12,6 +12,7 @@ import {
   isTransactionInSameMonth,
   normalizeTransactionResult,
 } from "./helpers";
+import { inferMerchantIdentity } from "../../../../shared/merchantIdentity";
 
 describe("transaction feed helpers", () => {
   it("normalizes legacy transaction payloads", () => {
@@ -82,6 +83,11 @@ describe("transaction feed helpers", () => {
     expect(getNormalizedCategoryKey("loan payments", "Acura")).toBe("payments");
     expect(getCategoryLabel("loan disbursements", "Payment Thank You-Mobile")).toBe("Payments");
     expect(getCategoryLabel("transfer in", "Zelle payment from Michael")).toBe("Transfer");
+
+    expect(getNormalizedCategoryKey("Transport", "Shell")).toBe("gas and transportation");
+    expect(getCategoryLabel("transportation gas stations", "Shell")).toBe("Gas & Transportation");
+    expect(getCategoryLabel("streaming", "Netflix Standard")).toBe("Streaming");
+    expect(getCategoryLabel("insurance", "GEICO Auto Insurance")).toBe("Insurance");
   });
 
   it("normalizes payment-thank-you descriptors even when the source category is noisy", () => {
@@ -285,6 +291,33 @@ describe("transaction feed helpers", () => {
 
     // Dining card should beat Venture's catch-all when category is correctly inferred.
     expect(comparison?.bestCard?.id).toBe("flex");
+  });
+
+  it("uses merchant identity and Plaid detail categories for rewards ranking", () => {
+    const shell = inferMerchantIdentity({
+      merchantName: "Shell",
+      category: "Transport",
+      subcategory: "Transportation Gas Stations",
+    });
+    expect(shell.rewardCategory).toBe("gas");
+
+    const comparison = buildRewardComparison(
+      {
+        amount: 44.7,
+        category: "Transport",
+        subcategory: "Transportation Gas Stations",
+        merchantName: "Shell",
+        linkedCardId: "freedom",
+      },
+      [
+        { id: "freedom", name: "Chase Freedom Unlimited", institution: "Chase" },
+        { id: "penfed", name: "PenFed Platinum Rewards Visa Signature", institution: "PenFed" },
+      ] as never[],
+      undefined
+    );
+
+    expect(comparison?.bestCard?.id).toBe("penfed");
+    expect(comparison?.optimalYield).toBe(5);
   });
 
   it("uses zero baseline rewards when the transaction is linked to a bank account instead of a card", () => {

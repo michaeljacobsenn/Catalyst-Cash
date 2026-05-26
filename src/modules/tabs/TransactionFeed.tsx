@@ -116,6 +116,20 @@ export function isDemoFinancialConfig(financialConfig: unknown) {
   return Boolean((financialConfig as { isDemoConfig?: boolean } | null | undefined)?.isDemoConfig);
 }
 
+function readStoredDemoFinancialConfig(): unknown | null {
+  if (typeof window === "undefined") return null;
+  const keys = ["CapacitorStorage.financial-config", "financial-config"];
+  for (const key of keys) {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(key) || "null");
+      if (isDemoFinancialConfig(parsed)) return parsed;
+    } catch {
+      // Ignore malformed local demo snapshots.
+    }
+  }
+  return null;
+}
+
 export function buildDemoLedgerTransactions(referenceDate = new Date(), financialConfig?: unknown): TransactionRecord[] {
   const demoStage = String((financialConfig as { _demoStage?: string } | null)?._demoStage || "everyday_momentum");
   return buildDemoTransactions(referenceDate, demoStage) as TransactionRecord[];
@@ -387,9 +401,11 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const hasPlaidConnections = plaidConnections.length > 0;
   const needsReconnectOnly = hasPlaidConnections && plaidConnections.every(connection => connection._needsReconnect);
   const isFreeLedgerPreview = !proEnabled;
-  const demoLedgerTransactions = useMemo(() => buildDemoLedgerTransactions(new Date(), financialConfig), [financialConfig]);
+  const storedDemoFinancialConfig = useMemo(readStoredDemoFinancialConfig, []);
+  const ledgerFinancialConfig = isDemoFinancialConfig(financialConfig) ? financialConfig : storedDemoFinancialConfig || financialConfig;
+  const demoLedgerTransactions = useMemo(() => buildDemoLedgerTransactions(new Date(), ledgerFinancialConfig), [ledgerFinancialConfig]);
   const demoFetchedAt = useMemo(() => new Date().toISOString(), []);
-  const isDemoLedger = shouldUseDemoLedger({ financialConfig, hasPlaidConnections, transactionCount: transactions.length });
+  const isDemoLedger = shouldUseDemoLedger({ financialConfig: ledgerFinancialConfig, hasPlaidConnections, transactionCount: transactions.length });
   const visibleTransactions = isDemoLedger ? demoLedgerTransactions : transactions;
   const visibleFetchedAt = isDemoLedger ? demoFetchedAt : fetchedAt;
   useEffect(() => {

@@ -1,5 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
-import { CustomSelect as UICustomSelect } from "../../components.js";
+import type { CSSProperties } from "react";
 import { T } from "../../constants.js";
 import { AlertTriangle, CheckCircle, Plus, Trash2 } from "../../icons";
 import { vaultColorAlpha } from "../../portfolio/vaultHeaderStyles.js";
@@ -19,15 +18,6 @@ interface SelectGroup {
   options: SelectOption[];
 }
 
-interface CustomSelectProps {
-  value: string;
-  onChange: (value: string) => void;
-  options: SelectGroup[];
-  placeholder?: string;
-  ariaLabel?: string;
-  icon?: ReactNode;
-}
-
 interface PendingChargesSectionProps {
   pendingCharges: PendingCharge[];
   cardOptions: SelectGroup[];
@@ -39,7 +29,6 @@ interface PendingChargesSectionProps {
   onToggleConfirmed: (index: number) => void;
 }
 
-const CustomSelect = UICustomSelect as unknown as (props: CustomSelectProps) => ReactNode;
 const AUDIT_SECTION_HEADER_PADDING = `${T.spacing.sm}px ${T.spacing.md}px`;
 const AUDIT_ACTION_HEIGHT = 24;
 
@@ -203,13 +192,39 @@ export function PendingChargesSection({
             }}
           >
             <div style={{ minWidth: 0, gridColumn: isNarrowPhone ? "1 / 2" : undefined }}>
-              <CustomSelect
-                ariaLabel={`Pending charge card ${index + 1}`}
+              <select
+                data-unstyled="true"
                 value={charge.cardId || ""}
-                onChange={(value) => onSelectCard(index, value)}
-                placeholder="Card…"
-                options={cardOptions}
-              />
+                onChange={(event) => onSelectCard(index, event.target.value)}
+                aria-label={`Pending charge card ${index + 1}`}
+                style={{
+                  width: "100%",
+                  minHeight: 42,
+                  padding: "0 28px 0 0",
+                  border: "none",
+                  borderRadius: 0,
+                  borderBottom: `1.5px solid ${vaultColorAlpha(SECTION_TONES.watch, charge.cardId ? "55" : "30")}`,
+                  background: "transparent",
+                  color: charge.cardId ? T.text.primary : T.text.muted,
+                  fontSize: 13,
+                  fontWeight: 850,
+                  outline: "none",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                <option value="">Choose card</option>
+                {cardOptions.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
             </div>
             <div
               style={{

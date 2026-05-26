@@ -209,7 +209,7 @@ describe("rewards catalog metadata", () => {
     const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
 
     expect(metadata.source).toBe("built-in");
-    expect(metadata.version).toBe("2026.05.13");
+    expect(metadata.version).toBe("2026.05.25");
     expect(metadata.status).toBe("fresh");
   });
 

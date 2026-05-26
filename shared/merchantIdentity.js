@@ -341,19 +341,27 @@ const PLAID_CATEGORY_TO_REWARD = {
   "food drink": "dining",
   "food drink restaurants": "dining",
   "food and drink restaurants": "dining",
+  "food and drink fast food": "dining",
+  "food and drink coffee": "dining",
   "restaurants": "dining",
   "fast food": "dining",
   "coffee shop": "dining",
   "coffee": "dining",
   "groceries": "groceries",
   "grocery": "groceries",
+  "grocery stores": "groceries",
   "supermarkets and groceries": "groceries",
   "food and drink groceries": "groceries",
+  "food and drink supermarkets and groceries": "groceries",
   "gas stations": "gas",
   "gas": "gas",
   "fuel": "gas",
+  "transport": "gas",
+  "transportation gas": "gas",
+  "transportation gas stations": "gas",
   "transportation": "transit",
   "ride share": "transit",
+  "taxi and ride shares": "transit",
   "taxi": "transit",
   "public transportation": "transit",
   "travel": "travel",
@@ -372,6 +380,7 @@ const PLAID_CATEGORY_TO_REWARD = {
   "building materials": "home_improvement",
   "wholesale clubs": "wholesale_clubs",
   "subscription": "streaming",
+  "entertainment streaming services": "streaming",
   // Intentionally NOT mapped (left for catch-all):
   //   "shops", "service", "services", "recreation", "bank fees", "tax",
   //   "transfer", "payment", "interest", "other"
@@ -634,7 +643,8 @@ function inferCategoryFromKeywords(normalized) {
 
 export function inferMerchantIdentity(input = {}) {
   const merchantName = input.merchantName || input.name || input.description || "";
-  const fallbackCategory = normalizeMerchantString(input.category || input.subcategory || "");
+  const fallbackCategory = normalizeMerchantString(input.category || "");
+  const fallbackSubcategory = normalizeMerchantString(input.subcategory || "");
   const normalizedName = normalizeMerchantString(merchantName);
   const canonicalName = normalizeMerchantName(merchantName, input);
   const normalizedWebsite = normalizeMerchantString(input.website || input.merchantWebsite || "");
@@ -671,9 +681,10 @@ export function inferMerchantIdentity(input = {}) {
   // "Venture Rewards everywhere." If none of the above match, leave it null
   // and the ranker will use catch-all explicitly with low confidence.
   const brandCategory = brand && BRAND_REWARD_CATEGORY[brand] ? BRAND_REWARD_CATEGORY[brand] : null;
-  const plaidMappedCategory = fallbackCategory && PLAID_CATEGORY_TO_REWARD[fallbackCategory]
-    ? PLAID_CATEGORY_TO_REWARD[fallbackCategory]
-    : null;
+  const plaidMappedCategory =
+    (fallbackSubcategory && PLAID_CATEGORY_TO_REWARD[fallbackSubcategory]) ||
+    (fallbackCategory && PLAID_CATEGORY_TO_REWARD[fallbackCategory]) ||
+    null;
 
   let rewardCategory = mccCategory || brandCategory || plaidMappedCategory || keywordCategory || null;
   if (rewardCategory && !VALID_REWARD_CATEGORIES.has(rewardCategory)) {

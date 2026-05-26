@@ -1056,7 +1056,7 @@ export default memo(function AIChatTab({
     promptClamp,
   } = getChatViewportDensity({ embedded, viewport });
   const visibleSuggestions = suggestions;
-  const suggestionHeaderHeight = ultraDenseEmbedded ? 26 : denseEmbedded ? 28 : 30;
+  const suggestionHeaderHeight = ultraDenseEmbedded ? 22 : denseEmbedded ? 24 : 26;
 
   return (
     <div
@@ -1091,8 +1091,8 @@ export default memo(function AIChatTab({
           padding:
             messages.length === 0
               ? compactEmbedded
-                ? "4px 14px 28px"
-                : "10px 14px 34px"
+                ? "2px 12px 10px"
+                : "8px 14px 18px"
               : "18px 14px 16px",
           display: "flex",
           flexDirection: "column",
@@ -1114,7 +1114,7 @@ export default memo(function AIChatTab({
               width: "100%",
               maxWidth: compactEmbedded ? "100%" : 560,
               margin: "0 auto",
-              padding: `${emptyTopPadding}px 14px 0`,
+              padding: `${emptyTopPadding}px ${compactEmbedded ? 8 : 14}px 0`,
               textAlign: "center",
               animation: "fadeIn .5s ease",
             }}
@@ -1130,7 +1130,7 @@ export default memo(function AIChatTab({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                marginBottom: ultraDenseEmbedded ? 6 : denseEmbedded ? 8 : compactEmbedded ? 10 : 12,
+                marginBottom: ultraDenseEmbedded ? 4 : denseEmbedded ? 6 : compactEmbedded ? 8 : 10,
                 flexShrink: 0,
               }}
             >
@@ -1156,10 +1156,10 @@ export default memo(function AIChatTab({
               style={{
                 fontSize: emptyCopySize,
                 color: T.text.secondary,
-                lineHeight: 1.5,
+                lineHeight: compactEmbedded ? 1.35 : 1.5,
                 fontWeight: 500,
                 maxWidth: ultraDenseEmbedded ? 236 : 300,
-                marginBottom: chipMarginBottom + 2,
+                marginBottom: chipMarginBottom,
               }}
             >
               {hasData
@@ -1171,8 +1171,8 @@ export default memo(function AIChatTab({
                 display: "flex",
                 alignItems: "center",
                 gap: 6,
-                marginBottom: chipMarginBottom + 4,
-                padding: ultraDenseEmbedded ? "5px 12px" : "6px 14px",
+                marginBottom: chipMarginBottom + 2,
+                padding: ultraDenseEmbedded ? "4px 10px" : denseEmbedded ? "5px 11px" : "6px 14px",
                 borderRadius: 99,
                 background: `${T.status.green}10`,
                 border: `1px solid ${T.status.green}20`,
@@ -1197,11 +1197,11 @@ export default memo(function AIChatTab({
               style={{
                 position: "relative",
                 width: "100%",
-                margin: compactEmbedded ? "0 -8px" : "0 -10px",
+                margin: compactEmbedded ? "0 -6px" : "0 -10px",
                 paddingTop: 0,
-                paddingRight: compactEmbedded ? 8 : 10,
-                paddingBottom: ultraDenseEmbedded ? 10 : denseEmbedded ? 12 : 16,
-                paddingLeft: compactEmbedded ? 8 : 10,
+                paddingRight: compactEmbedded ? 6 : 10,
+                paddingBottom: ultraDenseEmbedded ? 0 : denseEmbedded ? 2 : 6,
+                paddingLeft: compactEmbedded ? 6 : 10,
               }}
             >
               <div
@@ -1213,7 +1213,7 @@ export default memo(function AIChatTab({
                       : "1fr 1fr",
                   gap: suggestionGridGap,
                   width: "100%",
-                  paddingBottom: ultraDenseEmbedded ? 0 : denseEmbedded ? 2 : 4,
+                  paddingBottom: 0,
                 }}
               >
                 {visibleSuggestions.map((s, i) => (
@@ -1227,14 +1227,14 @@ export default memo(function AIChatTab({
                     gridTemplateRows: `${suggestionHeaderHeight}px auto`,
                     alignContent: "start",
                     alignItems: "start",
-                    gap: denseEmbedded ? 8 : 10,
-                    padding: ultraDenseEmbedded ? "11px" : denseEmbedded ? "12px" : compactEmbedded ? "13px" : "15px",
+                    gap: ultraDenseEmbedded ? 5 : denseEmbedded ? 6 : 8,
+                    padding: ultraDenseEmbedded ? "8px" : denseEmbedded ? "9px" : compactEmbedded ? "10px" : "13px",
                     borderRadius: T.radius.md,
                     border: `1px solid ${s.color}22`,
                     borderTop: `2px solid ${s.color}72`,
                     background: `${s.color}08`,
                     color: T.text.primary,
-                    fontSize: denseEmbedded ? 12.5 : 13.5,
+                    fontSize: ultraDenseEmbedded ? 11.5 : denseEmbedded ? 12 : compactEmbedded ? 12.5 : 13.5,
                     fontWeight: 780,
                     cursor: "pointer",
                     textAlign: "left",
@@ -1280,7 +1280,7 @@ export default memo(function AIChatTab({
                       style={{
                         color: s.color,
                         fontFamily: T.font.mono,
-                        fontSize: ultraDenseEmbedded ? 8.5 : denseEmbedded ? 9 : 10,
+                        fontSize: ultraDenseEmbedded ? 8 : denseEmbedded ? 8.5 : 9.5,
                         fontWeight: 900,
                         letterSpacing: 0,
                         lineHeight: 1,
@@ -1298,7 +1298,7 @@ export default memo(function AIChatTab({
                     style={{
                       display: "block",
                       alignSelf: "start",
-                      overflow: "visible",
+                      overflow: promptClamp > 0 ? "hidden" : "visible",
                       lineHeight: 1.28,
                       minHeight: promptClamp > 0 ? `${promptClamp * 1.28}em` : undefined,
                       paddingTop: ultraDenseEmbedded ? 0 : 1,
@@ -1307,6 +1307,13 @@ export default memo(function AIChatTab({
                       textWrap: "pretty",
                       textAlign: "left",
                       width: "100%",
+                      ...(promptClamp > 0
+                        ? {
+                            display: "-webkit-box",
+                            WebkitBoxOrient: "vertical" as const,
+                            WebkitLineClamp: promptClamp,
+                          }
+                        : null),
                     }}
                   >
                     {s.text}
@@ -1572,12 +1579,9 @@ export default memo(function AIChatTab({
       {/* ── INPUT BAR ── */}
       <div
         style={{
-          padding: "8px 12px",
-          paddingBottom: 12,
-          borderTop: `1px solid ${T.border.subtle}`,
-          background: T.bg.glass,
-          backdropFilter: "blur(16px)",
-          WebkitBackdropFilter: "blur(16px)",
+          padding: compactEmbedded ? "4px 12px 7px" : "6px 12px 10px",
+          borderTop: `1px solid ${T.accent.primary}22`,
+          background: `linear-gradient(180deg, ${T.bg.canvas}ee 0%, ${T.bg.canvas}fb 100%)`,
           flexShrink: 0,
         }}
       >
@@ -1638,29 +1642,29 @@ export default memo(function AIChatTab({
         {showChatQuotaStatus && (proEnabled || chatQuota.remaining <= 1 || chatQuota.remaining === 0 || hasQuotaModelSwitch) && (
           <div
             style={{
-              marginBottom: 6,
+              marginBottom: compactEmbedded ? 5 : 6,
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 8,
-              padding: "6px 9px",
-              borderRadius: 14,
+              gap: compactEmbedded ? 6 : 8,
+              padding: compactEmbedded ? "5px 8px" : "6px 9px",
+              borderRadius: compactEmbedded ? 12 : 14,
               background: `${chatQuotaTone}10`,
               border: `1px solid ${chatQuotaTone}22`,
               flexWrap: "nowrap",
             }}
           >
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 9.5, fontWeight: 850, color: chatQuotaTone, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+              <div style={{ fontSize: compactEmbedded ? 8.8 : 9.5, fontWeight: 850, color: chatQuotaTone, letterSpacing: "0.06em", textTransform: "uppercase" }}>
                 Daily quota
               </div>
-              <div style={{ fontSize: 11, fontWeight: 760, color: T.text.primary, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              <div style={{ fontSize: compactEmbedded ? 10.5 : 11, fontWeight: 760, color: T.text.primary, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {chatQuotaStatusCopy}
               </div>
             </div>
-            <div style={{ width: proEnabled ? 108 : 98, textAlign: "right", marginLeft: "auto", flexShrink: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 750, color: T.text.secondary }}>
+            <div style={{ width: proEnabled ? (compactEmbedded ? 92 : 108) : 98, textAlign: "right", marginLeft: "auto", flexShrink: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: compactEmbedded ? 6 : 8 }}>
+                <div style={{ fontSize: compactEmbedded ? 9.8 : 10.5, fontWeight: 750, color: T.text.secondary }}>
                   {chatQuotaModelLabel}
                 </div>
                 {!proEnabled && (
@@ -1689,7 +1693,7 @@ export default memo(function AIChatTab({
                   </button>
                 )}
               </div>
-              <div style={{ marginTop: 5, width: "100%", height: 4, background: T.border.subtle, borderRadius: 999, overflow: "hidden" }}>
+              <div style={{ marginTop: compactEmbedded ? 4 : 5, width: "100%", height: 4, background: T.border.subtle, borderRadius: 999, overflow: "hidden" }}>
                 <div
                   style={{
                     height: "100%",
@@ -1702,7 +1706,7 @@ export default memo(function AIChatTab({
               </div>
               {hasQuotaModelSwitch && (
                 <div style={{
-                  marginTop: 8,
+                  marginTop: compactEmbedded ? 6 : 8,
                   display: "flex",
                   justifyContent: "flex-end",
                   flexWrap: "wrap",
@@ -1740,21 +1744,25 @@ export default memo(function AIChatTab({
           style={{
             display: "flex",
             alignItems: "flex-end",
-            gap: 7,
+            gap: 0,
           }}
         >
           <div
             style={{
               flex: 1,
               position: "relative",
-              background: T.bg.elevated,
-              borderRadius: 22,
-              border: `1.5px solid ${inputFocused ? T.border.focus : T.border.default}`,
-              transition: "border-color .18s ease, box-shadow .18s ease",
-              boxShadow: inputFocused ? `0 0 0 2px ${T.accent.primary}12, 0 8px 16px rgba(0,0,0,0.08)` : T.shadow.elevated,
+              minHeight: compactEmbedded ? 42 : 46,
+              background: inputFocused
+                ? `linear-gradient(90deg, ${T.accent.primary}08, transparent 45%, ${T.accent.emerald}08)`
+                : "transparent",
+              borderTop: `1px solid ${inputFocused ? `${T.accent.primary}72` : T.border.subtle}`,
+              borderBottom: `1px solid ${inputFocused ? `${T.accent.emerald}68` : `${T.accent.emerald}24`}`,
+              borderRadius: 0,
+              transition: "background .18s ease, border-color .18s ease",
+              boxShadow: "none",
               display: "flex",
               alignItems: "center",
-              padding: "3px 3px 3px 14px",
+              padding: compactEmbedded ? "5px 0 5px 0" : "6px 0 6px 0",
             }}
           >
             <textarea
@@ -1783,7 +1791,7 @@ export default memo(function AIChatTab({
               rows={1}
               style={{
                 flex: 1,
-                padding: "7px 8px 7px 0",
+                padding: compactEmbedded ? "6px 10px 6px 12px" : "7px 12px 7px 12px",
                 background: "transparent",
                 border: "none",
                 outline: "none",
@@ -1792,8 +1800,8 @@ export default memo(function AIChatTab({
                 lineHeight: 1.32,
                 fontFamily: T.font.sans,
                 resize: "none",
-                maxHeight: 92,
-                minHeight: 19,
+                maxHeight: compactEmbedded ? 82 : 92,
+                minHeight: compactEmbedded ? 18 : 19,
                 WebkitUserSelect: "text",
                 userSelect: "text",
                 boxShadow: "none",
@@ -1809,12 +1817,12 @@ export default memo(function AIChatTab({
                 onMouseOver={e => e.currentTarget.style.transform = "scale(0.95)"}
                 onMouseOut={e => e.currentTarget.style.transform = "scale(1)"}
                 style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: "50%",
+                width: compactEmbedded ? 32 : 34,
+                height: compactEmbedded ? 32 : 34,
+                  borderRadius: 8,
                   flexShrink: 0,
-                  border: `1px solid ${T.status.red}40`,
-                  background: T.status.redDim,
+                  border: `1px solid ${T.status.red}44`,
+                  background: `${T.status.red}12`,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -1838,12 +1846,13 @@ export default memo(function AIChatTab({
                 aria-label="Send message"
                 title="Send message"
                 style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: "50%",
+                  width: compactEmbedded ? 32 : 34,
+                  height: compactEmbedded ? 32 : 34,
+                  borderRadius: 8,
                   flexShrink: 0,
-                  border: `1px solid ${input.trim() && online ? `${T.accent.primary}24` : T.border.subtle}`,
-                  background: input.trim() && online ? `${T.accent.primary}14` : T.bg.card,
+                  border: `1px solid ${input.trim() && online ? `${T.accent.primary}44` : "transparent"}`,
+                  borderLeft: `1px solid ${input.trim() && online ? `${T.accent.primary}44` : T.border.subtle}`,
+                  background: input.trim() && online ? `${T.accent.primary}12` : "transparent",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -1870,11 +1879,11 @@ export default memo(function AIChatTab({
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            marginTop: 5,
-            fontSize: 9.5,
+            marginTop: compactEmbedded ? 3 : 5,
+            fontSize: compactEmbedded ? 8.8 : 9.5,
             color: T.text.dim,
             fontFamily: T.font.sans,
-            lineHeight: 1.45,
+            lineHeight: compactEmbedded ? 1.2 : 1.45,
             textAlign: "center",
             gap: 2,
           }}

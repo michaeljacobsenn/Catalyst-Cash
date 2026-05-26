@@ -7,7 +7,6 @@
   import EmptyState from "../components/EmptyState.js";
   import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { HeroMetric } from "../components/HeroMetric.js";
-  import { StatCard } from "../components/StatCard.js";
   import { T } from "../constants.js";
   import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
   import { buildDemoRewardArtifacts, buildDemoTransactions } from "../demoScenario.js";
@@ -16,7 +15,7 @@
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
-  import { getBestRewardOfferBoost, normalizeRewardOffers } from "../rewardOffers.js";
+  import { getBestRewardOfferBoost, isRewardOfferActionable, normalizeRewardOffers } from "../rewardOffers.js";
   import type { RewardOffer } from "../rewardOffers.js";
   import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
   import {
@@ -381,9 +380,11 @@ export function buildRewardsOperationalSummary({
     .filter((bonus) => bonus.endDate)
     .sort((left, right) => String(left.endDate).localeCompare(String(right.endDate)))[0]?.endDate || null;
 
+  const actionableOffers = activeOffers.filter((offer) => isRewardOfferActionable(offer));
+
   return [
     { label: "Active bonuses", value: String(activeBonuses.length), detail: activeBonuses.length === 1 ? "offer tracked" : "offers tracked" },
-    { label: "Active offers", value: String(activeOffers.length), detail: activeOffers.length === 1 ? "card offer" : "card offers" },
+    { label: "Active offers", value: String(actionableOffers.length), detail: actionableOffers.length === 1 ? "card offer" : "card offers" },
     { label: "Next deadline", value: nextDeadline ? formatIsoDateMmDdYyyy(nextDeadline, nextDeadline) : "None", detail: nextDeadline ? "welcome offer" : "no deadlines" },
   ];
 }
@@ -519,95 +520,84 @@ function getCardAccent(card: Pick<PortfolioCard, "institution" | "name">) {
   return T.accent.primary;
 }
 
-function getIssuerSurfaceLabel(card: Pick<PortfolioCard, "institution" | "name">) {
-  const issuer = String(card.institution || "").trim();
-  const name = String(card.name || "").trim();
-  const source = issuer || name || "Card";
-  const normalized = source.toLowerCase();
-  if (normalized.includes("american express") || normalized.includes("amex")) return "Amex";
-  if (normalized.includes("capital one")) return "Capital One";
-  if (normalized.includes("bank of america")) return "BofA";
-  if (normalized.includes("wells fargo")) return "Wells";
-  if (normalized.includes("us bank")) return "US Bank";
-  return source.replace(/\b(card|credit)\b/gi, "").trim() || "Card";
-}
-
-function getCompactIssuerSurfaceLabel(card: Pick<PortfolioCard, "institution" | "name">) {
-  const label = getIssuerSurfaceLabel(card);
-  if (/capital one/i.test(label)) return "Capital One";
-  if (/american express/i.test(label)) return "Amex";
-  if (/bank of america/i.test(label)) return "BofA";
-  return label;
-}
-
-function RewardCardToken({
-  card,
-  compact = false,
-}: {
-  card: Pick<PortfolioCard, "institution" | "name">;
-  compact?: boolean;
-}) {
-  const accent = getCardAccent(card);
-  const issuer = compact ? getCompactIssuerSurfaceLabel(card) : getIssuerSurfaceLabel(card);
-  const cardDots = compact ? 3 : 4;
-  const chipSize = compact ? 28 : 32;
+function BestCardFace({ card, label, compact }: { card: PortfolioCard; label: string; compact: boolean }) {
+  const cardFaceAccent = getCardAccent(card);
+  const winnerLastFour = String(card.last4 || card.mask || "").replace(/\D/g, "").slice(-4);
+  const cardIssuer = card.issuer || card.institution || card.name;
   return (
     <div
+      data-best-card-result-card-face="true"
       aria-hidden="true"
       style={{
-        position: "relative",
-        width: "100%",
-        minWidth: 0,
-        height: compact ? 54 : 68,
-        borderRadius: compact ? T.radius.md : T.radius.lg,
+        justifySelf: compact ? "end" : "end",
+        alignSelf: "center",
+        width: compact ? 132 : 164,
+        height: compact ? 82 : 98,
+        borderRadius: T.radius.lg,
+        border: `1px solid ${cardFaceAccent}30`,
+        background: `linear-gradient(135deg, ${cardFaceAccent}20, ${T.bg.surface} 54%, ${cardFaceAccent}10)`,
+        boxShadow: "none",
         overflow: "hidden",
-        border: `1px solid ${accent}28`,
-        background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
+        position: "relative",
       }}
     >
-      <div style={{ position: "absolute", inset: 0, background: `linear-gradient(90deg, ${accent}10, transparent 58%)` }} />
-      <div
-        style={{
-          position: "absolute",
-          right: compact ? 11 : 13,
-          top: compact ? 11 : 13,
-          width: chipSize,
-          height: compact ? 23 : 25,
-          borderRadius: compact ? 10 : 11,
-          background: `${accent}12`,
-          border: `1px solid ${accent}22`,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          zIndex: 2,
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.045)",
-        }}
-      >
-        <CreditCard size={compact ? 14 : 15} color={accent} strokeWidth={2.2} />
-      </div>
-      <div style={{ position: "relative", zIndex: 1, height: "100%", padding: compact ? "8px 10px" : "10px 12px", display: "grid", gridTemplateRows: "auto 1fr auto", gap: 3 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 6, paddingRight: chipSize + 8 }}>
-          <span style={{ minWidth: 0, maxWidth: "100%", padding: "2px 7px", borderRadius: 999, background: `${accent}12`, color: accent, border: `1px solid ${accent}18`, fontSize: compact ? 8 : 8.5, fontWeight: 850, letterSpacing: 0, textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {issuer}
+      <div style={{ position: "absolute", inset: 0, borderTop: `2px solid ${cardFaceAccent}55` }} />
+      <div style={{ position: "relative", zIndex: 1, height: "100%", padding: compact ? "11px 12px" : "12px 14px", display: "grid", alignContent: "space-between", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <BrandMark
+            identifier={cardIssuer}
+            kind="issuer"
+            size="sm"
+            fallback={cardIssuer}
+            imageFit="contain"
+            imageLoading="eager"
+            imagePadding={0}
+            style={{
+              width: 24,
+              height: 24,
+              minWidth: 24,
+              minHeight: 24,
+              borderRadius: 8,
+              border: "none",
+              background: "transparent",
+              boxShadow: "none",
+            }}
+          />
+          <span style={{ color: cardFaceAccent, fontSize: 8.5, fontWeight: 900, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
+            Card
           </span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: compact ? 4 : 5, alignSelf: "center" }}>
-          {Array.from({ length: cardDots }).map((_, dotIndex) => (
-            <span
-              key={dotIndex}
-              style={{
-                width: compact ? 4 : 5,
-                height: compact ? 4 : 5,
-                borderRadius: 999,
-                background: dotIndex === 0 ? accent : T.border.default,
-              }}
-            />
-          ))}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 7 }}>
-          <span style={{ width: compact ? 27 : 34, height: 3, borderRadius: 999, background: `${accent}28`, flexShrink: 0 }} />
-          <span style={{ width: compact ? 18 : 22, height: 3, borderRadius: 999, background: T.border.default, flexShrink: 0 }} />
+        <div style={{ display: "grid", gridTemplateRows: compact ? "25px auto" : "28px auto", gap: 5, minWidth: 0, alignItems: "end" }}>
+          <DynamicFitText
+            dataRole="best-card-face-name"
+            title={label}
+            steps={[
+              { fontSize: compact ? 10.5 : 11.5, lineHeight: 1.08 },
+              { fontSize: compact ? 9.5 : 10.5, lineHeight: 1.08 },
+              { fontSize: compact ? 8.5 : 9.5, lineHeight: 1.08 },
+              { fontSize: compact ? 7.5 : 8.5, lineHeight: 1.08 },
+            ]}
+            style={{
+              color: T.text.primary,
+              fontWeight: 900,
+              letterSpacing: 0,
+              overflow: "hidden",
+              textOverflow: "clip",
+              whiteSpace: "nowrap",
+              alignSelf: "center",
+              maxHeight: compact ? 25 : 28,
+            }}
+          >
+            {label}
+          </DynamicFitText>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <span style={{ width: 34, height: 3, borderRadius: 999, background: `${cardFaceAccent}38` }} />
+            {winnerLastFour.length === 4 ? (
+              <span style={{ color: T.text.secondary, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850, fontVariantNumeric: "tabular-nums" }}>
+                •••• {winnerLastFour}
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -647,6 +637,15 @@ function formatValuationLabel(currency: string) {
   return VALUATION_SHORT_LABELS[currency] || currency.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+function formatCatalogVersionLabel(value: string | null) {
+  if (!value) return null;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : null;
+  if (date && Number.isFinite(date.getTime())) {
+    return date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  }
+  return value;
+}
+
 function readRewardsRuntimeStatus() {
   if (typeof window === "undefined") {
     return {
@@ -658,24 +657,17 @@ function readRewardsRuntimeStatus() {
   }
 
   const catalogVersion = localStorage.getItem("ota_catalog_version");
-  const syncedAt = localStorage.getItem("ota_catalog_synced_at");
-  const syncedLabel = syncedAt
-    ? new Date(syncedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
-    : null;
+  const catalogLabel = formatCatalogVersionLabel(catalogVersion);
 
   return {
     catalogVersion,
-    syncedAt,
+    syncedAt: localStorage.getItem("ota_catalog_synced_at"),
     statusLabel: catalogVersion
       ? "Live rules"
-      : syncedLabel
-        ? "Updated rules"
-        : "Built-in rules",
+      : "Built-in rules",
     detailLabel: catalogVersion
-      ? `Catalog ${catalogVersion}${syncedLabel ? ` · ${syncedLabel}` : ""}`
-      : syncedLabel
-        ? `Last refreshed ${syncedLabel}`
-        : "Using Catalyst's on-device reward rules.",
+      ? `Catalog reviewed ${catalogLabel}`
+      : "Using Catalyst's on-device reward rules.",
   };
 }
 
@@ -1778,7 +1770,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const activeCardsLabel = `${activeCreditCards.length} active ${activeCreditCards.length === 1 ? "card" : "cards"}`;
   const compactRewardsOverview = viewport.width <= 390;
   const rewardsOverviewColumns = compactRewardsOverview ? "1fr" : "repeat(2, minmax(0, 1fr))";
-  const missedCategoryColumns = viewport.width <= 390 ? "1fr" : isTablet ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))";
+  const missedCategoryColumns = viewport.width <= 760 ? "1fr" : "repeat(2, minmax(0, 1fr))";
   const hasMissedRewardInsight = rewardSnapshot.topMissedTransactions.length > 0;
   const topMissedUsedPaymentLabel = rewardSnapshot.topMissedTransactions[0]?.usedPayment;
   const missedInsightButtonLabel = selectedInsight === "missed" ? "Hide missed rewards" : "Review missed rewards";
@@ -1805,6 +1797,110 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       action: null,
     },
   ];
+  const renderLocationControl = () => {
+    if (resolvedCategory || showValuations || categorizing) return null;
+    return (
+      <div
+        className="fade-in"
+        data-best-card-nearby-entry={nearbySearchExpanded ? "expanded" : "collapsed"}
+        style={{ display: "flex", justifyContent: isNarrowPhone ? "flex-start" : "flex-end", width: "100%" }}
+      >
+        <button
+          type="button"
+          className="hover-btn"
+          data-best-card-nearby-toggle="true"
+          aria-expanded={nearbySearchExpanded}
+          onClick={() => {
+            haptic.selection();
+            setNearbySearchExpanded((current) => !current);
+          }}
+          style={{
+            minHeight: 34,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 7,
+            padding: "0 3px",
+            borderRadius: 0,
+            border: "none",
+            borderTop: `1px solid ${nearbySearchExpanded ? `${T.accent.emerald}70` : T.border.subtle}`,
+            borderBottom: `1px solid ${nearbySearchExpanded ? `${T.accent.primary}70` : T.border.subtle}`,
+            background: "transparent",
+            color: nearbySearchExpanded ? T.accent.emerald : T.text.secondary,
+            fontSize: 12,
+            fontWeight: 850,
+            cursor: "pointer",
+            boxShadow: "none",
+          }}
+        >
+          <Target size={14} />
+          Use my location
+          <ChevronDown size={13} style={{ transform: nearbySearchExpanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.18s ease" }} />
+        </button>
+      </div>
+    );
+  };
+
+  const renderLocationPanel = () => {
+    if (resolvedCategory || showValuations || categorizing || !nearbySearchExpanded) return null;
+    return (
+      <div className="fade-in" style={{ marginTop: compactRewardsHeader ? -2 : -4 }}>
+        <div className="collapse-section" data-collapsed={!nearbySearchExpanded}>
+          <section
+            data-best-card-nearby-reveal="true"
+            style={{
+              ...sectionOpenStyle(SECTION_TONES.cash, { gap: 12, padding: denseEmbedded ? "12px 0 0" : "14px 0 0" }),
+              borderTop: `1px solid ${T.accent.emerald}50`,
+              borderBottom: `1px solid ${T.accent.primary}34`,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={eyebrowStyle()}>
+                  Search nearby
+                </div>
+                <div style={{ marginTop: 5, fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, maxWidth: 460 }}>
+                  Pick a nearby merchant, then Catalyst ranks the best card in your wallet.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="hover-btn"
+                onClick={() => {
+                  haptic.selection();
+                  setNearbySearchExpanded(false);
+                }}
+                style={{
+                  minHeight: 28,
+                  padding: "0 2px",
+                  border: "none",
+                  borderTop: `1px solid ${T.border.subtle}`,
+                  borderBottom: `1px solid ${T.border.subtle}`,
+                  borderRadius: 0,
+                  background: "transparent",
+                  color: T.text.dim,
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+              >
+                Hide
+              </button>
+            </div>
+            <Suspense fallback={<Skeleton height={132} borderRadius={0} />}>
+              <LazyGeoSuggestWidget
+                prominent
+                onMerchantSelect={(merchant) => {
+                  setNearbySearchExpanded(false);
+                  handleSelectMerchant(merchant, "nearby");
+                }}
+              />
+            </Suspense>
+          </section>
+        </div>
+      </div>
+    );
+  };
   return (
     <div ref={scrollRef} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1 }}>
       <div className="page-body" style={{ maxWidth: maxContentWidth, margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: activePageGap }}>
@@ -1843,6 +1939,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                 </Badge>
                 <PointValuesButton />
               </div>
+              {renderLocationControl()}
             </div>
           ) : (
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: isNarrowPhone ? "wrap" : "nowrap" }}>
@@ -1857,7 +1954,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   Search a merchant or tap a category to see the best card in your wallet, then compare the return before you pay.
                 </p>
               </div>
-              <div style={{ display: "grid", gap: 6, justifyItems: isNarrowPhone ? "start" : "end" }}>
+              <div style={{ display: "grid", gap: 8, justifyItems: isNarrowPhone ? "start" : "end" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", justifyContent: isNarrowPhone ? "flex-start" : "flex-end" }}>
                   <Badge
                     variant="outline"
@@ -1871,15 +1968,17 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   </Badge>
                   <PointValuesButton />
                 </div>
-                <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45, textAlign: isNarrowPhone ? "left" : "right" }}>
+                <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45, textAlign: isNarrowPhone ? "left" : "right", fontFamily: T.font.mono }}>
                   {runtimeStatus.detailLabel}
                 </div>
+                {renderLocationControl()}
               </div>
             </div>
           )}
         </div>
 
         {!rewardsTrackerOnly && showValuations && !categorizing && renderPointValuesPanel()}
+        {!rewardsTrackerOnly && renderLocationPanel()}
 
         {/* Search Bar */}
         <form data-best-card-command-area="true" onSubmit={handleSearch} className="scale-in" style={{ position: "relative", zIndex: 20 }}>
@@ -2020,61 +2119,6 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             </div>
           )}
         </form>
-
-        {!resolvedCategory && !showValuations && !categorizing && (
-          <div
-            className="fade-in"
-            data-best-card-nearby-entry={nearbySearchExpanded ? "expanded" : "collapsed"}
-            style={{ display: "grid", gap: nearbySearchExpanded ? 10 : 0, justifyItems: "start" }}
-          >
-            <button
-              type="button"
-              className="hover-btn"
-              data-best-card-nearby-toggle="true"
-              aria-expanded={nearbySearchExpanded}
-              onClick={() => {
-                haptic.selection();
-                setNearbySearchExpanded((current) => !current);
-              }}
-              style={{
-                minHeight: 36,
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 7,
-                padding: "0 3px",
-                borderRadius: 0,
-                border: "none",
-                borderTop: `1px solid ${nearbySearchExpanded ? `${T.accent.emerald}70` : T.border.subtle}`,
-                borderBottom: `1px solid ${nearbySearchExpanded ? `${T.accent.primary}70` : T.border.subtle}`,
-                background: "transparent",
-                color: nearbySearchExpanded ? T.accent.emerald : T.text.secondary,
-                fontSize: 12,
-                fontWeight: 850,
-                cursor: "pointer",
-                boxShadow: "none",
-              }}
-            >
-              <Target size={14} />
-              Use my location
-              <ChevronDown size={13} style={{ transform: nearbySearchExpanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.18s ease" }} />
-            </button>
-
-            {nearbySearchExpanded && (
-              <div data-best-card-nearby-reveal="true" style={{ width: "100%" }}>
-                <Suspense fallback={<Skeleton height={136} borderRadius={18} />}>
-                  <LazyGeoSuggestWidget
-                    prominent
-                    onMerchantSelect={(merchant) => {
-                      setNearbySearchExpanded(false);
-                      handleSelectMerchant(merchant, "nearby");
-                    }}
-                  />
-                </Suspense>
-              </div>
-            )}
-          </div>
-        )}
 
         {showRecentMerchantRow && (
           <div className="fade-in" style={{ display: "flex", alignItems: "center", justifyContent: isNarrowPhone ? "center" : "flex-start", gap: 8, flexWrap: "wrap", marginTop: -4 }}>
@@ -2259,12 +2303,12 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
 
             {rewardsStatusExpanded && (
               <div data-best-card-rewards-status-reveal="true" style={{ width: "100%", display: "grid", gap: 10 }}>
-          <Card
+          <section
             className="fade-in"
             style={{
-              border: `1px solid ${rewardSnapshot.totalMissedValue > 0 ? `${T.accent.primary}22` : `${T.status.green}20`}`,
-              display: "grid",
-              gap: 13,
+              ...sectionOpenStyle(rewardSnapshot.totalMissedValue > 0 ? SECTION_TONES.primary : SECTION_TONES.cash, { gap: 14, padding: "14px 0 4px" }),
+              borderTop: `2px solid ${rewardSnapshot.totalMissedValue > 0 ? `${T.accent.primary}70` : `${T.status.green}66`}`,
+              borderBottom: `1px solid ${T.border.default}`,
             }}
           >
             <div data-best-card-rewards-snapshot="true" style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: isNarrowPhone ? "wrap" : "nowrap" }}>
@@ -2281,7 +2325,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     : "Recent purchases are landing on strong card choices."}
                 </div>
               </div>
-              <Badge variant="outline" style={{ color: T.accent.primary, borderColor: `${T.accent.primary}35`, background: `${T.accent.primary}10` }}>
+              <Badge variant="outline" style={{ color: T.accent.primary, borderColor: `${T.accent.primary}35`, background: "transparent" }}>
                 {activeCardsLabel}
               </Badge>
             </div>
@@ -2300,33 +2344,46 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       setSelectedInsight(selectedInsight === "missed" ? null : "missed");
                     }}
                     style={{
-                      padding: 0,
-                      borderRadius: T.radius.md,
-                      border: `1px solid ${isSelected ? `${metric.tone}40` : T.border.subtle}`,
-                      background: isSelected ? `${metric.tone}10` : "transparent",
+                      padding: "12px 10px",
+                      borderRadius: 0,
+                      border: "none",
+                      borderTop: `1px solid ${isSelected ? `${metric.tone}56` : T.border.subtle}`,
+                      borderBottom: `1px solid ${isSelected ? `${metric.tone}40` : T.border.subtle}`,
+                      background: `${T.bg.surface}40`,
+                      boxShadow: `inset 3px 0 0 ${metric.tone}55`,
                       minWidth: 0,
                       textAlign: "left",
                       cursor: metric.action ? "pointer" : "default",
-                      display: "block",
+                      display: "grid",
+                      gridTemplateColumns: "22px minmax(0, 1fr)",
+                      alignItems: "start",
+                      columnGap: 8,
+                      rowGap: 4,
                       minHeight: 0,
                       overflow: "hidden",
                     }}
                   >
-                    <StatCard
-                      label={metric.label}
-                      value={metric.value}
-                      descriptor={metric.action ? `${metric.detail} · ${isSelected ? "Showing" : "Review"}` : metric.detail}
-                      icon={<Icon size={15} />}
-                      tone={metric.tone === T.status.green ? "success" : metric.tone === T.accent.primary ? "primary" : "neutral"}
-                      variant="compact"
-                    />
+                    <span style={{ color: metric.tone, display: "flex", paddingTop: 1 }}>
+                      <Icon size={15} />
+                    </span>
+                    <span style={{ minWidth: 0, display: "grid", gap: 4 }}>
+                      <span style={{ color: T.text.dim, fontSize: 10, fontWeight: 850, lineHeight: 1.2, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
+                        {metric.label}
+                      </span>
+                      <span style={{ color: metric.tone, fontSize: 18, fontWeight: 950, lineHeight: 1, letterSpacing: 0, fontFamily: T.font.mono }}>
+                        {metric.value}
+                      </span>
+                      <span style={{ color: T.text.secondary, fontSize: 11.5, lineHeight: 1.35 }}>
+                        {metric.action ? `${metric.detail} · ${isSelected ? "Showing" : "Review"}` : metric.detail}
+                      </span>
+                    </span>
                   </button>
                 );
               })}
             </div>
-          </Card>
+          </section>
 
-          <Card style={{ display: "grid", gap: 10 }}>
+          <section style={{ ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 14, padding: "18px 0 4px" }), borderTop: `2px solid ${T.accent.primary}5c`, borderBottom: `1px solid ${T.border.default}` }}>
             <div data-best-card-largest-opportunity="true" style={{ display: "grid", gap: 10 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                 <div style={eyebrowStyle()}>
@@ -2372,8 +2429,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                         minHeight: 30,
                         padding: "0 12px",
                         borderRadius: 999,
-                        border: `1px solid ${selectedInsight === "missed" ? `${T.accent.primary}35` : T.border.subtle}`,
-                        background: selectedInsight === "missed" ? `${T.accent.primary}12` : T.bg.surface,
+                        border: "none",
+                        borderTop: `1px solid ${selectedInsight === "missed" ? `${T.accent.primary}45` : T.border.subtle}`,
+                        borderBottom: `1px solid ${selectedInsight === "missed" ? `${T.accent.primary}45` : T.border.subtle}`,
+                        background: "transparent",
                         color: selectedInsight === "missed" ? T.accent.primary : T.text.secondary,
                         fontSize: 10.5,
                         fontWeight: 800,
@@ -2397,11 +2456,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   <div
                     key={category.category}
                     style={{
-                      minHeight: 78,
-                      padding: "12px 12px 11px",
-                      borderRadius: T.radius.md,
-                      border: `1px solid ${T.accent.primary}18`,
-                      background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+                      minHeight: 76,
+                      padding: "12px 10px",
+                      borderRadius: 0,
+                      borderTop: `1px solid ${T.accent.primary}26`,
+                      borderBottom: `1px solid ${T.border.subtle}`,
+                      background: `${T.bg.surface}35`,
+                      boxShadow: `inset 3px 0 0 ${T.accent.primary}40`,
                       display: "grid",
                       gap: 8,
                     }}
@@ -2415,7 +2476,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                           Use {category.bestCard}
                         </div>
                       </div>
-                      <div style={{ width: 24, height: 24, borderRadius: 9, background: `${T.accent.primary}12`, color: T.accent.primary, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 900, flexShrink: 0 }}>
+                      <div style={{ width: 24, height: 24, borderRadius: 0, borderTop: `1px solid ${T.accent.primary}42`, borderBottom: `1px solid ${T.accent.primary}42`, color: T.accent.primary, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 900, flexShrink: 0 }}>
                         {index + 1}
                       </div>
                     </div>
@@ -2428,13 +2489,18 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
               </div>
             )}
             </div>
-          </Card>
+          </section>
 
             {selectedInsight === "missed" && rewardSnapshot.topMissedTransactions.length > 0 && (
-              <Card style={{ display: "grid", gap: 8 }}>
-              <div data-best-card-missed-details="true" style={{ display: "grid", gap: 8 }}>
-              <div style={{ display: "grid", gap: 8 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <section
+                data-best-card-missed-details="true"
+                style={{
+                  ...sectionOpenStyle(SECTION_TONES.watch, { gap: 0, padding: "16px 0 0" }),
+                  borderTop: `2px solid ${T.status.amber}55`,
+                  borderBottom: `1px solid ${T.border.default}`,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingBottom: 8 }}>
                   <div style={eyebrowStyle()}>
                     Missed reward details
                   </div>
@@ -2444,47 +2510,74 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       haptic.selection();
                       setSelectedInsight(null);
                     }}
-                    style={{ border: "none", background: "transparent", color: T.text.dim, fontSize: 10, fontWeight: 700, cursor: "pointer" }}
+                    style={{
+                      minHeight: 28,
+                      border: "none",
+                      borderTop: `1px solid ${T.border.subtle}`,
+                      borderBottom: `1px solid ${T.border.subtle}`,
+                      borderRadius: 0,
+                      background: "transparent",
+                      color: T.text.dim,
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
                   >
                     Hide
                   </button>
                 </div>
-                <div style={{ display: "grid", gap: 8 }}>
+                <div style={{ display: "grid", gap: 0, borderTop: `1px solid ${T.border.subtle}` }}>
                   {rewardSnapshot.topMissedTransactions.map((transaction, index) => (
                     <div
                       key={`${transaction.merchant}-${transaction.delta}-${index}`}
                       style={{
-                        padding: "12px",
-                        borderRadius: T.radius.md,
-                        border: `1px solid ${T.border.subtle}`,
-                        background: T.bg.surface,
+                        padding: "13px 0",
+                        borderBottom: index === rewardSnapshot.topMissedTransactions.length - 1 ? "none" : `1px solid ${T.border.subtle}`,
+                        background: "transparent",
                         display: "grid",
-                        gap: 6,
+                        gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr) auto" : "minmax(0, 1fr) minmax(170px, auto)",
+                        alignItems: "start",
+                        columnGap: 12,
+                        rowGap: 8,
                       }}
                     >
-                      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.25 }}>
+                      <div style={{ minWidth: 0, display: "grid", gap: 5 }}>
+                        <div style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0, flexWrap: "wrap" }}>
+                          <span style={{ fontSize: 13.5, fontWeight: 850, color: T.text.primary, lineHeight: 1.2 }}>
                             {formatMerchantSurfaceLabel(transaction.merchant, transaction.category)}
-                          </div>
-                          <div style={{ fontSize: 10.5, color: T.text.dim, marginTop: 4 }}>
+                          </span>
+                          <span style={{ fontSize: 10.5, color: T.text.dim, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.04em", fontFamily: T.font.mono }}>
                             {transaction.category}
-                          </div>
+                          </span>
                         </div>
-                        <div style={{ fontSize: 16, fontWeight: 900, color: T.status.amber, letterSpacing: 0, whiteSpace: "nowrap" }}>
-                          {formatCompactCurrency(transaction.delta)}
+                        <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
+                          Use <span style={{ color: T.text.primary, fontWeight: 800 }}>{transaction.bestCard}</span>
+                          {transaction.usedPayment ? <> instead of {transaction.usedPayment}</> : null}
+                          {transaction.amount > 0 ? <> · {formatCompactCurrency(transaction.amount)} purchase</> : null}
                         </div>
                       </div>
-                      <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>
-                        Use <span style={{ color: T.text.primary, fontWeight: 700 }}>{transaction.bestCard}</span> instead of {transaction.usedPayment}.
-                        {transaction.amount > 0 ? ` Purchase size: ${formatCompactCurrency(transaction.amount)}.` : ""}
+                      <div
+                        style={{
+                          justifySelf: "end",
+                          minWidth: isNarrowPhone ? 44 : 72,
+                          display: "grid",
+                          justifyItems: "end",
+                          gap: 5,
+                          borderLeft: isNarrowPhone ? "none" : `1px solid ${T.status.amber}30`,
+                          paddingLeft: isNarrowPhone ? 0 : 12,
+                        }}
+                      >
+                        <span style={{ fontSize: 10, color: T.text.dim, fontWeight: 850, textTransform: "uppercase", letterSpacing: "0.04em", fontFamily: T.font.mono }}>
+                          Missed
+                        </span>
+                        <span style={{ fontSize: 17, fontWeight: 950, color: T.status.amber, letterSpacing: 0, lineHeight: 1, fontFamily: T.font.mono }}>
+                          {formatCompactCurrency(transaction.delta)}
+                        </span>
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
-              </div>
-              </Card>
+              </section>
             )}
               </div>
             )}
@@ -2542,7 +2635,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
               }}
             >
               <div data-best-card-consolidated-result="true" style={{ display: "grid", gap: 16 }}>
-              <div style={{ display: "grid", gridTemplateColumns: isTablet ? "minmax(0, 1fr) 164px" : "1fr", gap: 14, alignItems: "start" }}>
+              <div style={{ display: "grid", gap: 14, alignItems: "start" }}>
                 <div style={{ minWidth: 0, display: "grid", gap: 12 }}>
                   <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                     <div style={{ minWidth: 0 }}>
@@ -2559,7 +2652,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     <Badge variant="purple">{formatMatchSourceLabel(matchSource)}</Badge>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto", alignItems: "center", gap: 12 }}>
+                  <div style={{ display: "grid", alignItems: "center", gap: 12 }}>
                     <div style={{ minWidth: 0, display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: 11, alignItems: "center" }}>
                       <BrandMark
                         identifier={winner.issuer || winner.institution || winner.name}
@@ -2597,88 +2690,28 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                         </DynamicFitText>
                       </div>
                     </div>
-                    {(() => {
-                      const cardFaceAccent = getCardAccent(winner);
-                      const winnerLastFour = String(winner.last4 || winner.mask || "").replace(/\D/g, "").slice(-4);
-                      const cardIssuer = winner.issuer || winner.institution || winner.name;
-                      return (
-                        <div
-                          data-best-card-result-card-face="true"
-                          aria-hidden="true"
-                          style={{
-                            justifySelf: isNarrowPhone ? "start" : "end",
-                            width: isNarrowPhone ? 128 : 154,
-                            height: isNarrowPhone ? 78 : 92,
-                            borderRadius: T.radius.lg,
-                            border: `1px solid ${cardFaceAccent}30`,
-                            background: `linear-gradient(135deg, ${cardFaceAccent}20, ${T.bg.surface} 54%, ${cardFaceAccent}10)`,
-                            boxShadow: "none",
-                            overflow: "hidden",
-                            position: "relative",
-                          }}
-                        >
-                          <div style={{ position: "absolute", inset: 0, borderTop: `2px solid ${cardFaceAccent}55` }} />
-                          <div style={{ position: "relative", zIndex: 1, height: "100%", padding: isNarrowPhone ? "11px 12px" : "12px 14px", display: "grid", alignContent: "space-between", gap: 8 }}>
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                              <BrandMark
-                                identifier={cardIssuer}
-                                kind="issuer"
-                                size="sm"
-                                fallback={cardIssuer}
-                                imageFit="contain"
-                                imageLoading="eager"
-                                imagePadding={0}
-                                style={{
-                                  width: 24,
-                                  height: 24,
-                                  minWidth: 24,
-                                  minHeight: 24,
-                                  borderRadius: 8,
-                                  border: "none",
-                                  background: "transparent",
-                                  boxShadow: "none",
-                                }}
-                              />
-                              <span style={{ color: cardFaceAccent, fontSize: 8.5, fontWeight: 900, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
-                                Card
-                              </span>
-                            </div>
-                            <div style={{ display: "grid", gap: 5, minWidth: 0 }}>
-                              <span style={{ color: T.text.primary, fontSize: isNarrowPhone ? 10.5 : 11, fontWeight: 900, lineHeight: 1.15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                {winnerLabel || winner.name}
-                              </span>
-                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                                <span style={{ width: 34, height: 3, borderRadius: 999, background: `${cardFaceAccent}38` }} />
-                                {winnerLastFour.length === 4 ? (
-                                  <span style={{ color: T.text.secondary, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850, fontVariantNumeric: "tabular-nums" }}>
-                                    •••• {winnerLastFour}
-                                  </span>
-                                ) : null}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
                   </div>
                 </div>
 
-                <HeroMetric
-                  label={winner.signupBonusYield ? "Bonus-adjusted value" : "Expected value"}
-                  value={winnerReturn ? `$${winnerReturn}` : winnerValueLabel}
-                  support={
-                    <>
-                      {winnerRateDetail}
-                      {winner.cpp !== 1.0 ? ` (${formatRewardNumber(winner.currentMultiplier * winner.cpp)}% value)` : ""}
-                      {winner.issuerCategory && winner.issuerCategory !== resolvedCategory ? `, coded as ${formatRewardCategoryLabel(winner.issuerCategory)} at ${winner.institution}` : ""}
-                    </>
-                  }
-                  pill={winner.signupBonusYield ? "Bonus included" : null}
-                  pillVariant={winner.signupBonusYield ? "purple" : "outline"}
-                  size={isNarrowPhone ? "md" : "lg"}
-                  gradient
-                  emphasis="high"
-                />
+                <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr) 132px" : "minmax(0, 1fr) 164px", alignItems: "center", gap: 12 }}>
+                  <HeroMetric
+                    label={winner.signupBonusYield ? "Bonus-adjusted value" : "Expected value"}
+                    value={winnerReturn ? `$${winnerReturn}` : winnerValueLabel}
+                    support={
+                      <>
+                        {winnerRateDetail}
+                        {winner.cpp !== 1.0 ? ` (${formatRewardNumber(winner.currentMultiplier * winner.cpp)}% value)` : ""}
+                        {winner.issuerCategory && winner.issuerCategory !== resolvedCategory ? `, coded as ${formatRewardCategoryLabel(winner.issuerCategory)} at ${winner.institution}` : ""}
+                      </>
+                    }
+                    pill={winner.signupBonusYield ? "Bonus included" : null}
+                    pillVariant={winner.signupBonusYield ? "purple" : "outline"}
+                    size={isNarrowPhone ? "md" : "lg"}
+                    gradient
+                    emphasis="high"
+                  />
+                  <BestCardFace card={winner} label={winnerLabel || winner.name} compact={isNarrowPhone} />
+                </div>
               </div>
 
               <div data-best-card-result-stats="true" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
@@ -2754,13 +2787,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             })()}
 
             {/* Spend Amount Input */}
-            <Card className="fade-in" style={{ display: "grid", gap: 12 }}>
+            <section className="fade-in" style={{ ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 12, padding: "16px 0 4px" }) }}>
               <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ ...eyebrowStyle(), marginBottom: 6 }}>
                     Purchase size
                   </div>
-                  <div style={{ fontSize: 15, fontWeight: 850, color: T.text.primary, letterSpacing: 0 }}>
+                  <div style={{ fontSize: 16, fontWeight: 900, color: T.text.primary, letterSpacing: 0, lineHeight: 1.15 }}>
                     See the return before you tap to pay
                   </div>
                   <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 6, maxWidth: 520 }}>
@@ -2785,9 +2818,12 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     value={spendAmount}
                     onChange={(e) => setSpendAmount(e.target.value)}
                     style={{
-                      flex: 1, padding: "10px 12px", background: T.bg.surface,
-                      border: `1px solid ${T.border.default}`, borderRadius: 12,
+                      flex: 1, padding: "10px 12px", background: "transparent",
+                      border: "none",
+                      borderBottom: `1px solid ${T.border.default}`,
+                      borderRadius: 0,
                       color: T.text.primary, fontSize: 14, minHeight: 42,
+                      boxShadow: "none",
                     }}
                   />
                   {spendAmount && (
@@ -2798,7 +2834,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   )}
                 </div>
                 {winnerReturn ? (
-                  <div style={{ padding: "11px 12px", borderRadius: 14, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, minWidth: 0 }}>
+                  <div style={{ padding: "11px 0", borderRadius: 0, borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}`, background: "transparent", minWidth: 0 }}>
                     <div style={eyebrowStyle()}>
                       Best card earns
                     </div>
@@ -2825,8 +2861,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       minHeight: 34,
                       padding: "0 12px",
                       borderRadius: 999,
-                      border: `1px solid ${spendAmountValue === amount ? `${T.accent.primary}40` : T.border.subtle}`,
-                      background: spendAmountValue === amount ? `${T.accent.primary}14` : T.bg.surface,
+                      border: "none",
+                      borderTop: `1px solid ${spendAmountValue === amount ? `${T.accent.primary}50` : T.border.subtle}`,
+                      borderBottom: `1px solid ${spendAmountValue === amount ? `${T.accent.primary}50` : T.border.subtle}`,
+                      background: "transparent",
                       color: spendAmountValue === amount ? T.accent.primary : T.text.secondary,
                       fontSize: 11,
                       fontWeight: 800,
@@ -2837,7 +2875,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   </button>
                 ))}
               </div>
-            </Card>
+            </section>
 
               {/* Disclosures */}
               <div>
@@ -2871,10 +2909,11 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   <div
                     className="fade-in"
                     style={{
-                      padding: 12,
-                      borderRadius: 14,
-                      background: `${T.bg.surface}AA`,
-                      border: `1px solid ${T.border.subtle}`,
+                      padding: "12px 0",
+                      borderRadius: 0,
+                      background: "transparent",
+                      borderTop: `1px solid ${T.border.subtle}`,
+                      borderBottom: `1px solid ${T.border.subtle}`,
                       display: "grid",
                       gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto",
                       alignItems: "center",
@@ -2887,7 +2926,21 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                         Rewards accuracy
                       </div>
                       <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45, marginTop: 4 }}>
-                        If this card or category looks wrong, save a private correction report so the catalog can be reviewed before future updates.
+                        Catalog checked May 25, 2026. This result uses {formatRewardRate(winner.currentMultiplier, winner.currency)}
+                        {winner.cpp !== 1.0 ? ` at ${winner.cpp.toFixed(1)}¢ per point` : ""}; report only if the issuer rate or merchant coding looks off.
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                        <Badge variant="outline" style={{ color: T.status.green, borderColor: `${T.status.green}34`, background: "transparent" }}>
+                          Issuer rate checked
+                        </Badge>
+                        <Badge variant="outline" style={{ color: T.accent.primary, borderColor: `${T.accent.primary}32`, background: "transparent" }}>
+                          {formatRewardCategoryLabel(winner.effectiveCategory || resolvedCategory)}
+                        </Badge>
+                        {winner.cpp !== 1.0 && (
+                          <Badge variant="outline" style={{ color: T.text.secondary, borderColor: T.border.subtle, background: "transparent" }}>
+                            {winner.cpp.toFixed(1)}¢/pt
+                          </Badge>
+                        )}
                       </div>
                     </div>
                     <button
@@ -2897,8 +2950,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                         minHeight: 36,
                         padding: "0 12px",
                         borderRadius: 999,
-                        border: `1px solid ${rateReportSavedAt ? `${T.status.green}34` : `${T.accent.primary}30`}`,
-                        background: rateReportSavedAt ? `${T.status.green}12` : `${T.accent.primary}10`,
+                        border: "none",
+                        borderTop: `1px solid ${rateReportSavedAt ? `${T.status.green}42` : `${T.accent.primary}42`}`,
+                        borderBottom: `1px solid ${rateReportSavedAt ? `${T.status.green}42` : `${T.accent.primary}42`}`,
+                        background: "transparent",
                         color: rateReportSavedAt ? T.status.green : T.accent.primary,
                         fontSize: 11.5,
                         fontWeight: 900,
@@ -2910,7 +2965,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     </button>
                   </div>
                   {winner.cap && !winner.isCappedOut && (
-                    <div className="fade-in" style={{ padding: 10, borderRadius: 13, background: T.status.blueDim, border: `1px solid ${T.status.blue}24`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", animationDelay: "0.4s" }}>
+                    <div className="fade-in" style={{ padding: "11px 0", borderRadius: 0, background: "transparent", borderTop: `1px solid ${T.status.blue}28`, borderBottom: `1px solid ${T.status.blue}28`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", animationDelay: "0.4s" }}>
                       <div style={{ display: "flex", alignItems: "flex-start", gap: 9, minWidth: 0, flex: "1 1 180px" }}>
                         <Info size={16} color={T.status.blue} style={{ marginTop: 2, flexShrink: 0 }} />
                         <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: T.status.blue }}>Spending Cap: High multiplier limited to <InlineTooltip term={"Spending Cap"}>${winner.cap.toLocaleString()}</InlineTooltip> per cycle.</p>
@@ -2988,14 +3043,15 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     return { cat, label: formatRewardCategoryLabel(cat), multiplier: info.multiplier, currency: info.currency, yield: info.effectiveYield, active: cat === (winner.effectiveCategory || resolvedCategory) };
                   });
                   return (
-                    <div className="fade-in" style={{ marginTop: 16, animationDelay: "0.5s" }}>
+                    <div className="fade-in" style={{ marginTop: 16, animationDelay: "0.5s", ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 10, padding: "12px 0 0" }) }}>
                       <p style={{ ...eyebrowStyle(), marginBottom: 8, paddingLeft: 4 }}>Rewards by category</p>
                       <div style={{ display: "grid", gridTemplateColumns: earningsProfileColumns, gap: 4 }}>
                         {profile.map(p => (
                           <div key={p.cat} style={{
-                            padding: "6px 4px", borderRadius: T.radius.sm, textAlign: "center",
-                            background: p.active ? `${T.accent.primary}14` : T.bg.surface,
-                            border: `1px solid ${p.active ? `${T.accent.primary}34` : T.border.subtle}`,
+                            padding: "8px 4px", borderRadius: 0, textAlign: "center",
+                            background: "transparent",
+                            borderTop: `1px solid ${p.active ? `${T.accent.primary}56` : T.border.subtle}`,
+                            borderBottom: `1px solid ${p.active ? `${T.accent.primary}56` : T.border.subtle}`,
                           }}>
                             <div style={{ fontSize: 14, fontWeight: 800, color: p.active ? T.accent.primary : T.text.primary }}>{formatRewardRateShort(p.multiplier, p.currency)}</div>
                             <div style={{ fontSize: 8, fontWeight: 700, color: p.active ? T.accent.primary : T.text.dim, textTransform: "uppercase", letterSpacing: "0.02em", marginTop: 2 }}>{p.label}</div>
@@ -3025,24 +3081,39 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
             {proEnabled && recommendations.length > 1 && (
               <div style={{ marginTop: 8 }}>
                 <h3 style={{ ...eyebrowStyle(), marginBottom: 12, paddingLeft: 4 }}>Other strong options</h3>
-                <Card style={{ display: "grid", gap: 0, padding: 0, overflow: "hidden" }}>
-                  <div data-best-card-runners-list="true" style={{ display: "grid", gap: 0 }}>
+                <section style={{ ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 0, padding: "0" }) }}>
+                  <div data-best-card-runners-list="true" style={{ display: "grid", gap: 0, borderTop: `1px solid ${T.border.subtle}` }}>
                   {runnersToShow.map((card, idx) => (
                     <div key={card.id + idx} className="fade-in" data-best-card-runner-row="true" style={{
                         display: "grid",
-                        gridTemplateColumns: isNarrowPhone ? "28px 104px minmax(0, 1fr)" : "30px 116px minmax(0, 1fr)",
+                        gridTemplateColumns: "30px 36px minmax(0, 1fr)",
                         alignItems: "center",
                         gap: 12,
-                        padding: isNarrowPhone ? "14px 12px" : "16px 16px",
+                        padding: isNarrowPhone ? "14px 0" : "16px 0",
                         borderBottom: idx === runnersToShow.length - 1 ? "none" : `1px solid ${T.border.subtle}`,
                         animationDelay: `${idx * 0.05}s`
                       }}>
-                      <div style={{ width: 28, height: 28, borderRadius: 14, background: T.bg.surface, border: `1px solid ${T.border.subtle}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 850, color: T.text.secondary }}>
+                      <div style={{ width: 28, height: 28, borderRadius: 14, background: "transparent", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 850, color: T.text.secondary }}>
                         {idx + 2}
                       </div>
-                      <RewardCardToken
-                        card={card}
-                        compact
+                      <BrandMark
+                        identifier={card.issuer || card.institution || card.name}
+                        kind="issuer"
+                        size="sm"
+                        fallback={card.institution || card.name}
+                        imageFit="contain"
+                        imageLoading="lazy"
+                        imagePadding={0}
+                        style={{
+                          width: 34,
+                          height: 34,
+                          minWidth: 34,
+                          minHeight: 34,
+                          borderRadius: T.radius.sm,
+                          border: "none",
+                          background: "transparent",
+                          boxShadow: "none",
+                        }}
                       />
                       <div style={{ minWidth: 0 }}>
                            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
@@ -3082,7 +3153,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                     </div>
                   ))}
                   </div>
-                </Card>
+                </section>
                 {/* Show All Toggle */}
                 {recommendations.length > 4 && (
                   <button type="button"

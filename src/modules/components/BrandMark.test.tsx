@@ -365,7 +365,7 @@ describe("BrandMark", () => {
     const pendingImage = container?.querySelector("img") as HTMLImageElement | null;
     expect(pendingImage?.getAttribute("src")).toContain("domain=chipotle.com");
     expect(pendingImage?.style.opacity).toBe("0");
-    expect(container?.textContent).toBe("C");
+    expect(container?.textContent).toBe("CH");
     expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
 
     Object.defineProperty(pendingImage as HTMLImageElement, "naturalWidth", { configurable: true, value: 128 });
@@ -511,6 +511,9 @@ describe("BrandMark", () => {
   it.each([
     ["Planet Fitness", "PF"],
     ["GEICO Auto Insurance", "GE"],
+    ["Trader Joe's", "TJ"],
+    ["Verizon Mobile", "VZ"],
+    ["Chipotle", "CH"],
   ])("falls back to the %s glyph instead of an unknown placeholder when remote images fail", (label, glyph) => {
     render(<BrandMark identifier={label} kind="merchant" size="md" fallback={label} />);
 
@@ -523,25 +526,6 @@ describe("BrandMark", () => {
 
     expect(container?.querySelector("[data-brand-source='brand-glyph']")).toBeTruthy();
     expect(container?.textContent).toContain(glyph);
-    expect(container?.textContent).not.toContain("?");
-  });
-
-  it.each([
-    ["Trader Joe's", "TJ"],
-    ["Verizon Mobile", "VM"],
-    ["Chipotle", "C"],
-  ])("renders an intentional %s monogram instead of a question mark when every logo source fails", (label, monogram) => {
-    render(<BrandMark identifier={label} kind="merchant" size="md" fallback={label} />);
-
-    for (let index = 0; index < 3; index += 1) {
-      const image = container?.querySelector("img");
-      act(() => {
-        image?.dispatchEvent(new Event("error", { bubbles: true }));
-      });
-    }
-
-    expect(container?.querySelector("[data-brand-source='monogram']")).toBeTruthy();
-    expect(container?.textContent).toBe(monogram);
     expect(container?.textContent).not.toContain("?");
   });
 

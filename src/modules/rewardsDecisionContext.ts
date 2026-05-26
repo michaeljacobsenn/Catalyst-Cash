@@ -1,6 +1,6 @@
 import type { Card as PortfolioCard, CustomValuations } from "../types/index.js";
 
-import { normalizeRewardOffers } from "./rewardOffers.js";
+import { isRewardOfferActionable, normalizeRewardOffers } from "./rewardOffers.js";
 import type { RewardOffer } from "./rewardOffers.js";
 import {
   SIGNUP_BONUS_PROGRESS_CACHE_KEY,
@@ -43,7 +43,7 @@ export async function loadRewardDecisionContext({
     getHydratedStoredTransactions().catch(() => ({ data: [] })),
     db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY).catch(() => null),
   ]);
-  const activeOffers = normalizeRewardOffers(storedOffers);
+  const activeOffers = normalizeRewardOffers(storedOffers).filter((offer) => isRewardOfferActionable(offer));
   const signupBonuses = normalizeSignupBonuses(storedBonuses);
   const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
   const signupBonusProgress = buildSignupBonusProgressList({
@@ -111,7 +111,7 @@ export function buildRewardDecisionPromptContext({
     details?: unknown[];
   } | null;
 }) {
-  const offers = (Array.isArray(activeOffers) ? activeOffers : []).slice(0, 12).map((offer) => ({
+  const offers = (Array.isArray(activeOffers) ? activeOffers : []).filter((offer) => isRewardOfferActionable(offer)).slice(0, 12).map((offer) => ({
     cardId: offer.cardId || null,
     cardName: offer.cardName || null,
     target: offer.merchantName || offer.category || "eligible purchase",

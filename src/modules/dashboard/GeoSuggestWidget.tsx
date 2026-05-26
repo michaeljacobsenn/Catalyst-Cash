@@ -85,9 +85,9 @@ function RadiusDropdown({
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr) minmax(142px, 0.8fr)",
+        gridTemplateColumns: "minmax(0, 1fr)",
         alignItems: "center",
-        gap: 10,
+        gap: 7,
         paddingTop: 2,
         minWidth: 0,
       }}
@@ -136,21 +136,21 @@ function RadiusDropdown({
           onChange={(event) => onChange(Number(event.target.value) as NearbyRadiusMeters)}
           style={{
             width: "100%",
-            minHeight: 40,
+            minHeight: 36,
             appearance: "none",
             WebkitAppearance: "none",
-            border: `1px solid ${T.border.subtle}`,
-            borderRadius: T.radius.sm,
-            background: disabled
-              ? T.bg.surface
-              : `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+            border: "none",
+            borderTop: `1px solid ${T.border.subtle}`,
+            borderBottom: `1px solid ${T.border.subtle}`,
+            borderRadius: 0,
+            background: "transparent",
             color: disabled ? T.text.dim : T.text.primary,
-            padding: "0 31px 0 12px",
+            padding: "0 31px 0 0",
             fontSize: 12.5,
             fontWeight: 850,
             cursor: disabled ? "not-allowed" : "pointer",
             outline: "none",
-            boxShadow: disabled ? "none" : "inset 0 1px 0 rgba(255,255,255,0.026)",
+            boxShadow: "none",
           }}
         >
           {NEARBY_RADIUS_OPTIONS.map((option) => (
@@ -496,13 +496,21 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
     rangeDisabled?: boolean;
     message?: string;
   }) => (
-    <SurfaceCard style={{ width: "100%" }}>
-      <div data-geo-suggest-prominent-card="true" style={{ display: "grid", gap: 10 }}>
+    <section
+      style={{
+        width: "100%",
+        padding: "12px 0",
+        borderTop: `1px solid ${tone}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        background: "transparent",
+      }}
+    >
+      <div data-geo-suggest-prominent-card="true" style={{ display: "grid", gap: 12 }}>
       <div
         style={{
           width: "100%",
-          display: "grid",
-          gridTemplateColumns: "40px minmax(0, 1fr) auto",
+          display: "flex",
+          flexWrap: "wrap",
           alignItems: "center",
           gap: 12,
           color: T.text.primary,
@@ -524,7 +532,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
         >
           {icon}
         </span>
-        <span style={{ minWidth: 0 }}>
+        <span style={{ minWidth: 0, flex: "1 1 190px" }}>
           <span style={{ display: "block", fontSize: 14, fontWeight: 850, color: T.text.primary, letterSpacing: "-0.01em" }}>
             {title}
           </span>
@@ -532,7 +540,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
             {copy}
           </span>
         </span>
-        {action}
+        <span style={{ flex: "0 0 auto" }}>{action}</span>
       </div>
       <div data-geo-suggest-range-row="inline">
         <RadiusDropdown value={radiusMeters} onChange={handleRadiusChange} disabled={rangeDisabled} />
@@ -543,7 +551,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
         </span>
       ) : null}
       </div>
-    </SurfaceCard>
+    </section>
   );
 
   if (status === "idle") {
@@ -740,14 +748,15 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
 
   if (status === "choosing" || isRefreshingNearby) {
     return (
-      <SurfaceCard
-        variant="glass"
+      <section
         style={{
           width: "100%",
-          padding: "13px 12px 12px",
-          borderRadius: 22,
+          padding: "12px 0",
+          borderTop: `1px solid ${T.accent.emerald}34`,
+          borderBottom: `1px solid ${T.border.subtle}`,
+          background: "transparent",
           display: "grid",
-          gap: 11,
+          gap: 12,
         }}
       >
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 9 }}>
@@ -779,9 +788,11 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
                 style={{
                   width: 32,
                   height: 32,
-                  borderRadius: 12,
-                  background: T.bg.surface,
-                  border: `1px solid ${T.border.subtle}`,
+                  borderRadius: 0,
+                  background: "transparent",
+                  border: "none",
+                  borderTop: `1px solid ${T.border.subtle}`,
+                  borderBottom: `1px solid ${T.border.subtle}`,
                   color: T.text.secondary,
                   display: "inline-flex",
                   alignItems: "center",
@@ -800,9 +811,11 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
                 style={{
                   width: 32,
                   height: 32,
-                  borderRadius: 12,
-                  background: T.bg.surface,
-                  border: `1px solid ${T.border.subtle}`,
+                  borderRadius: 0,
+                  background: "transparent",
+                  border: "none",
+                  borderTop: `1px solid ${T.border.subtle}`,
+                  borderBottom: `1px solid ${T.border.subtle}`,
                   color: T.text.secondary,
                   display: "inline-flex",
                   alignItems: "center",
@@ -830,12 +843,12 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
                 className="hover-btn"
                 style={{
                   width: "100%",
-                  padding: "11px 12px",
-                  borderRadius: 17,
-                  border: `1px solid ${index === 0 ? `${categoryTone}30` : `${categoryTone}18`}`,
-                  background: index === 0
-                    ? `linear-gradient(180deg, ${categoryTone}0F, ${T.bg.card})`
-                    : `linear-gradient(180deg, ${categoryTone}07, ${T.bg.card})`,
+                  padding: "12px 0",
+                  borderRadius: 0,
+                  border: "none",
+                  borderTop: `1px solid ${index === 0 ? `${categoryTone}48` : T.border.subtle}`,
+                  borderBottom: `1px solid ${index === 0 ? `${categoryTone}32` : T.border.subtle}`,
+                  background: "transparent",
                   textAlign: "left",
                   display: "grid",
                   gridTemplateColumns: "40px minmax(0, 1fr) auto",
@@ -851,7 +864,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
                     gridRow: "1 / span 2",
                     width: 40,
                     height: 40,
-                    borderRadius: 14,
+                    borderRadius: 12,
                     background: `${categoryTone}18`,
                     color: categoryTone,
                     display: "flex",
@@ -940,7 +953,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
             );
           })}
         </div>
-      </SurfaceCard>
+      </section>
     );
   }
 

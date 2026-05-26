@@ -9,7 +9,7 @@ import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
 import { Calendar, CreditCard, DollarSign, Edit3, Target, Trash2 } from "../icons";
-import { normalizeRewardOffers } from "../rewardOffers.js";
+import { getRewardOfferUtilizationTarget, isRewardOfferActionable, isRewardOfferExpired, isRewardOfferUtilized, normalizeRewardOffers } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import SearchableSelect from "../SearchableSelect.js";
 import {
@@ -48,6 +48,7 @@ const EMPTY_OFFER_FORM = {
   fixedValue: "",
   minSpend: "",
   maxReward: "",
+  usedValue: "",
   expiresAt: "",
   notes: "",
 };
@@ -85,13 +86,17 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
   const [offerStep, setOfferStep] = useState<0 | 1>(0);
   const [offerForm, setOfferForm] = useState(EMPTY_OFFER_FORM);
   const formRef = useRef<HTMLDivElement | null>(null);
-  const activeOfferCount = activeOffers.length;
-  const offerValueTotal = activeOffers.reduce((sum, offer) => sum + (Number(offer.fixedValue) || Number(offer.maxReward) || 0), 0);
-  const merchantOfferCount = activeOffers.filter((offer) => String(offer.merchantName || "").trim()).length;
-  const nextExpiringOffer = [...activeOffers]
+  const actionableOffers = activeOffers.filter((offer) => isRewardOfferActionable(offer));
+  const retiredOffers = activeOffers.filter((offer) => !isRewardOfferActionable(offer));
+  const activeOfferCount = actionableOffers.length;
+  const retiredOfferCount = retiredOffers.length;
+  const offerValueTotal = actionableOffers.reduce((sum, offer) => sum + (Number(offer.fixedValue) || Number(offer.maxReward) || 0), 0);
+  const merchantOfferCount = actionableOffers.filter((offer) => String(offer.merchantName || "").trim()).length;
+  const nextExpiringOffer = [...actionableOffers]
     .filter((offer) => offer.expiresAt)
     .sort((left, right) => String(left.expiresAt).localeCompare(String(right.expiresAt)))[0] || null;
-  const visibleOffers = showAllOffers ? activeOffers : activeOffers.slice(0, 3);
+  const visibleOffers = showAllOffers ? actionableOffers : actionableOffers.slice(0, 3);
+  const visibleRetiredOffers = showAllOffers ? retiredOffers : retiredOffers.slice(0, 2);
   const cardGroups = useMemo(
     () => buildCardSelectionGroups(activeCreditCards, getShortCardLabel) as Array<{ label: string; cards: PortfolioCard[] }>,
     [activeCreditCards]
@@ -142,6 +147,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
       fixedValue: offer.fixedValue == null ? "" : String(offer.fixedValue),
       minSpend: offer.minSpend == null ? "" : String(offer.minSpend),
       maxReward: offer.maxReward == null ? "" : String(offer.maxReward),
+      usedValue: offer.usedValue == null ? "" : String(offer.usedValue),
       expiresAt: String(offer.expiresAt || ""),
       notes: String(offer.notes || ""),
     });
@@ -163,6 +169,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
       fixedValue: offerForm.fixedValue ? parseFloat(offerForm.fixedValue) : null,
       minSpend: offerForm.minSpend ? parseFloat(offerForm.minSpend) : null,
       maxReward: offerForm.maxReward ? parseFloat(offerForm.maxReward) : null,
+      usedValue: offerForm.usedValue ? parseFloat(offerForm.usedValue) : null,
       expiresAt: offerForm.expiresAt || null,
       notes: offerForm.notes.trim() || null,
     }])[0];
@@ -273,7 +280,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
           </div>
           {offerStep === 0 ? (
             <>
-              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) minmax(0, 1fr)", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) minmax(0, 1fr)", gap: 10 }}>
                 <Field label="Card" hint="Choose the card where you activated the offer, or leave as any card.">
                   <SearchableSelect
                     options={cardOptions}
@@ -324,6 +331,9 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
                   <input value={offerForm.notes} onChange={(event) => setOfferForm((prev) => ({ ...prev, notes: event.target.value }))} placeholder="Online only, in-app offer, one-time use" aria-label="Offer note" style={inputStyle} />
                 </Field>
               </div>
+              <Field label="Reward already used" hint="Leave blank until you redeem it; use the cap amount when the offer is fully used.">
+                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.usedValue} onChange={(event) => setOfferForm((prev) => ({ ...prev, usedValue: event.target.value }))} placeholder="0" aria-label="Offer reward already used" style={compactInputStyle} />
+              </Field>
               <div style={formActionRowStyle}>
                 <button type="button" onClick={() => { setOfferStep(0); haptic.selection(); }} style={secondaryActionStyle}>
                   Back
@@ -345,6 +355,11 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
               offer={offer}
               activeCreditCards={activeCreditCards}
               onEdit={() => startEditOffer(offer)}
+              onMarkUsed={() => {
+                const target = getRewardOfferUtilizationTarget(offer) || Number(offer.fixedValue) || Number(offer.maxReward) || 0;
+                onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: target || 1 } : item));
+                haptic.success();
+              }}
               onRemove={() => {
                 onChange(activeOffers.filter((item) => item.id !== offer.id));
                 haptic.warning();
@@ -356,12 +371,37 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
               Show {activeOfferCount - visibleOffers.length} more offers
             </button>
           )}
-          {showAllOffers && activeOfferCount > 3 && (
-            <button type="button" onClick={() => setShowAllOffers(false)} style={smallSecondaryButtonStyle}>
-              Show fewer offers
-            </button>
-          )}
         </div>
+      )}
+      {retiredOfferCount > 0 && (
+        <div data-rewards-list="retired-offers" style={{ display: "grid", gap: 10 }}>
+          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
+            Needs cleanup
+          </div>
+          {visibleRetiredOffers.map((offer) => (
+            <SavedOfferCard
+              key={offer.id}
+              offer={offer}
+              activeCreditCards={activeCreditCards}
+              onEdit={() => startEditOffer(offer)}
+              onMarkUsed={null}
+              onRemove={() => {
+                onChange(activeOffers.filter((item) => item.id !== offer.id));
+                haptic.warning();
+              }}
+            />
+          ))}
+          {!showAllOffers && retiredOfferCount > visibleRetiredOffers.length ? (
+            <button type="button" onClick={() => setShowAllOffers(true)} style={smallSecondaryButtonStyle}>
+              Show {retiredOfferCount - visibleRetiredOffers.length} more cleanup items
+            </button>
+          ) : null}
+        </div>
+      )}
+      {showAllOffers && (activeOfferCount > 3 || retiredOfferCount > 2) && (
+        <button type="button" onClick={() => setShowAllOffers(false)} style={smallSecondaryButtonStyle}>
+          Show fewer offers
+        </button>
       )}
     </section>
   );
@@ -414,11 +454,13 @@ function SavedOfferCard({
   offer,
   activeCreditCards,
   onEdit,
+  onMarkUsed,
   onRemove,
 }: {
   offer: RewardOffer;
   activeCreditCards: PortfolioCard[];
   onEdit: () => void;
+  onMarkUsed: (() => void) | null;
   onRemove: () => void;
 }) {
   const card = activeCreditCards.find((candidate) => String(candidate.id) === String(offer.cardId || ""));
@@ -426,6 +468,12 @@ function SavedOfferCard({
   const target = offer.merchantName || formatCategoryLabel(offer.category);
   const minSpend = Number(offer.minSpend) > 0 ? `Min ${formatMoney(offer.minSpend)}` : "No minimum";
   const maxReward = Number(offer.maxReward) > 0 ? `Cap ${formatMoney(offer.maxReward)}` : "No cap";
+  const expired = isRewardOfferExpired(offer);
+  const utilized = isRewardOfferUtilized(offer);
+  const statusTone = expired ? T.status.red : utilized ? T.status.green : T.status.purple;
+  const statusLabel = expired ? "Expired" : utilized ? "Used" : "Active";
+  const usedValue = Number(offer.usedValue) || 0;
+  const utilizationTarget = getRewardOfferUtilizationTarget(offer);
 
   return (
     <div data-rewards-list-row="activated-offer" style={rewardsListRowStyle()}>
@@ -440,17 +488,40 @@ function SavedOfferCard({
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          <span style={{ padding: "4px 8px", borderRadius: 999, border: `1px solid ${statusTone}24`, background: `${statusTone}12`, color: statusTone, fontSize: 9.5, fontWeight: 900, whiteSpace: "nowrap" }}>
+            {statusLabel}
+          </span>
           <IconButton label="Edit offer" onClick={onEdit}><Edit3 size={14} /></IconButton>
           <IconButton label="Remove offer" onClick={onRemove}><Trash2 size={14} /></IconButton>
         </div>
       </div>
+      {expired || utilized ? (
+        <div style={{ borderRadius: 12, border: `1px solid ${statusTone}22`, background: `${statusTone}0f`, padding: "9px 10px", display: "grid", gap: 7 }}>
+          <div style={{ fontSize: 12, fontWeight: 900, color: T.text.primary, lineHeight: 1.25 }}>
+            {expired ? "This tracked offer has expired." : "This tracked offer is fully used."}
+          </div>
+          <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.4 }}>
+            {expired ? "Archive it, or edit the expiration if the issuer renewed the same terms." : "Archive it after confirming the issuer credit posts, or edit the used amount if more value remains."}
+          </div>
+        </div>
+      ) : null}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
         <OfferMeta icon={<CreditCard size={12} />} label={cardName} />
         <OfferMeta icon={<Target size={12} />} label={formatCategoryLabel(offer.category)} />
         <OfferMeta icon={<DollarSign size={12} />} label={`${minSpend} · ${maxReward}`} />
         <OfferMeta icon={<Calendar size={12} />} label={formatDate(offer.expiresAt)} />
       </div>
+      {utilizationTarget > 0 || usedValue > 0 ? (
+        <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35 }}>
+          Used {formatMoney(usedValue)}{utilizationTarget > 0 ? ` of ${formatMoney(utilizationTarget)}` : ""}
+        </div>
+      ) : null}
       {offer.notes ? <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>{offer.notes}</div> : null}
+      {onMarkUsed ? (
+        <button type="button" onClick={onMarkUsed} style={smallSecondaryButtonStyle}>
+          Mark used
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -474,6 +545,13 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
 
 const formShellStyle = {
   ...rewardsFormWellStyle(),
+  borderRadius: 0,
+  border: "none",
+  borderTop: `1px solid ${T.accent.primary}34`,
+  borderBottom: `1px solid ${T.border.subtle}`,
+  background: "transparent",
+  boxShadow: "none",
+  padding: "14px 0",
 } as const;
 
 const formHeaderStyle = {
@@ -485,10 +563,12 @@ const formHeaderStyle = {
 
 const stepTabsStyle = {
   minHeight: 30,
-  padding: 3,
-  borderRadius: 999,
-  border: `1px solid ${T.border.subtle}`,
-  background: `linear-gradient(180deg, ${T.bg.surface}, ${T.bg.card})`,
+  padding: 0,
+  borderRadius: 0,
+  border: "none",
+  borderTop: `1px solid ${T.border.subtle}`,
+  borderBottom: `1px solid ${T.border.subtle}`,
+  background: "transparent",
   display: "flex",
   alignItems: "center",
   gap: 3,
@@ -497,7 +577,7 @@ const stepTabsStyle = {
 const stepTabStyle = {
   minHeight: 24,
   padding: "0 9px",
-  borderRadius: 999,
+  borderRadius: 0,
   border: "1px solid transparent",
   fontSize: 10,
   fontWeight: 900,
@@ -519,9 +599,10 @@ const smallSecondaryButtonStyle = {
 
 const inputStyle = {
   minHeight: 42,
-  borderRadius: 13,
-  border: `1px solid ${T.border.default}`,
-  background: T.bg.surface,
+  borderRadius: 0,
+  border: "none",
+  borderBottom: `1px solid ${T.border.default}`,
+  background: "transparent",
   color: T.text.primary,
   padding: "0 12px",
   fontSize: 13,
@@ -544,10 +625,12 @@ const formActionRowStyle = {
 const primaryActionStyle = {
   minHeight: 42,
   padding: "0 14px",
-  borderRadius: 13,
+  borderRadius: 0,
   border: "none",
-  background: T.accent.primary,
-  color: "#fff",
+  borderTop: `1px solid ${T.accent.primary}55`,
+  borderBottom: `1px solid ${T.accent.primary}55`,
+  background: "transparent",
+  color: T.accent.primary,
   fontSize: 13,
   fontWeight: 900,
   cursor: "pointer",
@@ -556,9 +639,11 @@ const primaryActionStyle = {
 const secondaryActionStyle = {
   minHeight: 42,
   padding: "0 12px",
-  borderRadius: 13,
-  border: `1px solid ${T.border.default}`,
-  background: `${T.bg.surface}99`,
+  borderRadius: 0,
+  border: "none",
+  borderTop: `1px solid ${T.border.subtle}`,
+  borderBottom: `1px solid ${T.border.subtle}`,
+  background: "transparent",
   color: T.text.secondary,
   fontSize: 12,
   fontWeight: 900,

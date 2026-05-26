@@ -1,7 +1,7 @@
 {
-  "version": "2026-05-13",
-  "generatedAt": "2026-05-13T00:00:00.000Z",
-  "reviewedAt": "2026-05-13T00:00:00.000Z",
+  "version": "2026-05-25",
+  "generatedAt": "2026-05-25T00:00:00.000Z",
+  "reviewedAt": "2026-05-25T00:00:00.000Z",
   "REWARDS_CATALOG": {
     "Chase Sapphire Reserve": {
       "currency": "CHASE_UR",
@@ -1259,7 +1259,25 @@
       "dining": 3,
       "groceries": 3,
       "streaming": 3,
-      "catch-all": 1
+      "catch-all": 1,
+      "entertainment": 3,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel",
+            "rental_car"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "capital_one_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "3% dining, grocery stores, entertainment, and popular streaming. 5% hotels and rental cars require Capital One Travel."
     },
     "Venture Rewards": {
       "currency": "CAPITAL_ONE",
@@ -1392,7 +1410,8 @@
       "groceries": 3,
       "gas": 3,
       "travel": 3,
-      "catch-all": 1
+      "catch-all": 1,
+      "notes": "3x restaurants, supermarkets, gas and EV charging stations, air travel, and hotels. 1x all else."
     },
     "Citi Strata Card": {
       "currency": "CITI_TYP",
@@ -2463,91 +2482,91 @@
   "schemaVersion": 2,
   "VALUATIONS_METADATA": {
     "CHASE_UR": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
     },
     "AMEX_MR": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
     },
     "CAPITAL_ONE": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
     },
     "CITI_TYP": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
     },
     "BILT": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "CASH": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "DELTA_SKYMILES": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "UNITED_MILES": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "AA_AADVANTAGE": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "SOUTHWEST_RR": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "HILTON_HONORS": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
     },
     "MARRIOTT_BONVOY": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
     },
     "HYATT_POINTS": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
     },
     "IHG_POINTS": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "JETBLUE_POINTS": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "ALASKA_MILES": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "AEROPLAN": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "AVIOS": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "WYNDHAM": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "WELLS_FARGO": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "DISCOVER": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     },
     "BOFA_POINTS": {
-      "reviewedAt": "2026-05-13",
+      "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
     }
   }

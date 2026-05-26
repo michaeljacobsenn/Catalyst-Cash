@@ -44,12 +44,10 @@ function getMatchBadgeTone(confidence: TransactionRewardComparison["usedCardMatc
   };
 }
 
-function getMatchLabel(confidence: TransactionRewardComparison["usedCardMatchConfidence"]) {
-  if (confidence === "bank") return "Bank account";
-  if (confidence === "high") return "Card matched";
-  if (confidence === "medium") return "Check card";
-  if (confidence === "low") return "Low confidence";
-  return "Card unknown";
+function getRewardCalloutLabel(confidence: TransactionRewardComparison["usedCardMatchConfidence"]) {
+  if (confidence === "bank") return "Use card";
+  if (confidence === "none" || confidence === "low") return "Check payment";
+  return "Better card";
 }
 
 export interface TransactionRowProps {
@@ -72,7 +70,7 @@ export function TransactionRow({
   const categoryLabel = getCategoryLabel(txn.category, txn.description);
   const matchTone = getMatchBadgeTone(txn.rewardComparison?.usedCardMatchConfidence);
   const title = txn.description || txn.name || "Transaction";
-  const shouldShowRewardCallout = !txn.isCredit && shouldHighlightRewardMiss(txn.rewardComparison);
+  const shouldShowRewardCallout = !txn.isCredit && Boolean(txn.optimalCard) && shouldHighlightRewardMiss(txn.rewardComparison);
   const deltaRewardText = txn.rewardComparison?.incrementalRewardValue.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
   const visual = (
@@ -193,9 +191,8 @@ export function TransactionRow({
         animationDelay,
       }}
     >
-        {txn.optimalCard && txn.rewardComparison && !txn.isCredit && (
+        {shouldShowRewardCallout && txn.optimalCard && txn.rewardComparison && (
           <div style={{ marginTop: shouldShowRewardCallout ? 6 : 2, display: "flex", flexDirection: "column", alignItems: "stretch", gap: 7 }}>
-            {shouldShowRewardCallout ? (
               <div
                 style={{
                   display: "grid",
@@ -240,7 +237,7 @@ export function TransactionRow({
                       whiteSpace: "nowrap",
                     }}
                   >
-                    {getMatchLabel(txn.rewardComparison.usedCardMatchConfidence)}
+                    {getRewardCalloutLabel(txn.rewardComparison.usedCardMatchConfidence)}
                   </span>
                   <button type="button"
                     onClick={onToggleReview}
@@ -264,7 +261,6 @@ export function TransactionRow({
                   </button>
                 </div>
               </div>
-            ) : null}
           </div>
         )}
     </FinancialRow>

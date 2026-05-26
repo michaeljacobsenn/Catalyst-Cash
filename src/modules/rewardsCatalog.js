@@ -71,7 +71,7 @@ export let VALUATIONS_METADATA = Object.fromEntries(
   Object.keys(VALUATIONS).map((currency) => [
     currency,
     {
-      reviewedAt: "2026-05-13",
+      reviewedAt: "2026-05-25",
       source: ["CHASE_UR", "AMEX_MR", "CAPITAL_ONE", "CITI_TYP", "HILTON_HONORS", "MARRIOTT_BONVOY", "HYATT_POINTS"].includes(currency)
         ? "https://thepointsguy.com/points-and-miles/monthly-valuations/"
         : "Catalyst Cash practical-average defaults",
@@ -1018,7 +1018,11 @@ export let REWARDS_CATALOG = {
   },
   "SavorOne Cash Rewards": {
     currency: "CASH",
-    dining: 3, groceries: 3, streaming: 3, "catch-all": 1
+    dining: 3, groceries: 3, streaming: 3, entertainment: 3, "catch-all": 1,
+    bonusRules: [
+      { categories: ["travel"], merchantTypes: ["hotel", "rental_car"], portalOnly: true, portalPrograms: ["capital_one_travel"], multiplier: 5 },
+    ],
+    notes: "3% dining, grocery stores, entertainment, and popular streaming. 5% hotels and rental cars require Capital One Travel."
   },
   "Venture Rewards": {
     currency: "CAPITAL_ONE",
@@ -1072,7 +1076,8 @@ export let REWARDS_CATALOG = {
   },
   "Citi Strata Premier Card": {
     currency: "CITI_TYP",
-    dining: 3, groceries: 3, gas: 3, travel: 3, "catch-all": 1
+    dining: 3, groceries: 3, gas: 3, travel: 3, "catch-all": 1,
+    notes: "3x restaurants, supermarkets, gas and EV charging stations, air travel, and hotels. 1x all else."
   },
   "Citi Strata Card": { currency: "CITI_TYP", "catch-all": 1 },
   "Citi Strata Elite Card": {
@@ -1894,8 +1899,8 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
 }
 
 export const REWARDS_CATALOG_METADATA = {
-  builtInVersion: "2026.05.13",
-  builtInReviewedAt: "2026-05-13T00:00:00.000Z",
+  builtInVersion: "2026.05.25",
+  builtInReviewedAt: "2026-05-25T00:00:00.000Z",
   freshnessWindowDays: 14,
   currentWindowDays: 45,
   staleWindowDays: 90,

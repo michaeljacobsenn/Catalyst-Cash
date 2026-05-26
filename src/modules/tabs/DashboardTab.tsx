@@ -511,6 +511,11 @@ export default memo(function DashboardTab({
   const isCompactWidth = typeof window !== "undefined" ? window.innerWidth <= 430 : false;
   const hasAuditInsights = Boolean(summary || hs?.narrative || structuredNextAction);
   const showEmptyDashboard = !p && !hasAuditInsights;
+  const showSetupChecklist =
+    !current?.isTest &&
+    !(current as typeof current & { demoScenarioId?: string })?.demoScenarioId &&
+    !(typedFinancialConfig as CatalystCashConfig & { isDemoConfig?: boolean })?.isDemoConfig &&
+    completedSteps < steps.length;
   const scoreColor = score >= 75 ? T.status.green : score >= 55 ? T.status.amber : T.status.red;
   const safetyColor =
     safetySnapshot.level === "urgent"
@@ -751,7 +756,7 @@ export default memo(function DashboardTab({
            </section>
 
            {/* 📋 SETUP CHECKLIST — keep data quality near the top when incomplete */}
-           {completedSteps < steps.length && (
+           {showSetupChecklist && (
              <DashboardSection marginTop={4}>
                <SetupChecklistCard
                  steps={steps}
