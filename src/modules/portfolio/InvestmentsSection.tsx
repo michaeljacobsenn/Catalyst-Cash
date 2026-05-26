@@ -13,6 +13,7 @@
     getPlaidInvestmentSourceId,
     isManualHoldingExcluded,
     markManualHoldingDeleted,
+    normalizeInvestmentBucket,
     setInvestmentSourceExcluded,
   } from "../investmentHoldings.js";
   import { Check,ChevronDown,Edit3,RefreshCw,Trash2,TrendingUp } from "../icons";
@@ -100,7 +101,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
         if (hasManualHolding) return true;
 
         return (financialConfig?.plaidInvestments || []).some((pi: PlaidInvestmentAccount) => {
-            return pi.bucket === bucket;
+            return normalizeInvestmentBucket(pi.bucket) === bucket;
         });
     }, [financialConfig?.plaidInvestments, holdings]);
 
@@ -215,7 +216,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                 if (holding) ids.add(getManualHoldingSourceId(section.key, holding));
             });
             (financialConfig?.plaidInvestments || []).forEach((pi: PlaidInvestmentAccount) => {
-                if (pi?.bucket === section.key) ids.add(getPlaidInvestmentSourceId(pi));
+                if (normalizeInvestmentBucket(pi?.bucket) === section.key) ids.add(getPlaidInvestmentSourceId(pi));
             });
         });
         return [...ids];
@@ -232,7 +233,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                 return bucketSum + getManualHoldingValue(holding);
             }, 0);
             const plaidValue = (financialConfig?.plaidInvestments || [])
-                .filter((pi: PlaidInvestmentAccount) => pi.bucket === section.key)
+                .filter((pi: PlaidInvestmentAccount) => normalizeInvestmentBucket(pi.bucket) === section.key)
                 .reduce((bucketSum, pi) => {
                     return bucketSum + (pi._plaidBalance || 0);
                 }, 0);
@@ -327,7 +328,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                             .map((holding, originalIndex) => ({ holding, originalIndex }))
                             .sort((left, right) => (left.holding.symbol || "").localeCompare(right.holding.symbol || ""));
                         const plaidItems = (financialConfig?.plaidInvestments || [])
-                            .filter((pi: PlaidInvestmentAccount) => pi.bucket === key)
+                            .filter((pi: PlaidInvestmentAccount) => normalizeInvestmentBucket(pi.bucket) === key)
                             .sort((left: PlaidInvestmentAccount, right: PlaidInvestmentAccount) => {
                                 const instCmp = (left.institution || "").localeCompare(right.institution || "");
                                 return instCmp !== 0 ? instCmp : (left.name || "").localeCompare(right.name || "");

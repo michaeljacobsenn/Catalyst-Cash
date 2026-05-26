@@ -339,12 +339,20 @@ function normalizeEnumValue(value, allowedValues) {
 }
 
 function normalizeAuditCategories(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const entries = Object.entries(value)
+  if (!value || typeof value !== "object") return null;
+  const rawEntries = Array.isArray(value)
+    ? value.map((entry) => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+        return [entry.name || entry.category || entry.label, entry];
+      }).filter(Boolean)
+    : Object.entries(value);
+  const entries = rawEntries
     .map(([key, raw]) => {
       const category = String(key || "").trim();
-      if (!category || !raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-      const total = parseCurrency(raw.total);
+      if (!category) return null;
+      const total = raw && typeof raw === "object" && !Array.isArray(raw)
+        ? parseCurrency(raw.total ?? raw.monthlyTotal ?? raw.monthly ?? raw.amount ?? raw.spent)
+        : parseCurrency(raw);
       if (!Number.isFinite(total)) return null;
       return [category, { total }];
     })
@@ -2524,6 +2532,24 @@ export function buildDegradedParsedAudit({
       ? fallbackDebtMethod
       : fallbackClass.debtMethod;
   const fallbackDebtTotal = fallbackClass.totalDebt;
+  const payFrequency = String(financialConfig?.payFrequency || "bi-weekly").toLowerCase();
+  const paychecksPerMonth =
+    payFrequency === "weekly" ? 4.33 :
+      payFrequency === "semi-monthly" || payFrequency === "semimonthly" ? 2 :
+        payFrequency === "monthly" ? 1 : 2.17;
+  const fallbackCategories = normalizeAuditCategories(
+    formData?.budgetActuals && typeof formData.budgetActuals === "object"
+      ? Object.fromEntries(
+          Object.entries(formData.budgetActuals)
+            .map(([category, value]) => {
+              const perCycleActual = parseCurrency(value);
+              if (!Number.isFinite(perCycleActual) || perCycleActual <= 0) return null;
+              return [category, { total: Number((perCycleActual * paychecksPerMonth).toFixed(2)) }];
+            })
+            .filter(Boolean)
+        )
+      : null
+  );
   const fallbackCompactState = {
     asOf: new Date().toISOString(),
     stage: fallbackFinancialStage,
@@ -2656,6 +2682,7 @@ export function buildDegradedParsedAudit({
     dashboardCard,
     weeklyMoves: fallbackMoveTexts,
     spendingAnalysis: null,
+    categories: fallbackCategories,
     structured: {
       headerCard: {
         title: "Native cash math active",
@@ -2689,6 +2716,7 @@ export function buildDegradedParsedAudit({
       negotiationTargets: [],
       nextAction: structuredNextAction,
       assumptions: [sanitizeVisibleAuditCopy(reason).replace(/—/g, ".")],
+      categories: fallbackCategories,
       riskFlags,
     },
     sections: {

@@ -1,7 +1,21 @@
 const HOLDING_BUCKETS = ["roth", "k401", "brokerage", "crypto", "hsa"];
 
+export function normalizeInvestmentBucket(value) {
+  const normalized = String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+  if (!normalized) return "";
+  if (normalized === "401k" || normalized === "401(k)" || normalized === "k401") return "k401";
+  if (normalized.includes("roth")) return "roth";
+  if (normalized.includes("brokerage") || normalized.includes("taxable")) return "brokerage";
+  if (normalized.includes("crypto")) return "crypto";
+  if (normalized === "hsa" || normalized.includes("healthsavings")) return "hsa";
+  return normalized;
+}
+
 function createHoldingId(bucket, symbol) {
-  const normalizedBucket = String(bucket || "").trim() || "holding";
+  const normalizedBucket = normalizeInvestmentBucket(bucket) || "holding";
   const normalizedSymbol = normalizeSymbol(symbol) || "position";
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `holding:${normalizedBucket}:${normalizedSymbol}:${crypto.randomUUID()}`;
@@ -66,11 +80,11 @@ function normalizeExcludedInvestmentSourceIds(value) {
 }
 
 export function getManualInvestmentSourceId(bucket) {
-  return `manual-holdings:${String(bucket || "").trim()}`;
+  return `manual-holdings:${normalizeInvestmentBucket(bucket) || String(bucket || "").trim()}`;
 }
 
 export function getManualHoldingSourceId(bucket, holding) {
-  const normalizedBucket = String(bucket || "").trim();
+  const normalizedBucket = normalizeInvestmentBucket(bucket) || String(bucket || "").trim();
   const normalizedId = normalizeHoldingId(holding?.id);
   if (!normalizedBucket || !normalizedId) return "";
   return `manual-holding:${normalizedBucket}:${normalizedId}`;

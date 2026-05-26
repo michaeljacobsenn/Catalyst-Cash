@@ -12,6 +12,7 @@ import type {
 } from "../../../types/index.js";
 
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
+import { normalizeInvestmentBucket } from "../../investmentHoldings.js";
 import { fmtMoney, parseCurrency } from "../../utils/formatting.js";
 
 export interface ActionPreviewRow {
@@ -347,13 +348,32 @@ export function buildResultsInvestmentsSummary(
   parsedInvestments: InvestmentsSummary | undefined
 ) {
   const submittedInvestmentSnapshot = audit?.form?.investmentSnapshot || {};
+  const submittedInvestmentTotals = (Array.isArray(audit?.form?.investments) ? audit.form.investments : []).reduce(
+    (totals, investment) => {
+      const bucket = normalizeInvestmentBucket(investment?.bucket);
+      if (bucket in totals) {
+        totals[bucket as keyof typeof totals] += parseCurrency(investment?.amount) || 0;
+      }
+      return totals;
+    },
+    { roth: 0, brokerage: 0, k401: 0, hsa: 0, crypto: 0 }
+  );
+  const pickSubmittedInvestmentValue = (snapshotValue: unknown, rootValue: unknown, bucket: keyof typeof submittedInvestmentTotals) => {
+    const snapshotAmount = parseCurrency(snapshotValue);
+    if (snapshotAmount != null) return snapshotAmount;
+    const rootAmount = parseCurrency(rootValue);
+    if (rootAmount != null) return rootAmount;
+    return submittedInvestmentTotals[bucket] > 0 ? submittedInvestmentTotals[bucket] : null;
+  };
   const explicitInvestmentValues = {
-    roth: parseCurrency(submittedInvestmentSnapshot?.roth ?? audit?.form?.roth),
-    brokerage: parseCurrency(submittedInvestmentSnapshot?.brokerage ?? audit?.form?.brokerage),
-    k401: parseCurrency(submittedInvestmentSnapshot?.k401Balance ?? audit?.form?.k401Balance),
+    roth: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.roth, audit?.form?.roth, "roth"),
+    brokerage: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.brokerage, audit?.form?.brokerage, "brokerage"),
+    k401: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.k401Balance, audit?.form?.k401Balance, "k401"),
+    hsa: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.hsaBalance, null, "hsa"),
+    crypto: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.cryptoValue, null, "crypto"),
   };
   const submittedInvestmentKeyList = Array.isArray(audit?.form?.includedInvestmentKeys)
-    ? audit.form.includedInvestmentKeys.map((key) => String(key || ""))
+    ? audit.form.includedInvestmentKeys.map((key) => normalizeInvestmentBucket(key) || String(key || ""))
     : [];
   const visibleInvestmentKeys = new Set(
     submittedInvestmentKeyList.length > 0
@@ -367,11 +387,16 @@ export function buildResultsInvestmentsSummary(
   const visibleInvestmentTotal =
     (visibleInvestmentKeys.has("roth") ? explicitInvestmentValues.roth || 0 : 0) +
     (visibleInvestmentKeys.has("brokerage") ? explicitInvestmentValues.brokerage || 0 : 0) +
-    (visibleInvestmentKeys.has("k401") ? explicitInvestmentValues.k401 || 0 : 0);
+    (visibleInvestmentKeys.has("k401") ? explicitInvestmentValues.k401 || 0 : 0) +
+    (visibleInvestmentKeys.has("hsa") ? explicitInvestmentValues.hsa || 0 : 0) +
+    (visibleInvestmentKeys.has("crypto") ? explicitInvestmentValues.crypto || 0 : 0);
   const parsedInvestmentBalance = parseCurrency(parsedInvestments?.balance) || 0;
+  const shouldUseSubmittedInvestmentTotal =
+    hasSubmittedInvestmentSnapshot &&
+    (visibleInvestmentTotal > 0 || parsedInvestmentBalance <= 0);
 
   const investmentsSummary =
-    parsedInvestments && hasSubmittedInvestmentSnapshot
+    parsedInvestments && shouldUseSubmittedInvestmentTotal
       ? {
           ...parsedInvestments,
           balance: fmtMoney(visibleInvestmentTotal),

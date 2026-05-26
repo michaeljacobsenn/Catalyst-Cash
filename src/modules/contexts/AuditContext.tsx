@@ -29,6 +29,7 @@ import { addMilestones, extractAuditMilestones, getMemoryBlock, loadMemory } fro
 import { isLikelyAbortError, isLikelyProviderAvailabilityError, toUserFacingRequestError } from "../networkErrors.js";
 import { readOnlineStatus } from "../onlineStatus.js";
 import { getBackendProvider, getModelDisplayName, getOperationalFallbackModels, getProvider } from "../providers.js";
+import { normalizeInvestmentBucket } from "../investmentHoldings.js";
 import { buildScrubber } from "../scrubber.js";
 import { getHistoryLimit, getOrCreateDeviceId, hasPaidProAccess, recordAuditUsage } from "../subscription.js";
 import { buildDegradedParsedAudit, cyrb53, db, detectAuditDrift, parseAudit, parseCurrency, validateParsedAuditConsistency } from "../utils.js";
@@ -629,7 +630,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
         const deterministicComputedStrategy = (computedStrategy || {}) as Record<string, unknown>;
         const includedInvestmentKeys = new Set(
           Array.isArray(formData?.includedInvestmentKeys)
-            ? formData.includedInvestmentKeys.map((key) => String(key || ""))
+            ? formData.includedInvestmentKeys.map((key) => normalizeInvestmentBucket(key) || String(key || ""))
             : []
         );
         try {
@@ -718,12 +719,18 @@ export function AuditProvider({ children }: AuditProviderProps) {
         };
         const plaidBucketTotal = (bucket: string) =>
           (Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [])
-            .filter((account) => account?.bucket === bucket)
+            .filter((account) => normalizeInvestmentBucket(account?.bucket) === bucket)
             .reduce((sum, account) => sum + (Number(account?._plaidBalance) || 0), 0);
+        const submittedInvestmentBucketTotal = (bucket: string) =>
+          (Array.isArray(formData?.investments) ? formData.investments : [])
+            .filter((investment) => normalizeInvestmentBucket(investment?.bucket) === bucket)
+            .reduce((sum, investment) => sum + (parseCurrency(investment?.amount) || 0), 0);
         const hasExplicitMoneyValue = (value: unknown) => String(value ?? "").trim() !== "";
         const pickInvestmentAnchor = (fieldKey: string, formValue: unknown, plaidBucket: string, configValue: unknown) => {
           if (includedInvestmentKeys.size > 0 && !includedInvestmentKeys.has(fieldKey)) return 0;
           if (hasExplicitMoneyValue(formValue)) return parseCurrency(formValue) || 0;
+          const submittedInvestmentTotal = submittedInvestmentBucketTotal(plaidBucket);
+          if (submittedInvestmentTotal > 0) return submittedInvestmentTotal;
           const livePlaid = plaidBucketTotal(plaidBucket);
           if (livePlaid > 0) return livePlaid;
           return Number(configValue || 0) || 0;
@@ -734,6 +741,8 @@ export function AuditProvider({ children }: AuditProviderProps) {
             pickInvestmentAnchor("brokerage", investmentSnapshot?.brokerage ?? formData?.brokerage, "brokerage", financialConfig?.investmentBrokerage),
             pickInvestmentAnchor("roth", investmentSnapshot?.roth ?? formData?.roth, "roth", financialConfig?.investmentRoth),
             pickInvestmentAnchor("k401", investmentSnapshot?.k401Balance ?? formData?.k401Balance, "k401", financialConfig?.k401Balance),
+            pickInvestmentAnchor("hsa", investmentSnapshot?.hsaBalance, "hsa", 0),
+            pickInvestmentAnchor("crypto", investmentSnapshot?.cryptoValue, "crypto", 0),
           ].reduce((sum, value) => sum + value, 0);
 
         try {
@@ -1044,17 +1053,23 @@ export function AuditProvider({ children }: AuditProviderProps) {
               };
               const plaidBucketTotal = (bucket: string) =>
                 (Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [])
-                  .filter((account) => account?.bucket === bucket)
+                  .filter((account) => normalizeInvestmentBucket(account?.bucket) === bucket)
                   .reduce((sum, account) => sum + (Number(account?._plaidBalance) || 0), 0);
+              const submittedInvestmentBucketTotal = (bucket: string) =>
+                (Array.isArray(formData?.investments) ? formData.investments : [])
+                  .filter((investment) => normalizeInvestmentBucket(investment?.bucket) === bucket)
+                  .reduce((sum, investment) => sum + (parseCurrency(investment?.amount) || 0), 0);
               const includedInvestmentKeys = new Set(
                 Array.isArray(formData?.includedInvestmentKeys)
-                  ? formData.includedInvestmentKeys.map((key) => String(key))
+                  ? formData.includedInvestmentKeys.map((key) => normalizeInvestmentBucket(key) || String(key))
                   : []
               );
               const hasExplicitMoneyValue = (value: unknown) => String(value ?? "").trim() !== "";
               const pickInvestmentAnchor = (fieldKey: string, formValue: unknown, plaidBucket: string, configValue: unknown) => {
                 if (includedInvestmentKeys.size > 0 && !includedInvestmentKeys.has(fieldKey)) return 0;
                 if (hasExplicitMoneyValue(formValue)) return parseCurrency(formValue) || 0;
+                const submittedInvestmentTotal = submittedInvestmentBucketTotal(plaidBucket);
+                if (submittedInvestmentTotal > 0) return submittedInvestmentTotal;
                 const livePlaid = plaidBucketTotal(plaidBucket);
                 if (livePlaid > 0) return livePlaid;
                 return Number(configValue || 0) || 0;
@@ -1065,6 +1080,8 @@ export function AuditProvider({ children }: AuditProviderProps) {
                   pickInvestmentAnchor("brokerage", investmentSnapshot?.brokerage ?? formData?.brokerage, "brokerage", financialConfig?.investmentBrokerage),
                   pickInvestmentAnchor("roth", investmentSnapshot?.roth ?? formData?.roth, "roth", financialConfig?.investmentRoth),
                   pickInvestmentAnchor("k401", investmentSnapshot?.k401Balance ?? formData?.k401Balance, "k401", financialConfig?.k401Balance),
+                  pickInvestmentAnchor("hsa", investmentSnapshot?.hsaBalance, "hsa", 0),
+                  pickInvestmentAnchor("crypto", investmentSnapshot?.cryptoValue, "crypto", 0),
                 ].reduce((sum, value) => sum + value, 0);
 
               const degradedParsed = validateParsedAuditConsistency(

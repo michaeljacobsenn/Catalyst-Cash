@@ -45,7 +45,7 @@ const flatSectionStyle = (accent: string): CSSProperties => ({
 const highlightStyle = (accent: string = GUIDED_FOCUS_ACCENT): CSSProperties => ({
   "--setup-target-border": `${accent}32`,
   "--setup-target-rail": accent,
-  "--setup-target-glow": `${accent}20`,
+  "--setup-target-glow": `${accent}14`,
   "--setup-target-bg": `${accent}08`,
   "--setup-target-radius": `${T.radius.lg}px`,
 } as CSSProperties);
@@ -387,6 +387,7 @@ function FieldBlock({
   children,
   highlighted = false,
   accent = T.accent.emerald,
+  detailMinHeight,
 }: {
   id?: string;
   label: string;
@@ -394,6 +395,7 @@ function FieldBlock({
   children: React.ReactNode;
   highlighted?: boolean;
   accent?: string;
+  detailMinHeight?: number | undefined;
 }) {
   return (
     <div
@@ -404,7 +406,7 @@ function FieldBlock({
       <div>
         <Label style={{ marginBottom: 0 }}>{label}</Label>
         {detail ? (
-          <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.5, color: T.text.secondary }}>{detail}</div>
+          <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.5, color: T.text.secondary, minHeight: detailMinHeight }}>{detail}</div>
         ) : null}
       </div>
       {children}
@@ -569,14 +571,15 @@ export function FinanceProfileSection({
   animation: setupTargetRail 2.35s ease-out 1;
 }
 .setup-target-focus-field {
-  --setup-target-inset-block: -12px;
-  --setup-target-inset-inline: -14px;
-  --setup-target-rail-offset: -14px;
-  --setup-target-rail-top: -4px;
-  --setup-target-rail-bottom: -4px;
+  --setup-target-inset-block: -4px;
+  --setup-target-inset-inline: -6px;
+  --setup-target-rail-offset: -8px;
+  --setup-target-rail-top: 2px;
+  --setup-target-rail-bottom: 2px;
+  --setup-target-radius: ${T.radius.md}px;
 }
 .setup-target-focus-field::before {
-  width: 4px;
+  width: 3px;
 }
 @keyframes setupTargetGlow {
   0%, 100% {
@@ -586,7 +589,7 @@ export function FinanceProfileSection({
   16%, 70% {
     box-shadow:
       inset 0 0 0 1px var(--setup-target-border, rgba(67, 241, 154, .20)),
-      0 0 30px var(--setup-target-glow, rgba(67, 241, 154, .12));
+      0 0 18px var(--setup-target-glow, rgba(67, 241, 154, .10));
     background: var(--setup-target-bg, rgba(67, 241, 154, .05));
   }
 }
@@ -871,6 +874,7 @@ export function FinanceProfileSection({
               label="Weekly Spending Limit"
               detail="Your normal weekly discretionary target. Bills and debt payments are tracked separately."
               highlighted={highlightedTarget === "finance-weekly-spending"}
+              detailMinHeight={isCompactPhone ? undefined : 72}
             >
               <TextField
                 value={financialConfig?.weeklySpendAllowance || ""}
@@ -886,6 +890,7 @@ export function FinanceProfileSection({
               label="Liquid Cash Floor"
               detail="Minimum accessible cash to keep in checking or savings. Investments are excluded, even if they are part of net worth."
               highlighted={highlightedTarget === "finance-liquid-cash-floor"}
+              detailMinHeight={isCompactPhone ? undefined : 72}
             >
               <TextField
                 value={financialConfig?.emergencyFloor || ""}

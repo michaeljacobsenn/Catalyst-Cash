@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildInvestmentSnapshot,
   computePortfolioMetrics,
   computeCashTotalsFromBankAccounts,
   getInvestmentHoldingValue,
@@ -73,5 +74,29 @@ describe("portfolio investment metrics", () => {
         { VTI: { price: 275 } }
       )
     ).toBe(1375);
+  });
+
+  it("counts display-cased Plaid investment buckets in dashboard totals", () => {
+    const snapshot = buildInvestmentSnapshot({
+      trackBrokerage: true,
+      plaidInvestments: [
+        {
+          id: "brokerage-linked",
+          bucket: "Brokerage",
+          _plaidBalance: 4800,
+        },
+      ],
+    });
+
+    expect(snapshot.total).toBe(4800);
+    expect(snapshot.displayTotal).toBe(4800);
+    expect(snapshot.accounts).toEqual([
+      expect.objectContaining({
+        key: "brokerage",
+        total: 4800,
+        displayTotal: 4800,
+        count: 1,
+      }),
+    ]);
   });
 });

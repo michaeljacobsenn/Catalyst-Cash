@@ -166,6 +166,20 @@ describe("parseAudit", () => {
     expect(parsed.structured.categories).toEqual(parsed.categories);
   });
 
+  it("extracts audit categories from tolerant model shapes", () => {
+    const parsed = parseAudit(buildMinimalAuditRaw({
+      categories: [
+        { name: "Groceries", monthlyTotal: 390 },
+        { category: "Dining", amount: "$225.50" },
+      ],
+    }));
+
+    expect(parsed.categories).toEqual({
+      Groceries: { total: 390 },
+      Dining: { total: 225.5 },
+    });
+  });
+
   it("leaves categories null when worker output omits them", () => {
     const parsed = parseAudit(buildMinimalAuditRaw());
 
@@ -198,6 +212,27 @@ describe("parseAudit", () => {
     }));
 
     expect(parsed.categories).toBeNull();
+  });
+
+  it("backfills degraded audit categories from submitted per-paycheck budget actuals", () => {
+    const parsed = buildDegradedParsedAudit({
+      formData: {
+        date: "2026-05-26",
+        budgetActuals: {
+          Groceries: "100",
+          Dining: "50",
+        },
+      },
+      financialConfig: {
+        payFrequency: "bi-weekly",
+      },
+    });
+
+    expect(parsed.categories).toEqual({
+      Groceries: { total: 217 },
+      Dining: { total: 108.5 },
+    });
+    expect(parsed.structured.categories).toEqual(parsed.categories);
   });
 
   it("repairs match_only compactState gates when no match is available", () => {

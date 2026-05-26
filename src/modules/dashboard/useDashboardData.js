@@ -10,6 +10,7 @@ import {
   getPlaidInvestmentSourceId,
   isManualHoldingExcluded,
   isInvestmentSourceExcluded,
+  normalizeInvestmentBucket,
 } from "../investmentHoldings.js";
 import { extractDashboardMetrics, fmt } from "../utils.js";
 import { buildDailyBriefModel } from "./dailyBrief.js";
@@ -69,14 +70,14 @@ export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {})
     crypto: 0,
   };
   const plaidBucketTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
-    const bucket = account?.bucket;
+    const bucket = normalizeInvestmentBucket(account?.bucket);
     if (!bucket || !(bucket in totals)) return totals;
     if (isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(account))) return totals;
     totals[bucket] += Number(account?._plaidBalance || 0);
     return totals;
   }, { ...emptyBucketTotals });
   const plaidBucketDisplayTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
-    const bucket = account?.bucket;
+    const bucket = normalizeInvestmentBucket(account?.bucket);
     if (!bucket || !(bucket in totals)) return totals;
     totals[bucket] += Number(account?._plaidBalance || 0);
     return totals;
@@ -109,7 +110,7 @@ export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {})
     {
       key: "crypto",
       label: "Crypto",
-      enabled: !!financialConfig?.trackCrypto && holdings.crypto?.length > 0,
+      enabled: !!financialConfig?.trackCrypto && ((holdings.crypto?.length || 0) > 0 || plaidBucketDisplayTotals.crypto > 0),
       color: T.status.amber,
     },
   ];
@@ -135,7 +136,7 @@ export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {})
     const combinedCount =
       manualIncludedCount +
       ((financialConfig?.plaidInvestments || []).filter((pi) =>
-        pi?.bucket === s.key && !isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(pi))
+        normalizeInvestmentBucket(pi?.bucket) === s.key && !isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(pi))
       ).length);
     if (combinedDisplayTotal > 0 || s.enabled) {
       result.push({ ...s, total: combinedTotal, displayTotal: combinedDisplayTotal, count: combinedCount });

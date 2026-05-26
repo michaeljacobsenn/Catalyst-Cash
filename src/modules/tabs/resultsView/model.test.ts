@@ -141,6 +141,56 @@ describe("resultsView model", () => {
     expect(showInvestmentNetWorthAnchor).toBe(true);
   });
 
+  it("keeps parsed investment balance when a submitted snapshot has no numeric values", () => {
+    const audit = {
+      date: "2026-05-26",
+      ts: "2026-05-26T12:00:00.000Z",
+      isTest: false,
+      form: {
+        date: "2026-05-26",
+        includedInvestmentKeys: ["brokerage"],
+        investmentSnapshot: {
+          brokerage: "",
+        },
+      },
+    } as AuditRecord;
+
+    const { investmentsSummary } = buildResultsInvestmentsSummary(audit, {
+      balance: "$4,800.00",
+      asOf: "2026-05-26",
+      gateStatus: "Guarded. Safety first.",
+    });
+
+    expect(investmentsSummary?.balance).toBe("$4,800.00");
+  });
+
+  it("includes counted HSA and crypto sources in the submitted investment total", () => {
+    const audit = {
+      date: "2026-05-26",
+      ts: "2026-05-26T12:00:00.000Z",
+      isTest: false,
+      form: {
+        date: "2026-05-26",
+        includedInvestmentKeys: ["hsa", "crypto"],
+        investments: [
+          { name: "HSA", amount: 900, bucket: "HSA" },
+          { name: "BTC", amount: 4100, bucket: "crypto" },
+        ],
+      },
+    } as AuditRecord;
+
+    const { investmentsSummary } = buildResultsInvestmentsSummary(audit, {
+      balance: "$0.00",
+      asOf: "old",
+      gateStatus: "Open",
+    });
+
+    expect(investmentsSummary).toMatchObject({
+      balance: "$5,000.00",
+      asOf: "2026-05-26",
+    });
+  });
+
   it("builds degraded analysis notes only when degraded mode is active", () => {
     expect(
       buildAnalysisNotes(true, { qualityScore: "Native score only", autoUpdates: "Auto-updates skipped" }, "AI timeout")
