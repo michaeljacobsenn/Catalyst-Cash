@@ -317,6 +317,16 @@ function copyCancellationLinks(links: CancellationLinksMap = CANCELLATION_LINKS)
   return { ...links };
 }
 
+// Runtime cancellation links. Defaults to the bundled map; replaced in place by
+// injectOTACancellationLinks when a validated OTA payload is applied. getCancelUrl()
+// reads through getActiveCancellationLinks() so OTA updates take effect without
+// changing call sites.
+let RUNTIME_CANCELLATION_LINKS: CancellationLinksMap = copyCancellationLinks();
+
+export function getActiveCancellationLinks(): CancellationLinksMap {
+  return RUNTIME_CANCELLATION_LINKS;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -403,6 +413,26 @@ export function getCancellationLinksWithBundledFallback(
   if (!validation.valid) return copyCancellationLinks();
   const links = getCancellationLinksFromOtaEnvelope(envelope);
   return isValidCancellationLinksMap(links) ? copyCancellationLinks(links) : copyCancellationLinks();
+}
+
+/**
+ * Applies a validated OTA cancellation-links payload to the runtime map.
+ * Accepts either a raw links map or a full/partial envelope. Returns true if
+ * the runtime map was updated, false if the payload was rejected (bundled map
+ * stays active).
+ */
+export function injectOTACancellationLinks(payload: unknown): boolean {
+  const links = isPlainObject(payload) && !("CANCELLATION_LINKS" in payload) && !("payload" in payload)
+    ? (payload as CancellationLinksMap)
+    : getCancellationLinksFromOtaEnvelope(payload);
+  if (!isValidCancellationLinksMap(links)) return false;
+  RUNTIME_CANCELLATION_LINKS = copyCancellationLinks(links);
+  return true;
+}
+
+/** Resets runtime cancellation links to the bundled map (test/recovery use). */
+export function resetCancellationLinksToBundled(): void {
+  RUNTIME_CANCELLATION_LINKS = copyCancellationLinks();
 }
 
 export interface NegotiableMerchantSummary {
@@ -504,19 +534,22 @@ function getDistance(a: string, b: string): number {
 export function getCancelUrl(itemName: string | undefined): string | null {
   const nameLower = (itemName || "").toLowerCase().trim();
   if (!nameLower) return null;
-  if (CANCELLATION_LINKS[nameLower]) return CANCELLATION_LINKS[nameLower];
+  const links = getActiveCancellationLinks();
+  const direct = links[nameLower];
+  if (direct) return direct;
 
   const normalizedInput = nameLower.replace(/[^a-z0-9]/g, "");
 
-  for (const key of Object.keys(CANCELLATION_LINKS)) {
+  for (const [key, url] of Object.entries(links)) {
+    if (!url) continue;
     const normalizedKey = key.replace(/[^a-z0-9]/g, "");
     if (normalizedInput.includes(normalizedKey) || normalizedKey.includes(normalizedInput)) {
-      return CANCELLATION_LINKS[key];
+      return url;
     }
     if (normalizedInput.length >= 4 && normalizedKey.length >= 4) {
       const allowedTypos = Math.floor(Math.max(normalizedInput.length, normalizedKey.length) / 5) || 1;
       if (getDistance(normalizedInput, normalizedKey) <= allowedTypos) {
-        return CANCELLATION_LINKS[key];
+        return url;
       }
     }
   }

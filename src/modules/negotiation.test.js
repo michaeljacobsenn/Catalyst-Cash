@@ -1,11 +1,18 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import {
+  getActiveNegotiableMerchants,
   getBundledNegotiationTemplatesPayloadEnvelope,
   getNegotiableMerchant,
   getNegotiationTemplatesFromOtaEnvelope,
   getNegotiationTemplatesWithBundledFallback,
+  injectOTANegotiationTemplates,
+  resetNegotiationTemplatesToBundled,
   validateNegotiationTemplatesOtaEnvelope,
 } from "./negotiation.js";
+
+afterEach(() => {
+  resetNegotiationTemplatesToBundled();
+});
 
 test("validates and extracts the bundled negotiation templates payload envelope", () => {
   const envelope = getBundledNegotiationTemplatesPayloadEnvelope();
@@ -130,4 +137,51 @@ test("getNegotiableMerchant gracefully handles null/undefined inputs", () => {
   expect(getNegotiableMerchant(null)).toBeNull();
   expect(getNegotiableMerchant(undefined)).toBeNull();
   expect(getNegotiableMerchant("")).toBeNull();
+});
+
+test("injectOTANegotiationTemplates swaps the active merchant set and getNegotiableMerchant reflects it", () => {
+  const otaTemplate = {
+    merchant: "Fake Test ISP",
+    type: "internet",
+    aliases: ["faketestisp"],
+    tactic: "Call and ask for the loyalty desk.",
+  };
+  expect(getNegotiableMerchant("faketestisp")).toBeNull();
+
+  const applied = injectOTANegotiationTemplates([otaTemplate]);
+  expect(applied).toBe(true);
+
+  const match = getNegotiableMerchant("FAKETESTISP autopay");
+  expect(match).not.toBeNull();
+  expect(match.merchant).toBe("Fake Test ISP");
+  expect(getActiveNegotiableMerchants()).toHaveLength(1);
+});
+
+test("injectOTANegotiationTemplates accepts a full envelope payload", () => {
+  const applied = injectOTANegotiationTemplates({
+    payload: {
+      NEGOTIATION_TEMPLATES: [
+        { merchant: "Envelope ISP", type: "internet", aliases: ["envelopeisp"], tactic: "Negotiate." },
+      ],
+    },
+  });
+  expect(applied).toBe(true);
+  expect(getNegotiableMerchant("envelopeisp")).not.toBeNull();
+});
+
+test("injectOTANegotiationTemplates rejects malformed payloads and keeps bundled set active", () => {
+  expect(injectOTANegotiationTemplates(null)).toBe(false);
+  expect(injectOTANegotiationTemplates([])).toBe(false);
+  expect(injectOTANegotiationTemplates([{ merchant: "", aliases: [] }])).toBe(false);
+  // Bundled set still works after a rejected payload.
+  expect(getNegotiableMerchant("Netflix")).not.toBeNull();
+});
+
+test("resetNegotiationTemplatesToBundled restores the bundled merchant set", () => {
+  injectOTANegotiationTemplates([
+    { merchant: "Temp ISP", type: "internet", aliases: ["tempisp"], tactic: "Negotiate." },
+  ]);
+  expect(getNegotiableMerchant("Netflix")).toBeNull();
+  resetNegotiationTemplatesToBundled();
+  expect(getNegotiableMerchant("Netflix")).not.toBeNull();
 });

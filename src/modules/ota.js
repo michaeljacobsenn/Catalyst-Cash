@@ -2,6 +2,8 @@
   import { log } from "./logger.js";
   import { emitRewardsRuntimeUpdated } from "./rewardsRuntime.js";
   import { getBuiltInRewardsCatalogMetadata, injectOTACatalog } from "./rewardsCatalog.js";
+  import { injectOTANegotiationTemplates } from "./negotiation.js";
+  import { injectOTACancellationLinks } from "./tabs/renewals/helpers";
 
 const OTA_ENDPOINTS = {
   CATALOG: "https://catalystcash.app/data/catalog.json",
@@ -456,6 +458,28 @@ export function injectCachedOTA() {
         localStorage.removeItem("ota_merchants");
       }
     }
+
+    const cachedCancellationLinks = localStorage.getItem("ota_cancellation_links");
+    if (cachedCancellationLinks) {
+      const parsedLinks = JSON.parse(cachedCancellationLinks);
+      if (injectOTACancellationLinks(parsedLinks)) {
+        log.info("ota", "Synchronously injected cached Cancellation Links.");
+      } else {
+        log.warn("ota", "Cached cancellation links failed validation. Using built-in defaults.");
+        localStorage.removeItem("ota_cancellation_links");
+      }
+    }
+
+    const cachedNegotiationTemplates = localStorage.getItem("ota_negotiation_templates");
+    if (cachedNegotiationTemplates) {
+      const parsedTemplates = JSON.parse(cachedNegotiationTemplates);
+      if (injectOTANegotiationTemplates(parsedTemplates)) {
+        log.info("ota", "Synchronously injected cached Negotiation Templates.");
+      } else {
+        log.warn("ota", "Cached negotiation templates failed validation. Using built-in defaults.");
+        localStorage.removeItem("ota_negotiation_templates");
+      }
+    }
   } catch (e) {
     log.error("ota", "Failed to inject cached OTA payloads", { error: e?.message || String(e) });
   }
@@ -517,6 +541,26 @@ export async function syncOTAData() {
         log.info("ota", "Cached latest Valuations payload for next boot.");
       } else if (!remoteCatalogOlderThanBuiltIn && payload.VALUATIONS) {
         log.warn("ota", "Remote valuations failed validation. Not caching.");
+      }
+
+      // Cancellation links + negotiation templates ride in the same signed catalog
+      // envelope. Persist + hot-apply only when present and accepted by the
+      // module-level validators (which enforce https-only URLs / template shape).
+      if (!remoteCatalogOlderThanBuiltIn && payload.CANCELLATION_LINKS != null) {
+        if (injectOTACancellationLinks(payload.CANCELLATION_LINKS)) {
+          localStorage.setItem("ota_cancellation_links", JSON.stringify(payload.CANCELLATION_LINKS));
+          log.info("ota", "Cached + applied latest Cancellation Links payload.");
+        } else {
+          log.warn("ota", "Remote cancellation links failed validation. Not caching.");
+        }
+      }
+      if (!remoteCatalogOlderThanBuiltIn && payload.NEGOTIATION_TEMPLATES != null) {
+        if (injectOTANegotiationTemplates(payload.NEGOTIATION_TEMPLATES)) {
+          localStorage.setItem("ota_negotiation_templates", JSON.stringify(payload.NEGOTIATION_TEMPLATES));
+          log.info("ota", "Cached + applied latest Negotiation Templates payload.");
+        } else {
+          log.warn("ota", "Remote negotiation templates failed validation. Not caching.");
+        }
       }
     }
 
