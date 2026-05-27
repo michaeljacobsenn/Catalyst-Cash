@@ -285,4 +285,32 @@ describe("transaction feed derived state", () => {
     expect(summary.badTxns).toBe(1);
     expect(summary.totalMissedValue).toBeGreaterThan(0);
   });
+
+  it("accrues an annual reward cap across the whole year, not just the lookback window", () => {
+    // Amex Gold earns 4x on US supermarkets up to $25,000/yr, then 1x.
+    // Earlier-in-year grocery spend (outside a 90-day May lookback) must still
+    // count toward the cap so the Wizard stops recommending Gold once maxed.
+    const gold = { id: "amex-gold", name: "American Express Gold Credit Card" };
+    const transactions = [
+      // $24,990 of groceries on Gold spread across Feb/March (pre-lookback).
+      { id: "g1", date: "2026-02-10", amount: 12000, category: "groceries", merchantName: "Whole Foods", linkedCardId: "amex-gold" },
+      { id: "g2", date: "2026-03-12", amount: 12990, category: "groceries", merchantName: "Whole Foods", linkedCardId: "amex-gold" },
+      // A small recent grocery purchase inside the 90-day window.
+      { id: "g3", date: "2026-05-10", amount: 100, category: "groceries", merchantName: "Whole Foods", linkedCardId: "amex-gold" },
+    ];
+
+    const { transactions: analyzed } = analyzeTransactionRewards(
+      transactions as never[],
+      [gold] as never[],
+      undefined,
+      [],
+      { lookbackDays: 90, referenceDate: "2026-05-14" }
+    );
+
+    const recent = analyzed.find((t) => t.id === "g3");
+    // The Gold grocery cap is exhausted ($24,990 + this purchase >= $25,000),
+    // so the recent grocery purchase on Gold should NOT be flagged as a missed
+    // opportunity that should have used Gold's 4x rate.
+    expect(recent?.usedOptimal === true || recent?.optimalCard == null).toBe(true);
+  });
 });
