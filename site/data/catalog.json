@@ -1,12 +1,12 @@
 {
-  "version": "2026-05-25",
-  "generatedAt": "2026-05-25T00:00:00.000Z",
-  "reviewedAt": "2026-05-25T00:00:00.000Z",
+  "version": "2026-05-26",
+  "generatedAt": "2026-05-26T00:00:00.000Z",
+  "reviewedAt": "2026-05-26T00:00:00.000Z",
   "REWARDS_CATALOG": {
     "Chase Sapphire Reserve": {
       "currency": "CHASE_UR",
       "dining": 3,
-      "travel": 3,
+      "travel": 4,
       "catch-all": 1,
       "bonusRules": [
         {
@@ -15,29 +15,18 @@
           ],
           "merchantTypes": [
             "hotel",
-            "rental_car"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "chase_travel"
-          ],
-          "multiplier": 10
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
+            "rental_car",
             "airline"
           ],
           "portalOnly": true,
           "portalPrograms": [
             "chase_travel"
           ],
-          "multiplier": 5
+          "multiplier": 8
         }
       ],
-      "notes": "3x broad travel and dining. Higher Chase Travel portal rates apply only when booked through Chase Travel."
+      "notes": "4x on flights and hotels booked directly with the airline or hotel. 3x dining worldwide. 8x on all Chase Travel purchases. Everything else 1x.",
+      "lastReviewed": "2026-05-26"
     },
     "Chase Sapphire Preferred": {
       "currency": "CHASE_UR",
@@ -693,10 +682,12 @@
       "groceries": 4,
       "catch-all": 1,
       "caps": {
-        "groceries": 25000
+        "groceries": 25000,
+        "dining": 50000
       },
       "capPeriods": {
-        "groceries": "year"
+        "groceries": "year",
+        "dining": "year"
       },
       "bonusRules": [
         {

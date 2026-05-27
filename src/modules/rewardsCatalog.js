@@ -542,12 +542,12 @@ export let REWARDS_CATALOG = {
   // ════════════════════════════════════════════════════════════
   "Chase Sapphire Reserve": {
     currency: "CHASE_UR",
-    dining: 3, travel: 3, "catch-all": 1,
+    dining: 3, travel: 4, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantTypes: ["hotel", "rental_car"], portalOnly: true, portalPrograms: ["chase_travel"], multiplier: 10 },
-      { categories: ["travel"], merchantTypes: ["airline"], portalOnly: true, portalPrograms: ["chase_travel"], multiplier: 5 },
+      { categories: ["travel"], merchantTypes: ["hotel", "rental_car", "airline"], portalOnly: true, portalPrograms: ["chase_travel"], multiplier: 8 },
     ],
-    notes: "3x broad travel and dining. Higher Chase Travel portal rates apply only when booked through Chase Travel."
+    notes: "4x on flights and hotels booked directly with the airline or hotel. 3x dining worldwide. 8x on all Chase Travel purchases. Everything else 1x.",
+    lastReviewed: "2026-05-26"
   },
   "Chase Sapphire Preferred": {
     currency: "CHASE_UR",
@@ -808,13 +808,13 @@ export let REWARDS_CATALOG = {
   "American Express Gold Credit Card": {
     currency: "AMEX_MR",
     dining: 4, groceries: 4, "catch-all": 1,
-    caps: { groceries: 25000 },
-    capPeriods: { groceries: "year" },
+    caps: { groceries: 25000, dining: 50000 },
+    capPeriods: { groceries: "year", dining: "year" },
     bonusRules: [
       { categories: ["travel"], merchantTypes: ["airline"], multiplier: 3 },
       { categories: ["travel"], merchantTypes: ["airline"], portalOnly: true, portalPrograms: ["amex_travel"], multiplier: 3 },
     ],
-    notes: "4x dining and groceries. 3x flights booked directly with airlines or via Amex Travel."
+    notes: "4x dining (up to $50k/yr) and 4x U.S. supermarkets (up to $25k/yr). 3x flights booked directly with airlines or via Amex Travel."
   },
   "The Platinum Card from American Express": {
     currency: "AMEX_MR",
@@ -1899,8 +1899,8 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
 }
 
 export const REWARDS_CATALOG_METADATA = {
-  builtInVersion: "2026.05.25",
-  builtInReviewedAt: "2026-05-25T00:00:00.000Z",
+  builtInVersion: "2026.05.26",
+  builtInReviewedAt: "2026-05-26T00:00:00.000Z",
   freshnessWindowDays: 14,
   currentWindowDays: 45,
   staleWindowDays: 90,
