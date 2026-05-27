@@ -2,8 +2,6 @@
   import { log } from "./logger.js";
   import { emitRewardsRuntimeUpdated } from "./rewardsRuntime.js";
   import { getBuiltInRewardsCatalogMetadata, injectOTACatalog } from "./rewardsCatalog.js";
-  import { injectOTANegotiationTemplates } from "./negotiation.js";
-  import { injectOTACancellationLinks } from "./tabs/renewals/helpers";
 
 const OTA_ENDPOINTS = {
   CATALOG: "https://catalystcash.app/data/catalog.json",
@@ -21,6 +19,16 @@ const SAFE_KEY_ID_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
 const SAFE_SIGNATURE_PATTERN = /^[A-Za-z0-9+/=_-]{32,512}$/;
 const SUPPORTED_SIGNATURE_ALGORITHMS = new Set(["Ed25519", "HMAC-SHA256"]);
 const SUPPORTED_PUBLIC_KEY_ALGORITHMS = new Set(["Ed25519"]);
+
+async function injectCancellationLinksPayload(payload) {
+  const { injectOTACancellationLinks } = await import("./tabs/renewals/helpers");
+  return injectOTACancellationLinks(payload);
+}
+
+async function injectNegotiationTemplatesPayload(payload) {
+  const { injectOTANegotiationTemplates } = await import("./negotiation.js");
+  return injectOTANegotiationTemplates(payload);
+}
 
 function parseCatalogTimestamp(value) {
   const text = String(value || "").trim();
@@ -461,24 +469,34 @@ export function injectCachedOTA() {
 
     const cachedCancellationLinks = localStorage.getItem("ota_cancellation_links");
     if (cachedCancellationLinks) {
-      const parsedLinks = JSON.parse(cachedCancellationLinks);
-      if (injectOTACancellationLinks(parsedLinks)) {
-        log.info("ota", "Synchronously injected cached Cancellation Links.");
-      } else {
-        log.warn("ota", "Cached cancellation links failed validation. Using built-in defaults.");
-        localStorage.removeItem("ota_cancellation_links");
-      }
+      void injectCancellationLinksPayload(JSON.parse(cachedCancellationLinks))
+        .then((applied) => {
+          if (applied) {
+            log.info("ota", "Injected cached Cancellation Links.");
+            return;
+          }
+          log.warn("ota", "Cached cancellation links failed validation. Using built-in defaults.");
+          localStorage.removeItem("ota_cancellation_links");
+        })
+        .catch((error) => {
+          log.warn("ota", "Failed to inject cached Cancellation Links.", { error: error?.message || String(error) });
+        });
     }
 
     const cachedNegotiationTemplates = localStorage.getItem("ota_negotiation_templates");
     if (cachedNegotiationTemplates) {
-      const parsedTemplates = JSON.parse(cachedNegotiationTemplates);
-      if (injectOTANegotiationTemplates(parsedTemplates)) {
-        log.info("ota", "Synchronously injected cached Negotiation Templates.");
-      } else {
-        log.warn("ota", "Cached negotiation templates failed validation. Using built-in defaults.");
-        localStorage.removeItem("ota_negotiation_templates");
-      }
+      void injectNegotiationTemplatesPayload(JSON.parse(cachedNegotiationTemplates))
+        .then((applied) => {
+          if (applied) {
+            log.info("ota", "Injected cached Negotiation Templates.");
+            return;
+          }
+          log.warn("ota", "Cached negotiation templates failed validation. Using built-in defaults.");
+          localStorage.removeItem("ota_negotiation_templates");
+        })
+        .catch((error) => {
+          log.warn("ota", "Failed to inject cached Negotiation Templates.", { error: error?.message || String(error) });
+        });
     }
   } catch (e) {
     log.error("ota", "Failed to inject cached OTA payloads", { error: e?.message || String(e) });
@@ -547,7 +565,7 @@ export async function syncOTAData() {
       // envelope. Persist + hot-apply only when present and accepted by the
       // module-level validators (which enforce https-only URLs / template shape).
       if (!remoteCatalogOlderThanBuiltIn && payload.CANCELLATION_LINKS != null) {
-        if (injectOTACancellationLinks(payload.CANCELLATION_LINKS)) {
+        if (await injectCancellationLinksPayload(payload.CANCELLATION_LINKS)) {
           localStorage.setItem("ota_cancellation_links", JSON.stringify(payload.CANCELLATION_LINKS));
           log.info("ota", "Cached + applied latest Cancellation Links payload.");
         } else {
@@ -555,7 +573,7 @@ export async function syncOTAData() {
         }
       }
       if (!remoteCatalogOlderThanBuiltIn && payload.NEGOTIATION_TEMPLATES != null) {
-        if (injectOTANegotiationTemplates(payload.NEGOTIATION_TEMPLATES)) {
+        if (await injectNegotiationTemplatesPayload(payload.NEGOTIATION_TEMPLATES)) {
           localStorage.setItem("ota_negotiation_templates", JSON.stringify(payload.NEGOTIATION_TEMPLATES));
           log.info("ota", "Cached + applied latest Negotiation Templates payload.");
         } else {

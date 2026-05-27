@@ -4,6 +4,7 @@ dist/
 .wrangler/
 build/
 output/
+output/app-store-connect/
 
 # ── iOS Build Artifacts ──
 ios/App/Pods/

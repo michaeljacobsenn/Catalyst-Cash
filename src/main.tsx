@@ -11,8 +11,8 @@
   import { injectCachedOTA } from "./modules/ota.js";
   import { ToastProvider } from "./modules/Toast.js";
 
-// Call synchronously to overlay any cached Over-The-Air configurations
-// onto the hardcoded defaults before the first React render.
+// Overlay lightweight cached Over-The-Air configurations before first render.
+// Larger renewal/negotiation payloads lazy-load from their own route chunks.
 injectCachedOTA();
 
 // Capacitor core — boots native plugins when running on iOS.
