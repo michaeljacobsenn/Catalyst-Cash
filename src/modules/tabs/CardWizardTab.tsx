@@ -36,6 +36,7 @@
     CreditCard,
     DollarSign,
     Fuel,
+    Gift,
     Info,
     BadgePercent,
     Package,
@@ -46,7 +47,6 @@
     Search,
     Settings2,
     ShoppingCart,
-    Sparkles,
     Smartphone,
     Store,
     Target,
@@ -1645,7 +1645,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
         ) : null}
         <EmptyStateTopAnchor>
             <EmptyState
-              icon={mode === "rewards" ? Sparkles : CreditCard}
+              icon={mode === "rewards" ? Gift : CreditCard}
               variant="firstUse"
               glowTone={mode === "rewards" ? "green" : "purple"}
               iconFrame={false}

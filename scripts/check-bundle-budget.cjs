@@ -8,7 +8,7 @@ const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
-  portfolioShell: 5000,
+  portfolioShell: 5500, // +narrative block (Path B, 2026-05-29)
   cardPortfolio: 90000,
   cardWizard: 89500,
   inputForm: 134000,

@@ -1,4 +1,4 @@
-import type { ChangeEvent } from "react";
+import type { ChangeEvent, ComponentType } from "react";
 import { useRef } from "react";
 import { T } from "../constants.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
@@ -7,7 +7,7 @@ import { useSettings } from "../contexts/SettingsContext.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { deriveEmptyDashboardSetupState } from "./emptyDashboardModel.js";
 import { haptic } from "../haptics.js";
-import { Activity } from "../icons";
+import { Activity, CreditCard, Repeat, Shield, Target, Wallet } from "../icons";
 import { deferInputNavigation } from "../navigation/deferredNavigation.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import { Label } from "../ui.js";
@@ -25,6 +25,7 @@ interface ChecklistStep {
   desc: string;
   done: boolean;
   action: () => void;
+  icon?: ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 }
 
 export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: privacyModeProp = false }: EmptyDashboardProps) {
@@ -76,6 +77,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
       desc: "Add paycheck or income basics.",
       done: hasIncome,
       action: () => onGoSettings("finance-income"),
+      icon: Wallet,
     },
     {
       id: "spending",
@@ -83,6 +85,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
       desc: "Tell Catalyst your weekly spending target.",
       done: hasWeeklySpendingLimit,
       action: () => onGoSettings("finance-weekly-spending"),
+      icon: Target,
     },
     {
       id: "floor",
@@ -90,6 +93,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
       desc: "Protect accessible checking and savings cash before investments count.",
       done: hasEmergencyFloor,
       action: () => onGoSettings("finance-liquid-cash-floor"),
+      icon: Shield,
     },
     {
       id: "cards",
@@ -97,6 +101,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
       desc: "Add cards for balances, limits, and rewards.",
       done: hasTrackedCards,
       action: onGoCards,
+      icon: CreditCard,
     },
     {
       id: "renewals",
@@ -104,6 +109,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
       desc: "Track subscriptions, rent, loans, and renewals.",
       done: hasRenewals,
       action: onGoRenewals,
+      icon: Repeat,
     }
   ];
 
@@ -439,6 +445,27 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
                 }}
                 aria-label={`${step.title}. ${step.done ? "Completed" : "Open setup"}. ${step.desc}`}
               >
+                {step.icon ? (
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 8,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      background: step.done ? `${T.accent.emerald}18` : `${T.accent.primary}14`,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <step.icon
+                      size={15}
+                      color={step.done ? T.accent.emerald : T.accent.primary}
+                      strokeWidth={2.1}
+                    />
+                  </div>
+                ) : null}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div
                     style={{

@@ -3,7 +3,7 @@
 // Shows Pro value, pricing, and purchase entry points.
 // Only visible when shouldShowGating() returns true.
 // ═══════════════════════════════════════════════════════════════
-import type { TouchEvent } from "react";
+import type { PointerEvent, TouchEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "../constants.js";
@@ -268,7 +268,9 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const [purchasing, setPurchasing] = useState(false);
   const [dragY, setDragY] = useState(0);
   const [closing, setClosing] = useState(false);
-  const touchStart = useRef<number | null>(null);
+  const dragStartY = useRef<number | null>(null);
+  const dragStartTime = useRef(0);
+  const dragOffset = useRef(0);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const appWindow = window as Window & { toast?: LocalToastApi };
   const context = PAYWALL_CONTEXT[source as keyof typeof PAYWALL_CONTEXT] || PAYWALL_CONTEXT.default;
@@ -312,36 +314,71 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
     setTimeout(onClose, 250);
   }, [onClose]);
 
-  const onTouchStart = useCallback((e: TouchEvent<HTMLDivElement>) => {
-    // Only track if at the top of scroll
-    const el = sheetRef.current;
-    if (el && el.scrollTop > 5) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-    touchStart.current = touch.clientY;
+  const resetDrag = useCallback(() => {
+    dragStartY.current = null;
+    dragStartTime.current = 0;
+    dragOffset.current = 0;
+    setDragY(0);
   }, []);
 
-  const onTouchMove = useCallback((e: TouchEvent<HTMLDivElement>) => {
-    if (touchStart.current === null) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-    const delta = touch.clientY - touchStart.current;
-    if (delta > 0) {
-      setDragY(delta);
-      e.preventDefault();
-    } else {
-      setDragY(0);
-    }
+  const beginDrag = useCallback((clientY: number, eventTime: number) => {
+    if (closing) return;
+    dragStartY.current = clientY;
+    dragStartTime.current = eventTime || performance.now();
+    dragOffset.current = 0;
+  }, [closing]);
+
+  const updateDrag = useCallback((clientY: number) => {
+    if (dragStartY.current === null) return 0;
+    const delta = Math.max(0, clientY - dragStartY.current);
+    dragOffset.current = delta;
+    setDragY(delta);
+    return delta;
   }, []);
 
-  const onTouchEnd = useCallback(() => {
-    if (dragY > 120) {
+  const finishDrag = useCallback((eventTime: number) => {
+    if (dragStartY.current === null) return;
+    const elapsed = Math.max(1, (eventTime || performance.now()) - dragStartTime.current);
+    const velocity = dragOffset.current / elapsed;
+    if (dragOffset.current > 92 || (dragOffset.current > 46 && velocity > 0.45)) {
       handleClose();
     } else {
-      setDragY(0);
+      resetDrag();
     }
-    touchStart.current = null;
-  }, [dragY, handleClose]);
+  }, [handleClose, resetDrag]);
+
+  const onDragStart = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    beginDrag(e.clientY, e.timeStamp);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }, [beginDrag]);
+
+  const onDragMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    const delta = updateDrag(e.clientY);
+    if (delta > 0) e.preventDefault();
+  }, [updateDrag]);
+
+  const onDragEnd = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    if (dragStartY.current === null) return;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    finishDrag(e.timeStamp);
+  }, [finishDrag]);
+
+  const onTouchStart = useCallback((e: TouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    beginDrag(touch.clientY, e.timeStamp);
+  }, [beginDrag]);
+
+  const onTouchMove = useCallback((e: TouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    const delta = updateDrag(touch.clientY);
+    if (delta > 0) e.preventDefault();
+  }, [updateDrag]);
+
+  const onTouchEnd = useCallback((e: TouchEvent<HTMLDivElement>) => {
+    finishDrag(e.timeStamp);
+  }, [finishDrag]);
 
   const handlePurchase = async () => {
     haptic.medium();
@@ -412,15 +449,13 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
         ref={sheetRef}
         onClick={e => e.stopPropagation()}
         className="scroll-area"
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
         style={{
           width: "100%",
           maxWidth: 520,
           maxHeight: "94vh",
           overflowY: "auto",
           pointerEvents: "auto",
+          position: "relative",
           background: `linear-gradient(180deg, ${T.accent.primary}08, transparent 190px), ${T.bg.base}`,
           borderRadius: "22px 22px 0 0",
           border: `1px solid ${T.border.subtle}`,
@@ -434,17 +469,35 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           opacity: dragY > 0 ? Math.max(0.5, 1 - dragY / 400) : 1,
         }}
       >
-        {/* Handle */}
+        {/* Drag handle — always accepts swipe-down to close, regardless of scroll position */}
         <div
+          onPointerDown={onDragStart}
+          onPointerMove={onDragMove}
+          onPointerUp={onDragEnd}
+          onPointerCancel={resetDrag}
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={onTouchEnd}
           style={{
-            width: 36,
-            height: 4,
-            borderRadius: 2,
-            background: T.text.muted,
-            margin: "0 auto 20px",
-            opacity: 0.4,
+            position: "relative",
+            margin: "-22px -22px 12px",
+            padding: "14px 22px 8px",
+            touchAction: "none",
+            cursor: "grab",
           }}
-        />
+          aria-hidden="true"
+        >
+          <div
+            style={{
+              width: 36,
+              height: 4,
+              borderRadius: 2,
+              background: T.text.muted,
+              margin: "0 auto",
+              opacity: 0.4,
+            }}
+          />
+        </div>
 
         {/* Close X button */}
         <button type="button"

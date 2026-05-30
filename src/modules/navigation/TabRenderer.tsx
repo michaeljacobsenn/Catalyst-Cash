@@ -1,4 +1,4 @@
-  import { Suspense,lazy,startTransition,useEffect,useState } from "react";
+  import { Suspense,lazy,useEffect,useState } from "react";
   import { useReducedMotion } from "framer-motion";
   import { T } from "../constants.js";
   import type { AppTab,NavViewState } from "../contexts/NavigationContext.js";
@@ -15,6 +15,23 @@ const AIChatTab = lazy(loadAIChatTab);
 const CashflowTab = lazy(loadCashflowTab);
 const PortfolioTab = lazy(loadPortfolioTab);
 const AuditTab = lazy(loadAuditTab);
+
+export function preloadTab(tab: AppTab) {
+  switch (tab) {
+    case "dashboard":
+      return loadDashboardTab();
+    case "chat":
+      return loadAIChatTab();
+    case "cashflow":
+      return loadCashflowTab();
+    case "portfolio":
+      return loadPortfolioTab();
+    case "audit":
+      return loadAuditTab();
+    default:
+      return Promise.resolve();
+  }
+}
 
 const TabFallback = () => (
   <div className="skeleton-loader" style={{ padding: "20px 16px" }}>
@@ -65,13 +82,11 @@ export default function TabRenderer({
   const [mountedTabs, setMountedTabs] = useState<Set<AppTab>>(() => new Set(["dashboard", activeTab]));
 
   useEffect(() => {
-    startTransition(() => {
-      setMountedTabs((prev) => {
-        if (prev.has(activeTab)) return prev;
-        const next = new Set(prev);
-        next.add(activeTab);
-        return next;
-      });
+    setMountedTabs((prev) => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
     });
   }, [activeTab]);
 
@@ -104,8 +119,8 @@ export default function TabRenderer({
   return (
     <>
       {SWIPE_TAB_ORDER.map((t) => {
-        const shouldMount = mountedTabs.has(t);
         const isActive = activeTab === t;
+        const shouldMount = isActive || mountedTabs.has(t);
         return (
         <div
           key={t}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FocusEvent as ReactFocusEvent, RefObject } from "react";
-import { Eye, EyeOff, Info, Settings, Trash2 } from "../icons";
+import { BookOpen, Eye, EyeOff, Settings2, Trash2 } from "../icons";
 import { T } from "../constants.js";
 import type { AppTab } from "../contexts/NavigationContext.js";
 import { getTracking } from "../ui.js";
@@ -275,7 +275,7 @@ export default function AppShellHeader({
             data-active={showGuide ? "true" : undefined}
             aria-label={showGuide ? "Close Guide" : "Open Guide"}
           >
-            <Info size={19} strokeWidth={1.9} />
+            <BookOpen size={19} strokeWidth={1.9} />
           </button>
           <button type="button"
             onClick={() => setPrivacyMode((prev) => !prev)}
@@ -283,7 +283,11 @@ export default function AppShellHeader({
             data-active={privacyMode ? "true" : undefined}
             aria-label={privacyMode ? "Disable Privacy Mode" : "Enable Privacy Mode"}
           >
-            {privacyMode ? <EyeOff size={19} strokeWidth={1.9} /> : <Eye size={19} strokeWidth={1.9} />}
+            {privacyMode ? (
+              <EyeOff size={19} strokeWidth={1.9} />
+            ) : (
+              <Eye size={19} strokeWidth={1.9} />
+            )}
           </button>
         </div>
 
@@ -379,7 +383,7 @@ export default function AppShellHeader({
             data-primary="true"
             aria-label="Open Settings"
           >
-            <Settings size={19} strokeWidth={2} />
+            <Settings2 size={19} strokeWidth={2} />
           </button>
         </div>
       </header>

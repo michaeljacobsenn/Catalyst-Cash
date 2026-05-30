@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ChangeEvent, type ReactNode, type RefObject } from "react";
 import { T } from "../../constants.js";
-import { ArrowLeft, ArrowRight } from "../../icons.js";
+import { ArrowLeft, ArrowRight, ChevronDown } from "../../icons.js";
 import SearchableSelect from "../../SearchableSelect.js";
 
 export interface SelectOption {
@@ -233,6 +233,10 @@ export const WizInput = ({
   );
 };
 
+// Short option lists render a native <select> for a cleaner iOS-style picker.
+// Long lists fall through to the searchable component so users can filter.
+const NATIVE_SELECT_THRESHOLD = 8;
+
 export const WizSelect = ({
   value,
   onChange,
@@ -251,6 +255,66 @@ export const WizSelect = ({
     const normalized = typeof option === "string" || typeof option === "number" ? { value: option, label: String(option) } : option;
     return { value: String(normalized.value), label: normalized.label };
   });
+
+  // Preserve incoming sort order; do not re-sort here (callers may have meaningful order, e.g. accounts grouped by institution then card)
+
+  if (normalizedOptions.length <= NATIVE_SELECT_THRESHOLD) {
+    return (
+      <div
+        style={{
+          position: "relative",
+          width: "100%",
+          opacity: disabled ? 0.55 : 1,
+        }}
+      >
+        <select
+          aria-label={ariaLabel}
+          disabled={disabled}
+          value={String(value)}
+          onChange={(e) => {
+            pulse();
+            onChange(e.target.value);
+          }}
+          style={{
+            width: "100%",
+            height: 48,
+            padding: "0 38px 0 14px",
+            borderRadius: 12,
+            background: T.bg.card,
+            border: `1px solid ${savedPulse ? T.accent.emerald : T.border.default}`,
+            color: T.text.primary,
+            fontSize: 14,
+            outline: "none",
+            fontFamily: T.font.sans,
+            boxSizing: "border-box",
+            appearance: "none",
+            WebkitAppearance: "none",
+            MozAppearance: "none",
+            cursor: disabled ? "not-allowed" : "pointer",
+            boxShadow: savedPulse ? `0 0 0 2px ${T.accent.emerald}18` : "none",
+            transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
+          }}
+        >
+          {normalizedOptions.map((option) => (
+            <option key={option.value || option.label} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          size={16}
+          color={T.text.secondary}
+          style={{
+            position: "absolute",
+            right: 14,
+            top: "50%",
+            transform: "translateY(-50%)",
+            pointerEvents: "none",
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <SearchableSelect
@@ -301,17 +365,18 @@ export const WizToggle = ({
         onChange(!checked);
       }}
       style={{
-        width: 44,
-        height: 26,
-        borderRadius: 13,
+        width: 46,
+        height: 28,
+        borderRadius: 14,
         cursor: disabled ? "not-allowed" : "pointer",
-        background: checked ? T.accent.primary : T.bg.surface,
-        border: `1px solid ${checked ? T.accent.primary : T.border.default}`,
+        background: checked ? T.accent.primary : T.border.default,
+        border: "none",
         position: "relative",
         transition: "background .2s",
         flexShrink: 0,
         padding: 0,
         opacity: disabled ? 0.55 : 1,
+        boxShadow: checked ? `0 0 0 1px ${T.accent.primary}, inset 0 1px 2px rgba(0,0,0,0.18)` : "inset 0 1px 2px rgba(0,0,0,0.28)",
       }}
     >
       <div
@@ -319,11 +384,12 @@ export const WizToggle = ({
           position: "absolute",
           top: 3,
           left: checked ? 21 : 3,
-          width: 18,
-          height: 18,
+          width: 22,
+          height: 22,
           borderRadius: "50%",
-          background: checked ? "#fff" : T.text.dim,
-          transition: "left .2s",
+          background: "#fff",
+          boxShadow: "0 1px 2px rgba(0,0,0,0.35), 0 1px 3px rgba(0,0,0,0.2)",
+          transition: "left .2s cubic-bezier(0.16, 1, 0.3, 1)",
         }}
       />
     </button>

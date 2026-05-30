@@ -18,7 +18,6 @@ import {
   PiggyBank,
   Plus,
   RefreshCw,
-  Target,
   Trash2,
   TrendingUp,
   Wallet,
@@ -993,7 +992,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
             <section data-budget-empty-state-branch="true" data-budget-empty-start-card="true" style={{ display: "block", width: "100%" }}>
               <EmptyStateTopAnchor>
                   <EmptyState
-                    icon={Target}
+                    icon={Wallet}
                     variant="firstUse"
                     glowTone="purple"
                     iconFrame={false}

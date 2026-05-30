@@ -9,8 +9,9 @@ import {
   import { T } from "../constants.js";
   import type { AppTab,NavViewState } from "../contexts/NavigationContext.js";
   import { haptic } from "../haptics.js";
-  import { Clock,CreditCard,Home,MessageCircle,Plus,Settings,Wallet,Zap } from "../icons";
+  import { Activity, ArrowLeftRight, Clock, Home, Plus, Settings, Sparkles, Wallet } from "../icons";
   import { deferInputNavigation } from "./deferredNavigation.js";
+  import { preloadTab } from "./TabRenderer.js";
 
 interface BottomNavBarProps {
   tab: AppTab;
@@ -35,17 +36,21 @@ export default function BottomNavBar({
   const [showQuickMenu, setShowQuickMenu] = useState(false);
   const navHidden = showGuide || hidden;
 
-  const navItems: Array<{ id: AppTab; label: string; icon: typeof Home; isCenter?: boolean }> = useMemo(
+  const navItems: Array<{ id: AppTab; label: string; icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>; isCenter?: boolean }> = useMemo(
     () => [
       { id: "dashboard", label: "Home", icon: Home },
-      { id: "cashflow", label: "Cashflow", icon: Wallet },
-      { id: "audit", label: "Audit", icon: Zap, isCenter: true },
-      { id: "portfolio", label: "Portfolio", icon: CreditCard },
-      { id: "chat", label: "Ask AI", icon: MessageCircle },
+      { id: "cashflow", label: "Cashflow", icon: ArrowLeftRight },
+      { id: "audit", label: "Audit", icon: Activity, isCenter: true },
+      { id: "portfolio", label: "Portfolio", icon: Wallet },
+      { id: "chat", label: "Ask AI", icon: Sparkles },
     ],
     []
   );
   const activeIndex = Math.max(0, navItems.findIndex((item) => item.id === tab));
+
+  const preloadNavTarget = (targetTab: AppTab) => {
+    void preloadTab(targetTab);
+  };
 
   useEffect(() => {
     if (navHidden) setShowQuickMenu(false);
@@ -181,8 +186,8 @@ export default function BottomNavBar({
           backdropFilter: "blur(22px) saturate(150%)",
           WebkitBackdropFilter: "blur(22px) saturate(150%)",
           border: `1px solid ${T.border.default}`,
-          borderRadius: 30,
-          boxShadow: `0 14px 30px -16px rgba(0,0,0,0.48), 0 0 0 1px ${T.border.subtle}`,
+          borderRadius: 24,
+          boxShadow: `0 10px 24px -20px rgba(0,0,0,0.42), 0 0 0 1px ${T.border.subtle}`,
           overflow: "hidden",
         }}
       >
@@ -194,10 +199,10 @@ export default function BottomNavBar({
             top: 8,
             bottom: 8,
             width: `calc((100% - 12px) / ${navItems.length})`,
-            borderRadius: 24,
-            background: T.bg.surface,
+            borderRadius: 18,
+            background: T.bg.elevated,
             border: `1px solid ${T.border.subtle}`,
-            boxShadow: `inset 0 1px 0 rgba(255,255,255,0.04)`,
+            boxShadow: "none",
             transform: `translateX(${activeIndex * 100}%)`,
             transition: "transform .42s cubic-bezier(0.16, 1, 0.3, 1), width .3s ease, opacity .25s ease",
             opacity: tab === "audit" ? 0 : 1,
@@ -211,6 +216,7 @@ export default function BottomNavBar({
 
           const handlePressStart = (event: ReactMouseEvent<HTMLButtonElement> | ReactTouchEvent<HTMLButtonElement>) => {
             if ("button" in event && event.type === "mousedown" && event.button !== 0) return;
+            preloadNavTarget(n.id);
             longPressTimer.current = setTimeout(() => {
               setShowQuickMenu(true);
               longPressTimer.current = null;
@@ -245,6 +251,9 @@ export default function BottomNavBar({
               }
               onTouchStart={isCenter ? handlePressStart : undefined}
               onTouchEnd={isCenter ? handlePressEnd : undefined}
+              onPointerEnter={() => preloadNavTarget(n.id)}
+              onPointerDown={() => preloadNavTarget(n.id)}
+              onFocus={() => preloadNavTarget(n.id)}
               aria-label={n.label}
               onClick={
                 !isCenter
@@ -285,20 +294,24 @@ export default function BottomNavBar({
                 <div
                   className={active ? "gesture-shadow-heavy" : "gesture-shadow-soft"}
                   style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: 24,
-                    background: active ? T.accent.primary : T.bg.elevated,
-                    border: `1px solid ${active ? "transparent" : T.border.default}`,
+                    width: 46,
+                    height: 46,
+                    borderRadius: 18,
+                    background: active ? T.accent.primarySoft : T.bg.elevated,
+                    border: `1px solid ${active ? T.accent.primary : T.border.default}`,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    boxShadow: active ? `0 10px 24px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.10)` : "none",
+                    boxShadow: "none",
                     transition: "transform .3s cubic-bezier(0.16, 1, 0.3, 1), opacity .3s cubic-bezier(0.16, 1, 0.3, 1), background-color .3s cubic-bezier(0.16, 1, 0.3, 1), border-color .3s cubic-bezier(0.16, 1, 0.3, 1), color .3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow .3s cubic-bezier(0.16, 1, 0.3, 1)",
-                    transform: active ? "scale(1.02)" : "scale(1)",
+                    transform: active ? "translateY(-1px)" : "translateY(0)",
                   }}
                 >
-                  <Icon size={20} strokeWidth={2.4} color={active ? "#fff" : T.text.primary} />
+                  <Icon
+                    size={22}
+                    strokeWidth={active ? 2.15 : 1.95}
+                    color={active ? T.accent.primary : T.text.secondary}
+                  />
                 </div>
               ) : (
                 <div
@@ -310,12 +323,16 @@ export default function BottomNavBar({
                     justifyContent: "center",
                     background: "transparent",
                     border: "1px solid transparent",
-                    transform: active ? "translateY(-1px)" : "translateY(1px)",
-                    opacity: active ? 1 : 0.7,
+                    transform: active ? "translateY(-1px)" : "translateY(0)",
+                    opacity: active ? 1 : 0.74,
                     transition: "transform .3s cubic-bezier(0.16, 1, 0.3, 1), opacity .25s ease",
                   }}
                 >
-                  <Icon size={20} strokeWidth={active ? 2.4 : 2} />
+                  <Icon
+                    size={22}
+                    strokeWidth={active ? 2.1 : 1.9}
+                    color={active ? T.accent.primary : T.text.dim}
+                  />
                 </div>
               )}
 

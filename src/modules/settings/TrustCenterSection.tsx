@@ -1,4 +1,5 @@
 import { T } from "../constants.js";
+import { ShieldCheck } from "../icons";
 import { Label, NoticeBanner } from "../ui.js";
 
 type SettingsMenu = "finance" | "profile" | "ai" | "backup" | "dev" | "security" | "plaid" | "trust" | null;
@@ -57,7 +58,10 @@ export function TrustCenterSection({
         background: "transparent",
       }}
     >
-      <Label>Trust Center</Label>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: T.spacing.sm }}>
+        <ShieldCheck size={16} color={T.text.secondary} strokeWidth={2} />
+        <Label style={{ marginBottom: 0 }}>Trust Center</Label>
+      </div>
       <p style={{ margin: "0 0 14px", fontSize: 12, color: T.text.secondary, lineHeight: 1.6, maxWidth: 620 }}>
         Catalyst keeps core planning data local by default. Optional recovery features store only encrypted payloads, and Plaid credentials stay excluded from exports and manual restores.
       </p>

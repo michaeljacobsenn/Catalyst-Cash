@@ -1489,8 +1489,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       {bankAccountsSectionContent}
       {creditCardsSection}
       {investmentsSection}
-      {transactionsSection}
       {combinedOtherAssetsSection}
+      {transactionsSection}
 
       {/* ═══ UNIFIED ADD BOTTOM SHEET ═══ */}
       {showAddSheet && (
