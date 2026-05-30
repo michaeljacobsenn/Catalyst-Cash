@@ -1352,6 +1352,11 @@ export let REWARDS_CATALOG = {
     ],
     notes: "5x hotels, 4x airlines and air carriers, and 3x other travel plus dining/gas/transit/streaming."
   },
+  "Wells Fargo Attune Card": {
+    currency: "CASH",
+    streaming: 4, transit: 4, "catch-all": 1,
+    notes: "4x on eligible self-care, entertainment, recreation, pet, transit, and select digital/streaming categories. Only mapped categories are used in Best Card math."
+  },
   "Wells Fargo Reflect Card": {
     currency: "CASH", "catch-all": 1,
     notes: "0% intro APR card. No rewards program."
@@ -1359,6 +1364,22 @@ export let REWARDS_CATALOG = {
   "Bilt World Elite Mastercard": {
     currency: "BILT",
     dining: 3, travel: 2, "catch-all": 1
+  },
+  "One Key Card": {
+    currency: "CASH",
+    dining: 3, groceries: 3, gas: 3, "catch-all": 1.5,
+    bonusRules: [
+      { categories: ["travel"], merchantBrands: ["expedia", "hotelsdotcom", "vrbo"], multiplier: 3 },
+    ],
+    notes: "Modeled as OneKeyCash at cash-like value: 3% on Expedia, Hotels.com, Vrbo, dining, groceries, and gas; 1.5% elsewhere."
+  },
+  "One Key+ Card": {
+    currency: "CASH",
+    dining: 3, groceries: 3, gas: 3, "catch-all": 2,
+    bonusRules: [
+      { categories: ["travel"], merchantBrands: ["expedia", "hotelsdotcom", "vrbo"], multiplier: 3 },
+    ],
+    notes: "Modeled as OneKeyCash at cash-like value: 3% on Expedia, Hotels.com, Vrbo, dining, groceries, and gas; 2% elsewhere."
   },
   // Wells Fargo Business
   "Signify Business Cash Card by Wells Fargo": {
@@ -1368,6 +1389,11 @@ export let REWARDS_CATALOG = {
   // ════════════════════════════════════════════════════════════
   // US BANK
   // ════════════════════════════════════════════════════════════
+  "U.S. Bank Smartly Visa Signature Card": {
+    currency: "CASH",
+    "catch-all": 2,
+    notes: "2% unlimited baseline. Eligible U.S. Bank Smartly balances can lift the rate up to 4%; model the baseline unless a user records their tier."
+  },
   "U.S. Bank Altitude Go Visa Signature Card": {
     currency: "CASH",
     dining: 4, groceries: 2, gas: 2, streaming: 2, "catch-all": 1
@@ -1396,6 +1422,21 @@ export let REWARDS_CATALOG = {
     currency: "CASH", online_shopping: 3, gas: 2, dining: 2, "catch-all": 1,
     notes: "Up to 6% on first chosen store. 3% on eligible online/in-app purchases. 2% gas/dining."
   },
+  "U.S. Bank Cash Rewards Visa Signature Card": {
+    currency: "CASH",
+    "catch-all": 1.5,
+    notes: "Flat cash-back product. Verify exact issuer terms if the card is a legacy or co-branded variant."
+  },
+  "U.S. Bank Shield Visa Card": {
+    currency: "CASH",
+    "catch-all": 0,
+    notes: "Low-APR / balance-transfer product. Rewards are modeled as 0% unless the user records a specific offer."
+  },
+  "U.S. Bank Secured Visa Card": {
+    currency: "CASH",
+    "catch-all": 0,
+    notes: "Secured credit-builder product. Rewards are modeled as 0% unless the user records a specific offer."
+  },
   "Kroger Rewards World Elite Mastercard": {
     currency: "CASH", groceries: 3, gas: 2, "catch-all": 1,
     notes: "5% on Kroger family fuel points. 3% groceries at Kroger. 2% gas."
@@ -1415,6 +1456,33 @@ export let REWARDS_CATALOG = {
   },
   "U.S. Bank Triple Cash Rewards Visa Business Card": {
     currency: "CASH", gas: 3, dining: 3, transit: 3, "catch-all": 1
+  },
+
+  // ════════════════════════════════════════════════════════════
+  // BREAD FINANCIAL / COMENITY
+  // ════════════════════════════════════════════════════════════
+  "Bread Cashback American Express Credit Card": {
+    currency: "CASH",
+    "catch-all": 2
+  },
+  "Bread Rewards American Express Credit Card": {
+    currency: "CASH",
+    dining: 3, groceries: 3, gas: 3, utilities: 3, "catch-all": 1,
+    notes: "3% dining, groceries, gas, and utilities. Monthly bonus multipliers can vary; Catalyst models the durable base categories."
+  },
+  "AAA Daily Advantage Visa Signature Credit Card": {
+    currency: "CASH",
+    groceries: 5, gas: 3, wholesale_clubs: 3, drugstores: 3, streaming: 3, "catch-all": 1,
+    caps: { groceries: 10000 },
+    capPeriods: { groceries: "year" },
+    notes: "5% grocery store purchases on the published annual cap. 3% gas/EV, wholesale clubs, drugstores, and streaming."
+  },
+  "AAA Travel Advantage Visa Signature Credit Card": {
+    currency: "CASH",
+    gas: 5, travel: 3, dining: 3, groceries: 3, "catch-all": 1,
+    caps: { gas: 7000 },
+    capPeriods: { gas: "year" },
+    notes: "5% gas/EV on the published annual cap. 3% travel, dining, groceries, and AAA purchases."
   },
 
   // ════════════════════════════════════════════════════════════

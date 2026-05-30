@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { T } from "../constants.js";
-import UiGlyph from "../UiGlyph.js";
+import { Check, Clock, Loader2, Package, X } from "../icons.js";
 import { Badge } from "../ui.js";
 
 interface StreamingViewProps {
@@ -62,25 +62,27 @@ export default function StreamingView({
   const showCancel = Boolean(onCancel) && elapsed >= 5 && currentPhase !== "finalize" && currentPhase !== "complete";
   const showCancelProminent = Boolean(onCancel) && elapsed >= 20 && currentPhase !== "finalize" && currentPhase !== "complete";
   const stageIndex = STAGE_INDEX[currentPhase];
+  const activeTone = currentPhase === "finalize" || currentPhase === "complete" ? T.accent.emerald : T.status.blue;
 
   return (
     <div
       style={{
-        padding: "calc(var(--top-bar-h, 0px) + env(safe-area-inset-top, 0px) + 20px) 16px 32px",
+        padding: "calc(var(--top-bar-h, 0px) + env(safe-area-inset-top, 0px) + 22px) 16px 32px",
         animation: "fadeIn .4s ease-out forwards",
-        maxWidth: 400,
+        maxWidth: 430,
         margin: "0 auto",
       }}
     >
-      <div style={{ textAlign: "center", marginBottom: isReceiving ? 24 : 36, transition: "margin .4s ease" }}>
+      <div style={{ textAlign: "center", marginBottom: 24, transition: "margin .4s ease" }}>
         <div
           style={{
-            width: isReceiving ? 48 : 64,
-            height: isReceiving ? 48 : 64,
-            margin: "0 auto 20px",
-            borderRadius: isReceiving ? 12 : 16,
+            width: 54,
+            height: 54,
+            margin: "0 auto 18px",
+            borderRadius: 18,
             overflow: "hidden",
-            boxShadow: `0 8px 16px ${T.accent.emerald}20`,
+            border: `1px solid ${T.border.subtle}`,
+            boxShadow: `0 10px 26px ${T.accent.emerald}16`,
             transition: "transform .4s cubic-bezier(.16,1,.3,1), opacity .4s cubic-bezier(.16,1,.3,1), background-color .4s cubic-bezier(.16,1,.3,1), border-color .4s cubic-bezier(.16,1,.3,1), color .4s cubic-bezier(.16,1,.3,1), box-shadow .4s cubic-bezier(.16,1,.3,1)",
             background: T.bg.card,
           }}
@@ -88,10 +90,9 @@ export default function StreamingView({
           <img
             src="/icon-192.png"
             alt="Catalyst Cash icon"
-            width={isReceiving ? 48 : 64}
-            height={isReceiving ? 48 : 64}
+            width={54}
+            height={54}
             decoding="async"
-            fetchPriority="high"
             style={{
               width: "100%",
               height: "100%",
@@ -122,7 +123,7 @@ export default function StreamingView({
             alignItems: "center",
             justifyContent: "center",
             gap: 12,
-            marginBottom: 24,
+            marginBottom: 22,
             opacity: 0.8,
           }}
         >
@@ -131,12 +132,12 @@ export default function StreamingView({
           <Mono>{modelName || "AI Engine"}</Mono>
         </div>
 
-        <div style={{ maxWidth: 360, margin: "0 auto", textAlign: "left" }}>
+        <div style={{ maxWidth: 398, margin: "0 auto", textAlign: "left" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 10 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: T.text.secondary }}>
               {currentMsg}
             </span>
-            <span style={{ fontSize: 13, fontWeight: 700, color: T.text.primary, fontFamily: T.font.mono }}>
+            <span style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, fontFamily: T.font.mono }}>
               {Math.floor(progress)}%
             </span>
           </div>
@@ -146,9 +147,9 @@ export default function StreamingView({
             aria-valuemin={0}
             aria-valuemax={100}
             style={{
-              height: 4,
-              background: T.border.subtle,
-              borderRadius: 2,
+              height: 5,
+              background: "rgba(166, 184, 216, 0.12)",
+              borderRadius: 999,
               overflow: "hidden",
             }}
           >
@@ -156,8 +157,8 @@ export default function StreamingView({
               style={{
                 height: "100%",
                 width: `${progress}%`,
-                background: T.accent.primary,
-                borderRadius: 2,
+                background: activeTone,
+                borderRadius: 999,
                 transition: "width 0.8s cubic-bezier(.16,1,.3,1)",
               }}
             />
@@ -195,60 +196,69 @@ export default function StreamingView({
             <button type="button"
               onClick={onCancel}
               aria-label="Cancel audit"
-              className={showCancelProminent ? "btn-secondary hover-lift" : "btn-secondary"}
               style={{
-                borderColor: showCancelProminent ? T.status.amber : undefined,
-                background: showCancelProminent ? `${T.status.amber}12` : undefined,
-                color: showCancelProminent ? T.status.amber : undefined,
+                height: 38,
+                padding: "0 14px",
+                borderRadius: 13,
+                border: `1px solid ${showCancelProminent ? `${T.status.amber}55` : T.border.default}`,
+                background: showCancelProminent ? `${T.status.amber}12` : "rgba(255,255,255,0.02)",
+                color: showCancelProminent ? T.status.amber : T.text.secondary,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: "pointer",
                 transition: "border-color 0.4s ease, background 0.4s ease, color 0.4s ease",
               }}
             >
-              {showCancelProminent ? "Taking too long? Cancel" : "Cancel"}
+              <X size={14} />
+              {showCancelProminent ? "Cancel audit" : "Cancel"}
             </button>
           </div>
         )}
       </div>
 
-      <div style={{ display: "grid", gap: 12, alignItems: "stretch" }}>
+      <div
+        style={{ display: "grid", gap: 16, alignItems: "stretch" }}
+        role="status"
+        aria-live="polite"
+        aria-label={`Audit status: ${currentMsg}`}
+      >
         <div
           style={{
-            borderRadius: 24,
-            padding: "18px 18px 16px",
-            background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.surface})`,
-            border: `1px solid ${T.border.default}`,
-            boxShadow: `0 18px 40px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.04)`,
-            textAlign: "center",
+            borderRadius: 18,
+            padding: "16px 0 0",
+            borderTop: `1px solid ${T.border.subtle}`,
+            textAlign: "left",
           }}
         >
           <div
             style={{
-              display: "inline-flex",
+              display: "flex",
               alignItems: "center",
               gap: 8,
-              padding: "8px 12px",
-              borderRadius: 999,
-              background: `${T.accent.primary}12`,
-              border: `1px solid ${T.accent.primary}24`,
-              color: T.accent.primary,
-              fontSize: 11,
-              fontWeight: 800,
-              letterSpacing: "0.04em",
-              textTransform: "uppercase",
-              marginBottom: 12,
+              color: activeTone,
+              fontSize: 12,
+              fontWeight: 850,
+              letterSpacing: "0.02em",
+              textTransform: "none",
+              marginBottom: 8,
             }}
           >
-            <span style={{ width: 6, height: 6, borderRadius: "50%", background: T.accent.primary, boxShadow: `0 0 0 4px ${T.accent.primary}18`, animation: "pulse 1.4s ease-in-out infinite" }} />
-            Catalyst is building your briefing
+            {isReceiving ? <Package size={14} /> : <Loader2 size={14} className="spin" />}
+            Catalyst is preparing your audit
           </div>
 
           <div
             style={{
-              fontSize: 17,
+              fontSize: 19,
               lineHeight: 1.35,
               fontWeight: 800,
               color: T.text.primary,
               letterSpacing: "-0.02em",
-              marginBottom: 6,
+              marginBottom: 5,
             }}
           >
             {currentMsg}
@@ -259,8 +269,8 @@ export default function StreamingView({
               fontSize: 12.5,
               lineHeight: 1.6,
               color: T.text.secondary,
-              maxWidth: 280,
-              margin: "0 auto",
+              maxWidth: 360,
+              margin: 0,
             }}
           >
             {helperText || "We’ll show the finished briefing once the structured audit is complete."}
@@ -270,58 +280,61 @@ export default function StreamingView({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-            gap: 10,
+            gap: 0,
+            borderTop: `1px solid ${T.border.subtle}`,
+            borderBottom: `1px solid ${T.border.subtle}`,
           }}
         >
           {STAGES.map((stage, index) => {
             const isActive = index === stageIndex && currentPhase !== "complete";
             const isDone = index < stageIndex || currentPhase === "complete" || (currentPhase === "finalize" && index === 3);
-            const accent = isActive ? T.accent.primary : isDone ? T.status.green : T.text.dim;
+            const accent = isActive ? activeTone : isDone ? T.status.green : T.text.dim;
 
             return (
               <div
                 key={stage.label}
                 style={{
-                  borderRadius: 18,
-                  padding: "12px 12px 11px",
-                  background: isActive ? `${T.accent.primary}12` : `${T.bg.card}`,
-                  border: `1px solid ${isActive ? `${T.accent.primary}2e` : T.border.subtle}`,
-                  boxShadow: isActive ? `0 10px 26px ${T.accent.primary}18` : "none",
-                  transition: "transform .25s ease, opacity .25s ease, background-color .25s ease, border-color .25s ease, color .25s ease, box-shadow .25s ease",
+                  display: "grid",
+                  gridTemplateColumns: "28px 1fr",
+                  gap: 12,
+                  padding: "13px 0",
+                  borderBottom: index === STAGES.length - 1 ? "none" : `1px solid ${T.border.subtle}`,
+                  transition: "opacity .25s ease, color .25s ease",
                 }}
               >
                 <div
                   style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    marginBottom: 5,
+                    display: "grid",
+                    justifyItems: "center",
+                    position: "relative",
                   }}
                 >
                   <div
                     style={{
-                      width: 18,
-                      height: 18,
+                      width: 22,
+                      height: 22,
                       borderRadius: "50%",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      background: `${accent}18`,
+                      background: isActive || isDone ? `${accent}18` : "rgba(255,255,255,0.02)",
+                      border: `1px solid ${isActive || isDone ? `${accent}44` : T.border.subtle}`,
                       color: accent,
                       fontSize: 10,
                       fontWeight: 900,
                       flexShrink: 0,
                     }}
                   >
-                    {isDone ? <UiGlyph glyph="✓" size={10} color="#fff" /> : index + 1}
+                    {isDone ? <Check size={12} strokeWidth={3} /> : isActive ? <Clock size={12} strokeWidth={2.3} /> : index + 1}
                   </div>
-                  <span style={{ fontSize: 12, fontWeight: 800, color: isActive ? T.text.primary : T.text.secondary }}>
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <span style={{ fontSize: 13, fontWeight: 850, color: isActive ? T.text.primary : T.text.secondary }}>
                     {stage.label}
                   </span>
-                </div>
-                <div style={{ fontSize: 11, lineHeight: 1.45, color: T.text.dim }}>
-                  {stage.detail}
+                  <div style={{ fontSize: 11.5, lineHeight: 1.45, color: isActive ? T.text.secondary : T.text.dim, marginTop: 2 }}>
+                    {stage.detail}
+                  </div>
                 </div>
               </div>
             );

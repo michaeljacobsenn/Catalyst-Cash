@@ -8,19 +8,22 @@ import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
-import { Calendar, CreditCard, DollarSign, Edit3, Target, Trash2 } from "../icons";
+import { Check, ChevronUp, Edit3, Gift, Plus, Target, Trash2 } from "../icons";
+import { formatPublicOfferTitle, getBrowseablePublicOffersForCards } from "../publicOffersCatalog.js";
 import { getRewardOfferUtilizationTarget, isRewardOfferActionable, isRewardOfferExpired, isRewardOfferUtilized, normalizeRewardOffers } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import SearchableSelect from "../SearchableSelect.js";
+import { useToast } from "../Toast.js";
 import {
   rewardsEyebrowStyle,
   rewardsFormWellStyle,
-  rewardsIconTileStyle,
   rewardsListRowStyle,
   rewardsMetricCellStyle,
-  rewardsMetaPillStyle,
   rewardsOpenSectionStyle,
 } from "./rewardsSectionFrame.js";
+
+const MAX_TRACKED_OFFERS = 20;
+type BrowseablePublicOffer = ReturnType<typeof getBrowseablePublicOffersForCards>[number];
 
 const OFFER_CATEGORIES = [
   { id: "dining", label: "Dining" },
@@ -30,6 +33,8 @@ const OFFER_CATEGORIES = [
   { id: "online_shopping", label: "Online" },
   { id: "streaming", label: "Streaming" },
   { id: "drugstores", label: "Pharmacy" },
+  { id: "shipping", label: "Shipping" },
+  { id: "utilities", label: "Utilities" },
   { id: "catch-all", label: "Everywhere" },
 ];
 
@@ -80,13 +85,25 @@ function formatOfferBenefit(offer: RewardOffer) {
 }
 
 export default function RewardOffersPanel({ activeCreditCards, activeOffers, isNarrowPhone, onChange }: RewardOffersPanelProps) {
+  const toast = useToast();
   const [showOfferForm, setShowOfferForm] = useState(false);
+  const [showBrowse, setShowBrowse] = useState(false);
   const [showAllOffers, setShowAllOffers] = useState(false);
   const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
   const [offerStep, setOfferStep] = useState<0 | 1>(0);
   const [offerForm, setOfferForm] = useState(EMPTY_OFFER_FORM);
   const formRef = useRef<HTMLDivElement | null>(null);
-  const actionableOffers = activeOffers.filter((offer) => isRewardOfferActionable(offer));
+  // Surface time-sensitive offers first: soonest expiry on top, undated offers last.
+  const actionableOffers = activeOffers
+    .filter((offer) => isRewardOfferActionable(offer))
+    .sort((left, right) => {
+      const leftExpiry = left.expiresAt || "";
+      const rightExpiry = right.expiresAt || "";
+      if (leftExpiry && rightExpiry) return leftExpiry.localeCompare(rightExpiry);
+      if (leftExpiry) return -1;
+      if (rightExpiry) return 1;
+      return 0;
+    });
   const retiredOffers = activeOffers.filter((offer) => !isRewardOfferActionable(offer));
   const activeOfferCount = actionableOffers.length;
   const retiredOfferCount = retiredOffers.length;
@@ -158,6 +175,12 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
   };
 
   const saveOffer = () => {
+    // Adding a new offer at the cap previously dropped the oldest silently. Guard it instead.
+    if (!editingOfferId && activeOffers.length >= MAX_TRACKED_OFFERS) {
+      haptic.warning();
+      toast.warning(`You're tracking the max of ${MAX_TRACKED_OFFERS} offers. Remove one to add another.`);
+      return;
+    }
     const card = activeCreditCards.find((candidate) => String(candidate.id) === offerForm.cardId);
     const normalized = normalizeRewardOffers([{
       id: editingOfferId || `offer-${Date.now()}`,
@@ -176,11 +199,55 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
     if (!normalized) return;
     const nextOffers = editingOfferId
       ? activeOffers.map((offer) => (offer.id === editingOfferId ? normalized : offer))
-      : [normalized, ...activeOffers].slice(0, 20);
+      : [normalized, ...activeOffers].slice(0, MAX_TRACKED_OFFERS);
     onChange(nextOffers);
     resetForm();
     setShowOfferForm(false);
     haptic.success();
+  };
+
+  // Public offers catalog (shipped via OTA, zero per-user cost). The user browses
+  // these and one-taps "Track" instead of typing the form by hand. We keep the
+  // catalog `pub:` id on the tracked offer so we can dedupe what's already added.
+  const trackedOfferIds = useMemo(() => new Set(activeOffers.map((offer) => String(offer.id))), [activeOffers]);
+  const browseableOffers = useMemo(() => {
+    const catalog = getBrowseablePublicOffersForCards(activeCreditCards);
+    return catalog.filter((offer) => !trackedOfferIds.has(String(offer.id)));
+  }, [activeCreditCards, trackedOfferIds]);
+
+  const trackCatalogOffer = (catalogOffer: BrowseablePublicOffer) => {
+    if (activeOffers.length >= MAX_TRACKED_OFFERS) {
+      haptic.warning();
+      toast.warning(`You're tracking the max of ${MAX_TRACKED_OFFERS} offers. Remove one to add another.`);
+      return;
+    }
+    const normalized = normalizeRewardOffers([{
+      id: catalogOffer.id,
+      cardId: catalogOffer.matchedCardId ?? null,
+      cardName: catalogOffer.matchedCardName ?? catalogOffer.cardName ?? null,
+      merchantName: catalogOffer.merchantName ?? null,
+      category: catalogOffer.category ?? null,
+      percentBack: catalogOffer.percentBack ?? null,
+      fixedValue: catalogOffer.fixedValue ?? null,
+      minSpend: catalogOffer.minSpend ?? null,
+      maxReward: catalogOffer.maxReward ?? null,
+      usedValue: null,
+      expiresAt: catalogOffer.expiresAt ?? null,
+      notes: catalogOffer.notes ?? null,
+    }])[0];
+    if (!normalized) return;
+    onChange([normalized, ...activeOffers].slice(0, MAX_TRACKED_OFFERS));
+    haptic.success();
+    const offerLabel = catalogOffer.merchantName || formatCategoryLabel(catalogOffer.category);
+    toast.success(`Tracking ${offerLabel}`, {
+      action: {
+        label: "Undo",
+        fn: () => {
+          onChange(activeOffers.filter((item) => item.id !== normalized.id));
+          haptic.selection();
+        },
+      },
+    });
   };
 
   return (
@@ -192,7 +259,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
     >
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
         <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 10 }}>
-          <span style={rewardsIconTileStyle(T.status.green, 34)}>
+          <span style={flatSectionIconStyle(T.status.green)}>
             <Target size={16} />
           </span>
           <div style={{ minWidth: 0 }}>
@@ -217,29 +284,71 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
             )}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            if (showOfferForm) resetForm();
-            else setOfferStep(0);
-            setShowOfferForm(!showOfferForm);
-            haptic.selection();
-          }}
-          style={{
-            minHeight: 34,
-            padding: "0 12px",
-            borderRadius: 999,
-            border: `1px solid ${T.accent.primary}30`,
-            background: `${T.accent.primary}12`,
-            color: T.accent.primary,
-            fontSize: 12,
-            fontWeight: 900,
-            cursor: "pointer",
-          }}
-        >
-          {showOfferForm ? "Close" : "Add"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          {browseableOffers.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowBrowse((prev) => !prev);
+                haptic.selection();
+              }}
+              aria-expanded={showBrowse}
+              style={{
+                ...flatHeaderButtonStyle,
+                color: T.status.green,
+                borderBottomColor: `${T.status.green}50`,
+              }}
+            >
+              <Gift size={13} />
+              Browse
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (showOfferForm) resetForm();
+              else setOfferStep(0);
+              setShowOfferForm(!showOfferForm);
+              haptic.selection();
+            }}
+            style={{
+              ...flatHeaderButtonStyle,
+              color: T.accent.primary,
+              borderBottomColor: `${T.accent.primary}50`,
+            }}
+          >
+            {showOfferForm ? "Close" : "Add"}
+          </button>
+        </div>
       </div>
+
+      {showBrowse && browseableOffers.length > 0 && (
+        <div data-rewards-offer-browse="catalog" style={browseShellStyle}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, display: "flex", alignItems: "center", gap: 6 }}>
+                <Gift size={14} /> Popular offers to track
+              </div>
+              <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35, marginTop: 2 }}>
+                One tap adds the terms. Activate it in your card app first, then confirm the details fit your account.
+              </div>
+            </div>
+            <button type="button" aria-label="Close browse" title="Close" onClick={() => { setShowBrowse(false); haptic.selection(); }} style={{ width: 30, height: 30, borderRadius: 10, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, color: T.text.secondary, display: "grid", placeItems: "center", cursor: "pointer", flexShrink: 0 }}>
+              <ChevronUp size={15} />
+            </button>
+          </div>
+          <div style={{ display: "grid", gap: 8 }}>
+            {browseableOffers.map((catalogOffer) => (
+              <CatalogOfferRow
+                key={catalogOffer.id}
+                catalogOffer={catalogOffer}
+                disabled={activeOffers.length >= MAX_TRACKED_OFFERS}
+                onTrack={() => trackCatalogOffer(catalogOffer)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       <div data-rewards-metric-grid="activated-offers" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: isNarrowPhone ? 0 : 10 }}>
         {[
@@ -280,7 +389,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
           </div>
           {offerStep === 0 ? (
             <>
-          <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) minmax(0, 1fr)", gap: 10 }}>
+              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) minmax(0, 1fr)", gap: 10 }}>
                 <Field label="Card" hint="Choose the card where you activated the offer, or leave as any card.">
                   <SearchableSelect
                     options={cardOptions}
@@ -288,6 +397,8 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
                     onChange={(cardId) => setOfferForm((prev) => ({ ...prev, cardId }))}
                     placeholder="Any card"
                     searchPlaceholder="Search cards"
+                    forceSheet
+                    buttonStyle={selectButtonStyle}
                   />
                 </Field>
                 <Field label="Merchant" hint="Use the store name when the offer is merchant-specific.">
@@ -301,11 +412,18 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
                   onChange={(category) => setOfferForm((prev) => ({ ...prev, category }))}
                   placeholder="Any category"
                   searchPlaceholder="Search categories"
+                  forceSheet
+                  buttonStyle={selectButtonStyle}
                 />
               </Field>
-              <button type="button" onClick={() => { setOfferStep(1); haptic.selection(); }} style={primaryActionStyle}>
-                Continue
-              </button>
+              <div style={splitActionRowStyle}>
+                <button type="button" onClick={() => { setOfferStep(1); haptic.selection(); }} style={primaryActionStyle}>
+                  Continue
+                </button>
+                <button type="button" onClick={() => { resetForm(); setShowOfferForm(false); haptic.selection(); }} style={dangerActionStyle}>
+                  Close
+                </button>
+              </div>
             </>
           ) : (
             <>
@@ -357,9 +475,35 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
               onEdit={() => startEditOffer(offer)}
               onMarkUsed={() => {
                 const target = getRewardOfferUtilizationTarget(offer) || Number(offer.fixedValue) || Number(offer.maxReward) || 0;
+                const previousUsedValue = offer.usedValue ?? null;
                 onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: target || 1 } : item));
                 haptic.success();
+                const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
+                toast.success(`Marked ${offerLabel} used`, {
+                  action: {
+                    label: "Undo",
+                    fn: () => {
+                      onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: previousUsedValue } : item));
+                      haptic.selection();
+                    },
+                  },
+                });
               }}
+              onMarkUnused={Number(offer.usedValue) > 0 ? () => {
+                const previousUsedValue = offer.usedValue ?? null;
+                onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: null } : item));
+                haptic.selection();
+                const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
+                toast.success(`Marked ${offerLabel} unused`, {
+                  action: {
+                    label: "Undo",
+                    fn: () => {
+                      onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: previousUsedValue } : item));
+                      haptic.selection();
+                    },
+                  },
+                });
+              } : null}
               onRemove={() => {
                 onChange(activeOffers.filter((item) => item.id !== offer.id));
                 haptic.warning();
@@ -385,6 +529,21 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
               activeCreditCards={activeCreditCards}
               onEdit={() => startEditOffer(offer)}
               onMarkUsed={null}
+              onMarkUnused={Number(offer.usedValue) > 0 ? () => {
+                const previousUsedValue = offer.usedValue ?? null;
+                onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: null } : item));
+                haptic.selection();
+                const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
+                toast.success(`Marked ${offerLabel} unused`, {
+                  action: {
+                    label: "Undo",
+                    fn: () => {
+                      onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: previousUsedValue } : item));
+                      haptic.selection();
+                    },
+                  },
+                });
+              } : null}
               onRemove={() => {
                 onChange(activeOffers.filter((item) => item.id !== offer.id));
                 haptic.warning();
@@ -455,12 +614,14 @@ function SavedOfferCard({
   activeCreditCards,
   onEdit,
   onMarkUsed,
+  onMarkUnused,
   onRemove,
 }: {
   offer: RewardOffer;
   activeCreditCards: PortfolioCard[];
   onEdit: () => void;
   onMarkUsed: (() => void) | null;
+  onMarkUnused: (() => void) | null;
   onRemove: () => void;
 }) {
   const card = activeCreditCards.find((candidate) => String(candidate.id) === String(offer.cardId || ""));
@@ -474,70 +635,139 @@ function SavedOfferCard({
   const statusLabel = expired ? "Expired" : utilized ? "Used" : "Active";
   const usedValue = Number(offer.usedValue) || 0;
   const utilizationTarget = getRewardOfferUtilizationTarget(offer);
+  const categoryLabel = formatCategoryLabel(offer.category);
+  const spendRule = `${minSpend} / ${maxReward}`;
+  const expiryLabel = formatDate(offer.expiresAt);
+  const usageProgress = utilizationTarget > 0 ? Math.min(100, Math.max(0, (usedValue / utilizationTarget) * 100)) : 0;
+  const metaParts = [cardName, categoryLabel, spendRule, expiryLabel].filter((part) => String(part || "").trim());
 
   return (
-    <div data-rewards-list-row="activated-offer" style={rewardsListRowStyle()}>
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-        <div style={{ minWidth: 0, display: "grid", gap: 8 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 10 }} />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>{target}</div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: T.status.green, marginTop: 2 }}>{formatOfferBenefit(offer)}</div>
-            </div>
+    <div data-rewards-list-row="activated-offer" style={compactOfferRowStyle}>
+      <div style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
+        <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 26, height: 26, minWidth: 26, minHeight: 26, borderRadius: 8 }} />
+        <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 7, minWidth: 0, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 13.5, fontWeight: 950, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>
+              {target}
+            </span>
+            <span style={{ fontSize: 11.5, fontWeight: 900, color: T.status.green, lineHeight: 1.15 }}>
+              {formatOfferBenefit(offer)}
+            </span>
+            <span style={{ padding: "2px 7px", borderRadius: 999, border: `1px solid ${statusTone}28`, background: "transparent", color: statusTone, fontSize: 9.5, fontWeight: 900, whiteSpace: "nowrap", lineHeight: 1.35 }}>
+              {statusLabel}
+            </span>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 7px", fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35, minWidth: 0 }}>
+            {metaParts.map((part, index) => (
+              <span key={`${part}-${index}`} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                {part}
+                {index < metaParts.length - 1 ? <span aria-hidden="true" style={{ color: T.text.dim, marginLeft: 7 }}>·</span> : null}
+              </span>
+            ))}
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-          <span style={{ padding: "4px 8px", borderRadius: 999, border: `1px solid ${statusTone}24`, background: `${statusTone}12`, color: statusTone, fontSize: 9.5, fontWeight: 900, whiteSpace: "nowrap" }}>
-            {statusLabel}
-          </span>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, flexShrink: 0, flexWrap: "wrap" }}>
+          {onMarkUsed ? (
+            <button type="button" onClick={onMarkUsed} style={markUsedInlineButtonStyle}>
+              Mark Used
+            </button>
+          ) : null}
+          {onMarkUnused ? (
+            <button type="button" onClick={onMarkUnused} style={markUnusedInlineButtonStyle}>
+              Mark Unused
+            </button>
+          ) : null}
           <IconButton label="Edit offer" onClick={onEdit}><Edit3 size={14} /></IconButton>
           <IconButton label="Remove offer" onClick={onRemove}><Trash2 size={14} /></IconButton>
         </div>
       </div>
       {expired || utilized ? (
-        <div style={{ borderRadius: 12, border: `1px solid ${statusTone}22`, background: `${statusTone}0f`, padding: "9px 10px", display: "grid", gap: 7 }}>
-          <div style={{ fontSize: 12, fontWeight: 900, color: T.text.primary, lineHeight: 1.25 }}>
-            {expired ? "This tracked offer has expired." : "This tracked offer is fully used."}
-          </div>
-          <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.4 }}>
-            {expired ? "Archive it, or edit the expiration if the issuer renewed the same terms." : "Archive it after confirming the issuer credit posts, or edit the used amount if more value remains."}
-          </div>
+        <div style={{ fontSize: 10.5, color: statusTone, lineHeight: 1.35 }}>
+          {expired ? "Expired. Edit the date if the issuer renewed it." : "Fully used. Archive after the issuer credit posts."}
         </div>
       ) : null}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
-        <OfferMeta icon={<CreditCard size={12} />} label={cardName} />
-        <OfferMeta icon={<Target size={12} />} label={formatCategoryLabel(offer.category)} />
-        <OfferMeta icon={<DollarSign size={12} />} label={`${minSpend} · ${maxReward}`} />
-        <OfferMeta icon={<Calendar size={12} />} label={formatDate(offer.expiresAt)} />
-      </div>
       {utilizationTarget > 0 || usedValue > 0 ? (
-        <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35 }}>
-          Used {formatMoney(usedValue)}{utilizationTarget > 0 ? ` of ${formatMoney(utilizationTarget)}` : ""}
+        <div style={{ display: "grid", gap: 4 }}>
+          {utilizationTarget > 0 ? (
+            <div aria-hidden="true" style={{ height: 3, borderRadius: 999, background: T.border.subtle, overflow: "hidden" }}>
+              <div style={{ width: `${usageProgress}%`, height: "100%", borderRadius: 999, background: usedValue >= utilizationTarget ? T.status.green : T.accent.primary }} />
+            </div>
+          ) : null}
+          <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35 }}>
+            Used {formatMoney(usedValue)}{utilizationTarget > 0 ? ` of ${formatMoney(utilizationTarget)}` : ""}
+          </div>
         </div>
       ) : null}
-      {offer.notes ? <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>{offer.notes}</div> : null}
-      {onMarkUsed ? (
-        <button type="button" onClick={onMarkUsed} style={smallSecondaryButtonStyle}>
-          Mark used
-        </button>
-      ) : null}
+      {offer.notes ? <div style={compactOfferNoteStyle}>{offer.notes}</div> : null}
     </div>
   );
 }
 
-function OfferMeta({ icon, label }: { icon: ReactNode; label: string }) {
+function CatalogOfferRow({
+  catalogOffer,
+  disabled,
+  onTrack,
+}: {
+  catalogOffer: BrowseablePublicOffer;
+  disabled: boolean;
+  onTrack: () => void;
+}) {
+  const target = catalogOffer.merchantName || formatCategoryLabel(catalogOffer.category);
+  const benefit = formatOfferBenefit(catalogOffer as unknown as RewardOffer);
+  const cardLabel = catalogOffer.matchedCardName || catalogOffer.cardName || "Vault card";
   return (
-    <div style={rewardsMetaPillStyle()}>
-      <span style={{ display: "flex", color: T.text.dim, flexShrink: 0 }}>{icon}</span>
-      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+    <div data-rewards-list-row="catalog-offer" style={rewardsListRowStyle()}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 10 }} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>{formatPublicOfferTitle(catalogOffer.title) || target}</div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: T.status.green, marginTop: 2 }}>
+              {benefit} · {formatCategoryLabel(catalogOffer.category)}
+            </div>
+            <div style={{ fontSize: 10.5, color: T.text.dim, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              Applies to {cardLabel}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onTrack}
+          disabled={disabled}
+          aria-label={`Track ${target}`}
+          style={{
+            minHeight: 34,
+            padding: "0 12px",
+            borderRadius: 999,
+            border: `1px solid ${disabled ? T.border.default : `${T.status.green}40`}`,
+            background: disabled ? T.bg.surface : `${T.status.green}14`,
+            color: disabled ? T.text.dim : T.status.green,
+            fontSize: 12,
+            fontWeight: 900,
+            cursor: disabled ? "not-allowed" : "pointer",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+            flexShrink: 0,
+            opacity: disabled ? 0.6 : 1,
+          }}
+        >
+          <Plus size={13} /> Track
+        </button>
+      </div>
+      {catalogOffer.notes ? (
+        <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.4, display: "flex", alignItems: "center", gap: 5 }}>
+          <Check size={11} style={{ flexShrink: 0, color: T.text.dim }} />
+          {catalogOffer.notes}
+        </div>
+      ) : null}
     </div>
   );
 }
 
 function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} style={{ width: 34, height: 34, borderRadius: 12, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, color: T.text.secondary, display: "grid", placeItems: "center", cursor: "pointer" }}>
+    <button type="button" aria-label={label} title={label} onClick={onClick} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, padding: 0, borderRadius: 0, border: "none", borderBottom: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.secondary, display: "grid", placeItems: "center", cursor: "pointer" }}>
       {children}
     </button>
   );
@@ -552,6 +782,76 @@ const formShellStyle = {
   background: "transparent",
   boxShadow: "none",
   padding: "14px 0",
+} as const;
+
+const browseShellStyle = {
+  display: "grid",
+  gap: 10,
+  padding: "12px 0",
+  borderTop: `1px solid ${T.status.green}30`,
+  borderBottom: `1px solid ${T.border.subtle}`,
+} as const;
+
+const flatSectionIconStyle = (color: string) => ({
+  width: 22,
+  height: 22,
+  color,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0,
+  marginTop: 1,
+} as const);
+
+const flatHeaderButtonStyle = {
+  minHeight: 30,
+  padding: "0 2px",
+  borderRadius: 0,
+  border: "none",
+  borderBottom: `1px solid ${T.border.subtle}`,
+  background: "transparent",
+  fontSize: 12,
+  fontWeight: 900,
+  cursor: "pointer",
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 5,
+} as const;
+
+const compactOfferRowStyle = {
+  ...rewardsListRowStyle(),
+  gap: 6,
+  padding: "9px 0",
+} as const;
+
+const compactOfferNoteStyle = {
+  fontSize: 10.5,
+  color: T.text.secondary,
+  lineHeight: 1.4,
+  display: "-webkit-box",
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: "vertical",
+  overflow: "hidden",
+} as const;
+
+const markUsedInlineButtonStyle = {
+  minHeight: 30,
+  padding: "0 8px",
+  borderRadius: 0,
+  border: "none",
+  borderBottom: `1px solid ${T.status.green}50`,
+  background: "transparent",
+  color: T.status.green,
+  fontSize: 10.5,
+  fontWeight: 900,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+} as const;
+
+const markUnusedInlineButtonStyle = {
+  ...markUsedInlineButtonStyle,
+  borderBottomColor: `${T.status.red}50`,
+  color: T.status.red,
 } as const;
 
 const formHeaderStyle = {
@@ -609,6 +909,22 @@ const inputStyle = {
   fontWeight: 800,
 } as const;
 
+const selectButtonStyle = {
+  ...inputStyle,
+  borderColor: "transparent",
+  boxShadow: "none",
+  padding: "0 12px",
+  borderRadius: 0,
+  background: "transparent",
+} as const;
+
+const splitActionRowStyle = {
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+  gap: 8,
+  alignItems: "center",
+} as const;
+
 const compactInputStyle = {
   ...inputStyle,
   padding: "0 10px",
@@ -648,4 +964,11 @@ const secondaryActionStyle = {
   fontSize: 12,
   fontWeight: 900,
   cursor: "pointer",
+} as const;
+
+const dangerActionStyle = {
+  ...secondaryActionStyle,
+  borderTopColor: `${T.status.red}45`,
+  borderBottomColor: `${T.status.red}45`,
+  color: T.status.red,
 } as const;

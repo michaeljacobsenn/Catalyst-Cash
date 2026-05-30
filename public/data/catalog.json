@@ -1,2566 +1,8 @@
 {
-  "version": "2026-05-26.2",
-  "generatedAt": "2026-05-26T00:00:00.000Z",
-  "reviewedAt": "2026-05-26T00:00:00.000Z",
-  "REWARDS_CATALOG": {
-    "Chase Sapphire Reserve": {
-      "currency": "CHASE_UR",
-      "dining": 3,
-      "travel": 4,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel",
-            "rental_car",
-            "airline"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "chase_travel"
-          ],
-          "multiplier": 8
-        }
-      ],
-      "notes": "4x on flights and hotels booked directly with the airline or hotel. 3x dining worldwide. 8x on all Chase Travel purchases. Everything else 1x.",
-      "lastReviewed": "2026-05-26"
-    },
-    "Chase Sapphire Preferred": {
-      "currency": "CHASE_UR",
-      "dining": 3,
-      "travel": 2,
-      "streaming": 3,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "chase_travel"
-          ],
-          "multiplier": 5
-        },
-        {
-          "categories": [
-            "groceries"
-          ],
-          "merchantBrands": [
-            "instacart"
-          ],
-          "multiplier": 3
-        }
-      ],
-      "notes": "5x on travel booked through Chase Travel. 3x dining, select streaming, and eligible online grocery purchases. 2x other travel."
-    },
-    "Chase Freedom Unlimited": {
-      "currency": "CHASE_UR",
-      "dining": 3,
-      "drugstores": 3,
-      "catch-all": 1.5,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "chase_travel"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "5x on travel booked through Chase Travel. 1.5x elsewhere."
-    },
-    "Chase Freedom Flex": {
-      "currency": "CHASE_UR",
-      "dining": 3,
-      "drugstores": 3,
-      "catch-all": 1,
-      "rotating": 5,
-      "caps": {
-        "rotating": 1500
-      },
-      "capPeriods": {
-        "rotating": "quarter"
-      },
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "chase_travel"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "5% rotating quarterly categories (up to $1,500/quarter, activation required). 3x dining/drugstores. Chase Travel portal bookings earn 5x.",
-      "rotatingCalendar": {
-        "2026-Q1": {
-          "categories": [
-            "dining"
-          ],
-          "source": "https://media.chase.com/news/chase-freedom-2026-q1-categories",
-          "verifiedAt": "2025-12-15",
-          "notes": "Dining is modeled directly. American Heart Association donations and Norwegian Cruise Line purchases are issuer-specific and not broad reward categories."
-        },
-        "2026-Q2": {
-          "categories": [
-            "online_shopping",
-            "groceries"
-          ],
-          "source": "https://media.chase.com/news/chase-freedom-2026-q2-categories",
-          "verifiedAt": "2026-03-16",
-          "notes": "Models Amazon as online shopping and Whole Foods as groceries. Chase Travel already has a portal-specific 5x rule; Feeding America is not a broad category."
-        },
-        "2026-Q3": {
-          "categories": [],
-          "status": "tba"
-        }
-      },
-      "lastReviewed": "2026-05-13"
-    },
-    "Chase Freedom Rise": {
-      "currency": "CHASE_UR",
-      "catch-all": 1.5
-    },
-    "Slate": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "0% intro APR card. No rewards program."
-    },
-    "Prime Visa": {
-      "currency": "CASH",
-      "dining": 2,
-      "gas": 2,
-      "transit": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "merchantBrands": [
-            "amazon",
-            "wholefoods"
-          ],
-          "multiplier": 5
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "chase_travel"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "5% at Amazon.com, Amazon Fresh, Whole Foods Market, and Chase Travel with eligible Prime. 2% gas, restaurants, and local transit/commuting."
-    },
-    "Amazon Visa": {
-      "currency": "CASH",
-      "dining": 2,
-      "gas": 2,
-      "transit": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "merchantBrands": [
-            "amazon",
-            "wholefoods"
-          ],
-          "multiplier": 3
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "chase_travel"
-          ],
-          "multiplier": 3
-        }
-      ],
-      "notes": "3% at Amazon.com, Amazon Fresh, Whole Foods Market, and Chase Travel. 2% gas, restaurants, and local transit/commuting."
-    },
-    "DoorDash Rewards Mastercard": {
-      "currency": "CASH",
-      "dining": 3,
-      "groceries": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "dining"
-          ],
-          "merchantBrands": [
-            "doordash"
-          ],
-          "multiplier": 4
-        }
-      ],
-      "notes": "4% on DoorDash and Caviar orders. 3% on non-DoorDash dining. 2% groceries."
-    },
-    "Instacart Mastercard": {
-      "currency": "CASH",
-      "groceries": 2,
-      "catch-all": 2,
-      "bonusRules": [
-        {
-          "categories": [
-            "groceries"
-          ],
-          "merchantBrands": [
-            "instacart"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "5% on Instacart purchases. 2% everywhere else."
-    },
-    "Southwest Rapid Rewards Plus": {
-      "currency": "SOUTHWEST_RR",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "southwest"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        }
-      ],
-      "notes": "2x on Southwest and Rapid Rewards hotel/car partners."
-    },
-    "Southwest Rapid Rewards Priority": {
-      "currency": "SOUTHWEST_RR",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "southwest"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        }
-      ]
-    },
-    "Southwest Rapid Rewards Premier": {
-      "currency": "SOUTHWEST_RR",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "southwest"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        }
-      ]
-    },
-    "United Explorer": {
-      "currency": "UNITED_MILES",
-      "dining": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "united"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 2
-        }
-      ],
-      "notes": "2x on United, dining, and hotel stays booked directly."
-    },
-    "United Quest": {
-      "currency": "UNITED_MILES",
-      "dining": 3,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "united"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 3
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 2
-        }
-      ]
-    },
-    "United Gateway": {
-      "currency": "UNITED_MILES",
-      "dining": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "united"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 2
-        }
-      ]
-    },
-    "United Club Infinite": {
-      "currency": "UNITED_MILES",
-      "dining": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "united"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 4
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 2
-        }
-      ]
-    },
-    "Marriott Bonvoy Boundless": {
-      "currency": "MARRIOTT_BONVOY",
-      "groceries": 3,
-      "gas": 3,
-      "dining": 3,
-      "catch-all": 2,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "marriott"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 6
-        }
-      ],
-      "notes": "6x at Marriott properties. 3x groceries/gas/dining. 2x all else."
-    },
-    "Marriott Bonvoy Bountiful": {
-      "currency": "MARRIOTT_BONVOY",
-      "dining": 3,
-      "gas": 3,
-      "groceries": 3,
-      "catch-all": 2,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "marriott"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 6
-        }
-      ]
-    },
-    "Marriott Bonvoy Bold": {
-      "currency": "MARRIOTT_BONVOY",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "marriott"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 3
-        }
-      ]
-    },
-    "IHG One Rewards Premier": {
-      "currency": "IHG_POINTS",
-      "travel": 5,
-      "dining": 3,
-      "gas": 3,
-      "catch-all": 1,
-      "notes": "Up to 26x at IHG hotels. 5x travel. 3x dining/gas."
-    },
-    "IHG One Rewards Traveler": {
-      "currency": "IHG_POINTS",
-      "travel": 3,
-      "dining": 2,
-      "gas": 2,
-      "catch-all": 1
-    },
-    "World of Hyatt": {
-      "currency": "HYATT_POINTS",
-      "dining": 2,
-      "transit": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "hyatt"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 4
-        }
-      ],
-      "notes": "4x at Hyatt. 2x dining/transit/gym. 1x all else."
-    },
-    "Aeroplan": {
-      "currency": "AEROPLAN",
-      "travel": 3,
-      "dining": 2,
-      "catch-all": 1,
-      "notes": "3x on Air Canada and Star Alliance flights. 2x dining."
-    },
-    "British Airways Visa Signature": {
-      "currency": "AVIOS",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Aer Lingus Visa Signature": {
-      "currency": "AVIOS",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Iberia Visa Signature": {
-      "currency": "AVIOS",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Disney Inspire Visa": {
-      "currency": "CASH",
-      "travel": 2,
-      "dining": 2,
-      "groceries": 2,
-      "catch-all": 1,
-      "notes": "2% on Disney, dining, groceries. 1% all else."
-    },
-    "Disney Premier Visa": {
-      "currency": "CASH",
-      "travel": 2,
-      "dining": 2,
-      "groceries": 2,
-      "catch-all": 1
-    },
-    "Disney Visa": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Sapphire Reserve for Business": {
-      "currency": "CHASE_UR",
-      "dining": 3,
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Ink Business Preferred": {
-      "currency": "CHASE_UR",
-      "travel": 3,
-      "catch-all": 1,
-      "notes": "3x on travel, shipping, internet/cable/phone, social media advertising (first $150k/yr combined)."
-    },
-    "Ink Business Unlimited": {
-      "currency": "CHASE_UR",
-      "catch-all": 1.5
-    },
-    "Ink Business Cash": {
-      "currency": "CHASE_UR",
-      "gas": 2,
-      "dining": 2,
-      "catch-all": 1,
-      "notes": "5x on office supply stores, internet/cable/phone services (first $25k/yr combined). 2x gas/dining."
-    },
-    "Ink Business Premier": {
-      "currency": "CASH",
-      "travel": 2,
-      "catch-all": 2,
-      "notes": "2.5% on purchases $5k+. 2% on all other purchases."
-    },
-    "Southwest Rapid Rewards Performance Business": {
-      "currency": "SOUTHWEST_RR",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "southwest"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 3
-        }
-      ]
-    },
-    "Southwest Rapid Rewards Premier Business": {
-      "currency": "SOUTHWEST_RR",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "southwest"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        }
-      ]
-    },
-    "United Business": {
-      "currency": "UNITED_MILES",
-      "dining": 2,
-      "gas": 2,
-      "transit": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "united"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 2
-        }
-      ]
-    },
-    "United Club Business": {
-      "currency": "UNITED_MILES",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "united"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 2
-        }
-      ]
-    },
-    "IHG One Rewards Premier Business": {
-      "currency": "IHG_POINTS",
-      "travel": 5,
-      "dining": 3,
-      "gas": 3,
-      "catch-all": 1
-    },
-    "World of Hyatt Business": {
-      "currency": "HYATT_POINTS",
-      "travel": 4,
-      "dining": 2,
-      "transit": 2,
-      "catch-all": 1
-    },
-    "American Express Gold Credit Card": {
-      "currency": "AMEX_MR",
-      "dining": 4,
-      "groceries": 4,
-      "catch-all": 1,
-      "caps": {
-        "groceries": 25000,
-        "dining": 50000
-      },
-      "capPeriods": {
-        "groceries": "year",
-        "dining": "year"
-      },
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 3
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "amex_travel"
-          ],
-          "multiplier": 3
-        }
-      ],
-      "notes": "4x dining and groceries. 3x flights booked directly with airlines or via Amex Travel."
-    },
-    "The Platinum Card from American Express": {
-      "currency": "AMEX_MR",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 5
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "amex_travel"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "5x on flights booked directly with airlines or via Amex Travel, plus prepaid hotels booked through Amex Travel."
-    },
-    "American Express Green Card": {
-      "currency": "AMEX_MR",
-      "travel": 3,
-      "transit": 3,
-      "catch-all": 1
-    },
-    "American Express Blue Cash Preferred Card": {
-      "currency": "CASH",
-      "groceries": 6,
-      "streaming": 6,
-      "transit": 3,
-      "gas": 3,
-      "catch-all": 1,
-      "caps": {
-        "groceries": 6000
-      },
-      "capPeriods": {
-        "groceries": "year"
-      }
-    },
-    "American Express Blue Cash Everyday Card": {
-      "currency": "CASH",
-      "groceries": 3,
-      "online_shopping": 3,
-      "gas": 3,
-      "catch-all": 1,
-      "caps": {
-        "groceries": 6000,
-        "online_shopping": 6000,
-        "gas": 6000
-      },
-      "capPeriods": {
-        "groceries": "year",
-        "online_shopping": "year",
-        "gas": "year"
-      }
-    },
-    "Cash Magnet Card": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "Delta SkyMiles Reserve American Express Card": {
-      "currency": "DELTA_SKYMILES",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "delta"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 3
-        }
-      ],
-      "notes": "3x on Delta purchases. 1x all else."
-    },
-    "Delta SkyMiles Platinum American Express Card": {
-      "currency": "DELTA_SKYMILES",
-      "dining": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "delta"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 3
-        }
-      ]
-    },
-    "Delta SkyMiles Gold American Express Card": {
-      "currency": "DELTA_SKYMILES",
-      "dining": 2,
-      "groceries": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "delta"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        }
-      ]
-    },
-    "Delta SkyMiles Blue American Express Card": {
-      "currency": "DELTA_SKYMILES",
-      "dining": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "delta"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        }
-      ]
-    },
-    "Hilton Honors American Express Card": {
-      "currency": "HILTON_HONORS",
-      "dining": 5,
-      "groceries": 5,
-      "gas": 5,
-      "catch-all": 3,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "hilton"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 7
-        }
-      ],
-      "notes": "7x at Hilton. 5x dining/groceries/gas. 3x all else."
-    },
-    "Hilton Honors American Express Surpass Card": {
-      "currency": "HILTON_HONORS",
-      "dining": 6,
-      "groceries": 6,
-      "gas": 6,
-      "transit": 6,
-      "catch-all": 3,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "hilton"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 12
-        }
-      ],
-      "notes": "12x at Hilton. 6x dining/groceries/gas/transit. 3x all else."
-    },
-    "Hilton Honors American Express Aspire Card": {
-      "currency": "HILTON_HONORS",
-      "dining": 7,
-      "catch-all": 3,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "hilton"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 14
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "directOnly": true,
-          "multiplier": 7
-        }
-      ],
-      "notes": "14x at Hilton. 7x flights/dining. 3x all else."
-    },
-    "Marriott Bonvoy Brilliant American Express Card": {
-      "currency": "MARRIOTT_BONVOY",
-      "dining": 3,
-      "groceries": 3,
-      "catch-all": 2,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "marriott"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 6
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "directOnly": true,
-          "multiplier": 3
-        }
-      ],
-      "notes": "6x at Marriott. 3x flights/dining/groceries. 2x all else."
-    },
-    "Marriott Bonvoy Bevy American Express Card": {
-      "currency": "MARRIOTT_BONVOY",
-      "dining": 4,
-      "catch-all": 2,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "marriott"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 6
-        }
-      ]
-    },
-    "Marriott Bonvoy American Express Card": {
-      "currency": "MARRIOTT_BONVOY",
-      "dining": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "marriott"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 4
-        }
-      ]
-    },
-    "The Business Platinum Card from American Express": {
-      "currency": "AMEX_MR",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 5
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "amex_travel"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "5x on flights booked directly or via Amex Travel, plus select prepaid hotels via Amex Travel. 1.5x on purchases $5k+."
-    },
-    "American Express Business Gold Card": {
-      "currency": "AMEX_MR",
-      "catch-all": 1,
-      "highest-spend": 4,
-      "notes": "4x on top 2 spending categories from a predefined list (up to $150k/yr combined)."
-    },
-    "American Express Business Green Rewards Card": {
-      "currency": "AMEX_MR",
-      "travel": 2,
-      "transit": 2,
-      "catch-all": 1
-    },
-    "The Plum Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "1.5% early-pay discount on eligible purchases. No points-based rewards."
-    },
-    "American Express Blue Business Plus Card": {
-      "currency": "AMEX_MR",
-      "catch-all": 2,
-      "caps": {
-        "catch-all": 50000
-      },
-      "capPeriods": {
-        "catch-all": "year"
-      },
-      "notes": "2x on first $50k/yr in purchases, then 1x."
-    },
-    "American Express Blue Business Cash Card": {
-      "currency": "CASH",
-      "catch-all": 2,
-      "caps": {
-        "catch-all": 50000
-      },
-      "capPeriods": {
-        "catch-all": "year"
-      },
-      "notes": "2% on first $50k/yr in purchases, then 1%."
-    },
-    "Amazon Business Prime Card": {
-      "currency": "CASH",
-      "dining": 2,
-      "gas": 2,
-      "utilities": 2,
-      "catch-all": 1,
-      "caps": {
-        "amazon_business": {
-          "amount": 120000,
-          "period": "year"
-        }
-      },
-      "bonusRules": [
-        {
-          "merchantBrands": [
-            "amazon",
-            "aws",
-            "wholefoods"
-          ],
-          "multiplier": 5,
-          "capKey": "amazon_business"
-        }
-      ],
-      "notes": "5% at Amazon.com, Amazon Business, AWS, and Whole Foods Market with eligible Prime, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services."
-    },
-    "Amazon Business Card": {
-      "currency": "CASH",
-      "dining": 2,
-      "gas": 2,
-      "utilities": 2,
-      "catch-all": 1,
-      "caps": {
-        "amazon_business": {
-          "amount": 120000,
-          "period": "year"
-        }
-      },
-      "bonusRules": [
-        {
-          "merchantBrands": [
-            "amazon",
-            "aws",
-            "wholefoods"
-          ],
-          "multiplier": 3,
-          "capKey": "amazon_business"
-        }
-      ],
-      "notes": "3% at Amazon.com, Amazon Business, AWS, and Whole Foods Market, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services."
-    },
-    "Delta SkyMiles Reserve Business American Express Card": {
-      "currency": "DELTA_SKYMILES",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "delta"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 3
-        }
-      ]
-    },
-    "Delta SkyMiles Platinum Business American Express Card": {
-      "currency": "DELTA_SKYMILES",
-      "dining": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "delta"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 3
-        }
-      ]
-    },
-    "Delta SkyMiles Gold Business American Express Card": {
-      "currency": "DELTA_SKYMILES",
-      "dining": 2,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "delta"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 2
-        }
-      ]
-    },
-    "Hilton Honors American Express Business Card": {
-      "currency": "HILTON_HONORS",
-      "dining": 6,
-      "gas": 6,
-      "catch-all": 3,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "hilton"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 12
-        }
-      ]
-    },
-    "Marriott Bonvoy Business American Express Card": {
-      "currency": "MARRIOTT_BONVOY",
-      "dining": 4,
-      "gas": 4,
-      "catch-all": 2,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantBrands": [
-            "marriott"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "directOnly": true,
-          "multiplier": 6
-        }
-      ]
-    },
-    "Lowe's Business Rewards Card": {
-      "currency": "CASH",
-      "catch-all": 2,
-      "notes": "2% on Lowe's purchases."
-    },
-    "Lowe's Business Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "5% off eligible Lowe's purchases (discount, not points)."
-    },
-    "Savor Cash Rewards": {
-      "currency": "CASH",
-      "dining": 4,
-      "groceries": 3,
-      "streaming": 4,
-      "catch-all": 1
-    },
-    "SavorOne Cash Rewards": {
-      "currency": "CASH",
-      "dining": 3,
-      "groceries": 3,
-      "streaming": 3,
-      "catch-all": 1,
-      "entertainment": 3,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel",
-            "rental_car"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "capital_one_travel"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "3% dining, grocery stores, entertainment, and popular streaming. 5% hotels and rental cars require Capital One Travel."
-    },
-    "Venture Rewards": {
-      "currency": "CAPITAL_ONE",
-      "catch-all": 2,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel",
-            "rental_car"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "capital_one_travel"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "2x on everyday purchases. Higher travel bonuses require Capital One Travel portal bookings."
-    },
-    "Venture X Rewards": {
-      "currency": "CAPITAL_ONE",
-      "catch-all": 2,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel",
-            "rental_car"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "capital_one_travel"
-          ],
-          "multiplier": 10
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "capital_one_travel"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "10x hotels and rental cars plus 5x flights through Capital One Travel. 2x elsewhere."
-    },
-    "Quicksilver Cash Rewards": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "QuicksilverOne Cash Rewards": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "VentureOne Rewards": {
-      "currency": "CAPITAL_ONE",
-      "catch-all": 1.25,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel",
-            "rental_car"
-          ],
-          "portalOnly": true,
-          "portalPrograms": [
-            "capital_one_travel"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "1.25x on everyday purchases. Higher hotel and rental-car bonuses require Capital One Travel."
-    },
-    "Platinum Mastercard": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Secured/basic card. No rewards program."
-    },
-    "Spark Cash Plus": {
-      "currency": "CASH",
-      "catch-all": 2
-    },
-    "Spark Cash Select": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "Spark Miles for Business": {
-      "currency": "CAPITAL_ONE",
-      "catch-all": 2
-    },
-    "Spark Miles Select": {
-      "currency": "CAPITAL_ONE",
-      "catch-all": 1.5
-    },
-    "Venture X Business": {
-      "currency": "CAPITAL_ONE",
-      "travel": 5,
-      "catch-all": 2
-    },
-    "Citi Double Cash Credit Card": {
-      "currency": "CITI_TYP",
-      "catch-all": 2
-    },
-    "Citi Custom Cash Card": {
-      "currency": "CITI_TYP",
-      "catch-all": 1,
-      "highest-spend": 5,
-      "caps": {
-        "highest-spend": 500
-      },
-      "capPeriods": {
-        "highest-spend": "statement"
-      }
-    },
-    "Citi Strata Premier Card": {
-      "currency": "CITI_TYP",
-      "dining": 3,
-      "groceries": 3,
-      "gas": 3,
-      "travel": 3,
-      "catch-all": 1,
-      "notes": "3x restaurants, supermarkets, gas and EV charging stations, air travel, and hotels. 1x all else."
-    },
-    "Citi Strata Card": {
-      "currency": "CITI_TYP",
-      "catch-all": 1
-    },
-    "Citi Strata Elite Card": {
-      "currency": "CITI_TYP",
-      "dining": 3,
-      "groceries": 3,
-      "gas": 3,
-      "travel": 3,
-      "catch-all": 1,
-      "notes": "Top-tier Citi card with enhanced travel benefits."
-    },
-    "Costco Anywhere Visa Card by Citi": {
-      "currency": "CASH",
-      "gas": 4,
-      "dining": 3,
-      "travel": 3,
-      "wholesale_clubs": 2,
-      "catch-all": 1,
-      "caps": {
-        "gas": 7000
-      },
-      "capPeriods": {
-        "gas": "year"
-      },
-      "notes": "4% gas (first $7k/yr). 3% dining/travel. 2% Costco/wholesale. 1% all else."
-    },
-    "Costco Anywhere Visa Business Card by Citi": {
-      "currency": "CASH",
-      "gas": 4,
-      "dining": 3,
-      "travel": 3,
-      "wholesale_clubs": 2,
-      "catch-all": 1,
-      "caps": {
-        "gas": 7000
-      },
-      "capPeriods": {
-        "gas": "year"
-      }
-    },
-    "Citi / AAdvantage Platinum Select World Elite Mastercard": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 2,
-      "dining": 2,
-      "gas": 2,
-      "catch-all": 1
-    },
-    "American Airlines AAdvantage MileUp Card": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 2,
-      "groceries": 2,
-      "catch-all": 1
-    },
-    "Citi / AAdvantage Executive World Elite Mastercard": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 4,
-      "catch-all": 1
-    },
-    "Citi / AAdvantage Globe Mastercard": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Citi / AAdvantage Business World Elite Mastercard": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 2,
-      "dining": 2,
-      "gas": 2,
-      "catch-all": 1
-    },
-    "Citi Diamond Preferred Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "0% intro APR card. No rewards program."
-    },
-    "Citi Simplicity Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "0% intro APR card. No rewards program."
-    },
-    "Citi Secured Mastercard": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Secured card. No rewards program."
-    },
-    "AT&T Points Plus Card From Citi": {
-      "currency": "CITI_TYP",
-      "catch-all": 1
-    },
-    "Bloomingdale's Credit Cards": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Exxon Mobil Smart Card+ Credit Card": {
-      "currency": "CASH",
-      "gas": 3,
-      "catch-all": 1
-    },
-    "L.L.Bean Mastercard": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "My Best Buy Credit Cards": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "5% back on Best Buy purchases with card. 1% all else.",
-      "bonusRules": [
-        {
-          "merchantBrands": [
-            "bestbuy"
-          ],
-          "multiplier": 5
-        }
-      ]
-    },
-    "Macy's Credit Cards": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Pro Xtra Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "The Home Depot Consumer Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "TSC Store Card": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "TSC Visa Card": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Wayfair's Credit Cards": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "merchantBrands": [
-            "wayfair"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "5% back on Wayfair purchases. 1% all else."
-    },
-    "Discover it Cash Back": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "rotating": 5,
-      "caps": {
-        "rotating": 1500
-      },
-      "capPeriods": {
-        "rotating": "quarter"
-      },
-      "notes": "5% rotating quarterly categories (up to $1,500/quarter, activation required). 1% all else. First-year cashback match doubles all rewards.",
-      "rotatingCalendar": {
-        "2026-Q1": {
-          "categories": [
-            "groceries",
-            "wholesale_clubs",
-            "streaming"
-          ],
-          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-          "verifiedAt": "2026-04-14"
-        },
-        "2026-Q2": {
-          "categories": [
-            "dining",
-            "home_improvement"
-          ],
-          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-          "verifiedAt": "2026-04-14"
-        },
-        "2026-Q3": {
-          "categories": [],
-          "status": "tba"
-        }
-      },
-      "lastReviewed": "2026-05-13"
-    },
-    "Discover it Student Cash Back": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "rotating": 5,
-      "caps": {
-        "rotating": 1500
-      },
-      "capPeriods": {
-        "rotating": "quarter"
-      },
-      "notes": "Same as Discover it Cash Back. 5% rotating quarterly categories.",
-      "rotatingCalendar": {
-        "2026-Q1": {
-          "categories": [
-            "groceries",
-            "wholesale_clubs",
-            "streaming"
-          ],
-          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-          "verifiedAt": "2026-04-14"
-        },
-        "2026-Q2": {
-          "categories": [
-            "dining",
-            "home_improvement"
-          ],
-          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-          "verifiedAt": "2026-04-14"
-        },
-        "2026-Q3": {
-          "categories": [],
-          "status": "tba"
-        }
-      },
-      "lastReviewed": "2026-05-13"
-    },
-    "Discover it Student Chrome": {
-      "currency": "CASH",
-      "gas": 2,
-      "dining": 2,
-      "catch-all": 1
-    },
-    "Discover it Secured": {
-      "currency": "CASH",
-      "gas": 2,
-      "dining": 2,
-      "catch-all": 1,
-      "notes": "Secured card with cashback."
-    },
-    "Discover it Miles": {
-      "currency": "CASH",
-      "catch-all": 1.5,
-      "notes": "1.5x miles on all purchases. First-year miles match."
-    },
-    "Discover it Chrome": {
-      "currency": "CASH",
-      "gas": 2,
-      "dining": 2,
-      "catch-all": 1
-    },
-    "Discover NHL Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "rotating": 5,
-      "caps": {
-        "rotating": 1500
-      },
-      "capPeriods": {
-        "rotating": "quarter"
-      },
-      "rotatingCalendar": {
-        "2026-Q1": {
-          "categories": [
-            "groceries",
-            "wholesale_clubs",
-            "streaming"
-          ],
-          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-          "verifiedAt": "2026-04-14"
-        },
-        "2026-Q2": {
-          "categories": [
-            "dining",
-            "home_improvement"
-          ],
-          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-          "verifiedAt": "2026-04-14"
-        },
-        "2026-Q3": {
-          "categories": [],
-          "status": "tba"
-        }
-      },
-      "lastReviewed": "2026-05-13"
-    },
-    "Bank of America Customized Cash Rewards credit card": {
-      "currency": "CASH",
-      "groceries": 2,
-      "wholesale_clubs": 2,
-      "catch-all": 1,
-      "choiceBonuses": [
-        {
-          "multiplier": 3,
-          "categories": [
-            "gas",
-            "online_shopping",
-            "dining",
-            "travel",
-            "drugstores",
-            "home_improvement"
-          ],
-          "capKey": "choice"
-        }
-      ],
-      "caps": {
-        "choice": 2500
-      },
-      "capPeriods": {
-        "choice": "quarter"
-      },
-      "notes": "3% on one chosen category (gas, online, dining, travel, drug stores, home improvement). 2% groceries/wholesale. 1% all else. $2,500/quarter combined cap on 3%+2%."
-    },
-    "Bank of America Unlimited Cash Rewards credit card": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "Bank of America Travel Rewards credit card": {
-      "currency": "BOFA_POINTS",
-      "catch-all": 1.5,
-      "notes": "1.5x on all purchases. Points worth 1cpp toward travel."
-    },
-    "Bank of America Premium Rewards credit card": {
-      "currency": "BOFA_POINTS",
-      "travel": 2,
-      "dining": 2,
-      "catch-all": 1.5
-    },
-    "Bank of America Premium Rewards Elite credit card": {
-      "currency": "BOFA_POINTS",
-      "travel": 2,
-      "dining": 2,
-      "catch-all": 1.5,
-      "notes": "Up to 2x with Preferred Rewards tier. Base is 2x travel/dining, 1.5x all else."
-    },
-    "Alaska Airlines Visa Signature credit card": {
-      "currency": "ALASKA_MILES",
-      "travel": 3,
-      "catch-all": 1,
-      "notes": "3x on Alaska Airlines. 1x all else."
-    },
-    "Free Spirit Travel More World Elite Mastercard": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Business Advantage Customized Cash Rewards Mastercard": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "choiceBonuses": [
-        {
-          "multiplier": 3,
-          "categories": [
-            "gas",
-            "online_shopping",
-            "dining",
-            "travel",
-            "drugstores",
-            "home_improvement",
-            "office_supply",
-            "shipping"
-          ],
-          "capKey": "choice"
-        }
-      ],
-      "caps": {
-        "choice": 50000
-      },
-      "capPeriods": {
-        "choice": "year"
-      },
-      "notes": "3% on chosen category. 2% dining. 1% all else."
-    },
-    "Business Advantage Unlimited Cash Rewards Mastercard": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "Business Advantage Travel Rewards World Mastercard": {
-      "currency": "BOFA_POINTS",
-      "catch-all": 1.5
-    },
-    "Alaska Airlines Visa Business card": {
-      "currency": "ALASKA_MILES",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "JetBlue Plus Card": {
-      "currency": "JETBLUE_POINTS",
-      "travel": 6,
-      "dining": 2,
-      "gas": 2,
-      "groceries": 2,
-      "catch-all": 1,
-      "notes": "6x on JetBlue. 2x dining/gas/groceries. 1x all."
-    },
-    "JetBlue Card": {
-      "currency": "JETBLUE_POINTS",
-      "travel": 3,
-      "dining": 2,
-      "groceries": 2,
-      "catch-all": 1
-    },
-    "JetBlue Business Card": {
-      "currency": "JETBLUE_POINTS",
-      "travel": 6,
-      "dining": 2,
-      "gas": 2,
-      "catch-all": 1
-    },
-    "AAdvantage Aviator Red World Elite Mastercard": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "AAdvantage Aviator Silver World Elite Mastercard": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "AAdvantage Aviator Business Mastercard": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "Wyndham Rewards Earner Card": {
-      "currency": "WYNDHAM",
-      "travel": 3,
-      "gas": 2,
-      "groceries": 2,
-      "catch-all": 1
-    },
-    "Wyndham Rewards Earner Plus Card": {
-      "currency": "WYNDHAM",
-      "travel": 6,
-      "gas": 2,
-      "groceries": 2,
-      "catch-all": 1
-    },
-    "Wyndham Rewards Earner Business Card": {
-      "currency": "WYNDHAM",
-      "travel": 8,
-      "catch-all": 1
-    },
-    "Choice Privileges Select Mastercard": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Choice Privileges Mastercard": {
-      "currency": "CASH",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "Hawaiian Airlines World Elite Mastercard": {
-      "currency": "CASH",
-      "travel": 3,
-      "dining": 2,
-      "gas": 2,
-      "catch-all": 1
-    },
-    "Hawaiian Airlines Business Mastercard": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Frontier Airlines World Mastercard": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Carnival World Mastercard": {
-      "currency": "CASH",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "Holland America Line Rewards Visa Card": {
-      "currency": "CASH",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "Princess Cruises Rewards Visa Card": {
-      "currency": "CASH",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "Wells Fargo Active Cash Card": {
-      "currency": "CASH",
-      "catch-all": 2
-    },
-    "Wells Fargo Autograph Card": {
-      "currency": "CASH",
-      "dining": 3,
-      "travel": 3,
-      "gas": 3,
-      "transit": 3,
-      "streaming": 3,
-      "catch-all": 1
-    },
-    "Wells Fargo Autograph Journey Card": {
-      "currency": "CASH",
-      "travel": 3,
-      "dining": 3,
-      "gas": 3,
-      "transit": 3,
-      "streaming": 3,
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "hotel"
-          ],
-          "multiplier": 5
-        },
-        {
-          "categories": [
-            "travel"
-          ],
-          "merchantTypes": [
-            "airline"
-          ],
-          "multiplier": 4
-        }
-      ],
-      "notes": "5x hotels, 4x airlines and air carriers, and 3x other travel plus dining/gas/transit/streaming."
-    },
-    "Wells Fargo Reflect Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "0% intro APR card. No rewards program."
-    },
-    "Bilt World Elite Mastercard": {
-      "currency": "BILT",
-      "dining": 3,
-      "travel": 2,
-      "catch-all": 1
-    },
-    "Signify Business Cash Card by Wells Fargo": {
-      "currency": "CASH",
-      "catch-all": 2
-    },
-    "U.S. Bank Altitude Go Visa Signature Card": {
-      "currency": "CASH",
-      "dining": 4,
-      "groceries": 2,
-      "gas": 2,
-      "streaming": 2,
-      "catch-all": 1
-    },
-    "U.S. Bank Altitude Reserve Visa Infinite Card": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1,
-      "mobileWallet": 3,
-      "notes": "3x on travel and all mobile wallet transactions (Apple Pay, Google Pay, Samsung Pay). 1x all else."
-    },
-    "U.S. Bank Altitude Connect Visa Signature Card": {
-      "currency": "CASH",
-      "travel": 4,
-      "gas": 4,
-      "dining": 2,
-      "streaming": 2,
-      "catch-all": 1
-    },
-    "U.S. Bank Cash+ Visa Signature Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "choiceBonuses": [
-        {
-          "multiplier": 5,
-          "categories": [
-            "utilities",
-            "streaming",
-            "transit",
-            "drugstores",
-            "gas",
-            "groceries",
-            "dining",
-            "online_shopping"
-          ],
-          "capKey": "choice"
-        }
-      ],
-      "caps": {
-        "choice": 2000
-      },
-      "capPeriods": {
-        "choice": "quarter"
-      },
-      "notes": "5% on two chosen categories (up to $2k/quarter combined). 2% on one chosen category. 1% all else."
-    },
-    "U.S. Bank Shopper Cash Rewards Visa Signature Card": {
-      "currency": "CASH",
-      "online_shopping": 3,
-      "gas": 2,
-      "dining": 2,
-      "catch-all": 1,
-      "notes": "Up to 6% on first chosen store. 3% on eligible online/in-app purchases. 2% gas/dining."
-    },
-    "Kroger Rewards World Elite Mastercard": {
-      "currency": "CASH",
-      "groceries": 3,
-      "gas": 2,
-      "catch-all": 1,
-      "notes": "5% on Kroger family fuel points. 3% groceries at Kroger. 2% gas."
-    },
-    "Ralphs Rewards World Elite Mastercard": {
-      "currency": "CASH",
-      "groceries": 3,
-      "gas": 2,
-      "catch-all": 1
-    },
-    "U.S. Bank Business Altitude Power World Elite Mastercard": {
-      "currency": "CASH",
-      "catch-all": 2
-    },
-    "U.S. Bank Business Altitude Connect World Elite Mastercard": {
-      "currency": "CASH",
-      "travel": 4,
-      "gas": 4,
-      "dining": 2,
-      "catch-all": 1
-    },
-    "U.S. Bank Business Leverage Visa Signature Card": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "U.S. Bank Triple Cash Rewards Visa Business Card": {
-      "currency": "CASH",
-      "gas": 3,
-      "dining": 3,
-      "transit": 3,
-      "catch-all": 1
-    },
-    "Verizon Visa Card": {
-      "currency": "CASH",
-      "groceries": 4,
-      "gas": 4,
-      "dining": 3,
-      "catch-all": 1,
-      "notes": "4% groceries/gas. 3% dining. 2% Verizon. 1% all else."
-    },
-    "Sam's Club Mastercard": {
-      "currency": "CASH",
-      "gas": 5,
-      "dining": 3,
-      "wholesale_clubs": 1,
-      "catch-all": 1,
-      "caps": {
-        "gas": 6000
-      },
-      "capPeriods": {
-        "gas": "year"
-      },
-      "notes": "5% gas (first $6k/yr). 3% dining. 1% Sam's Club and all else."
-    },
-    "Sam's Club Business Mastercard": {
-      "currency": "CASH",
-      "gas": 5,
-      "dining": 3,
-      "wholesale_clubs": 1,
-      "catch-all": 1,
-      "caps": {
-        "gas": 6000
-      },
-      "capPeriods": {
-        "gas": "year"
-      }
-    },
-    "PayPal Cashback Mastercard": {
-      "currency": "CASH",
-      "catch-all": 2,
-      "notes": "3% on PayPal purchases. 2% everywhere else."
-    },
-    "Venmo Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "highest-spend": 3,
-      "notes": "3% on top spend category (auto-detected). 2% next category. 1% all else."
-    },
-    "Walgreens Mastercard": {
-      "currency": "CASH",
-      "drugstores": 3,
-      "catch-all": 1,
-      "notes": "10% Walgreens Rewards on eligible purchases. 3% drugstores. 1% all else."
-    },
-    "Rakuten Cash Back Visa": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Earns Rakuten Cash Back on purchases. Standard 1% base."
-    },
-    "Amazon Store Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "bonusRules": [
-        {
-          "merchantBrands": [
-            "amazon"
-          ],
-          "multiplier": 5
-        }
-      ],
-      "notes": "5% on eligible Amazon.com purchases with Prime. 0% financing options may replace rewards."
-    },
-    "Lowe's Advantage Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "5% off eligible Lowe's purchases (discount, not points)."
-    },
-    "TD Double Up Credit Card": {
-      "currency": "CASH",
-      "catch-all": 2
-    },
-    "TD Clear Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "No rewards. Low APR card."
-    },
-    "TD Cash Credit Card": {
-      "currency": "CASH",
-      "dining": 3,
-      "groceries": 2,
-      "catch-all": 1
-    },
-    "Target Circle Credit Card": {
-      "currency": "CASH",
-      "wholesale_clubs": 5,
-      "catch-all": 1,
-      "notes": "5% off Target purchases (discount). 1% all else."
-    },
-    "TD Business Solutions Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "FNBO Evergreen Rewards Visa Card": {
-      "currency": "CASH",
-      "catch-all": 2
-    },
-    "FNBO Getaway Rewards Visa Card": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Evergreen by FNBO Business Credit Card": {
-      "currency": "CASH",
-      "catch-all": 2
-    },
-    "Apple Card": {
-      "currency": "CASH",
-      "catch-all": 2,
-      "notes": "3% at select merchants via Apple Pay. 2% via Apple Pay everywhere. 1% with physical card."
-    },
-    "My GM Rewards Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Earns GM Rewards points redeemable toward GM vehicles."
-    },
-    "HSBC Elite Credit Card": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "HSBC Premier Credit Card": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "cashRewards Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "Platinum Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Low APR. No rewards."
-    },
-    "GO REWARDS Credit Card": {
-      "currency": "CASH",
-      "dining": 3,
-      "catch-all": 1
-    },
-    "More Rewards American Express Card": {
-      "currency": "CASH",
-      "groceries": 3,
-      "gas": 2,
-      "catch-all": 1
-    },
-    "Visa Signature Flagship Rewards Credit Card": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "nRewards Secured Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "PenFed Power Cash Rewards Visa Signature": {
-      "currency": "CASH",
-      "catch-all": 2
-    },
-    "PenFed Platinum Rewards Visa Signature": {
-      "currency": "CASH",
-      "gas": 5,
-      "groceries": 3,
-      "catch-all": 1
-    },
-    "PenFed Gold Visa Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Low APR. No rewards."
-    },
-    "USAA Cashback Rewards Plus American Express": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "USAA Rate Advantage Visa Platinum": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Low APR. No rewards."
-    },
-    "USAA Rewards Visa Signature": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Citizens Cash Back Plus World Mastercard": {
-      "currency": "CASH",
-      "catch-all": 1.8
-    },
-    "Citizens Clear Value Mastercard": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Low APR card."
-    },
-    "Citizens Bank Platinum Card": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Citizens Everyday Business Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "Max Cash Preferred Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "choiceBonuses": [
-        {
-          "multiplier": 5,
-          "categories": [
-            "utilities",
-            "streaming",
-            "transit",
-            "drugstores",
-            "gas",
-            "groceries",
-            "dining",
-            "online_shopping"
-          ],
-          "capKey": "choice"
-        }
-      ],
-      "caps": {
-        "choice": 2000
-      },
-      "capPeriods": {
-        "choice": "quarter"
-      },
-      "notes": "5% on two chosen categories (up to $2k/quarter). 1% all else."
-    },
-    "Everyday Rewards+ Card": {
-      "currency": "CASH",
-      "catch-all": 2
-    },
-    "Travel Rewards+ Card": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "1.67% Cash/Back Visa": {
-      "currency": "CASH",
-      "catch-all": 1.67
-    },
-    "Truly Simple Visa": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Low APR card."
-    },
-    "Stand By Me Visa": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "PNC Cash Rewards Visa": {
-      "currency": "CASH",
-      "gas": 4,
-      "dining": 3,
-      "groceries": 2,
-      "catch-all": 1
-    },
-    "PNC Core Visa": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "No rewards."
-    },
-    "PNC points Visa": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "PNC Cash Rewards Visa Signature Business": {
-      "currency": "CASH",
-      "gas": 4,
-      "dining": 3,
-      "catch-all": 1
-    },
-    "PNC points Visa Business": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Truist Enjoy Cash": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "Truist Enjoy Travel": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Truist Enjoy Beyond": {
-      "currency": "CASH",
-      "dining": 3,
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Truist Future": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "Truist Business Cash Rewards": {
-      "currency": "CASH",
-      "catch-all": 1.5
-    },
-    "Business Rewards Visa": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Fidelity Rewards Visa Signature Card": {
-      "currency": "CASH",
-      "catch-all": 2
-    },
-    "Robinhood Gold Card": {
-      "currency": "CASH",
-      "catch-all": 3
-    },
-    "X1 Card": {
-      "currency": "CASH",
-      "catch-all": 2,
-      "notes": "Acquired by Robinhood; portfolio migrated. Existing holders should verify current terms before relying on rewards.",
-      "cardStatus": "discontinued",
-      "discontinuedAt": "2024-06-01",
-      "lastReviewed": "2026-05-13"
-    },
-    "Sofi Credit Card": {
-      "currency": "CASH",
-      "catch-all": 2,
-      "notes": "2% on all purchases when redeemed into SoFi Money or Invest accounts."
-    },
-    "BlockFi Rewards Visa Signature Card": {
-      "currency": "CASH",
-      "catch-all": 1.5,
-      "notes": "1.5% back in crypto. Card discontinued but existing holders may still use it.",
-      "cardStatus": "discontinued",
-      "discontinuedAt": "2022-11-11",
-      "lastReviewed": "2026-05-13"
-    },
-    "Gemini Credit Card": {
-      "currency": "CASH",
-      "dining": 3,
-      "groceries": 2,
-      "catch-all": 1,
-      "notes": "Rewards paid in crypto."
-    },
-    "Nexo Card": {
-      "currency": "CASH",
-      "catch-all": 2,
-      "notes": "Up to 2% in crypto rewards."
-    },
-    "Crypto.com Visa Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Up to 5% in CRO based on staking tier."
-    },
-    "Coinbase Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Debit card with crypto rewards."
-    },
-    "Petal 1 Visa Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "No rewards initially. Cashback unlocks with on-time payments."
-    },
-    "Petal 2 Visa Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "1% to 1.5% back with on-time payments."
-    },
-    "Tomo Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Deserve EDU Mastercard": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Chime Credit Builder Visa Secured Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Credit-building card. No rewards."
-    },
-    "Varo Believe Secured Credit Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Credit-building card. No rewards."
-    },
-    "Cred.ai Guaranty Card": {
-      "currency": "CASH",
-      "catch-all": 1
-    },
-    "Brex Card": {
-      "currency": "CASH",
-      "travel": 4,
-      "dining": 3,
-      "online_shopping": 2,
-      "catch-all": 1,
-      "notes": "Corporate card. Multipliers vary by Brex plan."
-    },
-    "Ramp Card": {
-      "currency": "CASH",
-      "catch-all": 1.5,
-      "notes": "Corporate card with 1.5% back."
-    },
-    "Divvy Corporate Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Corporate expense card. Rewards depend on payment schedule."
-    }
-  },
-  "VALUATIONS": {
-    "CHASE_UR": 1.5,
-    "AMEX_MR": 1.5,
-    "CAPITAL_ONE": 1.4,
-    "CITI_TYP": 1.3,
-    "BILT": 1.5,
-    "CASH": 1,
-    "DELTA_SKYMILES": 1.2,
-    "UNITED_MILES": 1.3,
-    "AA_AADVANTAGE": 1.4,
-    "SOUTHWEST_RR": 1.4,
-    "HILTON_HONORS": 0.5,
-    "MARRIOTT_BONVOY": 0.7,
-    "HYATT_POINTS": 1.7,
-    "IHG_POINTS": 0.5,
-    "JETBLUE_POINTS": 1.3,
-    "ALASKA_MILES": 1.8,
-    "AEROPLAN": 1.5,
-    "AVIOS": 1.5,
-    "WYNDHAM": 1.1,
-    "WELLS_FARGO": 1,
-    "DISCOVER": 1,
-    "BOFA_POINTS": 1
-  },
+  "version": "2026-05-27.1",
+  "generatedAt": "2026-05-27T00:00:00.000Z",
+  "reviewedAt": "2026-05-27T00:00:00.000Z",
   "schemaVersion": 2,
-  "VALUATIONS_METADATA": {
-    "CHASE_UR": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
-    },
-    "AMEX_MR": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
-    },
-    "CAPITAL_ONE": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
-    },
-    "CITI_TYP": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
-    },
-    "BILT": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "CASH": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "DELTA_SKYMILES": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "UNITED_MILES": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "AA_AADVANTAGE": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "SOUTHWEST_RR": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "HILTON_HONORS": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
-    },
-    "MARRIOTT_BONVOY": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
-    },
-    "HYATT_POINTS": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
-    },
-    "IHG_POINTS": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "JETBLUE_POINTS": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "ALASKA_MILES": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "AEROPLAN": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "AVIOS": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "WYNDHAM": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "WELLS_FARGO": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "DISCOVER": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    },
-    "BOFA_POINTS": {
-      "reviewedAt": "2026-05-25",
-      "source": "Catalyst Cash practical-average defaults"
-    }
-  },
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
     "hulu": "https://secure.hulu.com/account",
@@ -3769,5 +1211,3727 @@
       "type": "Professional",
       "tactic": "Call 480-505-8877 to cancel. GoDaddy's auto-renewal pricing is 2-3x the promotional rate — always call retention before renewal. They offer 30-50% renewal discounts. For domains only, transfer to Cloudflare Registrar ($0 markup) or Namecheap (cheaper renewals)."
     }
-  ]
+  ],
+  "PUBLIC_OFFERS": [
+    {
+      "id": "pub:chase-doordash-nonrestaurant-credit",
+      "title": "DoorDash Non-Restaurant Credit",
+      "merchantName": "DoorDash",
+      "category": "groceries",
+      "cardName": "Chase Sapphire Preferred",
+      "fixedValue": 10,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Preferred",
+            "Chase Sapphire Preferred"
+          ]
+        }
+      ],
+      "notes": "Eligible Chase cards: monthly DoorDash non-restaurant promo. Activate DashPass and verify your card's current terms."
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-doordash-nonrestaurant-credit",
+      "title": "DoorDash Grocery and Retail Credits",
+      "merchantName": "DoorDash",
+      "category": "groceries",
+      "cardName": "Chase Sapphire Reserve",
+      "fixedValue": 20,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve: two monthly $10 DoorDash promos for groceries, retail orders, and more after DashPass activation. Verify current terms."
+    },
+    {
+      "id": "pub:chase-doordash-restaurant-credit",
+      "title": "DoorDash Restaurant Credit",
+      "merchantName": "DoorDash",
+      "category": "dining",
+      "cardName": "Chase Sapphire Reserve",
+      "fixedValue": 5,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve: monthly DoorDash restaurant promo. Apply the promo at checkout; confirm current terms in the Chase app."
+    },
+    {
+      "id": "pub:chase-freedom-doordash-quarterly-nonrestaurant-credit",
+      "title": "DoorDash Quarterly Non-Restaurant Credit",
+      "merchantName": "DoorDash",
+      "category": "groceries",
+      "cardName": "Chase Freedom",
+      "fixedValue": 10,
+      "expiresAt": "2027-12-31",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Freedom Unlimited",
+            "Freedom Flex",
+            "Freedom Rise",
+            "Chase Freedom",
+            "Freedom Student"
+          ]
+        }
+      ],
+      "notes": "Freedom family: quarterly $10 off one qualifying non-restaurant DoorDash order after DashPass activation through Dec 31, 2027. Verify current terms."
+    },
+    {
+      "id": "pub:amex-gold-uber-cash",
+      "title": "Uber Cash Credit",
+      "merchantName": "Uber",
+      "category": "travel",
+      "cardName": "American Express Gold Card",
+      "fixedValue": 10,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Gold",
+            "Amex Gold",
+            "Gold Card"
+          ]
+        }
+      ],
+      "notes": "Gold Card: monthly Uber Cash for U.S. rides or Uber Eats after adding the card to Uber. Verify enrollment and current terms."
+    },
+    {
+      "id": "pub:amex-gold-dunkin-credit",
+      "title": "Dunkin' Credit",
+      "merchantName": "Dunkin'",
+      "category": "dining",
+      "cardName": "American Express Gold Card",
+      "fixedValue": 7,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Gold",
+            "Amex Gold",
+            "Gold Card"
+          ]
+        }
+      ],
+      "notes": "Gold Card: monthly Dunkin' statement credit after enrollment. Confirm current terms in your Amex account."
+    },
+    {
+      "id": "pub:amex-gold-dining-credit",
+      "title": "Dining Partner Credit",
+      "merchantName": "Grubhub",
+      "category": "dining",
+      "cardName": "American Express Gold Card",
+      "fixedValue": 10,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Gold",
+            "Amex Gold",
+            "Gold Card"
+          ]
+        }
+      ],
+      "notes": "Gold Card: monthly dining credit for eligible partners such as Grubhub, Five Guys, The Cheesecake Factory, Goldbelly, Wine.com, and Wonder. Enrollment required."
+    },
+    {
+      "id": "pub:amex-gold-resy-credit",
+      "title": "Resy Credit",
+      "merchantName": "Resy",
+      "category": "dining",
+      "cardName": "American Express Gold Card",
+      "fixedValue": 50,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Gold",
+            "Amex Gold",
+            "Gold Card"
+          ]
+        }
+      ],
+      "notes": "Gold Card: semiannual Resy credit after enrollment. Verify eligible U.S. Resy restaurants and current terms."
+    },
+    {
+      "id": "pub:amex-platinum-uber-cash",
+      "title": "Uber Cash Credit",
+      "merchantName": "Uber",
+      "category": "travel",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 15,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: monthly Uber Cash for U.S. rides or orders, with a higher December amount. Add the card to Uber and verify terms."
+    },
+    {
+      "id": "pub:amex-platinum-digital-entertainment-credit",
+      "title": "Digital Entertainment Credit",
+      "merchantName": "Disney+",
+      "category": "streaming",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 25,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: monthly credit for eligible streaming/news partners such as Disney+, Hulu, ESPN, Peacock, Paramount+, YouTube Premium, YouTube TV, NYT, WSJ, and others. Enrollment required."
+    },
+    {
+      "id": "pub:amex-platinum-walmart-plus-credit",
+      "title": "Walmart+ Credit",
+      "merchantName": "Walmart+",
+      "category": "online_shopping",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 13,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: monthly Walmart+ membership statement credit after using the card for the auto-renewing membership. Verify terms."
+    },
+    {
+      "id": "pub:amex-platinum-resy-credit",
+      "title": "Resy Credit",
+      "merchantName": "Resy",
+      "category": "dining",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 100,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: quarterly Resy credit after enrollment. Confirm eligible purchases and current terms in Amex."
+    },
+    {
+      "id": "pub:amex-blue-cash-everyday-disney-credit",
+      "title": "Disney Streaming Credit",
+      "merchantName": "Disney+",
+      "category": "streaming",
+      "cardName": "Blue Cash Everyday Card",
+      "fixedValue": 7,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Blue Cash Everyday"
+          ]
+        }
+      ],
+      "notes": "Blue Cash Everyday: monthly Disney streaming credit for eligible Disney+, Hulu, or ESPN subscriptions after enrollment."
+    },
+    {
+      "id": "pub:amex-blue-cash-preferred-disney-credit",
+      "title": "Disney Streaming Credit",
+      "merchantName": "Disney+",
+      "category": "streaming",
+      "cardName": "Blue Cash Preferred Card",
+      "fixedValue": 10,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Blue Cash Preferred"
+          ]
+        }
+      ],
+      "notes": "Blue Cash Preferred: monthly Disney streaming credit for eligible Disney+, Hulu, or ESPN subscriptions after enrollment."
+    },
+    {
+      "id": "pub:amex-business-gold-walmart-plus-credit",
+      "title": "Walmart+ Credit",
+      "merchantName": "Walmart+",
+      "category": "online_shopping",
+      "cardName": "American Express Business Gold Card",
+      "fixedValue": 13,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Business Gold",
+            "Business Gold Card"
+          ]
+        }
+      ],
+      "notes": "Business Gold: monthly Walmart+ membership credit after enrollment. Verify current terms and eligible membership charges."
+    },
+    {
+      "id": "pub:amex-business-gold-flex-business-credit",
+      "title": "Flexible Business Credit",
+      "merchantName": "FedEx",
+      "category": "shipping",
+      "cardName": "American Express Business Gold Card",
+      "fixedValue": 20,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Business Gold",
+            "Business Gold Card"
+          ]
+        }
+      ],
+      "notes": "Business Gold: shared monthly credit for eligible U.S. FedEx, Grubhub, and office supply purchases. Track the merchant you expect to use."
+    },
+    {
+      "id": "pub:amex-marriott-brilliant-dining-credit",
+      "title": "Brilliant Dining Credit",
+      "merchantName": null,
+      "category": "dining",
+      "cardName": "Marriott Bonvoy Brilliant American Express Card",
+      "fixedValue": 25,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Marriott Bonvoy Brilliant",
+            "Bonvoy Brilliant"
+          ]
+        }
+      ],
+      "notes": "Marriott Bonvoy Brilliant: monthly dining statement credit at eligible restaurants worldwide. Verify exclusions and current terms."
+    },
+    {
+      "id": "pub:amex-delta-platinum-resy-credit",
+      "title": "Resy Credit",
+      "merchantName": "Resy",
+      "category": "dining",
+      "cardName": "Delta SkyMiles Platinum American Express Card",
+      "fixedValue": 10,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Platinum",
+            "Delta Platinum"
+          ]
+        }
+      ],
+      "notes": "Delta SkyMiles Platinum: monthly Resy credit after enrollment. Confirm eligible U.S. Resy purchases in Amex."
+    },
+    {
+      "id": "pub:amex-delta-platinum-rideshare-credit",
+      "title": "Rideshare Credit",
+      "merchantName": "Uber",
+      "category": "travel",
+      "cardName": "Delta SkyMiles Platinum American Express Card",
+      "fixedValue": 10,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Platinum",
+            "Delta Platinum"
+          ]
+        }
+      ],
+      "notes": "Delta SkyMiles Platinum: monthly U.S. rideshare credit after enrollment. Delivery and non-rideshare services are excluded."
+    },
+    {
+      "id": "pub:amex-delta-reserve-resy-credit",
+      "title": "Resy Credit",
+      "merchantName": "Resy",
+      "category": "dining",
+      "cardName": "Delta SkyMiles Reserve American Express Card",
+      "fixedValue": 20,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Reserve",
+            "Delta Reserve"
+          ]
+        }
+      ],
+      "notes": "Delta SkyMiles Reserve: monthly Resy credit after enrollment. Confirm eligible U.S. Resy purchases in Amex."
+    },
+    {
+      "id": "pub:amex-delta-reserve-rideshare-credit",
+      "title": "Rideshare Credit",
+      "merchantName": "Uber",
+      "category": "travel",
+      "cardName": "Delta SkyMiles Reserve American Express Card",
+      "fixedValue": 10,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Reserve",
+            "Delta Reserve"
+          ]
+        }
+      ],
+      "notes": "Delta SkyMiles Reserve: monthly U.S. rideshare credit after enrollment. Delivery and non-rideshare services are excluded."
+    },
+    {
+      "id": "pub:capital-one-venture-x-travel-credit",
+      "title": "Capital One Travel Credit",
+      "merchantName": "Capital One Travel",
+      "category": "travel",
+      "cardName": "Capital One Venture X",
+      "fixedValue": 300,
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "Venture X",
+            "Venture X Rewards"
+          ]
+        }
+      ],
+      "notes": "Venture X: annual travel credit for eligible Capital One Travel bookings. Confirm current terms before relying on it."
+    },
+    {
+      "id": "pub:capital-one-venture-x-business-travel-credit",
+      "title": "Capital One Travel Credit",
+      "merchantName": "Capital One Travel",
+      "category": "travel",
+      "cardName": "Capital One Venture X Business",
+      "fixedValue": 300,
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "Venture X Business",
+            "Capital One Venture X Business"
+          ]
+        }
+      ],
+      "notes": "Venture X Business: annual travel credit for eligible Capital One Travel bookings. Confirm current terms before relying on it."
+    },
+    {
+      "id": "pub:capital-one-venture-global-entry-credit",
+      "title": "Global Entry or TSA PreCheck Credit",
+      "merchantName": "Global Entry",
+      "category": "travel",
+      "cardName": "Capital One Venture",
+      "fixedValue": 120,
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "Venture",
+            "Venture X",
+            "Venture X Business",
+            "Spark Miles"
+          ]
+        }
+      ],
+      "notes": "Eligible Capital One travel cards: statement credit for Global Entry or TSA PreCheck once every four years. Verify card eligibility."
+    },
+    {
+      "id": "pub:citi-strata-premier-hotel-credit",
+      "title": "Citi Travel Hotel Credit",
+      "merchantName": "Citi Travel",
+      "category": "travel",
+      "cardName": "Citi Strata Premier",
+      "fixedValue": 100,
+      "minSpend": 500,
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Strata Premier",
+            "Citi Strata Premier",
+            "Citi Premier"
+          ]
+        }
+      ],
+      "notes": "Citi Strata Premier: annual hotel savings on a single eligible Citi Travel hotel stay of $500+ before taxes and fees. Verify terms."
+    },
+    {
+      "id": "pub:bofa-premium-rewards-airline-incidental-credit",
+      "title": "Airline Incidental Credit",
+      "merchantName": "Airline Fees",
+      "category": "travel",
+      "cardName": "Bank of America Premium Rewards",
+      "fixedValue": 100,
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Premium Rewards"
+          ]
+        }
+      ],
+      "notes": "Premium Rewards: annual airline incidental statement credits for qualifying purchases such as baggage, seat upgrades, in-flight services, and lounge fees."
+    },
+    {
+      "id": "pub:bofa-premium-rewards-elite-lifestyle-credit",
+      "title": "Lifestyle Credit",
+      "merchantName": null,
+      "category": "streaming",
+      "cardName": "Bank of America Premium Rewards Elite",
+      "fixedValue": 150,
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Premium Rewards Elite"
+          ]
+        }
+      ],
+      "notes": "Premium Rewards Elite: annual lifestyle statement credits for eligible streaming, food delivery, fitness, and rideshare purchases. Verify current terms."
+    },
+    {
+      "id": "pub:bofa-premium-rewards-elite-airline-incidental-credit",
+      "title": "Airline Incidental Credit",
+      "merchantName": "Airline Fees",
+      "category": "travel",
+      "cardName": "Bank of America Premium Rewards Elite",
+      "fixedValue": 300,
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Premium Rewards Elite"
+          ]
+        }
+      ],
+      "notes": "Premium Rewards Elite: annual airline incidental statement credits for qualifying purchases such as baggage, seat upgrades, in-flight services, and lounge fees."
+    }
+  ],
+  "PUBLIC_WELCOME_BONUSES": [
+    {
+      "id": "bonus:chase-sapphire-reserve-125000-6000-90",
+      "issuer": "Chase",
+      "cardName": "Chase Sapphire Reserve",
+      "title": "Sapphire Reserve Welcome Bonus",
+      "rewardAmount": 125000,
+      "rewardCurrency": "CHASE_UR",
+      "spendRequired": 6000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://creditcards.chase.com/sapphire-credit-cards",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed 125,000 points after $6,000 in 3 months. Verify before applying or tracking."
+    },
+    {
+      "id": "bonus:chase-sapphire-preferred-75000-5000-90",
+      "issuer": "Chase",
+      "cardName": "Chase Sapphire Preferred",
+      "title": "Sapphire Preferred Welcome Bonus",
+      "rewardAmount": 75000,
+      "rewardCurrency": "CHASE_UR",
+      "spendRequired": 5000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Preferred",
+            "Chase Sapphire Preferred"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed 75,000 points after $5,000 in 3 months. Sapphire-family restrictions apply."
+    },
+    {
+      "id": "bonus:chase-freedom-unlimited-200-500-90",
+      "issuer": "Chase",
+      "cardName": "Chase Freedom Unlimited",
+      "title": "Freedom Unlimited Cash Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Freedom Unlimited",
+            "Chase Freedom Unlimited"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed $200 after $500 in 3 months. Verify 24-month product bonus limits."
+    },
+    {
+      "id": "bonus:chase-freedom-flex-200-500-90",
+      "issuer": "Chase",
+      "cardName": "Chase Freedom Flex",
+      "title": "Freedom Flex Cash Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/flex",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Freedom Flex",
+            "Chase Freedom Flex"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed $200 after $500 in 3 months. Verify current offer details."
+    },
+    {
+      "id": "bonus:chase-ink-business-preferred-100000-8000-90",
+      "issuer": "Chase",
+      "cardName": "Ink Business Preferred",
+      "title": "Ink Preferred Business Bonus",
+      "rewardAmount": 100000,
+      "rewardCurrency": "CHASE_UR",
+      "spendRequired": 8000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Ink Business Preferred"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed a 100,000-point new offer after $8,000 in 3 months. Business-card eligibility applies."
+    },
+    {
+      "id": "bonus:capital-one-venture-x-75000-4000-90",
+      "issuer": "Capital One",
+      "cardName": "Venture X Rewards",
+      "title": "Venture X Miles Bonus",
+      "rewardAmount": 75000,
+      "rewardCurrency": "CAPITAL_ONE",
+      "spendRequired": 4000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.capitalone.com/credit-cards/venture-x/",
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "Venture X",
+            "Venture X Rewards"
+          ]
+        }
+      ],
+      "notes": "Public Capital One page showed 75,000 miles after $4,000 in 3 months. Verify Venture-family 48-month limits."
+    },
+    {
+      "id": "bonus:capital-one-venture-75000-4000-90",
+      "issuer": "Capital One",
+      "cardName": "Venture Rewards",
+      "title": "Venture Miles Bonus",
+      "rewardAmount": 75000,
+      "rewardCurrency": "CAPITAL_ONE",
+      "spendRequired": 4000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.capitalone.com/credit-cards/venture/",
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "Venture Rewards",
+            "Capital One Venture Rewards"
+          ]
+        }
+      ],
+      "notes": "Public Capital One page showed 75,000 miles after $4,000 in 3 months. Verify before tracking."
+    },
+    {
+      "id": "bonus:capital-one-savor-200-500-90",
+      "issuer": "Capital One",
+      "cardName": "Savor Cash Rewards",
+      "title": "Savor Cash Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.capitalone.com/credit-cards/savor/",
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "Savor Cash Rewards",
+            "Capital One Savor Cash Rewards"
+          ]
+        }
+      ],
+      "notes": "Public Capital One page showed $200 after $500 in 3 months for eligible Savor primary account holders."
+    },
+    {
+      "id": "bonus:capital-one-quicksilver-200-500-90",
+      "issuer": "Capital One",
+      "cardName": "Quicksilver Cash Rewards",
+      "title": "Quicksilver Cash Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.capitalone.com/credit-cards/cash-back/quicksilver/",
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "Quicksilver Cash Rewards",
+            "Capital One Quicksilver Cash Rewards"
+          ]
+        }
+      ],
+      "notes": "Public Capital One page showed $200 after $500 in 3 months. Verify product eligibility."
+    },
+    {
+      "id": "bonus:amex-platinum-175000-12000-180",
+      "issuer": "American Express",
+      "cardName": "The Platinum Card from American Express",
+      "title": "Platinum Card Welcome Offer",
+      "rewardAmount": 175000,
+      "rewardCurrency": "AMEX_MR",
+      "spendRequired": 12000,
+      "spendWindowDays": 180,
+      "isVariableOffer": true,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/platinum/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "The Platinum Card from American Express",
+            "American Express Platinum Card",
+            "Amex Platinum"
+          ]
+        }
+      ],
+      "notes": "Public Amex page showed an as-high-as 175,000 point offer after $12,000 in 6 months. Edit amount if your approved offer differs."
+    },
+    {
+      "id": "bonus:amex-blue-cash-preferred-300-3000-180",
+      "issuer": "American Express",
+      "cardName": "American Express Blue Cash Preferred Card",
+      "title": "Blue Cash Preferred Welcome Offer",
+      "rewardAmount": 300,
+      "rewardCurrency": "CASH",
+      "spendRequired": 3000,
+      "spendWindowDays": 180,
+      "isVariableOffer": true,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/blue-cash-preferred/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Blue Cash Preferred",
+            "American Express Blue Cash Preferred Card"
+          ]
+        }
+      ],
+      "notes": "Public Amex page showed an as-high-as $300 cash back offer after $3,000 in 6 months. Edit amount if your approved offer differs."
+    },
+    {
+      "id": "bonus:amex-blue-cash-everyday-200-2000-180",
+      "issuer": "American Express",
+      "cardName": "American Express Blue Cash Everyday Card",
+      "title": "Blue Cash Everyday Welcome Offer",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 2000,
+      "spendWindowDays": 180,
+      "isVariableOffer": true,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/blue-cash-everyday/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Blue Cash Everyday",
+            "American Express Blue Cash Everyday Card"
+          ]
+        }
+      ],
+      "notes": "Public Amex page showed an as-high-as $200 cash back offer after $2,000 in 6 months. Edit amount if your approved offer differs."
+    },
+    {
+      "id": "bonus:amex-delta-gold-90000-5000-180",
+      "issuer": "American Express",
+      "cardName": "Delta SkyMiles Gold American Express Card",
+      "title": "Delta Gold Miles Welcome Offer",
+      "rewardAmount": 90000,
+      "rewardCurrency": "DELTA_SKYMILES",
+      "spendRequired": 5000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-gold-american-express-card/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Gold American Express Card",
+            "Delta Gold"
+          ]
+        }
+      ],
+      "notes": "Public Amex page showed 70,000 miles after $3,000 plus 20,000 more after an additional $2,000 within 6 months."
+    },
+    {
+      "id": "bonus:citi-custom-cash-200-1500-180",
+      "issuer": "Citi",
+      "cardName": "Citi Custom Cash Card",
+      "title": "Custom Cash Welcome Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1500,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.citi.com/credit-cards/citi-custom-cash-credit-card",
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Citi Custom Cash",
+            "Custom Cash"
+          ]
+        }
+      ],
+      "notes": "Public Citi page showed $200 after $1,500 in 6 months on some acquisition paths. Offers vary by entry path."
+    },
+    {
+      "id": "bonus:citi-double-cash-200-1500-180",
+      "issuer": "Citi",
+      "cardName": "Citi Double Cash Credit Card",
+      "title": "Double Cash Welcome Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1500,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.citi.com/credit-cards/no-annual-fee-credit-cards",
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Citi Double Cash",
+            "Double Cash"
+          ]
+        }
+      ],
+      "notes": "Public Citi page showed $200 after $1,500 in 6 months. Verify current acquisition path."
+    },
+    {
+      "id": "bonus:bofa-customized-cash-200-1000-90",
+      "issuer": "Bank of America",
+      "cardName": "Bank of America Customized Cash Rewards credit card",
+      "title": "Customized Cash Online Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.bankofamerica.com/credit-cards/cash-back-credit-cards/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Customized Cash Rewards"
+          ]
+        }
+      ],
+      "notes": "Public Bank of America page showed a $200 online cash rewards bonus. Verify application path and terms."
+    },
+    {
+      "id": "bonus:bofa-premium-rewards-60000-4000-90",
+      "issuer": "Bank of America",
+      "cardName": "Bank of America Premium Rewards credit card",
+      "title": "Premium Rewards Online Bonus",
+      "rewardAmount": 60000,
+      "rewardCurrency": "BOFA_POINTS",
+      "spendRequired": 4000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.bankofamerica.com/credit-cards/point-rewards-credit-cards/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Bank of America Premium Rewards credit card",
+            "Premium Rewards credit card"
+          ]
+        }
+      ],
+      "notes": "Public Bank of America page showed 60,000 online bonus points. Verify current spend requirement before tracking."
+    },
+    {
+      "id": "bonus:wells-fargo-active-cash-200-500-90",
+      "issuer": "Wells Fargo",
+      "cardName": "Wells Fargo Active Cash Card",
+      "title": "Active Cash Cash Rewards Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.wellsfargo.com/credit-cards/active-cash/",
+      "cardMatchers": [
+        {
+          "issuer": "Wells Fargo",
+          "names": [
+            "Wells Fargo Active Cash Card",
+            "Active Cash Card"
+          ]
+        }
+      ],
+      "notes": "Public Wells Fargo acquisition path commonly shows $200 cash rewards after $500 in 3 months. Verify current terms before tracking."
+    },
+    {
+      "id": "bonus:wells-fargo-autograph-40000-1500-90",
+      "issuer": "Wells Fargo",
+      "cardName": "Wells Fargo Autograph Card",
+      "title": "Autograph Points Bonus",
+      "rewardAmount": 40000,
+      "rewardCurrency": "WELLS_FARGO",
+      "spendRequired": 1500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.wellsfargo.com/credit-cards/autograph-visa/",
+      "cardMatchers": [
+        {
+          "issuer": "Wells Fargo",
+          "names": [
+            "Wells Fargo Autograph Card",
+            "Wells Fargo Autograph Visa Card",
+            "Autograph Card"
+          ]
+        }
+      ],
+      "notes": "Public Wells Fargo page surfaced a 40,000-point offer. Verify spend requirement and 48-month eligibility before tracking."
+    },
+    {
+      "id": "bonus:wells-fargo-autograph-journey-60000-4000-90",
+      "issuer": "Wells Fargo",
+      "cardName": "Wells Fargo Autograph Journey Card",
+      "title": "Autograph Journey Points Bonus",
+      "rewardAmount": 60000,
+      "rewardCurrency": "WELLS_FARGO",
+      "spendRequired": 4000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.wellsfargo.com/credit-cards/autograph-journey-visa/terms/",
+      "cardMatchers": [
+        {
+          "issuer": "Wells Fargo",
+          "names": [
+            "Wells Fargo Autograph Journey Card",
+            "Autograph Journey Card"
+          ]
+        }
+      ],
+      "notes": "Public Wells Fargo terms showed 60,000 points after $4,000 in 3 months. 48-month product bonus limits apply."
+    },
+    {
+      "id": "bonus:us-bank-altitude-go-20000-1000-90",
+      "issuer": "U.S. Bank",
+      "cardName": "U.S. Bank Altitude Go Visa Signature Card",
+      "title": "Altitude Go Points Bonus",
+      "rewardAmount": 20000,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.usbank.com/credit-cards/altitude-go-visa-signature-credit-card.html",
+      "cardMatchers": [
+        {
+          "issuer": "US Bank",
+          "names": [
+            "U.S. Bank Altitude Go Visa Signature Card",
+            "Altitude Go Visa Signature Card"
+          ]
+        }
+      ],
+      "notes": "Public U.S. Bank page showed 20,000 bonus points after $1,000 in 90 days. Verify current product terms."
+    },
+    {
+      "id": "bonus:us-bank-altitude-connect-20000-1000-90",
+      "issuer": "U.S. Bank",
+      "cardName": "U.S. Bank Altitude Connect Visa Signature Card",
+      "title": "Altitude Connect Points Bonus",
+      "rewardAmount": 20000,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.usbank.com/credit-cards/altitude-connect-visa-signature-credit-card.html",
+      "cardMatchers": [
+        {
+          "issuer": "US Bank",
+          "names": [
+            "U.S. Bank Altitude Connect Visa Signature Card",
+            "Altitude Connect Visa Signature Card"
+          ]
+        }
+      ],
+      "notes": "Public U.S. Bank page showed 20,000 bonus points after $1,000 in 90 days. Verify five-year product bonus limits."
+    },
+    {
+      "id": "bonus:us-bank-cash-plus-250-1000-90",
+      "issuer": "U.S. Bank",
+      "cardName": "U.S. Bank Cash+ Visa Signature Card",
+      "title": "Cash+ Rewards Bonus",
+      "rewardAmount": 250,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.usbank.com/credit-cards/cash-plus-visa-signature-credit-card.html",
+      "cardMatchers": [
+        {
+          "issuer": "US Bank",
+          "names": [
+            "U.S. Bank Cash+ Visa Signature Card",
+            "Cash+ Visa Signature Card"
+          ]
+        }
+      ],
+      "notes": "Public U.S. Bank page showed a $250 rewards bonus after $1,000 in 90 days. Verify current terms before tracking."
+    },
+    {
+      "id": "bonus:us-bank-shopper-cash-250-2000-120",
+      "issuer": "U.S. Bank",
+      "cardName": "U.S. Bank Shopper Cash Rewards Visa Signature Card",
+      "title": "Shopper Cash Rewards Bonus",
+      "rewardAmount": 250,
+      "rewardCurrency": "CASH",
+      "spendRequired": 2000,
+      "spendWindowDays": 120,
+      "verifiedAt": "2026-05-27",
+      "source": "https://www.usbank.com/credit-cards/shopper-cash-rewards-visa-signature-credit-card.html",
+      "cardMatchers": [
+        {
+          "issuer": "US Bank",
+          "names": [
+            "U.S. Bank Shopper Cash Rewards Visa Signature Card",
+            "Shopper Cash Rewards Visa Signature Card"
+          ]
+        }
+      ],
+      "notes": "Public U.S. Bank page showed a $250 bonus. Verify spend window and current terms before tracking."
+    }
+  ],
+  "REWARDS_CATALOG": {
+    "Chase Sapphire Reserve": {
+      "currency": "CHASE_UR",
+      "dining": 3,
+      "travel": 4,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel",
+            "rental_car",
+            "airline"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "chase_travel"
+          ],
+          "multiplier": 8
+        }
+      ],
+      "notes": "4x on flights and hotels booked directly with the airline or hotel. 3x dining worldwide. 8x on all Chase Travel purchases. Everything else 1x.",
+      "lastReviewed": "2026-05-26"
+    },
+    "Chase Sapphire Preferred": {
+      "currency": "CHASE_UR",
+      "dining": 3,
+      "travel": 2,
+      "streaming": 3,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "chase_travel"
+          ],
+          "multiplier": 5
+        },
+        {
+          "categories": [
+            "groceries"
+          ],
+          "merchantBrands": [
+            "instacart"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "notes": "5x on travel booked through Chase Travel. 3x dining, select streaming, and eligible online grocery purchases. 2x other travel."
+    },
+    "Chase Freedom Unlimited": {
+      "currency": "CHASE_UR",
+      "dining": 3,
+      "drugstores": 3,
+      "catch-all": 1.5,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "chase_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "5x on travel booked through Chase Travel. 1.5x elsewhere."
+    },
+    "Chase Freedom Flex": {
+      "currency": "CHASE_UR",
+      "dining": 3,
+      "drugstores": 3,
+      "catch-all": 1,
+      "rotating": 5,
+      "caps": {
+        "rotating": 1500
+      },
+      "capPeriods": {
+        "rotating": "quarter"
+      },
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "chase_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "rotatingCalendar": {
+        "2026-Q1": {
+          "categories": [
+            "dining"
+          ],
+          "source": "https://media.chase.com/news/chase-freedom-2026-q1-categories",
+          "verifiedAt": "2025-12-15",
+          "notes": "Dining is modeled directly. American Heart Association donations and Norwegian Cruise Line purchases are issuer-specific and not broad reward categories."
+        },
+        "2026-Q2": {
+          "categories": [
+            "online_shopping",
+            "groceries"
+          ],
+          "source": "https://media.chase.com/news/chase-freedom-2026-q2-categories",
+          "verifiedAt": "2026-03-16",
+          "notes": "Models Amazon as online shopping and Whole Foods as groceries. Chase Travel already has a portal-specific 5x rule; Feeding America is not a broad category."
+        },
+        "2026-Q3": {
+          "categories": [],
+          "status": "tba"
+        }
+      },
+      "lastReviewed": "2026-05-13",
+      "notes": "5% rotating quarterly categories (up to $1,500/quarter, activation required). 3x dining/drugstores. Chase Travel portal bookings earn 5x."
+    },
+    "Chase Freedom Rise": {
+      "currency": "CHASE_UR",
+      "catch-all": 1.5
+    },
+    "Slate": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "0% intro APR card. No rewards program."
+    },
+    "Prime Visa": {
+      "currency": "CASH",
+      "dining": 2,
+      "gas": 2,
+      "transit": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amazon",
+            "wholefoods"
+          ],
+          "multiplier": 5
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "chase_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "5% at Amazon.com, Amazon Fresh, Whole Foods Market, and Chase Travel with eligible Prime. 2% gas, restaurants, and local transit/commuting."
+    },
+    "Amazon Visa": {
+      "currency": "CASH",
+      "dining": 2,
+      "gas": 2,
+      "transit": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amazon",
+            "wholefoods"
+          ],
+          "multiplier": 3
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "chase_travel"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "notes": "3% at Amazon.com, Amazon Fresh, Whole Foods Market, and Chase Travel. 2% gas, restaurants, and local transit/commuting."
+    },
+    "DoorDash Rewards Mastercard": {
+      "currency": "CASH",
+      "dining": 3,
+      "groceries": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "dining"
+          ],
+          "merchantBrands": [
+            "doordash"
+          ],
+          "multiplier": 4
+        }
+      ],
+      "notes": "4% on DoorDash and Caviar orders. 3% on non-DoorDash dining. 2% groceries."
+    },
+    "Instacart Mastercard": {
+      "currency": "CASH",
+      "groceries": 2,
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "groceries"
+          ],
+          "merchantBrands": [
+            "instacart"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "5% on Instacart purchases. 2% everywhere else."
+    },
+    "Southwest Rapid Rewards Plus": {
+      "currency": "SOUTHWEST_RR",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "southwest"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "notes": "2x on Southwest and Rapid Rewards hotel/car partners."
+    },
+    "Southwest Rapid Rewards Priority": {
+      "currency": "SOUTHWEST_RR",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "southwest"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        }
+      ]
+    },
+    "Southwest Rapid Rewards Premier": {
+      "currency": "SOUTHWEST_RR",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "southwest"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        }
+      ]
+    },
+    "United Explorer": {
+      "currency": "UNITED_MILES",
+      "dining": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "united"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ],
+      "notes": "2x on United, dining, and hotel stays booked directly."
+    },
+    "United Quest": {
+      "currency": "UNITED_MILES",
+      "dining": 3,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "united"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
+    },
+    "United Gateway": {
+      "currency": "UNITED_MILES",
+      "dining": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "united"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
+    },
+    "United Club Infinite": {
+      "currency": "UNITED_MILES",
+      "dining": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "united"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 4
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
+    },
+    "Marriott Bonvoy Boundless": {
+      "currency": "MARRIOTT_BONVOY",
+      "groceries": 3,
+      "gas": 3,
+      "dining": 3,
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "marriott"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 6
+        }
+      ],
+      "notes": "6x at Marriott properties. 3x groceries/gas/dining. 2x all else."
+    },
+    "Marriott Bonvoy Bountiful": {
+      "currency": "MARRIOTT_BONVOY",
+      "dining": 3,
+      "gas": 3,
+      "groceries": 3,
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "marriott"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 6
+        }
+      ]
+    },
+    "Marriott Bonvoy Bold": {
+      "currency": "MARRIOTT_BONVOY",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "marriott"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        }
+      ]
+    },
+    "IHG One Rewards Premier": {
+      "currency": "IHG_POINTS",
+      "travel": 5,
+      "dining": 3,
+      "gas": 3,
+      "catch-all": 1,
+      "notes": "Up to 26x at IHG hotels. 5x travel. 3x dining/gas."
+    },
+    "IHG One Rewards Traveler": {
+      "currency": "IHG_POINTS",
+      "travel": 3,
+      "dining": 2,
+      "gas": 2,
+      "catch-all": 1
+    },
+    "World of Hyatt": {
+      "currency": "HYATT_POINTS",
+      "dining": 2,
+      "transit": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "hyatt"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 4
+        }
+      ],
+      "notes": "4x at Hyatt. 2x dining/transit/gym. 1x all else."
+    },
+    "Aeroplan": {
+      "currency": "AEROPLAN",
+      "travel": 3,
+      "dining": 2,
+      "catch-all": 1,
+      "notes": "3x on Air Canada and Star Alliance flights. 2x dining."
+    },
+    "British Airways Visa Signature": {
+      "currency": "AVIOS",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Aer Lingus Visa Signature": {
+      "currency": "AVIOS",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Iberia Visa Signature": {
+      "currency": "AVIOS",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Disney Inspire Visa": {
+      "currency": "CASH",
+      "travel": 2,
+      "dining": 2,
+      "groceries": 2,
+      "catch-all": 1,
+      "notes": "2% on Disney, dining, groceries. 1% all else."
+    },
+    "Disney Premier Visa": {
+      "currency": "CASH",
+      "travel": 2,
+      "dining": 2,
+      "groceries": 2,
+      "catch-all": 1
+    },
+    "Disney Visa": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Sapphire Reserve for Business": {
+      "currency": "CHASE_UR",
+      "dining": 3,
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Ink Business Preferred": {
+      "currency": "CHASE_UR",
+      "travel": 3,
+      "catch-all": 1,
+      "notes": "3x on travel, shipping, internet/cable/phone, social media advertising (first $150k/yr combined)."
+    },
+    "Ink Business Unlimited": {
+      "currency": "CHASE_UR",
+      "catch-all": 1.5
+    },
+    "Ink Business Cash": {
+      "currency": "CHASE_UR",
+      "gas": 2,
+      "dining": 2,
+      "catch-all": 1,
+      "notes": "5x on office supply stores, internet/cable/phone services (first $25k/yr combined). 2x gas/dining."
+    },
+    "Ink Business Premier": {
+      "currency": "CASH",
+      "travel": 2,
+      "catch-all": 2,
+      "notes": "2.5% on purchases $5k+. 2% on all other purchases."
+    },
+    "Southwest Rapid Rewards Performance Business": {
+      "currency": "SOUTHWEST_RR",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "southwest"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        }
+      ]
+    },
+    "Southwest Rapid Rewards Premier Business": {
+      "currency": "SOUTHWEST_RR",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "southwest"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        }
+      ]
+    },
+    "United Business": {
+      "currency": "UNITED_MILES",
+      "dining": 2,
+      "gas": 2,
+      "transit": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "united"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
+    },
+    "United Club Business": {
+      "currency": "UNITED_MILES",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "united"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
+    },
+    "IHG One Rewards Premier Business": {
+      "currency": "IHG_POINTS",
+      "travel": 5,
+      "dining": 3,
+      "gas": 3,
+      "catch-all": 1
+    },
+    "World of Hyatt Business": {
+      "currency": "HYATT_POINTS",
+      "travel": 4,
+      "dining": 2,
+      "transit": 2,
+      "catch-all": 1
+    },
+    "American Express Gold Credit Card": {
+      "currency": "AMEX_MR",
+      "dining": 4,
+      "groceries": 4,
+      "catch-all": 1,
+      "caps": {
+        "groceries": 25000,
+        "dining": 50000
+      },
+      "capPeriods": {
+        "groceries": "year",
+        "dining": "year"
+      },
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "amex_travel"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "notes": "4x dining (up to $50k/yr) and 4x U.S. supermarkets (up to $25k/yr). 3x flights booked directly with airlines or via Amex Travel."
+    },
+    "The Platinum Card from American Express": {
+      "currency": "AMEX_MR",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 5
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "amex_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "5x on flights booked directly with airlines or via Amex Travel, plus prepaid hotels booked through Amex Travel."
+    },
+    "American Express Green Card": {
+      "currency": "AMEX_MR",
+      "travel": 3,
+      "transit": 3,
+      "catch-all": 1
+    },
+    "American Express Blue Cash Preferred Card": {
+      "currency": "CASH",
+      "groceries": 6,
+      "streaming": 6,
+      "transit": 3,
+      "gas": 3,
+      "catch-all": 1,
+      "caps": {
+        "groceries": 6000
+      },
+      "capPeriods": {
+        "groceries": "year"
+      }
+    },
+    "American Express Blue Cash Everyday Card": {
+      "currency": "CASH",
+      "groceries": 3,
+      "online_shopping": 3,
+      "gas": 3,
+      "catch-all": 1,
+      "caps": {
+        "groceries": 6000,
+        "online_shopping": 6000,
+        "gas": 6000
+      },
+      "capPeriods": {
+        "groceries": "year",
+        "online_shopping": "year",
+        "gas": "year"
+      }
+    },
+    "Cash Magnet Card": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "Delta SkyMiles Reserve American Express Card": {
+      "currency": "DELTA_SKYMILES",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "delta"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "notes": "3x on Delta purchases. 1x all else."
+    },
+    "Delta SkyMiles Platinum American Express Card": {
+      "currency": "DELTA_SKYMILES",
+      "dining": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "delta"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        }
+      ]
+    },
+    "Delta SkyMiles Gold American Express Card": {
+      "currency": "DELTA_SKYMILES",
+      "dining": 2,
+      "groceries": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "delta"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        }
+      ]
+    },
+    "Delta SkyMiles Blue American Express Card": {
+      "currency": "DELTA_SKYMILES",
+      "dining": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "delta"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        }
+      ]
+    },
+    "Hilton Honors American Express Card": {
+      "currency": "HILTON_HONORS",
+      "dining": 5,
+      "groceries": 5,
+      "gas": 5,
+      "catch-all": 3,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "hilton"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 7
+        }
+      ],
+      "notes": "7x at Hilton. 5x dining/groceries/gas. 3x all else."
+    },
+    "Hilton Honors American Express Surpass Card": {
+      "currency": "HILTON_HONORS",
+      "dining": 6,
+      "groceries": 6,
+      "gas": 6,
+      "transit": 6,
+      "catch-all": 3,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "hilton"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 12
+        }
+      ],
+      "notes": "12x at Hilton. 6x dining/groceries/gas/transit. 3x all else."
+    },
+    "Hilton Honors American Express Aspire Card": {
+      "currency": "HILTON_HONORS",
+      "dining": 7,
+      "catch-all": 3,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "hilton"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 14
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 7
+        }
+      ],
+      "notes": "14x at Hilton. 7x flights/dining. 3x all else."
+    },
+    "Marriott Bonvoy Brilliant American Express Card": {
+      "currency": "MARRIOTT_BONVOY",
+      "dining": 3,
+      "groceries": 3,
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "marriott"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 6
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        }
+      ],
+      "notes": "6x at Marriott. 3x flights/dining/groceries. 2x all else."
+    },
+    "Marriott Bonvoy Bevy American Express Card": {
+      "currency": "MARRIOTT_BONVOY",
+      "dining": 4,
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "marriott"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 6
+        }
+      ]
+    },
+    "Marriott Bonvoy American Express Card": {
+      "currency": "MARRIOTT_BONVOY",
+      "dining": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "marriott"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 4
+        }
+      ]
+    },
+    "The Business Platinum Card from American Express": {
+      "currency": "AMEX_MR",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 5
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "amex_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "5x on flights booked directly or via Amex Travel, plus select prepaid hotels via Amex Travel. 1.5x on purchases $5k+."
+    },
+    "American Express Business Gold Card": {
+      "currency": "AMEX_MR",
+      "catch-all": 1,
+      "highest-spend": 4,
+      "notes": "4x on top 2 spending categories from a predefined list (up to $150k/yr combined)."
+    },
+    "American Express Business Green Rewards Card": {
+      "currency": "AMEX_MR",
+      "travel": 2,
+      "transit": 2,
+      "catch-all": 1
+    },
+    "The Plum Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "1.5% early-pay discount on eligible purchases. No points-based rewards."
+    },
+    "American Express Blue Business Plus Card": {
+      "currency": "AMEX_MR",
+      "catch-all": 2,
+      "caps": {
+        "catch-all": 50000
+      },
+      "capPeriods": {
+        "catch-all": "year"
+      },
+      "notes": "2x on first $50k/yr in purchases, then 1x."
+    },
+    "American Express Blue Business Cash Card": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "caps": {
+        "catch-all": 50000
+      },
+      "capPeriods": {
+        "catch-all": "year"
+      },
+      "notes": "2% on first $50k/yr in purchases, then 1%."
+    },
+    "Amazon Business Prime Card": {
+      "currency": "CASH",
+      "dining": 2,
+      "gas": 2,
+      "utilities": 2,
+      "catch-all": 1,
+      "caps": {
+        "amazon_business": {
+          "amount": 120000,
+          "period": "year"
+        }
+      },
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amazon",
+            "aws",
+            "wholefoods"
+          ],
+          "multiplier": 5,
+          "capKey": "amazon_business"
+        }
+      ],
+      "notes": "5% at Amazon.com, Amazon Business, AWS, and Whole Foods Market with eligible Prime, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services."
+    },
+    "Amazon Business Card": {
+      "currency": "CASH",
+      "dining": 2,
+      "gas": 2,
+      "utilities": 2,
+      "catch-all": 1,
+      "caps": {
+        "amazon_business": {
+          "amount": 120000,
+          "period": "year"
+        }
+      },
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amazon",
+            "aws",
+            "wholefoods"
+          ],
+          "multiplier": 3,
+          "capKey": "amazon_business"
+        }
+      ],
+      "notes": "3% at Amazon.com, Amazon Business, AWS, and Whole Foods Market, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services."
+    },
+    "Delta SkyMiles Reserve Business American Express Card": {
+      "currency": "DELTA_SKYMILES",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "delta"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        }
+      ]
+    },
+    "Delta SkyMiles Platinum Business American Express Card": {
+      "currency": "DELTA_SKYMILES",
+      "dining": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "delta"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        }
+      ]
+    },
+    "Delta SkyMiles Gold Business American Express Card": {
+      "currency": "DELTA_SKYMILES",
+      "dining": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "delta"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        }
+      ]
+    },
+    "Hilton Honors American Express Business Card": {
+      "currency": "HILTON_HONORS",
+      "dining": 6,
+      "gas": 6,
+      "catch-all": 3,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "hilton"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 12
+        }
+      ]
+    },
+    "Marriott Bonvoy Business American Express Card": {
+      "currency": "MARRIOTT_BONVOY",
+      "dining": 4,
+      "gas": 4,
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "marriott"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 6
+        }
+      ]
+    },
+    "Lowe's Business Rewards Card": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "notes": "2% on Lowe's purchases."
+    },
+    "Lowe's Business Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "5% off eligible Lowe's purchases (discount, not points)."
+    },
+    "Savor Cash Rewards": {
+      "currency": "CASH",
+      "dining": 4,
+      "groceries": 3,
+      "streaming": 4,
+      "catch-all": 1
+    },
+    "SavorOne Cash Rewards": {
+      "currency": "CASH",
+      "dining": 3,
+      "groceries": 3,
+      "streaming": 3,
+      "entertainment": 3,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel",
+            "rental_car"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "capital_one_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "3% dining, grocery stores, entertainment, and popular streaming. 5% hotels and rental cars require Capital One Travel."
+    },
+    "Venture Rewards": {
+      "currency": "CAPITAL_ONE",
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel",
+            "rental_car"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "capital_one_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "2x on everyday purchases. Higher travel bonuses require Capital One Travel portal bookings."
+    },
+    "Venture X Rewards": {
+      "currency": "CAPITAL_ONE",
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel",
+            "rental_car"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "capital_one_travel"
+          ],
+          "multiplier": 10
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "capital_one_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "10x hotels and rental cars plus 5x flights through Capital One Travel. 2x elsewhere."
+    },
+    "Quicksilver Cash Rewards": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "QuicksilverOne Cash Rewards": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "VentureOne Rewards": {
+      "currency": "CAPITAL_ONE",
+      "catch-all": 1.25,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel",
+            "rental_car"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "capital_one_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "1.25x on everyday purchases. Higher hotel and rental-car bonuses require Capital One Travel."
+    },
+    "Platinum Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Secured/basic card. No rewards program."
+    },
+    "Spark Cash Plus": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "Spark Cash Select": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "Spark Miles for Business": {
+      "currency": "CAPITAL_ONE",
+      "catch-all": 2
+    },
+    "Spark Miles Select": {
+      "currency": "CAPITAL_ONE",
+      "catch-all": 1.5
+    },
+    "Venture X Business": {
+      "currency": "CAPITAL_ONE",
+      "travel": 5,
+      "catch-all": 2
+    },
+    "Citi Double Cash Credit Card": {
+      "currency": "CITI_TYP",
+      "catch-all": 2
+    },
+    "Citi Custom Cash Card": {
+      "currency": "CITI_TYP",
+      "catch-all": 1,
+      "highest-spend": 5,
+      "caps": {
+        "highest-spend": 500
+      },
+      "capPeriods": {
+        "highest-spend": "statement"
+      },
+      "notes": "5x on the eligible category with the highest posted spend each billing cycle (up to $500). 1x all else."
+    },
+    "Citi Strata Premier Card": {
+      "currency": "CITI_TYP",
+      "dining": 3,
+      "groceries": 3,
+      "gas": 3,
+      "travel": 3,
+      "catch-all": 1,
+      "notes": "3x restaurants, supermarkets, gas and EV charging stations, air travel, and hotels. 1x all else."
+    },
+    "Citi Strata Card": {
+      "currency": "CITI_TYP",
+      "catch-all": 1
+    },
+    "Citi Strata Elite Card": {
+      "currency": "CITI_TYP",
+      "dining": 3,
+      "groceries": 3,
+      "gas": 3,
+      "travel": 3,
+      "catch-all": 1,
+      "notes": "Top-tier Citi card with enhanced travel benefits."
+    },
+    "Costco Anywhere Visa Card by Citi": {
+      "currency": "CASH",
+      "gas": 4,
+      "dining": 3,
+      "travel": 3,
+      "wholesale_clubs": 2,
+      "catch-all": 1,
+      "caps": {
+        "gas": 7000
+      },
+      "capPeriods": {
+        "gas": "year"
+      },
+      "notes": "4% gas (first $7k/yr). 3% dining/travel. 2% Costco/wholesale. 1% all else."
+    },
+    "Costco Anywhere Visa Business Card by Citi": {
+      "currency": "CASH",
+      "gas": 4,
+      "dining": 3,
+      "travel": 3,
+      "wholesale_clubs": 2,
+      "catch-all": 1,
+      "caps": {
+        "gas": 7000
+      },
+      "capPeriods": {
+        "gas": "year"
+      }
+    },
+    "Citi / AAdvantage Platinum Select World Elite Mastercard": {
+      "currency": "AA_AADVANTAGE",
+      "travel": 2,
+      "dining": 2,
+      "gas": 2,
+      "catch-all": 1
+    },
+    "American Airlines AAdvantage MileUp Card": {
+      "currency": "AA_AADVANTAGE",
+      "travel": 2,
+      "groceries": 2,
+      "catch-all": 1
+    },
+    "Citi / AAdvantage Executive World Elite Mastercard": {
+      "currency": "AA_AADVANTAGE",
+      "travel": 4,
+      "catch-all": 1
+    },
+    "Citi / AAdvantage Globe Mastercard": {
+      "currency": "AA_AADVANTAGE",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Citi / AAdvantage Business World Elite Mastercard": {
+      "currency": "AA_AADVANTAGE",
+      "travel": 2,
+      "dining": 2,
+      "gas": 2,
+      "catch-all": 1
+    },
+    "Citi Diamond Preferred Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "0% intro APR card. No rewards program."
+    },
+    "Citi Simplicity Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "0% intro APR card. No rewards program."
+    },
+    "Citi Secured Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Secured card. No rewards program."
+    },
+    "AT&T Points Plus Card From Citi": {
+      "currency": "CITI_TYP",
+      "catch-all": 1
+    },
+    "Bloomingdale's Credit Cards": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Exxon Mobil Smart Card+ Credit Card": {
+      "currency": "CASH",
+      "gas": 3,
+      "catch-all": 1
+    },
+    "L.L.Bean Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "My Best Buy Credit Cards": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "bestbuy"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "5% back on Best Buy purchases with card. 1% all else."
+    },
+    "Macy's Credit Cards": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Pro Xtra Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "The Home Depot Consumer Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "TSC Store Card": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "TSC Visa Card": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Wayfair's Credit Cards": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "wayfair"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "5% back on Wayfair purchases. 1% all else."
+    },
+    "Discover it Cash Back": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "rotating": 5,
+      "caps": {
+        "rotating": 1500
+      },
+      "capPeriods": {
+        "rotating": "quarter"
+      },
+      "rotatingCalendar": {
+        "2026-Q1": {
+          "categories": [
+            "groceries",
+            "wholesale_clubs",
+            "streaming"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q2": {
+          "categories": [
+            "dining",
+            "home_improvement"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q3": {
+          "categories": [],
+          "status": "tba"
+        }
+      },
+      "lastReviewed": "2026-05-13",
+      "notes": "5% rotating quarterly categories (up to $1,500/quarter, activation required). 1% all else. First-year cashback match doubles all rewards."
+    },
+    "Discover it Student Cash Back": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "rotating": 5,
+      "caps": {
+        "rotating": 1500
+      },
+      "capPeriods": {
+        "rotating": "quarter"
+      },
+      "rotatingCalendar": {
+        "2026-Q1": {
+          "categories": [
+            "groceries",
+            "wholesale_clubs",
+            "streaming"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q2": {
+          "categories": [
+            "dining",
+            "home_improvement"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q3": {
+          "categories": [],
+          "status": "tba"
+        }
+      },
+      "lastReviewed": "2026-05-13",
+      "notes": "Same as Discover it Cash Back. 5% rotating quarterly categories."
+    },
+    "Discover it Student Chrome": {
+      "currency": "CASH",
+      "gas": 2,
+      "dining": 2,
+      "catch-all": 1
+    },
+    "Discover it Secured": {
+      "currency": "CASH",
+      "gas": 2,
+      "dining": 2,
+      "catch-all": 1,
+      "notes": "Secured card with cashback."
+    },
+    "Discover it Miles": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "notes": "1.5x miles on all purchases. First-year miles match."
+    },
+    "Discover it Chrome": {
+      "currency": "CASH",
+      "gas": 2,
+      "dining": 2,
+      "catch-all": 1
+    },
+    "Discover NHL Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "rotating": 5,
+      "caps": {
+        "rotating": 1500
+      },
+      "capPeriods": {
+        "rotating": "quarter"
+      },
+      "rotatingCalendar": {
+        "2026-Q1": {
+          "categories": [
+            "groceries",
+            "wholesale_clubs",
+            "streaming"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q2": {
+          "categories": [
+            "dining",
+            "home_improvement"
+          ],
+          "source": "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+          "verifiedAt": "2026-04-14"
+        },
+        "2026-Q3": {
+          "categories": [],
+          "status": "tba"
+        }
+      },
+      "lastReviewed": "2026-05-13"
+    },
+    "Bank of America Customized Cash Rewards credit card": {
+      "currency": "CASH",
+      "groceries": 2,
+      "wholesale_clubs": 2,
+      "catch-all": 1,
+      "choiceBonuses": [
+        {
+          "multiplier": 3,
+          "categories": [
+            "gas",
+            "online_shopping",
+            "dining",
+            "travel",
+            "drugstores",
+            "home_improvement"
+          ],
+          "capKey": "choice"
+        }
+      ],
+      "caps": {
+        "choice": 2500
+      },
+      "capPeriods": {
+        "choice": "quarter"
+      },
+      "notes": "3% on one chosen category (gas, online, dining, travel, drug stores, home improvement). 2% groceries/wholesale. 1% all else. $2,500/quarter combined cap on 3%+2%."
+    },
+    "Bank of America Unlimited Cash Rewards credit card": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "Bank of America Travel Rewards credit card": {
+      "currency": "BOFA_POINTS",
+      "catch-all": 1.5,
+      "notes": "1.5x on all purchases. Points worth 1cpp toward travel."
+    },
+    "Bank of America Premium Rewards credit card": {
+      "currency": "BOFA_POINTS",
+      "travel": 2,
+      "dining": 2,
+      "catch-all": 1.5
+    },
+    "Bank of America Premium Rewards Elite credit card": {
+      "currency": "BOFA_POINTS",
+      "travel": 2,
+      "dining": 2,
+      "catch-all": 1.5,
+      "notes": "Up to 2x with Preferred Rewards tier. Base is 2x travel/dining, 1.5x all else."
+    },
+    "Alaska Airlines Visa Signature credit card": {
+      "currency": "ALASKA_MILES",
+      "travel": 3,
+      "catch-all": 1,
+      "notes": "3x on Alaska Airlines. 1x all else."
+    },
+    "Free Spirit Travel More World Elite Mastercard": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Business Advantage Customized Cash Rewards Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "choiceBonuses": [
+        {
+          "multiplier": 3,
+          "categories": [
+            "gas",
+            "online_shopping",
+            "dining",
+            "travel",
+            "drugstores",
+            "home_improvement",
+            "office_supply",
+            "shipping"
+          ],
+          "capKey": "choice"
+        }
+      ],
+      "caps": {
+        "choice": 50000
+      },
+      "capPeriods": {
+        "choice": "year"
+      },
+      "notes": "3% on chosen category. 2% dining. 1% all else."
+    },
+    "Business Advantage Unlimited Cash Rewards Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "Business Advantage Travel Rewards World Mastercard": {
+      "currency": "BOFA_POINTS",
+      "catch-all": 1.5
+    },
+    "Alaska Airlines Visa Business card": {
+      "currency": "ALASKA_MILES",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "JetBlue Plus Card": {
+      "currency": "JETBLUE_POINTS",
+      "travel": 6,
+      "dining": 2,
+      "gas": 2,
+      "groceries": 2,
+      "catch-all": 1,
+      "notes": "6x on JetBlue. 2x dining/gas/groceries. 1x all."
+    },
+    "JetBlue Card": {
+      "currency": "JETBLUE_POINTS",
+      "travel": 3,
+      "dining": 2,
+      "groceries": 2,
+      "catch-all": 1
+    },
+    "JetBlue Business Card": {
+      "currency": "JETBLUE_POINTS",
+      "travel": 6,
+      "dining": 2,
+      "gas": 2,
+      "catch-all": 1
+    },
+    "AAdvantage Aviator Red World Elite Mastercard": {
+      "currency": "AA_AADVANTAGE",
+      "travel": 2,
+      "catch-all": 1
+    },
+    "AAdvantage Aviator Silver World Elite Mastercard": {
+      "currency": "AA_AADVANTAGE",
+      "travel": 2,
+      "catch-all": 1
+    },
+    "AAdvantage Aviator Business Mastercard": {
+      "currency": "AA_AADVANTAGE",
+      "travel": 2,
+      "catch-all": 1
+    },
+    "Wyndham Rewards Earner Card": {
+      "currency": "WYNDHAM",
+      "travel": 3,
+      "gas": 2,
+      "groceries": 2,
+      "catch-all": 1
+    },
+    "Wyndham Rewards Earner Plus Card": {
+      "currency": "WYNDHAM",
+      "travel": 6,
+      "gas": 2,
+      "groceries": 2,
+      "catch-all": 1
+    },
+    "Wyndham Rewards Earner Business Card": {
+      "currency": "WYNDHAM",
+      "travel": 8,
+      "catch-all": 1
+    },
+    "Choice Privileges Select Mastercard": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Choice Privileges Mastercard": {
+      "currency": "CASH",
+      "travel": 2,
+      "catch-all": 1
+    },
+    "Hawaiian Airlines World Elite Mastercard": {
+      "currency": "CASH",
+      "travel": 3,
+      "dining": 2,
+      "gas": 2,
+      "catch-all": 1
+    },
+    "Hawaiian Airlines Business Mastercard": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Frontier Airlines World Mastercard": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Carnival World Mastercard": {
+      "currency": "CASH",
+      "travel": 2,
+      "catch-all": 1
+    },
+    "Holland America Line Rewards Visa Card": {
+      "currency": "CASH",
+      "travel": 2,
+      "catch-all": 1
+    },
+    "Princess Cruises Rewards Visa Card": {
+      "currency": "CASH",
+      "travel": 2,
+      "catch-all": 1
+    },
+    "Wells Fargo Active Cash Card": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "Wells Fargo Autograph Card": {
+      "currency": "CASH",
+      "dining": 3,
+      "travel": 3,
+      "gas": 3,
+      "transit": 3,
+      "streaming": 3,
+      "catch-all": 1
+    },
+    "Wells Fargo Autograph Journey Card": {
+      "currency": "CASH",
+      "travel": 3,
+      "dining": 3,
+      "gas": 3,
+      "transit": 3,
+      "streaming": 3,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "multiplier": 5
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 4
+        }
+      ],
+      "notes": "5x hotels, 4x airlines and air carriers, and 3x other travel plus dining/gas/transit/streaming."
+    },
+    "Wells Fargo Attune Card": {
+      "currency": "CASH",
+      "streaming": 4,
+      "transit": 4,
+      "catch-all": 1,
+      "notes": "4x on eligible self-care, entertainment, recreation, pet, transit, and select digital/streaming categories. Only mapped categories are used in Best Card math."
+    },
+    "Wells Fargo Reflect Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "0% intro APR card. No rewards program."
+    },
+    "Bilt World Elite Mastercard": {
+      "currency": "BILT",
+      "dining": 3,
+      "travel": 2,
+      "catch-all": 1
+    },
+    "One Key Card": {
+      "currency": "CASH",
+      "dining": 3,
+      "groceries": 3,
+      "gas": 3,
+      "catch-all": 1.5,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "expedia",
+            "hotelsdotcom",
+            "vrbo"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "notes": "Modeled as OneKeyCash at cash-like value: 3% on Expedia, Hotels.com, Vrbo, dining, groceries, and gas; 1.5% elsewhere."
+    },
+    "One Key+ Card": {
+      "currency": "CASH",
+      "dining": 3,
+      "groceries": 3,
+      "gas": 3,
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "expedia",
+            "hotelsdotcom",
+            "vrbo"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "notes": "Modeled as OneKeyCash at cash-like value: 3% on Expedia, Hotels.com, Vrbo, dining, groceries, and gas; 2% elsewhere."
+    },
+    "Signify Business Cash Card by Wells Fargo": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "U.S. Bank Smartly Visa Signature Card": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "notes": "2% unlimited baseline. Eligible U.S. Bank Smartly balances can lift the rate up to 4%; model the baseline unless a user records their tier."
+    },
+    "U.S. Bank Altitude Go Visa Signature Card": {
+      "currency": "CASH",
+      "dining": 4,
+      "groceries": 2,
+      "gas": 2,
+      "streaming": 2,
+      "catch-all": 1
+    },
+    "U.S. Bank Altitude Reserve Visa Infinite Card": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1,
+      "mobileWallet": 3,
+      "notes": "3x on travel and all mobile wallet transactions (Apple Pay, Google Pay, Samsung Pay). 1x all else."
+    },
+    "U.S. Bank Altitude Connect Visa Signature Card": {
+      "currency": "CASH",
+      "travel": 4,
+      "gas": 4,
+      "dining": 2,
+      "streaming": 2,
+      "catch-all": 1
+    },
+    "U.S. Bank Cash+ Visa Signature Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "choiceBonuses": [
+        {
+          "multiplier": 5,
+          "categories": [
+            "utilities",
+            "streaming",
+            "transit",
+            "drugstores",
+            "gas",
+            "groceries",
+            "dining",
+            "online_shopping"
+          ],
+          "capKey": "choice"
+        }
+      ],
+      "caps": {
+        "choice": 2000
+      },
+      "capPeriods": {
+        "choice": "quarter"
+      },
+      "notes": "5% on two chosen categories (up to $2k/quarter combined). 2% on one chosen category. 1% all else."
+    },
+    "U.S. Bank Shopper Cash Rewards Visa Signature Card": {
+      "currency": "CASH",
+      "online_shopping": 3,
+      "gas": 2,
+      "dining": 2,
+      "catch-all": 1,
+      "notes": "Up to 6% on first chosen store. 3% on eligible online/in-app purchases. 2% gas/dining."
+    },
+    "U.S. Bank Cash Rewards Visa Signature Card": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "notes": "Flat cash-back product. Verify exact issuer terms if the card is a legacy or co-branded variant."
+    },
+    "U.S. Bank Shield Visa Card": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "notes": "Low-APR / balance-transfer product. Rewards are modeled as 0% unless the user records a specific offer."
+    },
+    "U.S. Bank Secured Visa Card": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "notes": "Secured credit-builder product. Rewards are modeled as 0% unless the user records a specific offer."
+    },
+    "Kroger Rewards World Elite Mastercard": {
+      "currency": "CASH",
+      "groceries": 3,
+      "gas": 2,
+      "catch-all": 1,
+      "notes": "5% on Kroger family fuel points. 3% groceries at Kroger. 2% gas."
+    },
+    "Ralphs Rewards World Elite Mastercard": {
+      "currency": "CASH",
+      "groceries": 3,
+      "gas": 2,
+      "catch-all": 1
+    },
+    "U.S. Bank Business Altitude Power World Elite Mastercard": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "U.S. Bank Business Altitude Connect World Elite Mastercard": {
+      "currency": "CASH",
+      "travel": 4,
+      "gas": 4,
+      "dining": 2,
+      "catch-all": 1
+    },
+    "U.S. Bank Business Leverage Visa Signature Card": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "U.S. Bank Triple Cash Rewards Visa Business Card": {
+      "currency": "CASH",
+      "gas": 3,
+      "dining": 3,
+      "transit": 3,
+      "catch-all": 1
+    },
+    "Bread Cashback American Express Credit Card": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "Bread Rewards American Express Credit Card": {
+      "currency": "CASH",
+      "dining": 3,
+      "groceries": 3,
+      "gas": 3,
+      "utilities": 3,
+      "catch-all": 1,
+      "notes": "3% dining, groceries, gas, and utilities. Monthly bonus multipliers can vary; Catalyst models the durable base categories."
+    },
+    "AAA Daily Advantage Visa Signature Credit Card": {
+      "currency": "CASH",
+      "groceries": 5,
+      "gas": 3,
+      "wholesale_clubs": 3,
+      "drugstores": 3,
+      "streaming": 3,
+      "catch-all": 1,
+      "caps": {
+        "groceries": 10000
+      },
+      "capPeriods": {
+        "groceries": "year"
+      },
+      "notes": "5% grocery store purchases on the published annual cap. 3% gas/EV, wholesale clubs, drugstores, and streaming."
+    },
+    "AAA Travel Advantage Visa Signature Credit Card": {
+      "currency": "CASH",
+      "gas": 5,
+      "travel": 3,
+      "dining": 3,
+      "groceries": 3,
+      "catch-all": 1,
+      "caps": {
+        "gas": 7000
+      },
+      "capPeriods": {
+        "gas": "year"
+      },
+      "notes": "5% gas/EV on the published annual cap. 3% travel, dining, groceries, and AAA purchases."
+    },
+    "Verizon Visa Card": {
+      "currency": "CASH",
+      "groceries": 4,
+      "gas": 4,
+      "dining": 3,
+      "catch-all": 1,
+      "notes": "4% groceries/gas. 3% dining. 2% Verizon. 1% all else."
+    },
+    "Sam's Club Mastercard": {
+      "currency": "CASH",
+      "gas": 5,
+      "dining": 3,
+      "wholesale_clubs": 1,
+      "catch-all": 1,
+      "caps": {
+        "gas": 6000
+      },
+      "capPeriods": {
+        "gas": "year"
+      },
+      "notes": "5% gas (first $6k/yr). 3% dining. 1% Sam's Club and all else."
+    },
+    "Sam's Club Business Mastercard": {
+      "currency": "CASH",
+      "gas": 5,
+      "dining": 3,
+      "wholesale_clubs": 1,
+      "catch-all": 1,
+      "caps": {
+        "gas": 6000
+      },
+      "capPeriods": {
+        "gas": "year"
+      }
+    },
+    "PayPal Cashback Mastercard": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "notes": "3% on PayPal purchases. 2% everywhere else."
+    },
+    "Venmo Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "highest-spend": 3,
+      "notes": "3% on top spend category (auto-detected). 2% next category. 1% all else."
+    },
+    "Walgreens Mastercard": {
+      "currency": "CASH",
+      "drugstores": 3,
+      "catch-all": 1,
+      "notes": "10% Walgreens Rewards on eligible purchases. 3% drugstores. 1% all else."
+    },
+    "Rakuten Cash Back Visa": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Earns Rakuten Cash Back on purchases. Standard 1% base."
+    },
+    "Amazon Store Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amazon"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "notes": "5% on eligible Amazon.com purchases with Prime. 0% financing options may replace rewards."
+    },
+    "Lowe's Advantage Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "5% off eligible Lowe's purchases (discount, not points)."
+    },
+    "TD Double Up Credit Card": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "TD Clear Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "No rewards. Low APR card."
+    },
+    "TD Cash Credit Card": {
+      "currency": "CASH",
+      "dining": 3,
+      "groceries": 2,
+      "catch-all": 1
+    },
+    "Target Circle Credit Card": {
+      "currency": "CASH",
+      "wholesale_clubs": 5,
+      "catch-all": 1,
+      "notes": "5% off Target purchases (discount). 1% all else."
+    },
+    "TD Business Solutions Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "FNBO Evergreen Rewards Visa Card": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "FNBO Getaway Rewards Visa Card": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Evergreen by FNBO Business Credit Card": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "Apple Card": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "notes": "3% at select merchants via Apple Pay. 2% via Apple Pay everywhere. 1% with physical card."
+    },
+    "My GM Rewards Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Earns GM Rewards points redeemable toward GM vehicles."
+    },
+    "HSBC Elite Credit Card": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "HSBC Premier Credit Card": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "cashRewards Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "Platinum Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Low APR. No rewards."
+    },
+    "GO REWARDS Credit Card": {
+      "currency": "CASH",
+      "dining": 3,
+      "catch-all": 1
+    },
+    "More Rewards American Express Card": {
+      "currency": "CASH",
+      "groceries": 3,
+      "gas": 2,
+      "catch-all": 1
+    },
+    "Visa Signature Flagship Rewards Credit Card": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "nRewards Secured Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "PenFed Power Cash Rewards Visa Signature": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "PenFed Platinum Rewards Visa Signature": {
+      "currency": "CASH",
+      "gas": 5,
+      "groceries": 3,
+      "catch-all": 1
+    },
+    "PenFed Gold Visa Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Low APR. No rewards."
+    },
+    "USAA Cashback Rewards Plus American Express": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "USAA Rate Advantage Visa Platinum": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Low APR. No rewards."
+    },
+    "USAA Rewards Visa Signature": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Citizens Cash Back Plus World Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1.8
+    },
+    "Citizens Clear Value Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Low APR card."
+    },
+    "Citizens Bank Platinum Card": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Citizens Everyday Business Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "Max Cash Preferred Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "choiceBonuses": [
+        {
+          "multiplier": 5,
+          "categories": [
+            "utilities",
+            "streaming",
+            "transit",
+            "drugstores",
+            "gas",
+            "groceries",
+            "dining",
+            "online_shopping"
+          ],
+          "capKey": "choice"
+        }
+      ],
+      "caps": {
+        "choice": 2000
+      },
+      "capPeriods": {
+        "choice": "quarter"
+      },
+      "notes": "5% on two chosen categories (up to $2k/quarter). 1% all else."
+    },
+    "Everyday Rewards+ Card": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "Travel Rewards+ Card": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "1.67% Cash/Back Visa": {
+      "currency": "CASH",
+      "catch-all": 1.67
+    },
+    "Truly Simple Visa": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Low APR card."
+    },
+    "Stand By Me Visa": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "PNC Cash Rewards Visa": {
+      "currency": "CASH",
+      "gas": 4,
+      "dining": 3,
+      "groceries": 2,
+      "catch-all": 1
+    },
+    "PNC Core Visa": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "No rewards."
+    },
+    "PNC points Visa": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "PNC Cash Rewards Visa Signature Business": {
+      "currency": "CASH",
+      "gas": 4,
+      "dining": 3,
+      "catch-all": 1
+    },
+    "PNC points Visa Business": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Truist Enjoy Cash": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "Truist Enjoy Travel": {
+      "currency": "CASH",
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Truist Enjoy Beyond": {
+      "currency": "CASH",
+      "dining": 3,
+      "travel": 3,
+      "catch-all": 1
+    },
+    "Truist Future": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "Truist Business Cash Rewards": {
+      "currency": "CASH",
+      "catch-all": 1.5
+    },
+    "Business Rewards Visa": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Fidelity Rewards Visa Signature Card": {
+      "currency": "CASH",
+      "catch-all": 2
+    },
+    "Robinhood Gold Card": {
+      "currency": "CASH",
+      "catch-all": 3
+    },
+    "X1 Card": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "cardStatus": "discontinued",
+      "discontinuedAt": "2024-06-01",
+      "lastReviewed": "2026-05-13",
+      "notes": "Acquired by Robinhood; portfolio migrated. Existing holders should verify current terms before relying on rewards."
+    },
+    "Sofi Credit Card": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "notes": "2% on all purchases when redeemed into SoFi Money or Invest accounts."
+    },
+    "BlockFi Rewards Visa Signature Card": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "cardStatus": "discontinued",
+      "discontinuedAt": "2022-11-11",
+      "lastReviewed": "2026-05-13",
+      "notes": "1.5% back in crypto. Card discontinued but existing holders may still use it."
+    },
+    "Gemini Credit Card": {
+      "currency": "CASH",
+      "dining": 3,
+      "groceries": 2,
+      "catch-all": 1,
+      "notes": "Rewards paid in crypto."
+    },
+    "Nexo Card": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "notes": "Up to 2% in crypto rewards."
+    },
+    "Crypto.com Visa Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Up to 5% in CRO based on staking tier."
+    },
+    "Coinbase Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Debit card with crypto rewards."
+    },
+    "Petal 1 Visa Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "No rewards initially. Cashback unlocks with on-time payments."
+    },
+    "Petal 2 Visa Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "1% to 1.5% back with on-time payments."
+    },
+    "Tomo Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Deserve EDU Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Chime Credit Builder Visa Secured Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Credit-building card. No rewards."
+    },
+    "Varo Believe Secured Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Credit-building card. No rewards."
+    },
+    "Cred.ai Guaranty Card": {
+      "currency": "CASH",
+      "catch-all": 1
+    },
+    "Brex Card": {
+      "currency": "CASH",
+      "travel": 4,
+      "dining": 3,
+      "online_shopping": 2,
+      "catch-all": 1,
+      "notes": "Corporate card. Multipliers vary by Brex plan."
+    },
+    "Ramp Card": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "notes": "Corporate card with 1.5% back."
+    },
+    "Divvy Corporate Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "notes": "Corporate expense card. Rewards depend on payment schedule."
+    }
+  },
+  "VALUATIONS": {
+    "CHASE_UR": 1.5,
+    "AMEX_MR": 1.5,
+    "CAPITAL_ONE": 1.45,
+    "CITI_TYP": 1.5,
+    "BILT": 1.55,
+    "CASH": 1,
+    "DELTA_SKYMILES": 1.1,
+    "UNITED_MILES": 1.3,
+    "AA_AADVANTAGE": 1.4,
+    "SOUTHWEST_RR": 1.3,
+    "HILTON_HONORS": 0.41,
+    "MARRIOTT_BONVOY": 0.77,
+    "HYATT_POINTS": 1.65,
+    "IHG_POINTS": 0.61,
+    "JETBLUE_POINTS": 1.3,
+    "ALASKA_MILES": 1.5,
+    "AEROPLAN": 1.4,
+    "AVIOS": 1.3,
+    "WYNDHAM": 0.67,
+    "WELLS_FARGO": 1.4,
+    "DISCOVER": 1,
+    "BOFA_POINTS": 1
+  },
+  "VALUATIONS_METADATA": {
+    "CHASE_UR": {
+      "reviewedAt": "2026-05-25",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "AMEX_MR": {
+      "reviewedAt": "2026-05-25",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "CAPITAL_ONE": {
+      "reviewedAt": "2026-05-25",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "CITI_TYP": {
+      "reviewedAt": "2026-05-25",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "BILT": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "CASH": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "DELTA_SKYMILES": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "UNITED_MILES": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "AA_AADVANTAGE": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "SOUTHWEST_RR": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "HILTON_HONORS": {
+      "reviewedAt": "2026-05-25",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "MARRIOTT_BONVOY": {
+      "reviewedAt": "2026-05-25",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "HYATT_POINTS": {
+      "reviewedAt": "2026-05-25",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "IHG_POINTS": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "JETBLUE_POINTS": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "ALASKA_MILES": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "AEROPLAN": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "AVIOS": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "WYNDHAM": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "WELLS_FARGO": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "DISCOVER": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    },
+    "BOFA_POINTS": {
+      "reviewedAt": "2026-05-25",
+      "source": "Catalyst Cash practical-average defaults"
+    }
+  }
 }

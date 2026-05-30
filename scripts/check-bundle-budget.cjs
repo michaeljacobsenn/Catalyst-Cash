@@ -22,13 +22,13 @@ const budgets = {
   shellBootJs: 560000,
   negotiation: 45000,
   decisionRules: 30000,
-  rewardsCatalog: 75000,
+  rewardsCatalog: 78000, // +public offers / welcome-bonus catalog expansion (2026-05-29)
   merchantDatabase: 40000,
   tickerCatalog: 25000,
   fireCalc: 10000,
-  bankCatalog: 12000,
+  bankCatalog: 13000, // +issuer/domain registry coverage expansion (2026-05-29)
   vendorMotion: 140000,
-  vendorIcons: 54000,
+  vendorIcons: 57000, // +UiGlyph Lucide migration coverage (2026-05-29)
 };
 
 function formatKb(bytes) {

@@ -579,50 +579,6 @@ export function useHeaderChrome({
   }, [showShellHeader, topBarRef]);
 }
 
-interface ClipboardAuditParams {
-  history: AuditRecord[];
-  handleManualImport: (text: string) => void | Promise<void>;
-  toast: ToastApi;
-}
-
-export function useClipboardAuditImport({ history, handleManualImport, toast }: ClipboardAuditParams) {
-  const lastClipRef = useRef("");
-
-  useEffect(() => {
-    const checkClipboard = async () => {
-      if (document.hidden) return;
-      try {
-        const text = await navigator.clipboard.readText();
-        if (!text || text === lastClipRef.current || text.length < 50) return;
-        const hasHeaders = /##\s*(ALERT|DASHBOARD|MOVES|RADAR|NEXT ACTION)/i.test(text);
-        const hasDollars = /\$[\d,]+\.\d{2}/.test(text);
-        if (hasHeaders && hasDollars) {
-          lastClipRef.current = text;
-          toast.clipboard("Audit detected in clipboard", {
-            duration: 8000,
-            action: {
-              label: "Import",
-              fn: () => {
-                handleManualImport(text);
-                haptic.success();
-              },
-            },
-          });
-        }
-      } catch {
-        return;
-      }
-    };
-
-    const onVisibility = () => {
-      if (!document.hidden) setTimeout(checkClipboard, 500);
-    };
-
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [history, handleManualImport, toast]);
-}
-
 interface RecoverableAuditLifecycleParams {
   recoverableAuditDraft: { sessionTs?: string | null; raw?: string | null; promptSurfacedAt?: string | null } | null | undefined;
   navTo: (tab: AppTab) => void;

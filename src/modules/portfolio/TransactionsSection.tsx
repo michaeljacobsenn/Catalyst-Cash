@@ -71,8 +71,8 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
     if (visibleTxns.length === 0) return null;
 
     return (
-        <div style={{ marginTop: 16 }}>
-            <div style={{ marginTop: 8, marginBottom: collapsedSections.transactions ? 8 : 16, ...vaultSectionFrameStyle() }}>
+        <div>
+            <div style={{ marginBottom: collapsedSections.transactions ? 8 : 16, ...vaultSectionFrameStyle() }}>
                 <div
                     onClick={() => setCollapsedSections(p => ({ ...p, transactions: !p.transactions }))}
                     style={vaultHeaderRowStyle(T.status.blue, Boolean(collapsedSections.transactions))}

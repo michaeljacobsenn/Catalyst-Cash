@@ -444,11 +444,15 @@ export const DEFAULT_CATALOG = {
     },
     "US Bank": {
       personal: [
+        "U.S. Bank Smartly Visa Signature Card",
         "U.S. Bank Altitude Reserve Visa Infinite Card",
         "U.S. Bank Altitude Go Visa Signature Card",
         "U.S. Bank Altitude Connect Visa Signature Card",
         "U.S. Bank Cash+ Visa Signature Card",
         "U.S. Bank Shopper Cash Rewards Visa Signature Card",
+        "U.S. Bank Cash Rewards Visa Signature Card",
+        "U.S. Bank Shield Visa Card",
+        "U.S. Bank Secured Visa Card",
         "Kroger Rewards World Elite Mastercard",
         "Ralphs Rewards World Elite Mastercard",
       ],
@@ -472,12 +476,24 @@ export const DEFAULT_CATALOG = {
         "Wells Fargo Active Cash Card",
         "Wells Fargo Autograph Card",
         "Wells Fargo Autograph Journey Card",
+        "Wells Fargo Attune Card",
         "Wells Fargo Reflect Card",
         "Bilt World Elite Mastercard",
+        "One Key Card",
+        "One Key+ Card",
         "Choice Privileges Mastercard",
         "Choice Privileges Select Mastercard",
       ],
       business: ["Signify Business Cash Card by Wells Fargo"],
+    },
+    "Bread Financial": {
+      personal: [
+        "Bread Cashback American Express Credit Card",
+        "Bread Rewards American Express Credit Card",
+        "AAA Daily Advantage Visa Signature Credit Card",
+        "AAA Travel Advantage Visa Signature Credit Card",
+      ],
+      business: [],
     },
     "Citizens Bank": {
       personal: [

@@ -19,6 +19,16 @@ const SAFE_KEY_ID_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
 const SAFE_SIGNATURE_PATTERN = /^[A-Za-z0-9+/=_-]{32,512}$/;
 const SUPPORTED_SIGNATURE_ALGORITHMS = new Set(["Ed25519", "HMAC-SHA256"]);
 const SUPPORTED_PUBLIC_KEY_ALGORITHMS = new Set(["Ed25519"]);
+const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
+  "REWARDS_CATALOG",
+  "VALUATIONS",
+  "VALUATIONS_METADATA",
+  "MERCHANT_DATABASE",
+  "CANCELLATION_LINKS",
+  "NEGOTIATION_TEMPLATES",
+  "PUBLIC_OFFERS",
+  "PUBLIC_WELCOME_BONUSES",
+];
 
 async function injectCancellationLinksPayload(payload) {
   const { injectOTACancellationLinks } = await import("./tabs/renewals/helpers");
@@ -28,6 +38,16 @@ async function injectCancellationLinksPayload(payload) {
 async function injectNegotiationTemplatesPayload(payload) {
   const { injectOTANegotiationTemplates } = await import("./negotiation.js");
   return injectOTANegotiationTemplates(payload);
+}
+
+async function injectPublicOffersPayload(payload) {
+  const { injectOTAPublicOffers } = await import("./publicOffersCatalog.js");
+  return injectOTAPublicOffers(payload);
+}
+
+async function injectPublicWelcomeBonusesPayload(payload) {
+  const { injectOTAPublicWelcomeBonuses } = await import("./publicWelcomeBonusCatalog.js");
+  return injectOTAPublicWelcomeBonuses(payload);
 }
 
 function parseCatalogTimestamp(value) {
@@ -93,10 +113,15 @@ function isSafeVersion(value) {
 function getSignedEnvelopePayload(envelope) {
   if (isPlainObject(envelope?.payload)) return envelope.payload;
   const legacyPayload = {};
-  for (const key of ["REWARDS_CATALOG", "VALUATIONS", "VALUATIONS_METADATA", "MERCHANT_DATABASE", "CANCELLATION_LINKS", "NEGOTIATION_TEMPLATES"]) {
+  for (const key of CATALOG_ENDPOINT_PAYLOAD_KEYS) {
     if (envelope?.[key] != null) legacyPayload[key] = envelope[key];
   }
   return Object.keys(legacyPayload).length > 0 ? legacyPayload : null;
+}
+
+function hasCatalogEndpointPayload(envelope) {
+  const payload = isPlainObject(envelope?.payload) ? envelope.payload : envelope;
+  return CATALOG_ENDPOINT_PAYLOAD_KEYS.some((key) => payload?.[key] != null);
 }
 
 function validateSignatureMetadata(signature) {
@@ -168,7 +193,13 @@ export function validateSignedOtaCatalogEnvelope(envelope, options = {}) {
   if (payload.NEGOTIATION_TEMPLATES != null && !Array.isArray(payload.NEGOTIATION_TEMPLATES)) {
     return signedCatalogValidationFailure("negotiation_templates_payload_not_array");
   }
-  if (!payload.REWARDS_CATALOG && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES) {
+  if (payload.PUBLIC_OFFERS != null && !Array.isArray(payload.PUBLIC_OFFERS)) {
+    return signedCatalogValidationFailure("public_offers_payload_not_array");
+  }
+  if (payload.PUBLIC_WELCOME_BONUSES != null && !Array.isArray(payload.PUBLIC_WELCOME_BONUSES)) {
+    return signedCatalogValidationFailure("public_welcome_bonuses_payload_not_array");
+  }
+  if (!payload.REWARDS_CATALOG && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES) {
     return signedCatalogValidationFailure("payload_empty");
   }
 
@@ -381,6 +412,15 @@ function validateCatalogEnvelope(payload) {
   return true;
 }
 
+function validateCatalogSyncEnvelope(payload) {
+  const signedEnvelope = validateSignedOtaCatalogEnvelope(payload);
+  if (!signedEnvelope.valid) {
+    log.warn("ota", `Remote catalog envelope failed validation (${signedEnvelope.reason}). Not caching.`);
+    return false;
+  }
+  return validateCatalogEnvelope(payload);
+}
+
 function validateMerchantsPayload(merchants) {
   if (!Array.isArray(merchants) || merchants.length === 0) return false;
   const seenIds = new Set();
@@ -498,6 +538,38 @@ export function injectCachedOTA() {
           log.warn("ota", "Failed to inject cached Negotiation Templates.", { error: error?.message || String(error) });
         });
     }
+
+    const cachedPublicOffers = localStorage.getItem("ota_public_offers");
+    if (cachedPublicOffers) {
+      void injectPublicOffersPayload(JSON.parse(cachedPublicOffers))
+        .then((applied) => {
+          if (applied) {
+            log.info("ota", "Injected cached Public Offers.");
+            return;
+          }
+          log.warn("ota", "Cached public offers failed validation. Using built-in defaults.");
+          localStorage.removeItem("ota_public_offers");
+        })
+        .catch((error) => {
+          log.warn("ota", "Failed to inject cached Public Offers.", { error: error?.message || String(error) });
+        });
+    }
+
+    const cachedPublicWelcomeBonuses = localStorage.getItem("ota_public_welcome_bonuses");
+    if (cachedPublicWelcomeBonuses) {
+      void injectPublicWelcomeBonusesPayload(JSON.parse(cachedPublicWelcomeBonuses))
+        .then((applied) => {
+          if (applied) {
+            log.info("ota", "Injected cached Public Welcome Bonuses.");
+            return;
+          }
+          log.warn("ota", "Cached public welcome bonuses failed validation. Using built-in defaults.");
+          localStorage.removeItem("ota_public_welcome_bonuses");
+        })
+        .catch((error) => {
+          log.warn("ota", "Failed to inject cached Public Welcome Bonuses.", { error: error?.message || String(error) });
+        });
+    }
   } catch (e) {
     log.error("ota", "Failed to inject cached OTA payloads", { error: e?.message || String(e) });
   }
@@ -523,8 +595,8 @@ export async function syncOTAData() {
 
     if (catalogResult.status === 'fulfilled' && catalogResult.value) {
       const payload = catalogResult.value;
-      const remoteCatalogOlderThanBuiltIn = payload.REWARDS_CATALOG && isRemoteCatalogOlderThanBuiltIn(payload);
-      const catalogEnvelopeValid = remoteCatalogOlderThanBuiltIn || !payload.REWARDS_CATALOG || validateCatalogEnvelope(payload);
+      const remoteCatalogOlderThanBuiltIn = Boolean(payload.REWARDS_CATALOG && isRemoteCatalogOlderThanBuiltIn(payload));
+      const catalogEnvelopeValid = remoteCatalogOlderThanBuiltIn || !hasCatalogEndpointPayload(payload) || validateCatalogSyncEnvelope(payload);
       if (remoteCatalogOlderThanBuiltIn) {
         skippedOlderCatalog = true;
         clearCachedCatalogOverrideIfOlderThanBuiltIn();
@@ -564,7 +636,7 @@ export async function syncOTAData() {
       // Cancellation links + negotiation templates ride in the same signed catalog
       // envelope. Persist + hot-apply only when present and accepted by the
       // module-level validators (which enforce https-only URLs / template shape).
-      if (!remoteCatalogOlderThanBuiltIn && payload.CANCELLATION_LINKS != null) {
+      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.CANCELLATION_LINKS != null) {
         if (await injectCancellationLinksPayload(payload.CANCELLATION_LINKS)) {
           localStorage.setItem("ota_cancellation_links", JSON.stringify(payload.CANCELLATION_LINKS));
           log.info("ota", "Cached + applied latest Cancellation Links payload.");
@@ -572,12 +644,28 @@ export async function syncOTAData() {
           log.warn("ota", "Remote cancellation links failed validation. Not caching.");
         }
       }
-      if (!remoteCatalogOlderThanBuiltIn && payload.NEGOTIATION_TEMPLATES != null) {
+      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.NEGOTIATION_TEMPLATES != null) {
         if (await injectNegotiationTemplatesPayload(payload.NEGOTIATION_TEMPLATES)) {
           localStorage.setItem("ota_negotiation_templates", JSON.stringify(payload.NEGOTIATION_TEMPLATES));
           log.info("ota", "Cached + applied latest Negotiation Templates payload.");
         } else {
           log.warn("ota", "Remote negotiation templates failed validation. Not caching.");
+        }
+      }
+      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.PUBLIC_OFFERS != null) {
+        if (await injectPublicOffersPayload(payload.PUBLIC_OFFERS)) {
+          localStorage.setItem("ota_public_offers", JSON.stringify(payload.PUBLIC_OFFERS));
+          log.info("ota", "Cached + applied latest Public Offers payload.");
+        } else {
+          log.warn("ota", "Remote public offers failed validation. Not caching.");
+        }
+      }
+      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.PUBLIC_WELCOME_BONUSES != null) {
+        if (await injectPublicWelcomeBonusesPayload(payload.PUBLIC_WELCOME_BONUSES)) {
+          localStorage.setItem("ota_public_welcome_bonuses", JSON.stringify(payload.PUBLIC_WELCOME_BONUSES));
+          log.info("ota", "Cached + applied latest Public Welcome Bonuses payload.");
+        } else {
+          log.warn("ota", "Remote public welcome bonuses failed validation. Not caching.");
         }
       }
     }

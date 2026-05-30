@@ -24,6 +24,18 @@ const CATEGORY_KEYS = new Set([
 ]);
 const CARD_STATUS_VALUES = new Set(["active", "discontinued"]);
 const ROTATING_STATUS_VALUES = new Set(["tba"]);
+const PUBLIC_OFFER_CATEGORIES = new Set([
+  "dining",
+  "groceries",
+  "gas",
+  "travel",
+  "online_shopping",
+  "streaming",
+  "drugstores",
+  "shipping",
+  "utilities",
+  "catch-all",
+]);
 
 function parseIsoDate(value) {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -140,6 +152,86 @@ function validateCaps(caps, cardName, errors) {
   }
 }
 
+function isHttpsUrl(value) {
+  if (value == null) return true;
+  if (typeof value !== "string" || value.length > 240) return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function validateCardMatchers(matchers, fieldName, errors) {
+  assert(Array.isArray(matchers) && matchers.length > 0, `${fieldName} must include at least one card matcher`, errors);
+  if (!Array.isArray(matchers)) return;
+  matchers.forEach((matcher, index) => {
+    const prefix = `${fieldName}[${index}]`;
+    assert(matcher && typeof matcher === "object" && !Array.isArray(matcher), `${prefix} must be an object`, errors);
+    if (!matcher || typeof matcher !== "object" || Array.isArray(matcher)) return;
+    const hasIssuer = typeof matcher.issuer === "string" && matcher.issuer.trim().length > 0;
+    const hasNames = Array.isArray(matcher.names) && matcher.names.some((name) => typeof name === "string" && name.trim().length > 0);
+    assert(hasIssuer || hasNames, `${prefix} must include issuer or names`, errors);
+    if (matcher.names != null) {
+      assert(Array.isArray(matcher.names) && matcher.names.length <= 16, `${prefix}.names must be an array with 16 or fewer entries`, errors);
+    }
+    if (matcher.requiresProductMatch != null) {
+      assert(typeof matcher.requiresProductMatch === "boolean", `${prefix}.requiresProductMatch must be boolean`, errors);
+    }
+  });
+}
+
+function validatePublicOffers(offers, filePath, errors) {
+  if (offers == null) return;
+  assert(Array.isArray(offers), `${filePath} PUBLIC_OFFERS must be an array`, errors);
+  if (!Array.isArray(offers)) return;
+  const seenIds = new Set();
+  offers.forEach((offer, index) => {
+    const field = `${filePath} PUBLIC_OFFERS[${index}]`;
+    assert(offer && typeof offer === "object" && !Array.isArray(offer), `${field} must be an object`, errors);
+    if (!offer || typeof offer !== "object" || Array.isArray(offer)) return;
+    assert(typeof offer.id === "string" && offer.id.startsWith("pub:"), `${field}.id must start with pub:`, errors);
+    assert(!seenIds.has(String(offer.id).toLowerCase()), `${field}.id is duplicated`, errors);
+    seenIds.add(String(offer.id).toLowerCase());
+    assert(typeof offer.title === "string" && offer.title.trim().length > 0, `${field}.title is required`, errors);
+    assert(Boolean(offer.merchantName || offer.category), `${field} needs merchantName or category`, errors);
+    if (offer.category != null) assert(PUBLIC_OFFER_CATEGORIES.has(offer.category), `${field}.category is invalid`, errors);
+    for (const key of ["percentBack", "fixedValue", "minSpend", "maxReward"]) {
+      if (offer[key] != null) assert(Number(offer[key]) >= 0, `${field}.${key} must be non-negative`, errors);
+    }
+    assert((Number(offer.percentBack) || 0) > 0 || (Number(offer.fixedValue) || 0) > 0, `${field} needs percentBack or fixedValue`, errors);
+    if (offer.expiresAt != null) assert(Boolean(parseIsoDate(offer.expiresAt)), `${field}.expiresAt must be a valid date`, errors);
+    validateCardMatchers(offer.cardMatchers, `${field}.cardMatchers`, errors);
+  });
+}
+
+function validatePublicWelcomeBonuses(bonuses, filePath, errors) {
+  if (bonuses == null) return;
+  assert(Array.isArray(bonuses), `${filePath} PUBLIC_WELCOME_BONUSES must be an array`, errors);
+  if (!Array.isArray(bonuses)) return;
+  const seenIds = new Set();
+  bonuses.forEach((bonus, index) => {
+    const field = `${filePath} PUBLIC_WELCOME_BONUSES[${index}]`;
+    assert(bonus && typeof bonus === "object" && !Array.isArray(bonus), `${field} must be an object`, errors);
+    if (!bonus || typeof bonus !== "object" || Array.isArray(bonus)) return;
+    assert(typeof bonus.id === "string" && bonus.id.startsWith("bonus:"), `${field}.id must start with bonus:`, errors);
+    assert(!seenIds.has(String(bonus.id).toLowerCase()), `${field}.id is duplicated`, errors);
+    seenIds.add(String(bonus.id).toLowerCase());
+    for (const key of ["issuer", "cardName", "title", "rewardCurrency"]) {
+      assert(typeof bonus[key] === "string" && bonus[key].trim().length > 0, `${field}.${key} is required`, errors);
+    }
+    assert(Number(bonus.rewardAmount) > 0, `${field}.rewardAmount must be positive`, errors);
+    assert(Number(bonus.spendRequired) > 0, `${field}.spendRequired must be positive`, errors);
+    assert(Number(bonus.spendWindowDays) > 0 && Number(bonus.spendWindowDays) <= 730, `${field}.spendWindowDays is out of range`, errors);
+    assert(Boolean(parseIsoDate(bonus.verifiedAt)), `${field}.verifiedAt must be a valid date`, errors);
+    assert(isHttpsUrl(bonus.source), `${field}.source must be an https URL`, errors);
+    if (bonus.startsAt != null) assert(Boolean(parseIsoDate(bonus.startsAt)), `${field}.startsAt must be a valid date`, errors);
+    if (bonus.endsAt != null) assert(Boolean(parseIsoDate(bonus.endsAt)), `${field}.endsAt must be a valid date`, errors);
+    if (bonus.isVariableOffer != null) assert(typeof bonus.isVariableOffer === "boolean", `${field}.isVariableOffer must be boolean`, errors);
+    validateCardMatchers(bonus.cardMatchers, `${field}.cardMatchers`, errors);
+  });
+}
+
 function validateCatalog(filePath) {
   const errors = [];
   const raw = fs.readFileSync(filePath, "utf8");
@@ -152,6 +244,8 @@ function validateCatalog(filePath) {
   assert(Boolean(parseIsoDate(payload.reviewedAt)), `${filePath} is missing a valid reviewedAt`, errors);
   assert(catalog && typeof catalog === "object" && !Array.isArray(catalog), `${filePath} is missing REWARDS_CATALOG`, errors);
   validateValuations(payload, filePath, errors);
+  validatePublicOffers(payload.PUBLIC_OFFERS, filePath, errors);
+  validatePublicWelcomeBonuses(payload.PUBLIC_WELCOME_BONUSES, filePath, errors);
 
   if (catalog && typeof catalog === "object") {
     for (const [cardName, rules] of Object.entries(catalog)) {

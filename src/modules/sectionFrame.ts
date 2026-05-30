@@ -2,9 +2,16 @@ import type { CSSProperties } from "react";
 
 import { T } from "./constants.js";
 
+function sectionColorAlpha(color: string, alphaHex: string): string {
+  if (/^#[0-9a-f]{6}$/i.test(color)) return `${color}${alphaHex}`;
+  const alpha = Number.parseInt(alphaHex, 16);
+  const percent = Number.isFinite(alpha) ? Math.round((alpha / 255) * 1000) / 10 : 100;
+  return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+}
+
 // Semantic flat-section tones:
 // green = cash/safe/positive, red = debt/over, amber = watch/bills,
-// purple = primary/AI/action, blue = investments.
+// purple = primary/AI/action, growth-mint = investments.
 export const SECTION_TONES = {
   cash: T.status.green,
   debt: T.status.red,
@@ -12,7 +19,7 @@ export const SECTION_TONES = {
   bills: T.status.amber,
   primary: T.accent.primary,
   action: T.accent.primary,
-  investments: T.status.blue,
+  investments: T.accent.portfolioAsset || T.accent.emerald,
   neutral: T.border.default,
 } as const;
 
@@ -21,8 +28,8 @@ export function sectionIconTileStyle(color: string, size = 34): CSSProperties {
     width: size,
     height: size,
     borderRadius: T.radius.sm - 1,
-    background: `${color}12`,
-    border: `1px solid ${color}18`,
+    background: sectionColorAlpha(color, "12"),
+    border: `1px solid ${sectionColorAlpha(color, "18")}`,
     color,
     display: "flex",
     alignItems: "center",
@@ -72,7 +79,7 @@ export function sectionOpenStyle(tone: string, options: { gap?: number; padding?
     display: "grid",
     gap: options.gap ?? 12,
     padding: options.padding ?? "16px 0 0",
-    borderTop: `1px solid ${tone}${separatorAlpha}`,
+    borderTop: `1px solid ${sectionColorAlpha(tone, separatorAlpha)}`,
     background: "transparent",
     boxShadow: "none",
   };

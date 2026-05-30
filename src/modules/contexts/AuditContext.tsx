@@ -104,14 +104,13 @@ interface AuditContextValue {
   setTrendContext: Dispatch<SetStateAction<TrendContextEntry[]>>;
   instructionHash: string | null;
   setInstructionHash: Dispatch<SetStateAction<string | null>>;
-  handleSubmit: (msg: string, formData: AuditFormData, testMode?: boolean, manualResultText?: string | null) => Promise<void>;
+  handleSubmit: (msg: string, formData: AuditFormData, testMode?: boolean) => Promise<void>;
   handleCancelAudit: () => void;
   abortActiveAudit: (reason?: string) => void;
   clearAll: () => Promise<void>;
   factoryReset: () => Promise<void>;
   deleteHistoryItem: (auditToDelete: AuditRecord) => void;
   isAuditReady: boolean;
-  handleManualImport: (resultText: string) => Promise<void>;
   isTest: boolean;
   historyLimit: number;
   recoverableAuditDraft: AuditDraftRecord | null;
@@ -147,7 +146,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
 
   const { cards, renewals, cardAnnualFees, bankAccounts, setBadges } = usePortfolio();
   const { lines: budgetLines, cycleIncome } = useBudget();
-  const { navTo, onboardingComplete, setResultsBackTarget } = useNavigation();
+  const { navTo, onboardingComplete } = useNavigation();
 
   const [current, setCurrent] = useState<AuditRecord | null>(null);
   const [history, setHistory] = useState<AuditRecord[]>([]);
@@ -365,20 +364,20 @@ export function AuditProvider({ children }: AuditProviderProps) {
   }, [toast]);
 
   const handleSubmit = useCallback<AuditContextValue["handleSubmit"]>(
-    async (msg, formData, testMode = false, manualResultText = null) => {
+    async (msg, formData, testMode = false) => {
       const trimmedApiKey = typeof apiKey === "string" ? apiKey.trim() : "";
       const provider = getProvider(aiProvider) as { isBackend?: boolean; supportsStreaming?: boolean };
       const isBackendMode = !!provider.isBackend;
-      if (!manualResultText && !isBackendMode && !trimmedApiKey) {
+      if (!isBackendMode && !trimmedApiKey) {
         toast.error("Set your API key in Settings first.");
         navTo("settings");
         return;
       }
-      if (!manualResultText && !aiConsent) {
+      if (!aiConsent) {
         setShowAiConsent(true);
         return;
       }
-      if (!manualResultText && !readOnlineStatus()) {
+      if (!readOnlineStatus()) {
         toast.error("You're offline.");
         return;
       }
@@ -410,16 +409,11 @@ export function AuditProvider({ children }: AuditProviderProps) {
       let rewardDecisionPromptContext: unknown = null;
 
       try {
-        if (manualResultText) {
-          raw = manualResultText;
-          auditRawRef.current = raw;
-          setStreamText(raw);
-        } else {
-          // Structured audits are parsed as strict JSON after the call completes.
-          // Streaming improves chat UX, but it increases the risk of partial or
-          // malformed audit payloads if a provider emits incomplete SSE chunks.
-          // Keep audits on the reliable non-streaming path.
-          const useStream = false;
+        // Structured audits are parsed as strict JSON after the call completes.
+        // Streaming improves chat UX, but it increases the risk of partial or
+        // malformed audit payloads if a provider emits incomplete SSE chunks.
+        // Keep audits on the reliable non-streaming path.
+        const useStream = false;
           promptRenewals = [...renewals, ...cardAnnualFees];
 
           strategyCards = mergeSnapshotDebts(
@@ -621,7 +615,6 @@ export function AuditProvider({ children }: AuditProviderProps) {
           setAuditLoadingPhase("analysis");
           const newApiHistory = [...apiHistory, { role: "user", content: msg }, { role: "assistant", content: raw }];
           await db.set(historyKey, newApiHistory.slice(-8));
-        }
 
         let parsed = null as ParsedAudit | null;
         const primaryAuditLogId = consumeLastAuditLogId();
@@ -636,7 +629,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
         try {
           parsed = parseAudit(raw) as ParsedAudit | null;
 
-          if (!parsed && !manualResultText && computedStrategy && scrubber && deviceId) {
+          if (!parsed && computedStrategy && scrubber && deviceId) {
             log.warn("audit", "Primary parse failed; retrying with critical-field prompt");
             await reportAuditLogOutcome(primaryAuditLogId, false, false);
             const retryRaw = await callAudit(
@@ -664,7 +657,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
             parsed = parseAudit(raw) as ParsedAudit | null;
           }
 
-          if (!parsed && !manualResultText) {
+          if (!parsed) {
             hitDegradedFallback = true;
             parsed = buildDegradedParsedAudit({
               raw,
@@ -887,28 +880,26 @@ export function AuditProvider({ children }: AuditProviderProps) {
           );
 
           // Fire App Store rating prompt after 3rd real audit (ratePrompt handles cooldown)
-          if (!manualResultText) {
-            const realAuditCount = nextHistory.filter((a) => !a.isTest).length;
-            if (realAuditCount === 1) {
-              void trackFunnel("first_audit_completed");
-            }
-            maybeRequestReview(realAuditCount).catch(() => {});
-            maybeShowReferralShareNudge(realAuditCount).catch(() => {});
+          const realAuditCount = nextHistory.filter((a) => !a.isTest).length;
+          if (realAuditCount === 1) {
+            void trackFunnel("first_audit_completed");
+          }
+          maybeRequestReview(realAuditCount).catch(() => {});
+          maybeShowReferralShareNudge(realAuditCount).catch(() => {});
 
-            // Budget overrun notification — fires ~2s after audit saves
-            // Only triggers if user has budget lines and OS permission is granted
-            if (budgetLines.length > 0 && parsed.categories) {
-              const freq = financialConfig.payFrequency || "bi-weekly";
-              const cats = parsed.categories as Record<string, { total?: number }>;
-              const overruns = budgetLines
-                .map(l => {
-                  const cycleActual = getActualSpendForLine(cats, l.name, freq) as number;
-                  return { name: l.name, icon: l.icon, amount: l.amount, actual: cycleActual };
-                })
-                .filter(r => r.actual > r.amount && r.amount > 0);
-              if (overruns.length > 0) {
-                scheduleOverrunNotification(overruns).catch(() => {});
-              }
+          // Budget overrun notification — fires ~2s after audit saves
+          // Only triggers if user has budget lines and OS permission is granted
+          if (budgetLines.length > 0 && parsed.categories) {
+            const freq = financialConfig.payFrequency || "bi-weekly";
+            const cats = parsed.categories as Record<string, { total?: number }>;
+            const overruns = budgetLines
+              .map(l => {
+                const cycleActual = getActualSpendForLine(cats, l.name, freq) as number;
+                return { name: l.name, icon: l.icon, amount: l.amount, actual: cycleActual };
+              })
+              .filter(r => r.actual > r.amount && r.amount > 0);
+            if (overruns.length > 0) {
+              scheduleOverrunNotification(overruns).catch(() => {});
             }
           }
 
@@ -946,7 +937,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
               : "Audit complete"
         );
 
-        if (!testMode && !manualResultText) {
+        if (!testMode) {
           recordAuditUsage().catch(() => {});
         }
 
@@ -1034,7 +1025,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
         } else if (isAbort) {
           setError("Audit was interrupted before completion. Your inputs are still here.");
         } else {
-          if (!manualResultText && computedStrategy && partialRaw) {
+          if (computedStrategy && partialRaw) {
             try {
               const pendingChargesTotal = Array.isArray(formData?.pendingCharges)
                 ? formData.pendingCharges.reduce((sum, charge) => sum + (parseCurrency(charge?.amount) || 0), 0)
@@ -1254,56 +1245,6 @@ export function AuditProvider({ children }: AuditProviderProps) {
     navTo(remainingHistory.length > 0 ? "history" : "audit");
   }, [current, history, navTo]);
 
-  const handleManualImport = useCallback(async (resultText: string): Promise<void> => {
-    if (!resultText) return;
-    setResultsBackTarget("history");
-    setLoading(true);
-    setError(null);
-    setAuditLoadingPhase("finalize");
-    try {
-      const parsedAudit = parseAudit(resultText) as ParsedAudit | null;
-      if (!parsedAudit) throw new Error("Imported text is not valid Catalyst Cash audit JSON.");
-      const parsed = validateParsedAuditConsistency(parsedAudit) as ParsedAudit;
-      if (parsed.mode !== "DEGRADED") {
-        const contributionUpdates = buildContributionAutoUpdates(parsed, resultText, financialConfig);
-        if (contributionUpdates) {
-          setFinancialConfig((prev) => ({ ...prev, ...contributionUpdates }));
-        }
-      }
-      const today = new Date().toISOString().split("T")[0] ?? new Date().toISOString().slice(0, 10);
-      const audit = normalizeAuditRecordNextAction({
-        date: today,
-        ts: new Date().toISOString(),
-        form: { date: today },
-        parsed,
-        isTest: false,
-        moveChecks: {},
-      }) as AuditRecord;
-      setCurrent(audit);
-      setMoveChecks({});
-      setViewing(null);
-      setHistory((prev) => {
-        const next = buildRetainedAuditHistory(audit, prev);
-        db.set("audit-history", next);
-        return next;
-      });
-      await Promise.all([db.set("current-audit", audit), db.set("move-states", {})]);
-      await clearAuditDraft();
-      navTo("results", audit);
-      haptic.success();
-      toast.success("Audit imported successfully");
-    } catch (importError: unknown) {
-      const message = importError instanceof Error ? importError.message : "Failed to parse response";
-      setError(message);
-      haptic.error();
-      toast.error(message);
-    } finally {
-      setLoading(false);
-      setStreamText("");
-      setAuditLoadingPhase("bundling");
-    }
-  }, [clearAuditDraft, financialConfig, navTo, setFinancialConfig, setResultsBackTarget, toast]);
-
   const value: AuditContextValue = {
     current,
     setCurrent,
@@ -1335,7 +1276,6 @@ export function AuditProvider({ children }: AuditProviderProps) {
     factoryReset,
     deleteHistoryItem,
     isAuditReady,
-    handleManualImport,
     isTest,
     historyLimit,
     recoverableAuditDraft,

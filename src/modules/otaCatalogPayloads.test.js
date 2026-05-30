@@ -9,6 +9,16 @@ import {
   resetNegotiationTemplatesToBundled,
 } from "./negotiation.js";
 import {
+  getActivePublicOffers,
+  injectOTAPublicOffers,
+  resetPublicOffersToBundled,
+} from "./publicOffersCatalog.js";
+import {
+  getActivePublicWelcomeBonuses,
+  injectOTAPublicWelcomeBonuses,
+  resetPublicWelcomeBonusesToBundled,
+} from "./publicWelcomeBonusCatalog.js";
+import {
   getActiveCancellationLinks,
   getCancelUrl,
   injectOTACancellationLinks,
@@ -24,15 +34,21 @@ const catalog = JSON.parse(fs.readFileSync(CATALOG_PATH, "utf8"));
 afterEach(() => {
   resetCancellationLinksToBundled();
   resetNegotiationTemplatesToBundled();
+  resetPublicOffersToBundled();
+  resetPublicWelcomeBonusesToBundled();
 });
 
 describe("published catalog.json embedded OTA payloads", () => {
-  it("carries CANCELLATION_LINKS and NEGOTIATION_TEMPLATES alongside REWARDS_CATALOG", () => {
+  it("carries embedded OTA payloads alongside REWARDS_CATALOG", () => {
     expect(catalog.REWARDS_CATALOG && typeof catalog.REWARDS_CATALOG === "object").toBe(true);
     expect(catalog.CANCELLATION_LINKS && typeof catalog.CANCELLATION_LINKS === "object").toBe(true);
     expect(Array.isArray(catalog.NEGOTIATION_TEMPLATES)).toBe(true);
+    expect(Array.isArray(catalog.PUBLIC_OFFERS)).toBe(true);
+    expect(Array.isArray(catalog.PUBLIC_WELCOME_BONUSES)).toBe(true);
     expect(Object.keys(catalog.CANCELLATION_LINKS).length).toBeGreaterThan(0);
     expect(catalog.NEGOTIATION_TEMPLATES.length).toBeGreaterThan(0);
+    expect(catalog.PUBLIC_OFFERS.length).toBeGreaterThan(0);
+    expect(catalog.PUBLIC_WELCOME_BONUSES.length).toBeGreaterThan(0);
   });
 
   it("CANCELLATION_LINKS payload is accepted by injectOTACancellationLinks and resolves via getCancelUrl", () => {
@@ -55,5 +71,17 @@ describe("published catalog.json embedded OTA payloads", () => {
     // A known negotiable merchant still matches after applying the published set.
     const match = getNegotiableMerchant("Comcast Xfinity autopay");
     expect(match).not.toBeNull();
+  });
+
+  it("PUBLIC_OFFERS payload is accepted by injectOTAPublicOffers", () => {
+    const applied = injectOTAPublicOffers(catalog.PUBLIC_OFFERS);
+    expect(applied).toBe(true);
+    expect(getActivePublicOffers()).toHaveLength(catalog.PUBLIC_OFFERS.length);
+  });
+
+  it("PUBLIC_WELCOME_BONUSES payload is accepted by injectOTAPublicWelcomeBonuses", () => {
+    const applied = injectOTAPublicWelcomeBonuses(catalog.PUBLIC_WELCOME_BONUSES);
+    expect(applied).toBe(true);
+    expect(getActivePublicWelcomeBonuses()).toHaveLength(catalog.PUBLIC_WELCOME_BONUSES.length);
   });
 });

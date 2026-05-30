@@ -640,10 +640,16 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                             title="Other Assets"
                             icon={<Wallet size={14} color={assetHeaderAccent} />}
                             color={assetHeaderAccent}
-                            count={
-                                excludedOtherAssetCount > 0
-                                    ? `${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"} / ${excludedOtherAssetCount} excluded`
-                                    : `${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"}`
+                            count={`${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"}`}
+                            action={
+                                excludedOtherAssetCount > 0 ? (
+                                    <span
+                                        title={`${excludedOtherAssetCount} excluded from the Portfolio Snapshot total. Values still show in Other Assets.`}
+                                        style={vaultMetricPillStyle(T.status.amber, { maxWidth: 92 })}
+                                    >
+                                        {excludedOtherAssetCount} excluded
+                                    </span>
+                                ) : null
                             }
                             balance={totalCountedOtherAssets > 0 ? fmt(totalCountedOtherAssets) : "None"}
                             expanded={!collapsedSections.otherAssets}

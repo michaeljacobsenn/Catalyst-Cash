@@ -412,7 +412,6 @@ interface InputFormProps {
   cardAnnualFees: Renewal[];
   cards: PortfolioCard[];
   bankAccounts: BankAccount[];
-  onManualImport: (resultText: string) => void | Promise<void>;
   toast: ToastApi;
   financialConfig: InputFormConfig;
   setFinancialConfig: SetFinancialConfig;

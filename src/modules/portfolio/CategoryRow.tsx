@@ -161,7 +161,8 @@ export function CategoryRow({
               fontWeight: 800,
               lineHeight: 1,
               whiteSpace: "nowrap",
-              overflow: "visible",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
             }}
           >
             {count}

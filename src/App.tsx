@@ -12,7 +12,6 @@
   import {
     useAutoICloudBackup,
     useBootServices,
-    useClipboardAuditImport,
     useHeaderChrome,
     useHouseholdSync,
     useLoadReadyHaptic,
@@ -210,7 +209,6 @@ function CatalystCashShell() {
     abortActiveAudit,
     clearAll,
     isAuditReady,
-    handleManualImport,
     isTest,
     recoverableAuditDraft,
     activeAuditDraftView,
@@ -474,8 +472,6 @@ function CatalystCashShell() {
     setHeaderHidden,
     lastScrollY,
   });
-  useClipboardAuditImport({ history, handleManualImport, toast });
-
   const toggleMove = async i => {
     haptic.light();
     if (viewing) {
@@ -960,7 +956,6 @@ function CatalystCashShell() {
             onHouseholdSyncConfigured={handleHouseholdSyncConfigured}
             handleRefreshDashboard={handleRefreshDashboard}
             handleSubmit={handleSubmit}
-            handleManualImport={handleManualImport}
             setFinancialConfig={setFinancialConfig}
             inputFormDb={inputFormDb}
             themeTick={themeTick}

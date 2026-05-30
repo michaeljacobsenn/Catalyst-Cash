@@ -14,7 +14,6 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const mocks = vi.hoisted(() => ({
   history: [] as AuditRecord[],
   deleteHistoryItem: vi.fn(),
-  handleManualImport: vi.fn(),
   navTo: vi.fn(),
   setResultsBackTarget: vi.fn(),
   exportAuditCSV: vi.fn(),
@@ -27,7 +26,6 @@ vi.mock("../contexts/AuditContext.js", () => ({
   useAudit: () => ({
     history: mocks.history,
     deleteHistoryItem: mocks.deleteHistoryItem,
-    handleManualImport: mocks.handleManualImport,
   }),
 }));
 
@@ -110,7 +108,6 @@ async function clickElement(element: HTMLElement | undefined) {
 beforeEach(() => {
   mocks.history = [];
   mocks.deleteHistoryItem.mockClear();
-  mocks.handleManualImport.mockClear();
   mocks.navTo.mockClear();
   mocks.setResultsBackTarget.mockClear();
   mocks.exportAuditCSV.mockClear();
