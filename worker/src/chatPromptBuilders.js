@@ -78,10 +78,19 @@ function shouldUseOptimizeDoctrine(compactState, latestUserMessage = "") {
   return advancedPattern.test(String(latestUserMessage || ""));
 }
 
-function compactChatPrompt(prompt) {
+function compactChatPrompt(prompt, options = {}) {
   let next = prompt;
   const doctrine = renderChatDoctrineSection({ compact: true });
   const fullDoctrine = renderChatDoctrineSection({ compact: false });
+  // Conditional doctrine gates (default-true for backward compatibility).
+  // Mirrors the audit-side pattern in worker/src/prompts/auditCompaction.js.
+  // INVESTING_READINESS is intentionally NOT gated in chat: users can directly ask
+  // about investing here, and the doctrine helps the model handle those probes alongside
+  // GATE_ENFORCEMENT. Re-evaluate that decision separately if needed.
+  const hasDebtSignal = options?.hasDebtSignal !== false;
+  const hasInvestingRelevance = options?.hasInvestingRelevance !== false;
+  const debtMethodLine = hasDebtSignal ? doctrine.debtMethod : "";
+  const wealthLadderLine = hasInvestingRelevance ? doctrine.wealthLadder : "";
   const compactDisclaimer = prompt.includes("not professional financial, tax, or legal advice")
     ? "Educational only — not professional financial, tax, or legal advice. Consult a licensed advisor before decisions."
     : "Educational only — not professional financial, tax, legal, or investment advice. Consult a licensed advisor before decisions.";
@@ -154,11 +163,11 @@ Use the right spending, investing, or planning lens.
     `## Wealth Building at Every Stage`,
     `## Expanded Financial Situation Awareness`,
     `## Wealth Building at Every Stage
-${doctrine.wealthLadder}
+${wealthLadderLine}
 ${doctrine.stageClassifier}
 ${doctrine.incomeStability}
 ${doctrine.investingReadiness}
-${doctrine.debtMethod}
+${debtMethodLine}
 ${doctrine.surplusAllocation}
 
 `
@@ -2053,6 +2062,35 @@ Use [REMEMBER: ...] only for NEW long-term facts worth saving.
 - Never store temporary moods or one-off states.
 - Place tags at the very end of the response.`;
 
-  const compacted = compactChatPrompt(prompt);
+  // Conditional doctrine gates — mirror the audit-side computation.
+  // Saves ~244 tokens on no-debt early-stage chat users when both gates fire.
+  // INVESTING_READINESS is deliberately left in — chat users can probe investing directly.
+  const compactStateForGate = activeCompactState || current?.parsed?.compactState || null;
+  const cardsForGate = Array.isArray(cards) ? cards : [];
+  const hasDebtSignal = Boolean(
+    cardsForGate.length > 0 ||
+      (Array.isArray(financialConfig?.nonCardDebts) && financialConfig.nonCardDebts.length > 0) ||
+      (compactStateForGate?.debt?.totalBalance && Number(compactStateForGate.debt.totalBalance) > 0) ||
+      compactStateForGate?.debt?.hasRevolving === true
+  );
+  const investingRelevantStagesSet = new Set(["foundation", "wealth_building", "optimize"]);
+  const tracksRetirementForChat = Boolean(
+    financialConfig?.trackRoth ||
+      financialConfig?.trackRothContributions ||
+      financialConfig?.track401k ||
+      financialConfig?.trackHSA ||
+      financialConfig?.trackBrokerage ||
+      financialConfig?.trackCrypto ||
+      financialConfig?.enableHoldings
+  );
+  const gateStage = String(compactStateForGate?.stage || "");
+  const investingGateValueForChat = compactStateForGate?.investing?.gate;
+  const hasInvestingRelevance =
+    !gateStage ||
+    investingRelevantStagesSet.has(gateStage) ||
+    (investingGateValueForChat && investingGateValueForChat !== "blocked") ||
+    tracksRetirementForChat;
+
+  const compacted = compactChatPrompt(prompt, { hasDebtSignal, hasInvestingRelevance });
   return compacted;
 }

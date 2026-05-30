@@ -223,6 +223,25 @@ export const getSystemPromptCore = (config, cards = [], renewals = [], personalR
   const doctrine = renderAuditDoctrineSection({ cSym, compact: false });
   const compactState = context?.compactState || config?.compactState || null;
   const compactStage = String(compactState?.stage || "");
+  // WEALTH_LADDER gate — matches the hasInvestingRelevance computation in getSystemPrompt.
+  // Conservative: include when stage unclassified OR foundation+ OR investing.gate is not blocked
+  // OR user tracks any retirement account.
+  const investingRelevantStagesSet = new Set(["foundation", "wealth_building", "optimize"]);
+  const tracksRetirementForCore = Boolean(
+    config?.trackRoth ||
+      config?.trackRothContributions ||
+      config?.track401k ||
+      config?.trackHSA ||
+      config?.trackBrokerage ||
+      config?.trackCrypto ||
+      config?.enableHoldings
+  );
+  const investingGateValueForCore = compactState?.investing?.gate;
+  const hasInvestingRelevance =
+    !compactStage ||
+    investingRelevantStagesSet.has(compactStage) ||
+    (investingGateValueForCore && investingGateValueForCore !== "blocked") ||
+    tracksRetirementForCore;
   const advancedQuestion = /\b(backdoor|mega-?backdoor|tax-loss|tax loss|roth conversion|asset location|hsa-as-retirement|advanced)\b/i.test(
     String(context?.latestUserMessage || context?.userMessage || context?.chatContext || "")
   );
@@ -588,7 +607,7 @@ J) STRATEGIC SINKING FUNDS & ONE-TIME GOALS (VIRTUAL BUCKET TARGETS)
 - For annual / open-ended goals, derive weekly pace from target / 52.
 - Goals never outrank floor protection, minimums, or tax deadlines.`
       : "",
-    buildWealthBuildingSection(config, cSym).trim(),
+    hasInvestingRelevance ? buildWealthBuildingSection(config, cSym).trim() : "",
     retirementTrackingSection.trim(),
     investmentsSection.trim(),
     contractorRulesSection.trim(),
@@ -653,11 +672,46 @@ Output only JSON.
       : "";
 
   const memBlock = memoryBlock ? "\n\n" + memoryBlock : "";
+
+  // DEBT_METHOD doctrine gate: only include when the user actually has debt.
+  // Mirrors the OPTIMIZE_STAGE_DOCTRINE pattern. Saves ~181 tokens on no-debt audits.
+  // Conservative: any signal of debt brings the doctrine back.
+  const compactStateForGate = context?.compactState || config?.compactState || null;
+  const hasDebtSignal = Boolean(
+    (Array.isArray(cards) && cards.length > 0) ||
+      (Array.isArray(config?.nonCardDebts) && config.nonCardDebts.length > 0) ||
+      (compactStateForGate?.debt?.totalBalance && Number(compactStateForGate.debt.totalBalance) > 0) ||
+      compactStateForGate?.debt?.hasRevolving === true
+  );
+
+  // INVESTING_READINESS + WEALTH_LADDER gate: only include when investing is plausibly
+  // relevant to the user. Saves ~192 tokens on early-stage users with no retirement
+  // tracking. Conservative: defaults to including the doctrines when stage is null
+  // (model hasn't classified yet) or when the user has any retirement tracking flag.
+  const gateStage = String(compactStateForGate?.stage || "");
+  const investingRelevantStages = new Set(["foundation", "wealth_building", "optimize"]);
+  const tracksRetirement = Boolean(
+    config?.trackRoth ||
+      config?.trackRothContributions ||
+      config?.track401k ||
+      config?.trackHSA ||
+      config?.trackBrokerage ||
+      config?.trackCrypto ||
+      config?.enableHoldings
+  );
+  const investingGateValue = compactStateForGate?.investing?.gate;
+  const hasInvestingRelevance =
+    !gateStage || // stage not yet classified — default to including
+    investingRelevantStages.has(gateStage) ||
+    (investingGateValue && investingGateValue !== "blocked") ||
+    tracksRetirement;
+
   return compactAuditPrompt(
     core + trendBlock + chatBlock + personaBlock + memBlock + taskLayerBlock + providerTweaks + wrapper + attentionAnchor,
     config,
     buildExpandedCoverageLite,
-    cSym
+    cSym,
+    { hasDebtSignal, hasInvestingRelevance }
   );
 }
 

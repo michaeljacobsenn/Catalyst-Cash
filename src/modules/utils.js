@@ -303,7 +303,17 @@ function canonicalizeInvestmentGateStatusLabel(value) {
   const explicit = String(value || "").trim();
   if (!explicit) return "";
   const normalized = explicit.toLowerCase();
-  if (normalized.includes("guard")) return "Guarded. Safety first.";
+  if (
+    normalized.includes("guard") ||
+    normalized.includes("paus") ||
+    normalized.includes("hold") ||
+    normalized.includes("block") ||
+    normalized.includes("closed") ||
+    normalized.includes("safety") ||
+    normalized.includes("wait")
+  ) {
+    return "Guarded. Safety first.";
+  }
   if (
     normalized.includes("open") ||
     normalized.includes("allow") ||
@@ -360,7 +370,7 @@ function normalizeAuditCategories(value) {
   return entries.length > 0 ? Object.fromEntries(entries) : null;
 }
 
-const BLOCKED_GATE_INVESTING_TEXT_PATTERN = /\b(invest(?:ing|ment|ments)?|index[- ]funds?|market|401\s*\(?k\)?|roth|brokerage|ira|match|retirement|dollar[- ]cost|dca)\b/i;
+const BLOCKED_GATE_INVESTING_TEXT_PATTERN = /\b(invest(?:ing|ment|ments)?|index[- ]funds?|market|401\s*\(?k\)?|roth|brokerage|ira|match|retirement|contribut(?:e|ion|ions)?|dollar[- ]cost|dca)\b/i;
 
 function hasBlockedGateInvestingText(value) {
   return typeof value === "string" && BLOCKED_GATE_INVESTING_TEXT_PATTERN.test(value);
@@ -424,9 +434,9 @@ function normalizeCompactState(value) {
   };
 }
 
-function enforceBlockedGateAuditText({ compactState, healthScore, nextAction, weeklyMoves, investments }) {
+function enforceBlockedGateAuditText({ compactState, healthScore, alerts, nextAction, weeklyMoves, investments }) {
   if (compactState?.investing?.gate !== "blocked") {
-    return { compactState, healthScore, nextAction, weeklyMoves, investments };
+    return { compactState, healthScore, alerts, nextAction, weeklyMoves, investments };
   }
 
   const starterTarget = compactState?.floor?.starterTarget;
@@ -456,8 +466,16 @@ function enforceBlockedGateAuditText({ compactState, healthScore, nextAction, we
     ? {
         ...healthScore,
         summary: sanitizeBlockedGateText(healthScore.summary, fallbackSummary),
+        narrative: sanitizeBlockedGateText(healthScore.narrative, fallbackSummary),
       }
     : healthScore;
+  const nextAlerts = Array.isArray(alerts)
+    ? alerts.map((alert) => ({
+        ...alert,
+        title: sanitizeBlockedGateText(alert?.title, "Protect cash floor"),
+        detail: sanitizeBlockedGateText(alert?.detail, fallbackDetail),
+      }))
+    : alerts;
   const nextNextAction = nextAction && typeof nextAction === "object"
     ? {
         ...nextAction,
@@ -476,6 +494,7 @@ function enforceBlockedGateAuditText({ compactState, healthScore, nextAction, we
   return {
     compactState: nextCompactState,
     healthScore: nextHealthScore,
+    alerts: nextAlerts,
     nextAction: coerceNextAction(nextNextAction),
     weeklyMoves: nextWeeklyMoves,
     investments: nextInvestments,
@@ -1362,7 +1381,6 @@ export function parseJSON(raw) {
   const normalizedHeaderCard = normalizeHeaderCard(j.headerCard);
   const normalizedNextAction = normalizeNextAction(j.nextAction);
   const normalizedAlerts = normalizeAlertEntries(j.alertsCard || j.alerts);
-  const alertsCard = normalizedAlerts.lines;
   const { rows: dashboardCard, nonCanonicalCategories } = normalizeDashboardCard(j.dashboardCard);
   const investments = normalizeInvestmentsSummary(j.investments);
   const spendingAnalysis = normalizeSpendingAnalysis(j.spendingAnalysis);
@@ -1439,12 +1457,18 @@ export function parseJSON(raw) {
   const blockedGateAuditText = enforceBlockedGateAuditText({
     compactState,
     healthScore: normalizedHealthScore.value,
+    alerts: normalizedAlerts.items,
     nextAction: normalizedNextAction,
     weeklyMoves: structuredWeeklyMoves,
     investments,
   });
   compactState = blockedGateAuditText.compactState;
   const healthScore = blockedGateAuditText.healthScore;
+  const safeAlertItems = blockedGateAuditText.alerts || normalizedAlerts.items;
+  const safeAlertsCard = safeAlertItems.map((item) => {
+    const prefix = item.level === "critical" ? "Critical:" : item.level === "info" ? "Info:" : "Alert:";
+    return `${prefix} ${item.title}${item.detail && item.detail !== item.title ? `. ${item.detail}` : ""}`;
+  });
   const safeNextAction = blockedGateAuditText.nextAction;
   const safeStructuredWeeklyMoves = blockedGateAuditText.weeklyMoves;
   const safeWeeklyMoves = weeklyMoves;
@@ -1462,7 +1486,7 @@ export function parseJSON(raw) {
     incomeStability,
     debtMethod,
     compactState,
-    alertsCard: normalizedAlerts.items,
+    alertsCard: safeAlertItems,
     dashboardCard,
     weeklyMoves: safeStructuredWeeklyMoves,
     moveItems: safeStructuredMoveItems,
@@ -1489,7 +1513,7 @@ export function parseJSON(raw) {
     debtMethod,
     compactState,
     healthScore, // { score, grade, trend, summary }
-    alertsCard,
+    alertsCard: safeAlertsCard,
     dashboardCard,
     weeklyMoves: safeWeeklyMoves,
     investments: safeInvestments,
@@ -1498,7 +1522,7 @@ export function parseJSON(raw) {
     structured,
     sections: {
       header: `**${new Date().toISOString().split("T")[0]}** · FULL · ${normalizedStatus}`,
-      alerts: alertsCard.join("\n"),
+      alerts: safeAlertsCard.join("\n"),
       dashboard: dashboardCard
         .map(d => `**${d.category}:** ${d.amount} ${d.status ? `(${d.status})` : ""}`)
         .join("\n"),
@@ -1754,7 +1778,13 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
     });
   }
 
-  if (parsed.investments && repairedGateStatus && parsed.investments.gateStatus !== repairedGateStatus) {
+  const existingCanonicalGateStatus = canonicalizeInvestmentGateStatusLabel(parsed?.investments?.gateStatus);
+  const repairedCanonicalGateStatus = canonicalizeInvestmentGateStatusLabel(repairedGateStatus);
+  if (
+    parsed.investments &&
+    repairedGateStatus &&
+    parsed.investments.gateStatus !== repairedGateStatus
+  ) {
     parsed.investments = {
       ...parsed.investments,
       gateStatus: repairedGateStatus,
@@ -1768,12 +1798,14 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
         investments: `**Balance:** ${parsed.investments.balance}\n**As Of:** ${parsed.investments.asOf}\n**Gate:** ${parsed.investments.gateStatus}${parsed.investments.netWorth ? `\n**Net Worth:** ${parsed.investments.netWorth}` : ""}`,
       };
     }
-    consistency.investmentGateRepaired = true;
-    auditFlags.push({
-      code: "investment-gate-repaired",
-      severity: "medium",
-      message: `Investment gate was tightened to "${repairedGateStatus}" because debt, risk flags, or near-term obligations still require cash protection.`,
-    });
+    if (existingCanonicalGateStatus !== repairedCanonicalGateStatus) {
+      consistency.investmentGateRepaired = true;
+      auditFlags.push({
+        code: "investment-gate-repaired",
+        severity: "medium",
+        message: `Investment gate was tightened to "${repairedGateStatus}" because debt, risk flags, or near-term obligations still require cash protection.`,
+      });
+    }
   }
 
   if (parsed.healthScore) {

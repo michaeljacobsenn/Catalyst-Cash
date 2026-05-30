@@ -340,6 +340,7 @@ describe("resultsView model", () => {
       })
     ).toEqual({
       summary: "Protect near-term cash first.",
+      narrative: null,
       score: "74",
       grade: "C",
       scoreTone: "amber",

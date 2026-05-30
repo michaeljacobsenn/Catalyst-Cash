@@ -65,6 +65,7 @@ export interface ResultsOverviewMetric {
 
 export interface ResultsOverviewData {
   summary: string;
+  narrative: string | null;
   score: string;
   grade: string;
   scoreTone: ResultsOverviewMetric["tone"];
@@ -475,8 +476,12 @@ function pickOverviewSummary({
   moveCount?: number;
   safetyState?: DegradedSafetyState | null | undefined;
 }): string {
+  // Path B (2026-05-29): summary is the headline slot. narrative is rendered as
+  // its own body block (see buildResultsOverview.narrative below + ResultsView),
+  // so it is intentionally NOT first in this chain anymore — summary wins here.
   const candidates = [
     normalizeOverviewCandidate(healthScore?.summary),
+    normalizeOverviewCandidate(healthScore?.narrative),
     normalizeOverviewCandidate(headerCard?.subtitle),
     normalizeOverviewCandidate(Array.isArray(headerCard?.details) ? headerCard.details[0] : ""),
     normalizeOverviewCandidate(safetyState?.summary),
@@ -547,8 +552,20 @@ export function buildResultsOverview({
   const score = Number.isFinite(Number(healthScore?.score)) ? String(Number(healthScore?.score)) : "—";
   const modeLabel = isDegraded ? "Native fallback" : handlingBadgeLabel || "Full narrative";
 
+  const summary = pickOverviewSummary({ headerCard, healthScore, isDegraded, moveCount, safetyState });
+  // Path B: surface the operator-voice narrative as its own body block, but only
+  // when it exists and is genuinely distinct from the headline summary (avoids
+  // showing the same text twice when narrative fell through into the summary slot).
+  const narrativeCandidate = normalizeOverviewCandidate(healthScore?.narrative);
+  const narrative =
+    narrativeCandidate.length >= 8 &&
+    narrativeCandidate.toLowerCase() !== summary.trim().toLowerCase()
+      ? narrativeCandidate
+      : null;
+
   return {
-    summary: pickOverviewSummary({ headerCard, healthScore, isDegraded, moveCount, safetyState }),
+    summary,
+    narrative,
     score,
     grade: normalizeOverviewCandidate(healthScore?.grade) || "—",
     scoreTone: getResultsToneForScore(healthScore?.score),

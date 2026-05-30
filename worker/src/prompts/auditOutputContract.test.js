@@ -53,14 +53,17 @@ describe("auditOutputContract", () => {
     expect(schema.properties.compactState.properties.staleBalancesAfterDays.default).toBe(14);
   });
 
-  it("requires monthly audit categories as budget display-name keyed totals", () => {
+  it("requires monthly audit categories as strict array totals", () => {
     const schema = getAuditJsonSchema();
 
     expect(schema.required).toContain("categories");
-    expect(schema.properties.categories.description).toContain("budget category display names");
-    expect(schema.properties.categories.additionalProperties.required).toEqual(["total"]);
-    expect(schema.properties.categories.additionalProperties.properties.total.description).toContain("Monthly dollar total");
-    expect(schema.properties.categories.additionalProperties.properties.total.description).toContain("not weekly or cycle-based");
+    expect(schema.properties.categories.type).toBe("array");
+    expect(schema.properties.categories.description).toContain("budget category");
+    expect(schema.properties.categories.items.additionalProperties).toBe(false);
+    expect(schema.properties.categories.items.required).toEqual(["name", "total"]);
+    expect(schema.properties.categories.items.properties.name.type).toBe("string");
+    expect(schema.properties.categories.items.properties.total.description).toContain("Monthly dollar total");
+    expect(schema.properties.categories.items.properties.total.description).toContain("not weekly or cycle-based");
   });
 
   it("anchors compactState as non-null whenever financialStage is classified", () => {
@@ -69,6 +72,7 @@ describe("auditOutputContract", () => {
     expect(wrapper).toContain("Populate compactState whenever financialStage is non-null");
     expect(wrapper).toContain("use null only when stage classification is impossible");
     expect(wrapper).toContain("If compactState.investing.gate is \"blocked\"");
-    expect(wrapper).toContain("do not mention investing, index funds, market, 401k, Roth, brokerage, IRA, match, retirement, or future investing");
+    expect(wrapper).toContain("investments.gateStatus = compactState.investing.gate label");
+    expect(wrapper).toContain("never mention investing, index funds, 401k, Roth, brokerage, IRA, match, or retirement");
   });
 });

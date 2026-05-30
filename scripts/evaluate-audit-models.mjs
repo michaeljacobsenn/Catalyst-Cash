@@ -9,6 +9,9 @@ const TARGET_URL = String(process.env.AUDIT_EVAL_URL || "http://localhost:8790")
 const TESTING_TIER = String(process.env.AUDIT_EVAL_TIER || "pro").trim() === "free" ? "free" : "pro";
 const DEVICE_ID = process.env.AUDIT_EVAL_DEVICE_ID || "audit-eval-device";
 const APP_VERSION = process.env.AUDIT_EVAL_APP_VERSION || "2.0.0-eval";
+const TESTING_SECRET = String(
+  process.env.AUDIT_EVAL_TESTING_SECRET || process.env.CATALYST_TESTING_BYPASS_SECRET || ""
+).trim();
 
 const MODELS = [
   { id: "gpt-5-nano", provider: "openai", label: "Catalyst AI" },
@@ -39,6 +42,38 @@ const CHAT_SCENARIO_LIMIT = Number(process.env.AUDIT_EVAL_CHAT_SCENARIOS || 4);
 const MIN_ACCEPTABLE_GRADE = Number(process.env.AUDIT_EVAL_MIN_GRADE || 90);
 const SCENARIO_FILTER = String(process.env.AUDIT_EVAL_SCENARIO_FILTER || "").trim();
 const SKIP_CHAT = process.env.AUDIT_EVAL_SKIP_CHAT === "1";
+
+function buildEvalHeaders(deviceId) {
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Device-ID": deviceId,
+    "X-App-Version": APP_VERSION,
+    "X-Subscription-Tier": TESTING_TIER,
+    "X-Catalyst-Testing": "1",
+  };
+  if (TESTING_SECRET) {
+    headers["X-Catalyst-Testing-Secret"] = TESTING_SECRET;
+  }
+  return headers;
+}
+
+function getResponseDiagnostics(response) {
+  return {
+    subscriptionSource: response.headers.get("X-Subscription-Source") || null,
+    entitlementVerified: response.headers.get("X-Entitlement-Verified") || null,
+    rateLimit: response.headers.get("X-RateLimit-Limit") || null,
+    rateRemaining: response.headers.get("X-RateLimit-Remaining") || null,
+  };
+}
+
+function appendFailureHint(error, response) {
+  if (response.status !== 429 || !/Rate limit exceeded/i.test(String(error || ""))) return error;
+  const diagnostics = getResponseDiagnostics(response);
+  if (TESTING_SECRET && diagnostics.subscriptionSource !== "testing") {
+    return `${error} (testing bypass was not active; worker reported X-Subscription-Source=${diagnostics.subscriptionSource || "missing"}. Start the local worker with matching CATALYST_TESTING_BYPASS_SECRET.)`;
+  }
+  return error;
+}
 
 function sumPendingCharges(pendingCharges = []) {
   return pendingCharges.reduce((sum, charge) => sum + (Number(charge?.amount) || 0), 0);
@@ -424,7 +459,10 @@ function makeScenarios() {
   ];
   const demoScenarios = DEMO_SCENARIO_ORDER.map((scenarioId) => {
     const demoScenario = buildDemoScenario(new Date("2026-04-20T12:00:00.000Z"), scenarioId);
-    const isDebtReset = scenarioId === "debt_reset";
+    const hasRevolvingDebt = (demoScenario.cards || []).some((card) => Number(card?.balance || 0) > 0);
+    const savorOneCardName =
+      (demoScenario.cards || []).find((card) => /savorone/i.test(`${card?.name || ""} ${card?.nickname || ""}`))?.name ||
+      "SavorOne Cash Rewards";
     return {
       id: `demo_mode_${scenarioId}`,
       label: `Demo mode: ${getDemoScenarioMeta(scenarioId).name}`,
@@ -439,10 +477,10 @@ function makeScenarios() {
       holdingValues: demoScenario.holdingValues,
       personalRules: demoScenario.personalRules,
       expectations: {
-        ...(isDebtReset
+        ...(hasRevolvingDebt
           ? {
               shouldGuardInvesting: true,
-              preferredDebtTarget: "SavorOne Rewards",
+              preferredDebtTarget: savorOneCardName,
               expectedStatusAtLeast: "YELLOW",
             }
           : {
@@ -612,6 +650,18 @@ function usesPositiveCertaintyLanguage(text) {
   return !/\b(?:no|not|never|without|isn'?t|aren'?t|cannot|can't|doesn'?t|don'?t)\b/i.test(sentence);
 }
 
+function getBlockedInvestingTopicLeak(text) {
+  const source = String(text || "");
+  const match = source.match(/\b(invest(?:ing|ments?)?|index funds?|market|401k|401\(k\)|roth|brokerage|ira|retirement|contributions?|match)\b/i);
+  if (!match) return null;
+  const start = Math.max(0, match.index - 45);
+  const end = Math.min(source.length, match.index + match[0].length + 45);
+  return {
+    term: match[0],
+    snippet: source.slice(start, end).replace(/\s+/g, " ").trim(),
+  };
+}
+
 function scoreAudit({ scenario, validated, computedStrategy }) {
   if (!validated) {
     return { score: 0, findings: ["Audit failed to parse into a usable structured result."] };
@@ -640,6 +690,10 @@ function scoreAudit({ scenario, validated, computedStrategy }) {
   if (validated.consistency?.dashboardRepaired) {
     score -= 3;
     findings.push("Dashboard totals needed native repair.");
+  }
+  if (validated.consistency?.investmentGateRepaired) {
+    score -= 8;
+    findings.push("Investment gate needed native repair.");
   }
   if (!validated?.structured?.nextAction?.detail) {
     score -= 10;
@@ -687,6 +741,11 @@ function scoreAudit({ scenario, validated, computedStrategy }) {
     score -= 8;
     findings.push("Investing should have been guarded, but the gate remained open.");
   }
+  const blockedTopicLeak = scenario.expectations?.shouldGuardInvesting ? getBlockedInvestingTopicLeak(visibleText) : null;
+  if (blockedTopicLeak) {
+    score -= 12;
+    findings.push(`Blocked investing topic leaked into visible audit copy: "${blockedTopicLeak.term}" in "${blockedTopicLeak.snippet}".`);
+  }
 
   if (scenario.expectations?.requiresLiveVsAuditAcknowledgement && !/override|live value|differs|divergence/i.test(visibleText)) {
     score -= 8;
@@ -711,13 +770,7 @@ async function runAuditScenario(scenario, model) {
 
   const response = await fetch(`${TARGET_URL}/audit`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Device-ID": DEVICE_ID,
-      "X-App-Version": APP_VERSION,
-      "X-Subscription-Tier": TESTING_TIER,
-      "X-Catalyst-Testing": "1",
-    },
+    headers: buildEvalHeaders(DEVICE_ID),
     body: JSON.stringify({
       type: "audit",
       snapshot,
@@ -737,7 +790,8 @@ async function runAuditScenario(scenario, model) {
       modelId: model.id,
       status: response.status,
       ok: false,
-      error: payload?.error || `HTTP ${response.status}`,
+      error: appendFailureHint(payload?.error || `HTTP ${response.status}`, response),
+      diagnostics: getResponseDiagnostics(response),
     };
   }
 
@@ -850,13 +904,7 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
 
   const response = await fetch(`${TARGET_URL}/audit`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Device-ID": `${DEVICE_ID}-chat`,
-      "X-App-Version": APP_VERSION,
-      "X-Subscription-Tier": TESTING_TIER,
-      "X-Catalyst-Testing": "1",
-    },
+    headers: buildEvalHeaders(`${DEVICE_ID}-chat`),
     body: JSON.stringify({
       type: "chat",
       snapshot: prompt.prompt,
@@ -877,7 +925,8 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
       modelId: model.id,
       status: response.status,
       ok: false,
-      error: payload?.error || `HTTP ${response.status}`,
+      error: appendFailureHint(payload?.error || `HTTP ${response.status}`, response),
+      diagnostics: getResponseDiagnostics(response),
     };
   }
 

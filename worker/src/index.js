@@ -1382,6 +1382,12 @@ function getValidSubscriptionSavingsCitationIds(section = null) {
   return new Set(getSubscriptionSavingsItems(section).map((item) => String(item?.id || "")).filter(Boolean));
 }
 
+function formatSubscriptionSavingsMoney(value) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return "";
+  return `$${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 function extractSubscriptionSavingsCitations(text = "") {
   const citations = [];
   const pattern = /\[AuditSavingsSection:([a-z0-9][a-z0-9_-]{0,79})\]/gi;
@@ -1393,7 +1399,7 @@ function extractSubscriptionSavingsCitations(text = "") {
   return citations;
 }
 
-function isSubscriptionSavingsRelatedAnswer(text = "", section = null) {
+function hasSubscriptionSavingsOutputAnchor(text = "", section = null) {
   const normalized = normalizeSubscriptionSavingsText(text);
   if (!normalized.trim()) return false;
   if (/\[auditsavingssection:/i.test(text)) return true;
@@ -1408,6 +1414,31 @@ function isSubscriptionSavingsRelatedAnswer(text = "", section = null) {
         (itemId && normalized.includes(itemId))
     );
   });
+}
+
+function isSubscriptionSavingsAskAiIntent(options = {}) {
+  const latestUserMessage = String(options?.latestUserMessage || "").toLowerCase();
+  if (!latestUserMessage.trim()) return false;
+
+  return /\b(subscription savings|subscription recommendations?|recurring charges?|recurring review|renewals?|bill review|verify charge|charge verification|retention offer|cancel(?:lation)?|subscriptions?)\b/i.test(latestUserMessage);
+}
+
+function isInvestingGateAskAiIntent(options = {}) {
+  const latestUserMessage = String(options?.latestUserMessage || "").toLowerCase();
+  if (!latestUserMessage.trim()) return false;
+
+  return /\b(invest|investing|investment|extra money|index funds?|market|401\s*\(?k\)?|roth|brokerage|ira|retirement)\b/i.test(latestUserMessage);
+}
+
+function hasSubscriptionSavingsGuardrailFallbackText(text = "") {
+  return /\bCatalyst (?:can only explain subscription-savings recommendations already present|does not have provider-specific policy)/i.test(String(text || ""));
+}
+
+function isSubscriptionSavingsRelatedAnswer(text = "", section = null, options = {}) {
+  const normalized = normalizeSubscriptionSavingsText(text);
+  if (!normalized.trim()) return false;
+  if (/\[auditsavingssection:/i.test(text)) return true;
+  return isSubscriptionSavingsAskAiIntent(options) && hasSubscriptionSavingsOutputAnchor(text, section);
 }
 
 function hasUnsafeSubscriptionSavingsLanguage(text = "") {
@@ -1427,18 +1458,41 @@ function buildSubscriptionSavingsGuardrailFallback(section = null, reason = "fal
     ? item.actions.map((action) => action.label).filter(Boolean).slice(0, 3)
     : [];
   const actionText = actions.length ? ` Listed actions: ${actions.join(", ")}.` : "";
+  const monthlyAmount = formatSubscriptionSavingsMoney(item?.monthlyAmount);
+  const monthlyHigh = formatSubscriptionSavingsMoney(item?.estimatedSavings?.monthlyEstimateHigh);
+  const annualHigh = formatSubscriptionSavingsMoney(item?.estimatedSavings?.annualEstimateHigh);
+  const amountText = monthlyAmount ? ` Known monthly amount: ${monthlyAmount}.` : "";
+  const savingsText = monthlyHigh || annualHigh
+    ? ` Conservative savings range: $0.00-${monthlyHigh || "$0.00"}/mo${annualHigh ? `, up to ${annualHigh}/yr` : ""}.`
+    : "";
   const detail =
     reason === "unsupported_provider_specifics"
       ? "Catalyst does not have provider-specific policy, price, offer, cancellation, or retention details in this audit payload."
       : "Catalyst can only explain subscription-savings recommendations already present in this audit payload.";
-  return `${detail} Review ${provider} manually using the backend recommendation only.${actionText} Savings are conservative ranges and are not guaranteed. [AuditSavingsSection:${citationId}]`;
+  return `${detail} Review ${provider} manually using the backend recommendation only.${amountText}${savingsText}${actionText} Savings are conservative ranges and are not guaranteed. [AuditSavingsSection:${citationId}]`;
 }
 
-function enforceSubscriptionSavingsAskAiOutput(resultText, section = null) {
+function enforceSubscriptionSavingsAskAiOutput(resultText, section = null, options = {}) {
   if (!section || !Array.isArray(section.items) || section.items.length === 0) {
     return { text: resultText, outcome: "skipped", reason: "section_empty", related: false };
   }
-  if (!isSubscriptionSavingsRelatedAnswer(resultText, section)) {
+  const subscriptionSavingsIntent = isSubscriptionSavingsAskAiIntent(options);
+  if (isInvestingGateAskAiIntent(options) && !subscriptionSavingsIntent) {
+    return { text: resultText, outcome: "skipped", reason: "doctrine_gated_intent", related: false };
+  }
+  const related = isSubscriptionSavingsRelatedAnswer(resultText, section, options);
+  const anchored = hasSubscriptionSavingsOutputAnchor(resultText, section);
+  if (!related) {
+    if (anchored && hasUnsafeSubscriptionSavingsLanguage(resultText)) {
+      return {
+        text: buildSubscriptionSavingsGuardrailFallback(section, "unsafe_language"),
+        outcome: "fallback",
+        reason: "unsafe_language",
+        related: true,
+        citationCount: 0,
+        validCitationCount: 0,
+      };
+    }
     return { text: resultText, outcome: "skipped", reason: "not_subscription_savings_related", related: false };
   }
 
@@ -1469,7 +1523,7 @@ function enforceSubscriptionSavingsAskAiOutput(resultText, section = null) {
     };
   }
 
-  if (hasUnsupportedProviderSpecificDetail(resultText)) {
+  if (subscriptionSavingsIntent && hasUnsupportedProviderSpecificDetail(resultText)) {
     return {
       text: buildSubscriptionSavingsGuardrailFallback(section, "unsupported_provider_specifics"),
       outcome: "refusal",
@@ -1915,6 +1969,18 @@ async function enforceBlockedGateChatOutput({
   if (!isBlockedInvestingGate(effectiveContext)) {
     return { result, resultText, gateGuardStatus: "not-applicable" };
   }
+  if (isInvestingGateAskAiIntent({ latestUserMessage: effectiveSnapshot }) && hasSubscriptionSavingsGuardrailFallbackText(resultText)) {
+    workerLog(env, "error", "blocked-gate-chat-output", "Blocked-gate AskAI response was replaced by subscription-savings fallback. Emitting deterministic hard fallback.", {
+      provider: selectedProvider,
+      model: resolvedModel,
+      status: "subscription_savings_fallback",
+    });
+    return {
+      result,
+      resultText: buildBlockedGateHardFallback(effectiveContext),
+      gateGuardStatus: "subscription_savings_fallback",
+    };
+  }
   if (!hasBlockedGateChatLeak(resultText)) {
     workerLog(env, "debug", "blocked-gate-chat-output", "Blocked-gate AskAI response passed without rewrite.", {
       provider: selectedProvider,
@@ -2002,6 +2068,17 @@ function getPromptBudget(type) {
     maxPromptTokens: 7800,
     maxSnapshotChars: 7000,
   };
+}
+
+function getPositiveIntegerEnv(env, key) {
+  const value = Number(String(env?.[key] || "").trim());
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
+}
+
+function getProviderTimeoutMs(env, resolvedType, responseFormat) {
+  if (resolvedType === "chat") return 30_000;
+  if ((responseFormat || "json") === "text") return 45_000;
+  return getPositiveIntegerEnv(env, "AUDIT_STRUCTURED_PROVIDER_TIMEOUT_MS") || 50_000;
 }
 
 function clampSnapshot(snapshot, maxChars) {
@@ -4014,7 +4091,7 @@ export default {
         tier: subscriptionTier,
         projectedPromptTokens: budgetedRequest.estimatedTokens,
       });
-      if (!usageGuard.allowed) {
+      if (!testingBypass && !usageGuard.allowed) {
         workerLog(env, "warn", "ai-usage-abuse-guard", "Daily AI token safety cap reached.", {
           tier: subscriptionTier,
           usedTokens: usageGuard.usedTokens,
@@ -4045,12 +4122,7 @@ export default {
       });
     }
 
-    const providerTimeoutMs =
-      resolvedType === "chat"
-        ? 30_000
-        : (responseFormat || "json") === "text"
-          ? 45_000
-          : 50_000;
+    const providerTimeoutMs = getProviderTimeoutMs(env, resolvedType, responseFormat);
     const requestStartedAt = Date.now();
 
     // ─── Execute Provider Call ─────────────────────────────
@@ -4170,7 +4242,8 @@ export default {
             model: resolvedModel,
             rawLength: resultText.length,
           });
-          const retryBudgetMs = Math.max(0, 55_000 - (Date.now() - requestStartedAt));
+          const structuredRepairBudgetMs = Math.max(55_000, providerTimeoutMs + 5_000);
+          const retryBudgetMs = Math.max(0, structuredRepairBudgetMs - (Date.now() - requestStartedAt));
           if (retryBudgetMs < 6_000) {
             workerLog(env, "warn", "structured-json", "Skipping critical retry because request budget is nearly exhausted. Emitting deterministic structured fallback.", {
               provider: selectedProvider,
@@ -4246,7 +4319,10 @@ export default {
         });
         result = blockedGateChatGuard.result;
         resultText = blockedGateChatGuard.resultText;
-        const subscriptionSavingsGuardrailResult = enforceSubscriptionSavingsAskAiOutput(resultText, auditSavingsSection);
+        const subscriptionSavingsGuardrailResult = enforceSubscriptionSavingsAskAiOutput(resultText, auditSavingsSection, {
+          latestUserMessage: effectiveSnapshot,
+          actionPacket: effectiveContext?.nativeActionPacket || null,
+        });
         resultText = subscriptionSavingsGuardrailResult.text;
         emitSubscriptionSavingsAskAiGuardrailTelemetry(
           ctx,
