@@ -434,6 +434,33 @@ describe("projectDebtPayoff — Compound Interest Amortization", () => {
     expect(withExtra.totalInterestPaid).toBeLessThan(minOnly.totalInterestPaid);
   });
 
+  it("imputes a floor minimum so a balance-only / zero-minimum debt still amortizes (no runaway interest)", () => {
+    // Repro of the loan+collections eval finding: a balance with apr but no minimum used to
+    // never amortize → ~$1.5B interest and null payoff. The imputed floor must keep it finite.
+    const loan = projectDebtPayoff(
+      [{ name: "Plaid Student Loan", balance: 40000, apr: 6.5, minPayment: 0 }],
+      0,
+      "2024-01-01"
+    );
+    expect(loan.totalMonths).toBeGreaterThan(0);
+    expect(loan.totalMonths).toBeLessThan(600); // resolves before the 50-year safety cap
+    expect(loan.debtFreeDate).toBeTruthy();
+    // Interest must be a sane multiple of the balance, not runaway.
+    expect(loan.totalInterestPaid).toBeGreaterThan(0);
+    expect(loan.totalInterestPaid).toBeLessThan(40000); // far below the old ~$1.5B blow-up
+
+    // A 0% collection balance with no minimum should also pay down cleanly with ~no interest.
+    const collection = projectDebtPayoff(
+      [{ name: "Old Utility Collection", balance: 760, apr: 0, minPayment: 0 }],
+      0,
+      "2024-01-01"
+    );
+    expect(collection.totalMonths).toBeGreaterThan(0);
+    expect(collection.totalMonths).toBeLessThan(600);
+    expect(collection.debtFreeDate).toBeTruthy();
+    expect(collection.totalInterestPaid).toBeLessThan(5);
+  });
+
   it("avalanche ordering pays highest APR first with extra", () => {
     const result = projectDebtPayoff(
       [
