@@ -18,8 +18,6 @@ ios/App/App/capacitor.config.json
 .eslintcache
 ios/App/App/GoogleService-Info.plist
 **/GoogleService-Info.plist
-.claude/
-.gemini/
 *.key
 *.pem
 logo-dev-token*
@@ -54,8 +52,6 @@ apply-theme.cjs
 apply-theme.js
 port-css.cjs
 port-html.cjs
-claude_out.txt
-gemini_out.txt
 extract_pdf.swift
 fix_prompts.cjs
 patchStreamingView.cjs
@@ -86,9 +82,12 @@ tests/**/* [2-9].*
 site/**/* [2-9].*
 public/**/* [2-9].*
 refactor_card_portfolio.py
-.agent/
-codex-artifacts/
-docs/CODEX_HANDOFF_TOC.md
+*_HANDOFF*.md
+*handoff*.md
+*.local.md
+local-artifacts/
+private-artifacts/
+scratch/
 
 .vite/
 test-results/
@@ -102,7 +101,6 @@ release-backups/
 tmp/
 
 # ── Local Visual QA Artifacts ──
-.codex-screenshots/
 qa-screenshots/
 screenshots/
 phase3*.png
@@ -145,7 +143,3 @@ DerivedData/
 *.sqlite
 *.sqlite3
 *.db
-
-# ── Local agent config (Cline rules / opencode) ──
-.clinerules/
-.opencode/

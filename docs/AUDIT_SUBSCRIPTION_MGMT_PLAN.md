@@ -1,8 +1,8 @@
 # Catalyst Cash — Subscription Management & Negotiation Suggestions in Audit
 
-Audience: Sonnet session executing inside the Catalyst Cash repo.
-Author: opus discovery on 2026-05-13.
-Status: plan only. This area is risky per CLAUDE.md — it touches paid gating, AI billing, customer financial data, and the audit pipeline. Stop at every ⛔ for Michael's approval.
+Audience: an internal implementation session executing inside the Catalyst Cash repo.
+Author: discovery pass on 2026-05-13.
+Status: plan only. This area is risky because it touches paid gating, AI billing, customer financial data, and the audit pipeline. Stop at every approval gate for Michael's approval.
 
 ---
 
@@ -23,7 +23,7 @@ Verified-only means every actionable suggestion must come from one of these sour
 
 Everything else — invented phone numbers, fabricated discount amounts, untested scripts — does **not** ship. The audit may *describe* a possibility, but the actionable step must trace to a verified source. The UI labels suggestions with the source (e.g., "Verified script" vs "AI suggestion — verify before calling").
 
-Per CLAUDE.md "Financial logic standards":
+Per internal financial logic standards:
 - No "save $40/mo" promises. Use ranges from the curated tactic ("typical retention offers $20–$40/mo for 12 months") and attribute to the curated source.
 - Keep manual-entry users first-class. Plaid is one input, not a requirement.
 - Don't expose internal scrubbing metadata in user-facing copy.
@@ -180,7 +180,7 @@ The existing per-row Cash Flow chips stay as they are — this is a *consolidate
 
 - **Free tier** sees: cancel deep links for top 20 services + price-hike + duplicate detection. No negotiation scripts.
 - **Pro tier** unlocks: full `NEGOTIABLE_MERCHANTS` library, billing-cycle / shared-plan / discount suggestions, AI-generated insights.
-- Client-side gating is UX; the Worker remains the source of truth for entitlement. See `worker/src/lib/quota.js` and CLAUDE.md "Production safety."
+- Client-side gating is UX; the Worker remains the source of truth for entitlement. See `worker/src/lib/quota.js` and the internal production safety rules.
 - **AI cost**: the new audit pipeline runs all *deterministic* detectors first. The AI layer only runs when the deterministic pass produced fewer than N high-confidence signals AND the user is Pro. Cap each AI call at the existing per-audit token budget; bail early if quota is hit.
 - **Privacy**: all detectors operate on the user's local data. Scrubber (`src/modules/scrubber.js`) wraps any AI calls. The new signals never include raw merchant names in AI prompts unless the merchant is in a public allowlist.
 - **No phone numbers fabricated**: phone numbers come from the merchant's published support page, captured in the curated module. The audit never generates phone numbers from AI output.
@@ -207,9 +207,9 @@ To improve verified-method accuracy over time, add anonymous outcome telemetry *
 
 ---
 
-## 9. Step-by-step execution order for Sonnet
+## 9. Step-by-step execution order
 
-1. Read `CLAUDE.md`, this plan, and the four primary files: `negotiation.js`, `renewals/helpers.ts` (CANCELLATION_LINKS), `BillNegotiationCard.tsx`, `AuditTab.tsx`. Run `npm run verify` and confirm a clean baseline. ⛔ Approval gate.
+1. Read the internal production rules, this plan, and the four primary files: `negotiation.js`, `renewals/helpers.ts` (CANCELLATION_LINKS), `BillNegotiationCard.tsx`, `AuditTab.tsx`. Run `npm run verify` and confirm a clean baseline. Approval gate.
 2. **Extend curated data structures** (no UI changes yet).
    - Add `verifiedAt`, `sourceUrl`, `confidence` to every `NEGOTIABLE_MERCHANTS` entry. Backfill with today's date and the issuer's support URL. Failing fields default `confidence: "medium"`.
    - Migrate `CANCELLATION_LINKS` to objects: `{ url, verifiedAt, methods }`. Keep a tiny back-compat helper that returns just the URL.
@@ -255,12 +255,12 @@ To improve verified-method accuracy over time, add anonymous outcome telemetry *
 
 ---
 
-## 12. What Sonnet should NOT do
+## 12. What this implementation should NOT do
 
 - Don't invent phone numbers or write retention scripts not present in `NEGOTIABLE_MERCHANTS`.
 - Don't add savings dollar amounts to AI prompts as "examples" — they will be regenerated as fabricated specifics.
 - Don't let the AI compose `recommendedActions`. AI can write `evidence` and `headline`; the renderer maps to actions deterministically.
-- Don't bypass Worker entitlement on free tier. No `NODE_ENV=test` bypasses, no client-only flags. CLAUDE.md "Production safety" applies.
+- Don't bypass Worker entitlement on free tier. No `NODE_ENV=test` bypasses, no client-only flags. Internal production safety rules apply.
 - Don't break the existing Cash Flow per-row negotiate sheet — the consolidated audit view is additive.
 - Don't ship telemetry on by default.
 - Don't merge a PR with any curated entry whose `verifiedAt` is empty.

@@ -1,8 +1,8 @@
 # Catalyst Cash — Rewards Catalog Freshness Plan
 
-Audience: a follow-up Sonnet session executing this plan inside the Catalyst Cash repo.
-Author: opus discovery pass on 2026-05-13.
-Status: plan only. Per CLAUDE.md this touches recommendation logic and OTA distribution, both risky areas. Do discovery on each step before editing, and stop for Michael's approval at the marked gates.
+Audience: an internal implementation session executing this plan inside the Catalyst Cash repo.
+Author: discovery pass on 2026-05-13.
+Status: plan only. This touches recommendation logic and OTA distribution, both risky areas. Do discovery on each step before editing, and stop for Michael's approval at the marked gates.
 
 ---
 
@@ -63,7 +63,7 @@ rewardsBillsIntelligence + transactionFeed/helpers (consumers)
 
 Constraints:
 - Payload signed with HMAC-SHA256. Public verification key compiled into the app bundle. `ota.js` rejects unsigned/invalid payloads (refuses to inject them into runtime, falls back to bundled `rewardsCatalog.js`).
-- Worker is *not* in the catalog hot path. It only serves a tiny `/api/catalog/version` HEAD-equivalent endpoint so we can skip downloads when up to date. Catalog enforcement for paid features stays in the existing Worker entitlement layer per CLAUDE.md "Production safety" rules.
+- Worker is *not* in the catalog hot path. It only serves a tiny `/api/catalog/version` HEAD-equivalent endpoint so we can skip downloads when up to date. Catalog enforcement for paid features stays in the existing Worker entitlement layer per internal production safety rules.
 - All catalog mutations are reviewed PRs. No drive-by edits to `site/data/catalog.json` without `scripts/rewards-catalog-validate.mjs` and the new quarterly gate passing.
 
 ---
@@ -220,7 +220,7 @@ Risk: scraping public pages should be fine, but log a `User-Agent` we own and re
 
 ### Phase P4 — Schema-driven editor (optional, polish)
 
-A simple authoring page on the marketing site (or a tiny internal Pages app) that loads `catalog.json`, lets a reviewer edit a single card or rotating quarter, runs `rewards-catalog-validate.mjs` in the browser via wasm, and emits a clean PR via GitHub API. Saves the Sonnet session — and Michael — from raw JSON wrangling.
+A simple authoring page on the marketing site (or a tiny internal Pages app) that loads `catalog.json`, lets a reviewer edit a single card or rotating quarter, runs `rewards-catalog-validate.mjs` in the browser via wasm, and emits a clean PR via GitHub API. Saves the reviewer — and Michael — from raw JSON wrangling.
 
 ---
 
@@ -278,11 +278,11 @@ For each new brand, mirror the pattern: alias list in `BRAND_ALIASES`, mapping i
 
 ---
 
-## 7. Step-by-step execution order for Sonnet
+## 7. Step-by-step execution order
 
-Do these in order. Stop at each ⛔ for Michael's approval.
+Do these in order. Stop at each approval gate for Michael's approval.
 
-1. Read `CLAUDE.md`, this plan, and `src/modules/rewardsCatalog.js`, `src/modules/ota.js`, `site/data/catalog.json`, `scripts/rewards-catalog-validate.mjs`. Run `npm run rewards:catalog:check` and confirm it passes today.
+1. Read the internal production rules, this plan, and `src/modules/rewardsCatalog.js`, `src/modules/ota.js`, `site/data/catalog.json`, `scripts/rewards-catalog-validate.mjs`. Run `npm run rewards:catalog:check` and confirm it passes today.
 2. **Data model — non-breaking additions first.**
    - Add `rotatingCalendar` (empty object allowed) to every card with `rotating: 5`.
    - Add `cardStatus: "active"` default + `lastReviewed` per card. Keep validator permissive.
@@ -291,7 +291,7 @@ Do these in order. Stop at each ⛔ for Michael's approval.
    - Implement `scripts/rewards-catalog-coverage.mjs` (current-quarter coverage + valuations freshness).
    - Wire into `verify` script.
    - Backfill the current quarter (`2026-Q2`) for all rotating-category cards using the issuer sources listed in §5/Phase P1.
-4. **Run full verification.** Typecheck, lint, unit tests, coverage script. `npm run verify`. ⛔ Approval gate before shipping data changes.
+4. **Run full verification.** Typecheck, lint, unit tests, coverage script. `npm run verify`. Approval gate before shipping data changes.
 5. **Sign the OTA payload.**
    - Generate an HMAC key. Store private key in Cloudflare Pages env, public key in `src/modules/securityKeys.js`.
    - Add a build-time signing step in `scripts/sync-site.cjs` (or wherever the catalog gets published).
@@ -319,11 +319,11 @@ Do these in order. Stop at each ⛔ for Michael's approval.
 - **Scrapers (Phase P3) hallucinate diffs when issuers redesign their pages.** Stored HTML snapshots in tests; every parser must fail loud, not silently emit junk.
 - **Editorial bias / outdated review schedule.** The CHANGELOG + quarterly issue cadence is the lightweight forcing function. Add a `lastReviewed` reminder banner for cards untouched in 180 days.
 - **App Store review risk.** None — this is data and infrastructure. No new entitlements, no new background modes. Confirm before each release that the OTA endpoint is reachable from the iOS network sandbox (the build already does this).
-- **Compliance: don't imply guaranteed rates.** Catalog notes should say "as published by issuer" and the freshness pill should be visible whenever the user makes a recommendation-driven decision. CLAUDE.md "financial logic standards" applies.
+- **Compliance: don't imply guaranteed rates.** Catalog notes should say "as published by issuer" and the freshness pill should be visible whenever the user makes a recommendation-driven decision. Internal financial logic standards apply.
 
 ---
 
-## 9. What Sonnet should NOT do
+## 9. What this implementation should NOT do
 
 - Don't ship rotating-category UI changes without the new data shape in place — it'll just move the staleness from the UI to the JSON.
 - Don't auto-merge catalog PRs from scrapers, even from your own cron.
