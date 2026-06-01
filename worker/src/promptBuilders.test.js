@@ -45,6 +45,51 @@ describe("promptBuilders", () => {
     expect(prompt).toContain("Known-data rule");
   });
 
+  it("renders collection-account context (status, original creditor, collector) in the audit prompt", () => {
+    const prompt = getSystemPromptCore(
+      { currencyCode: "USD",
+        nonCardDebts: [
+          {
+            name: "Old Utility Collection",
+            type: "collections",
+            balance: 760,
+            minimum: 0,
+            apr: 0,
+            collectionStatus: "active",
+            originalCreditor: "Metro Utilities",
+            collectionAgency: "Northstar Recovery",
+          },
+        ],
+      },
+      [],
+      [],
+      "",
+      null,
+      {}
+    );
+
+    expect(prompt).toContain("Collection account");
+    expect(prompt).toContain("status active");
+    expect(prompt).toContain("original creditor Metro Utilities");
+    expect(prompt).toContain("collector Northstar Recovery");
+  });
+
+  it("does not append collection context to a non-collection debt", () => {
+    const prompt = getSystemPromptCore(
+      { currencyCode: "USD",
+        nonCardDebts: [{ name: "Student Loan", type: "student", balance: 14000, minimum: 180, apr: 5.8 }],
+      },
+      [],
+      [],
+      "",
+      null,
+      {}
+    );
+
+    expect(prompt).toContain("Student Loan");
+    expect(prompt).not.toContain("Collection account");
+  });
+
   it("injects optimize doctrine only for optimize-stage audit context", () => {
     const defaultPrompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {});
     const optimizePrompt = getSystemPromptCore(
