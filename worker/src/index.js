@@ -866,8 +866,9 @@ function classifyFallbackAuditState({ computedStrategy = {}, financialConfig = {
   const hasApr20Debt = aprs.some((apr) => apr >= 20);
   const hasRevolving = debts.some((debt) => debt.revolving || debt.type.includes("card") || debt.type.includes("revolving"));
   const textSignals = `${personalRules || ""} ${formData?.notes || ""} ${(riskFlags || []).join(" ")}`.toLowerCase();
+  const hasCollectionDebt = debts.some((debt) => /collections?/.test(`${debt.type || ""} ${debt.label || ""}`.toLowerCase()));
   const essentialsUncovered = essentials > 0 && monthlyIncome > 0 && essentials > monthlyIncome;
-  const hasCrisisSignal = essentialsUncovered || /late|collection|collections|overdraft|past[- ]due|eviction/.test(textSignals);
+  const hasCrisisSignal = essentialsUncovered || hasCollectionDebt || /late|collection|collections|overdraft|past[- ]due|eviction/.test(textSignals);
   const barelyPositiveCashFlow = operationalSurplus > 0 && monthlyIncome > 0 && operationalSurplus <= Math.max(250, monthlyIncome * 0.05);
   const stableSurplus = operationalSurplus >= Math.max(250, monthlyIncome > 0 ? monthlyIncome * 0.05 : 0);
   const retirementActive = toFallbackNumber(financialConfig?.k401ContributionPct) > 0

@@ -271,10 +271,18 @@ export const getSystemPromptCore = (config, cards = [], renewals = [], personalR
   const debtData =
     config?.nonCardDebts?.length > 0
       ? config.nonCardDebts
-          .map(
-            d =>
-              `  - ${d.name} (${d.type}): Balance ${cSym}${(d.balance || 0).toFixed(2)}, Min ${cSym}${(d.minimum || 0).toFixed(2)}/mo, APR ${d.apr || 0}%, Due day ${d.dueDay || "N/A"}`
-          )
+          .map(d => {
+            const debtType = String(d.type || d.category || "debt").toLowerCase();
+            const collectionDetails = /collections?/.test(debtType)
+              ? [
+                  "Collection account",
+                  d.collectionStatus ? `status ${d.collectionStatus}` : null,
+                  d.originalCreditor ? `original creditor ${d.originalCreditor}` : null,
+                  d.collectionAgency ? `collector ${d.collectionAgency}` : null,
+                ].filter(Boolean).join(", ")
+              : null;
+            return `  - ${d.name} (${d.type || "debt"}): Balance ${cSym}${(d.balance || 0).toFixed(2)}, Min ${cSym}${(d.minimum || d.minPayment || 0).toFixed(2)}/mo, APR ${d.apr || 0}%, Due day ${d.dueDay || "N/A"}${collectionDetails ? `, ${collectionDetails}` : ""}`;
+          })
           .join("\n")
       : null;
 

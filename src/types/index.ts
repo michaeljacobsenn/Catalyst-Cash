@@ -545,6 +545,9 @@ export interface NonCardDebt {
   type?: string;
   linkedAssetId?: string | null;
   notes?: string;
+  originalCreditor?: string;
+  collectionAgency?: string;
+  collectionStatus?: "active" | "disputed" | "settled" | "paid" | string;
   /** Plaid link metadata (present when the debt was auto-imported from a linked loan account). */
   _plaidAccountId?: string;
   _plaidConnectionId?: string;

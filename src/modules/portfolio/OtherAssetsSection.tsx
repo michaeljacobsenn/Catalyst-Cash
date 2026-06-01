@@ -8,7 +8,8 @@ import { T } from "../constants.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import DatePickerField from "../DatePickerField.js";
-import { Check,ChevronDown,Edit3,Link2,Plus,ReceiptText,Target,Trash2,TrendingDown,TrendingUp,Wallet } from "../icons";
+import { COLLECTION_STATUS_OPTIONS, DEBT_TYPE_OPTIONS, getCollectionStatusLabel, getDebtTypeLabel, isCollectionsDebtType } from "../debtTypes.js";
+import { Check,ChevronDown,Edit3,Link2,ReceiptText,Target,Trash2,TrendingDown,TrendingUp,Wallet } from "../icons";
 import {
     findSavingsGoalAccount,
     getSavingsGoalMode,
@@ -16,7 +17,7 @@ import {
     resolveGoalCurrentAmount,
     validateAllocations,
 } from "../savingsGoalModel.js";
-import { SECTION_TONES, sectionFormWellStyle } from "../sectionFrame.js";
+import { SECTION_TONES } from "../sectionFrame.js";
 import UiGlyph from "../UiGlyph.js";
 import { Badge } from "../ui.js";
 import { fmt } from "../utils.js";
@@ -52,13 +53,29 @@ interface EditDebtForm {
     apr: string;
     minPayment: string;
     linkedAssetId: string;
+    originalCreditor: string;
+    collectionAgency: string;
+    collectionStatus: string;
 }
 
-export default function OtherAssetsSection({ collapsedSections, setCollapsedSections, openSheet }: OtherAssetsSectionProps) {
+export default function OtherAssetsSection({ collapsedSections, setCollapsedSections }: OtherAssetsSectionProps) {
     const { financialConfig, setFinancialConfig } = useSettings();
     const { bankAccounts } = usePortfolio();
     const assetHeaderAccent = vaultAssetHeaderAccent();
     const debtHeaderAccent = vaultDebtHeaderAccent();
+    const editIconButtonStyle = {
+        width: 28,
+        height: 28,
+        borderRadius: 8,
+        border: `1px solid ${T.border.subtle}`,
+        background: "transparent",
+        color: T.text.muted,
+        cursor: "pointer",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+    } as const;
 
     // ── DEBTS ──
     const nonCardDebts: NonCardDebt[] = financialConfig?.nonCardDebts || [];
@@ -70,7 +87,17 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
     );
     const excludedNonCardDebtCount = nonCardDebts.filter((debt, index) => excludedNonCardDebtIdSet.has(getDebtSourceId(debt, index))).length;
     const [editingDebt, setEditingDebt] = useState<number | null>(null);
-    const [editDebtForm, setEditDebtForm] = useState<EditDebtForm>({ name: "", type: "personal", balance: "", apr: "", minPayment: "", linkedAssetId: "" });
+    const [editDebtForm, setEditDebtForm] = useState<EditDebtForm>({
+        name: "",
+        type: "personal",
+        balance: "",
+        apr: "",
+        minPayment: "",
+        linkedAssetId: "",
+        originalCreditor: "",
+        collectionAgency: "",
+        collectionStatus: "active",
+    });
 
     const startEditDebt = (debt: NonCardDebt, i: number) => {
         setEditingDebt(i);
@@ -81,6 +108,9 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
             apr: String(debt.apr || ""),
             minPayment: String(debt.minPayment || ""),
             linkedAssetId: debt.linkedAssetId || "",
+            originalCreditor: debt.originalCreditor || "",
+            collectionAgency: debt.collectionAgency || "",
+            collectionStatus: debt.collectionStatus || "active",
         });
     };
     const saveEditDebt = (i: number) => {
@@ -94,6 +124,9 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                 apr: parseFloat(editDebtForm.apr) || 0,
                 minPayment: parseFloat(editDebtForm.minPayment) || 0,
                 linkedAssetId: editDebtForm.linkedAssetId || null,
+                originalCreditor: isCollectionsDebtType(editDebtForm.type) ? editDebtForm.originalCreditor.trim() : "",
+                collectionAgency: isCollectionsDebtType(editDebtForm.type) ? editDebtForm.collectionAgency.trim() : "",
+                collectionStatus: isCollectionsDebtType(editDebtForm.type) ? editDebtForm.collectionStatus : "",
             };
             return { ...prev, nonCardDebts: arr };
         });
@@ -303,7 +336,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             <div key={i}>
                                                 <div style={vaultLeafRowStyle(i >= savingsGoals.length - 1)}>
                                                     {editingGoalIndex === i ? (
-                                                        <div style={{ ...sectionFormWellStyle(), display: "flex", flexDirection: "column", gap: 8 }}>
+                                                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                                                             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                                                                 <input
                                                                     value={goal.name || ""}
@@ -575,21 +608,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                             setEditingGoalIndex(i);
                                                                         }}
                                                                         aria-label={`Edit ${goal.name || "savings goal"}`}
-                                                                        style={{
-                                                                            width: 28,
-                                                                            height: 28,
-                                                                            borderRadius: T.radius.md,
-                                                                            border: `1px solid ${T.border.default}`,
-                                                                            background: T.bg.elevated,
-                                                                            color: T.text.dim,
-                                                                            cursor: "pointer",
-                                                                            display: "inline-flex",
-                                                                            alignItems: "center",
-                                                                            justifyContent: "center",
-                                                                            flexShrink: 0,
-                                                                        }}
+                                                                        style={editIconButtonStyle}
+                                                                        className="hover-btn"
                                                                     >
-                                                                        <Edit3 size={12} />
+                                                                        <Edit3 size={11} />
                                                                     </button>
                                                                 </div>
                                                             </div>
@@ -756,21 +778,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                             setEditingAssetIndex(i);
                                                         }}
                                                         aria-label={`Edit ${asset.name || "other asset"}`}
-                                                        style={{
-                                                            width: 28,
-                                                            height: 28,
-                                                            borderRadius: T.radius.md,
-                                                            border: `1px solid ${T.border.default}`,
-                                                            background: T.bg.elevated,
-                                                            color: T.text.dim,
-                                                            cursor: "pointer",
-                                                            display: "inline-flex",
-                                                            alignItems: "center",
-                                                            justifyContent: "center",
-                                                            flexShrink: 0,
-                                                        }}
+                                                        style={editIconButtonStyle}
+                                                        className="hover-btn"
                                                     >
-                                                        <Edit3 size={12} />
+                                                        <Edit3 size={11} />
                                                     </button>
                                                 </div>
                                             );
@@ -792,7 +803,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                         >
                                             <div style={vaultLeafEditorStyle()}>
                                                 {editingAssetIndex === i ? (
-                                                    <div style={{ ...sectionFormWellStyle(), display: "flex", flexDirection: "column", gap: 8 }}>
+                                                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                                                         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                                                             <input
                                                                 value={asset.name || ""}
@@ -955,7 +966,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                             excludedNonCardDebtCount > 0 ? (
                                 <span
                                     title={`${excludedNonCardDebtCount} excluded from the Portfolio Snapshot liability total. Values still show in Debts & Loans.`}
-                                    style={vaultMetricPillStyle(T.status.amber, { maxWidth: 92 })}
+                                    style={vaultMetricPillStyle(debtHeaderAccent, { maxWidth: 92 })}
                                 >
                                     {excludedNonCardDebtCount} excluded
                                 </span>
@@ -977,6 +988,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                 : null;
                                             const equity = linkedAsset ? (linkedAsset.value || 0) - (debt.balance || 0) : null;
                                             const isExcluded = excludedNonCardDebtIdSet.has(getDebtSourceId(debt, i));
+                                            const isCollectionDebt = isCollectionsDebtType(debt.type);
                                             if (editingDebt !== i) {
                                                 const debtTitle = (
                                                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -990,11 +1002,25 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     style={{
                                                                         fontSize: 8,
                                                                         padding: "1px 5px",
-                                                                        color: T.status.amber,
-                                                                        borderColor: `${T.status.amber}40`,
+                                                                        color: debtHeaderAccent,
+                                                                        borderColor: `${debtHeaderAccent}40`,
                                                                     }}
                                                                 >
-                                                                    {debt.type.toUpperCase()}
+                                                                    {getDebtTypeLabel(debt.type).toUpperCase()}
+                                                                </Badge>
+                                                            )}
+                                                            {isCollectionDebt && debt.collectionStatus && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{
+                                                                        fontSize: 8,
+                                                                        padding: "1px 5px",
+                                                                        color: debtHeaderAccent,
+                                                                        borderColor: `${debtHeaderAccent}40`,
+                                                                        background: `${debtHeaderAccent}0C`,
+                                                                    }}
+                                                                >
+                                                                    {getCollectionStatusLabel(debt.collectionStatus).toUpperCase()}
                                                                 </Badge>
                                                             )}
                                                             {debt._plaidAccountId && (
@@ -1030,13 +1056,20 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 </Badge>
                                                             )}
                                                         </div>
+                                                        {isCollectionDebt && (debt.collectionAgency || debt.originalCreditor) && (
+                                                            <div style={{ fontSize: 10, color: T.text.dim, marginTop: 4, lineHeight: 1.35 }}>
+                                                                {debt.collectionAgency ? `Collector: ${debt.collectionAgency}` : ""}
+                                                                {debt.collectionAgency && debt.originalCreditor ? " · " : ""}
+                                                                {debt.originalCreditor ? `Original: ${debt.originalCreditor}` : ""}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 );
                                                 const debtValue = (
                                                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                                                         <div style={{ textAlign: "right" }}>
                                                             <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flexWrap: "wrap" }}>
-                                                                <Mono size={13} weight={700} color={T.status.amber}>
+                                                                <Mono size={13} weight={700} color={debtHeaderAccent}>
                                                                     {fmt(debt.balance)}
                                                                 </Mono>
                                                                 <span style={inclusionChipStyle(debtHeaderAccent, isExcluded)}>
@@ -1070,21 +1103,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                         <button type="button"
                                                             onClick={() => startEditDebt(debt, i)}
                                                             aria-label={`Edit ${debt.name || "debt"}`}
-                                                            style={{
-                                                                width: 28,
-                                                                height: 28,
-                                                                borderRadius: T.radius.md,
-                                                                border: `1px solid ${T.border.default}`,
-                                                                background: T.bg.elevated,
-                                                                color: T.text.dim,
-                                                                cursor: "pointer",
-                                                                display: "inline-flex",
-                                                                alignItems: "center",
-                                                                justifyContent: "center",
-                                                                flexShrink: 0,
-                                                            }}
+                                                            style={editIconButtonStyle}
+                                                            className="hover-btn"
                                                         >
-                                                            <Edit3 size={12} />
+                                                            <Edit3 size={11} />
                                                         </button>
                                                     </div>
                                                 );
@@ -1106,15 +1128,16 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             >
                                                 <div style={vaultLeafEditorStyle()}>
                                                     {editingDebt === i ? (
-                                                        <div style={{ ...sectionFormWellStyle(), display: "flex", flexDirection: "column", gap: 10 }}>
-                                                            <div style={{ display: "flex", gap: 8 }}>
+                                                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                                                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8 }}>
                                                                 <input
                                                                     value={editDebtForm.name}
                                                                     onChange={e => setEditDebtForm(p => ({ ...p, name: e.target.value }))}
                                                                     placeholder="Debt name"
                                                                     aria-label="Debt name"
                                                                     style={{
-                                                                        flex: 1,
+                                                                        width: "100%",
+                                                                        minWidth: 0,
                                                                         padding: "10px 12px",
                                                                         borderRadius: T.radius.md,
                                                                         border: `1px solid ${T.border.default}`,
@@ -1130,6 +1153,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     onChange={e => setEditDebtForm(p => ({ ...p, type: e.target.value }))}
                                                                     aria-label="Debt type"
                                                                     style={{
+                                                                        width: "100%",
+                                                                        minWidth: 0,
                                                                         padding: "10px 8px",
                                                                         borderRadius: T.radius.md,
                                                                         border: `1px solid ${T.border.default}`,
@@ -1139,13 +1164,70 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         outline: "none",
                                                                     }}
                                                                 >
-                                                                    <option value="auto">Auto</option>
-                                                                    <option value="student">Student</option>
-                                                                    <option value="mortgage">Mortgage</option>
-                                                                    <option value="personal">Personal</option>
-                                                                    <option value="medical">Medical</option>
+                                                                    {DEBT_TYPE_OPTIONS.map((option) => (
+                                                                        <option key={option.key} value={option.key}>{option.label}</option>
+                                                                    ))}
                                                                 </select>
                                                             </div>
+                                                            {isCollectionsDebtType(editDebtForm.type) && (
+                                                                <div style={{ display: "grid", gap: 8 }}>
+                                                                    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8 }}>
+                                                                        <input
+                                                                            value={editDebtForm.originalCreditor}
+                                                                            onChange={e => setEditDebtForm(p => ({ ...p, originalCreditor: e.target.value }))}
+                                                                            placeholder="Original creditor"
+                                                                            aria-label="Original creditor"
+                                                                            style={{
+                                                                                minWidth: 0,
+                                                                                padding: "10px 12px",
+                                                                                borderRadius: T.radius.md,
+                                                                                border: `1px solid ${T.border.default}`,
+                                                                                background: T.bg.elevated,
+                                                                                color: T.text.primary,
+                                                                                fontSize: 12,
+                                                                                outline: "none",
+                                                                                boxSizing: "border-box",
+                                                                            }}
+                                                                        />
+                                                                        <input
+                                                                            value={editDebtForm.collectionAgency}
+                                                                            onChange={e => setEditDebtForm(p => ({ ...p, collectionAgency: e.target.value }))}
+                                                                            placeholder="Collection agency"
+                                                                            aria-label="Collection agency"
+                                                                            style={{
+                                                                                minWidth: 0,
+                                                                                padding: "10px 12px",
+                                                                                borderRadius: T.radius.md,
+                                                                                border: `1px solid ${T.border.default}`,
+                                                                                background: T.bg.elevated,
+                                                                                color: T.text.primary,
+                                                                                fontSize: 12,
+                                                                                outline: "none",
+                                                                                boxSizing: "border-box",
+                                                                            }}
+                                                                        />
+                                                                    </div>
+                                                                    <select
+                                                                        value={editDebtForm.collectionStatus}
+                                                                        onChange={e => setEditDebtForm(p => ({ ...p, collectionStatus: e.target.value }))}
+                                                                        aria-label="Collection status"
+                                                                        style={{
+                                                                            width: "100%",
+                                                                            padding: "10px 8px",
+                                                                            borderRadius: T.radius.md,
+                                                                            border: `1px solid ${T.border.default}`,
+                                                                            background: T.bg.elevated,
+                                                                            color: T.text.primary,
+                                                                            fontSize: 12,
+                                                                            outline: "none",
+                                                                        }}
+                                                                    >
+                                                                        {COLLECTION_STATUS_OPTIONS.map((option) => (
+                                                                            <option key={option.key} value={option.key}>{option.label}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                </div>
+                                                            )}
                                                             <div style={{ display: "flex", gap: 8 }}>
                                                                 <div style={{ flex: 1, position: "relative" }}>
                                                                     <span
@@ -1298,8 +1380,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         padding: 12,
                                                                         borderRadius: T.radius.sm,
                                                                         border: "none",
-                                                                        background: `${T.status.amber}18`,
-                                                                        color: T.status.amber,
+                                                                        background: T.accent.primaryDim,
+                                                                        color: T.accent.primary,
                                                                         fontSize: 11,
                                                                         fontWeight: 800,
                                                                         cursor: "pointer",
@@ -1361,30 +1443,6 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                     })}
                                 </div>
                             )}
-
-                            <div style={{ padding: "12px 16px", borderTop: `1px solid ${T.border.subtle}` }}>
-                                <button type="button"
-                                    onClick={() => openSheet("debt")}
-                                    className="hover-btn"
-                                    style={{
-                                        width: "100%",
-                                        padding: "12px",
-                                        borderRadius: T.radius.lg,
-                                        border: `1px dashed ${T.status.amber}60`,
-                                        background: `${T.status.amber}05`,
-                                        color: T.status.amber,
-                                        fontSize: 12,
-                                        fontWeight: 800,
-                                        cursor: "pointer",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                        gap: 6,
-                                    }}
-                                >
-                                    <Plus size={14} /> Add Debt
-                                </button>
-                            </div>
                         </>
                     </AnimatedCollapse>
                 </div>

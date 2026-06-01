@@ -538,8 +538,17 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
     if (fc.nonCardDebts?.length > 0) {
       parts.push("\nNon-Card Debts:");
       fc.nonCardDebts.forEach(d => {
+        const debtType = String(d.type || d.category || "debt").toLowerCase();
+        const collectionDetails = /collections?/.test(debtType)
+          ? [
+              "collection account",
+              d.collectionStatus ? `status ${d.collectionStatus}` : null,
+              d.originalCreditor ? `original creditor ${d.originalCreditor}` : null,
+              d.collectionAgency ? `collector ${d.collectionAgency}` : null,
+            ].filter(Boolean).join(", ")
+          : null;
         parts.push(
-          `  - ${d.name}: ${fmt(d.balance || 0)} at ${d.apr || 0}% APR, min payment ${fmt(d.minimum || d.minPayment || 0)}`
+          `  - ${d.name}: ${fmt(d.balance || 0)} at ${d.apr || 0}% APR, min payment ${fmt(d.minimum || d.minPayment || 0)}${collectionDetails ? ` (${collectionDetails})` : ""}`
         );
       });
     }

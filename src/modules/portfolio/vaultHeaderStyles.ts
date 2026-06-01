@@ -18,7 +18,7 @@ export function vaultAssetHeaderAccent(): string {
 }
 
 export function vaultDebtHeaderAccent(): string {
-  return T.accent.portfolioDebt || T.status.amber;
+  return SECTION_TONES.debt;
 }
 
 export function vaultCreditHeaderAccent(): string {
