@@ -37,6 +37,7 @@ import { buildRewardsOperationalSummary, RewardsTrackerHeader } from "./CardWiza
 import SignupBonusPanel from "./SignupBonusPanel.js";
 import RewardOffersPanel from "./RewardOffersPanel.js";
 import { SIGNUP_BONUS_ARCHIVE_KEY } from "../signupBonuses.js";
+import { ToastProvider } from "../Toast.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -62,7 +63,8 @@ async function render(element: React.ReactNode) {
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(element);
+    // Mirror production: the rewards panels always render inside a ToastProvider (main.tsx).
+    root?.render(<ToastProvider>{element}</ToastProvider>);
   });
 }
 
@@ -166,6 +168,48 @@ describe("Rewards surface structure", () => {
     expect(container?.textContent).toContain("Active value");
     expect(container?.textContent).toContain("Remaining spend");
     expect(container?.textContent).toContain("Next deadline");
+  });
+
+  it("shows known welcome bonuses only for matching vault cards and can track one", async () => {
+    const onChange = vi.fn();
+    await render(
+      <SignupBonusPanel
+        activeCreditCards={[sampleCard, { id: "card-2", type: "credit", institution: "Chase", name: "CARD 1234" }]}
+        bonuses={[]}
+        transactions={[]}
+        isNarrowPhone={false}
+        proEnabled
+        onChange={onChange}
+      />,
+    );
+    await flushEffects();
+
+    const browseButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Browse")) as HTMLButtonElement | undefined;
+    expect(browseButton).toBeTruthy();
+    await act(async () => {
+      browseButton?.click();
+    });
+
+    expect(container?.querySelector("[data-rewards-bonus-browse='catalog']")).toBeTruthy();
+    expect(container?.textContent).toContain("Known welcome bonuses");
+    expect(container?.textContent).toContain("Freedom Unlimited");
+    expect(container?.textContent).not.toContain("Sapphire Reserve welcome bonus");
+
+    const trackButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Track")) as HTMLButtonElement | undefined;
+    expect(trackButton).toBeTruthy();
+    await act(async () => {
+      trackButton?.click();
+    });
+
+    expect(onChange).toHaveBeenCalledWith([
+      expect.objectContaining({
+        id: "bonus:chase-freedom-unlimited-200-500-90",
+        cardId: "card-1",
+        rewardAmount: 200,
+        rewardCurrency: "CASH",
+        spendRequired: 500,
+      }),
+    ]);
   });
 
   it("archives completed welcome bonuses into retained local history before removing active tracking", async () => {
@@ -298,7 +342,7 @@ describe("Rewards surface structure", () => {
 
     expect(source).toContain("rewardsOpenSectionStyle(T.status.purple");
     expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple || tone === T.accent.primary ? "52" : "32";');
-    expect(openSectionHelper).toContain("borderTop: `1px solid ${tone}${separatorAlpha}`");
+    expect(openSectionHelper).toContain("borderTop: `1px solid ${sectionColorAlpha(tone, separatorAlpha)}`");
     expect(openSectionHelper).toContain('background: "transparent"');
     expect(openSectionHelper).toContain('boxShadow: "none"');
     expect(openSectionHelper).not.toContain("borderBottom: `1px solid ${tone}");
@@ -311,7 +355,7 @@ describe("Rewards surface structure", () => {
 
     expect(source).toContain("rewardsOpenSectionStyle(T.status.green");
     expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple || tone === T.accent.primary ? "52" : "32";');
-    expect(openSectionHelper).toContain("borderTop: `1px solid ${tone}${separatorAlpha}`");
+    expect(openSectionHelper).toContain("borderTop: `1px solid ${sectionColorAlpha(tone, separatorAlpha)}`");
     expect(openSectionHelper).toContain('background: "transparent"');
     expect(openSectionHelper).toContain('boxShadow: "none"');
   });

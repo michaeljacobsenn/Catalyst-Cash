@@ -54,8 +54,13 @@ describe("getSystemPrompt", () => {
   });
 
   it("includes shared financial doctrine in audit and AskAI prompts", () => {
-    const auditPrompt = getSystemPrompt("gemini", minConfig);
-    const chatPrompt = getChatSystemPrompt(null, minConfig, [], [], [], null, "", null, null, "openai", "", [], null, null);
+    const doctrineCards = [{ name: "Freedom Unlimited", balance: 1800, apr: 24.99, minPayment: 55 }];
+    const doctrineConfig = {
+      ...minConfig,
+      nonCardDebts: [{ name: "Personal Loan", balance: 1800, apr: 12.5, minPayment: 55 }],
+    };
+    const auditPrompt = getSystemPrompt("gemini", doctrineConfig, doctrineCards);
+    const chatPrompt = getChatSystemPrompt(null, doctrineConfig, doctrineCards, [], [], null, "", null, null, "openai", "", [], null, null);
 
     for (const anchor of [
       SAFETY_DOCTRINE,

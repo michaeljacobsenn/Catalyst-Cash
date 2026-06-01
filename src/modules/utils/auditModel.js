@@ -499,13 +499,16 @@ export function defaultDashboardStatus(category, amount) {
 
 export function normalizeInvestmentsSummary(value) {
   if (!value || typeof value !== "object") return undefined;
+  const balance = parseCurrency(value.balance);
+  const cryptoValue = parseCurrency(value.cryptoValue);
+  const netWorth = parseCurrency(value.netWorth);
   return {
-    balance: typeof value.balance === "string" ? value.balance : "N/A",
+    balance: typeof value.balance === "string" ? value.balance : Number.isFinite(balance) ? fmt(balance) : "N/A",
     asOf: typeof value.asOf === "string" ? value.asOf : "N/A",
     gateStatus: typeof value.gateStatus === "string" ? value.gateStatus : "N/A",
     cryptoValue:
-      typeof value.cryptoValue === "string" || value.cryptoValue === null ? value.cryptoValue : null,
-    netWorth: typeof value.netWorth === "string" ? value.netWorth : undefined,
+      typeof value.cryptoValue === "string" || value.cryptoValue === null ? value.cryptoValue : Number.isFinite(cryptoValue) ? fmt(cryptoValue) : null,
+    netWorth: typeof value.netWorth === "string" ? value.netWorth : Number.isFinite(netWorth) ? fmt(netWorth) : undefined,
   };
 }
 

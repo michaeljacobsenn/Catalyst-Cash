@@ -3,7 +3,6 @@
     memo,
     Suspense,
     useState,
-    type ChangeEvent,
     type CSSProperties,
     type MouseEvent,
     type ReactNode,
@@ -11,7 +10,7 @@
   import { EmptyState as UIEmptyState,Mono as UIMono } from "../components.js";
   import { T } from "../constants.js";
   import { haptic } from "../haptics.js";
-  import { ArrowLeft,Calendar,CheckCircle,Edit3,FileText,Filter,Plus,type LucideIcon } from "../icons";
+  import { ArrowLeft,Calendar,CheckCircle,FileText,Filter,type LucideIcon } from "../icons";
   import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
   import { vaultColorAlpha } from "../portfolio/vaultHeaderStyles.js";
   import { SECTION_TONES, sectionIconTileStyle, sectionOpenStyle } from "../sectionFrame.js";
@@ -148,7 +147,7 @@ export const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnable
 
 export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: _themeTick = 0 }: HistoryTabProps) {
   void _themeTick;
-  const { history: audits, deleteHistoryItem: onDelete, handleManualImport } = useAudit();
+  const { history: audits, deleteHistoryItem: onDelete } = useAudit();
   const { navTo, setResultsBackTarget } = useNavigation() as NavigationApi;
   const archiveAccent = T.accent.settingsRow || T.status.blue;
 
@@ -160,8 +159,6 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [selMode, setSelMode] = useState<boolean>(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [showManualPaste, setShowManualPaste] = useState<boolean>(false);
-  const [manualPasteText, setManualPasteText] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<AuditStatusFilter>(null);
   const [showPaywall, setShowPaywall] = useState<boolean>(false);
   const [exportAuditRecord, setExportAuditRecord] = useState<AuditRecord | null>(null);
@@ -338,7 +335,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                   whiteSpace: "nowrap",
                 }}
               >
-                Import and export
+                Export
               </span>
             </div>
             {visibleAudits.length > 0 && (
@@ -416,116 +413,6 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
           </div>
 
           <div>
-          <div style={{ display: "flex", gap: 10, marginBottom: showManualPaste ? 10 : 0 }}>
-            <button type="button"
-              onClick={async () => {
-                try {
-                  const txt = await navigator.clipboard.readText();
-                  if (!txt || txt.trim() === "") throw new Error("Empty clipboard");
-                  void handleManualImport(txt);
-                } catch {
-                  toast.error("Could not auto-read clipboard. Please paste manually.");
-                  setShowManualPaste(true);
-                }
-              }}
-              style={{
-                flex: 1,
-                padding: "14px 0",
-                borderRadius: 0,
-                border: "none",
-                borderBottom: `1px solid ${T.border.subtle}`,
-                background: "transparent",
-                color: archiveAccent,
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
-              }}
-            >
-              <Plus size={16} strokeWidth={2.5} /> Paste & Import AI Result
-            </button>
-            <button type="button"
-              onClick={() => setShowManualPaste(!showManualPaste)}
-              style={{
-                width: 54,
-                borderRadius: 0,
-                border: "none",
-                borderBottom: `1px solid ${T.border.subtle}`,
-                background: "transparent",
-                color: showManualPaste ? archiveAccent : T.text.dim,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
-              }}
-            >
-              <Edit3 size={18} />
-            </button>
-          </div>
-
-          {showManualPaste && (
-            <div style={{ marginTop: 10 }}>
-              <textarea
-                value={manualPasteText}
-                onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setManualPasteText(event.target.value)}
-                placeholder="Paste the AI response here (entire response)"
-                style={{
-                  width: "100%",
-                  height: 140,
-                  padding: "12px",
-                  borderRadius: T.radius.md,
-                  border: `1px solid ${T.border.default}`,
-                  background: T.bg.card,
-                  color: T.text.primary,
-                  fontSize: 13,
-                  fontFamily: T.font.mono,
-                  marginBottom: 8,
-                  resize: "none",
-                  lineHeight: 1.4,
-                }}
-              />
-              <div style={{ display: "flex", gap: 8 }}>
-                <button type="button"
-                  onClick={() => {
-                    if (manualPasteText.trim()) {
-                      void handleManualImport(manualPasteText);
-                      setShowManualPaste(false);
-                      setManualPasteText("");
-                    } else {
-                      toast.error("Text is empty");
-                    }
-                  }}
-                  style={{
-                    flex: 1,
-                    padding: "12px",
-                    borderRadius: T.radius.md,
-                    background: archiveAccent,
-                    color: "white",
-                    fontWeight: 700,
-                    fontSize: 13,
-                    cursor: "pointer",
-                    border: "none",
-                  }}
-                >
-                  Import Text
-                </button>
-                <button type="button"
-                  onClick={() => {
-                    setShowManualPaste(false);
-                    setManualPasteText("");
-                  }}
-                  className="btn-secondary"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
 
           {selMode && visibleAudits.length > 0 && (
             <div
@@ -637,7 +524,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
               accent={false}
               icon={Calendar}
               title="No Audits Yet"
-              message="Import an AI result or run a new audit to start the archive."
+              message="Run a new audit to start the archive."
             />
           </div>
         ) : (

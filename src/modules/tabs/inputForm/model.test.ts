@@ -801,6 +801,34 @@ describe("input form model helpers", () => {
     expect(sources.map((source) => source.id)).toEqual(["plaid:legacy-roth-linked"]);
   });
 
+  it("treats display-cased linked investment buckets as concrete sources", () => {
+    const sources = buildInvestmentAuditSources({
+      trackingConfig: {
+        trackBrokerage: true,
+      },
+      form: createForm({
+        brokerage: "",
+      }),
+      plaidInvestments: [
+        {
+          id: "brokerage-linked",
+          bucket: "Brokerage",
+          institution: "Fidelity",
+          name: "Taxable Brokerage",
+          _plaidBalance: 4800,
+        } as never,
+      ],
+    });
+
+    expect(sources).toEqual([
+      expect.objectContaining({
+        id: "plaid:brokerage-linked",
+        bucket: "brokerage",
+        amount: 4800,
+      }),
+    ]);
+  });
+
   it("does not create a stale manual investment source when a linked bucket is live and override is off", () => {
     const sources = buildInvestmentAuditSources({
       trackingConfig: {

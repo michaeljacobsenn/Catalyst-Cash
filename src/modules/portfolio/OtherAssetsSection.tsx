@@ -1,28 +1,29 @@
-  import type { Dispatch,SetStateAction } from "react";
-  import { useMemo,useState } from "react";
-  import type { BankAccount,NonCardDebt,OtherAsset,SavingsGoal } from "../../types/index.js";
-  import FinancialRow from "../components/FinancialRow.js";
-  import { Mono } from "../components.js";
-  import { T } from "../constants.js";
-  import { usePortfolio } from "../contexts/PortfolioContext.js";
-  import { useSettings } from "../contexts/SettingsContext.js";
-  import DatePickerField from "../DatePickerField.js";
-  import { Check,ChevronDown,Edit3,Link2,Plus,ReceiptText,Target,Trash2,TrendingDown,TrendingUp,Wallet } from "../icons";
-  import {
+import type { Dispatch,SetStateAction } from "react";
+import { useMemo,useState } from "react";
+import type { BankAccount,NonCardDebt,OtherAsset,SavingsGoal } from "../../types/index.js";
+import AnimatedCollapse from "../components/AnimatedCollapse.js";
+import FinancialRow from "../components/FinancialRow.js";
+import { Mono } from "../components.js";
+import { T } from "../constants.js";
+import { usePortfolio } from "../contexts/PortfolioContext.js";
+import { useSettings } from "../contexts/SettingsContext.js";
+import DatePickerField from "../DatePickerField.js";
+import { Check,ChevronDown,Edit3,Link2,Plus,ReceiptText,Target,Trash2,TrendingDown,TrendingUp,Wallet } from "../icons";
+import {
     findSavingsGoalAccount,
     getSavingsGoalMode,
     getVisibleGoalAccountBalance,
     resolveGoalCurrentAmount,
     validateAllocations,
-  } from "../savingsGoalModel.js";
-  import { SECTION_TONES, sectionFormWellStyle } from "../sectionFrame.js";
-  import UiGlyph from "../UiGlyph.js";
-  import { Badge,Card } from "../ui.js";
-  import { fmt } from "../utils.js";
-  import { getOtherAssetSourceId } from "../assetSourceIds.js";
-  import { CategoryRow } from "./CategoryRow.js";
-  import type { PortfolioCollapsedSections } from "./types.js";
-  import {
+} from "../savingsGoalModel.js";
+import { SECTION_TONES, sectionFormWellStyle } from "../sectionFrame.js";
+import UiGlyph from "../UiGlyph.js";
+import { Badge } from "../ui.js";
+import { fmt } from "../utils.js";
+import { getDebtSourceId, getOtherAssetSourceId } from "../assetSourceIds.js";
+import { CategoryRow } from "./CategoryRow.js";
+import type { PortfolioCollapsedSections } from "./types.js";
+import {
     vaultAssetHeaderAccent,
     vaultDebtHeaderAccent,
     vaultLeafEditorStyle,
@@ -36,8 +37,7 @@
     vaultSectionFrameStyle,
     vaultTitleStackStyle,
     vaultTitleStyle,
-    vaultValuePillColumnStyle,
-  } from "./vaultHeaderStyles.js";
+} from "./vaultHeaderStyles.js";
 
 interface OtherAssetsSectionProps {
     collapsedSections: PortfolioCollapsedSections;
@@ -62,7 +62,13 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
 
     // ── DEBTS ──
     const nonCardDebts: NonCardDebt[] = financialConfig?.nonCardDebts || [];
-    const totalDebtBalance = useMemo(() => nonCardDebts.reduce((s, d) => s + (d.balance || 0), 0), [nonCardDebts]);
+    const excludedNonCardDebtIds = financialConfig?.excludedNonCardDebtIds || [];
+    const excludedNonCardDebtIdSet = useMemo(() => new Set(excludedNonCardDebtIds), [excludedNonCardDebtIds]);
+    const totalDebtBalance = useMemo(
+        () => nonCardDebts.reduce((s, d, index) => excludedNonCardDebtIdSet.has(getDebtSourceId(d, index)) ? s : s + (d.balance || 0), 0),
+        [excludedNonCardDebtIdSet, nonCardDebts]
+    );
+    const excludedNonCardDebtCount = nonCardDebts.filter((debt, index) => excludedNonCardDebtIdSet.has(getDebtSourceId(debt, index))).length;
     const [editingDebt, setEditingDebt] = useState<number | null>(null);
     const [editDebtForm, setEditDebtForm] = useState<EditDebtForm>({ name: "", type: "personal", balance: "", apr: "", minPayment: "", linkedAssetId: "" });
 
@@ -94,10 +100,22 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
         setEditingDebt(null);
     };
     const removeDebt = (i: number) => {
+        const debt = nonCardDebts[i];
+        const sourceId = getDebtSourceId(debt, i);
         setFinancialConfig((prev) => ({
             ...prev,
             nonCardDebts: (prev?.nonCardDebts || []).filter((_, j) => j !== i),
+            excludedNonCardDebtIds: (prev?.excludedNonCardDebtIds || []).filter(id => id !== sourceId),
         }));
+    };
+    const setDebtExcluded = (debt: NonCardDebt, index: number, excluded: boolean) => {
+        const sourceId = getDebtSourceId(debt, index);
+        setFinancialConfig((prev) => {
+            const current = new Set(prev?.excludedNonCardDebtIds || []);
+            if (excluded) current.add(sourceId);
+            else current.delete(sourceId);
+            return { ...prev, excludedNonCardDebtIds: [...current] };
+        });
     };
 
     // ── SAVINGS GOALS ──
@@ -195,12 +213,12 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
             return { ...prev, excludedOtherAssetIds: [...current] };
         });
     };
-    const assetInclusionChipStyle = (excluded = false) => ({
+    const inclusionChipStyle = (color: string, excluded = false) => ({
         height: 20,
         minHeight: 20,
         borderRadius: 999,
-        border: `1px solid ${excluded ? `${T.status.amber}42` : `${T.accent.copper}32`}`,
-        background: excluded ? `${T.status.amber}10` : `${T.accent.copper}10`,
+        border: `1px solid ${excluded ? `${T.status.amber}42` : `${color}32`}`,
+        background: excluded ? `${T.status.amber}10` : `${color}10`,
         color: excluded ? T.status.amber : T.text.dim,
         fontSize: 8,
         fontWeight: 850,
@@ -212,13 +230,13 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
         justifyContent: "center",
         whiteSpace: "nowrap" as const,
     });
-    const assetInclusionButtonStyle = (excluded = false) => ({
+    const inclusionButtonStyle = (color: string, excluded = false) => ({
         height: 20,
         minHeight: 20,
         borderRadius: 999,
-        border: `1px solid ${excluded ? `${T.accent.copper}38` : `${T.border.subtle}`}`,
-        background: excluded ? `${T.accent.copper}12` : `${T.bg.elevated}72`,
-        color: excluded ? T.accent.copper : T.text.dim,
+        border: `1px solid ${excluded ? `${color}38` : `${T.border.subtle}`}`,
+        background: excluded ? `${color}12` : `${T.bg.elevated}72`,
+        color: excluded ? color : T.text.dim,
         fontSize: 8,
         fontWeight: 850,
         letterSpacing: "0.04em",
@@ -640,10 +658,16 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                             title="Other Assets"
                             icon={<Wallet size={14} color={assetHeaderAccent} />}
                             color={assetHeaderAccent}
-                            count={
-                                excludedOtherAssetCount > 0
-                                    ? `${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"} / ${excludedOtherAssetCount} excluded`
-                                    : `${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"}`
+                            count={`${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"}`}
+                            action={
+                                excludedOtherAssetCount > 0 ? (
+                                    <span
+                                        title={`${excludedOtherAssetCount} excluded from the Portfolio Snapshot total. Values still show in Other Assets.`}
+                                        style={vaultMetricPillStyle(T.status.amber, { maxWidth: 92 })}
+                                    >
+                                        {excludedOtherAssetCount} excluded
+                                    </span>
+                                ) : null
                             }
                             balance={totalCountedOtherAssets > 0 ? fmt(totalCountedOtherAssets) : "None"}
                             expanded={!collapsedSections.otherAssets}
@@ -692,9 +716,26 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             const assetValue = (
                                                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                                                     <div style={{ textAlign: "right" }}>
-                                                        <Mono size={13} weight={700} color={T.accent.copper}>
-                                                            {fmt(asset.value || 0)}
-                                                        </Mono>
+                                                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flexWrap: "wrap" }}>
+                                                            <Mono size={13} weight={700} color={T.accent.copper}>
+                                                                {fmt(asset.value || 0)}
+                                                            </Mono>
+                                                            <span style={inclusionChipStyle(T.accent.copper, isExcluded)}>
+                                                                {isExcluded ? "Excluded" : "Counted"}
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.preventDefault();
+                                                                    e.stopPropagation();
+                                                                    setOtherAssetExcluded(asset, i, !isExcluded);
+                                                                }}
+                                                                title="Controls whether this asset is included in the Portfolio Snapshot total. The value still shows here."
+                                                                style={inclusionButtonStyle(T.accent.copper, isExcluded)}
+                                                            >
+                                                                {isExcluded ? "Include" : "Exclude"}
+                                                            </button>
+                                                        </div>
                                                         {equity !== null && (
                                                             <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, marginTop: 2 }}>
                                                                 {equity >= 0
@@ -706,23 +747,6 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 </span>
                                                             </div>
                                                         )}
-                                                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, marginTop: 5 }}>
-                                                            <span style={assetInclusionChipStyle(isExcluded)}>
-                                                                {isExcluded ? "Excluded" : "Counted"}
-                                                            </span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                    e.preventDefault();
-                                                                    e.stopPropagation();
-                                                                    setOtherAssetExcluded(asset, i, !isExcluded);
-                                                                }}
-                                                                title="Controls whether this asset is included in the Portfolio Snapshot total. The value still shows here."
-                                                                style={assetInclusionButtonStyle(isExcluded)}
-                                                            >
-                                                                {isExcluded ? "Include" : "Exclude"}
-                                                            </button>
-                                                        </div>
                                                     </div>
                                                     <button
                                                         type="button"
@@ -921,55 +945,38 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
 
             {/* ─── DEBTS SECTION ─── */}
             {nonCardDebts.length > 0 && (
-                <Card
-                    animate
-                    variant="glass"
-                    style={{ marginBottom: 16, ...vaultSectionFrameStyle() }}
-                >
-                    {/* Premium Section Header: Debts */}
-                    <div
-                        onClick={() => setCollapsedSections(p => ({ ...p, debts: !p.debts }))}
-                        className="hover-card"
-                        style={vaultHeaderRowStyle(debtHeaderAccent, Boolean(collapsedSections.debts))}
-                    >
-                        <div style={vaultIconTileStyle(debtHeaderAccent)}>
-                            <ReceiptText size={14} color={debtHeaderAccent} />
-                        </div>
-                        <div style={vaultTitleStackStyle()}>
-                            <h2 style={vaultTitleStyle()}>
-                                Debts & Loans
-                            </h2>
-                            <div style={vaultMetricRailStyle()}>
-                                <span style={vaultMetricPillStyle(debtHeaderAccent, { maxWidth: 112 })}>
-                                    {nonCardDebts.length} {nonCardDebts.length === 1 ? "debt" : "debts"}
+                <div style={{ marginBottom: 16, ...vaultSectionFrameStyle(debtHeaderAccent) }}>
+                    <CategoryRow
+                        title="Debts & Loans"
+                        icon={<ReceiptText size={14} color={debtHeaderAccent} />}
+                        color={debtHeaderAccent}
+                        count={`${nonCardDebts.length} ${nonCardDebts.length === 1 ? "debt" : "debts"}`}
+                        action={
+                            excludedNonCardDebtCount > 0 ? (
+                                <span
+                                    title={`${excludedNonCardDebtCount} excluded from the Portfolio Snapshot liability total. Values still show in Debts & Loans.`}
+                                    style={vaultMetricPillStyle(T.status.amber, { maxWidth: 92 })}
+                                >
+                                    {excludedNonCardDebtCount} excluded
                                 </span>
-                            </div>
-                        </div>
-                        <div style={vaultHeaderActionsStyle()}>
-                            <span style={vaultValuePillColumnStyle(totalDebtBalance > 0 ? debtHeaderAccent : T.text.muted)}>
-                                {totalDebtBalance === 0 ? "0 Balance" : fmt(Math.round(totalDebtBalance))}
-                            </span>
-                            <ChevronDown
-                                size={16}
-                                color={T.text.muted}
-                                className="chevron-animated"
-                                data-open={String(!collapsedSections.debts)}
-                                style={vaultHeaderChevronStyle}
-                            />
-                        </div>
-                    </div>
+                            ) : null
+                        }
+                        balance={totalDebtBalance === 0 ? "0 Balance" : fmt(Math.round(totalDebtBalance))}
+                        expanded={!collapsedSections.debts}
+                        onToggle={() => setCollapsedSections(p => ({ ...p, debts: !p.debts }))}
+                        balanceTone={totalDebtBalance > 0 ? debtHeaderAccent : T.text.muted}
+                    />
 
-                    {!collapsedSections.debts && (
+                    <AnimatedCollapse collapsed={Boolean(collapsedSections.debts)}>
                         <>
                             {nonCardDebts.length > 0 && (
                                 <div style={{ display: "flex", flexDirection: "column" }}>
-                                    {nonCardDebts
-                                        .sort((a, b) => (b.balance || 0) - (a.balance || 0))
-                                        .map((debt, i) => {
+                                    {nonCardDebts.map((debt, i) => {
                                             const linkedAsset = debt.linkedAssetId
                                                 ? otherAssets.find(a => (a.id || a.name) === debt.linkedAssetId)
                                                 : null;
                                             const equity = linkedAsset ? (linkedAsset.value || 0) - (debt.balance || 0) : null;
+                                            const isExcluded = excludedNonCardDebtIdSet.has(getDebtSourceId(debt, i));
                                             if (editingDebt !== i) {
                                                 const debtTitle = (
                                                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -988,6 +995,14 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     }}
                                                                 >
                                                                     {debt.type.toUpperCase()}
+                                                                </Badge>
+                                                            )}
+                                                            {debt._plaidAccountId && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{ fontSize: 8, padding: "1px 5px", color: T.accent.emerald, borderColor: `${T.accent.emerald}40`, display: "flex", alignItems: "center", gap: 3 }}
+                                                                >
+                                                                    <Link2 size={7} /> Linked
                                                                 </Badge>
                                                             )}
                                                             {debt.apr > 0 && (
@@ -1020,9 +1035,26 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                 const debtValue = (
                                                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                                                         <div style={{ textAlign: "right" }}>
-                                                            <Mono size={13} weight={700} color={T.status.amber}>
-                                                                {fmt(debt.balance)}
-                                                            </Mono>
+                                                            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flexWrap: "wrap" }}>
+                                                                <Mono size={13} weight={700} color={T.status.amber}>
+                                                                    {fmt(debt.balance)}
+                                                                </Mono>
+                                                                <span style={inclusionChipStyle(debtHeaderAccent, isExcluded)}>
+                                                                    {isExcluded ? "Excluded" : "Counted"}
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.preventDefault();
+                                                                        e.stopPropagation();
+                                                                        setDebtExcluded(debt, i, !isExcluded);
+                                                                    }}
+                                                                    title="Controls whether this debt is included in the Portfolio Snapshot liability total. The value still shows here."
+                                                                    style={inclusionButtonStyle(debtHeaderAccent, isExcluded)}
+                                                                >
+                                                                    {isExcluded ? "Include" : "Exclude"}
+                                                                </button>
+                                                            </div>
                                                             {equity !== null && (
                                                                 <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, marginTop: 2 }}>
                                                                     {equity >= 0
@@ -1037,20 +1069,22 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                         </div>
                                                         <button type="button"
                                                             onClick={() => startEditDebt(debt, i)}
+                                                            aria-label={`Edit ${debt.name || "debt"}`}
                                                             style={{
-                                                                width: 36,
-                                                                height: 36,
+                                                                width: 28,
+                                                                height: 28,
                                                                 borderRadius: T.radius.md,
                                                                 border: `1px solid ${T.border.default}`,
                                                                 background: T.bg.elevated,
                                                                 color: T.text.dim,
                                                                 cursor: "pointer",
-                                                                display: "flex",
+                                                                display: "inline-flex",
                                                                 alignItems: "center",
                                                                 justifyContent: "center",
+                                                                flexShrink: 0,
                                                             }}
                                                         >
-                                                            <Edit3 size={11} />
+                                                            <Edit3 size={12} />
                                                         </button>
                                                     </div>
                                                 );
@@ -1060,7 +1094,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                         variant="flat"
                                                         title={debtTitle}
                                                         value={debtValue}
-                                                        style={{ borderBottom: i === nonCardDebts.length - 1 ? "none" : `1px solid ${T.border.subtle}`, padding: "12px 18px" }}
+                                                        style={vaultLeafRowStyle(i >= nonCardDebts.length - 1)}
                                                         gridStyle={{ gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center" }}
                                                     />
                                                 );
@@ -1068,11 +1102,11 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             return (
                                             <div
                                                 key={debt.id || i}
-                                                style={{ borderBottom: i === nonCardDebts.length - 1 ? "none" : `1px solid ${T.border.subtle}` }}
+                                                style={{ borderBottom: i >= nonCardDebts.length - 1 ? "none" : `1px solid ${T.border.subtle}` }}
                                             >
-                                                <div style={{ padding: "12px 18px" }}>
+                                                <div style={vaultLeafEditorStyle()}>
                                                     {editingDebt === i ? (
-                                                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                                                        <div style={{ ...sectionFormWellStyle(), display: "flex", flexDirection: "column", gap: 10 }}>
                                                             <div style={{ display: "flex", gap: 8 }}>
                                                                 <input
                                                                     value={editDebtForm.name}
@@ -1135,17 +1169,20 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         value={editDebtForm.balance}
                                                                         onChange={e => setEditDebtForm(p => ({ ...p, balance: e.target.value }))}
                                                                         placeholder="Balance"
+                                                                        readOnly={Boolean(debt._plaidAccountId)}
+                                                                        title={debt._plaidAccountId ? "Balance syncs automatically from your linked account" : undefined}
                                                                         style={{
                                                                             width: "100%",
                                                                             padding: "10px 10px 10px 22px",
                                                                             borderRadius: T.radius.md,
                                                                             border: `1px solid ${T.border.default}`,
-                                                                            background: T.bg.elevated,
-                                                                            color: T.text.primary,
+                                                                            background: debt._plaidAccountId ? T.bg.base : T.bg.elevated,
+                                                                            color: debt._plaidAccountId ? T.text.dim : T.text.primary,
                                                                             fontFamily: T.font.mono,
                                                                             fontSize: 13,
                                                                             boxSizing: "border-box",
                                                                             outline: "none",
+                                                                            cursor: debt._plaidAccountId ? "not-allowed" : "text",
                                                                         }}
                                                                     />
                                                                 </div>
@@ -1158,17 +1195,20 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         value={editDebtForm.apr}
                                                                         onChange={e => setEditDebtForm(p => ({ ...p, apr: e.target.value }))}
                                                                         placeholder="APR"
+                                                                        readOnly={debt._plaidLiability?.apr != null}
+                                                                        title={debt._plaidLiability?.apr != null ? "APR syncs automatically from your linked loan" : undefined}
                                                                         style={{
                                                                             width: "100%",
                                                                             padding: "10px 24px 10px 10px",
                                                                             borderRadius: T.radius.md,
                                                                             border: `1px solid ${T.border.default}`,
-                                                                            background: T.bg.elevated,
-                                                                            color: T.text.primary,
+                                                                            background: debt._plaidLiability?.apr != null ? T.bg.base : T.bg.elevated,
+                                                                            color: debt._plaidLiability?.apr != null ? T.text.dim : T.text.primary,
                                                                             fontFamily: T.font.mono,
                                                                             fontSize: 13,
                                                                             boxSizing: "border-box",
                                                                             outline: "none",
+                                                                            cursor: debt._plaidLiability?.apr != null ? "not-allowed" : "text",
                                                                         }}
                                                                     />
                                                                     <span
@@ -1206,17 +1246,20 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         value={editDebtForm.minPayment}
                                                                         onChange={e => setEditDebtForm(p => ({ ...p, minPayment: e.target.value }))}
                                                                         placeholder="Min Pmt"
+                                                                        readOnly={debt._plaidLiability?.minimumPayment != null}
+                                                                        title={debt._plaidLiability?.minimumPayment != null ? "Minimum payment syncs automatically from your linked loan" : undefined}
                                                                         style={{
                                                                             width: "100%",
                                                                             padding: "10px 10px 10px 22px",
                                                                             borderRadius: T.radius.md,
                                                                             border: `1px solid ${T.border.default}`,
-                                                                            background: T.bg.elevated,
-                                                                            color: T.text.primary,
+                                                                            background: debt._plaidLiability?.minimumPayment != null ? T.bg.base : T.bg.elevated,
+                                                                            color: debt._plaidLiability?.minimumPayment != null ? T.text.dim : T.text.primary,
                                                                             fontFamily: T.font.mono,
                                                                             fontSize: 13,
                                                                             boxSizing: "border-box",
                                                                             outline: "none",
+                                                                            cursor: debt._plaidLiability?.minimumPayment != null ? "not-allowed" : "text",
                                                                         }}
                                                                     />
                                                                 </div>
@@ -1343,8 +1386,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                 </button>
                             </div>
                         </>
-                    )}
-                </Card>
+                    </AnimatedCollapse>
+                </div>
             )}
         </>
     );

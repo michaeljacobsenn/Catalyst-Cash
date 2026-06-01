@@ -7,6 +7,6 @@ describe("AuditContext audit history retention wiring", () => {
     const helperUsages = source.match(/buildRetainedAuditHistory\(/g) || [];
 
     expect(source).not.toContain("slice(0, 52)");
-    expect(helperUsages.length).toBeGreaterThanOrEqual(6);
+    expect(helperUsages.length).toBeGreaterThanOrEqual(5);
   });
 });

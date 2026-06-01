@@ -1,9 +1,23 @@
 #!/usr/bin/env node
 
+// Budgets adjusted 2026-05-28 to accommodate prompt-quality improvements from
+// docs/ai/proposals/2026-05-28-audit-prompt-improvements.md:
+//   #1 voice exemplars (~50 tokens)
+//   #3 doctrine priority preamble (~50 tokens)
+//   #7 situational-specificity rules (~65 tokens) — preferredName usage + named alertsCard
+//   #4 field visibility classification (~140 tokens) — guides effort allocation
+//   #5 healthScore.narrative + summary-vs-narrative role guidance (~100 tokens)
+//   #6 DEBT_METHOD gate (-181 tokens when no debt present; 0 when debt present)
+//   #8 INVESTING_READINESS + WEALTH_LADDER gate (-239 tokens for early-stage no-retirement users)
+// Net cost on a fully-loaded audit (has debt + has retirement tracking + classified stage):
+//   ~+405 tokens vs pre-rec baseline.
+// Net cost on a no-debt early-stage no-retirement returning user:
+//   ~-15 tokens vs pre-rec baseline (gates more than pay for the additions).
+// Lean tier (no debt in profile-prompts fixture, conservative default for compactState=null) shows the #6 savings only.
 const budgets = {
-  leanAudit: { maxChars: 14000, maxTokens: 3500 },
-  medianAudit: { maxChars: 17500, maxTokens: 4400 },
-  richAudit: { maxChars: 21500, maxTokens: 5300 },
+  leanAudit: { maxChars: 15300, maxTokens: 3825 },
+  medianAudit: { maxChars: 19250, maxTokens: 4825 },
+  richAudit: { maxChars: 22900, maxTokens: 5725 },
   richChat: { maxChars: 14500, maxTokens: 3650 },
 };
 

@@ -200,17 +200,9 @@ export function getAuditJsonSchema() {
     },
     required: ["totalSpent", "dailyAverage", "vsAllowance", "topCategories", "alerts", "debtImpact"],
   };
-  const categoryActualSchema = {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      total: {
-        type: "number",
-        description: "Monthly dollar total spent in this category, not weekly or cycle-based.",
-      },
-    },
-    required: ["total"],
-  };
+  // (Removed categoryActualSchema 2026-05-29: it was the value schema for the old
+  // `categories` open-map, which strict mode rejected. categories is now an inline
+  // array of {name,total} — see below.)
 
   return {
     type: "object",
@@ -241,8 +233,9 @@ export function getAuditJsonSchema() {
           grade: { type: "string" },
           trend: { type: "string", enum: ["up", "flat", "down"] },
           summary: { type: "string" },
+          narrative: { type: ["string", "null"] },
         },
-        required: ["score", "grade", "trend", "summary"],
+        required: ["score", "grade", "trend", "summary", "narrative"],
       },
       weeklyMoves: { type: "array", items: weeklyMoveSchema, minItems: 1, maxItems: 4 },
       moveItems: { type: "array", items: moveItemSchema },
@@ -259,10 +252,29 @@ export function getAuditJsonSchema() {
       investments: investmentsSchema,
       assumptions: { type: "array", items: { type: "string" } },
       spendingAnalysis: spendingAnalysisSchema,
+      // 2026-05-29: was an open-ended object map (additionalProperties), which is
+      // ILLEGAL under OpenAI strict structured output (strict:true) — every object
+      // must enumerate `properties` + a matching `required`. Open maps caused every
+      // OpenAI audit to fail and silently fall back to the native engine (dev AND
+      // prod). Reshaped to a strict-legal array of {name,total}. The parser
+      // (normalizeAuditCategories in src/modules/utils.js) already accepts this array
+      // form and converts it back to the Record<string,{total}> map the Budget tab
+      // consumes, so no downstream consumer changes.
       categories: {
-        type: "object",
-        description: "Keys are budget category display names. Values contain the monthly dollar total spent in that category.",
-        additionalProperties: categoryActualSchema,
+        type: "array",
+        description: "One entry per budget category. name = category display name; total = MONTHLY dollars spent in that category (not weekly/cycle-based).",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            name: { type: "string" },
+            total: {
+              type: "number",
+              description: "Monthly dollar total spent in this category, not weekly or cycle-based.",
+            },
+          },
+          required: ["name", "total"],
+        },
       },
       riskFlags: { type: "array", items: { type: "string" } },
       negotiationTargets: {
@@ -337,14 +349,24 @@ Core object:
 - weeklyMoves, moveItems, radar, nextAction, investments
 - assumptions, spendingAnalysis may be null, categories
 
+FIELD VISIBILITY (where to spend effort):
+- USER-VISIBLE (polished prose): headerCard, alertsCard, healthScore.summary/narrative, weeklyMoves[].title/detail, nextAction.title/detail.
+- INTERNAL STATE (terse + accurate, not prose): compactState, financialStage, incomeStability, debtMethod.
+- DERIVED ANCHORS (factual numbers): dashboardCard, investments, netWorth, netWorthDelta, categories, paceData.
+Spend output effort proportionally. Polish user-visible copy; keep internal state bone.
+
 Execution rules:
 - Reconcile to native anchors; never zero-fill unless truly zero.
-- weeklyMoves are ordered; nextAction is only the first move.
+- healthScore.summary is one short headline. healthScore.narrative is 2-4 short sentences naming actual dollars, accounts, and operator next move. If too thin, return null.
+- weeklyMoves are ordered. Generate weeklyMoves[0] first.
+- nextAction MUST equal weeklyMoves[0] exactly: same title, detail, amount, priority, semanticKind, sourceLabel, targetLabel, routeLabel, fundingLabel, targetKey, contributionKey, transactional. Treat nextAction as a literal copy of weeklyMoves[0] plus any nextAction-only fields (e.g., dueDate). Do not paraphrase.
 - moveItems are one action each.
-- categories keys are budget category display names; each value is { total }, where total is the monthly dollar total spent in that category, not weekly or cycle-based.
+- categories is an array; each entry is { name, total } where name is the budget category display name and total is the monthly dollar total spent in that category, not weekly or cycle-based.
 - Set financialStage, incomeStability, and debtMethod from doctrine classifications; use null if unknown/no debt.
 - Populate compactState whenever financialStage is non-null; use null only when stage classification is impossible. Use staleStageAfterDays=7 and staleBalancesAfterDays=14.
-- If compactState.investing.gate is "blocked", compactState text, nextAction, and visible fields must name only the cash/floor action; do not mention investing, index funds, market, 401k, Roth, brokerage, IRA, match, retirement, or future investing.
+- Revolving/high-APR debt or required debt move => compactState.investing.gate="blocked" unless employer match-only.
+- investments.gateStatus = compactState.investing.gate label: blocked="Guarded. Safety first.", match_only="Match only.", open="Open".
+- If compactState.investing.gate is "blocked", visible fields name only cash/floor/debt; never mention investing, index funds, 401k, Roth, brokerage, IRA, match, or retirement.
 - If Operational Surplus is > $0.00, allocate all of it.
 - Each dollar move says source, destination, amount, and reason.
 - Keep strings concise; use null for missing optional values.`;

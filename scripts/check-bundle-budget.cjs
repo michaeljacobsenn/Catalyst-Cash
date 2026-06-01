@@ -8,7 +8,7 @@ const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
-  portfolioShell: 5000,
+  portfolioShell: 5500, // +narrative block (Path B, 2026-05-29)
   cardPortfolio: 90000,
   cardWizard: 89500,
   inputForm: 134000,
@@ -22,13 +22,14 @@ const budgets = {
   shellBootJs: 560000,
   negotiation: 45000,
   decisionRules: 30000,
-  rewardsCatalog: 75000,
+  rewardsCatalog: 78000, // +public offers / welcome-bonus catalog expansion (2026-05-29)
+  rewardOffers: 18000,
   merchantDatabase: 40000,
   tickerCatalog: 25000,
   fireCalc: 10000,
-  bankCatalog: 12000,
+  bankCatalog: 13000, // +issuer/domain registry coverage expansion (2026-05-29)
   vendorMotion: 140000,
-  vendorIcons: 54000,
+  vendorIcons: 57000, // +UiGlyph Lucide migration coverage (2026-05-29)
 };
 
 function formatKb(bytes) {
@@ -80,6 +81,7 @@ function main() {
     negotiation: findByPrefix(assets, "negotiation-"),
     decisionRules: findByPrefix(assets, "decision-rules-"),
     rewardsCatalog: findByPrefix(assets, "rewards-catalog-"),
+    rewardOffers: findByPrefix(assets, "reward-offers-"),
     merchantDatabase: findByPrefix(assets, "merchant-database-"),
     tickerCatalog: findByPrefix(assets, "ticker-catalog-"),
     fireCalc: findByPrefix(assets, "fire-calc-"),
@@ -107,6 +109,7 @@ function main() {
     { metric: "negotiation", file: selected.negotiation.name, size: formatKb(selected.negotiation.bytes), budget: formatKb(budgets.negotiation) },
     { metric: "decisionRules", file: selected.decisionRules.name, size: formatKb(selected.decisionRules.bytes), budget: formatKb(budgets.decisionRules) },
     { metric: "rewardsCatalog", file: selected.rewardsCatalog.name, size: formatKb(selected.rewardsCatalog.bytes), budget: formatKb(budgets.rewardsCatalog) },
+    { metric: "rewardOffers", file: selected.rewardOffers.name, size: formatKb(selected.rewardOffers.bytes), budget: formatKb(budgets.rewardOffers) },
     { metric: "merchantDatabase", file: selected.merchantDatabase.name, size: formatKb(selected.merchantDatabase.bytes), budget: formatKb(budgets.merchantDatabase) },
     { metric: "tickerCatalog", file: selected.tickerCatalog.name, size: formatKb(selected.tickerCatalog.bytes), budget: formatKb(budgets.tickerCatalog) },
     { metric: "fireCalc", file: selected.fireCalc.name, size: formatKb(selected.fireCalc.bytes), budget: formatKb(budgets.fireCalc) },
@@ -138,6 +141,7 @@ function main() {
     negotiation: selected.negotiation.bytes,
     decisionRules: selected.decisionRules.bytes,
     rewardsCatalog: selected.rewardsCatalog.bytes,
+    rewardOffers: selected.rewardOffers.bytes,
     merchantDatabase: selected.merchantDatabase.bytes,
     tickerCatalog: selected.tickerCatalog.bytes,
     fireCalc: selected.fireCalc.bytes,

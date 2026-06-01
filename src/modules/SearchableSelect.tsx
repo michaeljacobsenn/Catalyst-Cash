@@ -22,6 +22,8 @@ interface SearchableSelectProps {
   disabled?: boolean;
   allowCustom?: boolean;
   customOptionLabel?: (value: string) => string;
+  forceSheet?: boolean;
+  buttonStyle?: CSSProperties;
 }
 
 const MENU_MARGIN = 12;
@@ -53,6 +55,8 @@ export default function SearchableSelect({
   disabled = false,
   allowCustom = false,
   customOptionLabel,
+  forceSheet = false,
+  buttonStyle,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -239,7 +243,7 @@ export default function SearchableSelect({
 
   const calcPosition = useCallback(() => {
     if (!ref.current) return;
-    const useSheet = prefersSheetMode();
+    const useSheet = forceSheet || prefersSheetMode();
     setSheetMode(useSheet);
     if (useSheet) return;
 
@@ -257,7 +261,7 @@ export default function SearchableSelect({
       width: menuWidth,
       flip,
     });
-  }, [maxHeight]);
+  }, [forceSheet, maxHeight]);
 
   useEffect(() => {
     if (!open) return;
@@ -660,7 +664,7 @@ export default function SearchableSelect({
             return;
           }
           resetSheetGesture();
-          setSheetMode(prefersSheetMode());
+          setSheetMode(forceSheet || prefersSheetMode());
           setOpen(true);
           setQuery("");
         }}
@@ -669,7 +673,7 @@ export default function SearchableSelect({
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             resetSheetGesture();
-            setSheetMode(prefersSheetMode());
+            setSheetMode(forceSheet || prefersSheetMode());
             setOpen(true);
           }
           if (e.key === "Escape") close();
@@ -694,6 +698,7 @@ export default function SearchableSelect({
           boxSizing: "border-box",
           opacity: disabled ? 0.55 : 1,
           boxShadow: open ? `0 0 0 3px ${T.accent.primary}18, 0 16px 28px rgba(0,0,0,0.12)` : "inset 0 1px 0 rgba(255,255,255,0.04)",
+          ...buttonStyle,
         }}
       >
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>

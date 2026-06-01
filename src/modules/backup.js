@@ -159,6 +159,11 @@ function getBackupPlaidInvestments(data = {}) {
   return Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
 }
 
+function getBackupNonCardDebts(data = {}) {
+  const financialConfig = data["financial-config"];
+  return Array.isArray(financialConfig?.nonCardDebts) ? financialConfig.nonCardDebts : [];
+}
+
 function applyDisconnectedPlaidCleanup(data = {}, disconnectedItemIds = []) {
   if (!data || typeof data !== "object" || disconnectedItemIds.length === 0) {
     return { changed: false };
@@ -169,15 +174,16 @@ function applyDisconnectedPlaidCleanup(data = {}, disconnectedItemIds = []) {
     Array.isArray(data["bank-accounts"]) ? data["bank-accounts"] : [],
     getBackupPlaidInvestments(data),
     disconnectedItemIds,
-    { removeDetachedManualFallbacks: true }
+    { removeDetachedManualFallbacks: true, nonCardDebts: getBackupNonCardDebts(data) }
   );
 
   if (cleanup.cardsChanged && "card-portfolio" in data) data["card-portfolio"] = cleanup.updatedCards;
   if (cleanup.bankAccountsChanged && "bank-accounts" in data) data["bank-accounts"] = cleanup.updatedBankAccounts;
-  if (cleanup.plaidInvestmentsChanged && data["financial-config"] && typeof data["financial-config"] === "object") {
+  if ((cleanup.plaidInvestmentsChanged || cleanup.nonCardDebtsChanged) && data["financial-config"] && typeof data["financial-config"] === "object") {
     data["financial-config"] = sanitizeManualInvestmentHoldings({
       ...data["financial-config"],
-      plaidInvestments: cleanup.updatedPlaidInvestments,
+      ...(cleanup.plaidInvestmentsChanged ? { plaidInvestments: cleanup.updatedPlaidInvestments } : {}),
+      ...(cleanup.nonCardDebtsChanged ? { nonCardDebts: cleanup.updatedNonCardDebts || [] } : {}),
     });
   }
   const bonusCleanup = pruneSignupBonusReferencesForActiveCards(
@@ -186,10 +192,11 @@ function applyDisconnectedPlaidCleanup(data = {}, disconnectedItemIds = []) {
   );
 
   return {
-    changed: cleanup.cardsChanged || cleanup.bankAccountsChanged || cleanup.plaidInvestmentsChanged || bonusCleanup.changed,
+    changed: cleanup.cardsChanged || cleanup.bankAccountsChanged || cleanup.plaidInvestmentsChanged || cleanup.nonCardDebtsChanged || bonusCleanup.changed,
     removedCards: cleanup.removedCards,
     removedBankAccounts: cleanup.removedBankAccounts,
     removedPlaidInvestments: cleanup.removedPlaidInvestments,
+    removedNonCardDebts: cleanup.removedNonCardDebts || 0,
     removedSignupBonuses: bonusCleanup.removedBonusCount,
   };
 }
@@ -260,9 +267,11 @@ export async function restoreSanitizedPlaidConnections(sanitizedPlaid = []) {
   let bankAccounts = (await db.get("bank-accounts")) || [];
   const financialConfig = ((await db.get("financial-config")) || {});
   let plaidInvestments = Array.isArray(financialConfig.plaidInvestments) ? financialConfig.plaidInvestments : [];
+  let nonCardDebts = Array.isArray(financialConfig.nonCardDebts) ? financialConfig.nonCardDebts : [];
   let placeholderCardCount = 0;
   let placeholderBankAccountCount = 0;
   let placeholderInvestmentCount = 0;
+  let placeholderDebtCount = 0;
 
   for (const connection of reconnectConnections) {
     const hydrated = ensureConnectionAccountsPresent(
@@ -271,14 +280,16 @@ export async function restoreSanitizedPlaidConnections(sanitizedPlaid = []) {
       bankAccounts,
       null,
       plaidInvestments,
-      { allowLikelyDuplicates: false }
+      { allowLikelyDuplicates: false, nonCardDebts }
     );
     cards = hydrated.updatedCards;
     bankAccounts = hydrated.updatedBankAccounts;
     plaidInvestments = hydrated.updatedPlaidInvestments;
+    nonCardDebts = hydrated.updatedNonCardDebts || nonCardDebts;
     placeholderCardCount += hydrated.importedCards;
     placeholderBankAccountCount += hydrated.importedBankAccounts;
     placeholderInvestmentCount += hydrated.importedPlaidInvestments;
+    placeholderDebtCount += hydrated.importedNonCardDebts || 0;
   }
 
   const reconnectIds = reconnectConnections
@@ -287,17 +298,19 @@ export async function restoreSanitizedPlaidConnections(sanitizedPlaid = []) {
 
   const fallbackState = materializeManualFallbackForConnections(cards, bankAccounts, reconnectIds, {
     keepLinkMetadata: true,
+    nonCardDebts,
   });
   if (fallbackState.changed) {
     cards = fallbackState.updatedCards;
     bankAccounts = fallbackState.updatedBankAccounts;
+    nonCardDebts = fallbackState.updatedNonCardDebts || nonCardDebts;
   }
 
   await db.set("card-portfolio", cards);
   await db.set("bank-accounts", bankAccounts);
-  if (placeholderInvestmentCount > 0 || Array.isArray(financialConfig.plaidInvestments)) {
+  if (placeholderInvestmentCount > 0 || placeholderDebtCount > 0 || fallbackState.nonCardDebtsChanged || Array.isArray(financialConfig.plaidInvestments) || Array.isArray(financialConfig.nonCardDebts)) {
     const latestFinancialConfig = ((await db.get("financial-config")) || financialConfig || {});
-    await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments }));
+    await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments, nonCardDebts }));
   }
 
   const renewals = (await db.get("renewals")) || [];
@@ -652,14 +665,21 @@ export async function restoreBackupPayload(backup) {
       (await db.get("bank-accounts")) || [],
       Array.isArray(financialConfig.plaidInvestments) ? financialConfig.plaidInvestments : [],
       disconnectedIds,
-      { removeDetachedManualFallbacks: true }
+      {
+        removeDetachedManualFallbacks: true,
+        nonCardDebts: Array.isArray(financialConfig.nonCardDebts) ? financialConfig.nonCardDebts : [],
+      }
     );
     if (cleanup.cardsChanged) await db.set("card-portfolio", cleanup.updatedCards);
     if (cleanup.bankAccountsChanged) await db.set("bank-accounts", cleanup.updatedBankAccounts);
-    if (cleanup.plaidInvestmentsChanged) {
+    if (cleanup.plaidInvestmentsChanged || cleanup.nonCardDebtsChanged) {
       await db.set(
         "financial-config",
-        sanitizeManualInvestmentHoldings({ ...financialConfig, plaidInvestments: cleanup.updatedPlaidInvestments })
+        sanitizeManualInvestmentHoldings({
+          ...financialConfig,
+          ...(cleanup.plaidInvestmentsChanged ? { plaidInvestments: cleanup.updatedPlaidInvestments } : {}),
+          ...(cleanup.nonCardDebtsChanged ? { nonCardDebts: cleanup.updatedNonCardDebts || [] } : {}),
+        })
       );
     }
   }

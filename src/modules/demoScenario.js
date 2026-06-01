@@ -1,3 +1,14 @@
+import { DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getDemoScenarioMeta } from "./demoScenarioMeta.js";
+export {
+  DEMO_FEATURE_OUTLINE,
+  DEMO_SCENARIO_ORDER,
+  getAllDemoScenarioMetas,
+  getDefaultDemoScenarioId,
+  getDemoFeatureOutline,
+  getDemoScenarioMeta,
+  getNextDemoScenarioId,
+} from "./demoScenarioMeta.js";
+
 function toIsoDate(value) {
   return new Date(value).toISOString().split("T")[0];
 }
@@ -30,8 +41,6 @@ function buildHolding(bucket, index, scenarioId, holding = {}) {
     priceLocked: true,
   };
 }
-
-export const DEMO_SCENARIO_ORDER = ["everyday_momentum", "debt_reset", "steady_builder", "wealth_builder"];
 
 const DEMO_PERSONA = {
   preferredName: "John Smith",
@@ -680,29 +689,6 @@ function buildGoals(goals = [], today) {
     currentAmount: goal.currentAmount,
     targetDate: addDays(today, goal.targetDateOffset || 120),
   }));
-}
-
-export function getDefaultDemoScenarioId() {
-  return DEMO_SCENARIO_ORDER[0];
-}
-
-export function getNextDemoScenarioId(currentScenarioId) {
-  const currentIndex = DEMO_SCENARIO_ORDER.indexOf(currentScenarioId);
-  if (currentIndex === -1) return DEMO_SCENARIO_ORDER[0];
-  return DEMO_SCENARIO_ORDER[(currentIndex + 1) % DEMO_SCENARIO_ORDER.length];
-}
-
-export function getDemoScenarioMeta(scenarioId) {
-  const preset = getScenarioPreset(scenarioId);
-  return {
-    id: preset.id,
-    name: preset.name,
-    description: preset.description,
-  };
-}
-
-export function getAllDemoScenarioMetas() {
-  return DEMO_SCENARIO_ORDER.map((scenarioId) => getDemoScenarioMeta(scenarioId));
 }
 
 export function buildDemoTransactions(referenceDate = new Date(), scenarioId = getDefaultDemoScenarioId()) {

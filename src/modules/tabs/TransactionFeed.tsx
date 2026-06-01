@@ -55,7 +55,7 @@ import {
 import { log } from "../logger.js";
 import { fetchAllTransactions, getConnections } from "../plaid.js";
 import { trackPlaidTelemetry } from "../funnelAnalytics.js";
-import { normalizeRewardOffers } from "../rewardOffers.js";
+import { hydrateRewardOffersWithTransactions, normalizeRewardOffers } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import {
   applyStoredTransactionOverrides,
@@ -527,9 +527,13 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       }),
     [hydratedTransactions, searchQuery, activeCategory, activeAccount, activeDateRange.dateFrom, activeDateRange.dateTo]
   );
+  const trackedActiveOffers = useMemo(
+    () => hydrateRewardOffersWithTransactions(activeOffers, hydratedTransactions as never[]),
+    [activeOffers, hydratedTransactions]
+  );
   const rewardAnalysis = useMemo(
-    () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, activeOffers),
-    [activeOffers, filtered, cards, financialConfig?.customValuations]
+    () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, trackedActiveOffers),
+    [filtered, cards, financialConfig?.customValuations, trackedActiveOffers]
   );
   const displayTransactions = rewardAnalysis.transactions;
   const grouped = useMemo(

@@ -19,6 +19,7 @@ export const ViewToggle = ({ options, active, onChange, style, variant = "pill" 
     >
       {options.map((opt) => {
         const isActive = active === opt.id;
+        const Icon = opt.icon;
         return (
           <button
             key={opt.id}
@@ -31,6 +32,9 @@ export const ViewToggle = ({ options, active, onChange, style, variant = "pill" 
             }}
             style={{
               position: "relative",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: Icon ? 6 : 0,
               padding: isUnderline ? "6px 2px 12px 2px" : "7px 18px",
               borderRadius: isUnderline ? 12 : 18,
               border: "none",
@@ -44,6 +48,7 @@ export const ViewToggle = ({ options, active, onChange, style, variant = "pill" 
               letterSpacing: isUnderline ? "0.015em" : "normal",
             }}
           >
+            {Icon ? <Icon size={14} strokeWidth={2.1} /> : null}
             {opt.label}
             {isUnderline ? (
               <span

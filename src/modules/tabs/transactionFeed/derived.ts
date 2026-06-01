@@ -289,7 +289,16 @@ export function analyzeTransactionRewards(
     const time = new Date(transaction.date).getTime();
     return Number.isFinite(time) && Number.isFinite(referenceTime) && time <= referenceTime && referenceTime - time <= lookbackMs;
   });
-  const rewardCapUsage = estimateRewardCapUsage(cards, analyzableTransactions);
+  // Cap usage must accrue over each cap's own period (e.g. Amex Gold's $25k/yr
+  // grocery cap), NOT the missed-opportunity lookback window. estimateRewardCapUsage
+  // self-filters per cap period via getPeriodStart, so feed it the full expense
+  // history; otherwise a cap spent earlier in the year reads as $0 and the Wizard
+  // keeps recommending a maxed-out card at its bonus rate.
+  const capUsageTransactions = resetTransactions.filter(
+    (transaction) => isExpenseTransaction(transaction) && transaction.category
+  );
+  const capReferenceDate = options.referenceDate ? new Date(options.referenceDate) : new Date();
+  const rewardCapUsage = estimateRewardCapUsage(cards, capUsageTransactions, capReferenceDate);
 
   let totalMissedValue = 0;
   let optimalTxns = 0;

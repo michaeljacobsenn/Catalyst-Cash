@@ -223,6 +223,7 @@ export const DEFAULT_FINANCIAL_CONFIG: CatalystCashConfig = {
   budgetCategories: [],
   savingsGoals: [],
   nonCardDebts: [],
+  excludedNonCardDebtIds: [],
   incomeSources: [],
   creditScore: null,
   creditScoreDate: "",

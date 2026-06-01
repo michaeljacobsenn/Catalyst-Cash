@@ -1,5 +1,6 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useCallback,useEffect,useMemo,useState } from "react";
+  import { Cell,Pie,PieChart,ResponsiveContainer } from "recharts";
   import type { CatalystCashConfig,InvestmentBucket,InvestmentHolding,InvestmentHoldings,MarketPriceMap,PlaidInvestmentAccount,PlaidInvestmentHolding } from "../../types/index.js";
   import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
@@ -13,6 +14,7 @@
     getPlaidInvestmentSourceId,
     isManualHoldingExcluded,
     markManualHoldingDeleted,
+    normalizeInvestmentBucket,
     setInvestmentSourceExcluded,
   } from "../investmentHoldings.js";
   import { Check,ChevronDown,Edit3,RefreshCw,Trash2,TrendingUp } from "../icons";
@@ -24,6 +26,7 @@
   import {
     VAULT_ROW_ICON_SIZE,
     VAULT_ROW_LEFT,
+    vaultColorAlpha,
     vaultLeafRowStyle,
     vaultMetricPillStyle,
     vaultSectionFrameStyle,
@@ -56,6 +59,230 @@ function getInvestmentAccountTypeLabel(account: PlaidInvestmentAccount, fallback
     if (name.includes("crypto")) return "Crypto";
     if (name.includes("brokerage")) return fallbackLabel === "Brokerage" ? "Brokerage account" : `${fallbackLabel} brokerage`;
     return fallbackLabel;
+}
+
+interface InvestmentAllocationEntry {
+    key: InvestmentBucket;
+    label: string;
+    color: string;
+    value: number;
+}
+
+function getAllocationPalette() {
+    return [
+        T.accent.primary,
+        T.accent.emerald,
+        T.accent.teal,
+        T.status.amber,
+        T.status.purple,
+        T.status.red,
+    ];
+}
+
+function formatAllocationPercent(value: number) {
+    if (!Number.isFinite(value)) return "0%";
+    return value >= 10 ? `${value.toFixed(0)}%` : `${value.toFixed(1)}%`;
+}
+
+/**
+ * Allocation breakdown of investments by account type. Built only from values
+ * already shown in the list (manual holdings + Plaid balances), so it is
+ * accurate today and never implies a performance trend the app cannot support.
+ */
+function InvestmentAllocationChart({
+    allocation,
+    total,
+    accent,
+}: {
+    allocation: InvestmentAllocationEntry[];
+    total: number;
+    accent: string;
+}) {
+    const [expanded, setExpanded] = useState(false);
+    const slices = useMemo(
+        () => {
+            const allocationPalette = getAllocationPalette();
+            return allocation
+                .slice()
+                .sort((left, right) => right.value - left.value)
+                .map((entry, index) => ({
+                    ...entry,
+                    fill: allocationPalette[index % allocationPalette.length],
+                    pct: total > 0 ? (entry.value / total) * 100 : 0,
+                }));
+        },
+        [allocation, total, T._mode]
+    );
+    const topSlice = slices[0] || null;
+    const visibleSlices = expanded ? slices : slices.slice(0, 3);
+
+    return (
+        <div
+            data-vault-allocation-chart="investments"
+            style={{
+                display: "flex",
+                alignItems: "stretch",
+                gap: 14,
+                margin: "12px 14px 14px",
+                padding: 14,
+                borderRadius: 8,
+                border: `1px solid ${vaultColorAlpha(accent, "26")}`,
+                background: T._mode === "light"
+                    ? `linear-gradient(135deg, ${vaultColorAlpha(accent, "10")} 0%, ${T.bg.card} 48%, ${vaultColorAlpha(T.accent.primary, "08")} 100%)`
+                    : `radial-gradient(circle at 14% 12%, ${vaultColorAlpha(T.accent.primary, "28")}, transparent 32%), radial-gradient(circle at 90% 8%, ${vaultColorAlpha(T.accent.emerald, "1C")}, transparent 30%), linear-gradient(145deg, ${vaultColorAlpha(T.bg.surface, "A8")}, ${vaultColorAlpha(T.bg.card, "F2")})`,
+                boxShadow: T._mode === "light"
+                    ? "0 12px 24px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.82)"
+                    : "0 16px 34px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.045)",
+                flexWrap: "wrap",
+            }}
+        >
+            <div style={{ position: "relative", width: 132, height: 132, flexShrink: 0, margin: "auto 0" }}>
+                <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                        <Pie
+                            data={[{ key: "track", value: 1 }]}
+                            dataKey="value"
+                            innerRadius={43}
+                            outerRadius={61}
+                            stroke="none"
+                            isAnimationActive={false}
+                        >
+                            <Cell fill={vaultColorAlpha(T.text.secondary, T._mode === "light" ? "20" : "18")} />
+                        </Pie>
+                        <Pie
+                            data={slices}
+                            dataKey="value"
+                            nameKey="label"
+                            innerRadius={44}
+                            outerRadius={62}
+                            paddingAngle={slices.length > 1 ? 3 : 0}
+                            cornerRadius={5}
+                            stroke={T.bg.card}
+                            strokeWidth={2}
+                            isAnimationActive={false}
+                        >
+                            {slices.map((slice) => (
+                                <Cell key={slice.key} fill={slice.fill} />
+                            ))}
+                        </Pie>
+                    </PieChart>
+                </ResponsiveContainer>
+                <div
+                    style={{
+                        position: "absolute",
+                        inset: 15,
+                        borderRadius: "50%",
+                        background: T._mode === "light" ? "rgba(255,255,255,0.82)" : "rgba(5,8,18,0.72)",
+                        border: `1px solid ${vaultColorAlpha(accent, "18")}`,
+                        boxShadow: `0 0 0 7px ${vaultColorAlpha(T.bg.card, T._mode === "light" ? "80" : "5E")}`,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        pointerEvents: "none",
+                    }}
+                >
+                    <div style={{ fontSize: 8, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                        Invested
+                    </div>
+                    <div style={{ fontFamily: T.font.mono, fontSize: 14, fontWeight: 950, color: accent, lineHeight: 1.05, marginTop: 2 }}>
+                        {fmt(Math.round(total))}
+                    </div>
+                </div>
+            </div>
+
+            <div style={{ flex: "1 1 220px", minWidth: 190, display: "grid", gap: 9, alignContent: "center" }}>
+                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+                    <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 12.5, fontWeight: 900, color: T.text.primary, lineHeight: 1.1 }}>Allocation</div>
+                        {topSlice ? (
+                            <div style={{ marginTop: 4, fontSize: 9.5, color: T.text.dim, fontWeight: 750, lineHeight: 1.3 }}>
+                                Largest position: <span style={{ color: topSlice.fill, fontWeight: 900 }}>{topSlice.label}</span>
+                            </div>
+                        ) : null}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setExpanded((prev) => !prev)}
+                        aria-expanded={expanded}
+                        style={{
+                            height: 24,
+                            border: `1px solid ${vaultColorAlpha(accent, "24")}`,
+                            borderRadius: 999,
+                            background: vaultColorAlpha(accent, T._mode === "light" ? "0C" : "10"),
+                            color: T.text.secondary,
+                            fontSize: 9.5,
+                            fontWeight: 850,
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                            padding: "0 8px",
+                            fontFamily: T.font.mono,
+                            textTransform: "uppercase",
+                            letterSpacing: "0.04em",
+                        }}
+                    >
+                        {expanded ? "Less" : "More"}
+                        <ChevronDown size={12} style={{ transform: expanded ? "rotate(180deg)" : "none", transition: "transform 120ms ease" }} />
+                    </button>
+                </div>
+                <div style={{ display: "grid", gap: 8 }}>
+                    {visibleSlices.map((slice) => (
+                        <div key={slice.key} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8, alignItems: "center" }}>
+                            <div style={{ minWidth: 0, display: "grid", gap: 5 }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                                    <span
+                                        style={{
+                                            width: 9,
+                                            height: 9,
+                                            borderRadius: 999,
+                                            background: slice.fill,
+                                            boxShadow: `0 0 0 3px ${vaultColorAlpha(slice.fill, "17")}`,
+                                            flexShrink: 0,
+                                        }}
+                                    />
+                                    <span style={{ flex: 1, minWidth: 0, color: T.text.secondary, fontSize: 11.5, fontWeight: 750, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                        {slice.label}
+                                    </span>
+                                </div>
+                                <div style={{ height: 3, borderRadius: 999, overflow: "hidden", background: vaultColorAlpha(T.text.secondary, T._mode === "light" ? "20" : "17") }}>
+                                    <div
+                                        style={{
+                                            width: `${Math.max(2, Math.min(100, slice.pct))}%`,
+                                            height: "100%",
+                                            borderRadius: 999,
+                                            background: slice.fill,
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                            <div style={{ minWidth: expanded ? 116 : 40, display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: 8 }}>
+                                <span style={{ fontWeight: 900, color: T.text.primary, fontVariantNumeric: "tabular-nums", fontSize: 12 }}>
+                                    {formatAllocationPercent(slice.pct)}
+                                </span>
+                                {expanded ? (
+                                    <span style={{ color: T.text.dim, fontVariantNumeric: "tabular-nums", minWidth: 62, textAlign: "right", fontFamily: T.font.mono, fontSize: 10, fontWeight: 760 }}>
+                                        {fmt(Math.round(slice.value))}
+                                    </span>
+                                ) : null}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+                {!expanded && slices.length > 3 ? (
+                    <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 760, fontFamily: T.font.mono }}>
+                        +{slices.length - 3} more sources
+                    </div>
+                ) : null}
+                {topSlice ? (
+                    <div style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.35, marginTop: 1 }}>
+                        {topSlice.label} holds {formatAllocationPercent(topSlice.pct)} of the portfolio.
+                    </div>
+                ) : null}
+            </div>
+        </div>
+    );
 }
 
 interface InvestmentsSectionProps {
@@ -100,7 +327,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
         if (hasManualHolding) return true;
 
         return (financialConfig?.plaidInvestments || []).some((pi: PlaidInvestmentAccount) => {
-            return pi.bucket === bucket;
+            return normalizeInvestmentBucket(pi.bucket) === bucket;
         });
     }, [financialConfig?.plaidInvestments, holdings]);
 
@@ -215,7 +442,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                 if (holding) ids.add(getManualHoldingSourceId(section.key, holding));
             });
             (financialConfig?.plaidInvestments || []).forEach((pi: PlaidInvestmentAccount) => {
-                if (pi?.bucket === section.key) ids.add(getPlaidInvestmentSourceId(pi));
+                if (normalizeInvestmentBucket(pi?.bucket) === section.key) ids.add(getPlaidInvestmentSourceId(pi));
             });
         });
         return [...ids];
@@ -225,28 +452,33 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
         () => investmentSourceIds.filter((sourceId) => excludedInvestmentSourceIds.has(sourceId)).length,
         [excludedInvestmentSourceIds, investmentSourceIds]
     );
-    const investTotalValue = useMemo(() => {
-        return enabledInvestments.reduce((sum, section) => {
-            const items = holdings[section.key] || [];
-            const manualValue = items.reduce((bucketSum, holding) => {
-                return bucketSum + getManualHoldingValue(holding);
-            }, 0);
-            const plaidValue = (financialConfig?.plaidInvestments || [])
-                .filter((pi: PlaidInvestmentAccount) => pi.bucket === section.key)
-                .reduce((bucketSum, pi) => {
-                    return bucketSum + (pi._plaidBalance || 0);
-                }, 0);
-            return sum + manualValue + plaidValue;
-        }, 0);
+    // Per-bucket value, reusing the exact same manual + Plaid math as the grand
+    // total below so the allocation chart can never disagree with the list.
+    const investmentAllocation = useMemo(() => {
+        return enabledInvestments
+            .map((section) => {
+                const items = holdings[section.key] || [];
+                const manualValue = items.reduce((bucketSum, holding) => bucketSum + getManualHoldingValue(holding), 0);
+                const plaidValue = (financialConfig?.plaidInvestments || [])
+                    .filter((pi: PlaidInvestmentAccount) => normalizeInvestmentBucket(pi.bucket) === section.key)
+                    .reduce((bucketSum, pi) => bucketSum + (pi._plaidBalance || 0), 0);
+                return { key: section.key, label: section.label, color: section.color, value: manualValue + plaidValue };
+            })
+            .filter((entry) => entry.value > 0);
     }, [enabledInvestments, holdings, getManualHoldingValue, financialConfig?.plaidInvestments]);
+
+    const investTotalValue = useMemo(
+        () => investmentAllocation.reduce((sum, entry) => sum + entry.value, 0),
+        [investmentAllocation]
+    );
 
     if (enabledInvestments.length === 0) return null;
 
     const investmentStatusChipStyle = (activeColor: string, excluded = false) => ({
         height: 20,
         borderRadius: 999,
-        border: `1px solid ${excluded ? `${T.status.amber}42` : `${activeColor}2F`}`,
-        background: excluded ? `${T.status.amber}10` : `${activeColor}0D`,
+        border: `1px solid ${excluded ? vaultColorAlpha(T.status.amber, "42") : vaultColorAlpha(activeColor, "2F")}`,
+        background: excluded ? vaultColorAlpha(T.status.amber, "10") : vaultColorAlpha(activeColor, "0D"),
         color: excluded ? T.status.amber : T.text.dim,
         fontSize: 8,
         fontWeight: 800,
@@ -265,8 +497,8 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
         maxHeight: 20,
         minWidth: 56,
         borderRadius: 999,
-        border: `1px solid ${excluded ? `${activeColor}38` : `${T.border.subtle}`}`,
-        background: excluded ? `${activeColor}12` : `${T.bg.elevated}72`,
+        border: `1px solid ${excluded ? vaultColorAlpha(activeColor, "38") : T.border.subtle}`,
+        background: excluded ? vaultColorAlpha(activeColor, "12") : vaultColorAlpha(T.bg.elevated, "72"),
         color: excluded ? activeColor : T.text.dim,
         cursor: "pointer",
         fontSize: 8,
@@ -320,6 +552,13 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
             />
             {!collapsedSections.investments && (
                 <div style={{ display: "flex", flexDirection: "column" }}>
+                    {investmentAllocation.length >= 2 && investTotalValue > 0 && (
+                        <InvestmentAllocationChart
+                            allocation={investmentAllocation}
+                            total={investTotalValue}
+                            accent={assetAccent}
+                        />
+                    )}
                     {enabledInvestments.map(({ key, label, color }, iGroup) => {
                         const isCryptoSection = key === "crypto";
                         const items = holdings[key] || [];
@@ -327,7 +566,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                             .map((holding, originalIndex) => ({ holding, originalIndex }))
                             .sort((left, right) => (left.holding.symbol || "").localeCompare(right.holding.symbol || ""));
                         const plaidItems = (financialConfig?.plaidInvestments || [])
-                            .filter((pi: PlaidInvestmentAccount) => pi.bucket === key)
+                            .filter((pi: PlaidInvestmentAccount) => normalizeInvestmentBucket(pi.bucket) === key)
                             .sort((left: PlaidInvestmentAccount, right: PlaidInvestmentAccount) => {
                                 const instCmp = (left.institution || "").localeCompare(right.institution || "");
                                 return instCmp !== 0 ? instCmp : (left.name || "").localeCompare(right.name || "");
@@ -372,7 +611,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                         alignItems: "center",
                                         justifyContent: "space-between",
                                         cursor: "pointer",
-                                        background: `${color}08`,
+                                        background: vaultColorAlpha(color, "08"),
                                         borderBottom: isCollapsed ? "none" : `1px solid ${T.border.subtle}`,
                                     }}
                                 >
@@ -390,7 +629,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                         </span>
                                         <Badge
                                             variant="outline"
-                                            style={{ fontSize: 8, color, borderColor: `${color}40`, padding: "1px 5px" }}
+                                            style={{ fontSize: 8, color, borderColor: vaultColorAlpha(color, "40"), padding: "1px 5px" }}
                                         >
                                             {totalCount}
                                         </Badge>
@@ -423,7 +662,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                     maxHeight: 16,
                                                     flex: "0 0 16px",
                                                     borderRadius: 5,
-                                                    border: `1px solid ${(refreshingPrices || !manualRefreshStatus.allowed) ? T.border.subtle : `${color}45`}`,
+                                                    border: `1px solid ${(refreshingPrices || !manualRefreshStatus.allowed) ? T.border.subtle : vaultColorAlpha(color, "45")}`,
                                                     background: `${T.bg.card}88`,
                                                     color: (refreshingPrices || !manualRefreshStatus.allowed) ? T.text.muted : color,
                                                     display: "inline-flex",
@@ -509,8 +748,8 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                     minWidth: VAULT_ROW_ICON_SIZE,
                                                                     minHeight: VAULT_ROW_ICON_SIZE,
                                                                     borderRadius: 9,
-                                                                    background: `${color}15`,
-                                                                    border: `1px solid ${color}12`,
+                                                                    background: vaultColorAlpha(color, "15"),
+                                                                    border: `1px solid ${vaultColorAlpha(color, "12")}`,
                                                                     boxShadow: "none",
                                                                 }}
                                                             />
@@ -531,20 +770,6 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                     <Mono size={12} weight={850} color={color}>
                                                                         {fmt(pi._plaidBalance)}
                                                                     </Mono>
-                                                                    <span style={investmentStatusChipStyle(hasHoldings ? T.status.blue : holdingsUnavailable ? T.status.amber : T.status.green)}>
-                                                                        {hasHoldings ? "Holdings" : holdingsUnavailable ? "Reconnect" : holdingsEmptySynced ? "No positions" : "Balance only"}
-                                                                    </span>
-                                                                </div>
-                                                                <span style={{ fontSize: 8.5, color: T.text.muted, textAlign: "right", lineHeight: 1.3, maxWidth: 170 }}>
-                                                                    {hasHoldings
-                                                                        ? `${plaidHoldings.length} ${plaidHoldings.length === 1 ? "position" : "positions"}${holdingsUpdatedLabel ? ` · updated ${holdingsUpdatedLabel}` : ""}`
-                                                                        : holdingsUnavailable
-                                                                            ? (pi._plaidHoldingsUnavailableReason || "Reconnect to enable positions.")
-                                                                            : holdingsEmptySynced
-                                                                                ? `No positions returned${holdingsUpdatedLabel ? ` · checked ${holdingsUpdatedLabel}` : ""}`
-                                                                                : "Sync to load holdings detail"}
-                                                                </span>
-                                                                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
                                                                     <span style={investmentStatusChipStyle(color, isExcluded)}>
                                                                         {isExcluded ? "Not counted" : "Counted"}
                                                                     </span>
@@ -562,7 +787,19 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                     >
                                                                         {isExcluded ? "Include" : "Exclude"}
                                                                     </button>
+                                                                    <span style={investmentStatusChipStyle(hasHoldings ? T.accent.teal : holdingsUnavailable ? T.status.amber : T.status.green)}>
+                                                                        {hasHoldings ? "Holdings" : holdingsUnavailable ? "Reconnect" : holdingsEmptySynced ? "No positions" : "Balance only"}
+                                                                    </span>
                                                                 </div>
+                                                                <span style={{ fontSize: 8.5, color: T.text.muted, textAlign: "right", lineHeight: 1.3, maxWidth: 170 }}>
+                                                                    {hasHoldings
+                                                                        ? `${plaidHoldings.length} ${plaidHoldings.length === 1 ? "position" : "positions"}${holdingsUpdatedLabel ? ` · updated ${holdingsUpdatedLabel}` : ""}`
+                                                                        : holdingsUnavailable
+                                                                            ? (pi._plaidHoldingsUnavailableReason || "Reconnect to enable positions.")
+                                                                            : holdingsEmptySynced
+                                                                                ? `No positions returned${holdingsUpdatedLabel ? ` · checked ${holdingsUpdatedLabel}` : ""}`
+                                                                                : "Sync to load holdings detail"}
+                                                                </span>
                                                                 {hasHoldings && (
                                                                     <button
                                                                         type="button"
@@ -579,8 +816,8 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                         style={{
                                                                             height: 24,
                                                                             borderRadius: 999,
-                                                                            border: `1px solid ${color}32`,
-                                                                            background: `${color}10`,
+                                                                            border: `1px solid ${vaultColorAlpha(color, "32")}`,
+                                                                            background: vaultColorAlpha(color, "10"),
                                                                             color,
                                                                             cursor: "pointer",
                                                                             fontSize: 8.5,
@@ -636,7 +873,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                     padding: "8px 10px",
                                                                     borderRadius: T.radius.md,
                                                                     border: `1px solid ${T.border.subtle}`,
-                                                                    background: `${T.surface}66`,
+                                                                    background: vaultColorAlpha(T.bg.surface, "66"),
                                                                     display: "flex",
                                                                     flexDirection: "column",
                                                                     gap: 6,
@@ -670,8 +907,8 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                                         minWidth: 24,
                                                                                         minHeight: 24,
                                                                                         borderRadius: 8,
-                                                                                        background: `${color}13`,
-                                                                                        border: `1px solid ${color}10`,
+                                                                                        background: vaultColorAlpha(color, "13"),
+                                                                                        border: `1px solid ${vaultColorAlpha(color, "10")}`,
                                                                                         boxShadow: "none",
                                                                                     }}
                                                                                 />
@@ -726,7 +963,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                         style={{
                                                             padding: `9px 18px 9px ${VAULT_ROW_LEFT}px`,
                                                             borderBottom: `1px solid ${T.border.subtle}`,
-                                                            background: `${color}07`,
+                                                            background: vaultColorAlpha(color, "07"),
                                                         }}
                                                     >
                                                         <div
@@ -983,7 +1220,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                                     });
                                                                                     setEditingHoldingKey(null);
                                                                                 }}
-                                                                                style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: "none", background: `${color}18`, color, fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+                                                                                style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: "none", background: vaultColorAlpha(color, "18"), color, fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
                                                                             >
                                                                                 <Check size={13} /> Save
                                                                             </button>

@@ -11,6 +11,7 @@
     getPreferredInvestmentBucketValue,
     isManualHoldingExcluded,
     isInvestmentSourceExcluded,
+    normalizeInvestmentBucket,
   } from "./investmentHoldings.js";
   import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "./renewalSchedule";
   import { findSavingsGoalAccount, getSavingsGoalMode, resolveGoalCurrentAmount } from "./savingsGoalModel.js";
@@ -56,7 +57,7 @@ export function buildSnapshotMessage({
     .filter((item) => item && !item.isCancelled && !item.archivedAt && !item.isExpired);
   const plaidBucketTotal = (bucket) =>
     plaidInvestments
-      .filter((account) => account?.bucket === bucket && !isInvestmentSourceExcluded(excludedInvestmentSourceIds, getPlaidInvestmentSourceId(account)))
+      .filter((account) => normalizeInvestmentBucket(account?.bucket) === bucket && !isInvestmentSourceExcluded(excludedInvestmentSourceIds, getPlaidInvestmentSourceId(account)))
       .reduce((sum, account) => sum + (Number(account?._plaidBalance) || 0), 0);
   const manualBucketValue = (bucket) =>
     {
@@ -88,14 +89,10 @@ export function buildSnapshotMessage({
     };
   const selectedInvestmentTotal = (bucket) =>
     selectedInvestments
-      .filter((investment) => investment?.bucket === bucket)
+      .filter((investment) => normalizeInvestmentBucket(investment?.bucket) === bucket)
       .reduce((sum, investment) => sum + (Number(investment?.amount) || 0), 0);
   const hasSelectedInvestmentSources = selectedInvestments.some((investment) =>
-    investment?.bucket === "roth"
-      || investment?.bucket === "brokerage"
-      || investment?.bucket === "k401"
-      || investment?.bucket === "hsa"
-      || investment?.bucket === "crypto"
+    ["roth", "brokerage", "k401", "hsa", "crypto"].includes(normalizeInvestmentBucket(investment?.bucket))
   );
   const toNum = v => {
     const n = parseFloat((v || "").toString().replace(/,/g, ""));

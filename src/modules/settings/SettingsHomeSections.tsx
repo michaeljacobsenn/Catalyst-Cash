@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { Building2, ChevronRight, Cpu, Database, Info, Lock, Monitor, Share2, Shield, Target } from "../icons";
+import {
+  Bot,
+  ChevronRight,
+  CloudUpload,
+  HelpCircle,
+  Landmark,
+  Paintbrush,
+  Share2,
+  Shield,
+  ShieldCheck,
+  UserCircle,
+} from "../icons";
 import { buildPromoLine } from "../planCatalog.js";
 import { T } from "../constants.js";
 import { ListRow, NoticeBanner } from "../ui.js";
@@ -345,19 +356,19 @@ export function RootSettingsSection({
     {
       heading: "Preferences",
       items: [
-        { id: "finance", label: "Financial Profile", icon: Target, desc: "Income, region, housing, demographics" },
-        { id: "profile", label: "Appearance", icon: Monitor, desc: "Theme mode, light, dark, or auto" },
-        { id: "ai", label: "Assistant Style", icon: Cpu, desc: "Tone, privacy, and Pro assistant options" },
+        { id: "finance", label: "Financial Profile", icon: UserCircle, desc: "Income, region, housing, demographics" },
+        { id: "profile", label: "Appearance", icon: Paintbrush, desc: "Theme mode, light, dark, or auto" },
+        { id: "ai", label: "Assistant Style", icon: Bot, desc: "Tone, privacy, and Pro assistant options" },
       ],
     },
     {
       heading: "Data & Security",
       items: [
-        ...(enablePlaid ? [{ id: "plaid", label: "Bank Connections", icon: Building2, desc: "Manage synced accounts" }] : []),
-        { id: "backup", label: "Backup & Sync", icon: Database, desc: "Backup data, restore, export history" },
-        { id: "trust", label: "Trust Center", icon: Shield, desc: "Data handling, recovery readiness, and privacy posture" },
-        { id: "security", label: "App Security", icon: Lock, desc: "Passcodes, Face ID" },
-        { id: "guide", label: "Help & Guide", icon: Info, desc: "Learn how Catalyst works" },
+        ...(enablePlaid ? [{ id: "plaid", label: "Bank Connections", icon: Landmark, desc: "Manage synced accounts" }] : []),
+        { id: "backup", label: "Backup & Sync", icon: CloudUpload, desc: "Backup data, restore, export history" },
+        { id: "trust", label: "Trust Center", icon: ShieldCheck, desc: "Data handling, recovery readiness, and privacy posture" },
+        { id: "security", label: "App Security", icon: Shield, desc: "Passcodes, Face ID" },
+        { id: "guide", label: "Help & Guide", icon: HelpCircle, desc: "Learn how Catalyst works" },
       ],
     },
   ] as const;
@@ -412,15 +423,19 @@ export function RootSettingsSection({
                     style={{
                       width: 34,
                       height: 34,
-                      borderRadius: 10,
+                      borderRadius: 8,
                       background: settingsColorAlpha(settingsRowAccent, "18"),
-                      border: `1px solid ${settingsColorAlpha(settingsRowAccent, "20")}`,
+                      border: `1px solid ${settingsColorAlpha(settingsRowAccent, "28")}`,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
                     }}
                   >
-                    <item.icon size={17} color={settingsRowAccent} />
+                    <item.icon
+                      size={21}
+                      color={T.text.primary}
+                      strokeWidth={2.05}
+                    />
                   </div>
                 }
                 title={item.label}

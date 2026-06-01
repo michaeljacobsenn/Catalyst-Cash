@@ -363,7 +363,7 @@ describe("RenewalsTab redesign", () => {
       missedRewards: {
         totalMissedValue: 8,
         monthlyTotals: [{ month: "2026-05", missedValue: 8 }],
-        details: [{ merchantName: "Amazon Prime", optimalCard: "Prime Visa", delta: 4.25 }],
+        details: [{ date: "2026-05-14", merchantName: "Netflix", optimalCard: "Prime Visa", delta: 8 }],
       },
     } as never);
     await renderRenewals({ waitForRewards: true });
@@ -378,6 +378,24 @@ describe("RenewalsTab redesign", () => {
     expect(priceIndex).toBeGreaterThan(trialIndex);
     expect(zombieIndex).toBeGreaterThan(priceIndex);
     expect(missedIndex).toBeGreaterThan(zombieIndex);
+  });
+
+  it("keeps non-renewal missed rewards out of the Bills signal layer", async () => {
+    auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
+    vi.mocked(loadRewardDecisionContext).mockResolvedValueOnce({
+      activeOffers: [],
+      signupBonusProgress: [],
+      missedRewards: {
+        totalMissedValue: 27.47,
+        monthlyTotals: [{ month: "2026-05", missedValue: 27.47 }],
+        details: [{ date: "2026-05-22", merchantName: "Greyhound", optimalCard: "Venture Rewards", delta: 27.47 }],
+      },
+    } as never);
+    await renderRenewals({ waitForRewards: true });
+
+    expect(container?.textContent).not.toContain("missed rewards this month");
+    expect(container?.textContent).not.toContain("Greyhound");
+    expect(container?.textContent).not.toContain("Venture Rewards");
   });
 
   it("uses subscription rows without a Standalone tag and renders stack plus skipped state", async () => {

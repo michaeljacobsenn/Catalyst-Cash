@@ -4,6 +4,7 @@ dist/
 .wrangler/
 build/
 output/
+output/app-store-connect/
 
 # ── iOS Build Artifacts ──
 ios/App/Pods/
@@ -95,6 +96,8 @@ playwright-report/
 coverage/
 .playwright-mcp/
 appstoreconnect-*.png
+AuthKey_*.p8
+*.p8
 release-backups/
 tmp/
 

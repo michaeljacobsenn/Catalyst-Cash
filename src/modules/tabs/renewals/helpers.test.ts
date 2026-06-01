@@ -1,15 +1,54 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   buildNewRenewal,
   buildRenewalDraft,
   buildRenewalPrimaryActionPlan,
+  getActiveCancellationLinks,
   getBundledCancellationLinksPayloadEnvelope,
   getCancellationLinksFromOtaEnvelope,
   getCancellationLinksWithBundledFallback,
   getCancelUrl,
+  injectOTACancellationLinks,
+  resetCancellationLinksToBundled,
   validateCancellationLinksOtaEnvelope,
 } from "./helpers";
+
+afterEach(() => {
+  resetCancellationLinksToBundled();
+});
+
+describe("OTA cancellation link injection", () => {
+  it("applies a validated links map and getCancelUrl reflects it", () => {
+    const applied = injectOTACancellationLinks({ "faketestco": "https://faketestco.example/cancel" });
+    expect(applied).toBe(true);
+    expect(getCancelUrl("FakeTestCo Premium")).toBe("https://faketestco.example/cancel");
+    expect(getActiveCancellationLinks().faketestco).toBe("https://faketestco.example/cancel");
+  });
+
+  it("accepts a full envelope payload", () => {
+    const applied = injectOTACancellationLinks({
+      payload: { CANCELLATION_LINKS: { "envelopeco": "https://envelopeco.example/account" } },
+    });
+    expect(applied).toBe(true);
+    expect(getCancelUrl("envelopeco")).toBe("https://envelopeco.example/account");
+  });
+
+  it("rejects non-https or malformed links and keeps the bundled map", () => {
+    expect(injectOTACancellationLinks({ "evilco": "http://insecure.example/cancel" })).toBe(false);
+    expect(injectOTACancellationLinks({})).toBe(false);
+    expect(injectOTACancellationLinks(null)).toBe(false);
+    // Bundled links still resolve after a rejected payload.
+    expect(getCancelUrl("Netflix")).not.toBeNull();
+  });
+
+  it("resetCancellationLinksToBundled restores the bundled map", () => {
+    injectOTACancellationLinks({ "tempco": "https://tempco.example/cancel" });
+    resetCancellationLinksToBundled();
+    expect(getCancelUrl("tempco")).toBeNull();
+    expect(getCancelUrl("Netflix")).not.toBeNull();
+  });
+});
 
 describe("renewals helpers", () => {
   it("buildRenewalDraft preserves optional fields and recomputes cadence", () => {

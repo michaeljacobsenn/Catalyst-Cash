@@ -1,7 +1,8 @@
 /** @typedef {import("../types/index.js").Card} Card */
 /** @typedef {import("../types/index.js").BankAccount} BankAccount */
+/** @typedef {import("../types/index.js").NonCardDebt} NonCardDebt */
 /**
- * @typedef {{ kind: "card" | "bank", plaidAccountId: string, importedId: string, importedLabel: string, institution: string, existingIds: string[] }} PlaidDuplicateCandidate
+ * @typedef {{ kind: "card" | "bank" | "debt", plaidAccountId: string, importedId: string, importedLabel: string, institution: string, existingIds: string[] }} PlaidDuplicateCandidate
  */
 /**
  * @typedef {{ key: string, kind: "card" | "bank", score: number, reason: string, left: Card | BankAccount, right: Card | BankAccount, actionable: boolean, preferredKeepId?: string, preferredRemoveId?: string }} PortfolioDuplicateGroup
@@ -201,27 +202,32 @@ export function findLikelyBankDuplicates(bankAccounts = [], draft = {}) {
 
 /**
  * @param {{
- *   connection: { accounts?: Array<object> | undefined },
+ *   connection: { accounts?: Array<object> | undefined, id?: string },
  *   newCards?: Card[],
  *   newBankAccounts?: BankAccount[],
+ *   newNonCardDebts?: NonCardDebt[],
  *   duplicateCandidates?: PlaidDuplicateCandidate[],
  *   cards?: Card[],
  *   bankAccounts?: BankAccount[],
+ *   nonCardDebts?: NonCardDebt[],
  *   confirm?: (message: string) => boolean,
  * }} options
- * @returns {{ newCards: Card[], newBankAccounts: BankAccount[], resolvedCount: number, ambiguousCount: number }}
+ * @returns {{ newCards: Card[], newBankAccounts: BankAccount[], newNonCardDebts: NonCardDebt[], resolvedCount: number, ambiguousCount: number }}
  */
 export function reviewPlaidDuplicateCandidates({
   connection,
   newCards = [],
   newBankAccounts = [],
+  newNonCardDebts = [],
   duplicateCandidates = [],
   cards = [],
   bankAccounts = [],
+  nonCardDebts = [],
   confirm = (message) => window.confirm(message),
 }) {
   let nextCards = [...newCards];
   let nextBankAccounts = [...newBankAccounts];
+  let nextNonCardDebts = [...newNonCardDebts];
   let resolvedCount = 0;
   let ambiguousCount = 0;
 
@@ -271,12 +277,33 @@ export function reviewPlaidDuplicateCandidates({
       nextBankAccounts = nextBankAccounts.filter((account) => String(account?.id || "") !== String(candidate.importedId || ""));
       connectionAccount.linkedBankAccountId = existingId;
       resolvedCount += 1;
+      continue;
+    }
+
+    if (candidate.kind === "debt") {
+      const existing = nonCardDebts.find((debt) => String(debt?.id || "") === existingId);
+      if (!existing) continue;
+      if (existing?._plaidAccountId && String(existing._plaidAccountId) !== String(candidate.plaidAccountId)) {
+        ambiguousCount += 1;
+        continue;
+      }
+      const accepted = confirm(
+        `Plaid found "${candidate.importedLabel}" from ${candidate.institution || "this lender"} which may duplicate your existing debt "${existing.name}".\n\nPress OK to link the Plaid loan to the existing debt.\nPress Cancel to keep both.`
+      );
+      if (!accepted) continue;
+      // Drop the freshly imported duplicate and attach the Plaid link to the existing manual debt.
+      nextNonCardDebts = nextNonCardDebts.filter((debt) => String(debt?.id || "") !== String(candidate.importedId || ""));
+      existing._plaidAccountId = candidate.plaidAccountId;
+      existing._plaidConnectionId = connection?.id;
+      connectionAccount.linkedDebtId = existingId;
+      resolvedCount += 1;
     }
   }
 
   return {
     newCards: nextCards,
     newBankAccounts: nextBankAccounts,
+    newNonCardDebts: nextNonCardDebts,
     resolvedCount,
     ambiguousCount,
   };

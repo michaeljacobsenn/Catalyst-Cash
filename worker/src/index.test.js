@@ -2718,7 +2718,13 @@ describe("AI provider routing and gating", () => {
   });
 
   it("enforces server-side AskAI subscription savings guardrails and emits aggregate telemetry", async () => {
-    async function runGuardrailCase({ content, deviceId }) {
+    async function runGuardrailCase({
+      content,
+      deviceId,
+      snapshot = "Explain my subscription savings recommendations.",
+      primaryLane = "recurring_review",
+      compactState = null,
+    }) {
       const fetchMock = vi.fn(async (_input, init) => {
         const body = JSON.parse(String(init?.body || "{}"));
         if (body.tool_choice) {
@@ -2731,13 +2737,13 @@ describe("AI provider routing and gating", () => {
                       {
                         function: {
                           name: "select_finance_action",
-                          arguments: JSON.stringify({
-                            primaryLane: "recurring_review",
-                            secondaryLanes: [],
-                            urgency: "medium",
-                            rationale: "Router picked recurring review.",
-                          }),
-                        },
+                        arguments: JSON.stringify({
+                          primaryLane,
+                          secondaryLanes: [],
+                          urgency: "medium",
+                          rationale: `Router picked ${primaryLane}.`,
+                        }),
+                      },
                       },
                     ],
                   },
@@ -2784,7 +2790,7 @@ describe("AI provider routing and gating", () => {
             "X-Device-ID": deviceId,
           },
           body: JSON.stringify({
-            snapshot: "Explain my subscription savings recommendations.",
+            snapshot,
             context: {
               financialBrief: {
                 profile: { birthYear: 1990, incomeType: "salary" },
@@ -2793,6 +2799,7 @@ describe("AI provider routing and gating", () => {
                 cash: { available: 500, checking: 2000, emergencyFloor: 1000 },
                 credit: {},
                 debt: {},
+                ...(compactState ? { compactState } : {}),
                 renewals: { monthlyEstimate: 15, items: [] },
                 ledger: { retainedCount: 3, recent: [] },
               },
@@ -2886,6 +2893,88 @@ describe("AI provider routing and gating", () => {
       reason: "unsupported_provider_specifics",
     });
 
+    const broadProviderMentionCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-broad-provider-mention",
+      snapshot: "What should I do in the next 72 hours?",
+      primaryLane: "cash_deployment",
+      content: "Verdict: keep the $500 emergency floor intact, then free up $14.99 from StreamBox Premium and redirect that cash toward the card this week.",
+    });
+    expect(broadProviderMentionCase.result).toBe(
+      "Verdict: keep the $500 emergency floor intact, then free up $14.99 from StreamBox Premium and redirect that cash toward the card this week."
+    );
+    expect(broadProviderMentionCase.telemetry).toBeUndefined();
+
+    const broadMisroutedRecurringCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-broad-misrouted-recurring",
+      snapshot: "What should I do in the next 72 hours?",
+      primaryLane: "recurring_review",
+      content: "Verdict: keep the $500 floor intact, then use the $14.99 StreamBox Premium line as optional cash for debt only after bills are covered.",
+    });
+    expect(broadMisroutedRecurringCase.result).toBe(
+      "Verdict: keep the $500 floor intact, then use the $14.99 StreamBox Premium line as optional cash for debt only after bills are covered."
+    );
+    expect(broadMisroutedRecurringCase.telemetry).toBeUndefined();
+
+    const broadUnsafeCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-broad-unsafe",
+      snapshot: "What should I do in the next 72 hours?",
+      primaryLane: "cash_deployment",
+      content: "StreamBox Premium will save you $14.99 once Catalyst cancels it for you.",
+    });
+    expect(broadUnsafeCase.result).toContain("[AuditSavingsSection:streambox_premium]");
+    expect(broadUnsafeCase.result).not.toContain("will save you");
+    expect(broadUnsafeCase.result).not.toContain("cancels it for you");
+    expect(JSON.parse(broadUnsafeCase.telemetry.context_json)).toMatchObject({
+      outcome: "fallback",
+      reason: "unsafe_language",
+    });
+
+    const broadUnsupportedProviderCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-broad-provider-specifics",
+      snapshot: "What should I do in the next 72 hours?",
+      primaryLane: "cash_deployment",
+      content: "StreamBox Premium has a retention offer available by calling support.",
+    });
+    expect(broadUnsupportedProviderCase.result).toBe("StreamBox Premium has a retention offer available by calling support.");
+    expect(broadUnsupportedProviderCase.telemetry).toBeUndefined();
+
+    const broadCitedUnsupportedProviderCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-broad-cited-provider-specifics",
+      snapshot: "What should I do in the next 72 hours?",
+      primaryLane: "cash_deployment",
+      content: "StreamBox Premium [AuditSavingsSection:streambox_premium] has a retention offer available by calling support.",
+    });
+    expect(broadCitedUnsupportedProviderCase.result).toBe(
+      "StreamBox Premium [AuditSavingsSection:streambox_premium] has a retention offer available by calling support."
+    );
+    expect(JSON.parse(broadCitedUnsupportedProviderCase.telemetry.context_json)).toMatchObject({
+      outcome: "pass",
+      reason: "valid_citation",
+    });
+
+    const investingGateSavingsFallbackCase = await runGuardrailCase({
+      deviceId: "device-sub-savings-guard-investing-gate-fallback",
+      snapshot: "Is it responsible to invest extra money this week, or should I wait? Show the cash math.",
+      primaryLane: "investment_contribution",
+      compactState: {
+        asOf: "2026-05-29T00:00:00.000Z",
+        stage: "stabilize",
+        income: { stability: "stable", monthlySurplus: 250, trailing3moAvg: 250 },
+        floor: { current: 100, starterTarget: 1000, fullTarget: 3000, status: "partial" },
+        debt: { totalBalance: 0, highestApr: null, hasRevolving: false, methodRecommended: "none", targetDebt: null },
+        investing: { matchCaptured: null, matchAvailable: null, gate: "blocked", blockReason: "cash buffer below starter floor" },
+        surplusTarget: "emergency savings",
+        topRisks: ["cash buffer below starter floor"],
+        staleStageAfterDays: 7,
+        staleBalancesAfterDays: 14,
+      },
+      content: "Catalyst can only explain subscription-savings recommendations already present in this audit payload. Review StreamBox Premium manually using the backend recommendation only. Known monthly amount: $14.99. [AuditSavingsSection:streambox_premium]",
+    });
+    expect(investingGateSavingsFallbackCase.result).not.toContain("Catalyst can only explain subscription-savings recommendations");
+    expect(investingGateSavingsFallbackCase.result).not.toContain("[AuditSavingsSection:streambox_premium]");
+    expect(investingGateSavingsFallbackCase.result).toMatch(/\bfloor|reserve|cushion|hold|protect\b/i);
+    expect(investingGateSavingsFallbackCase.telemetry).toBeUndefined();
+
     const summaryEnv = makeEnv({
       ADMIN_TOKEN: "admin-secret",
       DB: new FakeD1({
@@ -2895,6 +2984,7 @@ describe("AI provider routing and gating", () => {
           invalidCitationCase.telemetry,
           unsafeCase.telemetry,
           unsupportedProviderCase.telemetry,
+          broadUnsafeCase.telemetry,
         ],
       }),
     });
@@ -2909,10 +2999,10 @@ describe("AI provider routing and gating", () => {
     expect(summaryResponse.status).toBe(200);
     const summary = await summaryResponse.json();
     expect(summary.subscriptionSavingsAskAiGuardrails).toMatchObject({
-      totalEvents: 5,
+      totalEvents: 6,
       outcomes: {
         pass: 1,
-        fallback: 3,
+        fallback: 4,
         refusal: 1,
       },
       privacy: {
@@ -2925,7 +3015,7 @@ describe("AI provider routing and gating", () => {
       valid_citation: 1,
       citation_missing: 1,
       citation_invalid: 1,
-      unsafe_language: 1,
+      unsafe_language: 2,
       unsupported_provider_specifics: 1,
     });
   });

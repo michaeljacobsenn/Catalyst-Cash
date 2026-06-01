@@ -23,11 +23,19 @@ function replacePromptSection(prompt, startMarker, endMarker, replacement, optio
   return `${prompt.slice(0, start)}${replacement}${prompt.slice(endOffset)}`;
 }
 
-export function compactAuditPrompt(prompt, config, buildExpandedCoverageLite, cSym = "$") {
+export function compactAuditPrompt(prompt, config, buildExpandedCoverageLite, cSym = "$", options = {}) {
   let next = prompt;
   const doctrine = renderAuditDoctrineSection({ cSym, compact: true });
   const fullDoctrine = renderAuditDoctrineSection({ cSym, compact: false });
   const optimizeDoctrineLine = prompt.includes(OPTIMIZE_STAGE_DOCTRINE) ? `\n- ${OPTIMIZE_STAGE_DOCTRINE}` : "";
+  // DEBT_METHOD gate — default to true for backward compatibility when callers don't supply.
+  const hasDebtSignal = options?.hasDebtSignal !== false;
+  const debtMethodLine = hasDebtSignal ? doctrine.debtMethod : "";
+  // INVESTING_READINESS gate (in CANONICAL EXECUTION RULES) — default to true for
+  // backward compatibility. WEALTH_LADDER is gated separately at the WEALTH BUILDING
+  // section in getSystemPromptCore (different injection point).
+  const hasInvestingRelevance = options?.hasInvestingRelevance !== false;
+  const investingReadinessLine = hasInvestingRelevance ? doctrine.investingReadiness : "";
 
   next = next.replace(fullDoctrine.coachingVoice, doctrine.coachingVoice);
 
@@ -172,13 +180,14 @@ CD) VARIABLE INCOME ADAPTER (CONCISE)
     `========================
 CANONICAL EXECUTION RULES (CONCISE)
 ========================
+PRIORITY when rules conflict: SAFETY > GATE > CASH > MINIMUMS > SURPLUS > LADDER > INCOME > INVESTING > DEBT_METHOD > OPTIMIZE > VOICE. Voice never overrides math; gate never bends.
 ${doctrine.cashPriority}
 ${doctrine.minimumPayments}
 ${doctrine.stageClassifier}
 ${doctrine.incomeStability}
-${doctrine.investingReadiness}
+${investingReadinessLine}
 ${doctrine.gateEnforcement}
-${doctrine.debtMethod}
+${debtMethodLine}
 ${doctrine.surplusAllocation}
 ${optimizeDoctrineLine}
 - Card-charged renewals raise card balances; they do not drain cash until payment.
@@ -224,6 +233,13 @@ A+) EXECUTIVE QUALITY STANDARD (CONCISE)
 - If protected obligations exceed available cash, allocate available cash first and state the remaining gap.
 - Avoid generic education, filler, or broad checklists.
 - If the correct action is to hold steady, say that directly and explain what would change the recommendation.
+
+VOICE EXAMPLES (illustrative — match voice, not content; use real data):
+- nextAction.detail: "Send the ${cSym}420 surplus to the Chase Sapphire balance. Leave the ${cSym}1,200 floor in Checking before the transfer."
+- healthScore.summary: "This household has one job this week: protect cash, then send surplus to the highest APR balance."
+Name a real account, real ${cSym}, one verb. No em-dashes, scaffolding, or disclaimers.
+- If a preferred name is in LIVE APP DATA, use it once in healthScore.summary or narrative. Skip if absent; never invent.
+- alertsCard[0] must name a specific card, bill, or goal — never a category like "credit cards" or "subscriptions" when a real name exists.
 `
   );
 

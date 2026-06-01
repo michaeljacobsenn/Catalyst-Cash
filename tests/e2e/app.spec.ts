@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  AUDIT_FIXTURE,
   CORE_JOURNEY_SEED,
-  SECOND_AUDIT_FIXTURE,
   SETUP_WIZARD_BACKUP,
   buildStoredAudit,
   completeOnboarding,
@@ -13,7 +11,6 @@ import {
   mockAuditApi,
   mockDelayedChatApi,
   mockAuditApiFailure,
-  mockAuditApiSequence,
   mockBaseApi,
   mockHouseholdSyncApi,
   mockPlaidFlow,
@@ -39,7 +36,6 @@ function getStoredAuditEntry(page: Page, score: number) {
 }
 
 const NORMALIZED_AUDIT_NEXT_ACTION = "Send $4,600.00 from Checking to Vault.";
-const IMPORTED_AUDIT_NEXT_ACTION = "Route $300 to Chase Freedom this week and keep checking above $900.";
 const FULL_SETUP_BUTTON_NAME = /Full Setup/i;
 
 async function agreeToAiConsentIfVisible(page: Page) {
@@ -72,24 +68,6 @@ async function expectNextActionCopy(page: Page, copy: string) {
       { timeout: 5000 },
     )
     .toBe(true);
-}
-
-async function importAuditFromHistory(page: Page, payload: string) {
-  const auditTab = page.getByRole("tab", { name: "Audit", exact: true });
-  const auditTabBox = await auditTab.boundingBox();
-  expect(auditTabBox).not.toBeNull();
-  await page.mouse.move((auditTabBox?.x || 0) + (auditTabBox?.width || 0) / 2, (auditTabBox?.y || 0) + (auditTabBox?.height || 0) / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(450);
-  await page.mouse.up();
-  await page.getByRole("button", { name: "Audit History" }).click();
-  await page.getByRole("button", { name: "Paste & Import AI Result" }).click();
-  const manualPasteField = page.getByPlaceholder("Paste the AI response here (entire response)");
-  await page.waitForTimeout(300);
-  if (await manualPasteField.isVisible().catch(() => false)) {
-    await manualPasteField.fill(payload);
-    await page.getByRole("button", { name: "Import Text" }).click();
-  }
 }
 
 test.describe("Catalyst Cash end-to-end", () => {
@@ -302,77 +280,6 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(page.getByPlaceholder("Paste the AI response here (entire response)")).toHaveCount(0);
   });
 
-  test("imports a pasted audit result from history", async ({ page, context }) => {
-    await seedStorage(page, {});
-    await completeOnboarding(page);
-
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.evaluate(async (payload) => {
-      await navigator.clipboard.writeText(payload);
-    }, JSON.stringify(AUDIT_FIXTURE));
-
-    await importAuditFromHistory(page, JSON.stringify(AUDIT_FIXTURE));
-
-    await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, IMPORTED_AUDIT_NEXT_ACTION);
-  });
-
-  test("replaces an imported audit cleanly when the user runs a second audit", async ({ page, context }) => {
-    await seedStorage(page, {});
-    await mockAuditApiSequence(page, [SECOND_AUDIT_FIXTURE]);
-    await completeOnboarding(page);
-
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.evaluate(async (payload) => {
-      await navigator.clipboard.writeText(payload);
-    }, JSON.stringify(AUDIT_FIXTURE));
-
-    await importAuditFromHistory(page, JSON.stringify(AUDIT_FIXTURE));
-
-    await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, IMPORTED_AUDIT_NEXT_ACTION);
-
-    await page.getByRole("button", { name: "Back", exact: true }).first().click();
-    await page.waitForTimeout(500);
-
-    // ResultsView sent us to HistoryTab. Exit back to the dashboard shell.
-    await expect(page.getByRole("heading", { name: "Briefing Archive" })).toBeVisible();
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.waitForTimeout(500);
-
-    await openAuditComposer(page);
-    await getRunAuditButton(page).click();
-    const consentModal = page.getByText("AI Data Consent");
-    if (await consentModal.isVisible().catch(() => false)) {
-      await page.getByRole("button", { name: "I Agree" }).click();
-      await getRunAuditButton(page).click();
-    }
-
-    await expect(getResultsHeading(page)).toBeVisible();
-    await expectNextActionCopy(page, NORMALIZED_AUDIT_NEXT_ACTION);
-
-    await page.getByRole("button", { name: "Back", exact: true }).first().click();
-    await expect(page.getByText("Recent Audits").first()).toBeVisible();
-    const latestAuditEntry = getStoredAuditEntry(page, 86);
-    await expect(latestAuditEntry).toBeVisible();
-    await expect(getStoredAuditEntry(page, 96)).toBeVisible();
-  });
-
-  test("rejects invalid pasted audit JSON with a visible error", async ({ page, context }) => {
-    await seedStorage(page, {});
-    await completeOnboarding(page);
-
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.evaluate(async () => {
-      await navigator.clipboard.writeText("not valid catalyst audit json");
-    });
-
-    await importAuditFromHistory(page, "not valid catalyst audit json");
-
-    await expect(page.getByText("Imported text is not valid").first()).toBeAttached();
-    await expect(page.getByText("No Audits Yet")).toBeVisible();
-  });
-
   test("streams a chat response in Ask AI", async ({ page }) => {
     await seedStorage(page, {});
     await mockAuditApi(page);
@@ -488,8 +395,11 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(page.getByRole("button", { name: "Load Demo Data" }).last()).toBeVisible();
     await page.getByRole("button", { name: "Load Demo Data" }).last().click();
 
-    await expect(page.getByText("Sample finances are active")).toBeVisible();
+    await expect(page.getByText("Phase 1: Baseline setup")).toBeVisible();
     await expect(page.getByRole("combobox", { name: /Select demo phase/i })).toBeVisible();
+    await page.getByRole("button", { name: /Tour/i }).click();
+    await expect(page.getByRole("region", { name: "Demo feature outline" })).toContainText("Bills");
+    await expect(page.getByRole("region", { name: "Demo feature outline" })).toContainText("Best-card chips");
     await expect(page.getByText(/Audit/i).first()).toBeVisible();
   });
 

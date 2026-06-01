@@ -11,7 +11,7 @@ interface EmptyStateAction {
 }
 
 interface EmptyStateProps {
-  icon?: FC<{ size?: number; color?: string; strokeWidth?: number; style?: CSSProperties }>;
+  icon?: FC<{ size?: number; color?: string; strokeWidth?: number; style?: CSSProperties; secondaryColor?: string; accentColor?: string }>;
   illustration?: ReactNode;
   illustrationAlt?: string;
   title: string;
@@ -68,6 +68,11 @@ export default function EmptyState({
   const glowTop = `radial-gradient(ellipse 62% 46% at 38% 16%, ${tone}1A 0%, ${tone}0C 46%, transparent 82%)`;
   const glowBottom = `radial-gradient(ellipse 72% 56% at 62% 72%, ${glowAccentDim} 0%, ${glowAccentSoft} 46%, transparent 82%)`;
   const resolvedTopPadding = topPadding ?? (T.spacing["2xl"] + T.spacing.xl);
+  const iconDisplayName = Icon ? String((Icon as { displayName?: string }).displayName || "") : "";
+  const isCatalystIcon = iconDisplayName.startsWith("Catalyst");
+  const iconAccentProps = isCatalystIcon
+    ? { secondaryColor: tone, accentColor: T.accent.emerald }
+    : {};
 
   return (
     <div
@@ -143,7 +148,15 @@ export default function EmptyState({
           zIndex: 1,
         }}
       >
-        {illustration || (Icon ? <Icon aria-hidden="true" size={resolvedIconSize} color={tone} strokeWidth={1.7} /> : null)}
+        {illustration || (Icon ? (
+          <Icon
+            aria-hidden="true"
+            size={resolvedIconSize}
+            color={isCatalystIcon ? T.text.primary : tone}
+            strokeWidth={1.7}
+            {...iconAccentProps}
+          />
+        ) : null)}
       </div>
 
       <h3 style={{ fontSize: T.type.xl.fontSize, fontWeight: 850, color: T.text.primary, lineHeight: T.type.xl.lineHeight, margin: 0, letterSpacing: 0, position: "relative", zIndex: 1 }}>

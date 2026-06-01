@@ -6,6 +6,7 @@
 
   import { cmpString,fromCents,monthlyInterestCents,toBps,toCents } from "./moneyMath.js";
   import { clamp, getGradeLetter } from "./mathHelpers.js";
+  import { getDebtSourceId } from "./assetSourceIds.js";
   import { rolloverRenewalForToday } from "./renewalSchedule";
 
 // Helper: Add days to a date string (YYYY-MM-DD)
@@ -628,6 +629,7 @@ export function generateStrategy(config, snapshot) {
   // 3b. Debt minimums (cards + non-card debts)
   const defaultAprBps = toBps(config?.defaultAPR || 0);
   const debtEntries = [];
+  const excludedNonCardDebtIds = new Set(config?.excludedNonCardDebtIds || []);
 
   (cards || []).forEach(c => {
     const balanceCents = toCents(c?.balance || 0);
@@ -644,7 +646,8 @@ export function generateStrategy(config, snapshot) {
     });
   });
 
-  (nonCardDebts || []).forEach(d => {
+  (nonCardDebts || []).forEach((d, index) => {
+    if (excludedNonCardDebtIds.has(getDebtSourceId(d, index))) return;
     const balanceCents = toCents(d?.balance || 0);
     if (balanceCents <= 0) return;
     debtEntries.push({

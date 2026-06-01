@@ -5,7 +5,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 export const BANK_CATALOG = {
-  lastUpdated: "2026-02-25",
+  lastUpdated: "2026-05-27",
   banks: {
     // ─── Big 4 ────────────────────────────────────────────────
     Chase: {
@@ -163,6 +163,50 @@ export const BANK_CATALOG = {
       ],
       savings: ["BMO Savings", "BMO Alto Online Savings"],
     },
+    Santander: {
+      checking: ["Santander Simply Right Checking", "Santander Select Checking", "Santander Essential Checking"],
+      savings: ["Santander Savings", "Santander Money Market Savings"],
+    },
+    "First Citizens Bank": {
+      checking: ["First Citizens Free Checking", "First Citizens Premier Checking", "First Citizens Prestige Checking"],
+      savings: ["First Citizens Online Savings", "First Citizens Money Market Savings"],
+    },
+    Comerica: {
+      checking: ["Comerica Access Checking", "Comerica Rich Rewards Checking", "Comerica Premier Checking"],
+      savings: ["Comerica Statement Savings", "Comerica Money Market Investment Account"],
+    },
+    Synovus: {
+      checking: ["Synovus Inspire Checking", "Synovus Plus Checking", "Synovus Preferred Checking"],
+      savings: ["Synovus Personal Savings", "Synovus Money Market"],
+    },
+    "First Horizon Bank": {
+      checking: ["First Horizon SmartView Checking", "First Horizon TotalView Checking", "First Horizon Premier Checking"],
+      savings: ["First Horizon Traditional Savings", "First Horizon Money Market Savings"],
+    },
+    "Old National Bank": {
+      checking: ["Old National Everyday Checking", "Old National Preferred Checking", "Old National Premier Checking"],
+      savings: ["Old National Savings", "Old National Money Market"],
+    },
+    "Webster Bank": {
+      checking: ["Webster Value Checking", "Webster Opportunity Checking", "Webster Premier Checking"],
+      savings: ["Webster Statement Savings", "Webster Money Market"],
+    },
+    "Valley Bank": {
+      checking: ["Valley All Access Rewards Checking", "Valley My Choice Checking", "Valley Interest Checking"],
+      savings: ["Valley Statement Savings", "Valley Tiered Money Market Savings"],
+    },
+    "Associated Bank": {
+      checking: ["Associated Access Checking", "Associated Balanced Checking", "Associated Choice Checking"],
+      savings: ["Associated Statement Savings", "Associated Money Market"],
+    },
+    "Zions Bank": {
+      checking: ["Zions Bank Anytime Checking", "Zions Bank Premium Interest Checking"],
+      savings: ["Zions Bank Savings", "Zions Bank Money Market"],
+    },
+    "Frost Bank": {
+      checking: ["Frost Personal Account", "Frost Plus Account", "Frost Premium Account"],
+      savings: ["Frost Savings", "Frost Money Market"],
+    },
 
     // ─── Online Banks / Neobanks ──────────────────────────────
     "Ally Bank": {
@@ -216,6 +260,18 @@ export const BANK_CATALOG = {
         "Axos First Checking",
       ],
       savings: ["Axos High Yield Savings", "Axos High Yield Money Market"],
+    },
+    "Primis Bank": {
+      checking: ["Primis Premium Checking"],
+      savings: ["Primis Premium Savings"],
+    },
+    "Forbright Bank": {
+      checking: [],
+      savings: ["Forbright Growth Savings", "Forbright CDs"],
+    },
+    "Western Alliance Bank": {
+      checking: [],
+      savings: ["Western Alliance High Yield Savings"],
     },
 
     // ─── High-Yield Savings Specialists ───────────────────────
@@ -337,6 +393,44 @@ export const BANK_CATALOG = {
     "Interactive Brokers": {
       checking: [],
       savings: ["IBKR Interest on Cash Balances"],
+    },
+    Robinhood: {
+      checking: [],
+      savings: ["Robinhood Cash Sweep"],
+    },
+    Webull: {
+      checking: [],
+      savings: ["Webull Cash Management"],
+    },
+    "M1 Finance": {
+      checking: ["M1 Spend"],
+      savings: ["M1 High-Yield Savings"],
+    },
+    Public: {
+      checking: [],
+      savings: ["Public High-Yield Cash Account", "Public Treasury Account"],
+    },
+    Stash: {
+      checking: ["Stash Banking"],
+      savings: ["Stash Smart Portfolio Cash"],
+    },
+    Acorns: {
+      checking: ["Acorns Checking"],
+      savings: ["Acorns Emergency Fund"],
+    },
+
+    // ─── HSA Custodians ───────────────────────────────────────
+    "HealthEquity": {
+      checking: ["HealthEquity HSA"],
+      savings: ["HealthEquity HSA Cash Account"],
+    },
+    "Optum Bank": {
+      checking: ["Optum Bank HSA"],
+      savings: ["Optum Bank HSA Savings"],
+    },
+    "HSA Bank": {
+      checking: ["HSA Bank Health Savings Account"],
+      savings: ["HSA Bank HSA Investment Sweep"],
     },
 
     // ─── Other ─────────────────────────────────────────────────

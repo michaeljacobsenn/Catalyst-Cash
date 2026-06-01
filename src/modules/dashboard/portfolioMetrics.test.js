@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildInvestmentSnapshot,
   computePortfolioMetrics,
   computeCashTotalsFromBankAccounts,
   getInvestmentHoldingValue,
@@ -63,6 +64,25 @@ describe("portfolio cash metrics", () => {
     expect(metrics.liquidCash).toBe(6200);
     expect(metrics.netWorth).toBe(6200);
   });
+
+  it("excludes selected non-card debts from portfolio liability totals", () => {
+    const metrics = computePortfolioMetrics({
+      financialConfig: {
+        nonCardDebts: [
+          { id: "student-loan", name: "Student Loan", balance: 12000 },
+          { id: "personal-loan", name: "Personal Loan", balance: 3000 },
+        ],
+        excludedNonCardDebtIds: ["non-card-debt:student-loan"],
+      },
+      bankAccounts: [{ accountType: "checking", balance: 10000 }],
+      cards: [],
+      investmentSnapshot: { total: 0, displayTotal: 0 },
+      dashboardMetrics: {},
+    });
+
+    expect(metrics.totalDebtBalance).toBe(3000);
+    expect(metrics.netWorth).toBe(7000);
+  });
 });
 
 describe("portfolio investment metrics", () => {
@@ -73,5 +93,29 @@ describe("portfolio investment metrics", () => {
         { VTI: { price: 275 } }
       )
     ).toBe(1375);
+  });
+
+  it("counts display-cased Plaid investment buckets in dashboard totals", () => {
+    const snapshot = buildInvestmentSnapshot({
+      trackBrokerage: true,
+      plaidInvestments: [
+        {
+          id: "brokerage-linked",
+          bucket: "Brokerage",
+          _plaidBalance: 4800,
+        },
+      ],
+    });
+
+    expect(snapshot.total).toBe(4800);
+    expect(snapshot.displayTotal).toBe(4800);
+    expect(snapshot.accounts).toEqual([
+      expect.objectContaining({
+        key: "brokerage",
+        total: 4800,
+        displayTotal: 4800,
+        count: 1,
+      }),
+    ]);
   });
 });

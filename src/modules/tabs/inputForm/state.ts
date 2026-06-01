@@ -9,6 +9,7 @@ import type {
 import { buildCardSelectionGroups, resolveCardLabel, sortCardsForSelection } from "../../cards.js";
 import { buildSnapshotMessage } from "../../buildSnapshotMessage.js";
 import { DEFAULT_FINANCIAL_CONFIG } from "../../contexts/SettingsContext.js";
+import { normalizeInvestmentBucket } from "../../investmentHoldings.js";
 import { getPlaidAutoFill } from "../../plaid/autoFill.js";
 import type { InputDebt, InputFormState } from "./model.js";
 import { toMoneyInput, toNumber } from "./utils.js";
@@ -70,7 +71,7 @@ function getLinkedPlaidBucketTotal(
 ) {
   if (!Array.isArray(config?.plaidInvestments)) return 0;
   return config.plaidInvestments.reduce((sum, account) => {
-    if (account?.bucket !== bucket) return sum;
+    if (normalizeInvestmentBucket(account?.bucket) !== bucket) return sum;
     return sum + Number(account?._plaidBalance ?? (account as { balance?: unknown } | null | undefined)?.balance ?? 0);
   }, 0);
 }

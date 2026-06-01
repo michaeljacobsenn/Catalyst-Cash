@@ -8,7 +8,7 @@ import type {
   PlaidInvestmentAccount,
   SavingsGoal,
 } from "../../../types/index.js";
-import { getManualHoldingSourceId, getManualInvestmentSourceId, getPlaidInvestmentSourceId } from "../../investmentHoldings.js";
+import { getManualHoldingSourceId, getManualInvestmentSourceId, getPlaidInvestmentSourceId, normalizeInvestmentBucket } from "../../investmentHoldings.js";
 import { toNumber, type MoneyInput } from "./utils.js";
 
 export interface InputDebt extends AuditFormDebt {
@@ -389,7 +389,7 @@ export function buildInvestmentAuditSources({
     const meta = INVESTMENT_BUCKET_META[bucket];
     const bucketHoldings = Array.isArray(holdings?.[bucket]) ? holdings[bucket] : [];
     const bucketPlaidAccounts = plaidInvestments.filter(
-      (account) => account?.bucket === bucket && getPlaidInvestmentAmount(account) > 0.004
+      (account) => normalizeInvestmentBucket(account?.bucket) === bucket && getPlaidInvestmentAmount(account) > 0.004
     );
     const enabled = isInvestmentAuditBucketEnabled({
       trackingConfig,

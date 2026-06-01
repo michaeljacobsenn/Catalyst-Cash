@@ -936,9 +936,14 @@ export default memo(function ResultsView({
                 </div>
               </div>
             ))}
-            <p style={{ gridColumn: "1 / -1", margin: heroMetricCards.length ? "4px 0 0" : 0, color: T.text.secondary, fontSize: 13, lineHeight: 1.55 }}>
+            <p style={{ gridColumn: "1 / -1", margin: heroMetricCards.length ? "4px 0 0" : 0, color: T.text.primary, fontSize: 13, fontWeight: 700, lineHeight: 1.55 }}>
               {resultsOverview.summary}
             </p>
+            {resultsOverview.narrative ? (
+              <p style={{ gridColumn: "1 / -1", margin: "8px 0 0", color: T.text.secondary, fontSize: 13, lineHeight: 1.6 }}>
+                {resultsOverview.narrative}
+              </p>
+            ) : null}
           </div>
         </div>
       </section>

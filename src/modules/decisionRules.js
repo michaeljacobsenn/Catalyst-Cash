@@ -1,3 +1,5 @@
+import { getDebtSourceId } from "./assetSourceIds.js";
+
 function toNumber(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -155,7 +157,10 @@ function collectDebtEntries(financialState = {}) {
   const financialConfig = financialState.financialConfig || {};
   const cards = Array.isArray(financialState.cards) ? financialState.cards : [];
   const cardDebts = Array.isArray(financialConfig.cardDebts) ? financialConfig.cardDebts : [];
-  const nonCardDebts = Array.isArray(financialConfig.nonCardDebts) ? financialConfig.nonCardDebts : [];
+  const excludedNonCardDebtIds = new Set(financialConfig.excludedNonCardDebtIds || []);
+  const nonCardDebts = Array.isArray(financialConfig.nonCardDebts)
+    ? financialConfig.nonCardDebts.filter((debt, index) => !excludedNonCardDebtIds.has(getDebtSourceId(debt, index)))
+    : [];
 
   const classifyDebtKind = (name) => {
     const text = String(name || "").trim().toLowerCase();

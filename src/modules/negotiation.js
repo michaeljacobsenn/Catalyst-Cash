@@ -802,6 +802,16 @@ function copyNegotiationTemplates(templates = BUNDLED_NEGOTIATION_TEMPLATES) {
   }));
 }
 
+// Runtime negotiation templates. Defaults to the bundled set; replaced in place
+// by injectOTANegotiationTemplates when a validated OTA payload is applied.
+// getNegotiableMerchant() reads through getActiveNegotiableMerchants() so OTA
+// updates take effect without touching call sites.
+let RUNTIME_NEGOTIABLE_MERCHANTS = copyNegotiationTemplates();
+
+export function getActiveNegotiableMerchants() {
+  return RUNTIME_NEGOTIABLE_MERCHANTS;
+}
+
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -938,6 +948,24 @@ export function getNegotiationTemplatesWithBundledFallback(envelope, options = {
 }
 
 /**
+ * Applies a validated OTA negotiation-templates payload to the runtime set.
+ * Accepts either a raw array of templates or a full/partial envelope.
+ * Returns true if the runtime set was updated, false if the payload was
+ * rejected (in which case the bundled set stays active).
+ */
+export function injectOTANegotiationTemplates(payload) {
+  const templates = Array.isArray(payload) ? payload : getNegotiationTemplatesFromOtaEnvelope(payload);
+  if (!isValidNegotiationTemplatesPayload(templates)) return false;
+  RUNTIME_NEGOTIABLE_MERCHANTS = copyNegotiationTemplates(templates);
+  return true;
+}
+
+/** Resets the runtime negotiation templates to the bundled set (test/recovery use). */
+export function resetNegotiationTemplatesToBundled() {
+  RUNTIME_NEGOTIABLE_MERCHANTS = copyNegotiationTemplates();
+}
+
+/**
  * Simple Levenshtein edit-distance for typo tolerance.
  * Only used as a fallback when exact substring matching fails.
  */
@@ -980,8 +1008,10 @@ export function getNegotiableMerchant(itemName) {
     return null;
   }
 
+  const activeMerchants = getActiveNegotiableMerchants();
+
   // ── Pass 1: Exact substring match (fastest) ──
-  for (const merchant of NEGOTIABLE_MERCHANTS) {
+  for (const merchant of activeMerchants) {
     for (const alias of merchant.aliases) {
       if (normalized.includes(alias.toLowerCase())) {
         return merchant;
@@ -994,7 +1024,7 @@ export function getNegotiableMerchant(itemName) {
   let bestMatch = null;
   let bestDistance = Infinity;
 
-  for (const merchant of NEGOTIABLE_MERCHANTS) {
+  for (const merchant of activeMerchants) {
     for (const alias of merchant.aliases) {
       const aliasLower = alias.toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
       const aliasWords = aliasLower.split(/\s+/);

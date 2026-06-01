@@ -1,6 +1,13 @@
 import type { Card as PortfolioCard, CustomValuations } from "../types/index.js";
 
-import { isRewardOfferActionable, normalizeRewardOffers } from "./rewardOffers.js";
+import {
+  getEffectiveRewardOfferUsedValue,
+  getRewardOfferPeriod,
+  getRewardOfferUtilizationTarget,
+  hydrateRewardOffersWithTransactions,
+  isRewardOfferActionable,
+  normalizeRewardOffers,
+} from "./rewardOffers.js";
 import type { RewardOffer } from "./rewardOffers.js";
 import {
   SIGNUP_BONUS_PROGRESS_CACHE_KEY,
@@ -43,9 +50,10 @@ export async function loadRewardDecisionContext({
     getHydratedStoredTransactions().catch(() => ({ data: [] })),
     db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY).catch(() => null),
   ]);
-  const activeOffers = normalizeRewardOffers(storedOffers).filter((offer) => isRewardOfferActionable(offer));
   const signupBonuses = normalizeSignupBonuses(storedBonuses);
   const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
+  const activeOffers = hydrateRewardOffersWithTransactions(normalizeRewardOffers(storedOffers), transactions as never[])
+    .filter((offer) => isRewardOfferActionable(offer));
   const signupBonusProgress = buildSignupBonusProgressList({
     bonuses: signupBonuses,
     cards: Array.isArray(cards) ? cards : [],
@@ -111,17 +119,26 @@ export function buildRewardDecisionPromptContext({
     details?: unknown[];
   } | null;
 }) {
-  const offers = (Array.isArray(activeOffers) ? activeOffers : []).filter((offer) => isRewardOfferActionable(offer)).slice(0, 12).map((offer) => ({
-    cardId: offer.cardId || null,
-    cardName: offer.cardName || null,
-    target: offer.merchantName || offer.category || "eligible purchase",
-    category: offer.category || null,
-    benefit: offerBenefit(offer),
-    minSpend: money(offer.minSpend),
-    maxReward: money(offer.maxReward),
-    expiresAt: offer.expiresAt || null,
-    note: offer.notes || null,
-  }));
+  const offers = (Array.isArray(activeOffers) ? activeOffers : []).filter((offer) => isRewardOfferActionable(offer)).slice(0, 12).map((offer) => {
+    const utilizationTarget = getRewardOfferUtilizationTarget(offer);
+    const usedValue = getEffectiveRewardOfferUsedValue(offer);
+    return {
+      cardId: offer.cardId || null,
+      cardName: offer.cardName || null,
+      target: offer.merchantName || offer.category || "eligible purchase",
+      category: offer.category || null,
+      benefit: offerBenefit(offer),
+      minSpend: money(offer.minSpend),
+      maxReward: money(offer.maxReward),
+      period: getRewardOfferPeriod(offer),
+      periodLimit: money(offer.periodLimit),
+      usedValue: money(usedValue),
+      remainingValue: utilizationTarget > 0 ? money(Math.max(0, utilizationTarget - usedValue)) : null,
+      startsAt: offer.startsAt || null,
+      expiresAt: offer.expiresAt || null,
+      note: offer.notes || null,
+    };
+  });
 
   const progressItems = Array.isArray(signupBonusProgress) ? signupBonusProgress : [];
   const isRetiredBonus = (progress: { status?: unknown }) => {

@@ -12,6 +12,8 @@ import {
   MERCHANT_DATABASE,
   resetMerchantDatabaseToBundled,
 } from "./merchantDatabase.js";
+import { resetPublicOffersToBundled } from "./publicOffersCatalog.js";
+import { resetPublicWelcomeBonusesToBundled } from "./publicWelcomeBonusCatalog.js";
 
 const storage = new Map();
 
@@ -53,6 +55,32 @@ const VALID_SIGNED_CATALOG_ENVELOPE = {
   },
 };
 const VALID_SIGNED_CATALOG_NOW = new Date("2026-05-14T12:00:00.000Z");
+const TEST_PUBLIC_OFFERS_PAYLOAD = [
+  {
+    id: "pub:test-dining-credit",
+    title: "Test Dining Credit",
+    merchantName: "Test Merchant",
+    category: "dining",
+    cardName: "Chase Freedom Unlimited",
+    fixedValue: 10,
+    cardMatchers: [{ issuer: "Chase", names: ["Freedom Unlimited"] }],
+  },
+];
+const TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD = [
+  {
+    id: "bonus:test-freedom-unlimited-200",
+    issuer: "Chase",
+    cardName: "Chase Freedom Unlimited",
+    title: "Freedom Unlimited bonus",
+    rewardAmount: 200,
+    rewardCurrency: "CASH",
+    spendRequired: 500,
+    spendWindowDays: 90,
+    verifiedAt: "2026-05-27",
+    source: "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited",
+    cardMatchers: [{ issuer: "Chase", names: ["Freedom Unlimited"] }],
+  },
+];
 
 function cloneValidSignedEnvelope(overrides = {}) {
   return {
@@ -87,6 +115,16 @@ describe("signed OTA catalog envelope validation", () => {
         payload: { REWARDS_CATALOG: [] },
       }), { now: VALID_SIGNED_CATALOG_NOW }).reason
     ).toBe("catalog_payload_not_object");
+    expect(
+      validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({
+        payload: { PUBLIC_WELCOME_BONUSES: {} },
+      }), { now: VALID_SIGNED_CATALOG_NOW }).reason
+    ).toBe("public_welcome_bonuses_payload_not_array");
+    expect(
+      validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({
+        payload: { PUBLIC_WELCOME_BONUSES: [] },
+      }), { now: VALID_SIGNED_CATALOG_NOW }).reason
+    ).not.toBe("payload_empty");
   });
 
   it("rejects invalid, stale, and far-future generated timestamps", () => {
@@ -138,13 +176,13 @@ describe("merchant OTA payload envelopes", () => {
   it("validates the bundled merchant payload envelope without changing runtime data", () => {
     const bundledEnvelope = getBundledMerchantPayloadEnvelope();
     const result = validateMerchantOtaEnvelope(bundledEnvelope, {
-      now: new Date("2026-05-14T12:00:00.000Z"),
+      now: new Date("2026-06-02T12:00:00.000Z"),
     });
 
     expect(result).toMatchObject({
       valid: true,
       schemaVersion: 1,
-      merchantVersion: "2026-04-26",
+      merchantVersion: bundledEnvelope.version || bundledEnvelope.merchantVersion,
       count: MERCHANT_DATABASE.length,
       signed: false,
     });
@@ -201,6 +239,8 @@ describe("OTA rewards catalog sync", () => {
   afterEach(() => {
     storage.clear();
     resetMerchantDatabaseToBundled();
+    resetPublicOffersToBundled();
+    resetPublicWelcomeBonusesToBundled();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -262,12 +302,14 @@ describe("OTA rewards catalog sync", () => {
   });
 
   it("accepts future catalog payloads with scoped bonus rules and structured caps", async () => {
+    const generatedAt = new Date().toISOString();
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
       json: async () => String(url).includes("catalog")
         ? {
             schemaVersion: 2,
             version: "2026-06-20",
+            generatedAt,
             reviewedAt: "2026-06-20T00:00:00.000Z",
             REWARDS_CATALOG: {
               "Future Scoped Card": {
@@ -291,6 +333,89 @@ describe("OTA rewards catalog sync", () => {
       period: "quarter",
     });
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
+  });
+
+  it("caches public offers and welcome bonuses when the catalog envelope is valid", async () => {
+    const generatedAt = new Date().toISOString();
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({
+      ok: true,
+      json: async () => String(url).includes("catalog")
+        ? {
+            schemaVersion: 2,
+            version: "2026-05-27.1",
+            generatedAt,
+            reviewedAt: generatedAt,
+            PUBLIC_OFFERS: TEST_PUBLIC_OFFERS_PAYLOAD,
+            PUBLIC_WELCOME_BONUSES: TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD,
+            signature: {
+              algorithm: "Ed25519",
+              keyId: "catalog-key-2026-05",
+              value: "abcdefghijklmnopqrstuvwxyzABCDEF0123456789-_",
+              signedAt: generatedAt,
+            },
+            publicKey: {
+              algorithm: "Ed25519",
+              keyId: "catalog-key-2026-05",
+              value: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123456789-_",
+            },
+          }
+        : null,
+    })));
+
+    await syncOTAData();
+
+    expect(JSON.parse(localStorage.getItem("ota_public_offers"))).toEqual(TEST_PUBLIC_OFFERS_PAYLOAD);
+    expect(JSON.parse(localStorage.getItem("ota_public_welcome_bonuses"))).toEqual(TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD);
+  });
+
+  it("does not cache public offers or welcome bonuses when catalog signature metadata is invalid", async () => {
+    const generatedAt = new Date().toISOString();
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({
+      ok: true,
+      json: async () => String(url).includes("catalog")
+        ? {
+            schemaVersion: 2,
+            version: "2026-05-27.1",
+            generatedAt,
+            reviewedAt: generatedAt,
+            PUBLIC_OFFERS: TEST_PUBLIC_OFFERS_PAYLOAD,
+            PUBLIC_WELCOME_BONUSES: TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD,
+            signature: {
+              algorithm: "rsa",
+              keyId: "catalog-key-2026-05",
+              value: "abcdefghijklmnopqrstuvwxyzABCDEF0123456789-_",
+              signedAt: generatedAt,
+            },
+          }
+        : null,
+    })));
+
+    await syncOTAData();
+
+    expect(localStorage.getItem("ota_public_offers")).toBeNull();
+    expect(localStorage.getItem("ota_public_welcome_bonuses")).toBeNull();
+  });
+
+  it("does not cache public offers or welcome bonuses when the catalog envelope is stale", async () => {
+    const staleGeneratedAt = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString();
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({
+      ok: true,
+      json: async () => String(url).includes("catalog")
+        ? {
+            schemaVersion: 2,
+            version: "2026-05-27.1",
+            generatedAt: staleGeneratedAt,
+            reviewedAt: staleGeneratedAt,
+            PUBLIC_OFFERS: TEST_PUBLIC_OFFERS_PAYLOAD,
+            PUBLIC_WELCOME_BONUSES: TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD,
+          }
+        : null,
+    })));
+
+    await syncOTAData();
+
+    expect(localStorage.getItem("ota_public_offers")).toBeNull();
+    expect(localStorage.getItem("ota_public_welcome_bonuses")).toBeNull();
   });
 
   it("rejects newer rewards catalog payloads with an unsupported schema version", async () => {

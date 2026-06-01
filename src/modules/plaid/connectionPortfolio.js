@@ -51,6 +51,7 @@ export function materializeManualFallbackForConnections(
   options = {}
 ) {
   const keepLinkMetadata = options.keepLinkMetadata !== false;
+  const nonCardDebts = Array.isArray(options.nonCardDebts) ? options.nonCardDebts : [];
   const targetConnectionIds = new Set(
     Array.from(connectionIds || [])
       .map((id) => String(id || "").trim())
@@ -58,10 +59,20 @@ export function materializeManualFallbackForConnections(
   );
 
   if (targetConnectionIds.size === 0) {
-    return { updatedCards: cards, updatedBankAccounts: bankAccounts, changed: false };
+    return {
+      updatedCards: cards,
+      updatedBankAccounts: bankAccounts,
+      updatedNonCardDebts: nonCardDebts,
+      cardsChanged: false,
+      bankAccountsChanged: false,
+      nonCardDebtsChanged: false,
+      changed: false,
+    };
   }
 
-  let changed = false;
+  let cardsChanged = false;
+  let bankAccountsChanged = false;
+  let nonCardDebtsChanged = false;
 
   const updatedCards = cards.map((card) => {
     const connectionId = String(card?._plaidConnectionId || "").trim();
@@ -95,7 +106,7 @@ export function materializeManualFallbackForConnections(
       card._plaidManualFallback !== true ||
       (!keepLinkMetadata && (card._plaidAccountId || card._plaidConnectionId))
     ) {
-      changed = true;
+      cardsChanged = true;
     }
 
     return nextCard;
@@ -127,27 +138,69 @@ export function materializeManualFallbackForConnections(
       account._plaidManualFallback !== true ||
       (!keepLinkMetadata && (account._plaidAccountId || account._plaidConnectionId))
     ) {
-      changed = true;
+      bankAccountsChanged = true;
     }
 
     return nextAccount;
   });
 
+  const updatedNonCardDebts = nonCardDebts.map((debt) => {
+    const connectionId = String(debt?._plaidConnectionId || "").trim();
+    if (!connectionId || !targetConnectionIds.has(connectionId)) return debt;
+
+    const nextBalance = toFiniteMoney(debt._plaidBalance ?? debt.balance);
+    const nextDebt = {
+      ...debt,
+      balance: nextBalance ?? debt.balance ?? null,
+      _plaidBalance: null,
+      _plaidManualFallback: true,
+      _plaidLastSync: null,
+    };
+
+    if (!keepLinkMetadata) {
+      nextDebt._plaidAccountId = undefined;
+      nextDebt._plaidConnectionId = undefined;
+    }
+
+    if (
+      nextDebt.balance !== debt.balance ||
+      debt._plaidBalance != null ||
+      debt._plaidManualFallback !== true ||
+      (!keepLinkMetadata && (debt._plaidAccountId || debt._plaidConnectionId))
+    ) {
+      nonCardDebtsChanged = true;
+    }
+
+    return nextDebt;
+  });
+
+  const changed = cardsChanged || bankAccountsChanged || nonCardDebtsChanged;
   if (changed) {
     const fallbackCardCount = updatedCards.filter((card) => card?._plaidManualFallback === true).length;
     const fallbackBankCount = updatedBankAccounts.filter((account) => account?._plaidManualFallback === true).length;
+    const fallbackDebtCount = updatedNonCardDebts.filter((debt) => debt?._plaidManualFallback === true).length;
     emitManualFallbackTelemetry({
       reason: keepLinkMetadata ? "plaid_unavailable" : "plaid_bypassed",
-      recordType: fallbackCardCount > 0 && fallbackBankCount > 0
+      recordType: fallbackCardCount > 0 && (fallbackBankCount > 0 || fallbackDebtCount > 0)
         ? "portfolio_account"
         : fallbackCardCount > 0
           ? "card"
-          : "bank_account",
-      count: fallbackCardCount + fallbackBankCount,
+          : fallbackBankCount > 0
+            ? "bank_account"
+            : "debt",
+      count: fallbackCardCount + fallbackBankCount + fallbackDebtCount,
     });
   }
 
-  return { updatedCards, updatedBankAccounts, changed };
+  return {
+    updatedCards,
+    updatedBankAccounts,
+    updatedNonCardDebts,
+    cardsChanged,
+    bankAccountsChanged,
+    nonCardDebtsChanged,
+    changed,
+  };
 }
 
 export function removeDisconnectedPlaidPortfolioRecords(
@@ -159,27 +212,33 @@ export function removeDisconnectedPlaidPortfolioRecords(
 ) {
   const targetConnectionIds = normalizeIdSet(connectionIds);
   const removeDetachedManualFallbacks = options.removeDetachedManualFallbacks === true;
+  const nonCardDebts = Array.isArray(options.nonCardDebts) ? options.nonCardDebts : [];
 
   if (targetConnectionIds.size === 0 && !removeDetachedManualFallbacks) {
     return {
       updatedCards: cards,
       updatedBankAccounts: bankAccounts,
       updatedPlaidInvestments: plaidInvestments,
+      updatedNonCardDebts: nonCardDebts,
       cardsChanged: false,
       bankAccountsChanged: false,
       plaidInvestmentsChanged: false,
+      nonCardDebtsChanged: false,
       removedCards: 0,
       removedBankAccounts: 0,
       removedPlaidInvestments: 0,
+      removedNonCardDebts: 0,
     };
   }
 
   let cardsChanged = false;
   let bankAccountsChanged = false;
   let plaidInvestmentsChanged = false;
+  let nonCardDebtsChanged = false;
   let removedCards = 0;
   let removedBankAccounts = 0;
   let removedPlaidInvestments = 0;
+  let removedNonCardDebts = 0;
 
   const shouldRemoveRecord = (record) => {
     const connectionId = String(record?._plaidConnectionId || "").trim();
@@ -214,16 +273,28 @@ export function removeDisconnectedPlaidPortfolioRecords(
     return !shouldRemove;
   });
 
+  const updatedNonCardDebts = nonCardDebts.filter((debt) => {
+    const shouldRemove = shouldRemoveRecord(debt);
+    if (shouldRemove) {
+      nonCardDebtsChanged = true;
+      removedNonCardDebts += 1;
+    }
+    return !shouldRemove;
+  });
+
   return {
     updatedCards,
     updatedBankAccounts,
     updatedPlaidInvestments,
+    updatedNonCardDebts,
     cardsChanged,
     bankAccountsChanged,
     plaidInvestmentsChanged,
+    nonCardDebtsChanged,
     removedCards,
     removedBankAccounts,
     removedPlaidInvestments,
+    removedNonCardDebts,
   };
 }
 
@@ -253,13 +324,16 @@ export function disconnectConnectionPortfolioRecords(
   const connectionId = String(connection?.id || "").trim();
   const plaidAccountIds = getConnectionPlaidAccountIds(connection);
   const removeLinkedRecords = options.removeLinkedRecords === true;
+  const nonCardDebts = Array.isArray(options.nonCardDebts) ? options.nonCardDebts : [];
 
   let cardsChanged = false;
   let bankAccountsChanged = false;
   let plaidInvestmentsChanged = false;
+  let nonCardDebtsChanged = false;
   let removedCards = 0;
   let removedBankAccounts = 0;
   let removedPlaidInvestments = 0;
+  let removedNonCardDebts = 0;
 
   const updatedCards = removeLinkedRecords
     ? cards.filter((card) => {
@@ -325,10 +399,36 @@ export function disconnectConnectionPortfolioRecords(
     return !shouldRemove;
   });
 
-  if (!removeLinkedRecords && (cardsChanged || bankAccountsChanged)) {
+  const updatedNonCardDebts = removeLinkedRecords
+    ? nonCardDebts.filter((debt) => {
+        const shouldRemove = recordBelongsToConnection(debt, connectionId, plaidAccountIds);
+        if (shouldRemove) {
+          removedNonCardDebts += 1;
+          nonCardDebtsChanged = true;
+        }
+        return !shouldRemove;
+      })
+    : nonCardDebts.map((debt) => {
+        if (!recordBelongsToConnection(debt, connectionId, plaidAccountIds)) return debt;
+        nonCardDebtsChanged = true;
+        return {
+          ...debt,
+          balance: toFiniteMoney(debt._plaidBalance ?? debt.balance) ?? debt.balance ?? null,
+          _plaidBalance: null,
+          _plaidManualFallback: true,
+          _plaidDetachedReason: "user_keep_manual",
+          _plaidDetachedAt: new Date().toISOString(),
+          _plaidLastSync: null,
+          _plaidAccountId: undefined,
+          _plaidConnectionId: undefined,
+        };
+      });
+
+  if (!removeLinkedRecords && (cardsChanged || bankAccountsChanged || nonCardDebtsChanged)) {
     const keptCount =
       updatedCards.filter((card) => card?._plaidManualFallback === true && card?._plaidDetachedReason === "user_keep_manual").length +
-      updatedBankAccounts.filter((account) => account?._plaidManualFallback === true && account?._plaidDetachedReason === "user_keep_manual").length;
+      updatedBankAccounts.filter((account) => account?._plaidManualFallback === true && account?._plaidDetachedReason === "user_keep_manual").length +
+      updatedNonCardDebts.filter((debt) => debt?._plaidManualFallback === true && debt?._plaidDetachedReason === "user_keep_manual").length;
     if (keptCount > 0) {
       emitManualFallbackTelemetry({
         reason: "disconnected_keep_manual",
@@ -342,11 +442,14 @@ export function disconnectConnectionPortfolioRecords(
     updatedCards,
     updatedBankAccounts,
     updatedPlaidInvestments,
+    updatedNonCardDebts,
     cardsChanged,
     bankAccountsChanged,
     plaidInvestmentsChanged,
+    nonCardDebtsChanged,
     removedCards,
     removedBankAccounts,
     removedPlaidInvestments,
+    removedNonCardDebts,
   };
 }

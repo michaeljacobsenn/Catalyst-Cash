@@ -9,6 +9,7 @@ const CATALOG_PATHS = [
 ];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SIGNUP_BONUS_FRESH_DAYS = 90;
+const PUBLIC_WELCOME_BONUS_FRESH_DAYS = 45;
 
 export function getCurrentQuarter(referenceDate = new Date()) {
   const year = referenceDate.getUTCFullYear();
@@ -116,6 +117,30 @@ function validateCatalogCoverage(catalog, filePath, referenceDate, errors) {
         const ageDays = daysBetween(verifiedAt, referenceDate);
         if (ageDays > SIGNUP_BONUS_FRESH_DAYS) {
           errors.push(`${cardName}.signupBonusCalendar[${index}] verifiedAt is ${ageDays}d old`);
+        }
+      });
+    }
+  }
+
+  const publicWelcomeBonuses = catalog?.PUBLIC_WELCOME_BONUSES;
+  if (publicWelcomeBonuses != null) {
+    if (!Array.isArray(publicWelcomeBonuses)) {
+      errors.push(`${filePath} PUBLIC_WELCOME_BONUSES must be an array`);
+    } else {
+      publicWelcomeBonuses.forEach((entry, index) => {
+        if (!signupBonusIsActive(entry, referenceDate)) return;
+        const field = `${filePath} PUBLIC_WELCOME_BONUSES[${index}]`;
+        const verifiedAt = parseDate(entry?.verifiedAt);
+        if (!verifiedAt) {
+          errors.push(`${field} active entry is missing verifiedAt`);
+          return;
+        }
+        const ageDays = daysBetween(verifiedAt, referenceDate);
+        if (ageDays > PUBLIC_WELCOME_BONUS_FRESH_DAYS) {
+          errors.push(`${field} verifiedAt is ${ageDays}d old`);
+        }
+        if (typeof entry?.source !== "string" || !entry.source.trim()) {
+          errors.push(`${field} active entry is missing source`);
         }
       });
     }

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import type { FocusEvent as ReactFocusEvent, RefObject } from "react";
-import { Eye, EyeOff, Info, Settings, Trash2 } from "../icons";
+import { BookOpen, ChevronDown, ClipboardList, Eye, EyeOff, Settings2, Trash2 } from "../icons";
 import { T } from "../constants.js";
 import type { AppTab } from "../contexts/NavigationContext.js";
 import { getTracking } from "../ui.js";
@@ -17,8 +17,30 @@ interface AppShellHeaderProps {
   demoActive?: boolean;
   onResetDemo?: () => void | Promise<void>;
   demoStageId?: string | null;
-  demoStages?: Array<{ id: string; name: string; stageLabel: string }>;
+  demoStages?: DemoStageOption[];
+  demoFeatureOutline?: DemoFeatureSection[];
   onSelectDemoStage?: (stageId: string) => void | Promise<void>;
+}
+
+interface DemoStageHighlight {
+  surface: string;
+  label: string;
+  detail: string;
+}
+
+interface DemoStageOption {
+  id: string;
+  name: string;
+  stageLabel: string;
+  shortLabel?: string;
+  focus?: string;
+  outcome?: string;
+  highlights?: DemoStageHighlight[];
+}
+
+interface DemoFeatureSection {
+  surface: string;
+  panels: string[];
 }
 
 const HEADER_SIDE_WIDTH = 86;
@@ -26,6 +48,7 @@ const DEMO_CHIP_HEIGHT = 22;
 const DEMO_CHIP_VERTICAL_PADDING = 0;
 const DEMO_CHIP_HORIZONTAL_PADDING = 5;
 const DEMO_PHASE_CONTROL_WIDTH = 58;
+const DemoTourPanel = lazy(() => import("./DemoTourPanel.js"));
 
 export function SkipToContentLink() {
   return (
@@ -94,10 +117,12 @@ export default function AppShellHeader({
   onResetDemo,
   demoStageId,
   demoStages = [],
+  demoFeatureOutline = [],
   onSelectDemoStage,
 }: AppShellHeaderProps) {
   const [hasAiChatMessages, setHasAiChatMessages] = useState(false);
   const [confirmClearChat, setConfirmClearChat] = useState(false);
+  const [demoOutlineOpen, setDemoOutlineOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -121,7 +146,12 @@ export default function AppShellHeader({
 
   const clearChatDisabled = tab === "chat" && !hasAiChatMessages;
   const currentDemoStageIndex = demoStages.findIndex((stage) => stage.id === demoStageId);
+  const currentDemoStage = currentDemoStageIndex >= 0 ? demoStages[currentDemoStageIndex] ?? null : null;
   const hasDemoStagePicker = demoActive && demoStages.length > 0 && typeof onSelectDemoStage === "function";
+
+  useEffect(() => {
+    if (!demoActive) setDemoOutlineOpen(false);
+  }, [demoActive]);
 
   return (
     <div
@@ -233,6 +263,38 @@ export default function AppShellHeader({
           letter-spacing: 0;
           white-space: nowrap;
         }
+        .demo-outline-button {
+          height: ${DEMO_CHIP_HEIGHT}px;
+          min-height: ${DEMO_CHIP_HEIGHT}px;
+          min-width: 0;
+          border: none;
+          border-radius: 999px;
+          background: transparent;
+          color: ${T.status.amber};
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 3px;
+          padding: ${DEMO_CHIP_VERTICAL_PADDING}px 4px;
+          font-family: ${T.font.mono};
+          font-size: 8.5px;
+          font-weight: 900;
+          line-height: 1;
+          letter-spacing: 0;
+          cursor: pointer;
+          white-space: nowrap;
+          transition: background-color .18s cubic-bezier(.16,1,.3,1), box-shadow .18s cubic-bezier(.16,1,.3,1);
+        }
+        .demo-outline-button:hover {
+          background: ${T.status.amberDim};
+        }
+        .demo-outline-button:focus-visible {
+          outline: 2px solid ${T.status.amber}3d;
+          outline-offset: 1px;
+        }
+        .demo-outline-button svg {
+          flex: 0 0 auto;
+        }
       `}</style>
       <header
         role="banner"
@@ -275,7 +337,7 @@ export default function AppShellHeader({
             data-active={showGuide ? "true" : undefined}
             aria-label={showGuide ? "Close Guide" : "Open Guide"}
           >
-            <Info size={19} strokeWidth={1.9} />
+            <BookOpen size={19} strokeWidth={1.9} />
           </button>
           <button type="button"
             onClick={() => setPrivacyMode((prev) => !prev)}
@@ -283,7 +345,11 @@ export default function AppShellHeader({
             data-active={privacyMode ? "true" : undefined}
             aria-label={privacyMode ? "Disable Privacy Mode" : "Enable Privacy Mode"}
           >
-            {privacyMode ? <EyeOff size={19} strokeWidth={1.9} /> : <Eye size={19} strokeWidth={1.9} />}
+            {privacyMode ? (
+              <EyeOff size={19} strokeWidth={1.9} />
+            ) : (
+              <Eye size={19} strokeWidth={1.9} />
+            )}
           </button>
         </div>
 
@@ -379,7 +445,7 @@ export default function AppShellHeader({
             data-primary="true"
             aria-label="Open Settings"
           >
-            <Settings size={19} strokeWidth={2} />
+            <Settings2 size={19} strokeWidth={2} />
           </button>
         </div>
       </header>
@@ -444,7 +510,7 @@ export default function AppShellHeader({
                 whiteSpace: "nowrap",
               }}
             >
-              Sample finances are active
+              {currentDemoStage?.focus ? `${currentDemoStage.stageLabel}: ${currentDemoStage.focus}` : "Sample finances are active"}
             </span>
             <div
               style={{
@@ -499,12 +565,28 @@ export default function AppShellHeader({
                   >
                     {demoStages.map((stage) => (
                       <option key={stage.id} value={stage.id}>
-                        {stage.stageLabel}
+                        {stage.focus ? `${stage.stageLabel} - ${stage.focus}` : stage.stageLabel}
                       </option>
                     ))}
                   </select>
                 </span>
               ) : null}
+              <button
+                type="button"
+                className="demo-outline-button"
+                aria-expanded={demoOutlineOpen}
+                aria-controls="demo-feature-outline"
+                onClick={() => setDemoOutlineOpen((open) => !open)}
+                title={demoOutlineOpen ? "Hide demo feature outline" : "Show demo feature outline"}
+              >
+                <ClipboardList size={11} strokeWidth={2.2} />
+                Tour
+                <ChevronDown
+                  size={10}
+                  strokeWidth={2.2}
+                  style={{ transform: demoOutlineOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform .18s ease" }}
+                />
+              </button>
               <button
                 type="button"
                 data-demo-reset
@@ -536,6 +618,11 @@ export default function AppShellHeader({
             </div>
           </div>
         </div>
+      ) : null}
+      {demoActive && demoOutlineOpen ? (
+        <Suspense fallback={null}>
+          <DemoTourPanel currentDemoStage={currentDemoStage} demoFeatureOutline={demoFeatureOutline} />
+        </Suspense>
       ) : null}
       {confirmClearChat ? (
         <div

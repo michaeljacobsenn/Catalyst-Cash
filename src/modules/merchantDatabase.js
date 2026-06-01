@@ -27,6 +27,9 @@ export let MERCHANT_DATABASE = [
   { id: "doordash", name: "DoorDash", category: "dining", color: "#FF3008" },
   { id: "uber_eats", name: "Uber Eats", category: "dining", color: "#06C167" },
   { id: "grubhub", name: "Grubhub", category: "dining", color: "#F06428" },
+  { id: "goldbelly", name: "Goldbelly", category: "dining", color: "#F6B700" },
+  { id: "wine_com", name: "Wine.com", category: "dining", color: "#7B1E3A" },
+  { id: "wonder", name: "Wonder", category: "dining", color: "#111827" },
   { id: "five_guys", name: "Five Guys", category: "dining", color: "#C8102E" },
   { id: "in_n_out", name: "In-N-Out Burger", category: "dining", color: "#DA291C" },
   { id: "shake_shack", name: "Shake Shack", category: "dining", color: "#2D2926" },
@@ -80,8 +83,6 @@ export let MERCHANT_DATABASE = [
   { id: "costco", name: "Costco", category: "wholesale_clubs", color: "#E31837" },
   { id: "sams_club", name: "Sam's Club", category: "wholesale_clubs", color: "#0067A0" },
   { id: "bjs_wholesale", name: "BJ's Wholesale Club", category: "wholesale_clubs", color: "#E31837" },
-  { id: "target", name: "Target", category: "wholesale_clubs", color: "#E31837" },
-  { id: "walmart_supercenter", name: "Walmart Supercenter", category: "wholesale_clubs", color: "#0071CE" },
 
   // ── Online Retailers ──
   { id: "amazon", name: "Amazon", category: "online_shopping", color: "#FF9900" },
@@ -102,6 +103,8 @@ export let MERCHANT_DATABASE = [
 
   // ── General Retail (catch-all) — Physical stores don't code as online shopping ──
   { id: "apple_store", name: "Apple Store", category: "catch-all", color: "#000000" },
+  { id: "target", name: "Target", category: "catch-all", color: "#E31837" },
+  { id: "walmart_supercenter", name: "Walmart Supercenter", category: "catch-all", color: "#0071CE" },
   { id: "best_buy", name: "Best Buy", category: "catch-all", color: "#0046BE" },
   { id: "home_depot", name: "The Home Depot", category: "catch-all", color: "#F96302" },
   { id: "lowes", name: "Lowe's", category: "catch-all", color: "#004990" },
@@ -113,6 +116,8 @@ export let MERCHANT_DATABASE = [
   { id: "nike", name: "Nike", category: "catch-all", color: "#111111" },
   { id: "adidas", name: "adidas", category: "catch-all", color: "#000000" },
   { id: "lululemon", name: "lululemon", category: "catch-all", color: "#D22030" },
+  { id: "1stdibs", name: "1stDibs", category: "catch-all", color: "#000000" },
+  { id: "live_nation", name: "Live Nation", category: "catch-all", color: "#0067B1" },
   { id: "chewy", name: "Chewy", category: "online_shopping", color: "#1C4CBF" },
   { id: "petsmart", name: "PetSmart", category: "catch-all", color: "#C8102E" },
   { id: "petco", name: "Petco", category: "catch-all", color: "#0079C2" },
@@ -199,6 +204,9 @@ export let MERCHANT_DATABASE = [
   { id: "priceline", name: "Priceline", category: "travel", color: "#0068EF" },
   { id: "kayak", name: "KAYAK", category: "travel", color: "#FF690F" },
   { id: "turo", name: "Turo", category: "travel", color: "#593CFB" },
+  { id: "blacklane", name: "Blacklane", category: "travel", color: "#000000" },
+  { id: "global_entry", name: "Global Entry", category: "travel", color: "#005EA8" },
+  { id: "tsa_precheck", name: "TSA PreCheck", category: "travel", color: "#003E7E" },
   { id: "enterprise", name: "Enterprise", category: "travel", color: "#006C5B" },
   { id: "hertz", name: "Hertz", category: "travel", color: "#FFD700" },
   { id: "avis", name: "Avis", category: "travel", color: "#D50032" },
@@ -292,6 +300,7 @@ export let MERCHANT_DATABASE = [
   { id: "la_fitness", name: "LA Fitness", category: "catch-all", color: "#E31837" },
   { id: "anytime_fitness", name: "Anytime Fitness", category: "catch-all", color: "#9B2335" },
   { id: "equinox", name: "Equinox", category: "catch-all", color: "#000000" },
+  { id: "future_personal", name: "Future Personal Training", category: "catch-all", color: "#111827" },
   { id: "orangetheory", name: "Orangetheory Fitness", category: "catch-all", color: "#F36F21" },
   { id: "crossfit", name: "CrossFit", category: "catch-all", color: "#C8102E" },
   { id: "ymca", name: "YMCA", category: "catch-all", color: "#E31837" },
@@ -528,8 +537,8 @@ export let MERCHANT_DATABASE = [
 ];
 
 const BUNDLED_MERCHANT_PAYLOAD_SCHEMA_VERSION = 1;
-const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-04-26";
-const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-04-26T00:00:00.000Z";
+const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-06-01.1";
+const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-06-01T00:00:00.000Z";
 const BUNDLED_MERCHANT_DATABASE = MERCHANT_DATABASE.map((merchant) => ({ ...merchant }));
 
 export function getBundledMerchantPayloadEnvelope() {

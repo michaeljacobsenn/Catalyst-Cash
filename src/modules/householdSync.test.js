@@ -162,6 +162,12 @@ describe("mergeHouseholdState", () => {
         data: {
           "plaid-disconnected-item-ids": ["conn_deleted"],
           "plaid-connections-sanitized": [{ id: "conn_deleted", institutionName: "Old Bank" }],
+          "financial-config": {
+            nonCardDebts: [
+              { id: "plaid_debt", name: "Old Plaid Student Loan", balance: 12000, _plaidConnectionId: "conn_deleted" },
+              { id: "manual_debt", name: "Manual Personal Loan", balance: 2500 },
+            ],
+          },
           "card-portfolio": [
             { id: "plaid_card", name: "Old Plaid Card", _plaidConnectionId: "conn_deleted" },
             { id: "manual_card", name: "Manual Card" },
@@ -196,6 +202,9 @@ describe("mergeHouseholdState", () => {
       },
     ]);
     expect(dbStore.get("bank-accounts")).toEqual([{ id: "manual_bank", name: "Manual Checking" }]);
+    expect(dbStore.get("financial-config")).toMatchObject({
+      nonCardDebts: [{ id: "manual_debt", name: "Manual Personal Loan", balance: 2500 }],
+    });
     expect(dbStore.has("plaid-connections-sanitized")).toBe(false);
   });
 });

@@ -14,6 +14,17 @@ interface Window {
   __biometricActive?: boolean;
   __biometricActiveUntil?: number;
   __E2E_HOUSEHOLD_SYNC_DELAY__?: number;
+  __E2E_FORCE_RATE_PROMPT__?: boolean;
+  __CATALYST_RATE_PROMPT_PENDING__?: {
+    trigger?: string;
+    usage?: {
+      launchCount?: number;
+      activeDays?: number;
+      realAuditCount?: number;
+      valueMomentCount?: number;
+      surfaceCount?: number;
+    };
+  };
   __E2E_SECURITY_STATE__?: {
     storageStatus?: {
       platform: "native" | "web";

@@ -12,7 +12,6 @@
   import {
     useAutoICloudBackup,
     useBootServices,
-    useClipboardAuditImport,
     useHeaderChrome,
     useHouseholdSync,
     useLoadReadyHaptic,
@@ -33,7 +32,7 @@
     setDemoPersistenceGuardActive,
     withDemoPersistenceBypass,
   } from "./modules/demoReset.js";
-  import { DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getDemoScenarioMeta, getNextDemoScenarioId } from "./modules/demoScenario.js";
+  import { DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getDemoFeatureOutline, getDemoScenarioMeta, getNextDemoScenarioId } from "./modules/demoScenarioMeta.js";
   import { applyManualMoveCompletion } from "./modules/manualMoveCompletion.js";
   import { getMoveAssignmentOptions } from "./modules/moveSemantics.js";
   import { useAudit } from "./modules/contexts/AuditContext.js";
@@ -60,7 +59,7 @@
   import { useToast } from "./modules/Toast.js";
   import { GlobalStyles } from "./modules/ui.js";
   import { db } from "./modules/utils.js";
-  import type { AuditRecord,BankAccount,Card as CardType,CatalystCashConfig,ParsedAudit,PlaidInvestmentAccount,Renewal } from "./types/index.js";
+  import type { AuditRecord,BankAccount,Card as CardType,CatalystCashConfig,NonCardDebt,ParsedAudit,PlaidInvestmentAccount,Renewal } from "./types/index.js";
 // Payday reminder scheduling is handled in SettingsContext
 installGlobalHandlers();
 const SetupWizard = lazy(() => import("./modules/tabs/SetupWizard.js"));
@@ -68,6 +67,7 @@ const loadNotificationPrePrompt = () => import("./modules/tabs/NotificationPrePr
 const NotificationPrePrompt = lazy(loadNotificationPrePrompt);
 const loadOverlayManager = () => import("./modules/overlays/OverlayManager.js");
 const OverlayManager = lazy(loadOverlayManager);
+const AppStoreRatingPrompt = lazy(() => import("./modules/AppStoreRatingPrompt.js"));
 const MIN_LAUNCH_SCREEN_MS = 1100;
 
 type AppToastApi = Window["toast"];
@@ -80,6 +80,7 @@ interface AppFinancialConfigExtras {
     cards?: CardType[];
     bankAccounts?: BankAccount[];
     renewals?: Renewal[];
+    nonCardDebts?: NonCardDebt[];
   };
 }
 
@@ -210,7 +211,6 @@ function CatalystCashShell() {
     abortActiveAudit,
     clearAll,
     isAuditReady,
-    handleManualImport,
     isTest,
     recoverableAuditDraft,
     activeAuditDraftView,
@@ -308,25 +308,30 @@ function CatalystCashShell() {
         async connection => {
           try {
             const plaidInvestments = financialConfig?.plaidInvestments || [];
+            const nonCardDebts = financialConfig?.nonCardDebts || [];
             const {
               newCards,
               newBankAccounts,
               newPlaidInvestments,
+              newNonCardDebts = [],
               duplicateCandidates = [],
             } = autoMatchAccounts(
               connection,
               cards,
               bankAccounts,
               cardCatalog as never,
-              plaidInvestments
+              plaidInvestments,
+              { nonCardDebts }
             );
             const duplicateReview = reviewPlaidDuplicateCandidates({
               connection,
               newCards,
               newBankAccounts,
+              newNonCardDebts,
               duplicateCandidates,
               cards,
               bankAccounts,
+              nonCardDebts,
             });
             await saveConnectionLinks(connection);
 
@@ -336,20 +341,28 @@ function CatalystCashShell() {
               plaidInvestments,
               newPlaidInvestments as PlaidInvestmentAccount[]
             );
+            const allDebts = mergeUniqueById<NonCardDebt>(
+              nonCardDebts,
+              (duplicateReview.newNonCardDebts || newNonCardDebts) as NonCardDebt[]
+            );
             setCards(allCards);
             setBankAccounts(allBanks);
             if (newPlaidInvestments.length > 0) {
               setFinancialConfig({ type: "SET_FIELD", field: "plaidInvestments", value: allInvests });
+            }
+            if (newNonCardDebts.length > 0) {
+              setFinancialConfig({ type: "SET_FIELD", field: "nonCardDebts", value: allDebts });
             }
 
             // Optional: try to fetch balances
             try {
               const refreshed = await fetchBalancesAndLiabilities(connection.id);
               if (refreshed) {
-                const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests) as {
+                const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests, allDebts) as {
                   updatedCards: typeof allCards;
                   updatedBankAccounts: typeof allBanks;
                   updatedPlaidInvestments?: typeof allInvests;
+                  updatedNonCardDebts?: typeof allDebts;
                 };
                 setCards(syncData.updatedCards);
                 setBankAccounts(syncData.updatedBankAccounts);
@@ -358,6 +371,13 @@ function CatalystCashShell() {
                     type: "SET_FIELD",
                     field: "plaidInvestments",
                     value: syncData.updatedPlaidInvestments,
+                  });
+                }
+                if (syncData.updatedNonCardDebts) {
+                  setFinancialConfig({
+                    type: "SET_FIELD",
+                    field: "nonCardDebts",
+                    value: syncData.updatedNonCardDebts,
                   });
                 }
                 await saveConnectionLinks(refreshed);
@@ -426,6 +446,20 @@ function CatalystCashShell() {
   const demoActive = Boolean(current?.isTest || isDemoFinancialConfig(financialConfig));
 
   useEffect(() => {
+    if (!ready || !onboardingComplete || demoActive) return;
+    void import("./modules/ratePrompt.js")
+      .then(({ recordAppRatingSession }) => recordAppRatingSession({ demoActive }))
+      .catch((error) => log.warn("ratePrompt", "Session rating signal failed", { error }));
+  }, [demoActive, onboardingComplete, ready]);
+
+  useEffect(() => {
+    if (!ready || !onboardingComplete || demoActive) return;
+    void import("./modules/ratePrompt.js")
+      .then(({ recordAppRatingSurfaceVisit }) => recordAppRatingSurfaceVisit(renderedBaseTab, { demoActive }))
+      .catch((error) => log.warn("ratePrompt", "Surface rating signal failed", { error }));
+  }, [demoActive, onboardingComplete, ready, renderedBaseTab]);
+
+  useEffect(() => {
     setDemoPersistenceGuardActive(demoActive);
     return () => {
       if (demoActive) setDemoPersistenceGuardActive(false);
@@ -474,8 +508,6 @@ function CatalystCashShell() {
     setHeaderHidden,
     lastScrollY,
   });
-  useClipboardAuditImport({ history, handleManualImport, toast });
-
   const toggleMove = async i => {
     haptic.light();
     if (viewing) {
@@ -663,6 +695,10 @@ function CatalystCashShell() {
           let restoredCards = Array.isArray(preDemoPortfolio.cards) ? preDemoPortfolio.cards : [];
           let restoredBankAccounts = Array.isArray(preDemoPortfolio.bankAccounts) ? preDemoPortfolio.bankAccounts : [];
           const restoredRenewals = Array.isArray(preDemoPortfolio.renewals) ? preDemoPortfolio.renewals : [];
+          let restoredNonCardDebts = Array.isArray(preDemoPortfolio.nonCardDebts)
+            ? preDemoPortfolio.nonCardDebts
+            : (Array.isArray(extendedFinancialConfig?.nonCardDebts) ? extendedFinancialConfig.nonCardDebts : []);
+          let debtsCleaned = false;
           const disconnectedPlaidItemIds = Array.from(await getDisconnectedPlaidItemIds().catch(() => new Set<string>()));
           if (disconnectedPlaidItemIds.length > 0) {
             const cleanup = removeDisconnectedPlaidPortfolioRecords(
@@ -670,10 +706,14 @@ function CatalystCashShell() {
               restoredBankAccounts,
               [],
               disconnectedPlaidItemIds,
-              { removeDetachedManualFallbacks: true }
+              { removeDetachedManualFallbacks: true, nonCardDebts: restoredNonCardDebts }
             );
             restoredCards = cleanup.updatedCards;
             restoredBankAccounts = cleanup.updatedBankAccounts;
+            if (cleanup.nonCardDebtsChanged) {
+              restoredNonCardDebts = cleanup.updatedNonCardDebts || [];
+              debtsCleaned = true;
+            }
           }
           setCards(restoredCards);
           setBankAccounts(restoredBankAccounts);
@@ -681,6 +721,10 @@ function CatalystCashShell() {
           await db.set("card-portfolio", restoredCards);
           await db.set("bank-accounts", restoredBankAccounts);
           await db.set("renewals", restoredRenewals);
+          if (debtsCleaned) {
+            const latestFinancialConfig = ((await db.get("financial-config")) || extendedFinancialConfig || {});
+            await db.set("financial-config", { ...latestFinancialConfig, nonCardDebts: restoredNonCardDebts });
+          }
         } else {
           const currentCards = cards || [];
           const currentBankAccounts = bankAccounts || [];
@@ -734,11 +778,16 @@ function CatalystCashShell() {
       return {
         id: meta.id,
         name: meta.name,
-        stageLabel: `Phase ${index + 1}`,
+        stageLabel: meta.stageLabel || `Phase ${index + 1}`,
+        shortLabel: meta.shortLabel || `P${index + 1}`,
+        focus: meta.focus || meta.name,
+        outcome: meta.outcome || meta.description,
+        highlights: meta.highlights || [],
       };
     }),
     []
   );
+  const demoFeatureOutline = useMemo(() => getDemoFeatureOutline(), []);
 
   const [isResetting, setIsResetting] = useState(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -851,6 +900,9 @@ function CatalystCashShell() {
           toast.success("Consent saved");
         }}
       />
+      <Suspense fallback={null}>
+        <AppStoreRatingPrompt />
+      </Suspense>
       {showNotifPrePrompt && (
         <Suspense fallback={null}>
           <NotificationPrePrompt
@@ -875,6 +927,7 @@ function CatalystCashShell() {
           onResetDemo={handleRefreshDashboard}
           demoStageId={current?.demoScenarioId || null}
           demoStages={demoStageOptions}
+          demoFeatureOutline={demoFeatureOutline}
           onSelectDemoStage={(scenarioId) => handleDemoAudit(scenarioId)}
         />
       )}
@@ -960,7 +1013,6 @@ function CatalystCashShell() {
             onHouseholdSyncConfigured={handleHouseholdSyncConfigured}
             handleRefreshDashboard={handleRefreshDashboard}
             handleSubmit={handleSubmit}
-            handleManualImport={handleManualImport}
             setFinancialConfig={setFinancialConfig}
             inputFormDb={inputFormDb}
             themeTick={themeTick}

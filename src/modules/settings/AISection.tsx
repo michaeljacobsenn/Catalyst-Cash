@@ -2,6 +2,7 @@
   import { Mono } from "../components.js";
   import { T } from "../constants.js";
   import { haptic } from "../haptics.js";
+  import { Bot } from "../icons";
   import UiGlyph from "../UiGlyph.js";
   import { Label } from "../ui.js";
 
@@ -83,7 +84,10 @@ export default function AISection({
         background: "transparent",
       }}
     >
-      <Label>Catalyst AI</Label>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: T.spacing.sm }}>
+        <Bot size={16} color={T.text.secondary} strokeWidth={2} />
+        <Label style={{ marginBottom: 0 }}>Catalyst AI</Label>
+      </div>
 
       {/* Backend info card */}
       <div

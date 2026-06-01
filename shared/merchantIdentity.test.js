@@ -60,6 +60,10 @@ describe("shared merchant identity", () => {
     ["Xfinity Internet", "xfinity", "utilities"],
     ["Shell", "shell", "gas"],
     ["Verizon Mobile", "verizon", "utilities"],
+    ["CLEAR Plus", "clearplus", "travel"],
+    ["Sapphire Exclusive Tables", "opentable", "dining"],
+    ["Oura Ring", "ouraring", "catch-all"],
+    ["StubHub", "stubhub", "catch-all"],
   ])("infers demo merchant identity for %s", (input, merchantBrand, rewardCategory) => {
     expect(inferMerchantIdentity({ merchantName: input })).toMatchObject({
       merchantBrand,

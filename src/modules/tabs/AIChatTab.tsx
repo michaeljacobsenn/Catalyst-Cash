@@ -25,7 +25,32 @@ import { T } from "../constants.js";
 import { evaluateChatDecisionRules } from "../decisionRules.js";
 import { generateStrategy, mergeSnapshotDebts } from "../engine.js";
 import { haptic } from "../haptics.js";
-import { AlertTriangle, ArrowDown, ArrowUpRight, CheckCircle2, Sparkles } from "../icons";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowRight,
+  ArrowUpRight,
+  BadgeCheck,
+  BarChart3,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardList,
+  Compass,
+  LineChart,
+  ListOrdered,
+  MessageCircle,
+  PiggyBank,
+  Plane,
+  ReceiptText,
+  Repeat,
+  ShoppingBag,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Utensils,
+  Wallet,
+  Zap,
+} from "../icons";
 import { log } from "../logger.js";
 import { extractMemoryTags, extractUserMemoryFacts } from "../memory.js";
 import { isLikelyNetworkError, isLikelyProviderAvailabilityError, toUserFacingRequestError } from "../networkErrors.js";
@@ -40,7 +65,6 @@ import {
   recordChatUsage,
   SUBSCRIPTION_STATE_CHANGED_EVENT,
 } from "../subscription.js";
-import UiGlyph from "../UiGlyph.js";
 import { Skeleton as UISkeleton } from "../ui.js";
 import { db } from "../utils.js";
 import { CHAT_STORAGE_KEY, ChatMarkdown, createChatMessage, getRandomSuggestions, stripThoughtProcess } from "./aiChat/helpers";
@@ -94,6 +118,53 @@ interface AIChatTabProps {
   clearInitialPrompt?: (() => void) | null;
   onBack?: (() => void) | null;
   embedded?: boolean;
+}
+
+type SuggestionIconComponent = React.ComponentType<{ size?: number; color?: string; strokeWidth?: number; style?: React.CSSProperties }>;
+
+function getCatalystSuggestionIcon(label: string): SuggestionIconComponent {
+  switch (label) {
+    case "Cash room":
+      return Wallet;
+    case "Debt order":
+      return ListOrdered;
+    case "Next move":
+      return ArrowRight;
+    case "Trend check":
+      return TrendingUp;
+    case "Savings":
+      return PiggyBank;
+    case "Risk":
+      return AlertTriangle;
+    case "Bills":
+      return ReceiptText;
+    case "Debt plan":
+      return ClipboardList;
+    case "Quick wins":
+      return Sparkles;
+    case "Payday":
+      return CalendarClock;
+    case "Dining":
+      return Utensils;
+    case "Renewals":
+      return Repeat;
+    case "Net worth":
+      return BarChart3;
+    case "Cash trail":
+      return LineChart;
+    case "Purchase":
+      return BadgeCheck;
+    case "Goal":
+      return Target;
+    case "Trip fund":
+      return Plane;
+    case "Shopping":
+      return ShoppingBag;
+    case "Strategy":
+      return Compass;
+    default:
+      return MessageCircle;
+  }
 }
 
 interface NavigationState {
@@ -1056,7 +1127,7 @@ export default memo(function AIChatTab({
     promptClamp,
   } = getChatViewportDensity({ embedded, viewport });
   const visibleSuggestions = suggestions;
-  const suggestionHeaderHeight = ultraDenseEmbedded ? 22 : denseEmbedded ? 24 : 26;
+  const suggestionHeaderHeight = ultraDenseEmbedded ? 26 : denseEmbedded ? 28 : 32;
 
   return (
     <div
@@ -1134,9 +1205,9 @@ export default memo(function AIChatTab({
                 flexShrink: 0,
               }}
             >
-              <Sparkles
+              <MessageCircle
                 size={orbIconSize}
-                color={T.accent.primary}
+                color={T.text.primary}
                 strokeWidth={1.5}
                 style={{ position: "relative" }}
               />
@@ -1216,7 +1287,10 @@ export default memo(function AIChatTab({
                   paddingBottom: 0,
                 }}
               >
-                {visibleSuggestions.map((s, i) => (
+                {visibleSuggestions.map((s, i) => {
+                  const SuggestionIcon = getCatalystSuggestionIcon(s.label);
+
+                  return (
                 <button type="button"
                   key={i}
                   className="card-press"
@@ -1270,10 +1344,10 @@ export default memo(function AIChatTab({
                         flexShrink: 0,
                       }}
                     >
-                      <UiGlyph
-                        glyph={s.emoji}
-                        size={ultraDenseEmbedded ? 14 : denseEmbedded ? 15 : 17}
+                      <SuggestionIcon
+                        size={ultraDenseEmbedded ? 18 : denseEmbedded ? 19 : 22}
                         color={s.color}
+                        strokeWidth={2.2}
                       />
                     </span>
                     <span
@@ -1319,7 +1393,8 @@ export default memo(function AIChatTab({
                     {s.text}
                   </span>
                 </button>
-              ))}
+                  );
+                })}
               </div>
               
 
@@ -1525,7 +1600,7 @@ export default memo(function AIChatTab({
                         flexShrink: 0,
                       }}
                     >
-                      <Sparkles size={13} color="#fff" strokeWidth={2.3} />
+                      <Zap size={13} color="#fff" strokeWidth={2.3} />
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary }}>
@@ -1688,7 +1763,7 @@ export default memo(function AIChatTab({
                       whiteSpace: "nowrap",
                     }}
                   >
-                    <Sparkles size={11} />
+                    <Zap size={11} />
                     Pro
                   </button>
                 )}

@@ -12,6 +12,7 @@ import type {
 } from "../../../types/index.js";
 
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
+import { normalizeInvestmentBucket } from "../../investmentHoldings.js";
 import { fmtMoney, parseCurrency } from "../../utils/formatting.js";
 
 export interface ActionPreviewRow {
@@ -64,6 +65,7 @@ export interface ResultsOverviewMetric {
 
 export interface ResultsOverviewData {
   summary: string;
+  narrative: string | null;
   score: string;
   grade: string;
   scoreTone: ResultsOverviewMetric["tone"];
@@ -347,13 +349,32 @@ export function buildResultsInvestmentsSummary(
   parsedInvestments: InvestmentsSummary | undefined
 ) {
   const submittedInvestmentSnapshot = audit?.form?.investmentSnapshot || {};
+  const submittedInvestmentTotals = (Array.isArray(audit?.form?.investments) ? audit.form.investments : []).reduce(
+    (totals, investment) => {
+      const bucket = normalizeInvestmentBucket(investment?.bucket);
+      if (bucket in totals) {
+        totals[bucket as keyof typeof totals] += parseCurrency(investment?.amount) || 0;
+      }
+      return totals;
+    },
+    { roth: 0, brokerage: 0, k401: 0, hsa: 0, crypto: 0 }
+  );
+  const pickSubmittedInvestmentValue = (snapshotValue: unknown, rootValue: unknown, bucket: keyof typeof submittedInvestmentTotals) => {
+    const snapshotAmount = parseCurrency(snapshotValue);
+    if (snapshotAmount != null) return snapshotAmount;
+    const rootAmount = parseCurrency(rootValue);
+    if (rootAmount != null) return rootAmount;
+    return submittedInvestmentTotals[bucket] > 0 ? submittedInvestmentTotals[bucket] : null;
+  };
   const explicitInvestmentValues = {
-    roth: parseCurrency(submittedInvestmentSnapshot?.roth ?? audit?.form?.roth),
-    brokerage: parseCurrency(submittedInvestmentSnapshot?.brokerage ?? audit?.form?.brokerage),
-    k401: parseCurrency(submittedInvestmentSnapshot?.k401Balance ?? audit?.form?.k401Balance),
+    roth: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.roth, audit?.form?.roth, "roth"),
+    brokerage: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.brokerage, audit?.form?.brokerage, "brokerage"),
+    k401: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.k401Balance, audit?.form?.k401Balance, "k401"),
+    hsa: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.hsaBalance, null, "hsa"),
+    crypto: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.cryptoValue, null, "crypto"),
   };
   const submittedInvestmentKeyList = Array.isArray(audit?.form?.includedInvestmentKeys)
-    ? audit.form.includedInvestmentKeys.map((key) => String(key || ""))
+    ? audit.form.includedInvestmentKeys.map((key) => normalizeInvestmentBucket(key) || String(key || ""))
     : [];
   const visibleInvestmentKeys = new Set(
     submittedInvestmentKeyList.length > 0
@@ -367,11 +388,16 @@ export function buildResultsInvestmentsSummary(
   const visibleInvestmentTotal =
     (visibleInvestmentKeys.has("roth") ? explicitInvestmentValues.roth || 0 : 0) +
     (visibleInvestmentKeys.has("brokerage") ? explicitInvestmentValues.brokerage || 0 : 0) +
-    (visibleInvestmentKeys.has("k401") ? explicitInvestmentValues.k401 || 0 : 0);
+    (visibleInvestmentKeys.has("k401") ? explicitInvestmentValues.k401 || 0 : 0) +
+    (visibleInvestmentKeys.has("hsa") ? explicitInvestmentValues.hsa || 0 : 0) +
+    (visibleInvestmentKeys.has("crypto") ? explicitInvestmentValues.crypto || 0 : 0);
   const parsedInvestmentBalance = parseCurrency(parsedInvestments?.balance) || 0;
+  const shouldUseSubmittedInvestmentTotal =
+    hasSubmittedInvestmentSnapshot &&
+    (visibleInvestmentTotal > 0 || parsedInvestmentBalance <= 0);
 
   const investmentsSummary =
-    parsedInvestments && hasSubmittedInvestmentSnapshot
+    parsedInvestments && shouldUseSubmittedInvestmentTotal
       ? {
           ...parsedInvestments,
           balance: fmtMoney(visibleInvestmentTotal),
@@ -450,8 +476,12 @@ function pickOverviewSummary({
   moveCount?: number;
   safetyState?: DegradedSafetyState | null | undefined;
 }): string {
+  // Path B (2026-05-29): summary is the headline slot. narrative is rendered as
+  // its own body block (see buildResultsOverview.narrative below + ResultsView),
+  // so it is intentionally NOT first in this chain anymore — summary wins here.
   const candidates = [
     normalizeOverviewCandidate(healthScore?.summary),
+    normalizeOverviewCandidate(healthScore?.narrative),
     normalizeOverviewCandidate(headerCard?.subtitle),
     normalizeOverviewCandidate(Array.isArray(headerCard?.details) ? headerCard.details[0] : ""),
     normalizeOverviewCandidate(safetyState?.summary),
@@ -522,8 +552,20 @@ export function buildResultsOverview({
   const score = Number.isFinite(Number(healthScore?.score)) ? String(Number(healthScore?.score)) : "—";
   const modeLabel = isDegraded ? "Native fallback" : handlingBadgeLabel || "Full narrative";
 
+  const summary = pickOverviewSummary({ headerCard, healthScore, isDegraded, moveCount, safetyState });
+  // Path B: surface the operator-voice narrative as its own body block, but only
+  // when it exists and is genuinely distinct from the headline summary (avoids
+  // showing the same text twice when narrative fell through into the summary slot).
+  const narrativeCandidate = normalizeOverviewCandidate(healthScore?.narrative);
+  const narrative =
+    narrativeCandidate.length >= 8 &&
+    narrativeCandidate.toLowerCase() !== summary.trim().toLowerCase()
+      ? narrativeCandidate
+      : null;
+
   return {
-    summary: pickOverviewSummary({ headerCard, healthScore, isDegraded, moveCount, safetyState }),
+    summary,
+    narrative,
     score,
     grade: normalizeOverviewCandidate(healthScore?.grade) || "—",
     scoreTone: getResultsToneForScore(healthScore?.score),

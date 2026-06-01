@@ -1,4 +1,5 @@
 import { T } from "../constants.js";
+import { Paintbrush } from "../icons";
 import { Label } from "../ui.js";
 import type { ThemeMode } from "../contexts/SettingsContext.js";
 
@@ -35,7 +36,10 @@ export function AppearanceSection({
         }}
       >
         <div>
-          <Label>Appearance</Label>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: T.spacing.sm }}>
+            <Paintbrush size={16} color={T.text.secondary} strokeWidth={2} />
+            <Label style={{ marginBottom: 0 }}>Appearance</Label>
+          </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ padding: "12px 0", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}` }}>
               <div style={{ fontSize: 14, color: T.text.primary, fontWeight: 600, marginBottom: 10 }}>Theme Mode</div>

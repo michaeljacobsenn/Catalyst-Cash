@@ -52,8 +52,7 @@ interface OverlayManagerProps {
   onRestoreComplete: () => Promise<void>;
   onHouseholdSyncConfigured: () => Promise<void>;
   handleRefreshDashboard: () => Promise<void>;
-  handleSubmit: (msg: string, formData: AuditFormData, testMode?: boolean, manualResultText?: string | null) => Promise<void>;
-  handleManualImport: (resultText: string) => Promise<void>;
+  handleSubmit: (msg: string, formData: AuditFormData, testMode?: boolean) => Promise<void>;
   setFinancialConfig: SetFinancialConfig;
   inputFormDb: {
     get: (key: string) => Promise<unknown>;
@@ -79,7 +78,6 @@ export default function OverlayManager({
   onHouseholdSyncConfigured,
   handleRefreshDashboard,
   handleSubmit,
-  handleManualImport,
   setFinancialConfig,
   inputFormDb,
   themeTick = 0,
@@ -259,7 +257,6 @@ export default function OverlayManager({
                 cardAnnualFees={cardAnnualFees}
                 cards={cards}
                 bankAccounts={bankAccounts}
-                onManualImport={handleManualImport}
                 toast={toast}
                 financialConfig={financialConfig}
                 setFinancialConfig={setFinancialConfig}

@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 
 import { T } from "../constants.js";
-import { CheckCircle, ChevronRight } from "../icons";
+import { ChevronRight } from "../icons";
 import { haptic } from "../haptics.js";
 
 export interface DashboardSetupStep {
@@ -59,22 +59,26 @@ export default function SetupChecklistCard({
 
       <div style={{ display: "grid" }}>
         {steps.map((step) => (
-          <div
+          <button
+            type="button"
             key={step.id}
             onClick={() => {
               haptic.selection();
               step.action();
             }}
             style={{
+              width: "100%",
               display: "flex",
               alignItems: "center",
-              gap: 16,
-              padding: "14px 0",
+              gap: 12,
+              minHeight: 58,
+              padding: "12px 0",
               cursor: "pointer",
               background: "transparent",
+              border: "none",
               borderTop: `1px solid ${T.border.subtle}`,
               transition: "opacity 0.24s ease, color 0.24s ease",
-              opacity: step.done ? 0.72 : 1,
+              textAlign: "left",
             }}
             onMouseEnter={(event) => {
               if (!step.done) {
@@ -86,31 +90,20 @@ export default function SetupChecklistCard({
                 event.currentTarget.style.opacity = "1";
               }
             }}
+            aria-label={`${step.title}. ${step.done ? "Completed" : "Open setup"}. ${step.desc}`}
           >
-            <div
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 20,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                background: step.done ? `${T.accent.emerald}18` : "transparent",
-                border: `1px solid ${step.done ? `${T.accent.emerald}44` : T.border.subtle}`,
-                color: step.done ? T.accent.emerald : T.text.prominent,
-                transition: "opacity 0.3s, background-color 0.3s, border-color 0.3s, color 0.3s",
-              }}
-            >
-              {step.done ? <CheckCircle size={18} strokeWidth={2.5} /> : <step.Icon size={18} strokeWidth={2} />}
-            </div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 14, fontWeight: 700, color: step.done ? T.text.secondary : T.text.primary, textDecoration: step.done ? "line-through" : "none" }}>
+              <div style={{ fontSize: 14, fontWeight: 750, color: step.done ? T.accent.emerald : T.text.primary }}>
                 {step.title}
               </div>
               <div style={{ fontSize: 12, color: T.text.dim, marginTop: 2 }}>{step.desc}</div>
             </div>
-            {!step.done && <ChevronRight size={18} color={T.text.muted} />}
-          </div>
+            {step.done ? (
+              <div style={{ fontSize: 11, color: T.accent.emerald, fontWeight: 800 }}>Done</div>
+            ) : (
+              <ChevronRight size={18} color={T.accent.primary} />
+            )}
+          </button>
         ))}
       </div>
     </div>

@@ -2,6 +2,7 @@
   import type { BankAccount,Card,CatalystCashConfig,Renewal } from "../../types/index.js";
   import { T } from "../constants.js";
   import { useNavigation } from "../contexts/NavigationContext.js";
+  import { ReceiptText, Wallet } from "../icons";
   import { ViewToggle } from "../ui.js";
   import BudgetTab from "./BudgetTab.js";
   import RenewalsTab from "./RenewalsTab.js";
@@ -29,7 +30,7 @@ interface SwitchCashflowViewEvent extends Event {
 }
 
 interface ViewToggleProps {
-  options: Array<{ id: CashflowView; label: string }>;
+  options: Array<{ id: CashflowView; label: string; icon?: React.ComponentType<{ size?: number; strokeWidth?: number }> }>;
   active: CashflowView;
   onChange: Dispatch<SetStateAction<CashflowView>> | ((value: CashflowView) => void);
   variant?: "pill" | "underline";
@@ -119,8 +120,8 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
       >
         <TypedViewToggle
           options={[
-            { id: "renewals", label: "Bills" },
-            { id: "budget", label: "Budget" },
+            { id: "renewals", label: "Bills", icon: ReceiptText },
+            { id: "budget", label: "Budget", icon: Wallet },
           ]}
           active={activeView}
           onChange={setActiveView}

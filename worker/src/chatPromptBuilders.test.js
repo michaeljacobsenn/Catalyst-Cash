@@ -72,8 +72,8 @@ describe("chatPromptBuilders", () => {
   it("injects shared financial doctrine into the AskAI prompt", () => {
     const prompt = getChatSystemPrompt(
       null,
-      {},
-      [],
+      { nonCardDebts: [{ name: "Personal Loan", balance: 1800, apr: 12.5, minPayment: 55 }] },
+      [{ name: "Freedom Unlimited", balance: 1800, apr: 24.99, minPayment: 55 }],
       [],
       [],
       null,
