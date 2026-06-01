@@ -9,6 +9,23 @@ const PDF_PAGE = {
   height: 792,
   marginX: 48,
   marginY: 48,
+  bottomY: 720,
+};
+
+const PDF_COLORS = {
+  page: [255, 255, 255],
+  ink: [22, 28, 38],
+  strong: [34, 48, 67],
+  muted: [85, 98, 117],
+  faint: [119, 131, 152],
+  border: [218, 225, 235],
+  surface: [246, 248, 252],
+  surfaceStrong: [241, 245, 251],
+  purple: [123, 105, 216],
+  emerald: [41, 149, 106],
+  teal: [15, 148, 136],
+  copper: [182, 126, 59],
+  red: [204, 87, 100],
 };
 
 function normalizeList(value) {
@@ -57,29 +74,123 @@ function sanitizePdfLine(value) {
     .trim();
 }
 
-export function buildAuditPdfBase64(audit, dateStr) {
+function formatAuditModeLabel(value) {
+  const raw = String(value || "Standard").trim();
+  if (!raw) return "Standard Review";
+  const label = raw
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/\bcfo\b/g, "CFO")
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+  return `${label} Review`;
+}
+
+function getStatusStyle(status) {
+  if (status === "GREEN") {
+    return {
+      label: "Green",
+      color: PDF_COLORS.emerald,
+      fillColor: [238, 250, 244],
+      borderColor: [184, 226, 205],
+    };
+  }
+  if (status === "YELLOW") {
+    return {
+      label: "Yellow",
+      color: PDF_COLORS.copper,
+      fillColor: [255, 248, 237],
+      borderColor: [232, 196, 153],
+    };
+  }
+  if (status === "RED") {
+    return {
+      label: "Red",
+      color: PDF_COLORS.red,
+      fillColor: [255, 243, 245],
+      borderColor: [233, 182, 189],
+    };
+  }
+  return {
+    label: "Review",
+    color: PDF_COLORS.purple,
+    fillColor: [245, 243, 255],
+    borderColor: [207, 199, 246],
+  };
+}
+
+async function loadCatalystIconBytes() {
+  if (typeof fetch !== "function") return null;
+  try {
+    const response = await fetch("/icon-192.png", { cache: "force-cache" });
+    if (!response.ok) return null;
+    return new Uint8Array(await response.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+export async function buildAuditPdfBase64(audit, dateStr, options = {}) {
   const parsed = audit?.parsed || {};
   const metrics = extractDashboardMetrics(parsed);
+  const statusStyle = getStatusStyle(parsed.status);
+  const catalystIconBytes = options.iconBytes || await loadCatalystIconBytes();
   const pdf = new SimplePdfDocument({
     width: PDF_PAGE.width,
     height: PDF_PAGE.height,
     metadata: {
       title: `Catalyst Cash Financial Audit ${dateStr}`,
       author: "Catalyst Cash",
-      subject: "Financial audit tear sheet",
+      subject: "Review-ready financial audit",
       creator: `Catalyst Cash ${APP_VERSION}`,
       keywords: "finance, audit, portfolio, catalyst cash",
     },
   });
+  let catalystIcon = null;
+  if (catalystIconBytes) {
+    try {
+      catalystIcon = pdf.addPngImage(catalystIconBytes);
+    } catch {
+      catalystIcon = null;
+    }
+  }
 
   const pageWidth = pdf.width;
   const pageHeight = pdf.height;
   const contentWidth = pageWidth - PDF_PAGE.marginX * 2;
   let cursorY = PDF_PAGE.marginY;
 
+  const drawPageChrome = () => {
+    pdf.drawRoundedRect(0, 0, pageWidth, 18, 0, {
+      fillColor: [247, 249, 252],
+      borderColor: [247, 249, 252],
+      lineWidth: 0,
+    });
+    pdf.drawRoundedRect(PDF_PAGE.marginX, pageHeight - 38, 112, 18, 9, {
+      fillColor: [246, 248, 252],
+      borderColor: [218, 225, 235],
+      lineWidth: 0.6,
+    });
+    pdf.drawText("Catalyst Cash", PDF_PAGE.marginX + 12, pageHeight - 26, {
+      font: "bold",
+      size: 8.5,
+      color: PDF_COLORS.muted,
+    });
+    pdf.drawLine(PDF_PAGE.marginX, pageHeight - 48, pageWidth - PDF_PAGE.marginX, pageHeight - 48, {
+      color: [229, 234, 242],
+      width: 0.8,
+    });
+    pdf.drawText("Review-ready financial export", pageWidth - PDF_PAGE.marginX - 142, pageHeight - 26, {
+      size: 8.5,
+      color: PDF_COLORS.faint,
+    });
+  };
+
+  drawPageChrome();
+
   const ensureSpace = (heightNeeded = 20) => {
-    if (cursorY + heightNeeded <= pageHeight - PDF_PAGE.marginY) return;
+    if (cursorY + heightNeeded <= PDF_PAGE.bottomY) return;
     pdf.addPage();
+    drawPageChrome();
     cursorY = PDF_PAGE.marginY;
   };
 
@@ -88,7 +199,7 @@ export function buildAuditPdfBase64(audit, dateStr) {
       x = PDF_PAGE.marginX,
       style = "normal",
       size = 11,
-      color = [55, 65, 81],
+      color = PDF_COLORS.muted,
       maxWidth = contentWidth,
       lineHeight = size * 1.4,
       gapAfter = 10,
@@ -111,36 +222,68 @@ export function buildAuditPdfBase64(audit, dateStr) {
   };
 
   const addSectionHeading = (title) => {
-    ensureSpace(28);
-    pdf.drawLine(PDF_PAGE.marginX, cursorY, pageWidth - PDF_PAGE.marginX, cursorY, {
-      color: [229, 231, 235],
+    ensureSpace(36);
+    pdf.drawText(title, PDF_PAGE.marginX, cursorY + 14, {
+      font: "bold",
+      size: 14,
+      color: PDF_COLORS.strong,
     });
-    cursorY += 16;
-    addWrappedText(title, {
-      size: 15,
-      style: "bold",
-      color: [17, 24, 39],
-      gapAfter: 8,
+    pdf.drawRoundedRect(PDF_PAGE.marginX, cursorY + 24, 42, 3, 1.5, {
+      fillColor: PDF_COLORS.purple,
+      borderColor: PDF_COLORS.purple,
+      lineWidth: 0,
     });
+    cursorY += 40;
   };
 
   const addBulletList = (title, items) => {
     if (!items.length) return;
     addSectionHeading(title);
     for (const item of items) {
-      addWrappedText(`• ${item}`, {
+      addWrappedText(`- ${item}`, {
         size: 11,
-        color: [55, 65, 81],
+        color: PDF_COLORS.muted,
         gapAfter: 6,
       });
     }
     cursorY += 6;
   };
 
-  const drawMetricCard = ({ x, y, width, height, label, value, fillColor = [249, 250, 251], borderColor = [229, 231, 235], labelColor = [107, 114, 128], valueColor = [17, 24, 39], valueSize = 20 }) => {
-    pdf.drawRoundedRect(x, y, width, height, 10, {
+  const addSnapshotGrid = (rows) => {
+    if (!rows.length) return;
+    const rowHeight = 26;
+    ensureSpace(rows.length * rowHeight + 12);
+    pdf.drawRoundedRect(PDF_PAGE.marginX, cursorY, contentWidth, rows.length * rowHeight + 4, 8, {
+      fillColor: PDF_COLORS.page,
+      borderColor: PDF_COLORS.border,
+      lineWidth: 0.8,
+    });
+    rows.forEach(([label, value], index) => {
+      const y = cursorY + index * rowHeight + 16;
+      if (index > 0) {
+        pdf.drawLine(PDF_PAGE.marginX + 12, cursorY + index * rowHeight + 2, pageWidth - PDF_PAGE.marginX - 12, cursorY + index * rowHeight + 2, {
+          color: [234, 238, 245],
+          width: 0.6,
+        });
+      }
+      pdf.drawText(label, PDF_PAGE.marginX + 16, y, {
+        size: 10,
+        color: PDF_COLORS.faint,
+      });
+      pdf.drawText(value, PDF_PAGE.marginX + contentWidth * 0.46, y, {
+        font: "bold",
+        size: 10.5,
+        color: PDF_COLORS.strong,
+      });
+    });
+    cursorY += rows.length * rowHeight + 18;
+  };
+
+  const drawMetricCard = ({ x, y, width, height, label, value, fillColor = PDF_COLORS.surface, borderColor = PDF_COLORS.border, labelColor = PDF_COLORS.faint, valueColor = PDF_COLORS.ink, valueSize = 19 }) => {
+    pdf.drawRoundedRect(x, y, width, height, 8, {
       fillColor,
       borderColor,
+      lineWidth: 0.9,
     });
     pdf.drawText(String(label).toUpperCase(), x + 14, y + 18, {
       font: "bold",
@@ -151,7 +294,7 @@ export function buildAuditPdfBase64(audit, dateStr) {
       font: "bold",
       size: valueSize,
     });
-    pdf.drawText(lines, x + 14, y + 42, {
+    pdf.drawText(lines.slice(0, 2), x + 14, y + 43, {
       font: "bold",
       size: valueSize,
       color: valueColor,
@@ -159,32 +302,50 @@ export function buildAuditPdfBase64(audit, dateStr) {
     });
   };
 
-  addWrappedText("Catalyst Cash — Financial Audit", {
+  const headerY = cursorY;
+  if (catalystIcon) {
+    pdf.drawImage(catalystIcon, PDF_PAGE.marginX, headerY, 52, 52);
+  } else {
+    pdf.drawRoundedRect(PDF_PAGE.marginX, headerY, 52, 52, 12, {
+      fillColor: [245, 243, 255],
+      borderColor: [207, 199, 246],
+      lineWidth: 0.8,
+    });
+    pdf.drawText("CC", PDF_PAGE.marginX + 14, headerY + 31, {
+      font: "bold",
+      size: 16,
+      color: PDF_COLORS.purple,
+    });
+  }
+  pdf.drawText("Audit export", pageWidth - PDF_PAGE.marginX - 92, headerY + 10, {
+    font: "bold",
+    size: 9,
+    color: PDF_COLORS.purple,
+  });
+  pdf.drawText(`v${APP_VERSION}`, pageWidth - PDF_PAGE.marginX - 35, headerY + 27, {
+    size: 8.5,
+    color: PDF_COLORS.faint,
+  });
+  pdf.drawText("Catalyst Cash Financial Audit", PDF_PAGE.marginX + 68, headerY + 23, {
+    font: "bold",
     size: 24,
-    style: "bold",
-    color: [17, 24, 39],
-    gapAfter: 4,
+    color: PDF_COLORS.ink,
   });
-  addWrappedText("Prepared for CPA / advisory review", {
+  pdf.drawText("Decision-ready record for CPA, advisor, or household review", PDF_PAGE.marginX + 70, headerY + 46, {
+    font: "bold",
+    size: 10.5,
+    color: PDF_COLORS.muted,
+  });
+  pdf.drawText(`Executed ${dateStr} | ${formatAuditModeLabel(parsed.mode)}`, PDF_PAGE.marginX + 70, headerY + 62, {
     size: 10,
-    style: "bold",
-    color: [107, 114, 128],
-    gapAfter: 8,
+    color: PDF_COLORS.faint,
   });
-  addWrappedText(`Date executed: ${dateStr}`, {
-    size: 10,
-    color: [107, 114, 128],
-    gapAfter: 20,
-  });
+  cursorY = headerY + 94;
 
   ensureSpace(120);
   const cardGap = 14;
   const cardWidth = (contentWidth - cardGap * 2) / 3;
   const cardHeight = 90;
-  const statusColor =
-    parsed.status === "GREEN" ? [5, 150, 105] : parsed.status === "YELLOW" ? [217, 119, 6] : [220, 38, 38];
-  const statusFill =
-    parsed.status === "GREEN" ? [236, 253, 245] : parsed.status === "YELLOW" ? [255, 251, 235] : [254, 242, 242];
   const cardY = cursorY;
 
   drawMetricCard({
@@ -201,38 +362,52 @@ export function buildAuditPdfBase64(audit, dateStr) {
     width: cardWidth,
     height: cardHeight,
     label: "Audit Status",
-    value: formatPdfScalar(parsed.status),
-    fillColor: statusFill,
-    borderColor: statusColor,
-    labelColor: statusColor,
-    valueColor: statusColor,
+    value: formatPdfScalar(parsed.status || statusStyle.label),
+    fillColor: statusStyle.fillColor,
+    borderColor: statusStyle.borderColor,
+    labelColor: statusStyle.color,
+    valueColor: statusStyle.color,
   });
   drawMetricCard({
     x: PDF_PAGE.marginX + (cardWidth + cardGap) * 2,
     y: cardY,
     width: cardWidth,
     height: cardHeight,
-    label: "Audit Engine",
-    value: `${formatPdfScalar(parsed.mode || "Standard")} Mode`,
+    label: "Review Type",
+    value: formatAuditModeLabel(parsed.mode),
+    valueSize: 17,
   });
   cursorY += cardHeight + 26;
 
-  addSectionHeading("Executive AI Summary");
-  addWrappedText(
+  addSectionHeading("Executive Summary");
+  ensureSpace(90);
+  const summaryText =
     [
       parsed?.healthScore?.summary,
       summarizeNextActionForExport(parsed?.structured?.nextAction),
       ...normalizeList(parsed?.alertsCard).slice(0, 2),
-    ].filter(Boolean).join(" "),
-    {
-      size: 11,
-      color: [55, 65, 81],
-      lineHeight: 16,
-      gapAfter: 14,
-    }
-  );
+    ].filter(Boolean).join(" ");
+  pdf.drawRoundedRect(PDF_PAGE.marginX, cursorY, contentWidth, 68, 8, {
+    fillColor: [250, 251, 254],
+    borderColor: [218, 225, 235],
+    lineWidth: 0.8,
+  });
+  pdf.drawRoundedRect(PDF_PAGE.marginX, cursorY, 5, 68, 2.5, {
+    fillColor: PDF_COLORS.teal,
+    borderColor: PDF_COLORS.teal,
+    lineWidth: 0,
+  });
+  const summaryLines = pdf.splitTextToSize(summaryText || "No executive summary was available for this audit.", contentWidth - 34, {
+    font: "normal",
+    size: 11,
+  });
+  pdf.drawText(summaryLines.slice(0, 4), PDF_PAGE.marginX + 18, cursorY + 20, {
+    size: 11,
+    color: PDF_COLORS.muted,
+    lineHeight: 15,
+  });
+  cursorY += 84;
 
-  addSectionHeading("Financial Snapshot");
   const snapshotRows = [
     ["Checking", formatPdfScalar(metrics.checking, { money: true })],
     ["Vault", formatPdfScalar(metrics.vault, { money: true })],
@@ -241,17 +416,10 @@ export function buildAuditPdfBase64(audit, dateStr) {
     ["Available", formatPdfScalar(metrics.available, { money: true })],
     ["Health Score", formatPdfScalar(parsed?.healthScore?.score)],
     ["Health Grade", formatPdfScalar(parsed?.healthScore?.grade)],
-    ["Model", formatPdfScalar(audit?.model)],
   ];
-
-  for (const [label, value] of snapshotRows) {
-    addWrappedText(`${label}: ${value}`, {
-      size: 11,
-      color: [55, 65, 81],
-      gapAfter: 6,
-    });
-  }
-  cursorY += 4;
+  ensureSpace(42 + snapshotRows.length * 26);
+  addSectionHeading("Financial Snapshot");
+  addSnapshotGrid(snapshotRows);
 
   const dashboardRows = (parsed?.dashboardCard || []).map((row, index) => {
     const category = sanitizePdfLine(row?.category || `Card ${index + 1}`);
@@ -259,22 +427,11 @@ export function buildAuditPdfBase64(audit, dateStr) {
     const status = sanitizePdfLine(row?.status || "—");
     return `${category}: ${amount} (${status})`;
   });
-  addBulletList("Dashboard Cards", dashboardRows);
-  addBulletList("Alerts", normalizeList(parsed?.alertsCard));
+  addBulletList("Financial Highlights", dashboardRows);
+  addBulletList("Watch Items", normalizeList(parsed?.alertsCard));
   addBulletList("Weekly Moves", normalizeList(parsed?.weeklyMoves));
   addBulletList("Risk Flags", normalizeList(parsed?.structured?.riskFlags || parsed?.degraded?.riskFlags));
-  addBulletList("Action Items", normalizeList((parsed?.moveItems || []).map((item) => item?.text || "")));
-
-  ensureSpace(24);
-  pdf.drawLine(PDF_PAGE.marginX, cursorY, pageWidth - PDF_PAGE.marginX, cursorY, {
-    color: [229, 231, 235],
-  });
-  cursorY += 16;
-  addWrappedText("Generated securely on-device by Catalyst Cash — CatalystCash.app", {
-    size: 9,
-    color: [156, 163, 175],
-    gapAfter: 0,
-  });
+  addBulletList("Priority Actions", normalizeList((parsed?.moveItems || []).map((item) => item?.text || "")));
 
   return pdf.toBase64();
 }

@@ -1,3 +1,21 @@
+const MARKET_SYMBOL_RE = /^[A-Z0-9]{1,10}(?:[.-][A-Z0-9]{1,10}){0,2}$/;
+
+function normalizeMarketSymbols(rawSymbols) {
+  const values = String(rawSymbols || "")
+    .split(",")
+    .map((symbol) => symbol.trim().toUpperCase())
+    .filter(Boolean);
+  const symbols = [...new Set(values)];
+  const invalidSymbols = symbols.filter((symbol) => !MARKET_SYMBOL_RE.test(symbol));
+  return { symbols, invalidSymbols };
+}
+
+function buildYahooUrl(baseUrl, params) {
+  const url = new URL(baseUrl);
+  url.search = new URLSearchParams(params).toString();
+  return url.toString();
+}
+
 export async function handleMarketRoute({
   request,
   url,
@@ -8,12 +26,15 @@ export async function handleMarketRoute({
 }) {
   if (url.pathname !== "/market" || request.method !== "GET") return null;
 
-  const symbols = (url.searchParams.get("symbols") || "")
-    .split(",")
-    .map((symbol) => symbol.trim().toUpperCase())
-    .filter(Boolean);
+  const { symbols, invalidSymbols } = normalizeMarketSymbols(url.searchParams.get("symbols"));
   if (symbols.length === 0 || symbols.length > 20) {
     return new Response(JSON.stringify({ error: "Provide 1-20 comma-separated symbols" }), {
+      status: 400,
+      headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+    });
+  }
+  if (invalidSymbols.length > 0) {
+    return new Response(JSON.stringify({ error: "Invalid market symbol" }), {
       status: 400,
       headers: buildHeaders(cors, { "Content-Type": "application/json" }),
     });
@@ -31,7 +52,11 @@ export async function handleMarketRoute({
   }
 
   try {
-    const yfUrl = `https://query1.finance.yahoo.com/v8/finance/spark?symbols=${symbols.join(",")}&range=1d&interval=1d`;
+    const yfUrl = buildYahooUrl("https://query1.finance.yahoo.com/v8/finance/spark", {
+      symbols: symbols.join(","),
+      range: "1d",
+      interval: "1d",
+    });
     const yfRes = await fetchWithTimeout(
       yfUrl,
       {
@@ -77,7 +102,9 @@ export async function handleMarketRoute({
     }
 
     if (Object.keys(result).length === 0) {
-      const fallbackUrl = `https://query2.finance.yahoo.com/v6/finance/quote?symbols=${symbols.join(",")}`;
+      const fallbackUrl = buildYahooUrl("https://query2.finance.yahoo.com/v6/finance/quote", {
+        symbols: symbols.join(","),
+      });
       const fallbackRes = await fetchWithTimeout(
         fallbackUrl,
         {
@@ -114,3 +141,9 @@ export async function handleMarketRoute({
     });
   }
 }
+
+export const __marketRouteInternals = {
+  MARKET_SYMBOL_RE,
+  buildYahooUrl,
+  normalizeMarketSymbols,
+};

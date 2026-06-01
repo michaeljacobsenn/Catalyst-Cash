@@ -1,0 +1,145 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { handleTelemetryRoute } from "./telemetryRoutes.js";
+
+const cors = { "Access-Control-Allow-Origin": "*" };
+const buildHeaders = (base, extra = {}) => ({ ...base, ...extra });
+const redactForWorkerLogs = (value) => value;
+
+class TelemetryD1 {
+  constructor() {
+    this.telemetryEvents = [];
+  }
+
+  prepare(sql) {
+    const db = this;
+    return {
+      bind(...params) {
+        return {
+          async run() {
+            if (sql.includes("INSERT INTO telemetry_events")) {
+              db.telemetryEvents.push({
+                event_name: params[0],
+                event_type: params[1],
+                device_id: params[2],
+                created_at: params[3],
+                context_json: params[4] ?? null,
+              });
+              return { success: true };
+            }
+            throw new Error(`Unhandled telemetry test write: ${sql}`);
+          },
+        };
+      },
+    };
+  }
+}
+
+function makeRateLimiterBinding() {
+  const counts = new Map();
+  return {
+    binding: {
+      idFromName(name) {
+        return name;
+      },
+      get(id) {
+        return {
+          async fetch(input) {
+            const request = input instanceof Request ? input : new Request(String(input));
+            const url = new URL(request.url);
+            const periodKey = url.searchParams.get("periodKey") || "";
+            const key = `${id}:${periodKey}`;
+            if (url.searchParams.get("commit") === "true") {
+              counts.set(key, (counts.get(key) || 0) + 1);
+            }
+            return new Response(JSON.stringify({ count: counts.get(key) || 0 }), {
+              headers: { "Content-Type": "application/json" },
+            });
+          },
+        };
+      },
+    },
+  };
+}
+
+async function route(body, env = {}, headers = {}) {
+  const request = new Request("https://api.test/api/v1/telemetry/funnel", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Device-ID": "device-1",
+      "CF-Connecting-IP": "203.0.113.10",
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+  return handleTelemetryRoute({
+    request,
+    url: new URL(request.url),
+    env: {
+      DB: new TelemetryD1(),
+      ...env,
+    },
+    cors,
+    buildHeaders,
+    redactForWorkerLogs,
+    workerLog: vi.fn(),
+  });
+}
+
+describe("telemetry routes", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("persists only allowlisted telemetry event names", async () => {
+    const env = { DB: new TelemetryD1() };
+
+    const accepted = await route({ event: "setup_completed", type: "funnel" }, env);
+    expect(accepted.status).toBe(204);
+    expect(env.DB.telemetryEvents).toHaveLength(1);
+    expect(env.DB.telemetryEvents[0]).toMatchObject({
+      event_name: "setup_completed",
+      event_type: "funnel",
+    });
+
+    const rejected = await route({ event: "arbitrary_admin_event", type: "funnel" }, env);
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toEqual({ error: "invalid_telemetry_event" });
+    expect(env.DB.telemetryEvents).toHaveLength(1);
+  });
+
+  it("rate limits repeated funnel telemetry from one device", async () => {
+    const limiter = makeRateLimiterBinding();
+    const env = {
+      DB: new TelemetryD1(),
+      RATE_LIMITER: limiter.binding,
+      TELEMETRY_FUNNEL_DEVICE_LIMIT: "2",
+      TELEMETRY_FUNNEL_IP_LIMIT: "20",
+    };
+
+    expect((await route({ event: "setup_started", type: "funnel" }, env)).status).toBe(204);
+    expect((await route({ event: "setup_completed", type: "funnel" }, env)).status).toBe(204);
+    const blocked = await route({ event: "paywall_viewed", type: "funnel" }, env);
+
+    expect(blocked.status).toBe(429);
+    expect(await blocked.json()).toEqual({ error: "rate_limited" });
+    expect(env.DB.telemetryEvents.map((event) => event.event_name)).toEqual(["setup_started", "setup_completed"]);
+  });
+
+  it("rate limits funnel telemetry by IP when callers rotate device IDs", async () => {
+    const limiter = makeRateLimiterBinding();
+    const env = {
+      DB: new TelemetryD1(),
+      RATE_LIMITER: limiter.binding,
+      TELEMETRY_FUNNEL_DEVICE_LIMIT: "20",
+      TELEMETRY_FUNNEL_IP_LIMIT: "2",
+    };
+
+    expect((await route({ event: "setup_started", type: "funnel" }, env, { "X-Device-ID": "device-a" })).status).toBe(204);
+    expect((await route({ event: "setup_completed", type: "funnel" }, env, { "X-Device-ID": "device-b" })).status).toBe(204);
+    const blocked = await route({ event: "paywall_viewed", type: "funnel" }, env, { "X-Device-ID": "device-c" });
+
+    expect(blocked.status).toBe(429);
+    expect(env.DB.telemetryEvents).toHaveLength(2);
+  });
+});

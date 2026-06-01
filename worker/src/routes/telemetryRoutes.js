@@ -13,6 +13,134 @@ const FUNNEL_STAGE_ORDER = [
   "converted",
 ];
 const MAX_CONTEXT_STRING_LENGTH = 200;
+const TELEMETRY_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const DEFAULT_TELEMETRY_DEVICE_LIMIT = 60;
+const DEFAULT_TELEMETRY_IP_LIMIT = 240;
+
+const ALLOWED_FUNNEL_EVENTS = new Set([
+  "app_opened",
+  "setup_started",
+  "setup_completed",
+  "first_audit_completed",
+  "backup_configured",
+  "paywall_viewed",
+  "trial_started",
+  "converted",
+  "churned",
+  "bank_connected",
+  "first_export",
+  "apple_id_linked",
+  "pro_unlocked",
+  "plaid_link_started",
+  "plaid_link_succeeded",
+  "plaid_link_exited",
+  "plaid_exchange_failed",
+  "plaid_limit_blocked",
+  "plaid_refresh_requested",
+  "plaid_refresh_result",
+  "plaid_stale_snapshot_seen",
+  "plaid_reconnect_started",
+  "plaid_reconnect_succeeded",
+  "plaid_reconnect_failed",
+  "manual_fallback_used",
+  "ledger_preview_opened",
+  "ledger_preview_upgraded",
+  "plaid_cost_summary_joined_to_conversion",
+]);
+
+const ALLOWED_SUPPORT_EVENTS = new Set([
+  "restore_failed",
+  "sync_failed",
+  "plaid_reconnect_failed",
+  "export_used",
+  "vault_sync_failed",
+  "recovery_restore_failed",
+]);
+
+const IGNORED_CLIENT_TELEMETRY_EVENTS = new Set([
+  SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME,
+  SUBSCRIPTION_SAVINGS_ASKAI_GUARDRAIL_EVENT_NAME,
+]);
+
+function parsePositiveInteger(value, fallback) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+function sanitizeRateLimitKeyPart(value, fallback = "unknown") {
+  const normalized = String(value || "").trim();
+  if (!normalized) return fallback;
+  return normalized.replace(/[^a-zA-Z0-9_.:@-]/g, "_").slice(0, 160);
+}
+
+function readClientIp(request) {
+  const cfIp = request.headers.get("CF-Connecting-IP");
+  if (cfIp) return cfIp.trim();
+  const forwarded = request.headers.get("X-Forwarded-For");
+  if (forwarded) return forwarded.split(",")[0].trim();
+  return "";
+}
+
+async function readTelemetryRateCount(env, key, periodKey) {
+  if (!env?.RATE_LIMITER) return 0;
+  const id = env.RATE_LIMITER.idFromName(key);
+  const stub = env.RATE_LIMITER.get(id);
+  const response = await stub.fetch(`http://internal/?periodKey=${encodeURIComponent(periodKey)}&commit=false`);
+  const payload = await response.json();
+  return Number(payload?.count || 0);
+}
+
+async function commitTelemetryRateCount(env, key, periodKey) {
+  if (!env?.RATE_LIMITER) return 0;
+  const id = env.RATE_LIMITER.idFromName(key);
+  const stub = env.RATE_LIMITER.get(id);
+  const response = await stub.fetch(`http://internal/?periodKey=${encodeURIComponent(periodKey)}&commit=true`);
+  const payload = await response.json();
+  return Number(payload?.count || 0);
+}
+
+async function enforceTelemetryRateLimit(request, env) {
+  const windowMs = parsePositiveInteger(env?.TELEMETRY_FUNNEL_RATE_LIMIT_WINDOW_MS, TELEMETRY_RATE_LIMIT_WINDOW_MS);
+  const now = Date.now();
+  const periodKey = `telemetry-funnel:${Math.floor(now / windowMs)}`;
+  const resetAt = (Math.floor(now / windowMs) + 1) * windowMs;
+  const retryAfter = Math.max(1, Math.ceil((resetAt - now) / 1000));
+  const deviceLimit = parsePositiveInteger(
+    env?.TELEMETRY_FUNNEL_DEVICE_LIMIT || env?.TELEMETRY_FUNNEL_RATE_LIMIT,
+    DEFAULT_TELEMETRY_DEVICE_LIMIT
+  );
+  const ipLimit = parsePositiveInteger(env?.TELEMETRY_FUNNEL_IP_LIMIT, DEFAULT_TELEMETRY_IP_LIMIT);
+  const deviceKey = sanitizeRateLimitKeyPart(request.headers.get("X-Device-ID"), "unknown-device");
+  const ipKey = sanitizeRateLimitKeyPart(readClientIp(request), "unknown-ip");
+  const checks = [
+    { key: `telemetry-funnel-device-${deviceKey}`, limit: deviceLimit },
+    { key: `telemetry-funnel-ip-${ipKey}`, limit: ipLimit },
+  ];
+
+  for (const check of checks) {
+    const count = await readTelemetryRateCount(env, check.key, periodKey);
+    if (count >= check.limit) {
+      return {
+        allowed: false,
+        limit: check.limit,
+        retryAfter,
+      };
+    }
+  }
+
+  await Promise.all(checks.map((check) => commitTelemetryRateCount(env, check.key, periodKey)));
+  return { allowed: true };
+}
+
+function isAllowedTelemetryEvent(eventName, eventType) {
+  if (eventType === "support") {
+    return (
+      ALLOWED_SUPPORT_EVENTS.has(eventName) ||
+      (eventName.startsWith("plaid_") && ALLOWED_FUNNEL_EVENTS.has(eventName))
+    );
+  }
+  return ALLOWED_FUNNEL_EVENTS.has(eventName);
+}
 
 function sanitizeTelemetryString(value) {
   return String(value ?? "")
@@ -407,24 +535,44 @@ export async function handleTelemetryRoute({
   }
 
   if (url.pathname === "/api/v1/telemetry/funnel" && request.method === "POST") {
+    const rateLimit = await enforceTelemetryRateLimit(request, env);
+    if (!rateLimit.allowed) {
+      return new Response(JSON.stringify({ error: "rate_limited" }), {
+        status: 429,
+        headers: buildHeaders(cors, {
+          "Content-Type": "application/json",
+          "Retry-After": String(rateLimit.retryAfter),
+          "X-RateLimit-Limit": String(rateLimit.limit),
+        }),
+      });
+    }
+
     try {
       const payload = await request.json();
       const deviceId = String(request.headers.get("X-Device-ID") || "unknown").slice(0, 100);
+      const event = String(payload.event || "").slice(0, 60);
+      const type = payload?.type === "support" ? "support" : "funnel";
+
+      if (IGNORED_CLIENT_TELEMETRY_EVENTS.has(event)) {
+        return new Response(null, { status: 204, headers: buildHeaders(cors) });
+      }
+
+      if (!isAllowedTelemetryEvent(event, type)) {
+        return new Response(JSON.stringify({ error: "invalid_telemetry_event" }), {
+          status: 400,
+          headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+        });
+      }
+
       const context =
         payload?.context && typeof payload.context === "object" ? sanitizeTelemetryContext(payload.context) : undefined;
       const entry = {
-        event: String(payload.event || "").slice(0, 60),
+        event,
         timestamp: typeof payload.timestamp === "string" ? payload.timestamp.slice(0, 30) : new Date().toISOString(),
-        type: payload?.type === "support" ? "support" : "funnel",
+        type,
         deviceId,
         ...(context && Object.keys(context).length > 0 ? { context } : {}),
       };
-      if (
-        entry.event === SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME ||
-        entry.event === SUBSCRIPTION_SAVINGS_ASKAI_GUARDRAIL_EVENT_NAME
-      ) {
-        return new Response(null, { status: 204, headers: buildHeaders(cors) });
-      }
       await persistTelemetryEvent(env.DB, entry);
       workerLog(env, "info", "funnel", `${entry.event} (${entry.type}) from ${entry.deviceId}`, entry);
     } catch {
@@ -436,3 +584,10 @@ export async function handleTelemetryRoute({
 
   return null;
 }
+
+export const __telemetryRouteInternals = {
+  ALLOWED_FUNNEL_EVENTS,
+  ALLOWED_SUPPORT_EVENTS,
+  enforceTelemetryRateLimit,
+  isAllowedTelemetryEvent,
+};

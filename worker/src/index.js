@@ -23,7 +23,6 @@ import {
   sha256Hex,
   verifyHouseholdIntegrity,
 } from "./lib/householdSecurity.js";
-import { getRevenueCatAppUserId } from "./lib/requestIdentity.js";
 import {
   createIdentityChallenge,
   completeIdentityChallenge,
@@ -1192,6 +1191,104 @@ function buildSystemPrompt(type, context = {}, resolvedProvider = "gemini", late
   );
 }
 
+const ALLOWED_AUDIT_REQUEST_TYPES = new Set(["audit", "chat"]);
+const ALLOWED_AUDIT_CONTEXT_KEYS = new Set([
+  "activitySignals",
+  "amount",
+  "archetypeId",
+  "budgetContext",
+  "cards",
+  "chatContext",
+  "chatFeedbackGuidance",
+  "chatInputRisk",
+  "clientDetectedSubscriptions",
+  "compactState",
+  "computedStrategy",
+  "current",
+  "decisionRecommendations",
+  "detectedSubscriptions",
+  "feedbackRevisionRequest",
+  "financialBrief",
+  "financialConfig",
+  "formData",
+  "history",
+  "inputIdentifier",
+  "manualRenewals",
+  "manualTransactions",
+  "memoryBlock",
+  "merchant",
+  "nativeActionPacket",
+  "parsed",
+  "persona",
+  "personalRules",
+  "plaidTransactions",
+  "providerId",
+  "renewals",
+  "rewardDecisionContext",
+  "scenarioId",
+  "subscriptionActivitySignals",
+  "subscriptionSavingsProviderCatalog",
+  "tactic",
+  "transactions",
+  "trendContext",
+  "usageSignals",
+  "variant",
+]);
+const ALLOWED_AUDIT_CONTEXT_VARIANTS = new Set([
+  "default",
+  "location-categorization",
+  "batch-categorization",
+  "critical-retry",
+  "negotiation-script",
+  "feedback-revision",
+]);
+const AUDIT_CONTEXT_VARIANT_TYPES = {
+  "location-categorization": new Set(["chat"]),
+  "batch-categorization": new Set(["chat"]),
+  "critical-retry": new Set(["audit"]),
+  "negotiation-script": new Set(["chat"]),
+  "feedback-revision": new Set(["chat"]),
+};
+
+function normalizeAuditRequestType(value, fallbackType) {
+  const normalized = String(value || fallbackType || "audit").trim().toLowerCase();
+  return ALLOWED_AUDIT_REQUEST_TYPES.has(normalized) ? normalized : "";
+}
+
+function normalizeAuditContext(rawContext, resolvedType) {
+  if (rawContext == null) return { ok: true, context: {} };
+  if (typeof rawContext !== "object" || Array.isArray(rawContext)) {
+    return { ok: false, error: "invalid_context" };
+  }
+
+  const context = {};
+  for (const [key, value] of Object.entries(rawContext)) {
+    if (ALLOWED_AUDIT_CONTEXT_KEYS.has(key)) {
+      context[key] = value;
+    }
+  }
+
+  const variant = String(context.variant || "default").trim() || "default";
+  if (!ALLOWED_AUDIT_CONTEXT_VARIANTS.has(variant)) {
+    return { ok: false, error: "invalid_context_variant" };
+  }
+  const allowedTypes = AUDIT_CONTEXT_VARIANT_TYPES[variant];
+  if (allowedTypes && !allowedTypes.has(resolvedType)) {
+    return { ok: false, error: "context_variant_type_mismatch" };
+  }
+  context.variant = variant;
+
+  return { ok: true, context };
+}
+
+function canUseClientSystemPrompt(request, env = {}) {
+  if (String(env.NODE_ENV || "").toLowerCase() === "test") return true;
+  const expectedSecret = String(env.INTERNAL_PROMPT_BYPASS_SECRET || "").trim();
+  if (!expectedSecret) return false;
+  if (request.headers.get("X-Catalyst-Internal-Prompt") !== "1") return false;
+  return request.headers.get("X-Catalyst-Internal-Prompt-Secret") === expectedSecret;
+}
+
 function isSubscriptionSavingsIntegrationEnabled(config, surface) {
   if (!config?.featureFlags || !config?.killSwitches) return false;
   const surfaceFlag = surface === "chat" ? "askAiSubscriptionSavings" : "auditSavingsSection";
@@ -2198,23 +2295,67 @@ export class RateLimiter {
 export async function peekRateLimit(deviceId, tier, isChat, env) {
   const { limit, periodKey, resetAt } = getQuotaWindow(tier, isChat);
   const type = isChat ? "chat" : "audit";
-  const limitName = `${tier}-${deviceId}-${type}`;
+  const limitName = `${tier}-${sanitizeRateLimitKeyPart(deviceId, "unknown")}-${type}`;
 
+  return peekNamedRateLimit({
+    key: limitName,
+    periodKey,
+    limit,
+    resetAt,
+    env,
+  });
+}
+
+function sanitizeRateLimitKeyPart(value, fallback = "unknown") {
+  const normalized = String(value || "").trim();
+  if (!normalized) return fallback;
+  return normalized.replace(/[^a-zA-Z0-9_.:@-]/g, "_").slice(0, 160);
+}
+
+function isProductionRuntime(env = {}) {
+  return String(env.NODE_ENV || "").toLowerCase() !== "test";
+}
+
+function readClientIp(request) {
+  const cfIp = request.headers.get("CF-Connecting-IP");
+  if (cfIp) return cfIp.trim();
+  const forwarded = request.headers.get("X-Forwarded-For");
+  if (forwarded) return forwarded.split(",")[0].trim();
+  return "";
+}
+
+function parseRateLimitMultiplier(env, key, fallback) {
+  const raw = Number(env?.[key]);
+  return Number.isFinite(raw) && raw > 0 ? raw : fallback;
+}
+
+function getSecondaryLimit(baseLimit, multiplier, minimumExtra = 1) {
+  if (!Number.isFinite(baseLimit)) return Number.MAX_SAFE_INTEGER;
+  return Math.max(baseLimit + minimumExtra, Math.ceil(baseLimit * multiplier));
+}
+
+function getConfiguredSecondaryLimit(env, absoluteKey, multiplierKey, baseLimit, fallbackMultiplier, minimumExtra = 1) {
+  const absolute = Number(env?.[absoluteKey]);
+  if (Number.isFinite(absolute) && absolute > 0) return Math.floor(absolute);
+  return getSecondaryLimit(baseLimit, parseRateLimitMultiplier(env, multiplierKey, fallbackMultiplier), minimumExtra);
+}
+
+async function peekNamedRateLimit({ key, periodKey, limit, resetAt, env }) {
   const retryAfter = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000));
 
   if (!env.RATE_LIMITER) {
     // Fallback if DO is not bound
-    return { allowed: true, remaining: limit, limit, retryAfter, count: 0, key: limitName, periodKey };
+    return { allowed: true, remaining: limit, limit, retryAfter, count: 0, key, periodKey };
   }
 
-  const id = env.RATE_LIMITER.idFromName(limitName);
+  const id = env.RATE_LIMITER.idFromName(key);
   const stub = env.RATE_LIMITER.get(id);
 
   const res = await stub.fetch(`http://internal/?periodKey=${encodeURIComponent(periodKey)}&commit=false`);
   const { count } = await res.json();
 
   if (count >= limit) {
-    return { allowed: false, remaining: 0, limit, retryAfter, count, key: limitName, periodKey };
+    return { allowed: false, remaining: 0, limit, retryAfter, count, key, periodKey };
   }
 
   return {
@@ -2223,9 +2364,54 @@ export async function peekRateLimit(deviceId, tier, isChat, env) {
     limit,
     retryAfter,
     count,
-    key: limitName,
+    key,
     periodKey,
   };
+}
+
+async function peekSecondaryAuditRateLimits({ request, clientDeviceId, tier, isChat, env }) {
+  const { limit, periodKey, resetAt } = getQuotaWindow(tier, isChat);
+  const type = isChat ? "chat" : "audit";
+  const deviceKey = sanitizeRateLimitKeyPart(clientDeviceId, "unknown-device");
+  const ipKey = sanitizeRateLimitKeyPart(readClientIp(request), "unknown-ip");
+  const deviceLimit = getConfiguredSecondaryLimit(
+    env,
+    "AUDIT_SECONDARY_DEVICE_LIMIT",
+    "AUDIT_SECONDARY_DEVICE_LIMIT_MULTIPLIER",
+    limit,
+    2
+  );
+  const ipLimit = getConfiguredSecondaryLimit(
+    env,
+    "AUDIT_SECONDARY_IP_LIMIT",
+    "AUDIT_SECONDARY_IP_LIMIT_MULTIPLIER",
+    limit,
+    10,
+    5
+  );
+
+  return Promise.all([
+    peekNamedRateLimit({
+      key: `secondary-device-${tier}-${deviceKey}-${type}`,
+      periodKey,
+      limit: deviceLimit,
+      resetAt,
+      env,
+    }),
+    peekNamedRateLimit({
+      key: `secondary-ip-${tier}-${ipKey}-${type}`,
+      periodKey,
+      limit: ipLimit,
+      resetAt,
+      env,
+    }),
+  ]);
+}
+
+async function commitRateLimitSet(primaryRateResult, secondaryRateResults, env) {
+  const committedPrimary = await commitRateLimit(primaryRateResult, env);
+  await Promise.all((secondaryRateResults || []).map((result) => commitRateLimit(result, env)));
+  return committedPrimary;
 }
 
 export async function commitRateLimit(rateResult, env) {
@@ -3803,9 +3989,19 @@ export default {
     }
 
     const isChat = body.responseFormat === "text";
-    const requestActor = env.DB
-      ? await resolveAuthenticatedActor(request, env.DB, env).catch(() => null)
-      : null;
+    const requestActor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
+    if (isProductionRuntime(env) && !requestActor?.actorId) {
+      return new Response(
+        JSON.stringify({
+          error: "identity_session_required",
+          message: "A protected Catalyst identity session is required before running an audit.",
+        }),
+        {
+          status: 401,
+          headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+        }
+      );
+    }
     const tierResolution = await resolveEffectiveTier(request, env, requestActor);
     const subscriptionTier = tierResolution.tier;
     const testingBypass = tierResolution.source === "testing";
@@ -3815,7 +4011,10 @@ export default {
     };
 
     // ─── Rate Limit Check ─────────────────────────────────
-    const deviceId = request.headers.get("X-Device-ID") || request.headers.get("CF-Connecting-IP") || "unknown";
+    const clientDeviceId = request.headers.get("X-Device-ID") || request.headers.get("CF-Connecting-IP") || "unknown";
+    const quotaIdentity = requestActor?.actorId
+      ? `actor:${requestActor.actorId}`
+      : clientDeviceId;
 
     const rateResult = testingBypass
       ? {
@@ -3824,10 +4023,10 @@ export default {
           limit: Number.MAX_SAFE_INTEGER,
           retryAfter: 0,
           count: 0,
-          key: `testing-${deviceId}-${isChat ? "chat" : "audit"}`,
+          key: `testing-${sanitizeRateLimitKeyPart(quotaIdentity)}-${isChat ? "chat" : "audit"}`,
           periodKey: "testing",
         }
-      : await peekRateLimit(deviceId, subscriptionTier, isChat, env);
+      : await peekRateLimit(quotaIdentity, subscriptionTier, isChat, env);
     if (!testingBypass && !rateResult.allowed) {
       const limitName = isChat ? "chats" : "audits";
       return new Response(
@@ -3847,6 +4046,35 @@ export default {
         }
       );
     }
+    const secondaryRateResults = testingBypass
+      ? []
+      : await peekSecondaryAuditRateLimits({
+          request,
+          clientDeviceId,
+          tier: subscriptionTier,
+          isChat,
+          env,
+        });
+    const blockedSecondaryRate = secondaryRateResults.find((result) => !result.allowed);
+    if (!testingBypass && blockedSecondaryRate) {
+      const limitName = isChat ? "chat requests" : "audit requests";
+      return new Response(
+        JSON.stringify({
+          error: `Rate limit exceeded. Too many ${limitName} from this device or network.`,
+          retryAfter: blockedSecondaryRate.retryAfter,
+        }),
+        {
+          status: 429,
+          headers: buildHeaders(cors, {
+            "Content-Type": "application/json",
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Limit": String(blockedSecondaryRate.limit),
+            "Retry-After": String(blockedSecondaryRate.retryAfter),
+            ...tierHeaders,
+          }),
+        }
+      );
+    }
 
     const requestedProviderForQuota = body.provider || "openai";
     const isStructuredAuditForQuota = !isChat && (body.responseFormat || "json") !== "text";
@@ -3860,7 +4088,7 @@ export default {
     // ─── Per-Model Rate Limit (Pro only) ──────────────────
     const modelQuota = !testingBypass && isChat ? getModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
     if (modelQuota) {
-      const modelLimitName = `${subscriptionTier}-${deviceId}-chat-${modelQuota.modelId}`;
+      const modelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-chat-${modelQuota.modelId}`;
       const modelId = env.RATE_LIMITER?.idFromName(modelLimitName);
       if (modelId) {
         const modelStub = env.RATE_LIMITER.get(modelId);
@@ -3890,7 +4118,7 @@ export default {
     // ─── Per-Model Audit Rate Limit (Pro only) ───────────────
     const auditModelQuota = !testingBypass && !isChat ? getAuditModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
     if (auditModelQuota && env.RATE_LIMITER) {
-      const auditModelLimitName = `${subscriptionTier}-${deviceId}-audit-${auditModelQuota.modelId}`;
+      const auditModelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-audit-${auditModelQuota.modelId}`;
       const amId = env.RATE_LIMITER.idFromName(auditModelLimitName);
       const amStub = env.RATE_LIMITER.get(amId);
       const amRes = await amStub.fetch(`http://internal/?periodKey=${encodeURIComponent(auditModelQuota.periodKey)}&commit=false`);
@@ -3915,10 +4143,33 @@ export default {
       }
     }
 
-    const { snapshot, systemPrompt, context, type, history, model, stream, provider, responseFormat } = body;
-    const resolvedType = type || (isChat ? "chat" : "audit");
+    const { snapshot, systemPrompt: rawSystemPrompt, context, type, history, model, stream, provider, responseFormat } = body;
+    const resolvedType = normalizeAuditRequestType(type, isChat ? "chat" : "audit");
 
-    if (!snapshot || (!systemPrompt && !context)) {
+    if (!resolvedType) {
+      return new Response(JSON.stringify({ error: "Invalid audit request type" }), {
+        status: 400,
+        headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
+      });
+    }
+
+    const rawClientSystemPrompt = typeof rawSystemPrompt === "string" ? rawSystemPrompt : "";
+    const usesClientSystemPrompt = Boolean(rawClientSystemPrompt);
+    if (usesClientSystemPrompt && !canUseClientSystemPrompt(request, env)) {
+      return new Response(
+        JSON.stringify({
+          error: "client_system_prompt_not_allowed",
+          message: "System prompts are built server-side for audit requests.",
+        }),
+        {
+          status: 400,
+          headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
+        }
+      );
+    }
+    const clientSystemPrompt = usesClientSystemPrompt ? rawClientSystemPrompt : "";
+
+    if (!snapshot || (!clientSystemPrompt && !context)) {
       return new Response(JSON.stringify({ error: "Missing required fields: snapshot, context" }), {
         status: 400,
         headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
@@ -3996,7 +4247,15 @@ export default {
       );
     }
 
-    let effectiveContext = context || {};
+    const normalizedContext = normalizeAuditContext(context || {}, resolvedType);
+    if (!normalizedContext.ok) {
+      return new Response(JSON.stringify({ error: normalizedContext.error }), {
+        status: 400,
+        headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
+      });
+    }
+
+    let effectiveContext = normalizedContext.context;
     const subscriptionSavingsConfig = buildSubscriptionSavingsConfig(env);
     const subscriptionSavingsShadowSection = buildSubscriptionSavingsShadowSectionForContext(
       effectiveContext,
@@ -4011,11 +4270,13 @@ export default {
     if (resolvedType === "chat" && auditSavingsSection) {
       effectiveContext = attachAuditSavingsSectionToChatContext(effectiveContext, auditSavingsSection);
     }
-    if (!systemPrompt && resolvedType === "chat" && typeof snapshot === "string") {
+    if (!clientSystemPrompt && resolvedType === "chat" && typeof snapshot === "string") {
       const chatSafetyReviewText = buildChatSafetyReviewText(snapshot, effectiveContext);
       const serverInputRisk = analyzeServerChatInputRisk(chatSafetyReviewText);
       if (serverInputRisk.blocked) {
-        const blockedRateResult = testingBypass ? rateResult : await commitRateLimit(rateResult, env);
+        const blockedRateResult = testingBypass
+          ? rateResult
+          : await commitRateLimitSet(rateResult, secondaryRateResults, env);
         return buildBlockedChatResponse({
           cors,
           tierHeaders,
@@ -4028,7 +4289,9 @@ export default {
 
       const serverTopicRisk = analyzeServerChatTopicRisk(chatSafetyReviewText);
       if (serverTopicRisk.blocked) {
-        const blockedRateResult = testingBypass ? rateResult : await commitRateLimit(rateResult, env);
+        const blockedRateResult = testingBypass
+          ? rateResult
+          : await commitRateLimitSet(rateResult, secondaryRateResults, env);
         return buildBlockedChatResponse({
           cors,
           tierHeaders,
@@ -4041,7 +4304,7 @@ export default {
     }
 
     if (
-      !systemPrompt &&
+      !clientSystemPrompt &&
       resolvedType === "chat" &&
       selectedProvider === "openai" &&
       effectiveContext?.financialBrief &&
@@ -4066,7 +4329,7 @@ export default {
       }
     }
 
-    const resolvedSystemPrompt = systemPrompt || buildSystemPrompt(resolvedType, effectiveContext, selectedProvider, snapshot);
+    const resolvedSystemPrompt = clientSystemPrompt || buildSystemPrompt(resolvedType, effectiveContext, selectedProvider, snapshot);
     logPromptProfile(env, resolvedType, selectedProvider, resolvedSystemPrompt);
     const budgetedRequest = enforcePromptBudget(resolvedType, resolvedSystemPrompt, snapshot, history);
     if (budgetedRequest.historyTrimmed > 0 || budgetedRequest.snapshotTrimmed || budgetedRequest.overBudget) {
@@ -4084,7 +4347,7 @@ export default {
     const effectiveHistory = budgetedRequest.history;
 
     const auditLogId = generateAuditLogId();
-    const auditUserId = getRevenueCatAppUserId(request) || deviceId;
+    const auditUserId = requestActor?.actorId || clientDeviceId;
     try {
       const usageGuard = await checkAiUsageAbuseGuard(env, {
         userId: auditUserId,
@@ -4141,11 +4404,13 @@ export default {
         responseFormat: responseFormat || "json",
         timeoutMs: providerTimeoutMs,
       });
-      const committedRateResult = testingBypass ? rateResult : await commitRateLimit(rateResult, env);
+      const committedRateResult = testingBypass
+        ? rateResult
+        : await commitRateLimitSet(rateResult, secondaryRateResults, env);
 
       // Commit per-model rate limit (Pro only — chat model)
       if (modelQuota && env.RATE_LIMITER) {
-        const modelLimitName = `${subscriptionTier}-${deviceId}-chat-${modelQuota.modelId}`;
+        const modelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-chat-${modelQuota.modelId}`;
         const mId = env.RATE_LIMITER.idFromName(modelLimitName);
         const mStub = env.RATE_LIMITER.get(mId);
         await mStub.fetch(`http://internal/?periodKey=${encodeURIComponent(modelQuota.periodKey)}&commit=true`);
@@ -4153,7 +4418,7 @@ export default {
 
       // Commit per-model audit quota (Pro only — audit model, monthly)
       if (auditModelQuota && env.RATE_LIMITER) {
-        const auditModelLimitName = `${subscriptionTier}-${deviceId}-audit-${auditModelQuota.modelId}`;
+        const auditModelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-audit-${auditModelQuota.modelId}`;
         const amId = env.RATE_LIMITER.idFromName(auditModelLimitName);
         const amStub = env.RATE_LIMITER.get(amId);
         await amStub.fetch(`http://internal/?periodKey=${encodeURIComponent(auditModelQuota.periodKey)}&commit=true`);

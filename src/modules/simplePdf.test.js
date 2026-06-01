@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 
 import { SimplePdfDocument } from "./simplePdf.js";
 
@@ -61,5 +62,18 @@ describe("SimplePdfDocument", () => {
     expect(text).toContain("/Author (Catalyst Cash)");
     expect(text).toContain("/Subject (Financial audit tear sheet)");
     expect(text).toContain("/Producer (Catalyst Cash)");
+  });
+
+  it("embeds PNG images as PDF xobjects", () => {
+    const pdf = new SimplePdfDocument();
+    const icon = pdf.addPngImage(readFileSync(new URL("../../public/icon-192.png", import.meta.url)));
+
+    pdf.drawImage(icon, 40, 40, 48, 48);
+
+    const text = Buffer.from(pdf.toBase64(), "base64").toString("utf8");
+
+    expect(text).toContain("/Subtype /Image");
+    expect(text).toContain("/XObject << /Im1");
+    expect(text).toContain("/Im1 Do");
   });
 });

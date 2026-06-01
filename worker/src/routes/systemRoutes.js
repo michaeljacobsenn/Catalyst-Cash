@@ -1013,7 +1013,9 @@ export async function handleSystemRoute({
       });
     }
 
+    const authenticatedActor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
     const callerIds = [
+      authenticatedActor?.actorId,
       (request.headers.get("X-RC-App-User-ID") || "").trim(),
       (request.headers.get("X-Device-ID") || "").trim(),
     ].filter(Boolean);

@@ -114,6 +114,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
   ];
 
   const isSmallPhone = typeof window !== "undefined" ? window.innerWidth <= 390 : false;
+  const isCompactMobileHeight = typeof window !== "undefined" ? window.innerWidth <= 640 && window.innerHeight <= 720 : false;
   const nextRecommendedStep = steps.find((step) => !step.done) || null;
   const setupComplete = completedSteps === steps.length;
   const showFinancesAtAGlance = hasConnectedAccounts || hasRenewals;
@@ -137,17 +138,17 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
         }}
         style={{
           animationDelay: "200ms",
-          padding: isSmallPhone ? "16px 2px 18px" : "18px 2px 20px",
-          marginBottom: 12,
+          padding: isCompactMobileHeight ? "10px 2px 12px" : isSmallPhone ? "16px 2px 18px" : "18px 2px 20px",
+          marginBottom: isCompactMobileHeight ? 8 : 12,
           cursor: "pointer",
           background: "transparent",
           borderTop: `1px solid ${T.accent.emerald}32`,
           borderBottom: `1px solid ${T.border.subtle}`,
         }}
       >
-        <div style={{ marginBottom: 14 }}>
+        <div style={{ marginBottom: isCompactMobileHeight ? 10 : 14 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10, maxWidth: "100%", marginBottom: 12, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10, maxWidth: "100%", marginBottom: isCompactMobileHeight ? 8 : 12, flexWrap: "wrap" }}>
               <div style={{ color: T.accent.emerald, fontSize: isSmallPhone ? 9 : 10, fontWeight: 850, letterSpacing: "0.08em", textTransform: "uppercase", minWidth: 0 }}>
                 {heroLabel}
               </div>
@@ -179,33 +180,34 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
                 Load demo data
               </button>
             </div>
-            <h1 style={{ fontSize: "clamp(22px, 6vw, 27px)", fontWeight: 780, marginBottom: 8, fontFamily: T.font.display, color: T.text.primary, letterSpacing: 0, lineHeight: 1.08 }}>
+            <h1 style={{ fontSize: isCompactMobileHeight ? "clamp(21px, 5vw, 25px)" : "clamp(22px, 6vw, 27px)", fontWeight: 780, marginBottom: isCompactMobileHeight ? 6 : 8, fontFamily: T.font.display, color: T.text.primary, letterSpacing: 0, lineHeight: isCompactMobileHeight ? 1.04 : 1.08 }}>
               {heroTitle}
             </h1>
-            <p style={{ fontSize: 13, color: T.text.secondary, margin: 0, lineHeight: 1.55, maxWidth: 420 }}>
+            <p style={{ fontSize: isCompactMobileHeight ? 12.5 : 13, color: T.text.secondary, margin: 0, lineHeight: isCompactMobileHeight ? 1.42 : 1.55, maxWidth: 420 }}>
               {heroBody}
             </p>
           </div>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", marginBottom: 16, color: T.text.secondary, fontSize: 12, lineHeight: 1.4 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: isCompactMobileHeight ? "4px 14px" : "6px 16px", marginBottom: isCompactMobileHeight ? 10 : 16, color: T.text.secondary, fontSize: 12, lineHeight: 1.4 }}>
           <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>~2 min</strong> setup time</span>
           <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>{completedSteps}/{steps.length}</strong> setup complete</span>
           {setupComplete && <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>{connectedInputCount}</strong> inputs connected</span>}
         </div>
 
         {nextRecommendedStep && !setupComplete && (
-          <div style={{ marginBottom: 14, textAlign: "left" }}>
-            <div style={{ fontSize: 11, color: T.text.dim, fontWeight: 800, letterSpacing: 0, textTransform: "none", marginBottom: 4 }}>
+          <div style={{ marginBottom: isCompactMobileHeight ? 10 : 14, textAlign: "left" }}>
+            <div style={{ fontSize: 11, color: T.text.dim, fontWeight: 800, letterSpacing: 0, textTransform: "none", marginBottom: isCompactMobileHeight ? 2 : 4 }}>
               Recommended next setup
             </div>
             <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>{nextRecommendedStep.title}</div>
-            <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45, marginTop: 3 }}>{nextRecommendedStep.desc}</div>
+            <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: isCompactMobileHeight ? 1.32 : 1.45, marginTop: isCompactMobileHeight ? 2 : 3 }}>{nextRecommendedStep.desc}</div>
           </div>
         )}
 
         <button type="button"
           aria-label={primaryCtaLabel}
+          data-dashboard-primary-cta="true"
           style={{
             width: "100%",
             minHeight: 44,
