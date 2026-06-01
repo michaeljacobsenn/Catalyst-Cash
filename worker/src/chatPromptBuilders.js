@@ -9,7 +9,7 @@
 
 import { sanitizePersonalRules } from "./promptBuilders.js";
 import { extractDashboardMetrics, fmt, runRetirementForecast } from "./promptSupport.js";
-import { OPTIMIZE_STAGE_DOCTRINE, renderChatDoctrineSection } from "./prompts/financialDoctrine.js";
+import { COLLECTIONS_DEBT_VALIDATION, OPTIMIZE_STAGE_DOCTRINE, renderChatDoctrineSection } from "./prompts/financialDoctrine.js";
 
 function normalizePreferredName(value) {
   const trimmed = String(value || "").trim().replace(/\s+/g, " ");
@@ -1839,6 +1839,7 @@ The backend already routed this query to ${chatIntent.agentLabel} based on the u
   const totalNonCardDebt = (fc.nonCardDebts || []).reduce((s, d) => s + (d.balance || 0), 0) || (Number(briefDebt.totalNonCardDebt) || 0);
   const totalDebt = totalCardDebt + totalNonCardDebt;
   const hasDebt = totalDebt > 0;
+  const hasCollectionDebt = (fc.nonCardDebts || []).some(d => /collections?/.test(String(d?.type || d?.category || "").toLowerCase()));
   const p = current?.parsed;
   const healthScore = p?.healthScore?.score ?? briefSnapshot.healthScore ?? null;
   const isCrisis = healthScore != null && healthScore < 50;
@@ -1849,6 +1850,13 @@ The backend already routed this query to ${chatIntent.agentLabel} based on the u
       ? `
 ## Optimize-Stage Doctrine
 - ${OPTIMIZE_STAGE_DOCTRINE}`
+      : "";
+  // Injected only when a collection account is present, so the ~99% of prompts without one
+  // are unaffected. Ensures Ask AI pairs any collection/debt mention with debt-validation framing.
+  const collectionsDoctrineBlock = hasCollectionDebt
+    ? `
+## Collections Doctrine
+- ${COLLECTIONS_DEBT_VALIDATION}`
       : "";
   const gateEnforcementBlock =
     activeCompactFreshness.usable && String(activeCompactState?.investing?.gate || "") === "blocked"
@@ -1965,6 +1973,7 @@ ${buildInputRiskBlock(chatInputRisk)}
 ${serverRoutingBlock}
 ${buildFinanceActionContract(actionPacket)}
 ${optimizeDoctrineBlock}
+${collectionsDoctrineBlock}
 ${gateEnforcementBlock}
 ${toolContext ? `\n\n${toolContext}` : ""}
 

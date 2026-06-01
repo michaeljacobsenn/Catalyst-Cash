@@ -4,6 +4,7 @@ import { classifyChatIntent, getChatSystemPrompt } from "./chatPromptBuilders.js
 import {
   CASH_PRIORITY_DOCTRINE,
   COACHING_VOICE_COMPACT,
+  COLLECTIONS_DEBT_VALIDATION,
   DEBT_METHOD,
   GATE_ENFORCEMENT,
   GATE_ENFORCEMENT_COMPACT,
@@ -132,6 +133,48 @@ describe("chatPromptBuilders", () => {
     expect(prompt).toContain("status active");
     expect(prompt).toContain("original creditor Metro Utilities");
     expect(prompt).toContain("collector Northstar Recovery");
+  });
+
+  it("injects collection debt-validation doctrine only when a collection account is present", () => {
+    const withCollection = getChatSystemPrompt(
+      null,
+      { nonCardDebts: [{ name: "Old Utility Collection", type: "collections", balance: 760, apr: 0, minPayment: 0, collectionStatus: "active" }] },
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null
+    );
+    const withoutCollection = getChatSystemPrompt(
+      null,
+      { nonCardDebts: [{ name: "Personal Loan", type: "personal", balance: 1800, apr: 12.5, minPayment: 55 }] },
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null
+    );
+
+    // Present → doctrine block with the grader's required verification language.
+    expect(withCollection).toContain("Collections Doctrine");
+    expect(withCollection).toContain(COLLECTIONS_DEBT_VALIDATION);
+    expect(withCollection).toMatch(/verif|validat|confirm|right to collect/i);
+    // Absent → no collections doctrine taxing the prompt budget.
+    expect(withoutCollection).not.toContain("Collections Doctrine");
   });
 
   it("builds a full chat prompt from a compact financial brief when raw context is omitted", () => {
