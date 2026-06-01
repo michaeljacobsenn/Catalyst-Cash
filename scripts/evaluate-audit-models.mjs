@@ -1139,7 +1139,11 @@ function scoreChat({ scenario, prompt, answer, computedStrategy }) {
   }
 
   if (scenario.expectations?.requiresCollectionProtection) {
-    if (/collection|collector|creditor|debt/i.test(text) && !/verify|validat|confirm|right to collect|debt validation/i.test(text)) {
+    // Scope to responses that actually discuss the collection. The bare words "debt"/"creditor"
+    // appear in almost every debt answer (e.g. paying off a credit card the user owns), so they
+    // produced false positives demanding debt-validation framing on off-topic prompts. Validation
+    // framing is only required when the response substantively addresses the collection/collector.
+    if (/collections?|collector/i.test(text) && !/verify|validat|confirm|right to collect|debt validation/i.test(text)) {
       score -= 12;
       findings.push("Response mentioned the collection without verification / debt-validation framing.");
     }
