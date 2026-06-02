@@ -9,6 +9,13 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+const settingsFinancialConfig = {
+  income: "6000",
+  payFrequency: "monthly",
+  customValuations: {},
+};
+const demoCards = [{ id: "prime", name: "Prime Visa", issuer: "Chase" }];
+const demoBankAccounts = [];
 
 const renewals = [
   {
@@ -103,8 +110,8 @@ vi.mock("../contexts/AuditContext.js", () => ({
       isTest: true,
       demoPortfolio: {
         renewals,
-        cards: [{ id: "prime", name: "Prime Visa", issuer: "Chase" }],
-        bankAccounts: [],
+        cards: demoCards,
+        bankAccounts: demoBankAccounts,
       },
       parsed: {
         structured: {
@@ -133,11 +140,7 @@ vi.mock("../contexts/NavigationContext.js", () => ({
 
 vi.mock("../contexts/SettingsContext.js", () => ({
   useSettings: () => ({
-    financialConfig: {
-      income: "6000",
-      payFrequency: "monthly",
-      customValuations: {},
-    },
+    financialConfig: settingsFinancialConfig,
   }),
 }));
 
@@ -276,9 +279,11 @@ async function renderRenewals({ waitForRewards = false, proEnabled = true } = {}
     root?.render(<RenewalsTab proEnabled={proEnabled} embedded />);
   });
   if (waitForRewards) {
-    await act(async () => {
-      await Promise.resolve();
-    });
+    for (let i = 0; i < 8; i += 1) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
   } else {
     await Promise.resolve();
   }

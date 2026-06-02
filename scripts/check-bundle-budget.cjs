@@ -18,7 +18,7 @@ const budgets = {
   spreadsheet: 7000,
   workbookWorker: 75000,
   auditExports: 15000,
-  auditHtmlFallback: 6000,
+  auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
   shellBootJs: 560000,
   negotiation: 45000,
   decisionRules: 30000,
