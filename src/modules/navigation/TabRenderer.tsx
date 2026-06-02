@@ -9,6 +9,10 @@ const loadAIChatTab = () => import("../tabs/AIChatTab.js");
 const loadCashflowTab = () => import("../tabs/CashflowTab.js");
 const loadPortfolioTab = () => import("../tabs/PortfolioTab.js");
 const loadAuditTab = () => import("../tabs/AuditTab.js");
+const loadPortfolioVaultTab = () => Promise.all([
+  loadPortfolioTab(),
+  import("../tabs/CardPortfolioTab.js"),
+]);
 
 const DashboardTab = lazy(loadDashboardTab);
 const AIChatTab = lazy(loadAIChatTab);
@@ -25,7 +29,7 @@ export function preloadTab(tab: AppTab) {
     case "cashflow":
       return loadCashflowTab();
     case "portfolio":
-      return loadPortfolioTab();
+      return loadPortfolioVaultTab();
     case "audit":
       return loadAuditTab();
     default:
@@ -96,7 +100,7 @@ export default function TabRenderer({
     const warmup = () => {
       void Promise.allSettled([
         loadCashflowTab(),
-        loadPortfolioTab(),
+        loadPortfolioVaultTab(),
         loadAIChatTab(),
         loadAuditTab(),
       ]);

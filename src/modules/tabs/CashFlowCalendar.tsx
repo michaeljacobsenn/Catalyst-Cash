@@ -1,6 +1,7 @@
   import { useMemo,useState } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard,Renewal } from "../../types/index.js";
   import { T } from "../constants.js";
+  import { getDebtSourceId } from "../assetSourceIds.js";
   import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
   import { addDays,daysBetween,getNextDateForDayOfMonth,getNextPayday } from "../engine.js";
   import { Lock } from "../icons";
@@ -111,7 +112,9 @@ export default function CashFlowCalendar({ config, cards = [], renewals = [], ch
 
     // Map non-card debts (car loans, student loans, etc.) — monthly payments
     const nonCardDebtPayments: ScheduledAmount[] = [];
-    (config.nonCardDebts || []).forEach(d => {
+    const excludedNonCardDebtIds = new Set(config.excludedNonCardDebtIds || []);
+    (config.nonCardDebts || []).forEach((d, index) => {
+      if (excludedNonCardDebtIds.has(getDebtSourceId(d, index))) return;
       const minimum = d.minimum ?? d.minPayment ?? 0;
       if (minimum > 0) {
         // Assume monthly payment on the 1st (or dueDay if set)

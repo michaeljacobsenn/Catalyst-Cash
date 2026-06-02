@@ -5,17 +5,22 @@
 import { readFileSync } from "fs";
 import { createPrivateKey, sign } from "crypto";
 
-const ISSUER_ID = "0edd8403-e4cb-4118-ad1c-15e850f337d7";
-const KEY_ID = "QUM33NW7BY";
-const KEY_PATH = process.env.ASC_KEY_PATH;
-const APP_ID = "6759579655";
+function requiredEnv(name) {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`Set ${name} before running this App Store Connect script.`);
+  }
+  return value;
+}
+
+const ISSUER_ID = requiredEnv("ASC_ISSUER_ID");
+const KEY_ID = requiredEnv("ASC_KEY_ID");
+const KEY_PATH = requiredEnv("ASC_KEY_PATH");
+const APP_ID = requiredEnv("ASC_APP_ID");
 
 function base64url(buf) { return Buffer.from(buf).toString("base64url"); }
 
 function generateJWT() {
-  if (!KEY_PATH) {
-    throw new Error("Set ASC_KEY_PATH to your private App Store Connect .p8 key path.");
-  }
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: "ES256", kid: KEY_ID, typ: "JWT" };
   const payload = { iss: ISSUER_ID, iat: now, exp: now + 1200, aud: "appstoreconnect-v1" };

@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { getBestRewardOfferBoost, isRewardOfferActionable, normalizeRewardOffers, rewardOfferMatches } from "./rewardOffers";
+import {
+  calculateRewardOfferTransactionUsage,
+  getBestRewardOfferBoost,
+  getManualRewardOfferUsedValue,
+  getRewardOfferUsageWindow,
+  hydrateRewardOffersWithTransactions,
+  isRewardOfferActionable,
+  normalizeRewardOffers,
+  rewardOfferMatches,
+  rewardOfferTransactionMatches,
+} from "./rewardOffers";
 
 describe("rewardOffers", () => {
   it("normalizes and filters unusable offers", () => {
@@ -125,5 +135,119 @@ describe("rewardOffers", () => {
       value: 10,
       yieldBoost: 10,
     });
+  });
+
+  it("respects offer start dates before making offers actionable", () => {
+    const [offer] = normalizeRewardOffers([
+      { id: "future", merchantName: "Uber", fixedValue: 10, startsAt: "2026-06-01", expiresAt: "2026-12-31" },
+    ]);
+
+    expect(isRewardOfferActionable(offer, new Date("2026-05-31T12:00:00"))).toBe(false);
+    expect(isRewardOfferActionable(offer, new Date("2026-06-01T12:00:00"))).toBe(true);
+  });
+
+  it("clips the active benefit window to current reset period, start date, and end date", () => {
+    expect(
+      getRewardOfferUsageWindow(
+        { id: "monthly", merchantName: "Uber", fixedValue: 10, period: "monthly", startsAt: "2026-06-10", expiresAt: "2026-06-20" },
+        new Date("2026-06-15T12:00:00")
+      )
+    ).toEqual({ startsAt: "2026-06-10", endsAt: "2026-06-20" });
+
+    expect(
+      getRewardOfferUsageWindow(
+        { id: "quarter", merchantName: "lululemon", fixedValue: 75, period: "quarterly" },
+        new Date("2026-05-15T12:00:00")
+      )
+    ).toEqual({ startsAt: "2026-04-01", endsAt: "2026-06-30" });
+
+    expect(
+      getRewardOfferUsageWindow(
+        { id: "semi", merchantName: "Resy", fixedValue: 50, period: "semiannual" },
+        new Date("2026-08-15T12:00:00")
+      )
+    ).toEqual({ startsAt: "2026-07-01", endsAt: "2026-12-31" });
+  });
+
+  it("anchors weekly offer windows to the offer start date when available", () => {
+    expect(
+      getRewardOfferUsageWindow(
+        { id: "weekly", merchantName: "Cafe", fixedValue: 5, period: "weekly", startsAt: "2026-06-03" },
+        new Date("2026-06-12T12:00:00")
+      )
+    ).toEqual({ startsAt: "2026-06-10", endsAt: "2026-06-16" });
+  });
+
+  it("auto-tracks current-window Plaid usage and remaining benefit for recurring offers", () => {
+    const [offer] = normalizeRewardOffers([
+      { id: "uber", cardId: "amex", merchantName: "Uber", fixedValue: 10, maxReward: 120, period: "monthly", periodLimit: 10 },
+    ]);
+    const usage = calculateRewardOfferTransactionUsage(offer, [
+      { id: "this-month-small", date: "2026-06-03", amount: 6, merchantName: "Uber Trip", linkedCardId: "amex", category: "travel" },
+      { id: "this-month-cap", date: "2026-06-08", amount: 20, merchantName: "Uber", linkedCardId: "amex", category: "travel" },
+      { id: "last-month", date: "2026-05-31", amount: 20, merchantName: "Uber", linkedCardId: "amex", category: "travel" },
+      { id: "wrong-card", date: "2026-06-10", amount: 10, merchantName: "Uber", linkedCardId: "chase", category: "travel" },
+      { id: "refund", date: "2026-06-11", amount: 10, merchantName: "Uber", linkedCardId: "amex", category: "travel", isCredit: true },
+    ], new Date("2026-06-15T12:00:00"));
+
+    expect(usage).toMatchObject({
+      usedValue: 10,
+      remainingValue: 0,
+      targetValue: 10,
+      matchedTransactionCount: 2,
+      matchedTransactionIds: ["this-month-small", "this-month-cap"],
+      windowStartsAt: "2026-06-01",
+      windowEndsAt: "2026-06-30",
+    });
+  });
+
+  it("hydrates offers with derived Plaid usage without persisting calculated fields", () => {
+    const [hydrated] = hydrateRewardOffersWithTransactions([
+      { id: "oura", cardId: "amex", merchantName: "Oura Ring", fixedValue: 200, period: "annual", periodLimit: 200 },
+    ], [
+      { id: "tx-1", date: "2026-05-20", amount: 349, merchantName: "OURA RING", merchantBrand: "ouraring", linkedCardId: "amex", category: "shopping" },
+    ], new Date("2026-06-15T12:00:00"));
+
+    expect(hydrated).toMatchObject({
+      id: "oura",
+      autoTrackedValue: 200,
+      autoTrackedTransactionCount: 1,
+      autoTrackedTransactionIds: ["tx-1"],
+      usageWindowStartsAt: "2026-01-01",
+      usageWindowEndsAt: "2026-12-31",
+    });
+  });
+
+  it("resets dated manual usage when a recurring offer moves into a new window", () => {
+    const offer = { id: "monthly", merchantName: "Uber", fixedValue: 10, period: "monthly", periodLimit: 10, usedValue: 10, usedAt: "2026-05-15" };
+
+    expect(getManualRewardOfferUsedValue(offer, new Date("2026-05-20T12:00:00"))).toBe(10);
+    expect(getManualRewardOfferUsedValue(offer, new Date("2026-06-01T12:00:00"))).toBe(0);
+    expect(isRewardOfferActionable(offer, new Date("2026-06-01T12:00:00"))).toBe(true);
+  });
+
+  it("limits offer boosts to remaining current-window benefit", () => {
+    expect(
+      getBestRewardOfferBoost({
+        offers: [{ id: "uber", cardId: "amex", merchantName: "Uber", fixedValue: 10, period: "monthly", periodLimit: 10, autoTrackedValue: 6 }],
+        card: { id: "amex", name: "Amex Platinum", institution: "American Express" },
+        merchantName: "Uber",
+        category: "travel",
+        spendAmount: 50,
+        referenceDate: new Date("2026-06-15T12:00:00"),
+      })
+    ).toMatchObject({
+      offer: expect.objectContaining({ id: "uber" }),
+      value: 4,
+      yieldBoost: 8,
+    });
+  });
+
+  it("keeps merchant-specific offers from matching every same-category transaction", () => {
+    const uberOffer = { id: "uber", merchantName: "Uber", category: "travel", fixedValue: 10, period: "monthly" };
+    const broadTravelOffer = { id: "travel", merchantName: "Travel", category: "travel", fixedValue: 300, period: "annual" };
+
+    expect(rewardOfferTransactionMatches(uberOffer, { id: "lyft", date: "2026-06-10", amount: 20, merchantName: "Lyft", category: "travel" }, new Date("2026-06-15T12:00:00"))).toBe(false);
+    expect(rewardOfferTransactionMatches(broadTravelOffer, { id: "delta", date: "2026-06-10", amount: 200, merchantName: "Delta", category: "travel" }, new Date("2026-06-15T12:00:00"))).toBe(true);
   });
 });

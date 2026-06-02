@@ -65,6 +65,22 @@ describe("publicOffersCatalog bundled defaults", () => {
     const envelope = getBundledPublicOffersPayloadEnvelope();
     expect(validatePublicOffersOtaEnvelope(envelope).valid).toBe(true);
   });
+
+  it("infers reset cadence and per-window limits for bundled recurring credits", () => {
+    const offers = getActivePublicOffers();
+    expect(offers.find((offer) => offer.id === "pub:amex-platinum-lululemon-credit")).toMatchObject({
+      period: "quarterly",
+      periodLimit: 75,
+    });
+    expect(offers.find((offer) => offer.id === "pub:chase-sapphire-reserve-stubhub-credit")).toMatchObject({
+      period: "semiannual",
+      periodLimit: 150,
+    });
+    expect(offers.find((offer) => offer.id === "pub:amex-platinum-digital-entertainment-credit")).toMatchObject({
+      period: "monthly",
+      periodLimit: 25,
+    });
+  });
 });
 
 describe("publicOffersCatalog validation", () => {
@@ -115,6 +131,22 @@ describe("publicOffersCatalog validation", () => {
     const badCategory = { ...VALID_OFFER, category: "rocket-fuel" };
     const result = validatePublicOffersOtaEnvelope(makeEnvelope([badCategory]));
     expect(result.valid).toBe(false);
+  });
+
+  it("accepts valid reset metadata", () => {
+    const result = validatePublicOffersOtaEnvelope(makeEnvelope([{
+      ...VALID_OFFER,
+      startsAt: "2026-06-01",
+      expiresAt: "2026-06-30",
+      period: "weekly",
+      periodLimit: 10,
+    }]));
+    expect(result.valid).toBe(true);
+  });
+
+  it("rejects invalid reset metadata", () => {
+    expect(validatePublicOffersOtaEnvelope(makeEnvelope([{ ...VALID_OFFER, period: "whenever" }])).valid).toBe(false);
+    expect(validatePublicOffersOtaEnvelope(makeEnvelope([{ ...VALID_OFFER, startsAt: "2026-07-01", expiresAt: "2026-06-30" }])).valid).toBe(false);
   });
 
   it("rejects duplicate ids", () => {
@@ -179,6 +211,20 @@ describe("publicOffersCatalog vault matching", () => {
     expect(matches.some((offer) => offer.id === "pub:chase-freedom-doordash-quarterly-nonrestaurant-credit")).toBe(true);
   });
 
+  it("includes newly verified bundled travel credits for matching premium cards", () => {
+    const matches = getBrowseablePublicOffersForCards([
+      { id: "card-1", institution: "Chase", name: "Chase Sapphire Reserve" },
+      { id: "card-2", institution: "Wells Fargo", name: "Wells Fargo Autograph Journey Card" },
+      { id: "card-3", institution: "American Express", name: "American Express Green Card" },
+    ], new Date("2026-06-01T12:00:00Z"));
+    const ids = new Set(matches.map((offer) => offer.id));
+
+    expect(ids.has("pub:chase-sapphire-reserve-annual-travel-credit")).toBe(true);
+    expect(ids.has("pub:chase-sapphire-reserve-trusted-traveler-credit")).toBe(true);
+    expect(ids.has("pub:wells-fargo-autograph-journey-airline-credit")).toBe(true);
+    expect(ids.has("pub:amex-green-clear-plus-credit")).toBe(true);
+  });
+
   it("does not show product-specific offers for generic Plaid card names", () => {
     const offer = {
       ...VALID_OFFER,
@@ -211,5 +257,17 @@ describe("publicOffersCatalog vault matching", () => {
     };
     expect(injectOTAPublicOffers(makeEnvelope([offer]))).toBe(true);
     expect(getBrowseablePublicOffersForCards([{ id: "card-1", institution: "Chase", name: "Sapphire Preferred" }], new Date("2026-05-27T12:00:00Z"))).toEqual([]);
+  });
+
+  it("hides public offers before their start date", () => {
+    const offer = {
+      ...VALID_OFFER,
+      id: "pub:test-future",
+      title: "Test Future Promo",
+      startsAt: "2026-07-01",
+      cardMatchers: [{ issuer: "Chase", names: ["Sapphire Preferred"] }],
+    };
+    expect(injectOTAPublicOffers(makeEnvelope([offer]))).toBe(true);
+    expect(getBrowseablePublicOffersForCards([{ id: "card-1", institution: "Chase", name: "Sapphire Preferred" }], new Date("2026-06-27T12:00:00Z"))).toEqual([]);
   });
 });

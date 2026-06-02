@@ -34,6 +34,8 @@ export function buildScrubber(cards = [], renewals = [], config = {}, form = {})
   // Non-card debts
   (config.nonCardDebts || []).forEach(d => {
     addMap(d.name, "Loan", () => dIdx++);
+    addMap(d.originalCreditor, "Creditor", () => dIdx++);
+    addMap(d.collectionAgency, "Collector", () => dIdx++);
   });
 
   // Income Sources

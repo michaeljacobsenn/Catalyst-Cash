@@ -176,13 +176,13 @@ describe("merchant OTA payload envelopes", () => {
   it("validates the bundled merchant payload envelope without changing runtime data", () => {
     const bundledEnvelope = getBundledMerchantPayloadEnvelope();
     const result = validateMerchantOtaEnvelope(bundledEnvelope, {
-      now: new Date("2026-05-14T12:00:00.000Z"),
+      now: new Date("2026-06-02T12:00:00.000Z"),
     });
 
     expect(result).toMatchObject({
       valid: true,
       schemaVersion: 1,
-      merchantVersion: "2026-04-26",
+      merchantVersion: bundledEnvelope.version || bundledEnvelope.merchantVersion,
       count: MERCHANT_DATABASE.length,
       signed: false,
     });

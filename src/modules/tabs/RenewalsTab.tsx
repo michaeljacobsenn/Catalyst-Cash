@@ -184,6 +184,15 @@ interface PaymentOptionGroup {
   options: PaymentOption[];
 }
 
+interface MissedRewardDetail {
+  id?: string | null;
+  date?: string | null;
+  merchantName?: string | null;
+  optimalCard?: string | null;
+  delta?: number | null;
+  reasoning?: string | null;
+}
+
 function ScrollLock() {
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -410,6 +419,21 @@ function itemSignalKeys(item: Pick<GroupedRenewalItem, "name" | "chargedTo" | "s
     .filter(Boolean);
 }
 
+function renewalRewardMerchantKeys(item: Pick<GroupedRenewalItem, "name" | "source" | "stackParentMerchant" | "stackParentName">) {
+  return [
+    item.name,
+    item.source,
+    item.stackParentMerchant,
+    item.stackParentName,
+  ]
+    .map((value) => normalizeSignalMerchantKey(value))
+    .filter(Boolean);
+}
+
+function getMissedRewardMerchantKey(detail: MissedRewardDetail) {
+  return normalizeSignalMerchantKey(detail?.merchantName || "");
+}
+
 function signalRecencyValue(signal: AuditSavingsSignal) {
   return String(signal.detectedAt || signal.conversionDate || signal.lastChargeDate || signal.originalRenewalDate || "");
 }
@@ -446,7 +470,7 @@ export default memo(function RenewalsTab({
     missedRewards: {
       totalMissedValue: number;
       monthlyTotals: Array<{ month: string; missedValue: number }>;
-      details: Array<{ merchantName?: string; optimalCard?: string; delta?: number; reasoning?: string | null }>;
+      details: MissedRewardDetail[];
     } | null;
   }>({ activeOffers: [], signupBonusProgress: [], missedRewards: null });
 
@@ -1146,15 +1170,39 @@ export default memo(function RenewalsTab({
     dismissSuggestion: (suggestionId: string) => void;
   };
   const missedRewards = rewardDecisionContext.missedRewards;
-  const missedRewardsMonthlyTotal = useMemo(() => {
+  const renewalRewardKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const item of allItems) {
+      if (isInactiveRenewal(item)) continue;
+      for (const key of renewalRewardMerchantKeys(item)) keys.add(key);
+    }
+    return keys;
+  }, [allItems]);
+  const missedRewardsMonth = useMemo(() => {
     const totals = Array.isArray(missedRewards?.monthlyTotals) ? missedRewards.monthlyTotals : [];
-    if (totals.length > 0) return Number(totals[totals.length - 1]?.missedValue || 0);
-    return Number(missedRewards?.totalMissedValue || 0);
+    return [...totals]
+      .map((total) => String(total?.month || ""))
+      .filter((month) => /^\d{4}-\d{2}$/.test(month))
+      .sort()
+      .at(-1) || null;
   }, [missedRewards]);
-  const topMissedRewardDetail = useMemo(() => {
+  const renewalMissedRewardDetails = useMemo(() => {
     const details = Array.isArray(missedRewards?.details) ? missedRewards.details : [];
-    return [...details].sort((left, right) => Number(right.delta || 0) - Number(left.delta || 0))[0] || null;
-  }, [missedRewards]);
+    if (!renewalRewardKeys.size) return [];
+    return details.filter((detail) => {
+      const merchantKey = getMissedRewardMerchantKey(detail);
+      if (!merchantKey || !renewalRewardKeys.has(merchantKey)) return false;
+      const detailMonth = String(detail?.date || "").slice(0, 7);
+      return !missedRewardsMonth || !/^\d{4}-\d{2}$/.test(detailMonth) || detailMonth === missedRewardsMonth;
+    });
+  }, [missedRewards, missedRewardsMonth, renewalRewardKeys]);
+  const missedRewardsMonthlyTotal = useMemo(
+    () => renewalMissedRewardDetails.reduce((sum, detail) => sum + Math.max(0, Number(detail?.delta || 0)), 0),
+    [renewalMissedRewardDetails]
+  );
+  const topMissedRewardDetail = useMemo(() => {
+    return [...renewalMissedRewardDetails].sort((left, right) => Number(right.delta || 0) - Number(left.delta || 0))[0] || null;
+  }, [renewalMissedRewardDetails]);
   const topRenewalSignals = useMemo<SignalCardProps[]>(() => {
     const cards: Array<SignalCardProps & { sort: number; date: string; id: string }> = [];
     const addCard = (signal: AuditSavingsSignal, props: SignalCardProps, sort: number) => {

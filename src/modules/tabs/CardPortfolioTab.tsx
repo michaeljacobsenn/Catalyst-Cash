@@ -1,5 +1,5 @@
 import { Suspense,lazy,memo,useCallback,useEffect,useMemo,useRef,useState } from "react";
-import type { BankAccount,CatalystCashConfig,PlaidInvestmentAccount,Card as PortfolioCard,Renewal } from "../../types/index.js";
+import type { BankAccount,CatalystCashConfig,NonCardDebt,PlaidInvestmentAccount,Card as PortfolioCard,Renewal } from "../../types/index.js";
 import { T } from "../constants.js";
 import { haptic } from "../haptics.js";
 import { clearDeletedManualHolding } from "../investmentHoldings.js";
@@ -379,23 +379,27 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       await connectBank(
         async connection => {
           const plaidInvestments = financialConfig.plaidInvestments || [];
+          const nonCardDebts = financialConfig.nonCardDebts || [];
           const {
             newCards,
             newBankAccounts,
             newPlaidInvestments,
+            newNonCardDebts = [],
             duplicateCandidates = [],
           } = autoMatchAccounts(
             connection,
             cards,
             bankAccounts,
             cardCatalog as null | undefined,
-            plaidInvestments
+            plaidInvestments,
+            { nonCardDebts }
           ) as {
             newCards: PortfolioCard[];
             newBankAccounts: BankAccount[];
             newPlaidInvestments: PlaidInvestmentAccount[];
+            newNonCardDebts: NonCardDebt[];
             duplicateCandidates: Array<{
-              kind: "card" | "bank";
+              kind: "card" | "bank" | "debt";
               plaidAccountId: string;
               importedId: string;
               importedLabel: string;
@@ -407,9 +411,11 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             connection,
             newCards,
             newBankAccounts,
+            newNonCardDebts,
             duplicateCandidates,
             cards,
             bankAccounts,
+            nonCardDebts,
           });
           await saveConnectionLinks(connection);
 
@@ -417,22 +423,27 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
           const allCards = mergeUniqueById<PortfolioCard>(cards, duplicateReview.newCards);
           const allBanks = mergeUniqueById<BankAccount>(bankAccounts, duplicateReview.newBankAccounts);
           const allInvests = mergeUniqueById<PlaidInvestmentAccount>(plaidInvestments, newPlaidInvestments);
+          const allDebts = mergeUniqueById<NonCardDebt>(nonCardDebts, duplicateReview.newNonCardDebts || newNonCardDebts);
           setCards(allCards);
           setBankAccounts(allBanks);
           if (newPlaidInvestments.length > 0) {
             setFinancialConfig({ type: "SET_FIELD", field: "plaidInvestments", value: allInvests });
+          }
+          if (newNonCardDebts.length > 0) {
+            setFinancialConfig({ type: "SET_FIELD", field: "nonCardDebts", value: allDebts });
           }
 
           // Fetch live balances and apply them
           try {
             const refreshed = await fetchBalancesAndLiabilities(connection.id, { maxRetries: 0 });
             if (refreshed) {
-              const { updatedCards, updatedBankAccounts, updatedPlaidInvestments } = applyBalanceSync(
+              const { updatedCards, updatedBankAccounts, updatedPlaidInvestments, updatedNonCardDebts } = applyBalanceSync(
                 refreshed,
                 allCards,
                 allBanks,
-                allInvests
-              ) as { updatedCards: PortfolioCard[]; updatedBankAccounts: BankAccount[]; updatedPlaidInvestments?: PlaidInvestmentAccount[] };
+                allInvests,
+                allDebts
+              ) as { updatedCards: PortfolioCard[]; updatedBankAccounts: BankAccount[]; updatedPlaidInvestments?: PlaidInvestmentAccount[]; updatedNonCardDebts?: NonCardDebt[] };
               setCards(updatedCards);
               setBankAccounts(updatedBankAccounts);
               if (updatedPlaidInvestments) {
@@ -446,6 +457,9 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                   });
                 }
                 setFinancialConfig({ type: "SET_FIELD", field: "plaidInvestments", value: nextPlaidInvestments });
+              }
+              if (updatedNonCardDebts) {
+                setFinancialConfig({ type: "SET_FIELD", field: "nonCardDebts", value: updatedNonCardDebts });
               }
               await saveConnectionLinks(refreshed);
             }

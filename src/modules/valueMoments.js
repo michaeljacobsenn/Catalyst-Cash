@@ -1,10 +1,10 @@
 import { hasFunnelEvent, trackFunnel } from "./funnelAnalytics.js";
-import { maybeRequestReviewForValue } from "./ratePrompt.js";
 
 async function recordFirstValueMoment(eventName, reviewTrigger) {
   const alreadyRecorded = await hasFunnelEvent(eventName);
   await trackFunnel(eventName);
   if (!alreadyRecorded) {
+    const { maybeRequestReviewForValue } = await import("./ratePrompt.js");
     await maybeRequestReviewForValue(reviewTrigger);
   }
 }

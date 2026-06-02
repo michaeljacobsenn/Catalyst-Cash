@@ -390,7 +390,9 @@ function buildSyntheticHistoryAudit({ dateStr, score, checking, ally, investment
 function buildSyntheticWeeks(scenario, currentScore) {
   const currentChecking = Number(scenario.form?.checking || 0);
   const currentVault = Number(scenario.form?.savings || scenario.form?.ally || 0);
-  const currentDebt = (scenario.form?.debts || []).reduce((sum, debt) => sum + (Number(debt?.balance) || 0), 0);
+  const currentDebt = Number.isFinite(Number(scenario.debtTotal))
+    ? Number(scenario.debtTotal)
+    : (scenario.form?.debts || []).reduce((sum, debt) => sum + (Number(debt?.balance) || 0), 0);
   const spendingTotal = Object.values(scenario.budgetActuals || {}).reduce((sum, value) => sum + (Number(value) || 0), 0);
   const multipliers = [0.84, 0.88, 0.875, 0.93, 0.92, 0.995];
   const scoreOffsets = [-6, -5, -5, -4, -4, -1];

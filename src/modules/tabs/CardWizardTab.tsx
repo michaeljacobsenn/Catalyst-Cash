@@ -15,7 +15,7 @@
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
-  import { getBestRewardOfferBoost, isRewardOfferActionable, normalizeRewardOffers } from "../rewardOffers.js";
+  import { getBestRewardOfferBoost, hydrateRewardOffersWithTransactions, isRewardOfferActionable, normalizeRewardOffers } from "../rewardOffers.js";
   import type { RewardOffer } from "../rewardOffers.js";
   import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
   import {
@@ -406,6 +406,7 @@ export function RewardsTrackerHeader({
   rewardsTrackerTitleSize = 28,
   summary,
 }: RewardsTrackerHeaderProps) {
+  const hasSummaryActivity = summary.some((metric) => metric.value !== "0" && metric.value !== "None");
   return (
     <div className="fade-in" data-rewards-tracker-header="true" style={{ marginTop: embedded ? 0 : 8, display: "grid", gap: 12, paddingBottom: 4, borderBottom: `1px solid ${T.border.subtle}` }}>
       <div style={eyebrowStyle()}>
@@ -417,36 +418,38 @@ export function RewardsTrackerHeader({
       <p style={{ fontSize: denseEmbedded ? 11.5 : 12.5, color: T.text.secondary, maxWidth: 520, lineHeight: 1.45, margin: 0 }}>
         Track welcome bonuses and the few issuer offers worth remembering. Best-card search lives in the Best Card tab.
       </p>
-      <div
-        data-rewards-operational-summary="true"
-        style={{
-          display: "grid",
-          gridTemplateColumns: isNarrowPhone ? "repeat(3, minmax(0, 1fr))" : "repeat(3, minmax(120px, 1fr))",
-          gap: 8,
-          paddingTop: 2,
-        }}
-      >
-        {summary.map((metric) => (
-          <div
-            key={metric.label}
-            style={{
-              minWidth: 0,
-              padding: "10px 0",
-              borderTop: `1px solid ${T.border.subtle}`,
-            }}
-          >
-            <div style={{ color: T.text.dim, fontSize: 10, fontWeight: 850, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {metric.label}
+      {hasSummaryActivity && (
+        <div
+          data-rewards-operational-summary="true"
+          style={{
+            display: "grid",
+            gridTemplateColumns: isNarrowPhone ? "repeat(3, minmax(0, 1fr))" : "repeat(3, minmax(120px, 1fr))",
+            gap: 8,
+            paddingTop: 2,
+          }}
+        >
+          {summary.map((metric) => (
+            <div
+              key={metric.label}
+              style={{
+                minWidth: 0,
+                padding: "10px 0",
+                borderTop: `1px solid ${T.border.subtle}`,
+              }}
+            >
+              <div style={{ color: T.text.dim, fontSize: 10, fontWeight: 850, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {metric.label}
+              </div>
+              <div style={{ marginTop: 4, color: T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+                {metric.value}
+              </div>
+              <div style={{ marginTop: 4, color: T.text.secondary, fontSize: 10.5, lineHeight: 1.25, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {metric.detail}
+              </div>
             </div>
-            <div style={{ marginTop: 4, color: T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-              {metric.value}
-            </div>
-            <div style={{ marginTop: 4, color: T.text.secondary, fontSize: 10.5, lineHeight: 1.25, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {metric.detail}
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -984,6 +987,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     });
     return map;
   }, [signupBonusProgress]);
+  const trackedActiveOffers = useMemo(
+    () => hydrateRewardOffersWithTransactions(activeOffers, rewardTransactions as never[]),
+    [activeOffers, rewardTransactions]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -1005,7 +1012,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
         rewardTransactions as never[],
         activeCreditCards,
         customValuations,
-        activeOffers
+        trackedActiveOffers
       );
 
       const topMissedTransaction = (analysis.transactions as Array<{
@@ -1092,7 +1099,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       cancelled = true;
       if (timer != null) window.clearTimeout(timer);
     };
-  }, [activeCreditCards, activeOffers, customValuations, rewardTransactions]);
+  }, [activeCreditCards, customValuations, rewardTransactions, trackedActiveOffers]);
 
   const categoryLeaders = useMemo<RewardCategoryLeader[]>(() => {
     return QUICK_CATEGORIES.slice(0, 6)
@@ -1467,7 +1474,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       let isCappedOut = false;
       const spend = parseFloat(spendAmount) || 0;
       const offerBoost = getBestRewardOfferBoost({
-        offers: activeOffers,
+        offers: trackedActiveOffers,
         card,
         category: effectiveCategory,
         merchantName: merchantName || null,
@@ -1558,7 +1565,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     });
 
     return scored;
-  }, [resolvedCategory, resolvedMerchant, activeCreditCards, activeOffers, activeSignupBonusByCard, customValuations, proEnabled, spendAmount, statementCycleSpend, usedCaps]);
+  }, [resolvedCategory, resolvedMerchant, activeCreditCards, activeSignupBonusByCard, customValuations, proEnabled, spendAmount, statementCycleSpend, trackedActiveOffers, usedCaps]);
 
   const dollarReturn = (yield_: number) => {
     const amt = parseFloat(spendAmount);
@@ -1595,8 +1602,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     setRateReportSavedAt(null);
   }, [resolvedCategory, resolvedMerchant?.name, winner?.id]);
   const rewardsOperationalSummary = useMemo(
-    () => buildRewardsOperationalSummary({ signupBonuses, activeOffers }),
-    [activeOffers, signupBonuses]
+    () => buildRewardsOperationalSummary({ signupBonuses, activeOffers: trackedActiveOffers }),
+    [signupBonuses, trackedActiveOffers]
   );
   const openVaultForAccounts = () => {
     haptic.selection();
@@ -2179,6 +2186,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
               activeCreditCards={activeCreditCards}
               isNarrowPhone={isNarrowPhone}
               activeOffers={activeOffers}
+              transactions={rewardTransactions}
               onChange={persistActiveOffers}
             />
           </Suspense>

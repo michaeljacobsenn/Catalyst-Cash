@@ -54,8 +54,8 @@ describe("demo audit payload", () => {
     const expectedChecking = Number(scenario.form.checking || 0);
     const expectedVault = Number(scenario.form.ally || scenario.form.savings || 0);
 
-    expect(payload.audit.parsed.healthScore?.score).toBe(71);
-    expect(payload.audit.parsed.healthScore?.grade).toBe("C-");
+    expect(payload.audit.parsed.healthScore?.score).toBe(68);
+    expect(payload.audit.parsed.healthScore?.grade).toBe("D+");
     expect(payload.audit.parsed.degraded).toBeNull();
     expect(payload.audit.parsed.status).toBe("RED");
     expect(payload.audit.demoScenarioId).toBe(getDefaultDemoScenarioId());
@@ -73,6 +73,8 @@ describe("demo audit payload", () => {
 
     expect(payload.demoConfig.otherAssets).toEqual(scenario.financialConfig.otherAssets);
     expect(payload.demoConfig.savingsGoals).toEqual(scenario.financialConfig.savingsGoals);
+    expect(payload.demoConfig.nonCardDebts).toEqual(scenario.financialConfig.nonCardDebts);
+    expect(payload.demoConfig.nonCardDebts?.[0]).toMatchObject({ type: "collections", collectionStatus: "active" });
     expect(payload.demoConfig.holdings).toEqual(scenario.financialConfig.holdings);
     expect(payload.demoBankAccounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0)).toBe(expectedChecking + expectedVault);
     expect(payload.demoCards.find((card) => card.nickname === "SavorOne")?.balance).toBe(5100);
@@ -119,7 +121,8 @@ describe("demo audit payload", () => {
         .filter((account) => account.accountType === "savings")
         .reduce((sum, account) => sum + (Number(account.balance) || 0), 0);
       const investmentTotal = scenario.holdingValues.k401 + scenario.holdingValues.roth + scenario.holdingValues.brokerage;
-      const debtTotal = scenario.cards.reduce((sum, card) => sum + (Number(card.balance) || 0), 0);
+      const nonCardDebtTotal = (scenario.financialConfig.nonCardDebts || []).reduce((sum, debt) => sum + (Number(debt.balance) || 0), 0);
+      const debtTotal = scenario.cards.reduce((sum, card) => sum + (Number(card.balance) || 0), 0) + nonCardDebtTotal;
       const expectedNetWorth = checkingTotal + savingsTotal + investmentTotal + scenario.otherAssetsTotal - debtTotal;
 
       expect(scenario.cards.every((card) => card.type === "credit"), scenarioId).toBe(true);
@@ -195,11 +198,11 @@ describe("demo audit payload", () => {
       expect(goalIdentity(scenario)).toEqual(goalIdentity(first));
     }
 
-    expect(stages.map(({ scenario }) => scenario.debtTotal)).toEqual([5100, 3600, 1800, 0]);
+    expect(stages.map(({ scenario }) => scenario.debtTotal)).toEqual([5860, 3600, 1800, 0]);
     expect(stages.map(({ scenario }) => scenario.bankAccounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0))).toEqual([4300, 5600, 7500, 9450]);
     expect(stages.map(({ scenario }) => scenario.investmentTotal)).toEqual([0, 250, 250, 4207]);
-    expect(stages.map(({ payload }) => payload.audit.parsed.healthScore?.score)).toEqual([71, 77, 84, 89]);
-    expect(stages.map(({ payload }) => payload.audit.parsed.healthScore?.grade)).toEqual(["C-", "C+", "B", "B+"]);
+    expect(stages.map(({ payload }) => payload.audit.parsed.healthScore?.score)).toEqual([68, 77, 84, 89]);
+    expect(stages.map(({ payload }) => payload.audit.parsed.healthScore?.grade)).toEqual(["D+", "C+", "B", "B+"]);
     expect(stages.map(({ payload }) => payload.audit.demoScenarioName)).toEqual([
       "John Smith - Month 1",
       "John Smith - Month 3",

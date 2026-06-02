@@ -70,6 +70,25 @@ async function expectNextActionCopy(page: Page, copy: string) {
     .toBe(true);
 }
 
+async function expectPrimaryAuditCtaAboveBottomNav(page: Page) {
+  const primaryCta = page.getByRole("button", { name: "Start First Audit", exact: true });
+  const bottomNav = page.getByRole("navigation", { name: "Main navigation" });
+
+  await expect(primaryCta).toBeVisible();
+  await expect(bottomNav).toBeVisible();
+
+  const [ctaBox, navBox] = await Promise.all([
+    primaryCta.boundingBox(),
+    bottomNav.boundingBox(),
+  ]);
+
+  if (!ctaBox || !navBox) {
+    throw new Error("Unable to measure first-run CTA and bottom navigation layout");
+  }
+
+  expect(ctaBox.y + ctaBox.height).toBeLessThanOrEqual(navBox.y - 8);
+}
+
 test.describe("Catalyst Cash end-to-end", () => {
   test.beforeEach(async ({ page }) => {
     await mockBaseApi(page);
@@ -81,6 +100,19 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Start First Audit", exact: true })).toBeVisible();
   });
+
+  for (const viewport of [
+    { name: "compact mobile viewport", width: 599, height: 661 },
+    { name: "iPhone viewport", width: 390, height: 844 },
+  ]) {
+    test(`keeps first audit CTA above bottom nav on ${viewport.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await seedStorage(page, {});
+      await completeOnboarding(page);
+
+      await expectPrimaryAuditCtaAboveBottomNav(page);
+    });
+  }
 
   test("restores the main shell after onboarding on reload", async ({ page }) => {
     await seedStorage(page, {});
@@ -395,8 +427,11 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(page.getByRole("button", { name: "Load Demo Data" }).last()).toBeVisible();
     await page.getByRole("button", { name: "Load Demo Data" }).last().click();
 
-    await expect(page.getByText("Sample finances are active")).toBeVisible();
+    await expect(page.getByText("Phase 1: Baseline setup")).toBeVisible();
     await expect(page.getByRole("combobox", { name: /Select demo phase/i })).toBeVisible();
+    await page.getByRole("button", { name: /Tour/i }).click();
+    await expect(page.getByRole("region", { name: "Demo feature outline" })).toContainText("Bills");
+    await expect(page.getByRole("region", { name: "Demo feature outline" })).toContainText("Best-card chips");
     await expect(page.getByText(/Audit/i).first()).toBeVisible();
   });
 

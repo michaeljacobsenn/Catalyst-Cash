@@ -6,6 +6,7 @@
   import { Mono } from "../components.js";
   import { T } from "../constants.js";
   import ScenarioSandbox from "../dashboard/ScenarioSandbox.js";
+  import { getDebtSourceId } from "../assetSourceIds.js";
   import { haptic } from "../haptics.js";
   import { Sparkles } from "../icons";
   import { cmpString,fromCents,monthlyInterestCents,toBps,toCents } from "../moneyMath.js";
@@ -164,8 +165,9 @@ export default function DebtSimulator({ cards = [], financialConfig }: DebtSimul
         minPayment: c.minPayment,
         limit: c.limit ?? null,
       }));
+    const excludedNonCardDebtIds = new Set(financialConfig?.excludedNonCardDebtIds || []);
     const nonCardDebts: SimDebt[] = (financialConfig?.nonCardDebts || [])
-      .filter((d: NonCardDebt) => Number(d.balance) > 0)
+      .filter((d: NonCardDebt, index: number) => Number(d.balance) > 0 && !excludedNonCardDebtIds.has(getDebtSourceId(d, index)))
       .map(d => ({
         name: d.name || "Loan",
         balance: d.balance,

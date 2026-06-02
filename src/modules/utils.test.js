@@ -1705,6 +1705,21 @@ describe("parseAudit", () => {
     expect(crisis.financialStage).toBe("crisis");
     expect(crisis.compactState.investing.gate).toBe("open");
 
+    const collectionAccountOnly = build({
+      computedStrategy: {
+        operationalSurplus: 900,
+        timeCriticalAmount: 2800,
+        auditSignals: { nativeScore: { score: 69, grade: "D" }, debt: { total: 1800 }, emergencyFund: { target: 12000 }, riskFlags: [] },
+      },
+      financialConfig: {
+        emergencyFloor: 1000,
+        incomeSources: [{ name: "W-2", amount: 5200, frequency: "monthly", type: "w2" }],
+        nonCardDebts: [{ name: "Old Utility", type: "collections", balance: 1800, apr: 0, minPayment: 0, collectionStatus: "active" }],
+      },
+      formData: { checking: 1700, savings: 0, notes: "" },
+    });
+    expect(collectionAccountOnly.financialStage).toBe("crisis");
+
     const optimize = build({
       computedStrategy: {
         operationalSurplus: 11000,

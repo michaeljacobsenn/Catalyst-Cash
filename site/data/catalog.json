@@ -1,7 +1,7 @@
 {
-  "version": "2026-05-27.1",
-  "generatedAt": "2026-05-27T00:00:00.000Z",
-  "reviewedAt": "2026-05-27T00:00:00.000Z",
+  "version": "2026-06-01.1",
+  "generatedAt": "2026-06-01T00:00:00.000Z",
+  "reviewedAt": "2026-06-01T00:00:00.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -1214,12 +1214,12 @@
   ],
   "PUBLIC_OFFERS": [
     {
-      "id": "pub:chase-doordash-nonrestaurant-credit",
-      "title": "DoorDash Non-Restaurant Credit",
-      "merchantName": "DoorDash",
-      "category": "groceries",
+      "id": "pub:chase-sapphire-preferred-hotel-credit",
+      "title": "Chase Travel Hotel Credit",
+      "merchantName": "Chase Travel",
+      "category": "travel",
       "cardName": "Chase Sapphire Preferred",
-      "fixedValue": 10,
+      "fixedValue": 50,
       "cardMatchers": [
         {
           "issuer": "Chase",
@@ -1229,7 +1229,275 @@
           ]
         }
       ],
-      "notes": "Eligible Chase cards: monthly DoorDash non-restaurant promo. Activate DashPass and verify your card's current terms."
+      "notes": "Sapphire Preferred: annual hotel statement credit for hotels booked through Chase Travel. Verify current terms before tracking.",
+      "period": "annual",
+      "periodLimit": 50
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-annual-travel-credit",
+      "title": "Annual Travel Credit",
+      "merchantName": "Travel",
+      "category": "travel",
+      "cardName": "Chase Sapphire Reserve",
+      "fixedValue": 300,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve: annual statement credits for eligible travel purchases. Purchases that qualify may not earn points.",
+      "period": "annual",
+      "periodLimit": 300
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-lyft-credit",
+      "title": "Lyft Monthly Credit",
+      "merchantName": "Lyft",
+      "category": "travel",
+      "cardName": "Chase Sapphire Reserve",
+      "fixedValue": 10,
+      "maxReward": 120,
+      "expiresAt": "2027-09-30",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve: monthly in-app Lyft credits through Sep 30, 2027 after adding the eligible card to Lyft. Verify activation terms.",
+      "period": "monthly",
+      "periodLimit": 10
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-trusted-traveler-credit",
+      "title": "Global Entry, TSA PreCheck or Nexus Credit",
+      "merchantName": "Global Entry",
+      "category": "travel",
+      "cardName": "Chase Sapphire Reserve",
+      "fixedValue": 120,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve: one trusted traveler application fee statement credit every four years. Pay directly with the card.",
+      "period": "once"
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-edit-hotel-credit",
+      "title": "The Edit Hotel Credit",
+      "merchantName": "Chase Travel",
+      "category": "travel",
+      "cardName": "Chase Sapphire Reserve",
+      "fixedValue": 250,
+      "maxReward": 500,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve: up to $250 per prepaid booking with The Edit, up to $500 annually. Two-night minimum; verify terms.",
+      "period": "annual",
+      "periodLimit": 250
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-select-hotel-credit",
+      "title": "Select Chase Travel Hotel Credit",
+      "merchantName": "Chase Travel",
+      "category": "travel",
+      "cardName": "Chase Sapphire Reserve",
+      "fixedValue": 250,
+      "expiresAt": "2026-12-31",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve: prepaid Chase Travel credit for eligible select hotel brands through Dec 31, 2026. Two-night minimum.",
+      "period": "once"
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-exclusive-tables-credit",
+      "title": "Sapphire Exclusive Tables Dining Credit",
+      "merchantName": "OpenTable",
+      "category": "dining",
+      "cardName": "Chase Sapphire Reserve",
+      "fixedValue": 150,
+      "maxReward": 300,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve: semiannual dining credits at Sapphire Exclusive Tables restaurants on OpenTable. Verify eligible restaurants.",
+      "period": "semiannual",
+      "periodLimit": 150
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-stubhub-credit",
+      "title": "Stubhub and viagogo Credit",
+      "merchantName": "StubHub",
+      "category": "catch-all",
+      "cardName": "Chase Sapphire Reserve",
+      "fixedValue": 150,
+      "maxReward": 300,
+      "expiresAt": "2027-12-31",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve: semiannual statement credits for StubHub and viagogo purchases through Dec 31, 2027. Activation required.",
+      "period": "semiannual",
+      "periodLimit": 150
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-apple-subscriptions",
+      "title": "Apple Tv and Apple Music Subscriptions",
+      "merchantName": "Apple",
+      "category": "streaming",
+      "cardName": "Chase Sapphire Reserve",
+      "fixedValue": 288,
+      "expiresAt": "2027-06-22",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve",
+            "Chase Sapphire Reserve"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve: complimentary Apple TV and Apple Music subscriptions through Jun 22, 2027. Verify activation terms.",
+      "period": "once"
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-business-annual-travel-credit",
+      "title": "Annual Travel Credit",
+      "merchantName": "Travel",
+      "category": "travel",
+      "cardName": "Chase Sapphire Reserve for Business",
+      "fixedValue": 300,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve for Business",
+            "Chase Sapphire Reserve Business"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve for Business: annual statement credits for eligible travel purchases. Purchases that qualify may not earn points.",
+      "period": "annual",
+      "periodLimit": 300
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-business-trusted-traveler-credit",
+      "title": "Global Entry, TSA PreCheck or Nexus Credit",
+      "merchantName": "Global Entry",
+      "category": "travel",
+      "cardName": "Chase Sapphire Reserve for Business",
+      "fixedValue": 120,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve for Business",
+            "Chase Sapphire Reserve Business"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve for Business: one trusted traveler application fee statement credit every four years. Pay directly with the card.",
+      "period": "once"
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-business-edit-hotel-credit",
+      "title": "The Edit Hotel Credit",
+      "merchantName": "Chase Travel",
+      "category": "travel",
+      "cardName": "Chase Sapphire Reserve for Business",
+      "fixedValue": 250,
+      "maxReward": 500,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve for Business",
+            "Chase Sapphire Reserve Business"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve for Business: up to $250 per prepaid booking with The Edit, up to $500 annually. Two-night minimum; verify terms.",
+      "period": "annual",
+      "periodLimit": 250
+    },
+    {
+      "id": "pub:chase-sapphire-reserve-business-select-hotel-credit",
+      "title": "Select Chase Travel Hotel Credit",
+      "merchantName": "Chase Travel",
+      "category": "travel",
+      "cardName": "Chase Sapphire Reserve for Business",
+      "fixedValue": 250,
+      "expiresAt": "2026-12-31",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve for Business",
+            "Chase Sapphire Reserve Business"
+          ]
+        }
+      ],
+      "notes": "Sapphire Reserve for Business: prepaid Chase Travel credit for eligible select hotel brands through Dec 31, 2026. Two-night minimum.",
+      "period": "once"
+    },
+    {
+      "id": "pub:chase-doordash-nonrestaurant-credit",
+      "title": "DoorDash Non-Restaurant Credit",
+      "merchantName": "DoorDash",
+      "category": "groceries",
+      "cardName": "Chase Sapphire Preferred",
+      "fixedValue": 10,
+      "maxReward": 120,
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Preferred",
+            "Chase Sapphire Preferred"
+          ]
+        }
+      ],
+      "notes": "Eligible Chase cards: monthly DoorDash non-restaurant promo. Activate DashPass and verify your card's current terms.",
+      "period": "monthly",
+      "periodLimit": 10
     },
     {
       "id": "pub:chase-sapphire-reserve-doordash-nonrestaurant-credit",
@@ -1238,6 +1506,7 @@
       "category": "groceries",
       "cardName": "Chase Sapphire Reserve",
       "fixedValue": 20,
+      "maxReward": 240,
       "cardMatchers": [
         {
           "issuer": "Chase",
@@ -1247,7 +1516,9 @@
           ]
         }
       ],
-      "notes": "Sapphire Reserve: two monthly $10 DoorDash promos for groceries, retail orders, and more after DashPass activation. Verify current terms."
+      "notes": "Sapphire Reserve: two monthly $10 DoorDash promos for groceries, retail orders, and more after DashPass activation. Verify current terms.",
+      "period": "monthly",
+      "periodLimit": 20
     },
     {
       "id": "pub:chase-doordash-restaurant-credit",
@@ -1256,6 +1527,7 @@
       "category": "dining",
       "cardName": "Chase Sapphire Reserve",
       "fixedValue": 5,
+      "maxReward": 60,
       "cardMatchers": [
         {
           "issuer": "Chase",
@@ -1265,7 +1537,9 @@
           ]
         }
       ],
-      "notes": "Sapphire Reserve: monthly DoorDash restaurant promo. Apply the promo at checkout; confirm current terms in the Chase app."
+      "notes": "Sapphire Reserve: monthly DoorDash restaurant promo. Apply the promo at checkout; confirm current terms in the Chase app.",
+      "period": "monthly",
+      "periodLimit": 5
     },
     {
       "id": "pub:chase-freedom-doordash-quarterly-nonrestaurant-credit",
@@ -1274,6 +1548,7 @@
       "category": "groceries",
       "cardName": "Chase Freedom",
       "fixedValue": 10,
+      "maxReward": 40,
       "expiresAt": "2027-12-31",
       "cardMatchers": [
         {
@@ -1287,7 +1562,9 @@
           ]
         }
       ],
-      "notes": "Freedom family: quarterly $10 off one qualifying non-restaurant DoorDash order after DashPass activation through Dec 31, 2027. Verify current terms."
+      "notes": "Freedom family: quarterly $10 off one qualifying non-restaurant DoorDash order after DashPass activation through Dec 31, 2027. Verify current terms.",
+      "period": "quarterly",
+      "periodLimit": 10
     },
     {
       "id": "pub:amex-gold-uber-cash",
@@ -1296,6 +1573,7 @@
       "category": "travel",
       "cardName": "American Express Gold Card",
       "fixedValue": 10,
+      "maxReward": 120,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1306,7 +1584,30 @@
           ]
         }
       ],
-      "notes": "Gold Card: monthly Uber Cash for U.S. rides or Uber Eats after adding the card to Uber. Verify enrollment and current terms."
+      "notes": "Gold Card: monthly Uber Cash for U.S. rides or Uber Eats after adding the card to Uber. Verify enrollment and current terms.",
+      "period": "monthly",
+      "periodLimit": 10
+    },
+    {
+      "id": "pub:amex-green-clear-plus-credit",
+      "title": "CLEAR Plus Credit",
+      "merchantName": "CLEAR Plus",
+      "category": "travel",
+      "cardName": "American Express Green Card",
+      "fixedValue": 209,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Green",
+            "Amex Green",
+            "Green Card"
+          ]
+        }
+      ],
+      "notes": "Green Card: annual CLEAR Plus statement credit after paying with the card. Enrollment and CLEAR terms apply.",
+      "period": "annual",
+      "periodLimit": 209
     },
     {
       "id": "pub:amex-gold-dunkin-credit",
@@ -1315,6 +1616,7 @@
       "category": "dining",
       "cardName": "American Express Gold Card",
       "fixedValue": 7,
+      "maxReward": 84,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1325,7 +1627,9 @@
           ]
         }
       ],
-      "notes": "Gold Card: monthly Dunkin' statement credit after enrollment. Confirm current terms in your Amex account."
+      "notes": "Gold Card: monthly Dunkin' statement credit after enrollment. Confirm current terms in your Amex account.",
+      "period": "monthly",
+      "periodLimit": 7
     },
     {
       "id": "pub:amex-gold-dining-credit",
@@ -1334,6 +1638,7 @@
       "category": "dining",
       "cardName": "American Express Gold Card",
       "fixedValue": 10,
+      "maxReward": 120,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1344,7 +1649,9 @@
           ]
         }
       ],
-      "notes": "Gold Card: monthly dining credit for eligible partners such as Grubhub, Five Guys, The Cheesecake Factory, Goldbelly, Wine.com, and Wonder. Enrollment required."
+      "notes": "Gold Card: monthly dining credit for eligible partners such as Grubhub, Five Guys, The Cheesecake Factory, Goldbelly, Wine.com, and Wonder. Enrollment required.",
+      "period": "monthly",
+      "periodLimit": 10
     },
     {
       "id": "pub:amex-gold-resy-credit",
@@ -1353,6 +1660,7 @@
       "category": "dining",
       "cardName": "American Express Gold Card",
       "fixedValue": 50,
+      "maxReward": 100,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1363,7 +1671,9 @@
           ]
         }
       ],
-      "notes": "Gold Card: semiannual Resy credit after enrollment. Verify eligible U.S. Resy restaurants and current terms."
+      "notes": "Gold Card: semiannual Resy credit after enrollment. Verify eligible U.S. Resy restaurants and current terms.",
+      "period": "semiannual",
+      "periodLimit": 50
     },
     {
       "id": "pub:amex-platinum-uber-cash",
@@ -1372,6 +1682,7 @@
       "category": "travel",
       "cardName": "American Express Platinum Card",
       "fixedValue": 15,
+      "maxReward": 200,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1382,7 +1693,179 @@
           ]
         }
       ],
-      "notes": "Platinum Card: monthly Uber Cash for U.S. rides or orders, with a higher December amount. Add the card to Uber and verify terms."
+      "notes": "Platinum Card: monthly Uber Cash for U.S. rides or orders, with a higher December amount. Add the card to Uber and verify terms.",
+      "period": "monthly",
+      "periodLimit": 15
+    },
+    {
+      "id": "pub:amex-platinum-uber-one-credit",
+      "title": "Uber One Credit",
+      "merchantName": "Uber One",
+      "category": "travel",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 10,
+      "maxReward": 120,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: monthly statement credit for an auto-renewing Uber One membership after paying with the card. Verify terms.",
+      "period": "monthly",
+      "periodLimit": 10
+    },
+    {
+      "id": "pub:amex-platinum-airline-fee-credit",
+      "title": "Airline Fee Credit",
+      "merchantName": "Airline Fees",
+      "category": "travel",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 200,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: annual statement credits for incidental fees charged by one selected qualifying airline. Enrollment required.",
+      "period": "annual",
+      "periodLimit": 200
+    },
+    {
+      "id": "pub:amex-platinum-hotel-credit",
+      "title": "Fine Hotels and The Hotel Collection Credit",
+      "merchantName": "American Express Travel",
+      "category": "travel",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 300,
+      "maxReward": 600,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: semiannual prepaid hotel credits through Amex Travel for Fine Hotels + Resorts or The Hotel Collection. Verify terms.",
+      "period": "semiannual",
+      "periodLimit": 300
+    },
+    {
+      "id": "pub:amex-platinum-clear-plus-credit",
+      "title": "CLEAR Plus Credit",
+      "merchantName": "CLEAR Plus",
+      "category": "travel",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 209,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: annual CLEAR Plus statement credit after paying with the card. Enrollment and CLEAR terms apply.",
+      "period": "annual",
+      "periodLimit": 209
+    },
+    {
+      "id": "pub:amex-platinum-trusted-traveler-credit",
+      "title": "Global Entry or TSA PreCheck Credit",
+      "merchantName": "Global Entry",
+      "category": "travel",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 120,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: Global Entry statement credit every 4 years or TSA PreCheck credit every 4.5 years. Verify provider terms.",
+      "period": "once"
+    },
+    {
+      "id": "pub:amex-platinum-lululemon-credit",
+      "title": "Lululemon Credit",
+      "merchantName": "lululemon",
+      "category": "catch-all",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 75,
+      "maxReward": 300,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: quarterly statement credits for eligible U.S. lululemon retail and lululemon.com purchases. Enrollment required.",
+      "period": "quarterly",
+      "periodLimit": 75
+    },
+    {
+      "id": "pub:amex-platinum-oura-ring-credit",
+      "title": "Oura Ring Credit",
+      "merchantName": "Oura Ring",
+      "category": "catch-all",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 200,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: annual statement credit for eligible Oura Ring purchases at ouraring.com. Enrollment required.",
+      "period": "annual",
+      "periodLimit": 200
+    },
+    {
+      "id": "pub:amex-platinum-equinox-credit",
+      "title": "Equinox Credit",
+      "merchantName": "Equinox",
+      "category": "catch-all",
+      "cardName": "American Express Platinum Card",
+      "fixedValue": 300,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Platinum",
+            "Amex Platinum",
+            "Platinum Card"
+          ]
+        }
+      ],
+      "notes": "Platinum Card: annual statement credits for eligible Equinox club or Equinox+ subscriptions. Enrollment required.",
+      "period": "annual",
+      "periodLimit": 300
     },
     {
       "id": "pub:amex-platinum-digital-entertainment-credit",
@@ -1391,6 +1874,7 @@
       "category": "streaming",
       "cardName": "American Express Platinum Card",
       "fixedValue": 25,
+      "maxReward": 300,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1401,7 +1885,9 @@
           ]
         }
       ],
-      "notes": "Platinum Card: monthly credit for eligible streaming/news partners such as Disney+, Hulu, ESPN, Peacock, Paramount+, YouTube Premium, YouTube TV, NYT, WSJ, and others. Enrollment required."
+      "notes": "Platinum Card: monthly credit for eligible streaming/news partners such as Disney+, Hulu, ESPN, Peacock, Paramount+, YouTube Premium, YouTube TV, NYT, WSJ, and others. Enrollment required.",
+      "period": "monthly",
+      "periodLimit": 25
     },
     {
       "id": "pub:amex-platinum-walmart-plus-credit",
@@ -1410,6 +1896,7 @@
       "category": "online_shopping",
       "cardName": "American Express Platinum Card",
       "fixedValue": 13,
+      "maxReward": 155,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1420,7 +1907,9 @@
           ]
         }
       ],
-      "notes": "Platinum Card: monthly Walmart+ membership statement credit after using the card for the auto-renewing membership. Verify terms."
+      "notes": "Platinum Card: monthly Walmart+ membership statement credit after using the card for the auto-renewing membership. Verify terms.",
+      "period": "monthly",
+      "periodLimit": 13
     },
     {
       "id": "pub:amex-platinum-resy-credit",
@@ -1429,6 +1918,7 @@
       "category": "dining",
       "cardName": "American Express Platinum Card",
       "fixedValue": 100,
+      "maxReward": 400,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1439,7 +1929,9 @@
           ]
         }
       ],
-      "notes": "Platinum Card: quarterly Resy credit after enrollment. Confirm eligible purchases and current terms in Amex."
+      "notes": "Platinum Card: quarterly Resy credit after enrollment. Confirm eligible purchases and current terms in Amex.",
+      "period": "quarterly",
+      "periodLimit": 100
     },
     {
       "id": "pub:amex-blue-cash-everyday-disney-credit",
@@ -1448,6 +1940,7 @@
       "category": "streaming",
       "cardName": "Blue Cash Everyday Card",
       "fixedValue": 7,
+      "maxReward": 84,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1456,7 +1949,9 @@
           ]
         }
       ],
-      "notes": "Blue Cash Everyday: monthly Disney streaming credit for eligible Disney+, Hulu, or ESPN subscriptions after enrollment."
+      "notes": "Blue Cash Everyday: monthly Disney streaming credit for eligible Disney+, Hulu, or ESPN subscriptions after enrollment.",
+      "period": "monthly",
+      "periodLimit": 7
     },
     {
       "id": "pub:amex-blue-cash-preferred-disney-credit",
@@ -1465,6 +1960,7 @@
       "category": "streaming",
       "cardName": "Blue Cash Preferred Card",
       "fixedValue": 10,
+      "maxReward": 120,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1473,7 +1969,9 @@
           ]
         }
       ],
-      "notes": "Blue Cash Preferred: monthly Disney streaming credit for eligible Disney+, Hulu, or ESPN subscriptions after enrollment."
+      "notes": "Blue Cash Preferred: monthly Disney streaming credit for eligible Disney+, Hulu, or ESPN subscriptions after enrollment.",
+      "period": "monthly",
+      "periodLimit": 10
     },
     {
       "id": "pub:amex-business-gold-walmart-plus-credit",
@@ -1482,6 +1980,7 @@
       "category": "online_shopping",
       "cardName": "American Express Business Gold Card",
       "fixedValue": 13,
+      "maxReward": 155,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1491,7 +1990,9 @@
           ]
         }
       ],
-      "notes": "Business Gold: monthly Walmart+ membership credit after enrollment. Verify current terms and eligible membership charges."
+      "notes": "Business Gold: monthly Walmart+ membership credit after enrollment. Verify current terms and eligible membership charges.",
+      "period": "monthly",
+      "periodLimit": 13
     },
     {
       "id": "pub:amex-business-gold-flex-business-credit",
@@ -1500,6 +2001,7 @@
       "category": "shipping",
       "cardName": "American Express Business Gold Card",
       "fixedValue": 20,
+      "maxReward": 240,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1509,7 +2011,130 @@
           ]
         }
       ],
-      "notes": "Business Gold: shared monthly credit for eligible U.S. FedEx, Grubhub, and office supply purchases. Track the merchant you expect to use."
+      "notes": "Business Gold: shared monthly credit for eligible U.S. FedEx, Grubhub, and office supply purchases. Track the merchant you expect to use.",
+      "period": "monthly",
+      "periodLimit": 20
+    },
+    {
+      "id": "pub:amex-business-gold-chatgpt-business-credit",
+      "title": "Chatgpt Business Credit",
+      "merchantName": "ChatGPT Business",
+      "category": "streaming",
+      "cardName": "American Express Business Gold Card",
+      "fixedValue": 300,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Business Gold",
+            "Business Gold Card"
+          ]
+        }
+      ],
+      "notes": "Business Gold: annual statement credits for eligible U.S. ChatGPT Business subscription purchases. Verify current Amex terms.",
+      "period": "annual",
+      "periodLimit": 300
+    },
+    {
+      "id": "pub:amex-business-platinum-hotel-credit",
+      "title": "Fine Hotels and The Hotel Collection Credit",
+      "merchantName": "American Express Travel",
+      "category": "travel",
+      "cardName": "American Express Business Platinum Card",
+      "fixedValue": 300,
+      "maxReward": 600,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Business Platinum",
+            "American Express Business Platinum"
+          ]
+        }
+      ],
+      "notes": "Business Platinum: semiannual prepaid hotel credits through Amex Travel. The Hotel Collection requires a two-night stay.",
+      "period": "semiannual",
+      "periodLimit": 300
+    },
+    {
+      "id": "pub:amex-business-platinum-airline-fee-credit",
+      "title": "Airline Fee Credit",
+      "merchantName": "Airline Fees",
+      "category": "travel",
+      "cardName": "American Express Business Platinum Card",
+      "fixedValue": 200,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Business Platinum",
+            "American Express Business Platinum"
+          ]
+        }
+      ],
+      "notes": "Business Platinum: annual statement credits for incidental fees charged by one selected qualifying airline. Enrollment required.",
+      "period": "annual",
+      "periodLimit": 200
+    },
+    {
+      "id": "pub:amex-business-platinum-clear-plus-credit",
+      "title": "CLEAR Plus Credit",
+      "merchantName": "CLEAR Plus",
+      "category": "travel",
+      "cardName": "American Express Business Platinum Card",
+      "fixedValue": 209,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Business Platinum",
+            "American Express Business Platinum"
+          ]
+        }
+      ],
+      "notes": "Business Platinum: annual CLEAR Plus statement credit after paying with the card. Enrollment and CLEAR terms apply.",
+      "period": "annual",
+      "periodLimit": 209
+    },
+    {
+      "id": "pub:amex-business-platinum-hilton-credit",
+      "title": "Hilton For Business Credit",
+      "merchantName": "Hilton",
+      "category": "travel",
+      "cardName": "American Express Business Platinum Card",
+      "fixedValue": 50,
+      "maxReward": 200,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Business Platinum",
+            "American Express Business Platinum"
+          ]
+        }
+      ],
+      "notes": "Business Platinum: quarterly credits for eligible purchases made directly with Hilton after Hilton for Business enrollment.",
+      "period": "quarterly",
+      "periodLimit": 50
+    },
+    {
+      "id": "pub:amex-business-platinum-trusted-traveler-credit",
+      "title": "Global Entry or TSA PreCheck Credit",
+      "merchantName": "Global Entry",
+      "category": "travel",
+      "cardName": "American Express Business Platinum Card",
+      "fixedValue": 120,
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Business Platinum",
+            "American Express Business Platinum"
+          ]
+        }
+      ],
+      "notes": "Business Platinum: Global Entry statement credit every 4 years or TSA PreCheck credit every 4.5 years. Verify terms.",
+      "period": "once"
     },
     {
       "id": "pub:amex-marriott-brilliant-dining-credit",
@@ -1518,6 +2143,7 @@
       "category": "dining",
       "cardName": "Marriott Bonvoy Brilliant American Express Card",
       "fixedValue": 25,
+      "maxReward": 300,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1527,7 +2153,9 @@
           ]
         }
       ],
-      "notes": "Marriott Bonvoy Brilliant: monthly dining statement credit at eligible restaurants worldwide. Verify exclusions and current terms."
+      "notes": "Marriott Bonvoy Brilliant: monthly dining statement credit at eligible restaurants worldwide. Verify exclusions and current terms.",
+      "period": "monthly",
+      "periodLimit": 25
     },
     {
       "id": "pub:amex-delta-platinum-resy-credit",
@@ -1536,6 +2164,7 @@
       "category": "dining",
       "cardName": "Delta SkyMiles Platinum American Express Card",
       "fixedValue": 10,
+      "maxReward": 120,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1545,7 +2174,9 @@
           ]
         }
       ],
-      "notes": "Delta SkyMiles Platinum: monthly Resy credit after enrollment. Confirm eligible U.S. Resy purchases in Amex."
+      "notes": "Delta SkyMiles Platinum: monthly Resy credit after enrollment. Confirm eligible U.S. Resy purchases in Amex.",
+      "period": "monthly",
+      "periodLimit": 10
     },
     {
       "id": "pub:amex-delta-platinum-rideshare-credit",
@@ -1554,6 +2185,7 @@
       "category": "travel",
       "cardName": "Delta SkyMiles Platinum American Express Card",
       "fixedValue": 10,
+      "maxReward": 120,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1563,7 +2195,9 @@
           ]
         }
       ],
-      "notes": "Delta SkyMiles Platinum: monthly U.S. rideshare credit after enrollment. Delivery and non-rideshare services are excluded."
+      "notes": "Delta SkyMiles Platinum: monthly U.S. rideshare credit after enrollment. Delivery and non-rideshare services are excluded.",
+      "period": "monthly",
+      "periodLimit": 10
     },
     {
       "id": "pub:amex-delta-reserve-resy-credit",
@@ -1572,6 +2206,7 @@
       "category": "dining",
       "cardName": "Delta SkyMiles Reserve American Express Card",
       "fixedValue": 20,
+      "maxReward": 240,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1581,7 +2216,9 @@
           ]
         }
       ],
-      "notes": "Delta SkyMiles Reserve: monthly Resy credit after enrollment. Confirm eligible U.S. Resy purchases in Amex."
+      "notes": "Delta SkyMiles Reserve: monthly Resy credit after enrollment. Confirm eligible U.S. Resy purchases in Amex.",
+      "period": "monthly",
+      "periodLimit": 20
     },
     {
       "id": "pub:amex-delta-reserve-rideshare-credit",
@@ -1590,6 +2227,7 @@
       "category": "travel",
       "cardName": "Delta SkyMiles Reserve American Express Card",
       "fixedValue": 10,
+      "maxReward": 120,
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -1599,7 +2237,9 @@
           ]
         }
       ],
-      "notes": "Delta SkyMiles Reserve: monthly U.S. rideshare credit after enrollment. Delivery and non-rideshare services are excluded."
+      "notes": "Delta SkyMiles Reserve: monthly U.S. rideshare credit after enrollment. Delivery and non-rideshare services are excluded.",
+      "period": "monthly",
+      "periodLimit": 10
     },
     {
       "id": "pub:capital-one-venture-x-travel-credit",
@@ -1617,7 +2257,9 @@
           ]
         }
       ],
-      "notes": "Venture X: annual travel credit for eligible Capital One Travel bookings. Confirm current terms before relying on it."
+      "notes": "Venture X: annual travel credit for eligible Capital One Travel bookings. Confirm current terms before relying on it.",
+      "period": "annual",
+      "periodLimit": 300
     },
     {
       "id": "pub:capital-one-venture-x-business-travel-credit",
@@ -1635,7 +2277,29 @@
           ]
         }
       ],
-      "notes": "Venture X Business: annual travel credit for eligible Capital One Travel bookings. Confirm current terms before relying on it."
+      "notes": "Venture X Business: annual travel credit for eligible Capital One Travel bookings. Confirm current terms before relying on it.",
+      "period": "annual",
+      "periodLimit": 300
+    },
+    {
+      "id": "pub:capital-one-venture-x-business-anniversary-miles",
+      "title": "Anniversary Miles",
+      "merchantName": "Capital One Travel",
+      "category": "travel",
+      "cardName": "Capital One Venture X Business",
+      "fixedValue": 100,
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "Venture X Business",
+            "Capital One Venture X Business"
+          ]
+        }
+      ],
+      "notes": "Venture X Business: 10,000 anniversary bonus miles each year after your first account anniversary. Value shown as travel statement value.",
+      "period": "annual",
+      "periodLimit": 100
     },
     {
       "id": "pub:capital-one-venture-global-entry-credit",
@@ -1655,7 +2319,28 @@
           ]
         }
       ],
-      "notes": "Eligible Capital One travel cards: statement credit for Global Entry or TSA PreCheck once every four years. Verify card eligibility."
+      "notes": "Eligible Capital One travel cards: statement credit for Global Entry or TSA PreCheck once every four years. Verify card eligibility.",
+      "period": "once"
+    },
+    {
+      "id": "pub:capital-one-venture-x-anniversary-miles",
+      "title": "Anniversary Miles",
+      "merchantName": "Capital One Travel",
+      "category": "travel",
+      "cardName": "Capital One Venture X",
+      "fixedValue": 100,
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "Venture X",
+            "Venture X Rewards"
+          ]
+        }
+      ],
+      "notes": "Venture X: 10,000 anniversary bonus miles each year after your first account anniversary. Value shown as travel statement value.",
+      "period": "annual",
+      "periodLimit": 100
     },
     {
       "id": "pub:citi-strata-premier-hotel-credit",
@@ -1675,7 +2360,269 @@
           ]
         }
       ],
-      "notes": "Citi Strata Premier: annual hotel savings on a single eligible Citi Travel hotel stay of $500+ before taxes and fees. Verify terms."
+      "notes": "Citi Strata Premier: annual hotel savings on a single eligible Citi Travel hotel stay of $500+ before taxes and fees. Verify terms.",
+      "period": "annual",
+      "periodLimit": 100
+    },
+    {
+      "id": "pub:citi-strata-elite-hotel-credit",
+      "title": "Citi Travel Hotel Credit",
+      "merchantName": "Citi Travel",
+      "category": "travel",
+      "cardName": "Citi Strata Elite",
+      "fixedValue": 300,
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Strata Elite",
+            "Citi Strata Elite"
+          ]
+        }
+      ],
+      "notes": "Citi Strata Elite: annual hotel benefit for eligible Citi Travel hotel stays of two nights or more. Verify current terms.",
+      "period": "annual",
+      "periodLimit": 300
+    },
+    {
+      "id": "pub:citi-strata-elite-splurge-credit",
+      "title": "Splurge Credit",
+      "merchantName": null,
+      "category": "catch-all",
+      "cardName": "Citi Strata Elite",
+      "fixedValue": 200,
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Strata Elite",
+            "Citi Strata Elite"
+          ]
+        }
+      ],
+      "notes": "Citi Strata Elite: annual statement credits for your selected eligible brands such as American Airlines, Best Buy, or Live Nation.",
+      "period": "annual",
+      "periodLimit": 200
+    },
+    {
+      "id": "pub:citi-strata-elite-blacklane-credit",
+      "title": "Blacklane Credit",
+      "merchantName": "Blacklane",
+      "category": "travel",
+      "cardName": "Citi Strata Elite",
+      "fixedValue": 100,
+      "maxReward": 200,
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Strata Elite",
+            "Citi Strata Elite"
+          ]
+        }
+      ],
+      "notes": "Citi Strata Elite: semiannual credits for eligible Blacklane purchases. Verify booking and statement credit terms.",
+      "period": "semiannual",
+      "periodLimit": 100
+    },
+    {
+      "id": "pub:citi-aadvantage-executive-trusted-traveler-credit",
+      "title": "Global Entry or TSA PreCheck Credit",
+      "merchantName": "Global Entry",
+      "category": "travel",
+      "cardName": "Citi / AAdvantage Executive World Elite Mastercard",
+      "fixedValue": 120,
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "AAdvantage Executive",
+            "Citi AAdvantage Executive"
+          ]
+        }
+      ],
+      "notes": "Citi AAdvantage Executive: Global Entry or TSA PreCheck application fee credit every 4 years. Verify current terms.",
+      "period": "once"
+    },
+    {
+      "id": "pub:citi-aadvantage-globe-trusted-traveler-credit",
+      "title": "Global Entry or TSA PreCheck Credit",
+      "merchantName": "Global Entry",
+      "category": "travel",
+      "cardName": "Citi / AAdvantage Globe Mastercard",
+      "fixedValue": 120,
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "AAdvantage Globe",
+            "Citi AAdvantage Globe"
+          ]
+        }
+      ],
+      "notes": "Citi AAdvantage Globe: trusted traveler application fee statement credit for eligible Global Entry or TSA PreCheck purchases. Verify current terms.",
+      "period": "once"
+    },
+    {
+      "id": "pub:citi-aadvantage-globe-inflight-credit",
+      "title": "American Airlines Inflight Credit",
+      "merchantName": "American Airlines",
+      "category": "travel",
+      "cardName": "Citi / AAdvantage Globe Mastercard",
+      "fixedValue": 100,
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "AAdvantage Globe",
+            "Citi AAdvantage Globe"
+          ]
+        }
+      ],
+      "notes": "Citi AAdvantage Globe: annual statement credits for eligible American Airlines inflight purchases. Verify current terms.",
+      "period": "annual",
+      "periodLimit": 100
+    },
+    {
+      "id": "pub:citi-aadvantage-globe-splurge-credit",
+      "title": "Lifestyle Credit",
+      "merchantName": null,
+      "category": "catch-all",
+      "cardName": "Citi / AAdvantage Globe Mastercard",
+      "fixedValue": 100,
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "AAdvantage Globe",
+            "Citi AAdvantage Globe"
+          ]
+        }
+      ],
+      "notes": "Citi AAdvantage Globe: annual statement credits for selected eligible brands such as 1stDibs, AAdvantage Hotels, Future Personal Training, and Live Nation.",
+      "period": "annual",
+      "periodLimit": 100
+    },
+    {
+      "id": "pub:citi-aadvantage-globe-turo-credit",
+      "title": "Turo Credit",
+      "merchantName": "Turo",
+      "category": "travel",
+      "cardName": "Citi / AAdvantage Globe Mastercard",
+      "fixedValue": 30,
+      "maxReward": 240,
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "AAdvantage Globe",
+            "Citi AAdvantage Globe"
+          ]
+        }
+      ],
+      "notes": "Citi AAdvantage Globe: monthly statement credits for eligible Turo purchases made through the card's Turo booking path. Verify current terms.",
+      "period": "monthly",
+      "periodLimit": 30
+    },
+    {
+      "id": "pub:wells-fargo-autograph-journey-airline-credit",
+      "title": "Annual Airline Credit",
+      "merchantName": "Airlines",
+      "category": "travel",
+      "cardName": "Wells Fargo Autograph Journey Card",
+      "fixedValue": 50,
+      "minSpend": 50,
+      "cardMatchers": [
+        {
+          "issuer": "Wells Fargo",
+          "names": [
+            "Wells Fargo Autograph Journey",
+            "Autograph Journey"
+          ]
+        }
+      ],
+      "notes": "Autograph Journey: one annual statement credit after the first airline purchase of at least $50. Verify merchant category terms.",
+      "period": "annual",
+      "periodLimit": 50
+    },
+    {
+      "id": "pub:us-bank-altitude-connect-trusted-traveler-credit",
+      "title": "Global Entry or TSA PreCheck Credit",
+      "merchantName": "Global Entry",
+      "category": "travel",
+      "cardName": "U.S. Bank Altitude Connect Visa Signature Card",
+      "fixedValue": 100,
+      "cardMatchers": [
+        {
+          "issuer": "US Bank",
+          "names": [
+            "U.S. Bank Altitude Connect",
+            "Altitude Connect"
+          ]
+        }
+      ],
+      "notes": "Altitude Connect: statement credit after paying a Global Entry or TSA PreCheck application fee with the card. Verify terms.",
+      "period": "once"
+    },
+    {
+      "id": "pub:us-bank-altitude-go-streaming-credit",
+      "title": "Streaming Service Credit",
+      "merchantName": "Streaming Services",
+      "category": "streaming",
+      "cardName": "U.S. Bank Altitude Go Visa Signature Card",
+      "fixedValue": 15,
+      "cardMatchers": [
+        {
+          "issuer": "US Bank",
+          "names": [
+            "U.S. Bank Altitude Go Visa Signature Card",
+            "Altitude Go Visa Signature Card"
+          ]
+        }
+      ],
+      "notes": "Altitude Go: annual streaming service credit for eligible purchases such as Netflix, Apple TV, Spotify, and more. Verify current terms.",
+      "period": "annual",
+      "periodLimit": 15
+    },
+    {
+      "id": "pub:us-bank-triple-cash-software-credit",
+      "title": "Software Subscription Credit",
+      "merchantName": "QuickBooks",
+      "category": "online_shopping",
+      "cardName": "U.S. Bank Triple Cash Rewards Visa Business Card",
+      "fixedValue": 100,
+      "cardMatchers": [
+        {
+          "issuer": "US Bank",
+          "names": [
+            "Triple Cash Rewards",
+            "U.S. Bank Triple Cash"
+          ]
+        }
+      ],
+      "notes": "Triple Cash Business: annual credit for eligible recurring software subscriptions such as FreshBooks or QuickBooks. Verify terms.",
+      "period": "annual",
+      "periodLimit": 100
+    },
+    {
+      "id": "pub:us-bank-business-altitude-connect-rideshare-credit",
+      "title": "Taxi and Rideshare Credit",
+      "merchantName": "Rideshare",
+      "category": "travel",
+      "cardName": "U.S. Bank Business Altitude Connect Visa Signature Card",
+      "fixedValue": 25,
+      "cardMatchers": [
+        {
+          "issuer": "US Bank",
+          "names": [
+            "Business Altitude Connect",
+            "U.S. Bank Business Altitude Connect"
+          ]
+        }
+      ],
+      "notes": "Business Altitude Connect: $25 statement credit after three consecutive monthly taxi or rideshare transactions. Verify timing.",
+      "period": "monthly",
+      "periodLimit": 25
     },
     {
       "id": "pub:bofa-premium-rewards-airline-incidental-credit",
@@ -1692,7 +2639,27 @@
           ]
         }
       ],
-      "notes": "Premium Rewards: annual airline incidental statement credits for qualifying purchases such as baggage, seat upgrades, in-flight services, and lounge fees."
+      "notes": "Premium Rewards: annual airline incidental statement credits for qualifying purchases such as baggage, seat upgrades, in-flight services, and lounge fees.",
+      "period": "annual",
+      "periodLimit": 100
+    },
+    {
+      "id": "pub:bofa-premium-rewards-trusted-traveler-credit",
+      "title": "Global Entry or TSA PreCheck Credit",
+      "merchantName": "Global Entry",
+      "category": "travel",
+      "cardName": "Bank of America Premium Rewards",
+      "fixedValue": 100,
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Premium Rewards"
+          ]
+        }
+      ],
+      "notes": "Premium Rewards: airport security statement credit toward Global Entry or TSA PreCheck application fees every four years.",
+      "period": "once"
     },
     {
       "id": "pub:bofa-premium-rewards-elite-lifestyle-credit",
@@ -1709,7 +2676,9 @@
           ]
         }
       ],
-      "notes": "Premium Rewards Elite: annual lifestyle statement credits for eligible streaming, food delivery, fitness, and rideshare purchases. Verify current terms."
+      "notes": "Premium Rewards Elite: annual lifestyle statement credits for eligible streaming, food delivery, fitness, and rideshare purchases. Verify current terms.",
+      "period": "annual",
+      "periodLimit": 150
     },
     {
       "id": "pub:bofa-premium-rewards-elite-airline-incidental-credit",
@@ -1726,7 +2695,27 @@
           ]
         }
       ],
-      "notes": "Premium Rewards Elite: annual airline incidental statement credits for qualifying purchases such as baggage, seat upgrades, in-flight services, and lounge fees."
+      "notes": "Premium Rewards Elite: annual airline incidental statement credits for qualifying purchases such as baggage, seat upgrades, in-flight services, and lounge fees.",
+      "period": "annual",
+      "periodLimit": 300
+    },
+    {
+      "id": "pub:bofa-premium-rewards-elite-trusted-traveler-credit",
+      "title": "Global Entry or TSA PreCheck Credit",
+      "merchantName": "Global Entry",
+      "category": "travel",
+      "cardName": "Bank of America Premium Rewards Elite",
+      "fixedValue": 120,
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Premium Rewards Elite"
+          ]
+        }
+      ],
+      "notes": "Premium Rewards Elite: airport security statement credit toward Global Entry or TSA PreCheck application fees every four years.",
+      "period": "once"
     }
   ],
   "PUBLIC_WELCOME_BONUSES": [
@@ -1840,6 +2829,91 @@
       "notes": "Public Chase page showed a 100,000-point new offer after $8,000 in 3 months. Business-card eligibility applies."
     },
     {
+      "id": "bonus:chase-ink-business-cash-750-6000-90",
+      "issuer": "Chase",
+      "cardName": "Ink Business Cash",
+      "title": "Ink Business Cash Bonus",
+      "rewardAmount": 750,
+      "rewardCurrency": "CASH",
+      "spendRequired": 6000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-06-01",
+      "source": "https://creditcards.chase.com/business-credit-cards/ink/cash",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Ink Business Cash"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed $750 cash back after $6,000 in 3 months. Business-card eligibility applies."
+    },
+    {
+      "id": "bonus:chase-ink-business-unlimited-750-6000-90",
+      "issuer": "Chase",
+      "cardName": "Ink Business Unlimited",
+      "title": "Ink Business Unlimited Bonus",
+      "rewardAmount": 750,
+      "rewardCurrency": "CASH",
+      "spendRequired": 6000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-06-01",
+      "source": "https://creditcards.chase.com/business-credit-cards/ink/unlimited",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Ink Business Unlimited"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed $750 cash back after $6,000 in 3 months. Business-card eligibility applies."
+    },
+    {
+      "id": "bonus:chase-ink-business-premier-1000-10000-90",
+      "issuer": "Chase",
+      "cardName": "Ink Business Premier",
+      "title": "Ink Business Premier Bonus",
+      "rewardAmount": 1000,
+      "rewardCurrency": "CASH",
+      "spendRequired": 10000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-06-01",
+      "source": "https://creditcards.chase.com/business-credit-cards/ink/premier",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Ink Business Premier"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed $1,000 cash back after $10,000 in 3 months. Business-card eligibility applies."
+    },
+    {
+      "id": "bonus:chase-sapphire-reserve-business-150000-20000-90",
+      "issuer": "Chase",
+      "cardName": "Chase Sapphire Reserve for Business",
+      "title": "Sapphire Reserve Business Welcome Bonus",
+      "rewardAmount": 150000,
+      "rewardCurrency": "CHASE_UR",
+      "spendRequired": 20000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-06-01",
+      "source": "https://creditcards.chase.com/business-credit-cards/sapphire/reserve",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Sapphire Reserve for Business",
+            "Chase Sapphire Reserve Business"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed 150,000 points after $20,000 in 3 months. Business-card eligibility applies."
+    },
+    {
       "id": "bonus:capital-one-venture-x-75000-4000-90",
       "issuer": "Capital One",
       "cardName": "Venture X Rewards",
@@ -1882,6 +2956,51 @@
         }
       ],
       "notes": "Public Capital One page showed 75,000 miles after $4,000 in 3 months. Verify before tracking."
+    },
+    {
+      "id": "bonus:capital-one-ventureone-20000-500-90",
+      "issuer": "Capital One",
+      "cardName": "VentureOne Rewards",
+      "title": "Ventureone Miles Bonus",
+      "rewardAmount": 20000,
+      "rewardCurrency": "CAPITAL_ONE",
+      "spendRequired": 500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-06-01",
+      "source": "https://www.capitalone.com/credit-cards/",
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "VentureOne Rewards",
+            "Capital One VentureOne Rewards",
+            "VentureOne"
+          ]
+        }
+      ],
+      "notes": "Public Capital One page showed 20,000 miles after $500 in 3 months. Verify Venture-family 48-month limits."
+    },
+    {
+      "id": "bonus:capital-one-venture-x-business-150000-30000-90",
+      "issuer": "Capital One",
+      "cardName": "Venture X Business",
+      "title": "Venture X Business Miles Bonus",
+      "rewardAmount": 150000,
+      "rewardCurrency": "CAPITAL_ONE",
+      "spendRequired": 30000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-06-01",
+      "source": "https://www.capitalone.com/small-business/credit-cards/venture-x-business/",
+      "cardMatchers": [
+        {
+          "issuer": "Capital One",
+          "names": [
+            "Venture X Business",
+            "Capital One Venture X Business"
+          ]
+        }
+      ],
+      "notes": "Public Capital One page showed 150,000 miles after $30,000 in 3 months. Business-card eligibility applies."
     },
     {
       "id": "bonus:capital-one-savor-200-500-90",
@@ -1952,6 +3071,30 @@
       "notes": "Public Amex page showed an as-high-as 175,000 point offer after $12,000 in 6 months. Edit amount if your approved offer differs."
     },
     {
+      "id": "bonus:amex-gold-100000-6000-180",
+      "issuer": "American Express",
+      "cardName": "American Express Gold Card",
+      "title": "Gold Card Welcome Offer",
+      "rewardAmount": 100000,
+      "rewardCurrency": "AMEX_MR",
+      "spendRequired": 6000,
+      "spendWindowDays": 180,
+      "isVariableOffer": true,
+      "verifiedAt": "2026-06-01",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/gold-card/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Gold",
+            "Amex Gold",
+            "Gold Card"
+          ]
+        }
+      ],
+      "notes": "Public Amex page showed an as-high-as 100,000 point offer after $6,000 in 6 months. Edit amount if approved offer differs."
+    },
+    {
       "id": "bonus:amex-blue-cash-preferred-300-3000-180",
       "issuer": "American Express",
       "cardName": "American Express Blue Cash Preferred Card",
@@ -2020,6 +3163,96 @@
       "notes": "Public Amex page showed 70,000 miles after $3,000 plus 20,000 more after an additional $2,000 within 6 months."
     },
     {
+      "id": "bonus:amex-hilton-honors-100000-2000-180",
+      "issuer": "American Express",
+      "cardName": "Hilton Honors American Express Card",
+      "title": "Hilton Honors Welcome Offer",
+      "rewardAmount": 100000,
+      "rewardCurrency": "HILTON_HONORS",
+      "spendRequired": 2000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-06-01",
+      "endsAt": "2026-07-29",
+      "source": "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Hilton Honors American Express Card"
+          ]
+        }
+      ],
+      "notes": "Limited-time public Amex page showed 100,000 Hilton points plus a $100 statement credit after $2,000 in 6 months."
+    },
+    {
+      "id": "bonus:amex-hilton-surpass-130000-3000-180",
+      "issuer": "American Express",
+      "cardName": "Hilton Honors American Express Surpass Card",
+      "title": "Hilton Surpass Welcome Offer",
+      "rewardAmount": 130000,
+      "rewardCurrency": "HILTON_HONORS",
+      "spendRequired": 3000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-06-01",
+      "endsAt": "2026-07-29",
+      "source": "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Hilton Honors American Express Surpass",
+            "Hilton Surpass"
+          ]
+        }
+      ],
+      "notes": "Limited-time public Amex page showed 130,000 Hilton points after $3,000 in 6 months. Offer ends July 29, 2026."
+    },
+    {
+      "id": "bonus:amex-hilton-aspire-175000-6000-180",
+      "issuer": "American Express",
+      "cardName": "Hilton Honors American Express Aspire Card",
+      "title": "Hilton Aspire Welcome Offer",
+      "rewardAmount": 175000,
+      "rewardCurrency": "HILTON_HONORS",
+      "spendRequired": 6000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-06-01",
+      "endsAt": "2026-07-29",
+      "source": "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Hilton Honors American Express Aspire",
+            "Hilton Aspire"
+          ]
+        }
+      ],
+      "notes": "Limited-time public Amex page showed 175,000 Hilton points after $6,000 in 6 months. Offer ends July 29, 2026."
+    },
+    {
+      "id": "bonus:amex-marriott-brilliant-150000-8000-180",
+      "issuer": "American Express",
+      "cardName": "Marriott Bonvoy Brilliant American Express Card",
+      "title": "Marriott Bonvoy Brilliant Welcome Offer",
+      "rewardAmount": 150000,
+      "rewardCurrency": "MARRIOTT_BONVOY",
+      "spendRequired": 8000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-06-01",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/marriott-bonvoy-brilliant/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Marriott Bonvoy Brilliant",
+            "Bonvoy Brilliant"
+          ]
+        }
+      ],
+      "notes": "Public Amex page showed 100,000 Marriott points after $6,000 plus 50,000 more after an additional $2,000 in 6 months."
+    },
+    {
       "id": "bonus:citi-custom-cash-200-1500-180",
       "issuer": "Citi",
       "cardName": "Citi Custom Cash Card",
@@ -2085,6 +3318,28 @@
       "notes": "Public Bank of America page showed a $200 online cash rewards bonus. Verify application path and terms."
     },
     {
+      "id": "bonus:bofa-unlimited-cash-200-1000-90",
+      "issuer": "Bank of America",
+      "cardName": "Bank of America Unlimited Cash Rewards credit card",
+      "title": "Unlimited Cash Online Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-06-01",
+      "source": "https://www.bankofamerica.com/credit-cards/cash-back-credit-cards/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Bank of America Unlimited Cash Rewards credit card",
+            "Unlimited Cash Rewards"
+          ]
+        }
+      ],
+      "notes": "Public Bank of America page showed a $200 online cash rewards bonus. Verify current application path and terms."
+    },
+    {
       "id": "bonus:bofa-premium-rewards-60000-4000-90",
       "issuer": "Bank of America",
       "cardName": "Bank of America Premium Rewards credit card",
@@ -2105,6 +3360,49 @@
         }
       ],
       "notes": "Public Bank of America page showed 60,000 online bonus points. Verify current spend requirement before tracking."
+    },
+    {
+      "id": "bonus:bofa-travel-rewards-25000-1000-90",
+      "issuer": "Bank of America",
+      "cardName": "Bank of America Travel Rewards credit card",
+      "title": "Travel Rewards Online Bonus",
+      "rewardAmount": 25000,
+      "rewardCurrency": "BOFA_POINTS",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-06-01",
+      "source": "https://www.bankofamerica.com/credit-cards/travel-credit-cards/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Bank of America Travel Rewards credit card",
+            "Travel Rewards credit card"
+          ]
+        }
+      ],
+      "notes": "Public Bank of America page showed 25,000 online bonus points after $1,000 in 90 days. Verify current terms."
+    },
+    {
+      "id": "bonus:bofa-premium-rewards-elite-75000-5000-90",
+      "issuer": "Bank of America",
+      "cardName": "Bank of America Premium Rewards Elite credit card",
+      "title": "Premium Rewards Elite Online Bonus",
+      "rewardAmount": 75000,
+      "rewardCurrency": "BOFA_POINTS",
+      "spendRequired": 5000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-06-01",
+      "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Premium Rewards Elite"
+          ]
+        }
+      ],
+      "notes": "Public Bank of America page showed 75,000 online bonus points after $5,000 in 90 days. Verify current terms."
     },
     {
       "id": "bonus:wells-fargo-active-cash-200-500-90",
@@ -2172,6 +3470,28 @@
         }
       ],
       "notes": "Public Wells Fargo terms showed 60,000 points after $4,000 in 3 months. 48-month product bonus limits apply."
+    },
+    {
+      "id": "bonus:wells-fargo-signify-business-cash-500-5000-90",
+      "issuer": "Wells Fargo",
+      "cardName": "Signify Business Cash Card by Wells Fargo",
+      "title": "Signify Business Cash Bonus",
+      "rewardAmount": 500,
+      "rewardCurrency": "CASH",
+      "spendRequired": 5000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-06-01",
+      "source": "https://www.wellsfargo.com/biz/business-credit/credit-cards/signify-business-cash-credit-card-terms-conditions/",
+      "cardMatchers": [
+        {
+          "issuer": "Wells Fargo",
+          "names": [
+            "Signify Business Cash",
+            "Signify Business Cash Card"
+          ]
+        }
+      ],
+      "notes": "Public Wells Fargo terms showed $500 cash rewards after $5,000 in qualifying purchases within 3 months."
     },
     {
       "id": "bonus:us-bank-altitude-go-20000-1000-90",
@@ -2260,6 +3580,50 @@
         }
       ],
       "notes": "Public U.S. Bank page showed a $250 bonus. Verify spend window and current terms before tracking."
+    },
+    {
+      "id": "bonus:us-bank-triple-cash-business-750-6000-180",
+      "issuer": "U.S. Bank",
+      "cardName": "U.S. Bank Triple Cash Rewards Visa Business Card",
+      "title": "Triple Cash Business Bonus",
+      "rewardAmount": 750,
+      "rewardCurrency": "CASH",
+      "spendRequired": 6000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-06-01",
+      "source": "https://www.usbank.com/business-banking/business-credit-cards/business-triple-cash-back-credit-card.html",
+      "cardMatchers": [
+        {
+          "issuer": "US Bank",
+          "names": [
+            "U.S. Bank Triple Cash Rewards Visa Business Card",
+            "Triple Cash Rewards"
+          ]
+        }
+      ],
+      "notes": "Public U.S. Bank page showed $750 cash back after $6,000 in eligible purchases within 180 days."
+    },
+    {
+      "id": "bonus:us-bank-business-altitude-connect-75000-6000-180",
+      "issuer": "U.S. Bank",
+      "cardName": "U.S. Bank Business Altitude Connect Visa Signature Card",
+      "title": "Business Altitude Connect Bonus",
+      "rewardAmount": 75000,
+      "rewardCurrency": "CASH",
+      "spendRequired": 6000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-06-01",
+      "source": "https://www.usbank.com/business-banking/business-credit-cards/business-altitude-connect-credit-card.html",
+      "cardMatchers": [
+        {
+          "issuer": "US Bank",
+          "names": [
+            "U.S. Bank Business Altitude Connect",
+            "Business Altitude Connect"
+          ]
+        }
+      ],
+      "notes": "Public U.S. Bank page showed 75,000 bonus points after $6,000 in eligible purchases within 180 days."
     }
   ],
   "REWARDS_CATALOG": {

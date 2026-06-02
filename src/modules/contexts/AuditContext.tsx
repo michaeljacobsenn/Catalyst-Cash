@@ -33,7 +33,6 @@ import { normalizeInvestmentBucket } from "../investmentHoldings.js";
 import { buildScrubber } from "../scrubber.js";
 import { getHistoryLimit, getOrCreateDeviceId, hasPaidProAccess, recordAuditUsage } from "../subscription.js";
 import { buildDegradedParsedAudit, cyrb53, db, detectAuditDrift, parseAudit, parseCurrency, validateParsedAuditConsistency } from "../utils.js";
-import { maybeRequestReview } from "../ratePrompt.js";
 import { scheduleOverrunNotification } from "../notifications.js";
 import { trackFunnel } from "../funnelAnalytics.js";
 import { useToast, type ToastApi } from "../Toast.js";
@@ -884,7 +883,9 @@ export function AuditProvider({ children }: AuditProviderProps) {
           if (realAuditCount === 1) {
             void trackFunnel("first_audit_completed");
           }
-          maybeRequestReview(realAuditCount).catch(() => {});
+          import("../ratePrompt.js")
+            .then(({ maybeRequestReview }) => maybeRequestReview(realAuditCount))
+            .catch(() => {});
           maybeShowReferralShareNudge(realAuditCount).catch(() => {});
 
           // Budget overrun notification — fires ~2s after audit saves

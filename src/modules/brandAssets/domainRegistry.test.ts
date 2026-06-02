@@ -29,6 +29,10 @@ describe("brand asset domain registry", () => {
     ["Quest Diagnostics", "questdiagnostics.com"],
     ["Charles Schwab", "schwab.com"],
     ["Verizon Mobile", "verizon.com"],
+    ["CLEAR Plus", "clearme.com"],
+    ["OpenTable", "opentable.com"],
+    ["Oura Ring", "ouraring.com"],
+    ["viagogo", "viagogo.com"],
   ])("resolves newly added high-confidence merchant domain for %s", (merchant, expectedDomain) => {
     expect(getCanonicalDomain(merchant, "merchant")).toBe(expectedDomain);
   });

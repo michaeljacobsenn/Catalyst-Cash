@@ -17,6 +17,7 @@
     Card,
     IssuerCardCatalog,
     MarketPriceMap,
+    NonCardDebt,
     Renewal,
   } from "../../types/index.js";
   import { ensureCardIds,getCardLabel } from "../cards.js";
@@ -86,6 +87,7 @@ function mergeUniqueById<T extends { id?: string | null }>(existing: T[] = [], i
 async function rebuildPlaidLinkedPortfolio(
   cards: Card[],
   bankAccounts: BankAccount[],
+  nonCardDebts: NonCardDebt[],
   plaidConnections: Array<{ id?: string; accounts?: unknown[] }>,
   cardCatalog: IssuerCardCatalog | null
 ) {
@@ -97,6 +99,7 @@ async function rebuildPlaidLinkedPortfolio(
   } = await import("../plaid.js");
   let nextCards = [...cards];
   let nextBankAccounts = [...bankAccounts];
+  let nextNonCardDebts = [...nonCardDebts];
 
   for (const connection of plaidConnections || []) {
     const connectionId = String(connection?.id || "").trim();
@@ -108,13 +111,16 @@ async function rebuildPlaidLinkedPortfolio(
       nextBankAccounts,
       cardCatalog as unknown as null | undefined,
       [],
-      { allowLikelyDuplicates: false }
+      { allowLikelyDuplicates: false, nonCardDebts: nextNonCardDebts }
     );
     if (seedMatch.newCards.length > 0) {
       nextCards = mergeUniqueById(nextCards, seedMatch.newCards);
     }
     if (seedMatch.newBankAccounts.length > 0) {
       nextBankAccounts = mergeUniqueById(nextBankAccounts, seedMatch.newBankAccounts);
+    }
+    if ((seedMatch.newNonCardDebts || []).length > 0) {
+      nextNonCardDebts = mergeUniqueById(nextNonCardDebts, seedMatch.newNonCardDebts);
     }
     await saveConnectionLinks(connection).catch(() => false);
 
@@ -128,7 +134,7 @@ async function rebuildPlaidLinkedPortfolio(
         nextBankAccounts,
         cardCatalog as unknown as null | undefined,
         [],
-        { allowLikelyDuplicates: false }
+        { allowLikelyDuplicates: false, nonCardDebts: nextNonCardDebts }
       );
       if (refreshedMatch.newCards.length > 0) {
         nextCards = mergeUniqueById(nextCards, refreshedMatch.newCards);
@@ -136,10 +142,18 @@ async function rebuildPlaidLinkedPortfolio(
       if (refreshedMatch.newBankAccounts.length > 0) {
         nextBankAccounts = mergeUniqueById(nextBankAccounts, refreshedMatch.newBankAccounts);
       }
+      if ((refreshedMatch.newNonCardDebts || []).length > 0) {
+        nextNonCardDebts = mergeUniqueById(nextNonCardDebts, refreshedMatch.newNonCardDebts);
+      }
 
-      const syncState = applyBalanceSync(refreshed, nextCards, nextBankAccounts, []);
+      const syncState = applyBalanceSync(refreshed, nextCards, nextBankAccounts, [], nextNonCardDebts) as {
+        updatedCards: Card[];
+        updatedBankAccounts: BankAccount[];
+        updatedNonCardDebts?: NonCardDebt[];
+      };
       nextCards = syncState.updatedCards;
       nextBankAccounts = syncState.updatedBankAccounts;
+      nextNonCardDebts = syncState.updatedNonCardDebts || nextNonCardDebts;
       await saveConnectionLinks(refreshed).catch(() => false);
     } catch (error) {
       void log.warn("portfolio", "Plaid recovery sync skipped for connection", {
@@ -149,7 +163,7 @@ async function rebuildPlaidLinkedPortfolio(
     }
   }
 
-  return { cards: nextCards, bankAccounts: nextBankAccounts };
+  return { cards: nextCards, bankAccounts: nextBankAccounts, nonCardDebts: nextNonCardDebts };
 }
 
 export function PortfolioProvider({ children }: PortfolioProviderProps) {
@@ -320,6 +334,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       let activeBankAccounts: BankAccount[] = ba || [];
       let cardsChanged = false;
       let banksChanged = false;
+      let debtsChanged = false;
       const preDemoPortfolio = (financialConfig as {
         _preDemoPortfolioSnapshot?: {
           cards?: Card[];
@@ -352,6 +367,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       setIsPortfolioReady(true);
 
       let activePlaidInvestments = Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
+      let activeNonCardDebts = Array.isArray(financialConfig?.nonCardDebts) ? financialConfig.nonCardDebts : [];
       let plaidHelpers: Awaited<ReturnType<typeof loadPlaidHelpers>> | null = null;
       const getPlaidHelpers = async () => {
         plaidHelpers ||= await loadPlaidHelpers();
@@ -364,17 +380,23 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           activeBankAccounts,
           activePlaidInvestments,
           disconnectedPlaidItemIds,
-          { removeDetachedManualFallbacks: true }
+          { removeDetachedManualFallbacks: true, nonCardDebts: activeNonCardDebts }
         );
-        if (disconnectedCleanup.cardsChanged || disconnectedCleanup.bankAccountsChanged || disconnectedCleanup.plaidInvestmentsChanged) {
+        if (disconnectedCleanup.cardsChanged || disconnectedCleanup.bankAccountsChanged || disconnectedCleanup.plaidInvestmentsChanged || disconnectedCleanup.nonCardDebtsChanged) {
           activeCards = disconnectedCleanup.updatedCards;
           activeBankAccounts = disconnectedCleanup.updatedBankAccounts;
           activePlaidInvestments = disconnectedCleanup.updatedPlaidInvestments || [];
+          activeNonCardDebts = disconnectedCleanup.updatedNonCardDebts || [];
           cardsChanged = cardsChanged || disconnectedCleanup.cardsChanged;
           banksChanged = banksChanged || disconnectedCleanup.bankAccountsChanged;
-          if (disconnectedCleanup.plaidInvestmentsChanged) {
+          debtsChanged = debtsChanged || disconnectedCleanup.nonCardDebtsChanged;
+          if (disconnectedCleanup.plaidInvestmentsChanged || disconnectedCleanup.nonCardDebtsChanged) {
             const latestFinancialConfig = ((await db.get("financial-config")) || financialConfig || {});
-            await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments: activePlaidInvestments }));
+            await db.set("financial-config", sanitizeManualInvestmentHoldings({
+              ...latestFinancialConfig,
+              plaidInvestments: activePlaidInvestments,
+              nonCardDebts: activeNonCardDebts,
+            }));
           }
         }
       }
@@ -402,16 +424,20 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         if (plaidConnections.length > 0) {
           const preRecoveryCardCount = activeCards.length;
           const preRecoveryBankCount = activeBankAccounts.length;
+          const preRecoveryDebtState = JSON.stringify(activeNonCardDebts);
           const recovered = await rebuildPlaidLinkedPortfolio(
             activeCards,
             activeBankAccounts,
+            activeNonCardDebts,
             plaidConnections,
             catalogResult.catalog || null
           );
           activeCards = recovered.cards;
           activeBankAccounts = recovered.bankAccounts;
+          activeNonCardDebts = recovered.nonCardDebts;
           cardsChanged = cardsChanged || activeCards.length !== preRecoveryCardCount;
           banksChanged = banksChanged || activeBankAccounts.length !== preRecoveryBankCount;
+          debtsChanged = debtsChanged || JSON.stringify(activeNonCardDebts) !== preRecoveryDebtState;
         }
 
         await db.del(FULL_PROFILE_QA_ACTIVE_KEY).catch(() => false);
@@ -461,20 +487,22 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
               activeBankAccounts,
               null,
               activePlaidInvestments,
-              { allowLikelyDuplicates: false }
+              { allowLikelyDuplicates: false, nonCardDebts: activeNonCardDebts }
             );
             activeCards = hydrated.updatedCards;
             activeBankAccounts = hydrated.updatedBankAccounts;
             activePlaidInvestments = hydrated.updatedPlaidInvestments;
+            activeNonCardDebts = hydrated.updatedNonCardDebts || activeNonCardDebts;
             cardsChanged = cardsChanged || Boolean(hydrated.changed);
             banksChanged = banksChanged || Boolean(hydrated.changed);
+            debtsChanged = debtsChanged || (hydrated.importedNonCardDebts || 0) > 0;
           }
 
           if (activeCards.length !== preReconnectCardCount) cardsChanged = true;
           if (activeBankAccounts.length !== preReconnectBankCount) banksChanged = true;
           if (reconnectConnections.length > 0) {
             const latestFinancialConfig = ((await db.get("financial-config")) || financialConfig || {});
-            await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments: activePlaidInvestments }));
+            await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments: activePlaidInvestments, nonCardDebts: activeNonCardDebts }));
           }
         }
       }
@@ -496,11 +524,14 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         }
         const accessState = await reconcilePlaidConnectionAccess(activeCards, activeBankAccounts, {
           plaidInvestments: activePlaidInvestments,
+          nonCardDebts: activeNonCardDebts,
         });
-        if (accessState.plaidInvestmentsChanged) {
+        if (accessState.plaidInvestmentsChanged || accessState.nonCardDebtsChanged) {
           const latestFinancialConfig = ((await db.get("financial-config")) || financialConfig || {});
           activePlaidInvestments = accessState.updatedPlaidInvestments || [];
-          await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments: activePlaidInvestments }));
+          activeNonCardDebts = accessState.updatedNonCardDebts || activeNonCardDebts;
+          debtsChanged = debtsChanged || Boolean(accessState.nonCardDebtsChanged);
+          await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, plaidInvestments: activePlaidInvestments, nonCardDebts: activeNonCardDebts }));
         }
         if (accessState.cardsChanged || accessState.bankAccountsChanged) {
           activeCards = accessState.updatedCards;
@@ -523,6 +554,13 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       }
       bankAccountsRef.current = activeBankAccounts;
       setBankAccounts(activeBankAccounts);
+
+      // Safety persist: guarantee the latest Plaid-linked debt state is written even if only an
+      // in-place balance repair occurred (the per-block writes above cover import/disconnect).
+      if (debtsChanged) {
+        const latestFinancialConfig = ((await db.get("financial-config")) || financialConfig || {});
+        await db.set("financial-config", sanitizeManualInvestmentHoldings({ ...latestFinancialConfig, nonCardDebts: activeNonCardDebts }));
+      }
 
       if (catalogResult.catalog) setCardCatalog(catalogResult.catalog);
       if (catalogResult.updatedAt) setCardCatalogUpdatedAt(catalogResult.updatedAt);

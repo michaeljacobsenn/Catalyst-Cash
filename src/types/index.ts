@@ -544,6 +544,33 @@ export interface NonCardDebt {
   dueDay?: number;
   type?: string;
   linkedAssetId?: string | null;
+  notes?: string;
+  originalCreditor?: string;
+  collectionAgency?: string;
+  collectionStatus?: "active" | "disputed" | "settled" | "paid" | string;
+  /** Plaid link metadata (present when the debt was auto-imported from a linked loan account). */
+  _plaidAccountId?: string;
+  _plaidConnectionId?: string;
+  _plaidBalance?: number | null;
+  _plaidManualFallback?: boolean;
+  _plaidDetachedReason?: string;
+  _plaidDetachedAt?: string;
+  _plaidLastSync?: string | null;
+  /** Raw normalized Plaid liability terms for student/mortgage loans (Phase 2). */
+  _plaidLiability?: {
+    kind?: string;
+    apr?: number | null;
+    interestRateType?: string | null;
+    minimumPayment?: number | null;
+    nextPaymentDueDate?: string | null;
+    repaymentPlan?: string | null;
+    loanStatus?: string | null;
+    expectedPayoffDate?: string | null;
+    outstandingInterest?: number | null;
+    escrowBalance?: number | null;
+    maturityDate?: string | null;
+    ytdPrincipalPaid?: number | null;
+  } | null;
 }
 
 export interface OtherAsset {
@@ -851,6 +878,7 @@ export interface CatalystCashConfig extends CatalystCashConfigCore {
   deletedHoldingIds?: string[];
   excludedInvestmentSourceIds?: string[];
   excludedOtherAssetIds?: string[];
+  excludedNonCardDebtIds?: string[];
   acknowledgedDuplicateKeys?: string[];
   enableHoldings?: boolean;
   _fromSetupWizard?: boolean;

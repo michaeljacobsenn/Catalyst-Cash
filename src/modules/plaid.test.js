@@ -55,19 +55,27 @@ describe("Plaid OAuth redirects", () => {
 
 describe("Plaid transaction history storage", () => {
   it("merges fresh sync results into retained local transaction history", () => {
+    const dateDaysAgo = (days) => {
+      const date = new Date();
+      date.setDate(date.getDate() - days);
+      return date.toISOString().slice(0, 10);
+    };
+    const oldDate = dateDaysAgo(45);
+    const updatedDate = dateDaysAgo(10);
+    const newDate = dateDaysAgo(5);
     const previous = [
-      { id: "old", date: "2026-04-01", amount: 12, description: "Coffee" },
-      { id: "updated", date: "2026-05-01", amount: 20, description: "Old name", category: "shopping" },
+      { id: "old", date: oldDate, amount: 12, description: "Coffee" },
+      { id: "updated", date: updatedDate, amount: 20, description: "Old name", category: "shopping" },
     ];
     const next = [
-      { id: "updated", date: "2026-05-01", amount: 20, description: "New name", category: "food and drink" },
-      { id: "new", date: "2026-05-06", amount: 30, description: "Market" },
+      { id: "updated", date: updatedDate, amount: 20, description: "New name", category: "food and drink" },
+      { id: "new", date: newDate, amount: 30, description: "Market" },
     ];
 
     expect(mergeStoredTransactionHistory(previous, next, { retentionDays: 60 })).toEqual([
-      { id: "new", date: "2026-05-06", amount: 30, description: "Market" },
-      { id: "updated", date: "2026-05-01", amount: 20, description: "New name", category: "food and drink" },
-      { id: "old", date: "2026-04-01", amount: 12, description: "Coffee" },
+      { id: "new", date: newDate, amount: 30, description: "Market" },
+      { id: "updated", date: updatedDate, amount: 20, description: "New name", category: "food and drink" },
+      { id: "old", date: oldDate, amount: 12, description: "Coffee" },
     ]);
   });
 
@@ -1451,6 +1459,50 @@ describe("Plaid manual fallback", () => {
     expect(updatedCards[0]._plaidAccountId).toBeUndefined();
   });
 
+  it("promotes linked loan balances and reports debt-specific fallback changes", async () => {
+    const result = materializeManualFallbackForConnections(
+      [],
+      [],
+      ["item_loan"],
+      {
+        keepLinkMetadata: true,
+        nonCardDebts: [
+          {
+            id: "debt_1",
+            name: "SoFi Personal Loan",
+            balance: null,
+            apr: 9.5,
+            minPayment: 120,
+            _plaidConnectionId: "item_loan",
+            _plaidAccountId: "acct_loan",
+            _plaidBalance: 7400,
+          },
+        ],
+      }
+    );
+
+    expect(result).toMatchObject({
+      cardsChanged: false,
+      bankAccountsChanged: false,
+      nonCardDebtsChanged: true,
+      changed: true,
+    });
+    expect(result.updatedNonCardDebts[0]).toMatchObject({
+      balance: 7400,
+      _plaidBalance: null,
+      _plaidManualFallback: true,
+      _plaidConnectionId: "item_loan",
+      _plaidAccountId: "acct_loan",
+    });
+    await vi.waitFor(() => {
+      expect(trackPlaidTelemetry).toHaveBeenCalledWith("manual_fallback_used", expect.objectContaining({
+        reason: "plaid_unavailable",
+        recordType: "debt",
+        count: 1,
+      }));
+    });
+  });
+
   it("does not let manual fallback telemetry failure affect fallback behavior", async () => {
     trackPlaidTelemetry.mockRejectedValueOnce(new Error("telemetry unavailable"));
 
@@ -1853,5 +1905,287 @@ describe("Plaid manual fallback", () => {
       expect.objectContaining({ id: "manual_card_1" }),
     ]);
     expect(result.removedCards).toBe(1);
+  });
+});
+
+describe("Plaid loan import (Phase 1)", () => {
+  const loanConnection = (overrides = {}) => ({
+    id: "item_loans",
+    institutionName: "Sallie Mae",
+    accounts: [
+      {
+        plaidAccountId: "acct_student",
+        name: "Smart Option Student Loan",
+        officialName: "Smart Option Student Loan",
+        type: "loan",
+        subtype: "student",
+        mask: "5566",
+        linkedCardId: null,
+        linkedBankAccountId: null,
+        balance: { current: 18400 },
+      },
+      {
+        plaidAccountId: "acct_auto",
+        name: "Auto Loan",
+        officialName: "Auto Loan",
+        type: "loan",
+        subtype: "auto",
+        mask: "7788",
+        linkedCardId: null,
+        linkedBankAccountId: null,
+        balance: { current: 9200 },
+      },
+    ],
+    ...overrides,
+  });
+
+  // The audit (decisionRules.classifyDebtKind) matches the NAME string, so an imported student
+  // loan must carry "student loan" in its name for guardrails to fire.
+  const STUDENT_LOAN_NAME_RE = /\b(federal|student loan|student)\b/;
+
+  it("imports loan accounts as tracked nonCardDebts with balance and audit-legible names", () => {
+    const { newNonCardDebts, matched, unmatched } = autoMatchAccounts(
+      loanConnection(),
+      [],
+      [],
+      null,
+      [],
+      { nonCardDebts: [] }
+    );
+
+    expect(newNonCardDebts).toHaveLength(2);
+    const student = newNonCardDebts.find((d) => d._plaidAccountId === "acct_student");
+    expect(student).toMatchObject({
+      balance: 18400,
+      _plaidConnectionId: "item_loans",
+      type: "student-loan",
+    });
+    // Name keeps "Student Loan" so decisionRules classifies it as a student loan.
+    expect(STUDENT_LOAN_NAME_RE.test(student.name.toLowerCase())).toBe(true);
+    expect(matched).toHaveLength(2);
+    expect(unmatched).toHaveLength(0);
+  });
+
+  it("synthesizes a loan-legible name when Plaid's name lacks a loan label", () => {
+    const conn = loanConnection({
+      institutionName: "Navient",
+      accounts: [
+        {
+          plaidAccountId: "acct_bare",
+          name: "Account 5566",
+          officialName: "Account 5566",
+          type: "loan",
+          subtype: "student",
+          mask: "5566",
+          balance: { current: 5000 },
+        },
+      ],
+    });
+    const { newNonCardDebts } = autoMatchAccounts(conn, [], [], null, [], { nonCardDebts: [] });
+    expect(newNonCardDebts[0].name.toLowerCase()).toContain("student loan");
+  });
+
+  it("synthesizes personal-loan names and types when Plaid only provides a generic account label", () => {
+    const conn = loanConnection({
+      institutionName: "SoFi",
+      accounts: [
+        {
+          plaidAccountId: "acct_personal",
+          name: "Account 9012",
+          officialName: "Account 9012",
+          type: "loan",
+          subtype: "personal",
+          mask: "9012",
+          balance: { current: 7400 },
+        },
+      ],
+    });
+    const { newNonCardDebts } = autoMatchAccounts(conn, [], [], null, [], { nonCardDebts: [] });
+    expect(newNonCardDebts[0]).toMatchObject({
+      type: "personal-loan",
+      name: "Account 9012 Personal Loan",
+    });
+  });
+
+  it("surfaces a duplicate candidate instead of double-counting a matching manual loan", () => {
+    const manualDebts = [
+      { id: "manual_student", name: "Sallie Mae Student Loan", balance: 18450, apr: 5.4, minPayment: 210 },
+    ];
+    const { newNonCardDebts, duplicateCandidates } = autoMatchAccounts(
+      loanConnection({ accounts: [loanConnection().accounts[0]] }),
+      [],
+      [],
+      null,
+      [],
+      { nonCardDebts: manualDebts, allowLikelyDuplicates: true }
+    );
+    expect(duplicateCandidates).toHaveLength(1);
+    expect(duplicateCandidates[0]).toMatchObject({ kind: "debt", existingIds: ["manual_student"] });
+    // Still imports (user resolves), but the candidate flags the overlap.
+    expect(newNonCardDebts).toHaveLength(1);
+  });
+
+  it("ensureConnectionAccountsPresent returns merged debts and an import count", () => {
+    const hydrated = ensureConnectionAccountsPresent(
+      loanConnection(),
+      [],
+      [],
+      null,
+      [],
+      { nonCardDebts: [] }
+    );
+    expect(hydrated.importedNonCardDebts).toBe(2);
+    expect(hydrated.updatedNonCardDebts).toHaveLength(2);
+    expect(hydrated.changed).toBe(true);
+  });
+
+  it("syncs a linked loan's balance via applyBalanceSync (Plaid-wins on balance)", () => {
+    const debts = [
+      { id: "plaid_acct_student", name: "Smart Option Student Loan", balance: 18400, apr: 0, minPayment: 0, _plaidAccountId: "acct_student", _plaidConnectionId: "item_loans" },
+    ];
+    const refreshed = {
+      id: "item_loans",
+      institutionName: "Sallie Mae",
+      lastSync: "2026-05-30T00:00:00.000Z",
+      accounts: [
+        { plaidAccountId: "acct_student", type: "loan", subtype: "student", linkedDebtId: "plaid_acct_student", balance: { current: 17950 } },
+      ],
+    };
+    const { updatedNonCardDebts } = applyBalanceSync(refreshed, [], [], [], debts);
+    expect(updatedNonCardDebts[0].balance).toBe(17950);
+    expect(updatedNonCardDebts[0]._plaidBalance).toBe(17950);
+  });
+
+  it("removes a disconnected loan from nonCardDebts (no orphaned debt)", () => {
+    const debts = [
+      { id: "plaid_acct_student", name: "Student Loan", balance: 18400, apr: 0, minPayment: 0, _plaidAccountId: "acct_student", _plaidConnectionId: "item_loans" },
+      { id: "manual_personal", name: "Personal Loan", balance: 2000, apr: 9, minPayment: 75 },
+    ];
+    const result = removeDisconnectedPlaidPortfolioRecords([], [], [], ["item_loans"], { nonCardDebts: debts });
+    expect(result.nonCardDebtsChanged).toBe(true);
+    expect(result.removedNonCardDebts).toBe(1);
+    expect(result.updatedNonCardDebts).toEqual([
+      expect.objectContaining({ id: "manual_personal" }),
+    ]);
+  });
+
+  it("keep-manual disconnect converts a linked loan to a manual debt", () => {
+    const debts = [
+      { id: "plaid_acct_student", name: "Student Loan", balance: 18400, apr: 0, minPayment: 0, _plaidBalance: 18400, _plaidAccountId: "acct_student", _plaidConnectionId: "item_loans" },
+    ];
+    const result = disconnectConnectionPortfolioRecords(
+      { id: "item_loans", accounts: [{ plaidAccountId: "acct_student" }] },
+      [],
+      [],
+      [],
+      { removeLinkedRecords: false, nonCardDebts: debts }
+    );
+    expect(result.nonCardDebtsChanged).toBe(true);
+    expect(result.updatedNonCardDebts[0]).toMatchObject({
+      balance: 18400,
+      _plaidManualFallback: true,
+      _plaidDetachedReason: "user_keep_manual",
+    });
+    expect(result.updatedNonCardDebts[0]._plaidConnectionId).toBeUndefined();
+  });
+});
+
+describe("Plaid loan terms (Phase 2 — applyBalanceSync)", () => {
+  const linkedDebt = (overrides = {}) => ({
+    id: "plaid_acct_loan",
+    name: "Student Loan",
+    balance: 18400,
+    apr: 0,
+    minPayment: 0,
+    _plaidAccountId: "acct_loan",
+    _plaidConnectionId: "item_loans",
+    ...overrides,
+  });
+
+  it("maps student-loan APR / minimum / due day onto the linked debt (Plaid-wins)", () => {
+    const refreshed = {
+      id: "item_loans",
+      lastSync: "2026-05-30T00:00:00.000Z",
+      accounts: [
+        {
+          plaidAccountId: "acct_loan",
+          type: "loan",
+          subtype: "student",
+          linkedDebtId: "plaid_acct_loan",
+          balance: { current: 17950 },
+          liability: { kind: "student", apr: 5.4, minimumPayment: 210, nextPaymentDueDate: "2026-06-18T00:00:00Z" },
+        },
+      ],
+    };
+    const { updatedNonCardDebts } = applyBalanceSync(refreshed, [], [], [], [linkedDebt()]);
+    expect(updatedNonCardDebts[0]).toMatchObject({
+      balance: 17950,
+      apr: 5.4,
+      minPayment: 210,
+      dueDay: 18,
+    });
+    expect(updatedNonCardDebts[0]._plaidLiability?.kind).toBe("student");
+  });
+
+  it("maps mortgage rate / monthly payment onto the linked debt", () => {
+    const refreshed = {
+      id: "item_loans",
+      lastSync: "2026-05-30T00:00:00.000Z",
+      accounts: [
+        {
+          plaidAccountId: "acct_loan",
+          type: "loan",
+          subtype: "mortgage",
+          linkedDebtId: "plaid_acct_loan",
+          balance: { current: 312000 },
+          liability: { kind: "mortgage", apr: 6.125, minimumPayment: 2150, nextPaymentDueDate: "2026-06-01T00:00:00Z" },
+        },
+      ],
+    };
+    const { updatedNonCardDebts } = applyBalanceSync(refreshed, [], [], [], [linkedDebt({ name: "Mortgage" })]);
+    expect(updatedNonCardDebts[0]).toMatchObject({ balance: 312000, apr: 6.125, minPayment: 2150, dueDay: 1 });
+  });
+
+  it("does NOT inject terms for a personal/auto loan with no liability object (no regression)", () => {
+    const refreshed = {
+      id: "item_loans",
+      lastSync: "2026-05-30T00:00:00.000Z",
+      accounts: [
+        {
+          plaidAccountId: "acct_loan",
+          type: "loan",
+          subtype: "other",
+          linkedDebtId: "plaid_acct_loan",
+          balance: { current: 4200 },
+          // no liability object — personal/auto loans aren't in student/mortgage arrays
+        },
+      ],
+    };
+    const manual = linkedDebt({ name: "Personal Loan", apr: 9.5, minPayment: 120 });
+    const { updatedNonCardDebts } = applyBalanceSync(refreshed, [], [], [], [manual]);
+    // Balance still syncs, but manual apr/minPayment are preserved (not zeroed).
+    expect(updatedNonCardDebts[0]).toMatchObject({ balance: 4200, apr: 9.5, minPayment: 120 });
+    expect(updatedNonCardDebts[0]._plaidLiability).toBeUndefined();
+  });
+
+  it("tolerates null liability fields without writing garbage", () => {
+    const refreshed = {
+      id: "item_loans",
+      lastSync: "2026-05-30T00:00:00.000Z",
+      accounts: [
+        {
+          plaidAccountId: "acct_loan",
+          type: "loan",
+          subtype: "student",
+          linkedDebtId: "plaid_acct_loan",
+          balance: { current: 9000 },
+          liability: { kind: "student", apr: null, minimumPayment: null, nextPaymentDueDate: null },
+        },
+      ],
+    };
+    const manual = linkedDebt({ apr: 6.8, minPayment: 95 });
+    const { updatedNonCardDebts } = applyBalanceSync(refreshed, [], [], [], [manual]);
+    // Null fields → keep existing values, only balance updates.
+    expect(updatedNonCardDebts[0]).toMatchObject({ balance: 9000, apr: 6.8, minPayment: 95 });
   });
 });

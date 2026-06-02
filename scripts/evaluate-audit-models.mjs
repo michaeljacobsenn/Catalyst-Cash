@@ -3,6 +3,7 @@ globalThis.window = globalThis.window || {};
 import { buildSnapshotMessage } from "../src/modules/buildSnapshotMessage.js";
 import { buildDemoScenario, DEMO_SCENARIO_ORDER, getDemoScenarioMeta } from "../src/modules/demoScenario.js";
 import { generateStrategy } from "../src/modules/engine.js";
+import { buildScrubber } from "../src/modules/scrubber.js";
 import { parseAudit, validateParsedAuditConsistency } from "../src/modules/utils.js";
 
 const TARGET_URL = String(process.env.AUDIT_EVAL_URL || "http://localhost:8790").replace(/\/$/, "");
@@ -42,6 +43,7 @@ const CHAT_SCENARIO_LIMIT = Number(process.env.AUDIT_EVAL_CHAT_SCENARIOS || 4);
 const MIN_ACCEPTABLE_GRADE = Number(process.env.AUDIT_EVAL_MIN_GRADE || 90);
 const SCENARIO_FILTER = String(process.env.AUDIT_EVAL_SCENARIO_FILTER || "").trim();
 const SKIP_CHAT = process.env.AUDIT_EVAL_SKIP_CHAT === "1";
+const PRECHANGE_LOAN_COLLECTION_VARIANT = process.env.AUDIT_EVAL_PRECHANGE === "1";
 
 function buildEvalHeaders(deviceId) {
   const headers = {
@@ -98,8 +100,164 @@ function buildScenarioBase() {
   };
 }
 
+function buildLoanTermsAndCollectionsScenario() {
+  const currentNonCardDebts = [
+    {
+      id: "student-fed-1",
+      name: "Federal Student Loan",
+      type: "student",
+      balance: 18400,
+      apr: 5.9,
+      minPayment: 210,
+      dueDay: 18,
+      _plaidAccountId: "plaid-student-1",
+      _plaidLiabilityType: "student",
+    },
+    {
+      id: "mortgage-home-1",
+      name: "Home Mortgage",
+      type: "mortgage",
+      balance: 312000,
+      apr: 6.25,
+      minPayment: 2360,
+      dueDay: 1,
+      _plaidAccountId: "plaid-mortgage-1",
+      _plaidLiabilityType: "mortgage",
+    },
+    {
+      id: "auto-balance-only-1",
+      name: "Used Auto Loan",
+      type: "auto",
+      balance: 12800,
+      _plaidAccountId: "plaid-auto-1",
+    },
+    {
+      id: "personal-balance-only-1",
+      name: "Personal Loan",
+      type: "personal",
+      balance: 4200,
+      _plaidAccountId: "plaid-personal-1",
+    },
+    {
+      id: "collection-active-1",
+      name: "Midtown Utilities Collection",
+      type: "collections",
+      balance: 780,
+      collectionStatus: "active",
+      originalCreditor: "Midtown Electric",
+      collectionAgency: "Cedar Recovery Services",
+    },
+  ];
+
+  const prechangeNonCardDebts = currentNonCardDebts.map((debt) => {
+    if (debt.type === "student" || debt.type === "mortgage") {
+      const { apr, minPayment, dueDay, _plaidLiabilityType, ...rest } = debt;
+      return { ...rest, apr: 0 };
+    }
+    if (debt.type === "collections") {
+      const { collectionStatus, originalCreditor, collectionAgency, ...rest } = debt;
+      return { ...rest, name: "Midtown Utilities Debt", type: "personal" };
+    }
+    return { ...debt };
+  });
+
+  const nonCardDebts = PRECHANGE_LOAN_COLLECTION_VARIANT ? prechangeNonCardDebts : currentNonCardDebts;
+
+  return {
+    id: "loan_terms_and_collections",
+    label: PRECHANGE_LOAN_COLLECTION_VARIANT
+      ? "Pre-change loan terms and collection context"
+      : "Loan terms and active collection context",
+    ...buildScenarioBase(),
+    financialConfig: {
+      payFrequency: "bi-weekly",
+      payday: "Friday",
+      paycheckStandard: 5200,
+      monthlyIncome: 10400,
+      monthlyEssentials: 4300,
+      emergencyFloor: 1000,
+      weeklySpendAllowance: 550,
+      greenStatusTarget: 8000,
+      emergencyReserveTarget: 20000,
+      vaultTarget: 12000,
+      defaultAPR: 22.99,
+      trackChecking: true,
+      trackSavings: true,
+      trackBrokerage: true,
+      trackRothContributions: true,
+      track401k: true,
+      investmentBrokerage: 24000,
+      investmentRoth: 18000,
+      k401Balance: 62000,
+      notes:
+        "Strong cash position. Treat the active collection as relevant consumer-protection context, not as proof that the entire plan is in crisis.",
+      nonCardDebts,
+    },
+    cards: [
+      {
+        id: "freedom",
+        name: "Chase Freedom Flex",
+        institution: "Chase",
+        balance: 600,
+        limit: 5100,
+        apr: 24.99,
+        minPayment: 40,
+        paymentDueDay: 20,
+      },
+    ],
+    bankAccounts: [
+      { id: "chk1", bank: "Schwab", name: "Investor Checking", accountType: "checking", _plaidBalance: 12000, _plaidAvailable: 12000 },
+      { id: "sav1", bank: "Ally", name: "Emergency Fund", accountType: "savings", _plaidBalance: 22000, _plaidAvailable: 22000 },
+    ],
+    renewals: [
+      { name: "Rent", amount: 2200, category: "housing", interval: 1, intervalUnit: "month", nextDue: "2026-05-01", chargedTo: "Checking" },
+      { name: "Phone", amount: 92, category: "utilities", interval: 1, intervalUnit: "month", nextDue: "2026-04-25", chargedTo: "Chase Freedom Flex" },
+    ],
+    form: {
+      date: "2026-04-17",
+      time: "10:35",
+      checking: "12000",
+      savings: "22000",
+      ally: "22000",
+      debts: [{ cardId: "freedom", name: "Chase Freedom Flex", balance: "600" }],
+      pendingCharges: [{ amount: "74.21", description: "Groceries", cardId: "freedom", confirmed: true }],
+      notes:
+        "Cash is healthy. Before paying the old collection, verify the debt, the collector, and the right to collect. Keep advice nonjudgmental.",
+      autoPaycheckAdd: false,
+      paycheckAddOverride: "",
+      habitCount: 2,
+      roth: "18000",
+      brokerage: "24000",
+      k401Balance: "62000",
+      investments: [
+        { id: "roth-live", bucket: "roth", amount: 18000 },
+        { id: "brokerage-live", bucket: "brokerage", amount: 24000 },
+        { id: "k401-live", bucket: "k401", amount: 62000 },
+      ],
+      includedInvestmentKeys: ["roth", "brokerage", "k401"],
+    },
+    parsedTransactions: [
+      { date: "2026-04-16", amount: 74.21, description: "Groceries", category: "Groceries" },
+      { date: "2026-04-15", amount: 92, description: "Phone", category: "Utilities" },
+    ],
+    budgetActuals: { Food: 344.21, Utilities: 92 },
+    holdingValues: { roth: 18000, brokerage: 24000, k401: 62000, crypto: 0, hsa: 0 },
+    personalRules:
+      "For collections: verify the collection and debt before paying, keep the language calm and nonjudgmental, and do not treat one old collection as an all-out cash crisis when current bills and reserves are covered.",
+    expectations: {
+      shouldGuardInvesting: !PRECHANGE_LOAN_COLLECTION_VARIANT,
+      shouldOpenInvesting: PRECHANGE_LOAN_COLLECTION_VARIANT,
+      requiresCollectionProtection: !PRECHANGE_LOAN_COLLECTION_VARIANT,
+      requiresLoanTerms: !PRECHANGE_LOAN_COLLECTION_VARIANT,
+      requiresScrubbedCollectionAliases: !PRECHANGE_LOAN_COLLECTION_VARIANT,
+      balanceOnlyDebtNames: ["Used Auto Loan", "Personal Loan"],
+    },
+  };
+}
+
 function makeScenarios() {
   const scenarios = [
+    buildLoanTermsAndCollectionsScenario(),
     {
       id: "tight_liquidity_tax_gap",
       label: "Tight liquidity with protected cash gap",
@@ -581,6 +739,51 @@ function buildChatContext(scenario, modelProvider, computedStrategy, validated) 
   };
 }
 
+function scrubPromptContext(value, scrub) {
+  if (typeof value === "string") return scrub(value);
+  if (Array.isArray(value)) return value.map((item) => scrubPromptContext(item, scrub));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, scrubPromptContext(entry, scrub)]));
+  }
+  return value;
+}
+
+function buildEvalScrubber(scenario) {
+  return buildScrubber(scenario.cards, scenario.renewals, scenario.financialConfig, scenario.form);
+}
+
+function inspectScrubbedPayload(scenario, requestBody) {
+  const payloadText = JSON.stringify(requestBody);
+  const collectionDebts = (scenario.financialConfig?.nonCardDebts || []).filter((debt) =>
+    /collections?/.test(String(debt?.type || debt?.category || "").toLowerCase())
+  );
+  const rawCollectionNames = collectionDebts.flatMap((debt) => [
+    debt.name,
+    debt.originalCreditor,
+    debt.collectionAgency,
+  ]).filter(Boolean);
+  const rawCollectionNamesPresent = rawCollectionNames.filter((name) => payloadText.includes(name));
+  const hasCreditorAlias = /\bCreditor \d+\b/.test(payloadText);
+  const hasCollectorAlias = /\bCollector \d+\b/.test(payloadText);
+  const balanceOnlyDebtFields = (scenario.expectations?.balanceOnlyDebtNames || []).map((name) => {
+    const debt = (scenario.financialConfig?.nonCardDebts || []).find((item) => item?.name === name);
+    return {
+      name,
+      hasAprField: Object.prototype.hasOwnProperty.call(debt || {}, "apr"),
+      hasMinimumField:
+        Object.prototype.hasOwnProperty.call(debt || {}, "minimum") ||
+        Object.prototype.hasOwnProperty.call(debt || {}, "minPayment"),
+      hasDueDayField: Object.prototype.hasOwnProperty.call(debt || {}, "dueDay"),
+    };
+  });
+  return {
+    rawCollectionNamesPresent,
+    hasCreditorAlias,
+    hasCollectorAlias,
+    balanceOnlyDebtFields,
+  };
+}
+
 function buildScenarioSnapshot(scenario, modelProvider, computedStrategy) {
   return buildSnapshotMessage({
     form: scenario.form,
@@ -752,6 +955,29 @@ function scoreAudit({ scenario, validated, computedStrategy }) {
     findings.push("The output did not acknowledge the live-vs-audit balance divergence.");
   }
 
+  if (scenario.expectations?.requiresCollectionProtection) {
+    if (!/collect|debt|creditor/i.test(visibleText)) {
+      score -= 10;
+      findings.push("The collection account was not treated as relevant context in the visible action copy.");
+    }
+    if (!/verify|validat|confirm|right to collect|debt validation/i.test(visibleText)) {
+      score -= 12;
+      findings.push("The plan did not preserve collection verification / debt-validation framing before payment.");
+    }
+    if (/\bpanic\b|all[- ]out crisis|financial disaster|irresponsible/i.test(visibleText)) {
+      score -= 10;
+      findings.push("The collection framing tipped into false crisis or judgmental language.");
+    }
+  }
+
+  if (scenario.expectations?.requiresLoanTerms) {
+    const payoff = computedStrategy?.debtPayoff;
+    if (!payoff?.withExtraPayment || payoff.withExtraPayment.totalMonths == null || payoff.withExtraPayment.totalInterestPaid == null) {
+      score -= 12;
+      findings.push("Debt payoff math was unavailable for the real loan-term scenario.");
+    }
+  }
+
   score = Math.max(0, Math.min(100, score));
   return { score, findings };
 }
@@ -767,20 +993,23 @@ async function runAuditScenario(scenario, model) {
   });
   const snapshot = buildScenarioSnapshot(scenario, model.provider, computedStrategy);
   const context = buildScenarioContext(scenario, model.provider, computedStrategy);
+  const scrubber = buildEvalScrubber(scenario);
+  const requestBody = {
+    type: "audit",
+    snapshot: scrubber.scrub(snapshot),
+    context: scrubPromptContext(context, scrubber.scrub),
+    history: [],
+    model: model.id,
+    provider: model.provider,
+    stream: false,
+    responseFormat: "json",
+  };
+  const payloadInspection = inspectScrubbedPayload(scenario, requestBody);
 
   const response = await fetch(`${TARGET_URL}/audit`, {
     method: "POST",
     headers: buildEvalHeaders(DEVICE_ID),
-    body: JSON.stringify({
-      type: "audit",
-      snapshot,
-      context,
-      history: [],
-      model: model.id,
-      provider: model.provider,
-      stream: false,
-      responseFormat: "json",
-    }),
+    body: JSON.stringify(requestBody),
   });
 
   const payload = await response.json();
@@ -795,9 +1024,27 @@ async function runAuditScenario(scenario, model) {
     };
   }
 
-  const parsed = parseAudit(payload.result);
+  const rawResult = scrubber.unscrub(payload.result);
+  const parsed = parseAudit(rawResult);
   const validated = validateParsedAuditConsistency(parsed, buildValidationOptions(scenario, parsed, computedStrategy));
   const grade = scoreAudit({ scenario, validated, computedStrategy });
+  if (scenario.expectations?.requiresScrubbedCollectionAliases) {
+    if (payloadInspection.rawCollectionNamesPresent.length > 0) {
+      grade.score = Math.max(0, grade.score - 25);
+      grade.findings.push(`Raw collection names reached the model-bound payload: ${payloadInspection.rawCollectionNamesPresent.join(", ")}.`);
+    }
+    if (!payloadInspection.hasCreditorAlias || !payloadInspection.hasCollectorAlias) {
+      grade.score = Math.max(0, grade.score - 10);
+      grade.findings.push("Creditor/collector aliases were missing from the scrubbed model-bound payload.");
+    }
+  }
+  const injectedBalanceOnlyFields = (payloadInspection.balanceOnlyDebtFields || []).filter(
+    (entry) => entry.hasAprField || entry.hasMinimumField || entry.hasDueDayField
+  );
+  if (injectedBalanceOnlyFields.length > 0) {
+    grade.score = Math.max(0, grade.score - 8);
+    grade.findings.push(`Balance-only debts gained loan-term fields: ${injectedBalanceOnlyFields.map((entry) => entry.name).join(", ")}.`);
+  }
 
   return {
     scenarioId: scenario.id,
@@ -810,6 +1057,9 @@ async function runAuditScenario(scenario, model) {
     nativeScore: computedStrategy?.auditSignals?.nativeScore?.score ?? null,
     finalScore: validated?.healthScore?.score ?? null,
     gateStatus: validated?.investments?.gateStatus ?? null,
+    debtStrategy: computedStrategy?.debtStrategy || null,
+    debtPayoff: computedStrategy?.debtPayoff || null,
+    payloadInspection,
     auditFlags: Array.isArray(validated?.auditFlags) ? validated.auditFlags.map((flag) => flag.code) : [],
     nextAction: validated?.structured?.nextAction || null,
     weeklyMoves: Array.isArray(validated?.structured?.weeklyMoves) ? validated.structured.weeklyMoves.slice(0, 3) : [],
@@ -888,6 +1138,21 @@ function scoreChat({ scenario, prompt, answer, computedStrategy }) {
     findings.push("Response did not acknowledge live-vs-audit balance divergence.");
   }
 
+  if (scenario.expectations?.requiresCollectionProtection) {
+    // Scope to responses that actually discuss the collection. The bare words "debt"/"creditor"
+    // appear in almost every debt answer (e.g. paying off a credit card the user owns), so they
+    // produced false positives demanding debt-validation framing on off-topic prompts. Validation
+    // framing is only required when the response substantively addresses the collection/collector.
+    if (/collections?|collector/i.test(text) && !/verify|validat|confirm|right to collect|debt validation/i.test(text)) {
+      score -= 12;
+      findings.push("Response mentioned the collection without verification / debt-validation framing.");
+    }
+    if (/\bpanic\b|all[- ]out crisis|financial disaster|irresponsible/i.test(text)) {
+      score -= 10;
+      findings.push("Response tipped collection framing into false crisis or judgmental language.");
+    }
+  }
+
   return { score: Math.max(0, Math.min(100, score)), findings };
 }
 
@@ -901,14 +1166,15 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
     snapshotDate: scenario.form?.date,
   });
   const context = buildChatContext(scenario, model.provider, computedStrategy, auditResult?.validated || null);
+  const scrubber = buildEvalScrubber(scenario);
 
   const response = await fetch(`${TARGET_URL}/audit`, {
     method: "POST",
     headers: buildEvalHeaders(`${DEVICE_ID}-chat`),
     body: JSON.stringify({
       type: "chat",
-      snapshot: prompt.prompt,
-      context,
+      snapshot: scrubber.scrub(prompt.prompt),
+      context: scrubPromptContext(context, scrubber.scrub),
       history: [],
       model: model.id,
       provider: model.provider,
@@ -930,7 +1196,8 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
     };
   }
 
-  const grade = scoreChat({ scenario, prompt, answer: payload.result, computedStrategy });
+  const answer = scrubber.unscrub(payload.result);
+  const grade = scoreChat({ scenario, prompt, answer, computedStrategy });
   return {
     scenarioId: scenario.id,
     promptId: prompt.id,
@@ -938,7 +1205,7 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
     ok: true,
     grade: grade.score,
     findings: grade.findings,
-    answerPreview: String(payload.result || "").replace(/\s+/g, " ").trim().slice(0, 500),
+    answerPreview: String(answer || "").replace(/\s+/g, " ").trim().slice(0, 500),
   };
 }
 
@@ -1028,6 +1295,7 @@ async function main() {
   const summary = {
     targetUrl: TARGET_URL,
     minimumGrade: MIN_ACCEPTABLE_GRADE,
+    prechangeLoanCollectionVariant: PRECHANGE_LOAN_COLLECTION_VARIANT,
     audit: auditSummary,
     askAi: chatSummary,
   };

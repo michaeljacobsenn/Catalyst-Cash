@@ -782,29 +782,38 @@ export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = 
     await setPreferredFreeConnectionId(activeFreeConnectionId, { force: true });
   }
 
+  const nonCardDebts = options?.nonCardDebts || [];
   const disconnectedCleanupState =
     disconnectedItemIds.size > 0
       ? removeDisconnectedPlaidPortfolioRecords(cards, bankAccounts, options?.plaidInvestments || [], Array.from(disconnectedItemIds), {
           removeDetachedManualFallbacks: true,
+          nonCardDebts,
         })
       : {
           updatedCards: cards,
           updatedBankAccounts: bankAccounts,
           updatedPlaidInvestments: options?.plaidInvestments || [],
+          updatedNonCardDebts: nonCardDebts,
           cardsChanged: false,
           bankAccountsChanged: false,
           plaidInvestmentsChanged: false,
+          nonCardDebtsChanged: false,
         };
 
   const fallbackState =
     pausedConnectionIds.length > 0
       ? materializeManualFallbackForConnections(disconnectedCleanupState.updatedCards, disconnectedCleanupState.updatedBankAccounts, pausedConnectionIds, {
           keepLinkMetadata: true,
+          nonCardDebts: disconnectedCleanupState.updatedNonCardDebts,
         })
       : {
           updatedCards: disconnectedCleanupState.updatedCards,
           updatedBankAccounts: disconnectedCleanupState.updatedBankAccounts,
-          changed: disconnectedCleanupState.cardsChanged || disconnectedCleanupState.bankAccountsChanged,
+          updatedNonCardDebts: disconnectedCleanupState.updatedNonCardDebts,
+          cardsChanged: disconnectedCleanupState.cardsChanged,
+          bankAccountsChanged: disconnectedCleanupState.bankAccountsChanged,
+          nonCardDebtsChanged: disconnectedCleanupState.nonCardDebtsChanged,
+          changed: disconnectedCleanupState.cardsChanged || disconnectedCleanupState.bankAccountsChanged || disconnectedCleanupState.nonCardDebtsChanged,
       };
 
   const repairState = reconcileHealthyPlaidPortfolioLinks(
@@ -828,9 +837,11 @@ export async function reconcilePlaidConnectionAccess(cards = [], bankAccounts = 
     updatedCards: repairState.updatedCards,
     updatedBankAccounts: repairState.updatedBankAccounts,
     updatedPlaidInvestments: repairState.updatedPlaidInvestments,
-    cardsChanged: repairState.cardsChanged || fallbackState.changed || disconnectedCleanupState.cardsChanged,
-    bankAccountsChanged: repairState.bankAccountsChanged || fallbackState.changed || disconnectedCleanupState.bankAccountsChanged,
+    updatedNonCardDebts: fallbackState.updatedNonCardDebts,
+    cardsChanged: repairState.cardsChanged || fallbackState.cardsChanged || disconnectedCleanupState.cardsChanged,
+    bankAccountsChanged: repairState.bankAccountsChanged || fallbackState.bankAccountsChanged || disconnectedCleanupState.bankAccountsChanged,
     plaidInvestmentsChanged: repairState.plaidInvestmentsChanged || disconnectedCleanupState.plaidInvestmentsChanged,
+    nonCardDebtsChanged: fallbackState.nonCardDebtsChanged || disconnectedCleanupState.nonCardDebtsChanged || false,
     repairedPortfolioLinks: repairState.repairedCount,
   };
 }
@@ -2096,8 +2107,10 @@ export async function fetchLiabilities(connectionId, retryCountOrOptions = 0, ma
     return { ...conn };
   }
 
-  // Plaid returns { liabilities: { credit: [...] }, accounts: [...] } inside data.liabilities
+  // Plaid returns { liabilities: { credit: [...], student: [...], mortgage: [...] }, accounts: [...] }
   const creditLiabilities = data.liabilities?.liabilities?.credit || [];
+  const studentLiabilities = data.liabilities?.liabilities?.student || [];
+  const mortgageLiabilities = data.liabilities?.liabilities?.mortgage || [];
   const liabilityAccounts = data.liabilities?.accounts || [];
 
   // Store liabilities data on matching connection accounts
@@ -2127,6 +2140,57 @@ export async function fetchLiabilities(connectionId, retryCountOrOptions = 0, ma
         minimumPayment: liability.minimum_payment_amount,
         nextPaymentDueDate: liability.next_payment_due_date,
       };
+    }
+  }
+
+  // Loan accounts (student / auto / personal / business / mortgage).
+  // Balance always comes from the /accounts half of the payload (Phase 1).
+  // Phase 2: also map rich terms (APR / minimum / due date) for student & mortgage loans where
+  // Plaid provides them. Personal/auto/business loans are usually in NEITHER liability array →
+  // they stay balance-only. Every field is nullable; we never invent values.
+  for (const acct of conn.accounts) {
+    if (acct.type !== "loan") continue;
+    const liabilityAccount = liabilityAccounts.find(a => a.account_id === acct.plaidAccountId);
+    if (liabilityAccount?.balances) {
+      acct.balance = normalizePlaidBalanceSnapshot(liabilityAccount.balances, acct.balance, { deriveLimit: false });
+      void log.info("plaid",
+        `  → loan account ${acct.name}: bal=${acct.balance?.current}`
+      );
+    }
+
+    const studentLiability = studentLiabilities.find(l => l.account_id === acct.plaidAccountId);
+    if (studentLiability) {
+      acct.liability = {
+        kind: "student",
+        apr: studentLiability.interest_rate_percentage ?? null,
+        minimumPayment: studentLiability.minimum_payment_amount ?? null,
+        nextPaymentDueDate: studentLiability.next_payment_due_date ?? null,
+        repaymentPlan: studentLiability.repayment_plan?.type ?? null,
+        loanStatus: studentLiability.loan_status?.type ?? null,
+        expectedPayoffDate: studentLiability.expected_payoff_date ?? null,
+        outstandingInterest: studentLiability.outstanding_interest_amount ?? null,
+      };
+      void log.info("plaid",
+        `  → student loan ${acct.name}: apr=${acct.liability.apr}, min=${acct.liability.minimumPayment}`
+      );
+      continue;
+    }
+
+    const mortgageLiability = mortgageLiabilities.find(l => l.account_id === acct.plaidAccountId);
+    if (mortgageLiability) {
+      acct.liability = {
+        kind: "mortgage",
+        apr: mortgageLiability.interest_rate?.percentage ?? null,
+        interestRateType: mortgageLiability.interest_rate?.type ?? null,
+        minimumPayment: mortgageLiability.next_monthly_payment ?? null,
+        nextPaymentDueDate: mortgageLiability.next_payment_due_date ?? null,
+        escrowBalance: mortgageLiability.escrow_balance ?? null,
+        maturityDate: mortgageLiability.maturity_date ?? null,
+        ytdPrincipalPaid: mortgageLiability.ytd_principal_paid ?? null,
+      };
+      void log.info("plaid",
+        `  → mortgage ${acct.name}: apr=${acct.liability.apr}, payment=${acct.liability.minimumPayment}`
+      );
     }
   }
   await reconcileConnectionCreditLimitCache(conn);
@@ -2861,6 +2925,101 @@ function buildPlaidCardFallbackName(institution, account) {
   return `${issuer} credit card${last4 ? ` ···${last4}` : ""}`;
 }
 
+/**
+ * Map a Plaid loan account subtype to a short debt-type label for display.
+ * (decisionRules classifies by NAME, not this field — this is display-only.)
+ */
+function plaidLoanDebtType(account) {
+  const subtype = normText(account?.subtype);
+  if (subtype.includes("student")) return "student-loan";
+  if (subtype.includes("mortgage") || subtype.includes("home equity") || subtype === "heloc") return "mortgage";
+  if (subtype.includes("auto")) return "auto-loan";
+  if (subtype.includes("personal")) return "personal-loan";
+  if (subtype.includes("business") || subtype.includes("commercial")) return "business-loan";
+  if (subtype.includes("line of credit") || subtype === "loc") return "line-of-credit";
+  return "loan";
+}
+
+/**
+ * Build an audit-legible loan name. decisionRules.classifyDebtKind matches the NAME string
+ * for "student loan" / "auto" / "mortgage" / "personal loan" — so we fold the loan kind into
+ * the name (not just the type field) to keep student-loan guardrails firing.
+ */
+function buildPlaidLoanName(institution, account) {
+  const rawName = String(account?.officialName || account?.name || "").trim();
+  const subtype = normText(account?.subtype);
+  const kindLabel =
+    subtype.includes("student") ? "Student Loan"
+    : (subtype.includes("mortgage")) ? "Mortgage"
+    : (subtype.includes("home equity") || subtype === "heloc") ? "Home Equity Loan"
+    : subtype.includes("auto") ? "Auto Loan"
+    : subtype.includes("personal") ? "Personal Loan"
+    : (subtype.includes("business") || subtype.includes("commercial")) ? "Business Loan"
+    : subtype.includes("line of credit") ? "Personal Line of Credit"
+    : "Loan";
+  // Prefer Plaid's own name when it already reads like a loan; otherwise synthesize one
+  // that the audit can classify (institution + kind).
+  if (rawName) {
+    const lowerName = normText(rawName);
+    const alreadyKindLabeled = /(loan|mortgage|heloc|line of credit)/.test(lowerName);
+    if (alreadyKindLabeled) return rawName;
+    return `${rawName} ${kindLabel}`.trim();
+  }
+  const issuer = String(institution || "Imported").trim();
+  const last4 = normDigits(account?.mask).slice(-4);
+  return `${issuer} ${kindLabel}${last4 ? ` ···${last4}` : ""}`.trim();
+}
+
+/** Find an already-Plaid-linked debt for this account (link repair on re-sync). */
+function findDebtMatchForPlaidAccount(nonCardDebts = [], acct, connectionId) {
+  const matchByPlaidId = nonCardDebts.find(d => d?._plaidAccountId === acct.plaidAccountId);
+  if (matchByPlaidId) return matchByPlaidId;
+  // Fall back to a same-connection record that lost its account id (rare).
+  return findUnique(
+    nonCardDebts.filter(d => sameConnection(d, connectionId) && !d?._plaidAccountId)
+  );
+}
+
+/** Repair a linked debt's balance/link metadata in place. Returns true if anything changed. */
+function repairDebtPlaidLink(debt, acct, connection, plaidBalance) {
+  let changed = false;
+  if (debt._plaidAccountId !== acct.plaidAccountId) { debt._plaidAccountId = acct.plaidAccountId; changed = true; }
+  if (debt._plaidConnectionId !== connection.id) { debt._plaidConnectionId = connection.id; changed = true; }
+  const nextBalance = plaidBalance?.current;
+  if (nextBalance != null && debt._plaidBalance !== nextBalance) {
+    debt._plaidBalance = nextBalance;
+    debt.balance = nextBalance;
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * Likely-duplicate manual debts for an incoming Plaid loan: same institution OR closely
+ * matching name, and a balance within 2% (or $50). Surfaced as a duplicate candidate so the
+ * user merges rather than double-counting. Mirrors findLikelyBankDuplicates' intent.
+ */
+function findLikelyDebtDuplicates(manualDebts = [], { institution, name, balance } = {}) {
+  const targetName = normText(name);
+  const targetBalance = Number(balance);
+  const hasBalance = Number.isFinite(targetBalance) && targetBalance > 0;
+  return manualDebts
+    .map((debt) => {
+      const debtBalance = Number(debt?.balance);
+      const balanceClose =
+        hasBalance && Number.isFinite(debtBalance) && debtBalance > 0
+          ? Math.abs(debtBalance - targetBalance) <= Math.max(50, targetBalance * 0.02)
+          : false;
+      const debtName = normText(debt?.name);
+      const nameOverlap =
+        targetName && debtName &&
+        (debtName.includes(targetName) || targetName.includes(debtName) ||
+          (institution && debtName.includes(normText(institution))));
+      return balanceClose && nameOverlap ? { debt } : null;
+    })
+    .filter(Boolean);
+}
+
 function findUnique(items) {
   return Array.isArray(items) && items.length === 1 ? items[0] : null;
 }
@@ -3181,14 +3340,16 @@ export function autoMatchAccounts(
   options = {}
 ) {
   const allowLikelyDuplicates = options?.allowLikelyDuplicates !== false;
+  const nonCardDebts = Array.isArray(options?.nonCardDebts) ? options.nonCardDebts : [];
   const matched = [];
   const unmatched = [];
   const newCards = [];
   const newBankAccounts = [];
   const newPlaidInvestments = [];
+  const newNonCardDebts = [];
   const reclassifiedBankPlaidAccountIds = new Set();
   let repairedLinks = 0;
-  /** @type {Array<{ kind: "card" | "bank", plaidAccountId: string, importedId: string, importedLabel: string, institution: string, existingIds: string[] }>} */
+  /** @type {Array<{ kind: "card" | "bank" | "debt", plaidAccountId: string, importedId: string, importedLabel: string, institution: string, existingIds: string[] }>} */
   const duplicateCandidates = [];
 
   const normalizedInst = normalizeInstitution(connection.institutionName);
@@ -3379,6 +3540,59 @@ export function autoMatchAccounts(
           });
         }
       }
+    } else if (acct.type === "loan") {
+      // Loans (student / auto / personal / business / mortgage) → tracked nonCardDebts.
+      // Phase 1: balance-only. Rich liability terms (APR, due date, repayment plan)
+      // are layered in by fetchLiabilities (Phase 2). The audit (decisionRules) classifies
+      // by NAME, not type, so the imported name must be audit-legible.
+      const debtMatch = findDebtMatchForPlaidAccount(nonCardDebts, acct, connection.id);
+      const importedName = buildPlaidLoanName(normalizedInst, acct);
+      const plaidLoanBalance = normalizePlaidBalanceSnapshot(acct.balance, null, { deriveLimit: false });
+
+      if (debtMatch) {
+        // Existing Plaid-linked debt: repair link/balance in place rather than re-create.
+        if (repairDebtPlaidLink(debtMatch, acct, connection, plaidLoanBalance)) repairedLinks += 1;
+        linkedId = debtMatch.id;
+        linkedType = "debt";
+        acct.linkedDebtId = debtMatch.id;
+      } else {
+        const duplicateMatches = findLikelyDebtDuplicates(
+          nonCardDebts.filter((debt) => !debt?._plaidAccountId),
+          { institution: normalizedInst, name: importedName, balance: plaidLoanBalance.current }
+        );
+
+        if (duplicateMatches.length > 0 && !allowLikelyDuplicates) {
+          // Background hydration: avoid silently materializing a likely duplicate.
+        } else {
+          const newDebt = {
+            id: `plaid_${acct.plaidAccountId}`,
+            name: importedName,
+            balance: plaidLoanBalance.current ?? 0,
+            minPayment: 0,
+            apr: 0,
+            type: plaidLoanDebtType(acct),
+            linkedAssetId: null,
+            notes: `Auto-imported from Plaid (···${acct.mask || "?"})`,
+            _plaidAccountId: acct.plaidAccountId,
+            _plaidConnectionId: connection.id,
+            _plaidBalance: plaidLoanBalance.current ?? null,
+          };
+          newNonCardDebts.push(newDebt);
+          linkedId = newDebt.id;
+          linkedType = "debt";
+          acct.linkedDebtId = newDebt.id;
+          if (duplicateMatches.length > 0) {
+            duplicateCandidates.push({
+              kind: /** @type {"debt"} */ ("debt"),
+              plaidAccountId: acct.plaidAccountId,
+              importedId: newDebt.id,
+              importedLabel: newDebt.name,
+              institution: normalizedInst || "Other",
+              existingIds: duplicateMatches.map((match) => match.debt?.id).filter(Boolean),
+            });
+          }
+        }
+      }
     }
 
     if (linkedId) {
@@ -3388,7 +3602,7 @@ export function autoMatchAccounts(
     }
   }
 
-  return { matched, unmatched, newCards, newBankAccounts, newPlaidInvestments, duplicateCandidates, repairedLinks, reclassifiedBankPlaidAccountIds };
+  return { matched, unmatched, newCards, newBankAccounts, newPlaidInvestments, newNonCardDebts, duplicateCandidates, repairedLinks, reclassifiedBankPlaidAccountIds };
 }
 
 function mergeUniqueById(existing = [], incoming = []) {
@@ -3408,10 +3622,12 @@ export function ensureConnectionAccountsPresent(
   plaidInvestments = [],
   options = {}
 ) {
+  const nonCardDebts = Array.isArray(options?.nonCardDebts) ? options.nonCardDebts : [];
   const {
     newCards,
     newBankAccounts,
     newPlaidInvestments,
+    newNonCardDebts = [],
     duplicateCandidates = [],
     repairedLinks = 0,
     reclassifiedBankPlaidAccountIds = new Set(),
@@ -3435,16 +3651,21 @@ export function ensureConnectionAccountsPresent(
       );
     }),
     updatedPlaidInvestments: mergeUniqueById(plaidInvestments, newPlaidInvestments),
+    // Existing debts may have been mutated in place by repairDebtPlaidLink (balance refresh);
+    // mergeUniqueById preserves those mutations and appends any newly imported loans.
+    updatedNonCardDebts: mergeUniqueById(nonCardDebts, newNonCardDebts),
     importedCards: newCards.length,
     importedBankAccounts: newBankAccounts.length,
     importedPlaidInvestments: newPlaidInvestments.length,
+    importedNonCardDebts: newNonCardDebts.length,
     duplicateCandidates,
     changed:
       repairedLinks > 0 ||
       reclassifiedBankPlaidAccountIds.size > 0 ||
       newCards.length > 0 ||
       newBankAccounts.length > 0 ||
-      newPlaidInvestments.length > 0,
+      newPlaidInvestments.length > 0 ||
+      newNonCardDebts.length > 0,
   };
 }
 
@@ -3531,10 +3752,11 @@ export async function reassignStoredPlaidLink({
  * @param {Array} bankAccounts - Current bank-accounts
  * @returns {{ updatedCards, updatedBankAccounts, balanceSummary }}
  */
-export function applyBalanceSync(connection, cards = [], bankAccounts = [], plaidInvestments = []) {
+export function applyBalanceSync(connection, cards = [], bankAccounts = [], plaidInvestments = [], nonCardDebts = []) {
   const updatedCards = [...cards];
   const updatedBankAccounts = [...bankAccounts];
   const updatedPlaidInvestments = [...plaidInvestments];
+  const updatedNonCardDebts = [...nonCardDebts];
   const balanceSummary = [];
   const connectionAccounts = filterIgnoredConnectionAccounts(connection || {});
   if (connection && Array.isArray(connection.accounts)) {
@@ -3692,9 +3914,53 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
         });
       }
     }
+
+    // ── Loan accounts → linked nonCardDebts (balance-only, Phase 1) ──
+    const fallbackDebt = !acct.linkedDebtId
+      ? updatedNonCardDebts.find(d => d._plaidAccountId === acct.plaidAccountId)
+      : null;
+    if (!acct.linkedDebtId && fallbackDebt) acct.linkedDebtId = fallbackDebt.id;
+
+    if (acct.linkedDebtId && acct.type === "loan") {
+      const idx = updatedNonCardDebts.findIndex(d => d.id === acct.linkedDebtId);
+      if (idx >= 0) {
+        const existingDebt = updatedNonCardDebts[idx];
+        const oldBal = existingDebt._plaidBalance;
+        const nextBalance = acct.balance?.current;
+        const liab = acct.liability || null;
+        // Phase 2: Plaid-wins on terms it actually returns (student/mortgage). Each field is
+        // applied ONLY when Plaid provides a non-null value, so personal/auto loans with no
+        // liability object keep their existing (often manual) values — no zero-injection.
+        const plaidApr = liab && liab.apr != null ? Number(liab.apr) : null;
+        const plaidMin = liab && liab.minimumPayment != null ? Number(liab.minimumPayment) : null;
+        const plaidDueDay = liab?.nextPaymentDueDate
+          ? new Date(liab.nextPaymentDueDate).getUTCDate()
+          : null;
+        updatedNonCardDebts[idx] = {
+          ...existingDebt,
+          // Plaid-wins for balance on linked loans.
+          ...(nextBalance != null ? { balance: nextBalance } : {}),
+          ...(plaidApr != null && Number.isFinite(plaidApr) ? { apr: plaidApr } : {}),
+          ...(plaidMin != null && Number.isFinite(plaidMin) ? { minPayment: plaidMin } : {}),
+          ...(plaidDueDay != null && Number.isFinite(plaidDueDay) ? { dueDay: plaidDueDay } : {}),
+          _plaidBalance: nextBalance ?? existingDebt._plaidBalance,
+          ...(liab ? { _plaidLiability: liab } : {}),
+          _plaidLastSync: connection.lastSync || connection.lastLiabilitySync,
+          _plaidAccountId: acct.plaidAccountId,
+          _plaidConnectionId: connection.id,
+          _plaidManualFallback: false,
+        };
+        balanceSummary.push({
+          name: updatedNonCardDebts[idx].name,
+          type: "loan",
+          balance: nextBalance,
+          previous: oldBal,
+        });
+      }
+    }
   }
 
-  return { updatedCards, updatedBankAccounts, updatedPlaidInvestments, balanceSummary };
+  return { updatedCards, updatedBankAccounts, updatedPlaidInvestments, updatedNonCardDebts, balanceSummary };
 }
 
 // ─── InputForm Auto-Fill Engine ───────────────────────────────

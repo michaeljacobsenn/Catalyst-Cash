@@ -1,6 +1,6 @@
 {
-  "version": "2026-04-26",
-  "generatedAt": "2026-04-26T00:00:00.000Z",
+  "version": "2026-06-01.1",
+  "generatedAt": "2026-06-01T00:00:00.000Z",
   "MERCHANT_DATABASE": [
     {
       "id": "mcdonalds",
@@ -127,6 +127,24 @@
       "name": "Grubhub",
       "category": "dining",
       "color": "#F06428"
+    },
+    {
+      "id": "goldbelly",
+      "name": "Goldbelly",
+      "category": "dining",
+      "color": "#F6B700"
+    },
+    {
+      "id": "wine_com",
+      "name": "Wine.com",
+      "category": "dining",
+      "color": "#7B1E3A"
+    },
+    {
+      "id": "wonder",
+      "name": "Wonder",
+      "category": "dining",
+      "color": "#111827"
     },
     {
       "id": "five_guys",
@@ -423,18 +441,6 @@
       "color": "#E31837"
     },
     {
-      "id": "target",
-      "name": "Target",
-      "category": "wholesale_clubs",
-      "color": "#E31837"
-    },
-    {
-      "id": "walmart_supercenter",
-      "name": "Walmart Supercenter",
-      "category": "wholesale_clubs",
-      "color": "#0071CE"
-    },
-    {
       "id": "amazon",
       "name": "Amazon",
       "category": "online_shopping",
@@ -531,6 +537,18 @@
       "color": "#000000"
     },
     {
+      "id": "target",
+      "name": "Target",
+      "category": "catch-all",
+      "color": "#E31837"
+    },
+    {
+      "id": "walmart_supercenter",
+      "name": "Walmart Supercenter",
+      "category": "catch-all",
+      "color": "#0071CE"
+    },
+    {
       "id": "best_buy",
       "name": "Best Buy",
       "category": "catch-all",
@@ -595,6 +613,18 @@
       "name": "lululemon",
       "category": "catch-all",
       "color": "#D22030"
+    },
+    {
+      "id": "1stdibs",
+      "name": "1stDibs",
+      "category": "catch-all",
+      "color": "#000000"
+    },
+    {
+      "id": "live_nation",
+      "name": "Live Nation",
+      "category": "catch-all",
+      "color": "#0067B1"
     },
     {
       "id": "chewy",
@@ -1089,6 +1119,24 @@
       "color": "#593CFB"
     },
     {
+      "id": "blacklane",
+      "name": "Blacklane",
+      "category": "travel",
+      "color": "#000000"
+    },
+    {
+      "id": "global_entry",
+      "name": "Global Entry",
+      "category": "travel",
+      "color": "#005EA8"
+    },
+    {
+      "id": "tsa_precheck",
+      "name": "TSA PreCheck",
+      "category": "travel",
+      "color": "#003E7E"
+    },
+    {
       "id": "enterprise",
       "name": "Enterprise",
       "category": "travel",
@@ -1549,6 +1597,12 @@
       "name": "Equinox",
       "category": "catch-all",
       "color": "#000000"
+    },
+    {
+      "id": "future_personal",
+      "name": "Future Personal Training",
+      "category": "catch-all",
+      "color": "#111827"
     },
     {
       "id": "orangetheory",

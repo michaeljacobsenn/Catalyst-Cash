@@ -1,4 +1,5 @@
 import { getCardLabel } from "./cards.js";
+import { getDebtSourceId } from "./assetSourceIds.js";
 
 function toFiniteAmount(value) {
   if (value == null || value === "") return null;
@@ -230,7 +231,11 @@ export function resolveMoveAction({
 
   const cardDescriptors = buildCardDescriptors(cards, { manualOnly });
   const bankDescriptors = buildBankDescriptors(bankAccounts, { manualOnly });
-  const debtDescriptors = buildDebtDescriptors(financialConfig?.nonCardDebts || []);
+  const excludedNonCardDebtIds = new Set(financialConfig?.excludedNonCardDebtIds || []);
+  const visibleNonCardDebts = (financialConfig?.nonCardDebts || []).filter(
+    (debt, index) => !excludedNonCardDebtIds.has(getDebtSourceId(debt, index))
+  );
+  const debtDescriptors = buildDebtDescriptors(visibleNonCardDebts);
   const checkingDescriptors = getAccountDescriptorsByType(bankDescriptors, "checking");
   const savingsDescriptors = getAccountDescriptorsByType(bankDescriptors, "savings");
 

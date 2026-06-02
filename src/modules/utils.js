@@ -1,5 +1,6 @@
 import { getShortCardLabel } from "./cards.js";
 import { buildDashboardSafetyModel } from "./dashboard/safetyModel.js";
+import { getDebtSourceId } from "./assetSourceIds.js";
 import { log } from "./logger.js";
 import { clamp, getGradeLetter } from "./mathHelpers.js";
 import { normalizeMoveItems } from "./moveSemantics.js";
@@ -2323,7 +2324,9 @@ function collectFallbackDebtEntries({ cards = [], financialConfig = {}, formData
       revolving: false,
     }))
     .filter((debt) => debt.balance > 0);
+  const excludedNonCardDebtIds = new Set(financialConfig?.excludedNonCardDebtIds || []);
   const nonCardDebts = (Array.isArray(financialConfig?.nonCardDebts) ? financialConfig.nonCardDebts : [])
+    .filter((debt, index) => !excludedNonCardDebtIds.has(getDebtSourceId(debt, index)))
     .map((debt) => ({
       label: debt?.name || "Debt",
       balance: fallbackNumber(debt?.balance),
@@ -2380,8 +2383,9 @@ function classifyDegradedAuditState({
   const hasApr20Debt = aprs.some((apr) => apr >= 20);
   const hasRevolving = debts.some((debt) => debt.revolving || debt.type.includes("card") || debt.type.includes("revolving"));
   const signalText = `${personalRules || ""} ${formData?.notes || ""} ${(riskFlags || []).join(" ")}`.toLowerCase();
+  const hasCollectionDebt = debts.some((debt) => /collections?/.test(`${debt.type || ""} ${debt.label || ""}`.toLowerCase()));
   const essentialsUncovered = essentials > 0 && monthlyIncome > 0 && essentials > monthlyIncome;
-  const hasCrisisSignal = essentialsUncovered || /late|collection|collections|overdraft|past[- ]due|eviction/.test(signalText);
+  const hasCrisisSignal = essentialsUncovered || hasCollectionDebt || /late|collection|collections|overdraft|past[- ]due|eviction/.test(signalText);
   const barelyPositiveCashFlow = operationalSurplus > 0 && monthlyIncome > 0 && operationalSurplus <= Math.max(250, monthlyIncome * 0.05);
   const stableSurplus = operationalSurplus >= Math.max(250, monthlyIncome > 0 ? monthlyIncome * 0.05 : 0);
   const retirementActive = fallbackNumber(financialConfig?.k401ContributionPct) > 0

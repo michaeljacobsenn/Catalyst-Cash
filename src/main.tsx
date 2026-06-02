@@ -8,12 +8,13 @@
   import { PortfolioProvider } from "./modules/contexts/PortfolioContext.js";
   import { SecurityProvider } from "./modules/contexts/SecurityContext.js";
   import { SettingsProvider } from "./modules/contexts/SettingsContext.js";
-  import { injectCachedOTA } from "./modules/ota.js";
   import { ToastProvider } from "./modules/Toast.js";
 
-// Overlay lightweight cached Over-The-Air configurations before first render.
-// Larger renewal/negotiation payloads lazy-load from their own route chunks.
-injectCachedOTA();
+// Warm cached Over-The-Air configurations without making the boot entry carry
+// catalog validation and payload-injection code.
+void import("./modules/ota.js")
+  .then(({ injectCachedOTA }) => injectCachedOTA())
+  .catch(() => {});
 
 // Capacitor core — boots native plugins when running on iOS.
 // On web (vite dev server) this is a no-op.

@@ -17,6 +17,8 @@
 const budgets = {
   leanAudit: { maxChars: 15300, maxTokens: 3825 },
   medianAudit: { maxChars: 19250, maxTokens: 4825 },
+  collectionAudit: { maxChars: 17600, maxTokens: 4400 },
+  collectionChat: { maxChars: 13000, maxTokens: 3250 },
   richAudit: { maxChars: 22900, maxTokens: 5725 },
   richChat: { maxChars: 14500, maxTokens: 3650 },
 };
@@ -103,6 +105,24 @@ async function main() {
     notes: "Rent already paid this month.",
   };
 
+  // Exercises the Collections debt prompt path (status / original creditor / collector context).
+  const collectionConfig = {
+    ...medianConfig,
+    notes: "Behind on an old utility bill that went to collections.",
+    nonCardDebts: [
+      {
+        name: "Old Utility Collection",
+        type: "collections",
+        balance: 760,
+        minimum: 0,
+        apr: 0,
+        collectionStatus: "active",
+        originalCreditor: "Metro Utilities",
+        collectionAgency: "Northstar Recovery",
+      },
+    ],
+  };
+
   const richCards = [{ name: "Capital One Savor", institution: "Capital One", limit: 10000, apr: 24.99, minPayment: 55, balance: 3200 }];
   const richRenewals = [
     { category: "subscription", name: "Netflix", amount: 22.99, interval: 1, intervalUnit: "months", nextDue: "2026-03-21", chargedTo: "Capital One Savor" },
@@ -158,6 +178,22 @@ async function main() {
           riskFlags: ["emergency-fund-gap"],
         },
       }
+    ),
+    collectionAudit: getSystemPrompt("gemini", collectionConfig),
+    collectionChat: getChatSystemPrompt(
+      { parsed: { netWorth: -1200, healthScore: { score: 72, grade: "C", trend: "up", summary: "Improving." }, status: "YELLOW" } },
+      collectionConfig,
+      [{ name: "Freedom Unlimited", institution: "Chase", limit: 15000, apr: 23.99, minPayment: 60, balance: 2400 }],
+      [],
+      [],
+      { name: "Coach", style: "direct and no-fluff" },
+      "Behind on an old utility bill that went to collections.",
+      null,
+      null,
+      "gemini",
+      "",
+      [],
+      null
     ),
     richAudit: getSystemPrompt("gemini", richConfig, richCards, richRenewals, "Keep emergency fund first.", trends, "coach", richStrategy),
     richChat: getChatSystemPrompt(

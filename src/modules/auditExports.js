@@ -34,7 +34,7 @@ function csvEscape(value) {
 }
 
 function buildCsvContent(rows) {
-  return rows.map((row) => row.map(csvEscape).join(",")).join("\n");
+  return `${rows.map((row) => row.map(csvEscape).join(",")).join("\n")}\n`;
 }
 
 function normalizeExportValue(value) {
@@ -53,13 +53,17 @@ function pushAuditExportRow(rows, section, field, value) {
 function buildSingleAuditCsv(audit) {
   const parsed = audit?.parsed || {};
   const metrics = extractDashboardMetrics(parsed);
-  const rows = [["Section", "Field", "Value"]];
+  const rows = [
+    ["Section", "Field", "Value"],
+    ["Export", "Document", "Catalyst Cash Financial Audit"],
+    ["Export", "Generated At", new Date().toISOString()],
+    ["Export", "Version", APP_VERSION],
+  ];
 
   pushAuditExportRow(rows, "Audit", "Executed On", audit?.date || "");
   pushAuditExportRow(rows, "Audit", "Timestamp", audit?.ts || "");
   pushAuditExportRow(rows, "Audit", "Status", parsed?.status || "");
   pushAuditExportRow(rows, "Audit", "Mode", parsed?.mode || "");
-  pushAuditExportRow(rows, "Audit", "Model", audit?.model || "");
   pushAuditExportRow(rows, "Audit", "Net Worth", parsed?.netWorth ?? "");
   pushAuditExportRow(rows, "Audit", "Net Worth Delta", parsed?.netWorthDelta ?? "");
   pushAuditExportRow(rows, "Audit", "Health Score", parsed?.healthScore?.score ?? "");
@@ -69,14 +73,14 @@ function buildSingleAuditCsv(audit) {
   pushAuditExportRow(rows, "Cash", "Pending", metrics.pending ?? "");
   pushAuditExportRow(rows, "Cash", "Debts", metrics.debts ?? "");
   pushAuditExportRow(rows, "Cash", "Available", metrics.available ?? "");
-  pushAuditExportRow(rows, "Narrative", "Headline", normalizeExportValue(parsed?.structured?.headerCard || ""));
-  pushAuditExportRow(rows, "Narrative", "Next Action", summarizeNextActionForExport(parsed?.structured?.nextAction));
-  pushAuditExportRow(rows, "Narrative", "Alerts", parsed?.alertsCard || []);
-  pushAuditExportRow(rows, "Narrative", "Weekly Moves", parsed?.weeklyMoves || []);
-  pushAuditExportRow(rows, "Narrative", "Risk Flags", parsed?.structured?.riskFlags || parsed?.degraded?.riskFlags || []);
+  pushAuditExportRow(rows, "Review Summary", "Headline", normalizeExportValue(parsed?.structured?.headerCard || ""));
+  pushAuditExportRow(rows, "Review Summary", "Next Action", summarizeNextActionForExport(parsed?.structured?.nextAction));
+  pushAuditExportRow(rows, "Review Summary", "Watch Items", parsed?.alertsCard || []);
+  pushAuditExportRow(rows, "Review Summary", "Weekly Moves", parsed?.weeklyMoves || []);
+  pushAuditExportRow(rows, "Review Summary", "Risk Flags", parsed?.structured?.riskFlags || parsed?.degraded?.riskFlags || []);
   pushAuditExportRow(
     rows,
-    "Narrative",
+    "Review Summary",
     "Executive Summary",
     [
       parsed?.healthScore?.summary,
@@ -86,13 +90,13 @@ function buildSingleAuditCsv(audit) {
   );
 
   (parsed?.dashboardCard || []).forEach((row, index) => {
-    pushAuditExportRow(rows, "Dashboard", `Card ${index + 1} Category`, row?.category || "");
-    pushAuditExportRow(rows, "Dashboard", `Card ${index + 1} Amount`, row?.amount || "");
-    pushAuditExportRow(rows, "Dashboard", `Card ${index + 1} Status`, row?.status || "");
+    pushAuditExportRow(rows, "Financial Highlights", `Highlight ${index + 1} Category`, row?.category || "");
+    pushAuditExportRow(rows, "Financial Highlights", `Highlight ${index + 1} Amount`, row?.amount || "");
+    pushAuditExportRow(rows, "Financial Highlights", `Highlight ${index + 1} Status`, row?.status || "");
   });
 
   (parsed?.moveItems || []).forEach((move, index) => {
-    pushAuditExportRow(rows, "Moves", `Move ${index + 1}`, move?.text || "");
+    pushAuditExportRow(rows, "Priority Actions", `Action ${index + 1}`, move?.text || "");
   });
 
   return buildCsvContent(rows);
@@ -183,11 +187,27 @@ export async function exportSelectedAudits(audits) {
 export async function exportAuditCSV(audits) {
   if (!audits?.length) return;
   const rows = [
-    ["Date", "Status", "Mode", "Net Worth", "Net Worth Delta", "Checking", "Vault", "Pending", "Debts", "Available"],
+    [
+      "Date",
+      "Status",
+      "Mode",
+      "Net Worth",
+      "Net Worth Delta",
+      "Checking",
+      "Vault",
+      "Pending",
+      "Debts",
+      "Available",
+      "Health Score",
+      "Health Grade",
+      "Next Action",
+      "Top Alert",
+    ],
   ];
   audits.forEach((audit) => {
     const parsed = audit.parsed;
     const metrics = extractDashboardMetrics(parsed);
+    const alerts = normalizeList(parsed?.alertsCard);
     rows.push([
       audit.date,
       parsed?.status || "",
@@ -199,6 +219,10 @@ export async function exportAuditCSV(audits) {
       metrics.pending ?? "",
       metrics.debts ?? "",
       metrics.available ?? "",
+      parsed?.healthScore?.score ?? "",
+      parsed?.healthScore?.grade ?? "",
+      summarizeNextActionForExport(parsed?.structured?.nextAction),
+      alerts[0] || "",
     ]);
   });
   const csv = buildCsvContent(rows);

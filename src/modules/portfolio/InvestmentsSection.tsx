@@ -801,7 +801,19 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                     >
                                                                         {isExcluded ? "Include" : "Exclude"}
                                                                     </button>
+                                                                    <span style={investmentStatusChipStyle(hasHoldings ? T.accent.teal : holdingsUnavailable ? T.status.amber : T.status.green)}>
+                                                                        {hasHoldings ? "Holdings" : holdingsUnavailable ? "Reconnect" : holdingsEmptySynced ? "No positions" : "Balance only"}
+                                                                    </span>
                                                                 </div>
+                                                                <span style={{ fontSize: 8.5, color: T.text.muted, textAlign: "right", lineHeight: 1.3, maxWidth: 170 }}>
+                                                                    {hasHoldings
+                                                                        ? `${plaidHoldings.length} ${plaidHoldings.length === 1 ? "position" : "positions"}${holdingsUpdatedLabel ? ` · updated ${holdingsUpdatedLabel}` : ""}`
+                                                                        : holdingsUnavailable
+                                                                            ? (pi._plaidHoldingsUnavailableReason || "Reconnect to enable positions.")
+                                                                            : holdingsEmptySynced
+                                                                                ? `No positions returned${holdingsUpdatedLabel ? ` · checked ${holdingsUpdatedLabel}` : ""}`
+                                                                                : "Sync to load holdings detail"}
+                                                                </span>
                                                                 {hasHoldings && (
                                                                     <button
                                                                         type="button"

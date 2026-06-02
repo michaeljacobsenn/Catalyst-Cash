@@ -43,6 +43,9 @@ export const COACHING_VOICE_COMPACT =
 export const PUNCTUATION_DISCIPLINE =
   "Punctuation discipline: Every sentence must terminate with proper punctuation. Distinct actions must be distinct sentences.";
 
+export const COLLECTIONS_DEBT_VALIDATION =
+  "When a debt is in collections, or the user names a collector, creditor, or old debt: before recommending any payment, advise verifying the debt first — confirm the collector's right to collect, request written debt validation, and check the debt is not time-barred or already paid. Keep the tone calm and nonjudgmental. Do not treat one old collection as an all-out cash crisis when current bills and reserves are covered.";
+
 export const COMPACT_STATE_SCHEMA = {
   type: "object",
   additionalProperties: false,

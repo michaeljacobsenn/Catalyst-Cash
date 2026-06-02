@@ -1,3 +1,4 @@
+  import { getDebtSourceId } from "./assetSourceIds.js";
   import { fromBps,fromCents,toCents } from "./moneyMath.js";
 
 const BPS_SCALE = 10000;
@@ -114,8 +115,9 @@ function annualExpensesFromInputsCents(config = {}, renewals = [], cards = []) {
     .filter(c => toCents(c?.balance || 0) > 0)
     .reduce((sum, c) => sum + Math.max(0, toCents(c?.minPayment || 0)) * 12, 0);
 
+  const excludedNonCardDebtIds = new Set(config?.excludedNonCardDebtIds || []);
   const annualNonCardMinimumsCents = (config?.nonCardDebts || [])
-    .filter(d => toCents(d?.balance || 0) > 0)
+    .filter((d, index) => toCents(d?.balance || 0) > 0 && !excludedNonCardDebtIds.has(getDebtSourceId(d, index)))
     .reduce((sum, d) => {
       const minimumCents = Math.max(0, toCents(d?.minimum ?? d?.minPayment ?? 0));
       return sum + minimumCents * 12;

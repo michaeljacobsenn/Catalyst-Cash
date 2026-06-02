@@ -8,6 +8,7 @@
   import { getBankNames,getBankProducts } from "../bankCatalog.js";
 import { T } from "../constants.js";
 import DatePickerField from "../DatePickerField.js";
+  import { COLLECTION_STATUS_OPTIONS, DEBT_TYPE_OPTIONS, isCollectionsDebtType } from "../debtTypes.js";
   import { haptic } from "../haptics.js";
   import {
     AlertTriangle,
@@ -333,7 +334,16 @@ export default function AddAccountSheet({
   // ── Goal form state ──
   const [goalForm, setGoalForm] = useState({ name: "", targetAmount: "", currentAmount: "", targetDate: "" });
   // ── Debt form state ──
-  const [debtForm, setDebtForm] = useState({ name: "", type: "personal", balance: "", apr: "", minPayment: "" });
+  const [debtForm, setDebtForm] = useState({
+    name: "",
+    type: "personal",
+    balance: "",
+    apr: "",
+    minPayment: "",
+    originalCreditor: "",
+    collectionAgency: "",
+    collectionStatus: "active",
+  });
   const [addDebtStep, setAddDebtStep] = useState(0);
   // ── Asset form state ──
   const [assetForm, setAssetForm] = useState({ name: "", value: "", liquid: false });
@@ -354,6 +364,8 @@ export default function AddAccountSheet({
   };
 
   if (!show) return null;
+
+  const isCollectionDebtForm = isCollectionsDebtType(debtForm.type);
 
   const submitBtnStyle = (enabled, color) => ({
     padding: "14px",
@@ -1438,19 +1450,13 @@ export default function AddAccountSheet({
                     />
                   </FormRow>
                   <div style={{ padding: "14px 24px" }}>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      {[
-                        { key: "auto", label: "Auto" },
-                        { key: "student", label: "Student" },
-                        { key: "mortgage", label: "Mortgage" },
-                        { key: "personal", label: "Personal" },
-                        { key: "medical", label: "Medical" },
-                      ].map(t => (
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {DEBT_TYPE_OPTIONS.map(t => (
                         <button type="button"
                           key={t.key}
                           onClick={() => setDebtForm(p => ({ ...p, type: t.key }))}
                           style={{
-                            flex: 1,
+                            flex: "1 0 30%",
                             padding: "8px 0",
                             borderRadius: T.radius.sm,
                             border: `1px solid ${debtForm.type === t.key ? T.status.amber : T.border.default}`,
@@ -1467,6 +1473,41 @@ export default function AddAccountSheet({
                       ))}
                     </div>
                   </div>
+                  {isCollectionDebtForm && (
+                    <>
+                      <FormRow label="Original Creditor">
+                        <input
+                          value={debtForm.originalCreditor}
+                          onChange={e => setDebtForm(p => ({ ...p, originalCreditor: e.target.value }))}
+                          placeholder="e.g. Synchrony"
+                          data-align="right"
+                          style={formInputStyle}
+                        />
+                      </FormRow>
+                      <FormRow label="Collection Agency">
+                        <input
+                          value={debtForm.collectionAgency}
+                          onChange={e => setDebtForm(p => ({ ...p, collectionAgency: e.target.value }))}
+                          placeholder="e.g. Portfolio Recovery"
+                          data-align="right"
+                          style={formInputStyle}
+                        />
+                      </FormRow>
+                      <FormRow label="Status" isLast>
+                        <select
+                          value={debtForm.collectionStatus}
+                          onChange={e => setDebtForm(p => ({ ...p, collectionStatus: e.target.value }))}
+                          aria-label="Collection status"
+                          data-align="right"
+                          style={formInputStyle}
+                        >
+                          {COLLECTION_STATUS_OPTIONS.map((option) => (
+                            <option key={option.key} value={option.key}>{option.label}</option>
+                          ))}
+                        </select>
+                      </FormRow>
+                    </>
+                  )}
                 </FormGroup>
               )}
 
@@ -1524,8 +1565,22 @@ export default function AddAccountSheet({
                     balance: parseFloat(debtForm.balance) || 0,
                     apr: parseFloat(debtForm.apr) || 0,
                     minPayment: parseFloat(debtForm.minPayment) || 0,
+                    ...(isCollectionDebtForm ? {
+                      originalCreditor: debtForm.originalCreditor.trim(),
+                      collectionAgency: debtForm.collectionAgency.trim(),
+                      collectionStatus: debtForm.collectionStatus,
+                    } : {}),
                   });
-                  setDebtForm({ name: "", type: "personal", balance: "", apr: "", minPayment: "" });
+                  setDebtForm({
+                    name: "",
+                    type: "personal",
+                    balance: "",
+                    apr: "",
+                    minPayment: "",
+                    originalCreditor: "",
+                    collectionAgency: "",
+                    collectionStatus: "active",
+                  });
                   setAddDebtStep(0);
                   onClose();
                 }}

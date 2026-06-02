@@ -1,3 +1,14 @@
+import { DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getDemoScenarioMeta } from "./demoScenarioMeta.js";
+export {
+  DEMO_FEATURE_OUTLINE,
+  DEMO_SCENARIO_ORDER,
+  getAllDemoScenarioMetas,
+  getDefaultDemoScenarioId,
+  getDemoFeatureOutline,
+  getDemoScenarioMeta,
+  getNextDemoScenarioId,
+} from "./demoScenarioMeta.js";
+
 function toIsoDate(value) {
   return new Date(value).toISOString().split("T")[0];
 }
@@ -30,8 +41,6 @@ function buildHolding(bucket, index, scenarioId, holding = {}) {
     priceLocked: true,
   };
 }
-
-export const DEMO_SCENARIO_ORDER = ["everyday_momentum", "debt_reset", "steady_builder", "wealth_builder"];
 
 const DEMO_PERSONA = {
   preferredName: "John Smith",
@@ -182,6 +191,7 @@ function buildStagePreset({
   k401ContributedYTD,
   nextRothContribution,
   savingsGoals,
+  nonCardDebts = [],
   extraRenewals = [],
   formNotes,
   personalRules,
@@ -226,6 +236,7 @@ function buildStagePreset({
       incomeType: "salary",
       incomeSources: [{ name: DEMO_PERSONA.incomeSource, amount: 2600, frequency: "bi-weekly" }],
       budgetCategories: DEMO_PERSONA.budgetCategories,
+      nonCardDebts,
       excludedOtherAssetIds: DEMO_PERSONA.excludedOtherAssetIds,
       rothContributedYTD,
       rothAnnualLimit: 7000,
@@ -272,10 +283,23 @@ const DEMO_SCENARIO_PRESETS = {
       { name: "Emergency Fund", targetAmount: 13000, currentAmount: 1750, targetDateOffset: 210 },
       { name: "Home Down Payment", targetAmount: 12000, currentAmount: 450, targetDateOffset: 420 },
     ],
+    nonCardDebts: [
+      {
+        id: "demo-everyday-utility-collection",
+        name: "Old Utility Collection",
+        type: "collections",
+        balance: 760,
+        apr: 0,
+        minPayment: 0,
+        originalCreditor: "Metro Utilities",
+        collectionAgency: "Northstar Recovery",
+        collectionStatus: "active",
+      },
+    ],
     formNotes:
-      "John is current on bills but carrying high-interest card debt. Protect the checking floor, then send true surplus to the SavorOne balance first.",
+      "John is current on bills but carrying high-interest card debt plus an active utility collection. Protect the checking floor, verify the collection account, then send true surplus to the SavorOne balance first.",
     personalRules:
-      "Keep the advice practical and nonjudgmental. Protect the floor, avoid draining savings, and focus true surplus on the highest-APR card.",
+      "Keep the advice practical and nonjudgmental. Protect the floor, avoid draining savings, verify collection details before payment, and focus true surplus on the highest-APR card.",
   }),
   debt_reset: buildStagePreset({
     id: "debt_reset",
@@ -682,29 +706,6 @@ function buildGoals(goals = [], today) {
   }));
 }
 
-export function getDefaultDemoScenarioId() {
-  return DEMO_SCENARIO_ORDER[0];
-}
-
-export function getNextDemoScenarioId(currentScenarioId) {
-  const currentIndex = DEMO_SCENARIO_ORDER.indexOf(currentScenarioId);
-  if (currentIndex === -1) return DEMO_SCENARIO_ORDER[0];
-  return DEMO_SCENARIO_ORDER[(currentIndex + 1) % DEMO_SCENARIO_ORDER.length];
-}
-
-export function getDemoScenarioMeta(scenarioId) {
-  const preset = getScenarioPreset(scenarioId);
-  return {
-    id: preset.id,
-    name: preset.name,
-    description: preset.description,
-  };
-}
-
-export function getAllDemoScenarioMetas() {
-  return DEMO_SCENARIO_ORDER.map((scenarioId) => getDemoScenarioMeta(scenarioId));
-}
-
 export function buildDemoTransactions(referenceDate = new Date(), scenarioId = getDefaultDemoScenarioId()) {
   const preset = getScenarioPreset(scenarioId);
   const today = new Date(referenceDate);
@@ -750,8 +751,9 @@ export function buildDemoScenario(referenceDate = new Date(), scenarioId = getDe
     .filter((account) => account.accountType !== "savings")
     .reduce((sum, account) => sum + (Number(account.balance) || 0), 0);
   const otherAssetsTotal = otherAssets.reduce((sum, asset) => sum + (Number(asset?.value) || 0), 0);
+  const nonCardDebtTotal = (preset.financialConfig?.nonCardDebts || []).reduce((sum, debt) => sum + (Number(debt?.balance) || 0), 0);
   const pendingTotal = pendingCharges.reduce((sum, charge) => sum + (Number(charge?.amount) || 0), 0);
-  const debtTotal = cards.reduce((sum, card) => sum + (Number(card?.balance) || 0), 0);
+  const debtTotal = cards.reduce((sum, card) => sum + (Number(card?.balance) || 0), 0) + nonCardDebtTotal;
   const netWorth = checkingBalance + totalSavings + investmentTotal + otherAssetsTotal - debtTotal;
 
   const financialConfig = {

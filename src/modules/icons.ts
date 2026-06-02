@@ -104,6 +104,7 @@
   export { default as Sofa } from "lucide-react/dist/esm/icons/sofa.js";
   export { default as Sparkles } from "lucide-react/dist/esm/icons/sparkles.js";
   export { default as SprayCan } from "lucide-react/dist/esm/icons/spray-can.js";
+  export { default as Star } from "lucide-react/dist/esm/icons/star.js";
   export { default as CheckSquare } from "lucide-react/dist/esm/icons/square-check-big.js";
   export { default as Stethoscope } from "lucide-react/dist/esm/icons/stethoscope.js";
   export { default as Store } from "lucide-react/dist/esm/icons/store.js";

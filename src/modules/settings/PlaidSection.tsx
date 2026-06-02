@@ -1,6 +1,6 @@
   import type { Dispatch,SetStateAction } from "react";
 import { useEffect,useMemo,useState } from "react";
-  import type { BankAccount,CatalystCashConfig,PlaidInvestmentAccount,Card as PortfolioCard } from "../../types/index.js";
+  import type { BankAccount,CatalystCashConfig,NonCardDebt,PlaidInvestmentAccount,Card as PortfolioCard } from "../../types/index.js";
   import { T } from "../constants.js";
   import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
   import { Building2,Plus,RefreshCw,Unplug } from "../icons";
@@ -63,6 +63,7 @@ interface BalanceSyncResult {
   updatedCards: PortfolioCard[];
   updatedBankAccounts: BankAccount[];
   updatedPlaidInvestments?: PlaidInvestmentAccount[];
+  updatedNonCardDebts?: NonCardDebt[];
   balanceSummary: unknown;
 }
 
@@ -252,9 +253,10 @@ export default function PlaidSection({
     return (
       cards.filter(isRepairableFallback).length +
       bankAccounts.filter(isRepairableFallback).length +
-      (financialConfig?.plaidInvestments || []).filter(isRepairableFallback).length
+      (financialConfig?.plaidInvestments || []).filter(isRepairableFallback).length +
+      (financialConfig?.nonCardDebts || []).filter(isRepairableFallback).length
     );
-  }, [cards, bankAccounts, financialConfig?.plaidInvestments]);
+  }, [cards, bankAccounts, financialConfig?.plaidInvestments, financialConfig?.nonCardDebts]);
 
   const shouldRefreshForPlaidInventory = (message: string) =>
     message.includes("Institution limit reached") ||
@@ -265,13 +267,16 @@ export default function PlaidSection({
     cards?: PortfolioCard[];
     bankAccounts?: BankAccount[];
     plaidInvestments?: PlaidInvestmentAccount[];
+    nonCardDebts?: NonCardDebt[];
   }) => {
     const sourceCards = portfolioState?.cards || cards;
     const sourceBankAccounts = portfolioState?.bankAccounts || bankAccounts;
     const sourcePlaidInvestments = portfolioState?.plaidInvestments || financialConfig?.plaidInvestments || [];
+    const sourceNonCardDebts = portfolioState?.nonCardDebts || financialConfig?.nonCardDebts || [];
     const accessState = await reconcilePlaidConnectionAccess(sourceCards, sourceBankAccounts, {
       includeServerInventory: true,
       plaidInvestments: sourcePlaidInvestments,
+      nonCardDebts: sourceNonCardDebts,
     });
     if (accessState.cardsChanged) setCards(accessState.updatedCards);
     if (accessState.bankAccountsChanged) setBankAccounts(accessState.updatedBankAccounts);
@@ -280,6 +285,13 @@ export default function PlaidSection({
         type: "SET_FIELD",
         field: "plaidInvestments",
         value: accessState.updatedPlaidInvestments || [],
+      });
+    }
+    if (accessState.nonCardDebtsChanged) {
+      setFinancialConfig({
+        type: "SET_FIELD",
+        field: "nonCardDebts",
+        value: accessState.updatedNonCardDebts || [],
       });
     }
     setPlaidConnections(accessState.connections || []);
@@ -321,12 +333,13 @@ export default function PlaidSection({
     try {
       await removeConnection(conn.id);
       const plaidInvests = financialConfig?.plaidInvestments || [];
+      const nonCardDebts = financialConfig?.nonCardDebts || [];
       const disconnectedState = disconnectConnectionPortfolioRecords(
         conn,
         cards,
         bankAccounts,
         plaidInvests,
-        { removeLinkedRecords: !keepManual }
+        { removeLinkedRecords: !keepManual, nonCardDebts }
       );
 
       if (disconnectedState.cardsChanged) {
@@ -342,15 +355,26 @@ export default function PlaidSection({
           value: disconnectedState.updatedPlaidInvestments,
         });
       }
+      if (disconnectedState.nonCardDebtsChanged) {
+        setFinancialConfig({
+          type: "SET_FIELD",
+          field: "nonCardDebts",
+          value: disconnectedState.updatedNonCardDebts,
+        });
+      }
 
       const nextPlaidInvestments = disconnectedState.plaidInvestmentsChanged
         ? disconnectedState.updatedPlaidInvestments
         : plaidInvests;
+      const nextNonCardDebts = disconnectedState.nonCardDebtsChanged
+        ? disconnectedState.updatedNonCardDebts
+        : nonCardDebts;
       await purgeStoredTransactionsForConnection(conn).catch(() => 0);
       await reloadConnections({
         cards: disconnectedState.updatedCards,
         bankAccounts: disconnectedState.updatedBankAccounts,
         plaidInvestments: nextPlaidInvestments,
+        nonCardDebts: nextNonCardDebts,
       });
       setConnectionStatus(
         keepManual
@@ -406,25 +430,31 @@ export default function PlaidSection({
   const finalizeConnection = async (connection: PlaidConnection, successToast: string) => {
     try {
       const plaidInvestments = financialConfig?.plaidInvestments || [];
+      const nonCardDebts = financialConfig?.nonCardDebts || [];
       const {
         updatedCards: hydratedCards,
         updatedBankAccounts: hydratedBanks,
         updatedPlaidInvestments: allInvests,
+        updatedNonCardDebts: allDebts,
         importedPlaidInvestments,
+        importedNonCardDebts,
         duplicateCandidates = [],
       } = ensureConnectionAccountsPresent(
         connection,
         cards,
         bankAccounts,
         cardCatalog as null | undefined,
-        plaidInvestments
+        plaidInvestments,
+        { nonCardDebts }
       ) as {
         updatedCards: PortfolioCard[];
         updatedBankAccounts: BankAccount[];
         updatedPlaidInvestments: PlaidInvestmentAccount[];
+        updatedNonCardDebts: NonCardDebt[];
         importedPlaidInvestments: number;
+        importedNonCardDebts: number;
         duplicateCandidates: Array<{
-          kind: "card" | "bank";
+          kind: "card" | "bank" | "debt";
           plaidAccountId: string;
           importedId: string;
           importedLabel: string;
@@ -432,13 +462,18 @@ export default function PlaidSection({
           existingIds: string[];
         }>;
       };
+      const importedDebtRecords = (allDebts as NonCardDebt[]).filter(
+        (debt) => !nonCardDebts.some((existing) => existing.id === debt.id)
+      );
       const duplicateReview = reviewPlaidDuplicateCandidates({
         connection,
         newCards: hydratedCards.filter((card) => !cards.some((existing) => existing.id === card.id)),
         newBankAccounts: hydratedBanks.filter((account) => !bankAccounts.some((existing) => existing.id === account.id)),
+        newNonCardDebts: importedDebtRecords,
         duplicateCandidates,
         cards,
         bankAccounts,
+        nonCardDebts,
       });
       const dedupedConnectionState = dedupePlaidPortfolioRecords(
         [...cards, ...duplicateReview.newCards],
@@ -446,6 +481,9 @@ export default function PlaidSection({
       );
       let allCards = dedupedConnectionState.cards as PortfolioCard[];
       let allBanks = dedupedConnectionState.bankAccounts as BankAccount[];
+      // After dedup review, the existing manual debts (possibly now Plaid-linked) plus any
+      // non-duplicate imports. nonCardDebts already reflects in-place link mutations from review.
+      let allNonCardDebts = [...nonCardDebts, ...(duplicateReview.newNonCardDebts || importedDebtRecords)] as NonCardDebt[];
       let initialSyncPending = false;
       await saveConnectionLinks(connection);
 
@@ -454,12 +492,15 @@ export default function PlaidSection({
       if (importedPlaidInvestments > 0) {
         setFinancialConfig({ type: "SET_FIELD", field: "plaidInvestments", value: allInvests });
       }
+      if (importedNonCardDebts > 0) {
+        setFinancialConfig({ type: "SET_FIELD", field: "nonCardDebts", value: allNonCardDebts });
+      }
 
       try {
         const refreshed = await fetchBalancesAndLiabilities(connection.id, { maxRetries: 0 }) as PlaidConnection | null;
         if (refreshed) {
           initialSyncPending = Boolean(refreshed._pendingSync);
-          const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests) as BalanceSyncResult;
+          const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests, allNonCardDebts) as BalanceSyncResult;
           const dedupedSyncState = dedupePlaidPortfolioRecords(
             syncData.updatedCards,
             syncData.updatedBankAccounts
@@ -487,6 +528,14 @@ export default function PlaidSection({
               value: nextPlaidInvestments,
             });
           }
+          if (syncData.updatedNonCardDebts) {
+            allNonCardDebts = syncData.updatedNonCardDebts;
+            setFinancialConfig({
+              type: "SET_FIELD",
+              field: "nonCardDebts",
+              value: allNonCardDebts,
+            });
+          }
           await saveConnectionLinks(refreshed);
         }
       } catch (balErr) {
@@ -511,6 +560,7 @@ export default function PlaidSection({
       const importedCount =
         duplicateReview.newCards.length +
         duplicateReview.newBankAccounts.length +
+        (duplicateReview.newNonCardDebts || []).length +
         importedPlaidInvestments;
       const ambiguousDuplicateCount = duplicateReview.ambiguousCount;
       if (importedCount > 0) {
@@ -574,6 +624,7 @@ export default function PlaidSection({
       const baseCards = accessState.cardsChanged ? accessState.updatedCards : cards;
       const baseBankAccounts = accessState.bankAccountsChanged ? accessState.updatedBankAccounts : bankAccounts;
       const basePlaidInvestments = financialConfig?.plaidInvestments || [];
+      const baseNonCardDebts = accessState.nonCardDebtsChanged ? accessState.updatedNonCardDebts || [] : financialConfig?.nonCardDebts || [];
 
       try {
         const forceSyncResult = await forceBackendSync({ connectionId: conn.id });
@@ -585,14 +636,17 @@ export default function PlaidSection({
             baseCards,
             baseBankAccounts,
             cardCatalog as null | undefined,
-            basePlaidInvestments
+            basePlaidInvestments,
+            { nonCardDebts: baseNonCardDebts }
           ) as {
             updatedCards: PortfolioCard[];
             updatedBankAccounts: BankAccount[];
             updatedPlaidInvestments: PlaidInvestmentAccount[];
+            updatedNonCardDebts: NonCardDebt[];
             importedPlaidInvestments: number;
+            importedNonCardDebts: number;
             duplicateCandidates: Array<{
-              kind: "card" | "bank";
+              kind: "card" | "bank" | "debt";
               plaidAccountId: string;
               importedId: string;
               importedLabel: string;
@@ -604,9 +658,11 @@ export default function PlaidSection({
             connection: refreshed,
             newCards: hydratedState.updatedCards.filter((card) => !baseCards.some((existing) => existing.id === card.id)),
             newBankAccounts: hydratedState.updatedBankAccounts.filter((account) => !baseBankAccounts.some((existing) => existing.id === account.id)),
+            newNonCardDebts: (hydratedState.updatedNonCardDebts || []).filter((debt) => !baseNonCardDebts.some((existing) => existing.id === debt.id)),
             duplicateCandidates: hydratedState.duplicateCandidates || [],
             cards: baseCards,
             bankAccounts: baseBankAccounts,
+            nonCardDebts: baseNonCardDebts,
           });
           const dedupedMergedState = dedupePlaidPortfolioRecords(
             [...baseCards, ...duplicateReview.newCards],
@@ -614,11 +670,13 @@ export default function PlaidSection({
           );
           const mergedCards = dedupedMergedState.cards as PortfolioCard[];
           const mergedBanks = dedupedMergedState.bankAccounts as BankAccount[];
+          const mergedDebts = [...baseNonCardDebts, ...(duplicateReview.newNonCardDebts || [])] as NonCardDebt[];
           const syncData = applyBalanceSync(
             refreshed,
             mergedCards,
             mergedBanks,
-            hydratedState.updatedPlaidInvestments
+            hydratedState.updatedPlaidInvestments,
+            mergedDebts
           ) as BalanceSyncResult;
           const dedupedSyncState = dedupePlaidPortfolioRecords(
             syncData.updatedCards,
@@ -633,10 +691,18 @@ export default function PlaidSection({
               value: syncData.updatedPlaidInvestments,
             });
           }
+          if (syncData.updatedNonCardDebts) {
+            setFinancialConfig({
+              type: "SET_FIELD",
+              field: "nonCardDebts",
+              value: syncData.updatedNonCardDebts,
+            });
+          }
           await saveConnectionLinks(refreshed);
           const restoredCount =
             duplicateReview.newCards.length +
             duplicateReview.newBankAccounts.length +
+            (duplicateReview.newNonCardDebts || []).length +
             hydratedState.importedPlaidInvestments;
           if (restoredCount > 0) {
             window.toast?.info?.(

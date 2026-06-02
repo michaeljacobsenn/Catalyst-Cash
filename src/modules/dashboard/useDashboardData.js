@@ -16,7 +16,7 @@ import { extractDashboardMetrics, fmt } from "../utils.js";
 import { buildDailyBriefModel } from "./dailyBrief.js";
 import { buildDashboardSafetyModel } from "./safetyModel.js";
 import { computeFreedomScore } from "./freedomScore.js";
-import { getOtherAssetSourceId } from "../assetSourceIds.js";
+import { getDebtSourceId, getOtherAssetSourceId } from "../assetSourceIds.js";
 import { resolveGoalCurrentAmount } from "../savingsGoalModel.js";
 
 export function getVisibleBankAccountBalance(account = {}) {
@@ -159,12 +159,16 @@ export function computePortfolioMetrics({
   const nonCardDebts = financialConfig?.nonCardDebts || [];
 
   const excludedOtherAssetIds = new Set(financialConfig?.excludedOtherAssetIds || []);
+  const excludedNonCardDebtIds = new Set(financialConfig?.excludedNonCardDebtIds || []);
   const totalOtherAssetsDisplay = otherAssets.reduce((s, a) => s + (a.value || 0), 0);
   const totalOtherAssets = otherAssets.reduce((s, a, index) => {
     if (excludedOtherAssetIds.has(getOtherAssetSourceId(a, index))) return s;
     return s + (a.value || 0);
   }, 0);
-  const totalDebtBalance = nonCardDebts.reduce((s, d) => s + (d.balance || 0), 0);
+  const totalDebtBalance = nonCardDebts.reduce((s, d, index) => {
+    if (excludedNonCardDebtIds.has(getDebtSourceId(d, index))) return s;
+    return s + (d.balance || 0);
+  }, 0);
 
   const cashAccounts = computeCashTotalsFromBankAccounts(bankAccounts);
   const aiChecking = dashboardMetrics?.checking ?? financialConfig?.checkingBalance ?? 0;

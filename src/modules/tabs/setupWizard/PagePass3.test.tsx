@@ -200,9 +200,10 @@ beforeEach(() => {
   mock.fetchBalancesAndLiabilities.mockResolvedValue(null);
   mock.applyBalanceSync.mockReset();
   mock.saveConnectionLinks.mockResolvedValue(undefined);
-  mock.reviewPlaidDuplicateCandidates.mockImplementation(({ newCards, newBankAccounts, duplicateCandidates }) => ({
+  mock.reviewPlaidDuplicateCandidates.mockImplementation(({ newCards, newBankAccounts, newNonCardDebts, duplicateCandidates }) => ({
     newCards,
     newBankAccounts,
+    newNonCardDebts,
     duplicateCandidates,
     ambiguousCount: 0,
   }));
@@ -381,6 +382,7 @@ describe("PagePass3 behavior wiring", () => {
       newCards: [{ ...existingCard }, newCard],
       newBankAccounts: [],
       newPlaidInvestments: [],
+      newNonCardDebts: [],
       duplicateCandidates: [],
     });
     mock.connectBank.mockImplementation(async (onSuccess: (connection: typeof connection) => Promise<void>) => {
@@ -395,7 +397,7 @@ describe("PagePass3 behavior wiring", () => {
     await waitForExpect(() => expect(mock.connectBank).toHaveBeenCalledTimes(1));
     await waitForExpect(() => expect(mock.autoMatchAccounts).toHaveBeenCalledTimes(1));
     expect(mock.hapticMedium).toHaveBeenCalledTimes(1);
-    expect(mock.autoMatchAccounts).toHaveBeenCalledWith(connection, [existingCard], [], [], []);
+    expect(mock.autoMatchAccounts).toHaveBeenCalledWith(connection, [existingCard], [], [], [], { nonCardDebts: [] });
     expect(mock.dedupePlaidPortfolioRecords).toHaveBeenCalledWith([existingCard, newCard], []);
     expect(mock.dbSet).toHaveBeenCalledWith("card-portfolio", [existingCard, newCard]);
     expect(mock.saveConnectionLinks).toHaveBeenCalledWith(connection);

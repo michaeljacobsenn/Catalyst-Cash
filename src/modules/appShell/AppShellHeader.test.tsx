@@ -33,10 +33,24 @@ function render(element: React.ReactNode) {
 }
 
 const demoStages = [
-  { id: "everyday_momentum", name: "John Smith - Month 1", stageLabel: "Phase 1" },
-  { id: "debt_reset", name: "John Smith - Month 3", stageLabel: "Phase 2" },
-  { id: "steady_builder", name: "John Smith - Month 5", stageLabel: "Phase 3" },
-  { id: "wealth_builder", name: "John Smith - Month 6", stageLabel: "Phase 4" },
+  {
+    id: "everyday_momentum",
+    name: "John Smith - Month 1",
+    stageLabel: "Phase 1",
+    focus: "Baseline setup",
+    outcome: "Thin liquidity, tracked bills, and the first weekly payoff decision.",
+    highlights: [
+      { surface: "Bills", label: "Recurring spend baseline", detail: "Five core bills with payment sources and due dates." },
+    ],
+  },
+  { id: "debt_reset", name: "John Smith - Month 3", stageLabel: "Phase 2", focus: "Debt reset" },
+  { id: "steady_builder", name: "John Smith - Month 5", stageLabel: "Phase 3", focus: "Optimization" },
+  { id: "wealth_builder", name: "John Smith - Month 6", stageLabel: "Phase 4", focus: "Wealth builder" },
+];
+
+const demoFeatureOutline = [
+  { surface: "Dashboard", panels: ["Money Snapshot", "Next move"] },
+  { surface: "Bills", panels: ["Recurring spend status", "Active renewals", "Best-card chips"] },
 ];
 
 describe("AppShellHeader", () => {
@@ -194,10 +208,10 @@ describe("AppShellHeader", () => {
     const picker = container?.querySelector('select[aria-label="Select demo phase"]') as HTMLSelectElement | null;
     expect(picker?.value).toBe("everyday_momentum");
     expect(Array.from(picker?.options || []).map((option) => option.textContent)).toEqual([
-      "Phase 1",
-      "Phase 2",
-      "Phase 3",
-      "Phase 4",
+      "Phase 1 - Baseline setup",
+      "Phase 2 - Debt reset",
+      "Phase 3 - Optimization",
+      "Phase 4 - Wealth builder",
     ]);
     expect(picker?.style.textAlign).toBe("center");
     expect(picker?.style.textAlignLast).toBe("center");
@@ -244,6 +258,45 @@ describe("AppShellHeader", () => {
     expect(resetButton?.style.paddingTop).toBe(demoBadge?.style.paddingTop);
     expect(picker?.style.paddingBottom).toBe(demoBadge?.style.paddingBottom);
     expect(resetButton?.style.paddingBottom).toBe(demoBadge?.style.paddingBottom);
+  });
+
+  it("opens a demo tour with phase highlights and the feature panel map", async () => {
+    render(
+      <AppShellHeader
+        tab="dashboard"
+        topBarRef={createRef<HTMLDivElement>()}
+        headerHidden={false}
+        showGuide={false}
+        setShowGuide={vi.fn()}
+        privacyMode={false}
+        setPrivacyMode={vi.fn()}
+        navTo={vi.fn()}
+        demoActive
+        demoStageId="everyday_momentum"
+        demoStages={demoStages}
+        demoFeatureOutline={demoFeatureOutline}
+        onSelectDemoStage={vi.fn()}
+        onResetDemo={vi.fn()}
+      />
+    );
+
+    expect(container?.textContent).toContain("Phase 1: Baseline setup");
+    expect(container?.querySelector("#demo-feature-outline")).toBeNull();
+
+    const tourButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Tour"));
+    act(() => {
+      tourButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(tourButton?.getAttribute("aria-expanded")).toBe("true");
+    await vi.waitFor(() => {
+      const tourText = container?.querySelector("#demo-feature-outline")?.textContent;
+      expect(tourText).toContain("Recurring spend baseline");
+      expect(tourText).toContain("Best-card chips");
+    });
   });
 
   it("stage picker goes backward to an earlier curated demo stage", () => {

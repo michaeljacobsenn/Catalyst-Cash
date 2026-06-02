@@ -537,6 +537,7 @@ export function usePlaidSync({
     const localFinancialConfig = financialConfigRef.current || financialConfig;
     const accessState = await reconcilePlaidConnectionAccess(localCards, localBankAccounts, {
       plaidInvestments: localFinancialConfig?.plaidInvestments || [],
+      nonCardDebts: localFinancialConfig?.nonCardDebts || [],
     });
     const syncConnectionIds = accessState.syncableConnectionIds.filter(connectionId => {
       const connection = accessState.connections.find(conn => conn?.id === connectionId);
@@ -558,6 +559,13 @@ export function usePlaidSync({
         type: "SET_FIELD",
         field: "plaidInvestments",
         value: accessState.updatedPlaidInvestments || [],
+      });
+    }
+    if (accessState.nonCardDebtsChanged && typeof setFinancialConfig === "function") {
+      setFinancialConfig({
+        type: "SET_FIELD",
+        field: "nonCardDebts",
+        value: accessState.updatedNonCardDebts || [],
       });
     }
 
@@ -664,7 +672,9 @@ export function usePlaidSync({
       let allCards = [...(cardsRef.current || cards || [])];
       let allBanks = [...(bankAccountsRef.current || bankAccounts || [])];
       let allInvests = [...((financialConfigRef.current || financialConfig)?.plaidInvestments || [])];
+      let allDebts = [...((financialConfigRef.current || financialConfig)?.nonCardDebts || [])];
       let investmentsChanged = false;
+      let debtsChanged = false;
       let restoredCount = 0;
       let successCount = 0;
       let pendingCount = 0;
@@ -703,23 +713,33 @@ export function usePlaidSync({
             allBanks,
             cardCatalog,
             allInvests,
-            { allowLikelyDuplicates: false }
+            { allowLikelyDuplicates: false, nonCardDebts: allDebts }
           );
           restoredCount +=
             hydratedState.importedCards +
             hydratedState.importedBankAccounts +
-            hydratedState.importedPlaidInvestments;
+            hydratedState.importedPlaidInvestments +
+            (hydratedState.importedNonCardDebts || 0);
+          if (hydratedState.importedNonCardDebts > 0) {
+            allDebts = hydratedState.updatedNonCardDebts;
+            debtsChanged = true;
+          }
           const syncData = applyBalanceSync(
             res,
             hydratedState.updatedCards,
             hydratedState.updatedBankAccounts,
-            hydratedState.updatedPlaidInvestments
+            hydratedState.updatedPlaidInvestments,
+            hydratedState.updatedNonCardDebts || allDebts
           );
           allCards = syncData.updatedCards;
           allBanks = syncData.updatedBankAccounts;
           if (syncData.updatedPlaidInvestments) {
             allInvests = syncData.updatedPlaidInvestments;
             investmentsChanged = true;
+          }
+          if (syncData.updatedNonCardDebts) {
+            allDebts = syncData.updatedNonCardDebts;
+            debtsChanged = true;
           }
           await saveConnectionLinks(res);
           successCount++;
@@ -757,6 +777,13 @@ export function usePlaidSync({
           type: "SET_FIELD",
           field: "plaidInvestments",
           value: allInvests,
+        });
+      }
+      if (debtsChanged) {
+        setFinancialConfig({
+          type: "SET_FIELD",
+          field: "nonCardDebts",
+          value: allDebts,
         });
       }
 

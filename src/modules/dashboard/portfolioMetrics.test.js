@@ -64,6 +64,25 @@ describe("portfolio cash metrics", () => {
     expect(metrics.liquidCash).toBe(6200);
     expect(metrics.netWorth).toBe(6200);
   });
+
+  it("excludes selected non-card debts from portfolio liability totals", () => {
+    const metrics = computePortfolioMetrics({
+      financialConfig: {
+        nonCardDebts: [
+          { id: "student-loan", name: "Student Loan", balance: 12000 },
+          { id: "personal-loan", name: "Personal Loan", balance: 3000 },
+        ],
+        excludedNonCardDebtIds: ["non-card-debt:student-loan"],
+      },
+      bankAccounts: [{ accountType: "checking", balance: 10000 }],
+      cards: [],
+      investmentSnapshot: { total: 0, displayTotal: 0 },
+      dashboardMetrics: {},
+    });
+
+    expect(metrics.totalDebtBalance).toBe(3000);
+    expect(metrics.netWorth).toBe(7000);
+  });
 });
 
 describe("portfolio investment metrics", () => {

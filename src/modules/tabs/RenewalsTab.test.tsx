@@ -9,6 +9,13 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+const settingsFinancialConfig = {
+  income: "6000",
+  payFrequency: "monthly",
+  customValuations: {},
+};
+const demoCards = [{ id: "prime", name: "Prime Visa", issuer: "Chase" }];
+const demoBankAccounts = [];
 
 const renewals = [
   {
@@ -103,8 +110,8 @@ vi.mock("../contexts/AuditContext.js", () => ({
       isTest: true,
       demoPortfolio: {
         renewals,
-        cards: [{ id: "prime", name: "Prime Visa", issuer: "Chase" }],
-        bankAccounts: [],
+        cards: demoCards,
+        bankAccounts: demoBankAccounts,
       },
       parsed: {
         structured: {
@@ -133,11 +140,7 @@ vi.mock("../contexts/NavigationContext.js", () => ({
 
 vi.mock("../contexts/SettingsContext.js", () => ({
   useSettings: () => ({
-    financialConfig: {
-      income: "6000",
-      payFrequency: "monthly",
-      customValuations: {},
-    },
+    financialConfig: settingsFinancialConfig,
   }),
 }));
 
@@ -276,9 +279,11 @@ async function renderRenewals({ waitForRewards = false, proEnabled = true } = {}
     root?.render(<RenewalsTab proEnabled={proEnabled} embedded />);
   });
   if (waitForRewards) {
-    await act(async () => {
-      await Promise.resolve();
-    });
+    for (let i = 0; i < 8; i += 1) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
   } else {
     await Promise.resolve();
   }
@@ -363,7 +368,7 @@ describe("RenewalsTab redesign", () => {
       missedRewards: {
         totalMissedValue: 8,
         monthlyTotals: [{ month: "2026-05", missedValue: 8 }],
-        details: [{ merchantName: "Amazon Prime", optimalCard: "Prime Visa", delta: 4.25 }],
+        details: [{ date: "2026-05-14", merchantName: "Netflix", optimalCard: "Prime Visa", delta: 8 }],
       },
     } as never);
     await renderRenewals({ waitForRewards: true });
@@ -378,6 +383,24 @@ describe("RenewalsTab redesign", () => {
     expect(priceIndex).toBeGreaterThan(trialIndex);
     expect(zombieIndex).toBeGreaterThan(priceIndex);
     expect(missedIndex).toBeGreaterThan(zombieIndex);
+  });
+
+  it("keeps non-renewal missed rewards out of the Bills signal layer", async () => {
+    auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
+    vi.mocked(loadRewardDecisionContext).mockResolvedValueOnce({
+      activeOffers: [],
+      signupBonusProgress: [],
+      missedRewards: {
+        totalMissedValue: 27.47,
+        monthlyTotals: [{ month: "2026-05", missedValue: 27.47 }],
+        details: [{ date: "2026-05-22", merchantName: "Greyhound", optimalCard: "Venture Rewards", delta: 27.47 }],
+      },
+    } as never);
+    await renderRenewals({ waitForRewards: true });
+
+    expect(container?.textContent).not.toContain("missed rewards this month");
+    expect(container?.textContent).not.toContain("Greyhound");
+    expect(container?.textContent).not.toContain("Venture Rewards");
   });
 
   it("uses subscription rows without a Standalone tag and renders stack plus skipped state", async () => {

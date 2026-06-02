@@ -80,27 +80,32 @@ export function PagePass3({
             const existingBanks = (await db.get("bank-accounts")) || [];
             const existingConfig = (await db.get("financial-config")) || {};
             const plaidInvestments = existingConfig.plaidInvestments || [];
+            const nonCardDebts = existingConfig.nonCardDebts || [];
             const cardCatalog = (await db.get("card-catalog")) || [];
 
             const {
               newCards,
               newBankAccounts,
               newPlaidInvestments,
+              newNonCardDebts = [],
               duplicateCandidates = [],
             } = autoMatchAccounts(
               connection,
               existingCards,
               existingBanks,
               cardCatalog,
-              plaidInvestments
+              plaidInvestments,
+              { nonCardDebts }
             );
             const duplicateReview = reviewPlaidDuplicateCandidates({
               connection,
               newCards,
               newBankAccounts,
+              newNonCardDebts,
               duplicateCandidates,
               cards: existingCards,
               bankAccounts: existingBanks,
+              nonCardDebts,
             });
             await saveConnectionLinks(connection);
 
@@ -116,21 +121,24 @@ export function PagePass3({
             const allCards = dedupedState.cards;
             const allBanks = dedupedState.bankAccounts;
             const allInvests = mergeUniqueById(plaidInvestments, newPlaidInvestments);
+            const allDebts = mergeUniqueById(nonCardDebts, duplicateReview.newNonCardDebts || newNonCardDebts);
 
             await db.set("card-portfolio", allCards);
             await db.set("bank-accounts", allBanks);
-            if (newPlaidInvestments.length > 0) {
+            if (newPlaidInvestments.length > 0 || newNonCardDebts.length > 0) {
               existingConfig.plaidInvestments = allInvests;
+              existingConfig.nonCardDebts = allDebts;
               await db.set("financial-config", sanitizeManualInvestmentHoldings(existingConfig));
             }
 
             try {
               const refreshed = await fetchBalancesAndLiabilities(connection.id, { maxRetries: 0 });
               if (refreshed) {
-                const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests) as {
+                const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests, allDebts) as {
                   updatedCards: unknown[];
                   updatedBankAccounts: unknown[];
                   updatedPlaidInvestments?: unknown[];
+                  updatedNonCardDebts?: unknown[];
                 };
                 const dedupedSyncState = dedupePlaidPortfolioRecords(
                   syncData.updatedCards,
@@ -138,8 +146,9 @@ export function PagePass3({
                 );
                 await db.set("card-portfolio", dedupedSyncState.cards);
                 await db.set("bank-accounts", dedupedSyncState.bankAccounts);
-                if (syncData.updatedPlaidInvestments) {
-                  existingConfig.plaidInvestments = syncData.updatedPlaidInvestments;
+                if (syncData.updatedPlaidInvestments || syncData.updatedNonCardDebts) {
+                  if (syncData.updatedPlaidInvestments) existingConfig.plaidInvestments = syncData.updatedPlaidInvestments;
+                  if (syncData.updatedNonCardDebts) existingConfig.nonCardDebts = syncData.updatedNonCardDebts;
                   await db.set("financial-config", sanitizeManualInvestmentHoldings(existingConfig));
                 }
                 await saveConnectionLinks(refreshed);

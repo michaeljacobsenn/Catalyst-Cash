@@ -6,6 +6,7 @@
 
   import { cmpString,fromCents,monthlyInterestCents,toBps,toCents } from "./moneyMath.js";
   import { clamp, getGradeLetter } from "./mathHelpers.js";
+  import { getDebtSourceId } from "./assetSourceIds.js";
   import { rolloverRenewalForToday } from "./renewalSchedule";
 
 // Helper: Add days to a date string (YYYY-MM-DD)
@@ -436,7 +437,19 @@ export function projectDebtPayoff(debts = [], extraMonthlyPayment = 0, startDate
 
       const rawAprBps = Math.max(0, toBps(d?.apr || 0));
       const aprBps = rawAprBps > 0 ? rawAprBps : defaultAprBps;
-      const minimumCents = Math.max(0, toCents(d?.minPayment || d?.minimum || 0));
+      let minimumCents = Math.max(0, toCents(d?.minPayment || d?.minimum || 0));
+
+      // Balance-only debts (e.g. Plaid-imported loans, collections) can carry a balance with no
+      // minimum on file. Without a payment the minimums-only simulation never amortizes and
+      // interest runs away (producing nonsense like $1.5B "interest" and a null payoff date),
+      // which then poisons the audit prompt. Impute a realistic floor minimum that mirrors a
+      // real minimum-payment formula — cover this month's interest plus ~1% of principal — so
+      // the balance always reduces and the projection stays finite. Projection-only; does not
+      // change the user's stated minimum obligation (computed separately).
+      if (minimumCents <= 0) {
+        const interestFloorCents = monthlyInterestCents(balanceCents, aprBps);
+        minimumCents = interestFloorCents + Math.max(toCents(25), Math.round(balanceCents * 0.01));
+      }
 
       // Promo APR: use 0 bps during promo, then revert to full APR
       let promoMonthsLeft = 0;
@@ -628,6 +641,7 @@ export function generateStrategy(config, snapshot) {
   // 3b. Debt minimums (cards + non-card debts)
   const defaultAprBps = toBps(config?.defaultAPR || 0);
   const debtEntries = [];
+  const excludedNonCardDebtIds = new Set(config?.excludedNonCardDebtIds || []);
 
   (cards || []).forEach(c => {
     const balanceCents = toCents(c?.balance || 0);
@@ -644,7 +658,8 @@ export function generateStrategy(config, snapshot) {
     });
   });
 
-  (nonCardDebts || []).forEach(d => {
+  (nonCardDebts || []).forEach((d, index) => {
+    if (excludedNonCardDebtIds.has(getDebtSourceId(d, index))) return;
     const balanceCents = toCents(d?.balance || 0);
     if (balanceCents <= 0) return;
     debtEntries.push({

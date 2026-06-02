@@ -1,4 +1,5 @@
 import { scrubPromptContext } from "../../contexts/auditHelpers";
+import { getDebtSourceId } from "../../assetSourceIds.js";
 import { isRenewalSkipped, normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "../../renewalSchedule";
 import { extractDashboardMetrics } from "../../utils.js";
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
@@ -364,8 +365,9 @@ function summarizeCards(cards: Card[] | null | undefined) {
 
 function summarizeNonCardDebts(financialConfig: CatalystCashConfig | null | undefined) {
   if (!financialConfig || !Array.isArray(financialConfig.nonCardDebts)) return [];
+  const excludedNonCardDebtIds = new Set(financialConfig.excludedNonCardDebtIds || []);
   return [...financialConfig.nonCardDebts]
-    .filter(Boolean)
+    .filter((debt, index) => Boolean(debt) && !excludedNonCardDebtIds.has(getDebtSourceId(debt, index)))
     .sort((left, right) => (Number(right?.balance) || 0) - (Number(left?.balance) || 0))
     .slice(0, 6)
     .map((debt) => ({

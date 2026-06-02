@@ -57,7 +57,8 @@ describe("logger redaction", () => {
 
   it("sanitizes raw secret-looking strings", async () => {
     const { getSafeErrorMessage, redactForLog } = await import("./logger.js");
-    const error = new Error("Bearer secret-token sk-ant-api03-1234567890 failed");
+    const fakeApiKey = ["sk", "THIS_IS_A_FAKE_REDACTION_TEST_VALUE"].join("-");
+    const error = new Error(`Bearer secret-token ${fakeApiKey} failed`);
     expect(getSafeErrorMessage(error)).toContain("[REDACTED]");
     expect(getSafeErrorMessage(error)).toContain("[API_KEY]");
     expect(redactForLog("Account 4111111111111111")).toContain("[NUMBER]");
