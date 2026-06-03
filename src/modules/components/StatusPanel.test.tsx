@@ -106,6 +106,31 @@ describe("StatusPanel", () => {
     expect(grid?.style.gridTemplateColumns).toBe("1fr");
   });
 
+  it("supports a compact two-row stat grid for flat mobile bill headers", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    render(
+      <StatusPanel
+        presentation="flat"
+        summary={{
+          label: "Recurring spend",
+          primaryMetric: "$9,876,543.21/mo",
+          compactStats: true,
+          stats: [
+            { label: "Weekly", value: "$2,281,029.61", descriptor: "/wk", tone: "primary" },
+            { label: "Annual", value: "$118,518,518.52", descriptor: "/yr", tone: "neutral" },
+            { label: "Average", value: "$1,975,308.64", descriptor: "/item", tone: "success" },
+          ],
+        }}
+      />
+    );
+
+    const grid = container?.querySelector("[data-status-stat-grid='compact-two-column']") as HTMLElement | null;
+    expect(grid?.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(container?.querySelectorAll("[data-status-flat-compact-stat-cell='true']").length).toBe(3);
+    expect(container?.textContent).toContain("$118,518,518.52");
+    expect(container?.textContent).toContain("/yr");
+  });
+
   it("supports a flat dashboard summary presentation without changing the default elevated treatment", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 768 });
     render(

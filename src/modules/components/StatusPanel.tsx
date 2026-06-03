@@ -40,6 +40,7 @@ export interface StatusPanelSummary {
   progressPct?: number;
   progressLabel?: ReactNode;
   stats?: StatusPanelStat[];
+  compactStats?: boolean;
   nextDue?: StatusPanelNextDue | null;
 }
 
@@ -98,6 +99,57 @@ function FlatStatusMetricCell({
   );
 }
 
+function FlatStatusCompactMetricCell({
+  stat,
+  privacyMode,
+}: {
+  stat: StatusPanelStat;
+  privacyMode: boolean;
+}) {
+  const tone = getStatusStatTone(stat.tone);
+  const renderedValue = maskCurrencyNode(stat.value, privacyMode);
+  const renderedDescriptor = stat.descriptor != null ? maskCurrencyNode(stat.descriptor, privacyMode) : null;
+
+  return (
+    <div
+      data-status-flat-compact-stat-cell="true"
+      style={{
+        minWidth: 0,
+        padding: "8px 0",
+        display: "grid",
+        gap: 3,
+      }}
+    >
+      <div style={{ color: T.text.dim, fontSize: 10, lineHeight: 1, fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: T.font.mono }}>
+        {stat.label}
+      </div>
+      <DynamicFitText
+        steps={[
+          { fontSize: 15, lineHeight: 1.08 },
+          { fontSize: 14, lineHeight: 1.08 },
+          { fontSize: 13, lineHeight: 1.08 },
+          { fontSize: 12, lineHeight: 1.08 },
+          { fontSize: 11, lineHeight: 1.08 },
+        ]}
+        style={{
+          color: tone,
+          fontWeight: 950,
+          fontFamily: T.font.mono,
+          fontVariantNumeric: "tabular-nums",
+          fontFeatureSettings: '"tnum" 1',
+        }}
+      >
+        <span>{renderedValue}</span>
+        {renderedDescriptor != null ? (
+          <span style={{ color: T.text.secondary, fontWeight: 800, marginLeft: 4 }}>
+            {renderedDescriptor}
+          </span>
+        ) : null}
+      </DynamicFitText>
+    </div>
+  );
+}
+
 export function StatusPanel({
   status,
   fallbackStatus = "Status unavailable",
@@ -123,10 +175,13 @@ export function StatusPanel({
     return () => window.removeEventListener("resize", update);
   }, []);
 
-  const statColumns = isCompactMobile ? "1fr" : "repeat(3, minmax(0, 1fr))";
+  const isFlat = presentation === "flat";
+  const useCompactStats = isFlat && summary?.compactStats === true;
+  const statColumns = useCompactStats
+    ? (isCompactMobile ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))")
+    : isCompactMobile ? "1fr" : "repeat(3, minmax(0, 1fr))";
   const renderedStatus = maskCurrencyNode(status, privacyMode);
   const renderedFallbackStatus = maskCurrencyNode(fallbackStatus, privacyMode);
-  const isFlat = presentation === "flat";
 
   return (
     <section
@@ -167,9 +222,29 @@ export function StatusPanel({
           />
 
           {summary.stats?.length ? (
-            <div data-status-stat-grid={isCompactMobile ? "mobile-stack" : "three-column"} style={{ display: "grid", gridTemplateColumns: statColumns, gap: isFlat ? (isCompactMobile ? 0 : T.spacing.lg) : T.spacing.sm }}>
+            <div
+              data-status-stat-grid={useCompactStats ? (isCompactMobile ? "compact-two-column" : "compact-three-column") : isCompactMobile ? "mobile-stack" : "three-column"}
+              style={{
+                display: "grid",
+                gridTemplateColumns: statColumns,
+                gap: useCompactStats ? `${T.spacing.xs}px ${T.spacing.lg}px` : isFlat ? (isCompactMobile ? 0 : T.spacing.lg) : T.spacing.sm,
+                ...(useCompactStats
+                  ? {
+                      padding: `${T.spacing.xs}px 0`,
+                      borderTop: `1px solid ${T.accent.primary}32`,
+                      borderBottom: `1px solid ${T.border.subtle}`,
+                    }
+                  : {}),
+              }}
+            >
               {summary.stats.map((stat, index) => (
-                isFlat ? (
+                useCompactStats ? (
+                  <FlatStatusCompactMetricCell
+                    key={`${String(stat.label)}-${index}`}
+                    stat={stat}
+                    privacyMode={privacyMode}
+                  />
+                ) : isFlat ? (
                   <FlatStatusMetricCell
                     key={`${String(stat.label)}-${index}`}
                     stat={stat}

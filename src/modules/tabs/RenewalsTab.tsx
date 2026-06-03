@@ -1354,10 +1354,11 @@ export default memo(function RenewalsTab({
       ],
       progressPct,
       progressLabel: monthlySpendPct != null ? `${monthlySpendPct}% of income toward recurring load` : "Recurring load against a $500 monthly guardrail",
+      compactStats: true,
       stats: [
-        { label: "Weekly", value: fmt(weeklyRunRate), descriptor: "per week", tone: "primary" as const },
-        { label: "Annual", value: fmt(annualRunRate), descriptor: "per year", tone: "neutral" as const },
-        { label: "Average", value: fmt(averageActiveItemMonthly), descriptor: "per month", tone: "success" as const },
+        { label: "Weekly", value: fmt(weeklyRunRate), descriptor: "/wk", tone: "primary" as const },
+        { label: "Annual", value: fmt(annualRunRate), descriptor: "/yr", tone: "neutral" as const },
+        { label: "Average", value: fmt(averageActiveItemMonthly), descriptor: "/item", tone: "success" as const },
       ],
       nextDue,
     };
