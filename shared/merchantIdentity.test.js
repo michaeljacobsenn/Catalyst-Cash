@@ -65,6 +65,7 @@ describe("shared merchant identity", () => {
     ["Sapphire Exclusive Tables", "opentable", "dining"],
     ["Oura Ring", "ouraring", "catch-all"],
     ["StubHub", "stubhub", "catch-all"],
+    ["Acura ZDX", "acura", "catch-all"],
     ["iCloud+", "icloud", "catch-all"],
     ["AppleCare One", "applecare", "catch-all"],
     ["ChatGPT Pro", "chatgpt", "catch-all"],

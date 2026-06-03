@@ -144,6 +144,8 @@ const NON_REWARDABLE_BILL_NAME_PATTERNS = [
   /\b(?:student loan|mortgage|personal loan|auto loan)\b/i,
 ];
 
+const VEHICLE_FINANCE_BRANDS = new Set(["acura", "honda", "toyota", "ford", "tesla"]);
+
 function normalizeCategory(value: unknown): MerchantCategory {
   const raw = String(value || "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
   if (!raw) return "catch-all";
@@ -161,9 +163,7 @@ function isNonRewardableBill(bill: BillRewardCandidate, merchantIdentity: Return
   if (NON_REWARDABLE_BILL_CATEGORY_PATTERNS.some((pattern) => pattern.test(rawCategory))) return true;
   if (NON_REWARDABLE_BILL_NAME_PATTERNS.some((pattern) => pattern.test(rawSource))) return true;
   const brand = String(merchantIdentity?.merchantBrand || "").trim();
-  if (["acura", "honda", "toyota", "ford", "tesla"].includes(brand) && /\b(?:auto|car|vehicle|loan|lease|payment|financial|finance)\b/i.test(rawSource)) {
-    return true;
-  }
+  if (VEHICLE_FINANCE_BRANDS.has(brand)) return true;
   return false;
 }
 

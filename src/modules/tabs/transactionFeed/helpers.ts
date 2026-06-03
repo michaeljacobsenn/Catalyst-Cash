@@ -188,6 +188,7 @@ const NON_REWARD_DESCRIPTION_PATTERNS = [
   /\b401\s*\(?k\)?\s+contribution\b/i,
   /\b(?:credit card|card|loan|mortgage)\s+payment\b/i,
   /\b(?:auto|car|vehicle)\s+(?:loan|lease|payment|financ(?:e|ial|ing))\b/i,
+  /\bacura\s+zdx\b/i,
   /\b(?:acura|honda|toyota|ford|ally|gm|hyundai|kia|nissan|mazda|subaru|tesla)\s+(?:financial|finance|credit|payment|lease|loan)\b/i,
   /\bpayment thank you\b/i,
 ];

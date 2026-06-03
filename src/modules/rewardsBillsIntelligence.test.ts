@@ -134,7 +134,7 @@ describe("rewards and bills intelligence", () => {
       bill: {
         name: "Acura ZDX",
         amount: 682,
-        category: "auto",
+        category: "gas",
         chargedTo: "Ally Savings Account",
       },
       cards: [
