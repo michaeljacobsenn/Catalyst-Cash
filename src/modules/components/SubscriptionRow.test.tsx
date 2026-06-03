@@ -325,6 +325,7 @@ describe("SubscriptionRow", () => {
 
     expect(container?.textContent).toContain("Switch to Freedom");
     expect(container?.textContent).toContain("Best card +$0.61");
+    expect(container?.querySelector("[data-subscription-row-recommendation='true']")).toBeTruthy();
     expect(container?.querySelector("[data-recommendation-tone='success']")).toBeTruthy();
   });
 

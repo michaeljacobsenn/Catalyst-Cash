@@ -168,6 +168,7 @@ export function SubscriptionRow({
   const rowStyle = isFlatVariant && inset === "flush"
     ? { padding: `${T.spacing.sm}px 0`, ...style }
     : style;
+  const hasRecommendation = Boolean(recommendationReasoning || bestCardCallout);
   const labels: Record<SubscriptionRowOverflowKey, string> = {
     skip: overflowLabels?.skip || "Skip renewal",
     manage: overflowLabels?.manage || "Manage",
@@ -295,41 +296,62 @@ export function SubscriptionRow({
     <div style={{ color: T.text.secondary, fontFamily: T.font.sans, fontSize: T.type.sm.fontSize, lineHeight: T.type.sm.lineHeight, display: "grid", gap: 3, minWidth: 0 }}>
       <PaymentMethodMeta label={paymentMethod} style={{ maxWidth: "100%" }} />
       <span style={{ whiteSpace: "nowrap", color: T.text.muted }}>{scheduleText || dueDateLabel}</span>
-      {recommendationReasoning || bestCardCallout ? (
+    </div>
+  );
+
+  const recommendationBlock = hasRecommendation ? (
+    <div
+      data-subscription-row-recommendation="true"
+      data-recommendation-tone={recommendationTone}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: T.spacing.sm,
+        minWidth: 0,
+        minHeight: 28,
+        padding: `${T.spacing.xs}px 0`,
+        borderTop: `1px solid ${recommendationTone === "success" ? `${T.status.green}40` : T.border.subtle}`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        color: recommendationTone === "success" ? T.status.green : T.text.secondary,
+        fontFamily: T.font.sans,
+        fontSize: T.type.xs.fontSize,
+        lineHeight: T.type.xs.lineHeight,
+        fontWeight: 850,
+      }}
+    >
+      <span
+        style={{
+          flex: "0 0 auto",
+          color: recommendationTone === "success" ? T.status.green : T.text.dim,
+          fontFamily: T.font.mono,
+          fontSize: 10,
+          fontWeight: 950,
+          letterSpacing: "0.08em",
+          textTransform: "uppercase",
+        }}
+      >
+        Best
+      </span>
+      <span style={{ minWidth: 0, flex: "1 1 auto", overflowWrap: "anywhere" }}>
+        {recommendationReasoning}
+      </span>
+      {bestCardCallout ? (
         <span
-          data-recommendation-tone={recommendationTone}
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: T.spacing.xs,
-            color: recommendationTone === "success" ? T.status.green : T.text.secondary,
+            flexShrink: 0,
+            color: T.status.green,
+            fontFamily: T.font.mono,
             fontSize: T.type.xs.fontSize,
-            lineHeight: T.type.xs.lineHeight,
-            fontWeight: 800,
-            minWidth: 0,
-            flexWrap: "wrap",
+            fontWeight: 950,
+            textTransform: "uppercase",
+            whiteSpace: "nowrap",
           }}
         >
-          <span aria-hidden="true">· </span>
-          {recommendationReasoning ? <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{recommendationReasoning}</span> : null}
-          {bestCardCallout ? (
-            <span
-              style={{
-                flexShrink: 0,
-                color: T.status.green,
-                fontFamily: T.font.mono,
-                fontSize: T.type.xs.fontSize,
-                fontWeight: 950,
-                textTransform: "uppercase",
-              }}
-            >
-              {bestCardCallout}
-            </span>
-          ) : null}
+          {bestCardCallout}
         </span>
       ) : null}
     </div>
-  );
+  ) : null;
 
   const value = (
     <div style={{ color: T.text.primary, fontFamily: T.font.display, fontSize: T.type.lg.fontSize, lineHeight: T.type.lg.lineHeight, fontWeight: 950, fontVariantNumeric: "tabular-nums", fontFeatureSettings: '"tnum" 1', whiteSpace: "nowrap", textAlign: "right", paddingTop: 1 }}>
@@ -406,7 +428,7 @@ export function SubscriptionRow({
       }}
       style={rowStyle}
     >
-      {signal ? <SignalCard compact {...signal} /> : null}
+      {recommendationBlock || (signal ? <SignalCard compact {...signal} /> : null)}
       {children}
       {menuOpen && overflowActions.length > 0 ? (
         <div

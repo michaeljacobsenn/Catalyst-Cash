@@ -19,6 +19,8 @@ const demoBankAccounts = [];
 const subscriptionHookMock = vi.hoisted(() => ({
   detected: [] as any[],
   dismissSuggestion: vi.fn(),
+  refreshSuggestions: vi.fn(),
+  loading: false,
 }));
 
 const renewals = [
@@ -273,6 +275,8 @@ beforeEach(() => {
   vi.mocked(loadRewardDecisionContext).mockImplementation(() => new Promise(() => {}));
   subscriptionHookMock.detected = [];
   subscriptionHookMock.dismissSuggestion.mockClear();
+  subscriptionHookMock.refreshSuggestions.mockClear();
+  subscriptionHookMock.loading = false;
   window.confirm = vi.fn(() => true);
   window.open = vi.fn();
 });
@@ -356,6 +360,19 @@ describe("RenewalsTab redesign", () => {
     expect(subscriptionHookMock.dismissSuggestion).toHaveBeenCalledWith("detected-acura");
     expect(container?.textContent).toContain("Acura");
     expect(container?.textContent).toContain("Prime Visa");
+  });
+
+  it("refreshes detected subscriptions from the bills status actions", async () => {
+    await renderRenewals();
+
+    const refreshButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Refresh detected"));
+    expect(refreshButton).toBeTruthy();
+
+    act(() => {
+      refreshButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(subscriptionHookMock.refreshSuggestions).toHaveBeenCalledTimes(1);
   });
 
   it("places the PRO banner and audit snapshot note before the active list", async () => {
@@ -492,7 +509,7 @@ describe("RenewalsTab redesign", () => {
     await renderRenewals();
 
     expect(container?.textContent).toContain("Show best cards");
-    expect(container?.querySelector("[data-recommendation-tone]")).toBeNull();
+    expect(container?.querySelector("[data-subscription-row-recommendation='true']")).toBeNull();
     expect(container?.textContent).not.toContain("Best card:");
 
     const showBestCards = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show best cards"));
@@ -501,10 +518,27 @@ describe("RenewalsTab redesign", () => {
     });
 
     expect(container?.textContent).toContain("Hide best cards");
-    expect(container?.querySelector("[data-recommendation-tone]")).toBeTruthy();
+    expect(container?.querySelector("[data-subscription-row-recommendation='true']")).toBeTruthy();
     expect(container?.textContent).not.toContain("Best card:");
     expect(container?.textContent).not.toContain("Change card");
     expect(container?.textContent).not.toContain("Switch card");
+  });
+
+  it("shows best-card recommendations inside expanded stacks", async () => {
+    auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
+    await renderRenewals();
+
+    const showBestCards = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show best cards"));
+    act(() => {
+      showBestCards?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    act(() => {
+      container?.querySelector('button[aria-label="Expand Apple stack"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const childRecommendations = Array.from(container?.querySelectorAll("[data-variant='flat-child'] [data-subscription-row-recommendation='true']") || []);
+    expect(childRecommendations.length).toBeGreaterThan(0);
+    expect(childRecommendations.some((node) => node.textContent?.includes("Prime Visa"))).toBe(true);
   });
 
   it("opens row overflow with full labels and closes it with Escape", async () => {

@@ -307,11 +307,10 @@ function getStackScheduleSummary(children: GroupedRenewalItem[] = []) {
 }
 
 function getRenewalRecommendationReasoning(
-  recommendation: ReturnType<typeof buildBillRewardRecommendation> | null,
-  cardCount: number
+  recommendation: ReturnType<typeof buildBillRewardRecommendation> | null
 ) {
   if (!recommendation?.bestCard) return "";
-  if (recommendation.action === "keep" && cardCount <= 1) return "";
+  if (recommendation.action === "keep") return "";
   if (recommendation.action === "move" && Number(recommendation.valueEstimate || 0) <= 0) return "";
   return recommendation.detail || "";
 }
@@ -327,8 +326,29 @@ function reasoningMentionsCard(reasoning: string, cardName?: string | null) {
     .some((word) => normalizedReasoning.includes(word));
 }
 
-function getRecommendationTone(recommendation: ReturnType<typeof buildBillRewardRecommendation> | null) {
+function getRecommendationTone(recommendation: ReturnType<typeof buildBillRewardRecommendation> | null): "success" | "neutral" {
   return recommendation?.action === "move" || recommendation?.action === "choose" ? "success" : "neutral";
+}
+
+function getVisibleRenewalRecommendation({
+  recommendation,
+  showBestCards,
+}: {
+  recommendation: ReturnType<typeof buildBillRewardRecommendation> | null;
+  showBestCards: boolean;
+}) {
+  if (!showBestCards) return null;
+  const reasoning = getRenewalRecommendationReasoning(recommendation);
+  if (!reasoning) return null;
+  const bestCardName = recommendation?.bestCard?.name || "";
+  const bestCardCallout = bestCardName && !reasoningMentionsCard(reasoning, bestCardName)
+    ? `Best card: ${bestCardName}`
+    : "";
+  return {
+    reasoning,
+    tone: getRecommendationTone(recommendation),
+    bestCardCallout,
+  };
 }
 
 function getRenewalExpansionKey(item: Pick<GroupedRenewalItem, "name" | "nextDue" | "amount">) {
@@ -1164,9 +1184,11 @@ export default memo(function RenewalsTab({
     setShowAdd(false);
   };
 
-  const { detected, dismissSuggestion } = useSubscriptions(renewals, cards, bankAccounts, proEnabled) as {
+  const { detected, dismissSuggestion, refreshSuggestions, loading: subscriptionSuggestionsLoading } = useSubscriptions(renewals, cards, bankAccounts, proEnabled) as {
     detected: SubscriptionSuggestion[];
     dismissSuggestion: (suggestionId: string) => void;
+    refreshSuggestions: () => void;
+    loading?: boolean;
   };
   const missedRewards = rewardDecisionContext.missedRewards;
   const renewalRewardKeys = useMemo(() => {
@@ -1363,6 +1385,14 @@ export default memo(function RenewalsTab({
   }, [activeItemCount, annualRunRate, inactiveItemCount, monthlyIncome, monthlySpendPct, monthlyTotal, nextDueItem, privacyMode, weeklyRunRate]);
   const statusActions = useMemo<StatusPanelAction[]>(() => {
     const hasPriceHikes = subscriptionSignals.priceHikes.length > 0;
+    const refreshAction: StatusPanelAction | null = proEnabled
+      ? {
+          label: "Refresh detected",
+          variant: "secondary",
+          loading: Boolean(subscriptionSuggestionsLoading),
+          onClick: refreshSuggestions,
+        }
+      : null;
     const primaryAction: StatusPanelAction = {
       label: showAdd ? "Close add form" : "Add expense",
       variant: "primary",
@@ -1387,18 +1417,23 @@ export default memo(function RenewalsTab({
             if (first) setExpandedSignalRows((currentValue) => ({ ...currentValue, [signalKey(first)]: true }));
           },
         },
+        ...(refreshAction ? [refreshAction] : []),
       ];
     }
-    if (!hasRenewalContent || (cards || []).length === 0) return [primaryAction];
+    if (!hasRenewalContent || (cards || []).length === 0) return [
+      primaryAction,
+      ...(refreshAction ? [refreshAction] : []),
+    ];
     return [
       primaryAction,
+      ...(refreshAction ? [refreshAction] : []),
       {
         label: showBestCardChip ? "Hide best cards" : "Show best cards",
         variant: "secondary",
         onClick: toggleBestCardChip,
       },
     ];
-  }, [cards, hasRenewalContent, openAddSubscription, showAdd, showBestCardChip, subscriptionSignals.priceHikes, toggleBestCardChip]);
+  }, [cards, hasRenewalContent, openAddSubscription, proEnabled, refreshSuggestions, showAdd, showBestCardChip, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading, toggleBestCardChip]);
   const addSubscriptionForm = showAdd ? (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {addToStackTarget ? (
@@ -2202,6 +2237,26 @@ export default memo(function RenewalsTab({
                           const childPaymentValue = getRenewalPaymentOptionValue(childPaymentState);
                           const childPaymentOption = paymentOptions.find((option) => option.value === childPaymentValue) || null;
                           const childPaymentLabel = cleanRenewalPaymentLabel(childPaymentOption?.label || childPaymentState.chargedTo || "");
+                          const childBillRewardRecommendation = !child.isCardAF && !child.isCancelled && !child.isExpired && (cards || []).length > 0
+                            ? buildBillRewardRecommendation({
+                                bill: {
+                                  name: child.name,
+                                  amount: child.amount,
+                                  category: child.category || null,
+                                  chargedTo: child.chargedTo || null,
+                                  chargedToId: child.chargedToId || null,
+                                  nextDue: child.nextDue || null,
+                                },
+                                cards: cards || [],
+                                customValuations,
+                                activeOffers: rewardDecisionContext.activeOffers,
+                                signupBonusProgress: rewardDecisionContext.signupBonusProgress,
+                              })
+                            : null;
+                          const childRecommendation = getVisibleRenewalRecommendation({
+                            recommendation: childBillRewardRecommendation,
+                            showBestCards: showBestCardChip,
+                          });
                           return (
                           <div
                             key={`${stack.id}-${child.originalIndex ?? child.name}`}
@@ -2218,6 +2273,9 @@ export default memo(function RenewalsTab({
                             paymentMethod={childPaymentLabel || "No payment method"}
                             nextRenewalDate={child.nextDue ? formatRenewalDueDate(child.nextDue) : "No date"}
                             {...(childSkipped ? { signal: { severity: "warning" as SignalSeverity, title: "Skipped renewal", description: buildSkippedLabel(child) } } : {})}
+                            {...(childRecommendation?.reasoning ? { recommendationReasoning: childRecommendation.reasoning } : {})}
+                            {...(childRecommendation ? { recommendationTone: childRecommendation.tone } : {})}
+                            {...(childRecommendation?.bestCardCallout ? { bestCardCallout: childRecommendation.bestCardCallout } : {})}
                             onEdit={() => startEdit(child, childIndex)}
                             {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onSkip: () => {
                               if (childSkipped) resumeRenewal(child, childIndex);
@@ -2341,12 +2399,10 @@ export default memo(function RenewalsTab({
                         }
                       : undefined;
                   const rowExpanded = rowSignalKeys.some((key) => expandedSignalRows[key]) || Boolean(expandedSignalRows[itemKey] || expandedSignalRows[itemExpansionKey]);
-                  const recommendationReasoning = getRenewalRecommendationReasoning(billRewardRecommendation, (cards || []).length);
-                  const visibleRecommendationReasoning = showBestCardChip && recommendationReasoning ? recommendationReasoning : "";
-                  const bestCardName = billRewardRecommendation?.bestCard?.name || "";
-                  const bestCardCallout = visibleRecommendationReasoning && bestCardName && !reasoningMentionsCard(visibleRecommendationReasoning, bestCardName)
-                    ? `Best card: ${bestCardName}`
-                    : "";
+                  const visibleRecommendation = getVisibleRenewalRecommendation({
+                    recommendation: billRewardRecommendation,
+                    showBestCards: showBestCardChip,
+                  });
                   const openManageAction = () => {
                     if (!primaryAction || primaryAction.kind !== "cancel-flow" || !cancelUrl) return;
                     if (subscriptionActionLocked) {
@@ -2578,9 +2634,9 @@ export default memo(function RenewalsTab({
                           nextRenewalDate={item.nextDue ? formatRenewalDueDate(item.nextDue) : "No date"}
                           stackName={getVisibleStackName(item.name, item.stackParentName)}
                           {...(rowSignal ? { signal: rowSignal } : {})}
-                          {...(visibleRecommendationReasoning ? { recommendationReasoning: visibleRecommendationReasoning } : {})}
-                          {...(showBestCardChip && billRewardRecommendation?.bestCard ? { recommendationTone: getRecommendationTone(billRewardRecommendation) } : {})}
-                          {...(bestCardCallout ? { bestCardCallout } : {})}
+                          {...(visibleRecommendation?.reasoning ? { recommendationReasoning: visibleRecommendation.reasoning } : {})}
+                          {...(visibleRecommendation ? { recommendationTone: visibleRecommendation.tone } : {})}
+                          {...(visibleRecommendation?.bestCardCallout ? { bestCardCallout: visibleRecommendation.bestCardCallout } : {})}
 	                          variant="flat"
 	                          divider="none"
 	                          inset="flush"

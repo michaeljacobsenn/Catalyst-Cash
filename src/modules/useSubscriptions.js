@@ -1,4 +1,4 @@
-  import { useEffect,useState } from "react";
+  import { useCallback,useEffect,useState } from "react";
   import { log } from "./logger.js";
   import { getShortCardLabel } from "./cards.js";
   import { getBankAccountLabel,RENEWAL_PAYMENT_TYPES } from "./renewalPaymentSources.js";
@@ -523,6 +523,7 @@ export function buildDetectedSubscriptionCandidates({
 export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts = [], isPro = false) {
     const [detected, setDetected] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [refreshVersion, setRefreshVersion] = useState(0);
 
     useEffect(() => {
         if (!isPro) {
@@ -533,6 +534,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
 
         async function scan() {
             try {
+                setLoading(true);
                 const [stored, dismissedIds, deletedRenewalKeys] = await Promise.all([
                     getHydratedStoredTransactions(),
                     db.get("dismissed-suggestions").then(res => new Set(res || [])),
@@ -540,6 +542,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
                 ]);
 
                 if (!stored || !stored.data) {
+                    setDetected([]);
                     setLoading(false);
                     return;
                 }
@@ -562,7 +565,11 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
         }
 
         scan();
-    }, [existingRenewals, cards, bankAccounts, isPro]);
+    }, [existingRenewals, cards, bankAccounts, isPro, refreshVersion]);
+
+    const refreshSuggestions = useCallback(() => {
+        setRefreshVersion(version => version + 1);
+    }, []);
 
     const dismissSuggestion = async (suggestionId) => {
         setDetected(prev => prev.filter(s => s.id !== suggestionId));
@@ -576,7 +583,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
         }
     };
 
-    return { detected, loading, dismissSuggestion };
+    return { detected, loading, dismissSuggestion, refreshSuggestions };
 }
 
 // Simple fast string hash for generating stable IDs
