@@ -47,6 +47,11 @@ import CreditCardsSection from "./CreditCardsSection";
 import InvestmentsSection from "./InvestmentsSection";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.ResizeObserver = class ResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -200,6 +205,94 @@ describe("Vault brand visuals", () => {
     renderInvestments();
 
     expect(container?.querySelector("[data-brand-kind='institution'][data-brand-identifier='healthequity']")).toBeTruthy();
+  });
+
+  it("keeps Plaid investment rows compact with flat position controls", () => {
+    mockState.settings.financialConfig = {
+      holdings: { roth: [], k401: [], brokerage: [], crypto: [], hsa: [] },
+      plaidInvestments: [
+        {
+          id: "vanguard-roth",
+          institution: "Vanguard",
+          name: "Roth IRA",
+          bucket: "roth",
+          _plaidBalance: 49200,
+          _plaidAccountId: "acct-roth",
+          _plaidConnectionId: "conn-vanguard",
+          _plaidHoldingsLastSync: "2026-06-03",
+          holdings: [
+            { id: "vfix", accountId: "acct-roth", securityId: "sec-vfix", symbol: "VFIX", name: "Vanguard Target Retirement 2050 Fund", quantity: 10, price: 20, value: 200 },
+          ],
+        },
+      ],
+      trackBrokerage: true,
+      trackHSA: true,
+    } as unknown as CatalystCashConfig;
+
+    renderInvestments();
+
+    const row = container?.querySelector("[data-plaid-investment-account-row='true']") as HTMLElement | null;
+    const identity = container?.querySelector("[data-plaid-investment-account-identity='true']") as HTMLElement | null;
+    expect(row).toBeTruthy();
+    expect(row?.style.gridTemplateColumns).toContain("minmax(0, 1fr) auto");
+    expect(identity?.style.gridTemplateColumns).toContain("30px minmax(0, 1fr)");
+    expect(identity?.textContent).toContain("Vanguard");
+    expect(identity?.textContent).toContain("Roth IRA");
+
+    const showButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show positions")) as HTMLButtonElement | undefined;
+    expect(showButton).toBeTruthy();
+    expect(showButton?.style.borderRadius).toBe("0px");
+    expect(showButton?.style.background).toBe("transparent");
+    expect(showButton?.style.borderBottom).toContain("1px solid");
+
+    act(() => {
+      showButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const panel = container?.querySelector("[data-plaid-investment-holdings-panel='true']") as HTMLElement | null;
+    expect(panel).toBeTruthy();
+    expect(panel?.style.gridColumn).toBe("1 / -1");
+    expect(panel?.style.borderRadius).toBe("0px");
+    expect(panel?.style.background).toBe("transparent");
+  });
+
+  it("shows the allocation chart when Plaid accounts have holding values without account balances", () => {
+    mockState.settings.financialConfig = {
+      holdings: { roth: [], k401: [], brokerage: [], crypto: [], hsa: [] },
+      plaidInvestments: [
+        {
+          id: "vanguard-roth",
+          institution: "Vanguard",
+          name: "Roth IRA",
+          bucket: "roth",
+          _plaidBalance: 0,
+          _plaidAccountId: "acct-roth",
+          _plaidConnectionId: "conn-vanguard",
+          holdings: [
+            { id: "vfix", accountId: "acct-roth", securityId: "sec-vfix", symbol: "VFIX", name: "Target Retirement", quantity: 10, price: 20, value: 200 },
+          ],
+        },
+        {
+          id: "vanguard-brokerage",
+          institution: "Vanguard",
+          name: "Brokerage Account",
+          bucket: "brokerage",
+          _plaidBalance: 0,
+          _plaidAccountId: "acct-brokerage",
+          _plaidConnectionId: "conn-vanguard",
+          holdings: [
+            { id: "vmfxx", accountId: "acct-brokerage", securityId: "sec-vmfxx", symbol: "VMFXX", name: "Money Market", quantity: 50, price: 1, value: 50 },
+          ],
+        },
+      ],
+      trackBrokerage: true,
+      trackHSA: true,
+    } as unknown as CatalystCashConfig;
+
+    renderInvestments();
+
+    expect(container?.querySelector("[data-vault-allocation-chart='investments']")).toBeTruthy();
+    expect(container?.textContent).toContain("Largest position");
   });
 
   it("renders manual crypto holdings as compact text rows without per-holding asset marks", () => {

@@ -43,6 +43,16 @@ function getPlaidHoldingValue(holding: PlaidInvestmentHolding) {
     return 0;
 }
 
+function getPlaidInvestmentAccountValue(account: PlaidInvestmentAccount) {
+    const accountBalance = Number(account?._plaidBalance ?? (account as { balance?: unknown })?.balance);
+    const holdingsTotal = Array.isArray(account?.holdings)
+        ? account.holdings.reduce((sum, holding) => sum + getPlaidHoldingValue(holding), 0)
+        : 0;
+    if (Number.isFinite(accountBalance) && accountBalance > 0) return accountBalance;
+    if (holdingsTotal > 0) return holdingsTotal;
+    return Number.isFinite(accountBalance) ? Math.max(0, accountBalance) : 0;
+}
+
 function formatPlaidHoldingsSyncDate(value?: string | null) {
     if (!value) return null;
     const normalized = String(value).includes("T") ? String(value) : `${value}Z`;
@@ -461,7 +471,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                 const manualValue = items.reduce((bucketSum, holding) => bucketSum + getManualHoldingValue(holding), 0);
                 const plaidValue = (financialConfig?.plaidInvestments || [])
                     .filter((pi: PlaidInvestmentAccount) => normalizeInvestmentBucket(pi.bucket) === section.key)
-                    .reduce((bucketSum, pi) => bucketSum + (pi._plaidBalance || 0), 0);
+                    .reduce((bucketSum, pi) => bucketSum + getPlaidInvestmentAccountValue(pi), 0);
                 return { key: section.key, label: section.label, color: section.color, value: manualValue + plaidValue };
             })
             .filter((entry) => entry.value > 0);
@@ -580,7 +590,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                             return s + getManualHoldingValue(h);
                         }, 0);
                         const plaidValue = plaidItems.reduce((s, pi) => {
-                            return s + (pi._plaidBalance || 0);
+                            return s + getPlaidInvestmentAccountValue(pi);
                         }, 0);
                         const sectionValue = manualValue + plaidValue;
 
@@ -726,7 +736,8 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                         const isExcluded = excludedInvestmentSourceIds.has(sourceId);
                                                         const plaidHoldings = Array.isArray(pi.holdings) ? pi.holdings : [];
                                                         const holdingsTotal = plaidHoldings.reduce((sum, holding) => sum + getPlaidHoldingValue(holding), 0);
-                                                        const balanceRemainder = Number(pi._plaidBalance || 0) - holdingsTotal;
+                                                        const accountValue = getPlaidInvestmentAccountValue(pi);
+                                                        const balanceRemainder = accountValue - holdingsTotal;
                                                         const hasHoldings = plaidHoldings.length > 0;
                                                         const holdingsStatus = pi._plaidHoldingsStatus || null;
                                                         const holdingsUnavailable = holdingsStatus === "unavailable";
@@ -754,131 +765,144 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                 }}
                                                             />
                                                         );
-                                                        const plaidTitle = (
-                                                            <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.15, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", wordBreak: "break-word", minWidth: 0 }}>
-                                                                {pi.institution || pi.name}
-                                                            </span>
-                                                        );
-                                                        const plaidMeta = (
-                                                            <span style={{ fontSize: 9.5, color: T.text.dim, fontWeight: 700, letterSpacing: "0.02em", textTransform: "uppercase" }}>
-                                                                {accountTypeLabel}
-                                                            </span>
-                                                        );
-                                                        const plaidValue = (
-                                                            <div style={{ display: "grid", justifyItems: "end", gap: 5, minWidth: 112 }}>
-                                                                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                                                                    <Mono size={12} weight={850} color={color}>
-                                                                        {fmt(pi._plaidBalance)}
-                                                                    </Mono>
-                                                                    <span style={investmentStatusChipStyle(hasHoldings ? T.accent.teal : holdingsUnavailable ? T.status.amber : T.status.green)}>
-                                                                        {hasHoldings ? "Holdings" : holdingsUnavailable ? "Reconnect" : holdingsEmptySynced ? "No positions" : "Balance only"}
-                                                                    </span>
-                                                                </div>
-                                                                <span style={{ fontSize: 8.5, color: T.text.muted, textAlign: "right", lineHeight: 1.3, maxWidth: 170 }}>
-                                                                    {hasHoldings
-                                                                        ? `${plaidHoldings.length} ${plaidHoldings.length === 1 ? "position" : "positions"}${holdingsUpdatedLabel ? ` · updated ${holdingsUpdatedLabel}` : ""}`
-                                                                        : holdingsUnavailable
-                                                                            ? (pi._plaidHoldingsUnavailableReason || "Reconnect to enable positions.")
-                                                                            : holdingsEmptySynced
-                                                                                ? `No positions returned${holdingsUpdatedLabel ? ` · checked ${holdingsUpdatedLabel}` : ""}`
-                                                                                : "Sync to load holdings detail"}
-                                                                </span>
-                                                                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
-                                                                    <span style={investmentStatusChipStyle(color, isExcluded)}>
-                                                                        {isExcluded ? "Not counted" : "Counted"}
-                                                                    </span>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.preventDefault();
-                                                                            e.stopPropagation();
-                                                                            setFinancialConfig((prev: CatalystCashConfig) =>
-                                                                                setInvestmentSourceExcluded(prev, sourceId, !isExcluded) as CatalystCashConfig
-                                                                            );
-                                                                        }}
-                                                                        aria-label={`${isExcluded ? "Count" : "Stop counting"} ${pi.name} in investment totals`}
-                                                                        style={investmentActionButtonStyle(color, isExcluded)}
-                                                                    >
-                                                                        {isExcluded ? "Include" : "Exclude"}
-                                                                    </button>
-                                                                </div>
-                                                                {hasHoldings && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.preventDefault();
-                                                                            e.stopPropagation();
-                                                                            setExpandedPlaidHoldings((prev) => ({
-                                                                                ...prev,
-                                                                                [sourceId]: !prev[sourceId],
-                                                                            }));
-                                                                        }}
-                                                                        aria-expanded={isHoldingsExpanded}
-                                                                        aria-label={`${isHoldingsExpanded ? "Hide" : "Show"} holdings for ${pi.institution || pi.name}`}
-                                                                        style={{
-                                                                            height: 24,
-                                                                            borderRadius: 999,
-                                                                            border: `1px solid ${vaultColorAlpha(color, "32")}`,
-                                                                            background: vaultColorAlpha(color, "10"),
-                                                                            color,
-                                                                            cursor: "pointer",
-                                                                            fontSize: 8.5,
-                                                                            fontWeight: 800,
-                                                                            letterSpacing: "0.04em",
-                                                                            textTransform: "uppercase",
-                                                                            padding: "0 8px",
-                                                                            display: "inline-flex",
-                                                                            alignItems: "center",
-                                                                            justifyContent: "center",
-                                                                            gap: 4,
-                                                                            whiteSpace: "nowrap",
-                                                                        }}
-                                                                    >
-                                                                        {isHoldingsExpanded ? "Hide positions" : "Show positions"}
-                                                                        <ChevronDown
-                                                                            size={11}
-                                                                            color={color}
-                                                                            className="chevron-animated"
-                                                                            data-open={String(isHoldingsExpanded)}
-                                                                        />
-                                                                    </button>
-                                                                )}
-                                                            </div>
-                                                        );
                                                         return (
-                                                    <FinancialRow
+                                                    <div
                                                         key={pi.id}
-                                                        variant="flat"
-                                                        visual={plaidVisual}
-                                                        title={plaidTitle}
-                                                        meta={plaidMeta}
-                                                        value={plaidValue}
+                                                        data-plaid-investment-account-row="true"
                                                         style={{
                                                             position: "relative",
+                                                            display: "grid",
+                                                            gridTemplateColumns: "minmax(0, 1fr) auto",
+                                                            gap: 10,
+                                                            alignItems: "start",
                                                             ...vaultLeafRowStyle(isLastPlaidRow),
+                                                            paddingTop: 10,
+                                                            paddingBottom: 10,
                                                             background: `${T.bg.surface}44`,
                                                         }}
-                                                        gridStyle={{
-                                                            gridTemplateColumns: `${VAULT_ROW_ICON_SIZE}px minmax(0, 1fr) auto`,
-                                                            alignItems: "center",
-                                                            gap: 12,
-                                                            columnGap: 8,
-                                                            rowGap: 3,
-                                                        }}
-                                                        visualStyle={{ alignSelf: "center" }}
-                                                        valueStyle={{ gridRow: "1 / 3" }}
                                                     >
+                                                        <div
+                                                            data-plaid-investment-account-identity="true"
+                                                            style={{
+                                                                minWidth: 0,
+                                                                display: "grid",
+                                                                gridTemplateColumns: `${VAULT_ROW_ICON_SIZE}px minmax(0, 1fr)`,
+                                                                columnGap: 10,
+                                                                alignItems: "center",
+                                                            }}
+                                                        >
+                                                            {plaidVisual}
+                                                            <div style={{ minWidth: 0, display: "grid", gap: 3 }}>
+                                                                <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                                                    {pi.institution || pi.name}
+                                                                </span>
+                                                                <span style={{ fontSize: 9.5, color: T.text.dim, fontWeight: 800, letterSpacing: "0.035em", textTransform: "uppercase", lineHeight: 1.1 }}>
+                                                                    {accountTypeLabel}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        <div
+                                                            data-plaid-investment-account-actions="true"
+                                                            style={{
+                                                                minWidth: 118,
+                                                                display: "grid",
+                                                                justifyItems: "end",
+                                                                gap: 5,
+                                                            }}
+                                                        >
+                                                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                                                                <Mono size={12} weight={850} color={color}>
+                                                                    {fmt(accountValue)}
+                                                                </Mono>
+                                                                <span style={investmentStatusChipStyle(hasHoldings ? T.accent.teal : holdingsUnavailable ? T.status.amber : T.status.green)}>
+                                                                    {hasHoldings ? "Holdings" : holdingsUnavailable ? "Reconnect" : holdingsEmptySynced ? "No positions" : "Balance only"}
+                                                                </span>
+                                                            </div>
+                                                            <span style={{ fontSize: 8.5, color: T.text.muted, textAlign: "right", lineHeight: 1.3, maxWidth: 170 }}>
+                                                                {hasHoldings
+                                                                    ? `${plaidHoldings.length} ${plaidHoldings.length === 1 ? "position" : "positions"}${holdingsUpdatedLabel ? ` · updated ${holdingsUpdatedLabel}` : ""}`
+                                                                    : holdingsUnavailable
+                                                                        ? (pi._plaidHoldingsUnavailableReason || "Reconnect to enable positions.")
+                                                                        : holdingsEmptySynced
+                                                                            ? `No positions returned${holdingsUpdatedLabel ? ` · checked ${holdingsUpdatedLabel}` : ""}`
+                                                                            : "Sync to load holdings detail"}
+                                                            </span>
+                                                            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
+                                                                <span style={investmentStatusChipStyle(color, isExcluded)}>
+                                                                    {isExcluded ? "Not counted" : "Counted"}
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.preventDefault();
+                                                                        e.stopPropagation();
+                                                                        setFinancialConfig((prev: CatalystCashConfig) =>
+                                                                            setInvestmentSourceExcluded(prev, sourceId, !isExcluded) as CatalystCashConfig
+                                                                        );
+                                                                    }}
+                                                                    aria-label={`${isExcluded ? "Count" : "Stop counting"} ${pi.name} in investment totals`}
+                                                                    style={investmentActionButtonStyle(color, isExcluded)}
+                                                                >
+                                                                    {isExcluded ? "Include" : "Exclude"}
+                                                                </button>
+                                                            </div>
+                                                            {hasHoldings && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.preventDefault();
+                                                                        e.stopPropagation();
+                                                                        setExpandedPlaidHoldings((prev) => ({
+                                                                            ...prev,
+                                                                            [sourceId]: !prev[sourceId],
+                                                                        }));
+                                                                    }}
+                                                                    aria-expanded={isHoldingsExpanded}
+                                                                    aria-label={`${isHoldingsExpanded ? "Hide" : "Show"} holdings for ${pi.institution || pi.name}`}
+                                                                    style={{
+                                                                        minHeight: 24,
+                                                                        borderRadius: 0,
+                                                                        border: "none",
+                                                                        borderBottom: `1px solid ${vaultColorAlpha(color, isHoldingsExpanded ? "88" : "4A")}`,
+                                                                        background: "transparent",
+                                                                        color,
+                                                                        cursor: "pointer",
+                                                                        fontSize: 8.5,
+                                                                        fontWeight: 850,
+                                                                        letterSpacing: "0.04em",
+                                                                        textTransform: "uppercase",
+                                                                        padding: "2px 0",
+                                                                        display: "inline-flex",
+                                                                        alignItems: "center",
+                                                                        justifyContent: "center",
+                                                                        gap: 4,
+                                                                        whiteSpace: "nowrap",
+                                                                    }}
+                                                                >
+                                                                    {isHoldingsExpanded ? "Hide positions" : "Show positions"}
+                                                                    <ChevronDown
+                                                                        size={11}
+                                                                        color={color}
+                                                                        className="chevron-animated"
+                                                                        data-open={String(isHoldingsExpanded)}
+                                                                    />
+                                                                </button>
+                                                            )}
+                                                        </div>
                                                         {hasHoldings && isHoldingsExpanded && (
                                                             <div
+                                                                data-plaid-investment-holdings-panel="true"
                                                                 style={{
-                                                                    marginTop: 4,
-                                                                    padding: "8px 10px",
-                                                                    borderRadius: T.radius.md,
-                                                                    border: `1px solid ${T.border.subtle}`,
-                                                                    background: vaultColorAlpha(T.bg.surface, "66"),
+                                                                    gridColumn: "1 / -1",
+                                                                    marginTop: 6,
+                                                                    padding: "8px 0",
+                                                                    borderRadius: 0,
+                                                                    borderTop: `1px solid ${vaultColorAlpha(color, "28")}`,
+                                                                    borderBottom: `1px solid ${T.border.subtle}`,
+                                                                    background: "transparent",
                                                                     display: "flex",
                                                                     flexDirection: "column",
-                                                                    gap: 6,
+                                                                    gap: 0,
                                                                     maxHeight: 260,
                                                                     overflowY: "auto",
                                                                 }}
@@ -895,6 +919,8 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                                 gridTemplateColumns: isCryptoSection ? "24px minmax(0, 1fr) auto" : "minmax(0, 1fr) auto",
                                                                                 alignItems: "center",
                                                                                 gap: 10,
+                                                                                padding: "6px 0",
+                                                                                borderBottom: `1px solid ${vaultColorAlpha(T.border.subtle, "36")}`,
                                                                             }}
                                                                         >
                                                                             {isCryptoSection ? (
@@ -938,7 +964,6 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                             alignItems: "center",
                                                                             gap: 10,
                                                                             paddingTop: 6,
-                                                                            borderTop: `1px solid ${T.border.subtle}`,
                                                                         }}
                                                                     >
                                                                         <div style={{ minWidth: 0 }}>
@@ -956,7 +981,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                 )}
                                                             </div>
                                                         )}
-                                                    </FinancialRow>
+                                                    </div>
                                                         );
                                                     })()
                                                 ))}
