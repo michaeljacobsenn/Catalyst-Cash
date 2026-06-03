@@ -329,7 +329,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const drawerAnimationFrame = useRef<number | null>(null);
   const drawerCloseTimer = useRef<number | null>(null);
   const drawerClosingRef = useRef(false);
-  const activeCreditCards = useMemo(() => cards.filter(card => card.type === "credit" || !card.type), [cards]);
+  const activeCreditCards = useMemo(() => cards.filter(card => !card.isCancelled && (card.type === "credit" || !card.type)), [cards]);
 
   // ── Load stored transactions on mount ──
   useEffect(() => {

@@ -843,7 +843,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   }, [resolvedCategory, resolvedMerchant]);
 
   const activeCreditCards = useMemo<PortfolioCard[]>(() => {
-    return cards.filter(c => c.type === "credit" || !c.type);
+    return cards.filter(c => !c.isCancelled && (c.type === "credit" || !c.type));
   }, [cards]);
 
   const compactEmbedded = embedded && viewport.height <= 820;

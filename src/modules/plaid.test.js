@@ -313,6 +313,43 @@ describe("Plaid matching", () => {
     expect(unmatched).toHaveLength(0);
   });
 
+  it("does not revive cancelled cards from Plaid import matching", () => {
+    const connection = {
+      id: "item_1",
+      institutionName: "American Express",
+      accounts: [
+        {
+          plaidAccountId: "acct_123",
+          name: "Delta Gold Business Card",
+          officialName: "Delta Gold Business Card",
+          type: "credit",
+          subtype: "credit card",
+          mask: "4242",
+          linkedCardId: null,
+          linkedBankAccountId: null,
+          balance: { current: 25, available: 975, limit: 1000 },
+        },
+      ],
+    };
+    const cards = [
+      {
+        id: "cancelled_delta",
+        institution: "American Express",
+        name: "Delta Gold Business Card",
+        last4: "4242",
+        isCancelled: true,
+        cancelledAt: "2026-06-03",
+      },
+    ];
+
+    const { newCards, matched, unmatched } = autoMatchAccounts(connection, cards, [], null);
+
+    expect(newCards).toHaveLength(0);
+    expect(matched).toHaveLength(0);
+    expect(unmatched).toHaveLength(1);
+    expect(connection.accounts[0].linkedCardId).toBeNull();
+  });
+
   it("imports unknown Plaid card issuers with review-safe names instead of dropping support", () => {
     const connection = {
       id: "item_local_cu",

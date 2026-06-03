@@ -814,9 +814,53 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                 <Mono size={12} weight={850} color={color}>
                                                                     {fmt(accountValue)}
                                                                 </Mono>
-                                                                <span style={investmentStatusChipStyle(hasHoldings ? T.accent.teal : holdingsUnavailable ? T.status.amber : T.status.green)}>
-                                                                    {hasHoldings ? "Holdings" : holdingsUnavailable ? "Reconnect" : holdingsEmptySynced ? "No positions" : "Balance only"}
-                                                                </span>
+                                                                {hasHoldings ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        data-plaid-investment-details-toggle="true"
+                                                                        onClick={(e) => {
+                                                                            e.preventDefault();
+                                                                            e.stopPropagation();
+                                                                            setExpandedPlaidHoldings((prev) => ({
+                                                                                ...prev,
+                                                                                [sourceId]: !prev[sourceId],
+                                                                            }));
+                                                                        }}
+                                                                        aria-expanded={isHoldingsExpanded}
+                                                                        aria-label={`${isHoldingsExpanded ? "Hide" : "Show"} details for ${pi.institution || pi.name}`}
+                                                                        style={{
+                                                                            minHeight: 20,
+                                                                            borderRadius: 0,
+                                                                            border: "none",
+                                                                            borderBottom: `1px solid ${vaultColorAlpha(color, isHoldingsExpanded ? "88" : "4A")}`,
+                                                                            background: "transparent",
+                                                                            color,
+                                                                            cursor: "pointer",
+                                                                            fontSize: 8.5,
+                                                                            fontWeight: 850,
+                                                                            letterSpacing: "0.04em",
+                                                                            textTransform: "uppercase",
+                                                                            padding: "1px 0",
+                                                                            display: "inline-flex",
+                                                                            alignItems: "center",
+                                                                            justifyContent: "center",
+                                                                            gap: 4,
+                                                                            whiteSpace: "nowrap",
+                                                                        }}
+                                                                    >
+                                                                        Details
+                                                                        <ChevronDown
+                                                                            size={11}
+                                                                            color={color}
+                                                                            className="chevron-animated"
+                                                                            data-open={String(isHoldingsExpanded)}
+                                                                        />
+                                                                    </button>
+                                                                ) : (
+                                                                    <span style={investmentStatusChipStyle(holdingsUnavailable ? T.status.amber : T.status.green)}>
+                                                                        {holdingsUnavailable ? "Reconnect" : holdingsEmptySynced ? "No positions" : "Balance only"}
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                             <span style={{ fontSize: 8.5, color: T.text.muted, textAlign: "right", lineHeight: 1.3, maxWidth: 170 }}>
                                                                 {hasHoldings
@@ -846,48 +890,6 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                     {isExcluded ? "Include" : "Exclude"}
                                                                 </button>
                                                             </div>
-                                                            {hasHoldings && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={(e) => {
-                                                                        e.preventDefault();
-                                                                        e.stopPropagation();
-                                                                        setExpandedPlaidHoldings((prev) => ({
-                                                                            ...prev,
-                                                                            [sourceId]: !prev[sourceId],
-                                                                        }));
-                                                                    }}
-                                                                    aria-expanded={isHoldingsExpanded}
-                                                                    aria-label={`${isHoldingsExpanded ? "Hide" : "Show"} holdings for ${pi.institution || pi.name}`}
-                                                                    style={{
-                                                                        minHeight: 24,
-                                                                        borderRadius: 0,
-                                                                        border: "none",
-                                                                        borderBottom: `1px solid ${vaultColorAlpha(color, isHoldingsExpanded ? "88" : "4A")}`,
-                                                                        background: "transparent",
-                                                                        color,
-                                                                        cursor: "pointer",
-                                                                        fontSize: 8.5,
-                                                                        fontWeight: 850,
-                                                                        letterSpacing: "0.04em",
-                                                                        textTransform: "uppercase",
-                                                                        padding: "2px 0",
-                                                                        display: "inline-flex",
-                                                                        alignItems: "center",
-                                                                        justifyContent: "center",
-                                                                        gap: 4,
-                                                                        whiteSpace: "nowrap",
-                                                                    }}
-                                                                >
-                                                                    {isHoldingsExpanded ? "Hide positions" : "Show positions"}
-                                                                    <ChevronDown
-                                                                        size={11}
-                                                                        color={color}
-                                                                        className="chevron-animated"
-                                                                        data-open={String(isHoldingsExpanded)}
-                                                                    />
-                                                                </button>
-                                                            )}
                                                         </div>
                                                         {hasHoldings && isHoldingsExpanded && (
                                                             <div

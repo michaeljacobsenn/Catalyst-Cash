@@ -258,7 +258,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
   const nearbyRequestIdRef = useRef(0);
   const nearbyTimeoutRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
 
-  const activeCreditCards = cards.filter((card) => card.type === "credit" || !card.type);
+  const activeCreditCards = cards.filter((card) => !card.isCancelled && (card.type === "credit" || !card.type));
   const customValuations = financialConfig?.customValuations || {};
 
   const getIntelligenceForCandidate = (candidate: NearbyMerchantCandidate) => {

@@ -177,6 +177,63 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelector("[data-card-brand-visual='true'] [data-card-last4='true']")).toBeNull();
   });
 
+  it("saves linked credit cards as cancelled manual records from the edit form", async () => {
+    mockState.portfolio.cards = [
+      {
+        id: "card-1",
+        institution: "Chase",
+        issuer: "Chase",
+        name: "Freedom",
+        balance: 12,
+        limit: 7000,
+        mask: "4211",
+        _plaidAccountId: "acct-card-1",
+        _plaidConnectionId: "conn-1",
+        _plaidBalance: 12,
+        _plaidAvailable: 6988,
+        _plaidLimit: 7000,
+      },
+    ];
+
+    renderCreditCards();
+
+    const issuerButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Chase"));
+    expect(issuerButton).toBeTruthy();
+    await act(async () => {
+      issuerButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const editButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Edit"));
+    expect(editButton).toBeTruthy();
+    await act(async () => {
+      editButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const cancelledCheckbox = container?.querySelector("input[aria-label='Mark card as cancelled']") as HTMLInputElement | null;
+    expect(cancelledCheckbox).toBeTruthy();
+    expect(container?.textContent).toContain("Stops Plaid from re-importing this account.");
+    await act(async () => {
+      cancelledCheckbox?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const saveButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Save"));
+    expect(saveButton).toBeTruthy();
+    await act(async () => {
+      saveButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    const nextCards = mockState.portfolio.setCards.mock.calls.at(-1)?.[0] as typeof mockState.portfolio.cards;
+    expect(nextCards?.[0]).toMatchObject({
+      id: "card-1",
+      isCancelled: true,
+      _plaidManualFallback: true,
+      _plaidDetachedReason: "card_cancelled",
+    });
+    expect("_plaidAccountId" in (nextCards?.[0] || {})).toBe(false);
+    expect("_plaidConnectionId" in (nextCards?.[0] || {})).toBe(false);
+  });
+
   it("renders Plaid brokerage rows with institution BrandMark", () => {
     mockState.settings.financialConfig = {
       holdings: { roth: [], k401: [], brokerage: [], crypto: [], hsa: [] },
@@ -239,14 +296,17 @@ describe("Vault brand visuals", () => {
     expect(identity?.textContent).toContain("Vanguard");
     expect(identity?.textContent).toContain("Roth IRA");
 
-    const showButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show positions")) as HTMLButtonElement | undefined;
-    expect(showButton).toBeTruthy();
-    expect(showButton?.style.borderRadius).toBe("0px");
-    expect(showButton?.style.background).toBe("transparent");
-    expect(showButton?.style.borderBottom).toContain("1px solid");
+    const detailsButton = container?.querySelector("[data-plaid-investment-details-toggle='true']") as HTMLButtonElement | null;
+    expect(detailsButton).toBeTruthy();
+    expect(detailsButton?.textContent).toContain("Details");
+    expect(container?.textContent).not.toContain("Holdings");
+    expect(container?.textContent).not.toContain("Show positions");
+    expect(detailsButton?.style.borderRadius).toBe("0px");
+    expect(detailsButton?.style.background).toBe("transparent");
+    expect(detailsButton?.style.borderBottom).toContain("1px solid");
 
     act(() => {
-      showButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      detailsButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
     const panel = container?.querySelector("[data-plaid-investment-holdings-panel='true']") as HTMLElement | null;
@@ -351,8 +411,8 @@ describe("Vault brand visuals", () => {
     renderInvestments();
 
     expect(container?.querySelector("[data-brand-kind='institution'][data-brand-identifier='coinbase']")).toBeTruthy();
-    const showButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show positions"));
-    expect(showButton).toBeTruthy();
+    const showButton = container?.querySelector("[data-plaid-investment-details-toggle='true']");
+    expect(showButton?.textContent).toContain("Details");
     act(() => {
       showButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });

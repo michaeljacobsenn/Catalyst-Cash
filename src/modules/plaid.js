@@ -3030,14 +3030,31 @@ function findUnique(items) {
   return Array.isArray(items) && items.length === 1 ? items[0] : null;
 }
 
-function findCardMatchForPlaidAccount(cards = [], acct, normalizedInst, connectionId) {
-  const matchByPlaidId = cards.find(c => c?._plaidAccountId === acct.plaidAccountId);
+function isCancelledCardRecord(card) {
+  return Boolean(card?.isCancelled || card?.cancelledAt || String(card?.status || "").toLowerCase() === "cancelled");
+}
+
+function findCancelledCardMatchForPlaidAccount(cards = [], acct, normalizedInst, connectionId) {
+  const cancelledCards = cards.filter(isCancelledCardRecord);
+  const matchByPlaidId = cancelledCards.find(c => c?._plaidAccountId === acct.plaidAccountId);
   if (matchByPlaidId) return matchByPlaidId;
 
   const acctLast4 = normDigits(acct.mask).slice(-4) || null;
   if (!acctLast4) return null;
 
-  const candidates = cards.filter(c => sameInstitution(c?.institution, normalizedInst) && extractLast4(c) === acctLast4);
+  const candidates = cancelledCards.filter(c => sameInstitution(c?.institution, normalizedInst) && extractLast4(c) === acctLast4);
+  return findUnique(candidates.filter(c => sameConnection(c, connectionId))) || findUnique(candidates);
+}
+
+function findCardMatchForPlaidAccount(cards = [], acct, normalizedInst, connectionId) {
+  const activeCards = cards.filter(card => !isCancelledCardRecord(card));
+  const matchByPlaidId = activeCards.find(c => c?._plaidAccountId === acct.plaidAccountId);
+  if (matchByPlaidId) return matchByPlaidId;
+
+  const acctLast4 = normDigits(acct.mask).slice(-4) || null;
+  if (!acctLast4) return null;
+
+  const candidates = activeCards.filter(c => sameInstitution(c?.institution, normalizedInst) && extractLast4(c) === acctLast4);
   const sameConnectionMatch = findUnique(candidates.filter(c => sameConnection(c, connectionId)));
   if (sameConnectionMatch) return sameConnectionMatch;
 
@@ -3376,13 +3393,19 @@ export function autoMatchAccounts(
       const acctName = normText(rawPlaidCardName);
       const plaidBalance = normalizePlaidBalanceSnapshot(acct.balance, null, { deriveLimit: true });
 
+      const cancelledCardMatch = findCancelledCardMatchForPlaidAccount(cards, acct, normalizedInst, connection.id);
+      if (cancelledCardMatch) {
+        unmatched.push(acct);
+        continue;
+      }
+
       // Try to match to existing card
       const cardMatch = findCardMatchForPlaidAccount(cards, acct, normalizedInst, connection.id);
 
       const duplicateMatches =
         !cardMatch && acctName
           ? findLikelyCardDuplicates(
-              cards.filter((card) => !card?._plaidAccountId),
+              cards.filter((card) => !card?._plaidAccountId && !isCancelledCardRecord(card)),
               {
               institution: normalizedInst,
               name: acct.officialName || acct.name,
@@ -3773,13 +3796,13 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
     if (!acct.balance && !acct.liability) continue;
 
     // Self-healing fallback: recover link via plaid account id, then by institution + last4 mask.
-    let fallbackCard = !acct.linkedCardId ? updatedCards.find(c => c._plaidAccountId === acct.plaidAccountId) : null;
+    let fallbackCard = !acct.linkedCardId ? updatedCards.find(c => c._plaidAccountId === acct.plaidAccountId && !isCancelledCardRecord(c)) : null;
     // Last-resort: match by institution + last4 when plaid IDs have changed (e.g. after reconnect)
     if (!acct.linkedCardId && !fallbackCard && acct.type === "credit") {
       const inst = normalizeInstitution(connection.institutionName);
       const acctLast4 = normDigits(acct.mask).slice(-4) || null;
       if (inst && acctLast4) {
-        fallbackCard = updatedCards.find(c => sameInstitution(c.institution, inst) && extractLast4(c) === acctLast4);
+        fallbackCard = updatedCards.find(c => !isCancelledCardRecord(c) && sameInstitution(c.institution, inst) && extractLast4(c) === acctLast4);
         if (fallbackCard) {
           void log.warn("plaid", 
             `applyBalanceSync: matched card "${fallbackCard.nickname || fallbackCard.name}" by institution+last4 (${inst} ···${acctLast4})`
@@ -3796,6 +3819,7 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
     if (acct.linkedCardId) {
       const idx = updatedCards.findIndex(c => c.id === acct.linkedCardId);
       if (idx >= 0) {
+        if (isCancelledCardRecord(updatedCards[idx])) continue;
         const oldBal = updatedCards[idx]._plaidBalance;
         const card = updatedCards[idx];
         const liab = acct.liability || {};

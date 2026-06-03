@@ -638,6 +638,8 @@ export interface Card {
   annualFee?: number | string | null;
   annualFeeDue?: string;
   annualFeeWaived?: boolean;
+  isCancelled?: boolean;
+  cancelledAt?: string;
   notes?: string;
   apr?: number | null;
   hasPromoApr?: boolean;
@@ -661,6 +663,8 @@ export interface Card {
   _plaidBalance?: number | null;
   _plaidAvailable?: number | null;
   _plaidManualFallback?: boolean;
+  _plaidDetachedReason?: string;
+  _plaidDetachedAt?: string;
   _plaidReviewRequired?: boolean;
   _plaidReviewReason?: string;
   // Set when the user explicitly edits this card's name so Plaid import/sync never

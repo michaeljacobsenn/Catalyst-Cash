@@ -63,6 +63,7 @@ export default function CreditScoreSimulator({ cards = [] }: CreditScoreSimulato
     const activeCards = cards.filter((c) => {
       // Business cards do not report utilization to personal credit bureaus
       if (c.type === "business") return false;
+      if (c.isCancelled) return false;
 
       const bal = Number(c._plaidBalance ?? c.balance) || 0;
       const lim = Number(c._plaidLimit ?? c.creditLimit ?? c.limit) || 0;

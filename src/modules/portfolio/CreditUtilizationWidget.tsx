@@ -31,7 +31,7 @@ export default function CreditUtilizationWidget() {
       : null;
   const creditScoreStatus = getCreditScoreStatus(draftScore ?? creditScore);
 
-    const creditCards = useMemo(() => cards.filter(c => c.cardType !== "charge"), [cards]);
+    const creditCards = useMemo(() => cards.filter(c => c.cardType !== "charge" && !c.isCancelled), [cards]);
 
     const { totalCreditBalance, totalCreditLimit, creditUtilization, gaugeUtilization } = useMemo(
         () => computeCreditUtilizationSummary(creditCards),

@@ -34,6 +34,7 @@ interface EditCardForm {
     annualFee: string;
     annualFeeDue: string;
     annualFeeWaived: boolean;
+    isCancelled: boolean;
     notes: string;
     apr: string;
     nickname: string;
@@ -129,10 +130,11 @@ export default function CreditCardsSection({
         name: "",
         balance: "",
         limit: "",
-        annualFee: "",
-        annualFeeDue: "",
-        annualFeeWaived: false,
-        notes: "",
+            annualFee: "",
+            annualFeeDue: "",
+            annualFeeWaived: false,
+            isCancelled: false,
+            notes: "",
         apr: "",
         nickname: "",
         hasPromoApr: false,
@@ -250,6 +252,7 @@ export default function CreditCardsSection({
             annualFee: card.annualFee != null ? String(card.annualFee) : "",
             annualFeeDue: card.annualFeeDue || "",
             annualFeeWaived: !!card.annualFeeWaived,
+            isCancelled: !!card.isCancelled,
             notes: card.notes || "",
             apr: card.apr != null ? String(card.apr) : "",
             nickname: card.nickname || "",
@@ -265,36 +268,64 @@ export default function CreditCardsSection({
         });
     };
 
-    const saveEdit = (cardId: string) => {
+    const saveEdit = async (cardId: string) => {
+        const originalCard = cards.find(c => c.id === cardId);
+        const nowIso = new Date().toISOString();
+        if (editForm.isCancelled && originalCard?._plaidAccountId) {
+            await detachStoredPlaidAccount({
+                connectionId: originalCard._plaidConnectionId,
+                plaidAccountId: originalCard._plaidAccountId,
+                institutionName: originalCard.institution,
+                type: "credit",
+                subtype: "credit card",
+                mask: originalCard.mask || originalCard.last4 || undefined,
+                name: originalCard.name,
+                officialName: originalCard.name,
+            }).catch(() => false);
+        }
         setCards(
-            cards.map(c =>
-                c.id === cardId
-                    ? {
-                        ...c,
-                        institution: editForm.institution || c.institution,
-                        name: (editForm.name || "").trim() || c.name,
-                        // Lock the name against Plaid auto-naming once the user edits it.
-                        ...((editForm.name || "").trim() ? { _nameUserSet: true } : {}),
-                        balance: editForm.balance === "" ? null : optionalNumber(editForm.balance) ?? 0,
-                        limit: optionalNumber(editForm.limit),
-                        annualFee: optionalNumber(editForm.annualFee),
-                        ...(editForm.annualFeeDue ? { annualFeeDue: editForm.annualFeeDue } : {}),
-                        annualFeeWaived: editForm.annualFeeWaived,
-                        ...(editForm.notes ? { notes: editForm.notes } : {}),
-                        apr: optionalNumber(editForm.apr),
-                        ...(editForm.nickname ? { nickname: editForm.nickname } : {}),
-                        hasPromoApr: editForm.hasPromoApr,
-                        promoAprAmount: optionalNumber(editForm.promoAprAmount),
-                        ...(editForm.promoAprExp ? { promoAprExp: editForm.promoAprExp } : {}),
-                        statementCloseDay: optionalInteger(editForm.statementCloseDay),
-                        paymentDueDay: optionalInteger(editForm.paymentDueDay),
-                        minPayment: optionalNumber(editForm.minPayment),
-                        selectedBonusCategories: editForm.selectedBonusCategories,
-                        activeRotatingCategories: editForm.activeRotatingCategories,
-                        activeHighestSpendCategories: editForm.activeHighestSpendCategories,
-                    }
-                    : c
-            )
+            cards.map(c => {
+                if (c.id !== cardId) return c;
+                const nextCard: CardRecord = {
+                    ...c,
+                    institution: editForm.institution || c.institution,
+                    name: (editForm.name || "").trim() || c.name,
+                    // Lock the name against Plaid auto-naming once the user edits it.
+                    ...((editForm.name || "").trim() ? { _nameUserSet: true } : {}),
+                    balance: editForm.balance === "" ? null : optionalNumber(editForm.balance) ?? 0,
+                    limit: optionalNumber(editForm.limit),
+                    annualFee: optionalNumber(editForm.annualFee),
+                    ...(editForm.annualFeeDue ? { annualFeeDue: editForm.annualFeeDue } : {}),
+                    annualFeeWaived: editForm.annualFeeWaived,
+                    isCancelled: editForm.isCancelled,
+                    ...(editForm.notes ? { notes: editForm.notes } : {}),
+                    apr: optionalNumber(editForm.apr),
+                    ...(editForm.nickname ? { nickname: editForm.nickname } : {}),
+                    hasPromoApr: editForm.hasPromoApr,
+                    promoAprAmount: optionalNumber(editForm.promoAprAmount),
+                    ...(editForm.promoAprExp ? { promoAprExp: editForm.promoAprExp } : {}),
+                    statementCloseDay: optionalInteger(editForm.statementCloseDay),
+                    paymentDueDay: optionalInteger(editForm.paymentDueDay),
+                    minPayment: optionalNumber(editForm.minPayment),
+                    selectedBonusCategories: editForm.selectedBonusCategories,
+                    activeRotatingCategories: editForm.activeRotatingCategories,
+                    activeHighestSpendCategories: editForm.activeHighestSpendCategories,
+                };
+                if (editForm.isCancelled) {
+                    nextCard.cancelledAt = c.cancelledAt || nowIso.slice(0, 10);
+                    delete nextCard._plaidAccountId;
+                    delete nextCard._plaidConnectionId;
+                    nextCard._plaidBalance = null;
+                    nextCard._plaidAvailable = null;
+                    nextCard._plaidLimit = null;
+                    nextCard._plaidManualFallback = true;
+                    nextCard._plaidDetachedReason = "card_cancelled";
+                    nextCard._plaidDetachedAt = nowIso;
+                } else {
+                    delete nextCard.cancelledAt;
+                }
+                return nextCard;
+            })
         );
         setEditingCard(null);
     };
@@ -380,6 +411,55 @@ export default function CreditCardsSection({
             </div>
             <span style={{ fontSize: 12, color: T.text.secondary }}>
                 Active promo APR payoff window? <span style={{ fontSize: 10, color: T.text.dim }}>(not a rewards bonus)</span>
+            </span>
+        </label>
+    );
+
+    const CancelledCardCheckbox = ({ checked, onChange, linkedByPlaid }: { checked: boolean; onChange: () => void; linkedByPlaid: boolean }) => (
+        <label
+            style={{
+                display: "grid",
+                gridTemplateColumns: "20px minmax(0, 1fr)",
+                alignItems: "center",
+                gap: 8,
+                cursor: "pointer",
+                padding: "9px 10px",
+                borderRadius: T.radius.md,
+                border: `1px solid ${checked ? `${T.status.red}55` : T.border.subtle}`,
+                background: checked ? `${T.status.red}12` : T.bg.elevated,
+                transition: "background-color .2s, border-color .2s",
+            }}
+        >
+            <input
+                type="checkbox"
+                checked={checked}
+                onChange={onChange}
+                aria-label="Mark card as cancelled"
+                style={{ position: "absolute", opacity: 0, pointerEvents: "none" }}
+            />
+            <span
+                aria-hidden="true"
+                style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 6,
+                    border: checked ? "none" : `1px solid ${T.text.dim}`,
+                    background: checked ? T.status.red : "transparent",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    boxShadow: "none",
+                }}
+            >
+                {checked && <Check size={12} color={T.bg.base} strokeWidth={3} />}
+            </span>
+            <span style={{ minWidth: 0, display: "grid", gap: 1 }}>
+                <span style={{ fontSize: 11.5, color: checked ? T.status.red : T.text.secondary, fontWeight: 800 }}>
+                    Cancelled card
+                </span>
+                <span style={{ fontSize: 9.5, color: T.text.dim, lineHeight: 1.25 }}>
+                    {linkedByPlaid ? "Stops Plaid from re-importing this account." : "Keeps it out of active card picks."}
+                </span>
             </span>
         </label>
     );
@@ -744,6 +824,11 @@ export default function CreditCardsSection({
                                                             </span>
                                                         </div>
                                                     )}
+                                                    <CancelledCardCheckbox
+                                                        checked={editForm.isCancelled}
+                                                        linkedByPlaid={!!card._plaidAccountId}
+                                                        onChange={() => setEditForm(p => ({ ...p, isCancelled: !p.isCancelled }))}
+                                                    />
                                                     <RewardCategoryPreferenceEditor
                                                         cardName={editForm.name}
                                                         linkedByPlaid={!!card._plaidAccountId}
