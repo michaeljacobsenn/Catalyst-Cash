@@ -222,6 +222,21 @@ function trackingBucketKey(item) {
     return `${name}|${amountKey(item.amount)}|day:${renewalDay ?? "unknown"}`;
 }
 
+function suggestionDismissalKey(normName, lane, entries = []) {
+    const transactionFingerprint = [...entries]
+        .map(entry => [
+            entry.id || "",
+            entry.accountId || "",
+            entry.linkedCardId || "",
+            entry.linkedBankAccountId || "",
+            entry.date || "",
+            amountKey(entry.amount),
+        ].join(":"))
+        .sort()
+        .join("|");
+    return `subscription-suggestion:${cyrb53(`${normName}|${lane?.key || ""}|${transactionFingerprint}`)}`;
+}
+
 function buildExistingRenewalBuckets(existingRenewals = []) {
     const buckets = new Map();
     for (const renewal of existingRenewals || []) {
@@ -447,6 +462,7 @@ export function buildDetectedSubscriptionCandidates({
 
             laneCandidates.push({
                 id: `sub_${cyrb53(`${normName}|${lane.key}`)}`,
+                dismissalKey: suggestionDismissalKey(normName, lane, entries),
                 baseName: cleanName,
                 name: cleanName,
                 amount: Math.round(avg * 100) / 100,
@@ -498,7 +514,7 @@ export function buildDetectedSubscriptionCandidates({
             existingBuckets.set(candidate._trackingKey, remainingTracked - 1);
             continue;
         }
-        if (!dismissedIds.has(candidate.id)) untrackedCandidates.push(candidate);
+        if (!dismissedIds.has(candidate.dismissalKey)) untrackedCandidates.push(candidate);
     }
 
     return untrackedCandidates
@@ -572,11 +588,13 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
     }, []);
 
     const dismissSuggestion = async (suggestionId) => {
+        const suggestion = detected.find(item => item?.id === suggestionId);
+        const dismissedKey = suggestion?.dismissalKey || suggestionId;
         setDetected(prev => prev.filter(s => s.id !== suggestionId));
         try {
             const existing = await db.get("dismissed-suggestions") || [];
-            if (!existing.includes(suggestionId)) {
-                await db.set("dismissed-suggestions", [...existing, suggestionId]);
+            if (!existing.includes(dismissedKey)) {
+                await db.set("dismissed-suggestions", [...existing, dismissedKey]);
             }
         } catch {
             // Dismissal persistence is best-effort only.

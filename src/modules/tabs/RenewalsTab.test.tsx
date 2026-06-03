@@ -327,7 +327,7 @@ describe("RenewalsTab redesign", () => {
 
     expect(container?.textContent).toContain("$32.98/mo");
     expect(container?.textContent).toContain("across 3 subscriptions");
-    expect(container?.textContent).toContain("Add expense");
+    expect(container?.textContent).toContain("Add Bills");
   });
 
   it("adds detected subscriptions with the detected payment method preserved", async () => {
@@ -363,10 +363,20 @@ describe("RenewalsTab redesign", () => {
   });
 
   it("refreshes detected subscriptions from the bills status actions", async () => {
+    auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 
-    const refreshButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Refresh detected"));
+    const buttons = Array.from(container?.querySelectorAll("button") || []);
+    const addIndex = buttons.findIndex((button) => button.textContent?.includes("Add Bills"));
+    const showIndex = buttons.findIndex((button) => button.textContent?.includes("Show Best Cards"));
+    const refreshIndex = buttons.findIndex((button) => button.getAttribute("aria-label") === "Refresh detected bills");
+    const refreshButton = container?.querySelector('button[aria-label="Refresh detected bills"]');
     expect(refreshButton).toBeTruthy();
+    expect(refreshButton?.getAttribute("data-size")).toBe("medium");
+    expect(addIndex).toBeGreaterThan(-1);
+    expect(showIndex).toBeGreaterThan(addIndex);
+    expect(refreshIndex).toBeGreaterThan(showIndex);
+    expect(container?.textContent).not.toContain("Refresh detected");
 
     act(() => {
       refreshButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -388,22 +398,37 @@ describe("RenewalsTab redesign", () => {
   it("anchors the add-subscription form below the status action row and closes it cleanly", async () => {
     await renderRenewals({ proEnabled: false });
 
-    const addButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Add expense"));
+    const addButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Add Bills"));
     act(() => {
       addButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
     const openText = container?.textContent || "";
-    expect(openText).toContain("Close add form");
+    expect(openText).toContain("Close Add Form");
     expect(openText).toContain("Details");
+    expect(openText).toContain("Cancel");
     expect(openText.indexOf("Details")).toBeLessThan(openText.indexOf("Find bills you forgot to track"));
 
-    const closeButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Close add form"));
+    const firstStepFooter = container?.querySelector("[data-add-renewal-footer='true']");
+    const nextButton = Array.from(firstStepFooter?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Next"));
     act(() => {
-      closeButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      nextButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const addFooter = container?.querySelector("[data-add-renewal-footer='true']");
+    expect(Array.from(addFooter?.querySelectorAll("button") || []).some((button) => button.textContent === "Cancel")).toBe(false);
+    expect(container?.textContent).toContain("Back");
+    expect(container?.textContent).toContain("Next");
+
+    const backButton = Array.from(addFooter?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Back"));
+    act(() => {
+      backButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const cancelButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent === "Cancel");
+    act(() => {
+      cancelButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.textContent).toContain("Add expense");
+    expect(container?.textContent).toContain("Add Bills");
     expect(container?.textContent).not.toContain("Details");
   });
 
@@ -508,16 +533,16 @@ describe("RenewalsTab redesign", () => {
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 
-    expect(container?.textContent).toContain("Show best cards");
+    expect(container?.textContent).toContain("Show Best Cards");
     expect(container?.querySelector("[data-subscription-row-recommendation='true']")).toBeNull();
     expect(container?.textContent).not.toContain("Best card:");
 
-    const showBestCards = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show best cards"));
+    const showBestCards = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show Best Cards"));
     act(() => {
       showBestCards?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.textContent).toContain("Hide best cards");
+    expect(container?.textContent).toContain("Hide Best Cards");
     expect(container?.querySelector("[data-subscription-row-recommendation='true']")).toBeTruthy();
     expect(container?.textContent).not.toContain("Best card:");
     expect(container?.textContent).not.toContain("Change card");
@@ -528,7 +553,7 @@ describe("RenewalsTab redesign", () => {
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 
-    const showBestCards = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show best cards"));
+    const showBestCards = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show Best Cards"));
     act(() => {
       showBestCards?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -762,8 +787,8 @@ describe("RenewalsTab redesign", () => {
     renewals.splice(0, renewals.length);
     await renderRenewals({ proEnabled: false });
 
-    expect(container?.textContent).not.toContain("Add expense");
-    expect(container?.textContent).not.toContain("Show best cards");
+    expect(container?.textContent).not.toContain("Add Bills");
+    expect(container?.textContent).not.toContain("Show Best Cards");
     expect(container?.textContent).not.toContain("$0.00/mo");
     expect(container?.textContent).not.toContain("across 0 subscriptions");
     expect(container?.querySelector("[data-empty-state-variant='firstUse']")).toBeTruthy();

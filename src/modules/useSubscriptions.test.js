@@ -128,6 +128,52 @@ describe("subscription auto-detection", () => {
     expect(candidates).toHaveLength(0);
   });
 
+  it("does not let legacy dismissed ids suppress fresh linked transaction suggestions", () => {
+    const firstScan = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("jan-card-1", "2026-01-05"),
+        chatGptTxn("feb-card-1", "2026-02-05"),
+      ],
+      cards,
+    });
+    expect(firstScan).toHaveLength(1);
+
+    const legacyDismissedIds = new Set([firstScan[0]?.id]);
+    const freshScan = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("fresh-jan-card-1", "2026-01-05", { accountId: "fresh_plaid_card_1" }),
+        chatGptTxn("fresh-feb-card-1", "2026-02-05", { accountId: "fresh_plaid_card_1" }),
+      ],
+      cards,
+      dismissedIds: legacyDismissedIds,
+    });
+
+    expect(freshScan).toHaveLength(1);
+    expect(freshScan[0]?.name).toBe("Openai Chatgpt Subscription");
+  });
+
+  it("keeps exact dismissed transaction lanes hidden until new linked transaction data appears", () => {
+    const txns = [
+      chatGptTxn("jan-card-1", "2026-01-05"),
+      chatGptTxn("feb-card-1", "2026-02-05"),
+    ];
+    const firstScan = buildDetectedSubscriptionCandidates({ txns, cards });
+    expect(firstScan).toHaveLength(1);
+
+    const dismissedIds = new Set([firstScan[0]?.dismissalKey]);
+    expect(buildDetectedSubscriptionCandidates({ txns, cards, dismissedIds })).toHaveLength(0);
+
+    const relinkedScan = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("new-jan-card-1", "2026-01-05", { accountId: "new_plaid_card_1" }),
+        chatGptTxn("new-feb-card-1", "2026-02-05", { accountId: "new_plaid_card_1" }),
+      ],
+      cards,
+      dismissedIds,
+    });
+    expect(relinkedScan).toHaveLength(1);
+  });
+
   it("keeps simultaneous subscriptions on different cards when both charge in each cycle", () => {
     const candidates = buildDetectedSubscriptionCandidates({
       txns: [

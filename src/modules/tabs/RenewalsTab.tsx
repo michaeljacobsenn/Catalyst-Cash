@@ -37,6 +37,7 @@ import {
   CheckCircle2,
   Plus,
   ReceiptText,
+  RefreshCw,
   X,
   Zap,
 } from "../icons";
@@ -172,6 +173,7 @@ interface SubscriptionSuggestion {
   nextDue?: string;
   txDate: string;
   confidence: number;
+  dismissalKey?: string;
 }
 
 interface PaymentOption {
@@ -267,7 +269,7 @@ function formatLongRenewalDate(dateValue?: string) {
   if (!dateValue) return "";
   const parsed = new Date(`${dateValue}T12:00:00`);
   if (Number.isNaN(parsed.getTime())) return formatRenewalDueDate(dateValue);
-  return parsed.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return parsed.toLocaleDateString("en-US", { month: "long", day: "numeric" });
 }
 
 function getCompactRenewalCadence(item: GroupedRenewalItem) {
@@ -992,17 +994,19 @@ export default memo(function RenewalsTab({
                 Next →
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setEditing(null);
-                setEditStep(0);
-              }}
-              className="btn-secondary"
-              style={{ flex: 0.5, padding: 10, fontSize: 11 }}
-            >
-              Cancel
-            </button>
+            {editStep === 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  setEditStep(0);
+                }}
+                className="btn-secondary"
+                style={{ flex: 0.5, padding: 10, fontSize: 11 }}
+              >
+                Cancel
+              </button>
+            )}
           </div>
         </div>
       );
@@ -1387,14 +1391,24 @@ export default memo(function RenewalsTab({
     const hasPriceHikes = subscriptionSignals.priceHikes.length > 0;
     const refreshAction: StatusPanelAction | null = proEnabled
       ? {
-          label: "Refresh detected",
-          variant: "secondary",
-          loading: Boolean(subscriptionSuggestionsLoading),
+          key: "refresh-detected",
+          label: "Refresh",
+          iconOnly: true,
+          icon: <RefreshCw size={17} aria-hidden="true" />,
+          ariaLabel: subscriptionSuggestionsLoading ? "Refresh detected bills, scan in progress" : "Refresh detected bills",
+          title: subscriptionSuggestionsLoading ? "Scanning detected bills" : "Refresh detected bills",
+          size: "medium",
           onClick: refreshSuggestions,
+          style: {
+            width: T.buttonHeight.md,
+            borderRadius: 999,
+            flex: "0 0 auto",
+            color: subscriptionSuggestionsLoading ? T.accent.primary : T.text.secondary,
+          },
         }
       : null;
     const primaryAction: StatusPanelAction = {
-      label: showAdd ? "Close add form" : "Add expense",
+      label: showAdd ? "Close Add Form" : "Add Bills",
       variant: "primary",
       onClick: () => {
         if (showAdd) {
@@ -1426,12 +1440,12 @@ export default memo(function RenewalsTab({
     ];
     return [
       primaryAction,
-      ...(refreshAction ? [refreshAction] : []),
       {
-        label: showBestCardChip ? "Hide best cards" : "Show best cards",
+        label: showBestCardChip ? "Hide Best Cards" : "Show Best Cards",
         variant: "secondary",
         onClick: toggleBestCardChip,
       },
+      ...(refreshAction ? [refreshAction] : []),
     ];
   }, [cards, hasRenewalContent, openAddSubscription, proEnabled, refreshSuggestions, showAdd, showBestCardChip, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading, toggleBestCardChip]);
   const addSubscriptionForm = showAdd ? (
@@ -1567,7 +1581,26 @@ export default memo(function RenewalsTab({
         />
       )}
 
-      <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+      <div data-add-renewal-footer="true" style={{ display: "flex", gap: 8, marginTop: 4 }}>
+        {addStep === 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setAddToStackTarget(null);
+              setAddStep(0);
+              setShowAdd(false);
+              haptic.light();
+            }}
+            className="btn-secondary"
+            style={{
+              flex: 0.65,
+              padding: 12,
+              fontSize: 11,
+            }}
+          >
+            Cancel
+          </button>
+        )}
         {addStep > 0 && (
           <button
             type="button"
@@ -1621,7 +1654,7 @@ export default memo(function RenewalsTab({
                 : "not-allowed",
           }}
         >
-          {addStep < 2 ? "Next →" : addToStackTarget ? "Add to Stack" : "Add Expense"}
+          {addStep < 2 ? "Next →" : addToStackTarget ? "Add to Stack" : "Add Bill"}
         </button>
       </div>
     </div>
@@ -2217,7 +2250,7 @@ export default memo(function RenewalsTab({
                   showEditAction={false}
                   onEdit={() => {}}
                   {...(!expanded ? { onAddToStack: () => openAddSubscription(stackAddTarget) } : {})}
-	                  overflowLabels={{ addToStack: "Add expense" }}
+	                  overflowLabels={{ addToStack: "Add Bill" }}
 	                  stackName={stack.parentType === "custom" ? "Stack" : null}
 	                >
                   <div style={{ paddingTop: expanded ? T.spacing.xs : 0, display: "grid", gap: T.spacing.xs }}>
@@ -2613,16 +2646,18 @@ export default memo(function RenewalsTab({
                                 Next →
                               </button>
                             )}
-                            <button type="button"
-                              onClick={() => {
-                                setEditing(null);
-                                setEditStep(0);
-                              }}
-                              className="btn-secondary"
-                              style={{ flex: 0.5, padding: 10, fontSize: 11 }}
-                            >
-                              Cancel
-                            </button>
+                            {editStep === 0 && (
+                              <button type="button"
+                                onClick={() => {
+                                  setEditing(null);
+                                  setEditStep(0);
+                                }}
+                                className="btn-secondary"
+                                style={{ flex: 0.5, padding: 10, fontSize: 11 }}
+                              >
+                                Cancel
+                              </button>
+                            )}
                           </div>
                         </div>
                       ) : (

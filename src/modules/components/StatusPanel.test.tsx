@@ -197,6 +197,31 @@ describe("StatusPanel", () => {
     }
   });
 
+  it("renders icon-only actions with accessible labels and hidden text", () => {
+    const onRefresh = vi.fn();
+    render(
+      <StatusPanel
+        status="Bills"
+        actions={[{
+          key: "refresh",
+          label: "Refresh detected",
+          iconOnly: true,
+          ariaLabel: "Refresh detected bills",
+          icon: <span aria-hidden="true">R</span>,
+          onClick: onRefresh,
+        }]}
+      />
+    );
+
+    const button = container?.querySelector('button[aria-label="Refresh detected bills"]');
+    expect(button).toBeTruthy();
+    expect(container?.textContent).not.toContain("Refresh detected");
+    act(() => {
+      button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
   it("omits the signal stack when empty", () => {
     render(<StatusPanel status="No urgent subscription signals" signals={[]} actions={[{ label: "Review", onClick: vi.fn() }]} />);
 

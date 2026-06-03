@@ -9,8 +9,12 @@ import { SignalCard, type SignalCardProps } from "./SignalCard";
 import { StatCard } from "./StatCard";
 import { maskCurrencyNode, usePrivacyMode } from "../privacyDisplay.js";
 
-export interface StatusPanelAction extends Pick<ButtonProps, "variant" | "onClick" | "disabled" | "loading"> {
-  label: string;
+export interface StatusPanelAction extends Pick<ButtonProps, "variant" | "onClick" | "disabled" | "icon" | "size" | "style"> {
+  label: ReactNode;
+  ariaLabel?: string;
+  iconOnly?: boolean;
+  key?: string;
+  title?: string;
 }
 
 export interface StatusPanelPill {
@@ -291,10 +295,10 @@ export function StatusPanel({
                 cursor: summary.nextDue.onClick ? "pointer" : "default",
               }}
             >
-              <span style={{ color: T.accent.primary, fontSize: T.type.xs.fontSize, lineHeight: T.type.xs.lineHeight, fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: T.font.mono, whiteSpace: "nowrap" }}>
+              <span style={{ alignSelf: "center", color: T.accent.primary, display: "inline-flex", alignItems: "center", fontSize: T.type.xs.fontSize, lineHeight: 1, fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: T.font.mono, whiteSpace: "nowrap" }}>
                 Next due
               </span>
-              <span style={{ minWidth: 0, color: T.text.primary, fontSize: T.type.base.fontSize, lineHeight: T.type.base.lineHeight, fontWeight: 900, overflowWrap: "anywhere" }}>
+              <span style={{ alignSelf: "center", minWidth: 0, color: T.text.primary, display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: T.spacing.xs, rowGap: 2, fontSize: T.type.base.fontSize, lineHeight: T.type.base.lineHeight, fontWeight: 900, overflowWrap: "anywhere" }}>
                 {summary.nextDue.merchantName} <span aria-hidden="true" style={{ color: T.text.dim }}>·</span>{" "}
                 <span style={{ color: T.text.secondary, fontSize: T.type.sm.fontSize, lineHeight: T.type.sm.lineHeight, fontWeight: 800 }}>
                   {summary.nextDue.date}
@@ -304,6 +308,7 @@ export function StatusPanel({
                 dataRole="next-due-amount"
                 steps={[T.type.lg, T.type.base]}
                 style={{
+                  alignSelf: "center",
                   justifySelf: "end",
                   color: T.status.green,
                   fontFamily: T.font.mono,
@@ -367,13 +372,17 @@ export function StatusPanel({
         <div style={{ display: "flex", alignItems: "center", justifyContent: actionAlignment === "center" ? "center" : "flex-start", gap: T.spacing.md, flexWrap: "wrap" }}>
           {visibleActions.map((action) => {
             const buttonProps: ButtonProps = {
-              variant: action.variant || "secondary",
+              variant: action.iconOnly ? "icon" : action.variant || "secondary",
               onClick: action.onClick,
               disabled: Boolean(action.disabled),
-              loading: Boolean(action.loading),
+              ...(action.icon ? { icon: action.icon } : {}),
+              ...(action.size ? { size: action.size } : {}),
+              ...(action.ariaLabel ? { "aria-label": action.ariaLabel } : {}),
+              ...(action.title ? { title: action.title } : {}),
+              ...(action.style ? { style: action.style } : {}),
             };
             return (
-              <Button key={action.label} {...buttonProps}>
+              <Button key={action.key || (typeof action.label === "string" ? action.label : action.ariaLabel || "action")} {...buttonProps}>
                 {action.label}
               </Button>
             );
