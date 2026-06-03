@@ -184,6 +184,28 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(ranked?.[0]?.rewardReasoning).toContain("5% on Amazon");
   });
 
+  it("lets known non-streaming subscription merchants demote stale streaming labels", () => {
+    expect(getCardMultiplier("Chase Sapphire Preferred Card", "streaming", {}, { merchantName: "ChatGPT" }).multiplier).toBe(1);
+    expect(getCardMultiplier("Chase Sapphire Preferred Card", "streaming", {}, { merchantName: "iCloud+ 200GB" }).multiplier).toBe(1);
+    expect(getCardMultiplier("Chase Sapphire Preferred Card", "streaming", {}, { merchantName: "AppleCare One" }).multiplier).toBe(1);
+
+    const ranked = rankOptimalCards(
+      [
+        { id: "sapphire", name: "Chase Sapphire Preferred Card" },
+        { id: "venture", name: "Capital One Venture Rewards Credit Card" },
+      ],
+      "streaming",
+      {},
+      { merchantName: "ChatGPT", spendAmount: 21.76 }
+    );
+
+    expect(ranked?.[0]).toMatchObject({
+      id: "venture",
+      multiplier: 2,
+    });
+    expect(ranked?.[0]?.rewardReasoning).not.toContain("streaming");
+  });
+
   it("uses display-cased merchant names in recommendation reasoning", () => {
     expect(
       rankOptimalCards([{ id: "prime", name: "Prime Visa" }], "groceries", {}, { merchantName: "AMZN*PRIME", spendAmount: 100 })?.[0]

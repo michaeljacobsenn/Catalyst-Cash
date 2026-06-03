@@ -101,6 +101,54 @@ describe("rewards and bills intelligence", () => {
     expect(recommendation.detail).not.toContain("chase_ur");
   });
 
+  it("does not treat cloud, warranty, or AI subscriptions as streaming rewards", () => {
+    localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
+    const cards = [
+      { id: "delta", institution: "American Express", name: "Delta SkyMiles Gold Business Card" },
+      { id: "sapphire", institution: "Chase", name: "Chase Sapphire Preferred Card" },
+      { id: "venture", institution: "Capital One", name: "Capital One Venture Rewards Credit Card" },
+    ];
+
+    const bills = ["iCloud+ 200GB", "AppleCare One", "ChatGPT"];
+    for (const name of bills) {
+      const recommendation = buildBillRewardRecommendation({
+        bill: {
+          name,
+          amount: 25,
+          category: "streaming",
+          chargedToId: "delta",
+        },
+        cards,
+        referenceDate: new Date("2026-05-01T12:00:00.000Z"),
+      });
+
+      expect(recommendation.rewardCategory).toBe("catch-all");
+      expect(recommendation.detail).not.toContain("streaming");
+      expect(recommendation.bestCard?.id).not.toBe("sapphire");
+    }
+  });
+
+  it("suppresses rewards-card advice for vehicle financing and payment bills", () => {
+    localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
+    const recommendation = buildBillRewardRecommendation({
+      bill: {
+        name: "Acura ZDX",
+        amount: 682,
+        category: "auto",
+        chargedTo: "Ally Savings Account",
+      },
+      cards: [
+        { id: "venture", institution: "Capital One", name: "Capital One Venture Rewards Credit Card" },
+        { id: "strata", institution: "Citi", name: "Citi Strata Premier Card" },
+      ],
+      referenceDate: new Date("2026-05-01T12:00:00.000Z"),
+    });
+
+    expect(recommendation.action).toBe("review");
+    expect(recommendation.bestCard).toBeNull();
+    expect(recommendation.detail).toBe("");
+  });
+
   it("includes activated merchant offers when ranking recurring bills", () => {
     localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
     const recommendation = buildBillRewardRecommendation({

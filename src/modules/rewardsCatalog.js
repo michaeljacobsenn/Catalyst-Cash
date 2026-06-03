@@ -223,13 +223,22 @@ function normalizeRewardCategory(value) {
     .replace(/[\s-]+/g, "_");
   const aliases = {
     online: "online_shopping",
+    shopping: "online_shopping",
     online_shopping_purchases: "online_shopping",
     drug_stores: "drugstores",
     pharmacy: "drugstores",
     pharmacies: "drugstores",
     home_improvement_furnishings: "home_improvement",
+    subscription: "catch-all",
+    subscriptions: "catch-all",
   };
   return aliases[normalized] || normalized;
+}
+
+function resolveRewardCategoryForMerchant(category, merchantProfile = {}) {
+  const merchantCategory = normalizeRewardCategory(merchantProfile?.rewardCategory);
+  if (merchantCategory) return merchantCategory;
+  return normalizeRewardCategory(category || "catch-all") || "catch-all";
 }
 
 function safeReadJsonStorage(key) {
@@ -1730,6 +1739,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     mcc: options?.merchantMcc,
     website: options?.merchantWebsite,
   });
+  const resolvedCategory = resolveRewardCategoryForMerchant(category, merchantProfile);
 
   const resolveMultiplier = (cardRules, cat, catalogKey) => {
     const normalizedCategory = normalizeRewardCategory(cat);
@@ -1837,20 +1847,20 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
 
   const match = resolveCatalogCardKey(name);
   if (match) {
-    return resolveMultiplier(REWARDS_CATALOG[match], category, match);
+    return resolveMultiplier(REWARDS_CATALOG[match], resolvedCategory, match);
   }
 
   // Flat-rate fallback heuristics — flat cards earn their rate on ALL categories
   const lowerName = name.toLowerCase();
   if (lowerName.includes("double") || lowerName.includes("active cash") || lowerName.includes("fidelity") || lowerName.includes("apple")) {
-    return { multiplier: 2, effectiveYield: 2.0, isFlexible: false, potentialMax: null, base: 2, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: null, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
+    return { multiplier: 2, effectiveYield: 2.0, isFlexible: false, potentialMax: null, base: 2, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: null, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
   }
   if (lowerName.includes("quicksilver") || lowerName.includes("unlimited") || lowerName.includes("freedom") || lowerName.includes("everyday")) {
-    return { multiplier: 1.5, effectiveYield: 1.5, isFlexible: false, potentialMax: null, base: 1.5, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: null, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
+    return { multiplier: 1.5, effectiveYield: 1.5, isFlexible: false, potentialMax: null, base: 1.5, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: null, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
   }
 
   // Global floor is 1%
-  return { multiplier: 1, effectiveYield: 1.0, isFlexible: false, potentialMax: null, base: 1, currency: "CASH", cap: null, capPeriod: null, capKey: category, cpp: 1.0, notes: UNKNOWN_CARD_REWARDS_NOTE, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
+  return { multiplier: 1, effectiveYield: 1.0, isFlexible: false, potentialMax: null, base: 1, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: UNKNOWN_CARD_REWARDS_NOTE, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
 }
 
 /**
@@ -1867,25 +1877,35 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
   const usedCaps = options?.usedCaps || {};
   const spendAmount = Number(options?.spendAmount) || 0;
   const capMode = options?.capMode || "optimistic";
+  const merchantIdentity = options?.merchantIdentity || inferMerchantIdentity({
+    merchantId: options?.merchantId,
+    merchantName: options?.merchantName,
+    description: options?.description,
+    category,
+    subcategory: options?.merchantSubcategory || "",
+    mcc: options?.merchantMcc,
+    website: options?.merchantWebsite,
+  });
+  const resolvedCategory = resolveRewardCategoryForMerchant(category, merchantIdentity);
 
   const scored = cards.map(card => {
     if (isRewardsCatalogCardDiscontinued(card?.name)) return null;
-    const rewardInfo = getCardMultiplier(card.name, category, customValuations, { ...options, card });
+    const rewardInfo = getCardMultiplier(card.name, resolvedCategory, customValuations, { ...options, card, merchantIdentity });
     let finalYield = rewardInfo.effectiveYield;
     const offerBoost = getBestRewardOfferBoost({
       offers: options?.activeOffers,
       card,
-      category,
+      category: resolvedCategory,
       merchantName:
         options?.merchantName ||
-        options?.merchantIdentity?.merchantName ||
-        options?.merchantIdentity?.merchantBrand ||
+        merchantIdentity?.merchantName ||
+        merchantIdentity?.merchantBrand ||
         "",
       spendAmount,
       referenceDate: options?.referenceDate,
     });
     if (rewardInfo.cap) {
-      const capKeys = [rewardInfo.capKey, category, options?.merchantIdentity?.rewardCategory].filter(Boolean);
+      const capKeys = [rewardInfo.capKey, resolvedCategory, merchantIdentity?.rewardCategory].filter(Boolean);
       const { used, hasTrackedCap } = readTrackedCapAmount(usedCaps, card.id, capKeys);
       const availableCap = Math.max(0, rewardInfo.cap - used);
 
@@ -1914,9 +1934,9 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
         ...rewardInfo,
         effectiveYield: finalYield,
         rewardOffer: offerBoost.offer,
-        merchantDisplayName: displayMerchantName(options?.merchantIdentity || rewardInfo, category),
+        merchantDisplayName: displayMerchantName(merchantIdentity || rewardInfo, resolvedCategory),
       },
-      options?.merchantIdentity?.rewardCategory || category,
+      resolvedCategory,
       spendAmount
     );
 

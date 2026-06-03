@@ -1455,13 +1455,15 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     const scored = activeCreditCards.map(card => {
       // Per-card issuer category: some merchants code differently depending on which bank issues the card
       const issuerCategory = getIssuerCategoryOverride(merchantName, card.institution);
-      const effectiveCategory = issuerCategory || resolvedCategory;
+      const identityCategory = merchantIdentity.rewardCategory || null;
+      const baseCategory = identityCategory || resolvedCategory;
+      const effectiveCategory = issuerCategory || baseCategory;
       const rewardInfo = getCardMultiplier(card.name, effectiveCategory, customValuations, {
         card,
         usedCaps: { [String(card.id)]: statementCycleSpend[String(card.id)] || {} },
         merchantIdentity: {
           ...merchantIdentity,
-          rewardCategory: merchantIdentity.rewardCategory || effectiveCategory,
+          rewardCategory: identityCategory || effectiveCategory,
         },
       }) as RewardInfo;
       // Business cards don't report utilization to personal bureaus; treat as 0% for tie-breakers to protect personal scores
@@ -1592,7 +1594,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const runnerUp = recommendations[1];
   const winnerLabel = winner ? formatTightCardLabel(getShortCardLabel(activeCreditCards, winner) || winner.name) : "";
   const runnerUpLabel = runnerUp ? formatTightCardLabel(getShortCardLabel(activeCreditCards, runnerUp) || runnerUp.name) : "";
-  const resolvedCategoryLabel = formatRewardCategoryLabel(resolvedCategory);
+  const resolvedCategoryLabel = formatRewardCategoryLabel(winner?.effectiveCategory || resolvedCategory);
   const winnerValueLabel = winner ? `${formatRewardNumber(winner.effectiveYield)}%` : "";
   const winnerRateDetail = winner
     ? `${formatRewardRate(winner.currentMultiplier, winner.currency)} on ${formatRewardCategoryLabel(winner.effectiveCategory || resolvedCategory)}`

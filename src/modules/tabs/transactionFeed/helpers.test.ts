@@ -138,6 +138,8 @@ describe("transaction feed helpers", () => {
       { amount: 500, category: "investment", description: "Roth IRA Contribution" },
       { amount: 350, category: "investment", description: "401(k) Contribution" },
       { amount: 967, category: "payments", description: "Extra payment to SavorOne" },
+      { amount: 682, category: "auto", description: "Acura ZDX" },
+      { amount: 682, category: "services", description: "Acura Financial Payment" },
     ];
 
     for (const transaction of nonPurchases) {

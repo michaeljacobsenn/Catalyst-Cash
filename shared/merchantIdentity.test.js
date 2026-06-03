@@ -13,6 +13,7 @@ describe("shared merchant identity", () => {
     ["APPLE.COM/BILL", "apple"],
     ["APL*ITUNES", "apple"],
     ["Apple Inc", "apple"],
+    ["AppleCare One", "applecare"],
     ["AMZN*PRIME", "amazon prime"],
     ["Amazon Prime*123", "amazon prime"],
     ["AMAZON PRIME US", "amazon prime"],
@@ -64,6 +65,12 @@ describe("shared merchant identity", () => {
     ["Sapphire Exclusive Tables", "opentable", "dining"],
     ["Oura Ring", "ouraring", "catch-all"],
     ["StubHub", "stubhub", "catch-all"],
+    ["iCloud+", "icloud", "catch-all"],
+    ["AppleCare One", "applecare", "catch-all"],
+    ["ChatGPT Pro", "chatgpt", "catch-all"],
+    ["OpenAI API Credits", "openai", "catch-all"],
+    ["Apple Music", "applemusic", "streaming"],
+    ["Apple TV+", "appletv", "streaming"],
   ])("infers demo merchant identity for %s", (input, merchantBrand, rewardCategory) => {
     expect(inferMerchantIdentity({ merchantName: input })).toMatchObject({
       merchantBrand,

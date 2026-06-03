@@ -187,6 +187,8 @@ const NON_REWARD_DESCRIPTION_PATTERNS = [
   /\b(?:roth|traditional)?\s*ira\s+contribution\b/i,
   /\b401\s*\(?k\)?\s+contribution\b/i,
   /\b(?:credit card|card|loan|mortgage)\s+payment\b/i,
+  /\b(?:auto|car|vehicle)\s+(?:loan|lease|payment|financ(?:e|ial|ing))\b/i,
+  /\b(?:acura|honda|toyota|ford|ally|gm|hyundai|kia|nissan|mazda|subaru|tesla)\s+(?:financial|finance|credit|payment|lease|loan)\b/i,
   /\bpayment thank you\b/i,
 ];
 
@@ -260,8 +262,10 @@ export function getCategoryLabel(category: string | null | undefined, descriptio
 export function isRewardEligibleTransaction(txn: TransactionRewardInput | null | undefined) {
   if (!txn || txn.isCredit || !txn.category || !(Number(txn.amount) > 0)) return false;
   const description = `${txn.description || ""} ${txn.name || ""} ${txn.merchantName || ""}`.trim();
+  const rawCategory = String(txn.category || "").trim();
   const categoryKey = getNormalizedCategoryKey(txn.category, description);
   if (NON_REWARD_CATEGORY_KEYS.has(categoryKey)) return false;
+  if (/\b(?:auto|automotive|car|vehicle)\b/i.test(rawCategory) && /\b(?:acura|honda|toyota|ford|ally|gm|hyundai|kia|nissan|mazda|subaru|tesla)\b/i.test(description)) return false;
   return !NON_REWARD_DESCRIPTION_PATTERNS.some((pattern) => pattern.test(description));
 }
 

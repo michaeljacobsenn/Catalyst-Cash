@@ -76,6 +76,7 @@ export interface BillRewardRecommendation {
 }
 
 function formatCategoryLabel(category: string) {
+  if (category === "catch-all") return "Everyday Spend";
   return String(category || "catch-all").replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
@@ -106,8 +107,8 @@ const REWARD_CATEGORY_ALIASES: Record<string, MerchantCategory> = {
   "home improvement": "home_improvement",
   hardware: "home_improvement",
   "wholesale clubs": "wholesale_clubs",
-  subscription: "streaming",
-  subscriptions: "streaming",
+  subscription: "catch-all",
+  subscriptions: "catch-all",
   streaming: "streaming",
   utilities: "utilities",
   utility: "utilities",
@@ -130,6 +131,19 @@ const VALID_REWARD_CATEGORIES = new Set<MerchantCategory>([
   "catch-all",
 ]);
 
+const NON_REWARDABLE_BILL_CATEGORY_PATTERNS = [
+  /\b(?:auto|automotive|car|vehicle)\b/i,
+  /\b(?:loan|loans|debt|mortgage|financing|lease)\b/i,
+  /\b(?:payment|payments|transfer|investment|contribution)\b/i,
+];
+
+const NON_REWARDABLE_BILL_NAME_PATTERNS = [
+  /\b(?:auto|car|vehicle)\s+(?:loan|lease|payment|financ(?:e|ial|ing))\b/i,
+  /\b(?:loan|mortgage|lease|debt)\s+(?:payment|autopay|auto pay)\b/i,
+  /\b(?:acura|honda|toyota|ford|ally|gm|hyundai|kia|nissan|mazda|subaru|tesla)\s+(?:financial|finance|credit|payment|lease|loan)\b/i,
+  /\b(?:student loan|mortgage|personal loan|auto loan)\b/i,
+];
+
 function normalizeCategory(value: unknown): MerchantCategory {
   const raw = String(value || "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
   if (!raw) return "catch-all";
@@ -140,9 +154,25 @@ function normalizeCategory(value: unknown): MerchantCategory {
   return "catch-all";
 }
 
-function hasSpecificRewardContext(merchantCategory: unknown, rawCategory: unknown, rewardCategory: MerchantCategory) {
+function isNonRewardableBill(bill: BillRewardCandidate, merchantIdentity: ReturnType<typeof inferMerchantIdentity>) {
+  const name = String(bill?.name || "").trim();
+  const rawCategory = String(bill?.category || "").trim();
+  const rawSource = `${rawCategory} ${name}`.trim();
+  if (NON_REWARDABLE_BILL_CATEGORY_PATTERNS.some((pattern) => pattern.test(rawCategory))) return true;
+  if (NON_REWARDABLE_BILL_NAME_PATTERNS.some((pattern) => pattern.test(rawSource))) return true;
+  const brand = String(merchantIdentity?.merchantBrand || "").trim();
+  if (["acura", "honda", "toyota", "ford", "tesla"].includes(brand) && /\b(?:auto|car|vehicle|loan|lease|payment|financial|finance)\b/i.test(rawSource)) {
+    return true;
+  }
+  return false;
+}
+
+function hasSpecificRewardContext(merchantIdentity: ReturnType<typeof inferMerchantIdentity>, rawCategory: unknown, rewardCategory: MerchantCategory) {
   if (rewardCategory !== "catch-all") return true;
-  if (normalizeCategory(merchantCategory) !== "catch-all") return true;
+  const merchantCategoryText = String(merchantIdentity?.rewardCategory || "").trim();
+  if (merchantCategoryText) {
+    return normalizeCategory(merchantCategoryText) !== "catch-all" || Boolean(merchantIdentity?.merchantBrand);
+  }
   const normalizedRaw = normalizeCategory(rawCategory);
   return normalizedRaw !== "catch-all";
 }
@@ -382,8 +412,28 @@ export function buildBillRewardRecommendation({
     merchantName: billName,
     category: bill?.category,
   });
+  const currentRaw = findCurrentCard(cards, bill);
+  const freshness = getRewardCatalogFreshness(referenceDate, { cards });
   const rewardCategory = normalizeCategory(merchantIdentity.rewardCategory || bill?.category);
-  const hasCategoryReasoningContext = hasSpecificRewardContext(merchantIdentity.rewardCategory, bill?.category, rewardCategory);
+  if (isNonRewardableBill(bill, merchantIdentity)) {
+    return {
+      billName,
+      rewardCategory: "catch-all",
+      bestCard: null,
+      currentCard: currentRaw,
+      runnerUp: null,
+      action: "review",
+      headline: "Review before paying",
+      detail: "",
+      valueEstimate: 0,
+      activeOfferLabel: null,
+      signupBonusLabel: null,
+      confidenceLabel: "Not reward eligible",
+      confidenceReasons: ["This looks like a loan, transfer, or vehicle payment, so Catalyst will not suggest a rewards-card switch."],
+      freshness,
+    };
+  }
+  const hasCategoryReasoningContext = hasSpecificRewardContext(merchantIdentity, bill?.category, rewardCategory);
   const ranked = includeSignupBonusYield((rankOptimalCards(cards, rewardCategory, customValuations, {
     activeOffers,
     capMode: "conservative",
@@ -395,7 +445,6 @@ export function buildBillRewardRecommendation({
   }) || []) as RankedRewardCard[], signupBonusProgress, spendAmount);
   const bestCard = ranked[0] || null;
   const runnerUp = ranked[1] || null;
-  const currentRaw = findCurrentCard(cards, bill);
   const currentCard = currentRaw ? ranked.find((card) => card.id === currentRaw.id) || currentRaw : null;
   const activeOfferLabel = bestCard?.rewardOffer
     ? `Activated offer${bestCard.rewardOfferValue ? `: about ${formatBillValue(Number(bestCard.rewardOfferValue))} back` : ""}`
@@ -404,7 +453,6 @@ export function buildBillRewardRecommendation({
   const signupBonusLabel = activeSignupBonus
     ? `Welcome bonus: $${Math.round(activeSignupBonus.remainingSpend).toLocaleString()} remaining`
     : null;
-  const freshness = getRewardCatalogFreshness(referenceDate, { cards });
   const currentYield = "effectiveYield" in (currentCard || {}) ? Number((currentCard as RankedRewardCard).effectiveYield || 0) : 0;
   const bestYield = Number(bestCard?.effectiveYield || 0);
   const yieldEdge = Math.max(0, bestYield - currentYield);

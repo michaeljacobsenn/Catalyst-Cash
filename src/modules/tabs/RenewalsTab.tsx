@@ -1319,7 +1319,10 @@ export default memo(function RenewalsTab({
       .map(({ sort: _sort, date: _date, id: _id, ...props }) => props);
   }, [dismissedSignalIds, missedRewardsMonthlyTotal, privacyMode, subscriptionSignals, topMissedRewardDetail]);
   const statusLine = `${fmt(monthlyTotal)}/mo across ${activeItemCount} subscription${activeItemCount === 1 ? "" : "s"}${monthlySpendPct != null ? ` · ${monthlySpendPct}% of income` : ""}`;
-  const hasRenewalContent = stackGroups.length > 0 || grouped.some((cat) => cat.items.some((item) => !stackedRenewalKeys.has(String(item.originalIndex ?? `${item.name}-${item.nextDue || ""}-${item.amount || 0}`))));
+  const hasStandaloneRenewalRows = grouped.some((cat) =>
+    cat.items.some((item) => !stackedRenewalKeys.has(String(item.originalIndex ?? `${item.name}-${item.nextDue || ""}-${item.amount || 0}`)))
+  );
+  const hasRenewalContent = stackGroups.length > 0 || hasStandaloneRenewalRows;
   const showProUpsell = shouldShowGating() && !proEnabled;
   const proUpsell = showProUpsell ? (
     <EmptyStateProBannerFrame data-renewals-pro-banner={hasRenewalContent ? "populated" : "empty"}>
@@ -2335,6 +2338,28 @@ export default memo(function RenewalsTab({
                 </SubscriptionRow>
               );
             })}
+          </div>
+        )}
+
+        {hasRenewalContent && stackGroups.length > 0 && hasStandaloneRenewalRows && (
+          <div
+            aria-hidden="true"
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr auto 1fr",
+              alignItems: "center",
+              gap: T.spacing.sm,
+              margin: `${T.spacing.lg} 0 ${T.spacing.sm}`,
+              color: T.text.dim,
+              fontSize: T.type.xs.fontSize,
+              fontWeight: 800,
+              letterSpacing: 1.4,
+              textTransform: "uppercase",
+            }}
+          >
+            <span style={{ height: 1, background: T.border.subtle }} />
+            <span>Individual Bills</span>
+            <span style={{ height: 1, background: T.border.subtle }} />
           </div>
         )}
 
