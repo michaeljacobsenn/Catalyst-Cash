@@ -696,7 +696,6 @@ export default memo(function RenewalsTab({
   );
   const weeklyRunRate = monthlyTotal / 4.33;
   const annualRunRate = monthlyTotal * 12;
-  const averageActiveItemMonthly = activeItemCount > 0 ? monthlyTotal / activeItemCount : 0;
   const monthlyIncome = useMemo(() => {
     const cycleIncome = computeCycleIncome(financialConfig);
     const frequency = paychecksPerMonth(financialConfig?.payFrequency);
@@ -1357,12 +1356,12 @@ export default memo(function RenewalsTab({
       compactStats: true,
       stats: [
         { label: "Weekly", value: fmt(weeklyRunRate), descriptor: "/wk", tone: "primary" as const },
+        { label: "Monthly", value: fmt(monthlyTotal), descriptor: "/mo", tone: "success" as const },
         { label: "Annual", value: fmt(annualRunRate), descriptor: "/yr", tone: "neutral" as const },
-        { label: "Average", value: fmt(averageActiveItemMonthly), descriptor: "/item", tone: "success" as const },
       ],
       nextDue,
     };
-  }, [activeItemCount, annualRunRate, averageActiveItemMonthly, inactiveItemCount, monthlyIncome, monthlySpendPct, monthlyTotal, nextDueItem, privacyMode, weeklyRunRate]);
+  }, [activeItemCount, annualRunRate, inactiveItemCount, monthlyIncome, monthlySpendPct, monthlyTotal, nextDueItem, privacyMode, weeklyRunRate]);
   const statusActions = useMemo<StatusPanelAction[]>(() => {
     const hasPriceHikes = subscriptionSignals.priceHikes.length > 0;
     const primaryAction: StatusPanelAction = {
@@ -2008,7 +2007,9 @@ export default memo(function RenewalsTab({
                     </Mono>
                     <div style={{ display: "flex", gap: 4 }}>
                       <button type="button"
+                        aria-label={`Add detected subscription ${sub.name}`}
                         onClick={() => {
+                          const paymentState = resolveRenewalPaymentState(sub, cards || [], bankAccounts || []);
                           const newItem = buildNewRenewal({
                             name: sub.name,
                             amount: String(sub.amount),
@@ -2016,11 +2017,11 @@ export default memo(function RenewalsTab({
                             intervalUnit: sub.intervalUnit || "months",
                             category: sub.category || "subs",
                             source: sub.source || "",
-                            chargedTo: sub.chargedTo || "",
-                            chargedToId: sub.chargedToId || "",
-                            chargedToType: sub.chargedToType || "",
+                            chargedTo: paymentState.chargedTo || sub.chargedTo || "",
+                            chargedToId: paymentState.chargedToId || sub.chargedToId || "",
+                            chargedToType: paymentState.chargedToType || sub.chargedToType || "",
                             nextDue: sub.nextDue || "",
-                          }, sub.chargedTo || "");
+                          }, paymentState.chargedTo || sub.chargedTo || "");
                           void clearDeletedRenewal(newItem);
                           setRenewals(prev => [...(prev || []), newItem]);
                           dismissSuggestion(sub.id);
@@ -2042,6 +2043,7 @@ export default memo(function RenewalsTab({
                         <Plus size={16} />
                       </button>
                       <button type="button"
+                        aria-label={`Dismiss detected subscription ${sub.name}`}
                         onClick={() => {
                           dismissSuggestion(sub.id);
                           haptic.light();

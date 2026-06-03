@@ -16,6 +16,10 @@ const settingsFinancialConfig = {
 };
 const demoCards = [{ id: "prime", name: "Prime Visa", issuer: "Chase" }];
 const demoBankAccounts = [];
+const subscriptionHookMock = vi.hoisted(() => ({
+  detected: [] as any[],
+  dismissSuggestion: vi.fn(),
+}));
 
 const renewals = [
   {
@@ -149,7 +153,7 @@ vi.mock("../hooks/useResponsiveLayout.js", () => ({
 }));
 
 vi.mock("../useSubscriptions.js", () => ({
-  useSubscriptions: () => ({ detected: [], dismissSuggestion: vi.fn() }),
+  useSubscriptions: () => subscriptionHookMock,
 }));
 
 vi.mock("../subscription.js", async (importOriginal) => {
@@ -267,6 +271,8 @@ beforeEach(() => {
     },
   );
   vi.mocked(loadRewardDecisionContext).mockImplementation(() => new Promise(() => {}));
+  subscriptionHookMock.detected = [];
+  subscriptionHookMock.dismissSuggestion.mockClear();
   window.confirm = vi.fn(() => true);
   window.open = vi.fn();
 });
@@ -318,6 +324,38 @@ describe("RenewalsTab redesign", () => {
     expect(container?.textContent).toContain("$32.98/mo");
     expect(container?.textContent).toContain("across 3 subscriptions");
     expect(container?.textContent).toContain("Add expense");
+  });
+
+  it("adds detected subscriptions with the detected payment method preserved", async () => {
+    subscriptionHookMock.detected = [
+      {
+        id: "detected-acura",
+        name: "Acura",
+        amount: 682,
+        interval: 1,
+        intervalUnit: "months",
+        cadence: "1 months",
+        category: "transport",
+        source: "Detected from 3 transactions",
+        chargedTo: "Prime Visa",
+        chargedToId: "prime",
+        chargedToType: "card",
+        nextDue: "2026-06-08",
+        txDate: "2026-05-08",
+        confidence: 0.9,
+      },
+    ];
+
+    await renderRenewals();
+
+    const addButton = container?.querySelector('button[aria-label="Add detected subscription Acura"]');
+    act(() => {
+      addButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(subscriptionHookMock.dismissSuggestion).toHaveBeenCalledWith("detected-acura");
+    expect(container?.textContent).toContain("Acura");
+    expect(container?.textContent).toContain("Prime Visa");
   });
 
   it("places the PRO banner and audit snapshot note before the active list", async () => {

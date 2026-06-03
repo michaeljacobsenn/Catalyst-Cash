@@ -106,7 +106,7 @@ describe("StatusPanel", () => {
     expect(grid?.style.gridTemplateColumns).toBe("1fr");
   });
 
-  it("supports a compact two-row stat grid for flat mobile bill headers", () => {
+  it("supports a compact one-row stat grid for flat mobile bill headers", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     render(
       <StatusPanel
@@ -117,17 +117,18 @@ describe("StatusPanel", () => {
           compactStats: true,
           stats: [
             { label: "Weekly", value: "$2,281,029.61", descriptor: "/wk", tone: "primary" },
+            { label: "Monthly", value: "$9,876,543.21", descriptor: "/mo", tone: "success" },
             { label: "Annual", value: "$118,518,518.52", descriptor: "/yr", tone: "neutral" },
-            { label: "Average", value: "$1,975,308.64", descriptor: "/item", tone: "success" },
           ],
         }}
       />
     );
 
-    const grid = container?.querySelector("[data-status-stat-grid='compact-two-column']") as HTMLElement | null;
-    expect(grid?.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    const grid = container?.querySelector("[data-status-stat-grid='compact-three-column']") as HTMLElement | null;
+    expect(grid?.style.gridTemplateColumns).toBe("repeat(3, minmax(0, 1fr))");
     expect(container?.querySelectorAll("[data-status-flat-compact-stat-cell='true']").length).toBe(3);
     expect(container?.textContent).toContain("$118,518,518.52");
+    expect(container?.textContent).toContain("/mo");
     expect(container?.textContent).toContain("/yr");
   });
 
