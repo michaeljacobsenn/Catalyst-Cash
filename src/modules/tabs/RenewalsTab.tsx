@@ -1356,7 +1356,6 @@ export default memo(function RenewalsTab({
       compactStats: true,
       stats: [
         { label: "Weekly", value: fmt(weeklyRunRate), descriptor: "/wk", tone: "primary" as const },
-        { label: "Monthly", value: fmt(monthlyTotal), descriptor: "/mo", tone: "success" as const },
         { label: "Annual", value: fmt(annualRunRate), descriptor: "/yr", tone: "neutral" as const },
       ],
       nextDue,

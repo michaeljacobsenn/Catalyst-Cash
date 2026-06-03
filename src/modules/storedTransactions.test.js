@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { applyStoredTransactionOverrides, normalizeStoredTransactions } from "./storedTransactions.js";
+import {
+  applyStoredTransactionOverrides,
+  normalizeStoredTransactions,
+  pruneOrphanedStoredTransactions,
+} from "./storedTransactions.js";
 
 describe("storedTransactions", () => {
   it("normalizes legacy transaction payloads", () => {
@@ -24,5 +28,23 @@ describe("storedTransactions", () => {
     ).toEqual([
       { id: "txn_1", linkedCardId: "card_new", linkedBankAccountId: null, amount: 25 },
     ]);
+  });
+
+  it("removes cached rows for deleted linked accounts while keeping manual-tracked records", () => {
+    const records = [
+      { id: "card-kept", accountId: "acct_old_card", linkedCardId: "manual_card", amount: 24 },
+      { id: "card-deleted", accountId: "acct_deleted_card", linkedCardId: "deleted_card", amount: 52 },
+      { id: "bank-active", accountId: "acct_active_bank", amount: 10 },
+      { id: "bank-deleted", accountId: "acct_deleted_bank", amount: 14 },
+      { id: "manual-import", amount: 8 },
+    ];
+
+    expect(
+      pruneOrphanedStoredTransactions(records, {
+        cards: [{ id: "manual_card", _plaidManualFallback: true, _plaidDetachedReason: "user_keep_manual" }],
+        bankAccounts: [],
+        connections: [{ accounts: [{ plaidAccountId: "acct_active_bank" }] }],
+      }).map(record => record.id)
+    ).toEqual(["card-kept", "bank-active", "manual-import"]);
   });
 });

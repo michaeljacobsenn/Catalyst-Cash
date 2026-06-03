@@ -2462,7 +2462,7 @@ export function mergeInvestmentHoldingsIntoPlaidInvestments(plaidInvestments = [
 
 // ─── Transaction Fetching ─────────────────────────────────────
 
-const TRANSACTIONS_STORAGE_KEY = "plaid-transactions";
+export const TRANSACTIONS_STORAGE_KEY = "plaid-transactions";
 const PLAID_AI_CATEGORIZATION_COOLDOWN_KEY = "plaid-ai-categorization-cooldown-until";
 const PLAID_AI_CATEGORIZATION_FAILURE_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const PLAID_AI_CATEGORIZATION_MAX_BATCH = 40;

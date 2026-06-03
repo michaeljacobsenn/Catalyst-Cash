@@ -1,7 +1,7 @@
 import { T } from "../../constants.js";
 import BrandMark from "../../components/BrandMark.js";
 import FinancialRow from "../../components/FinancialRow.js";
-import { BadgePercent } from "../../icons";
+import { BadgePercent, Trash2 } from "../../icons";
 import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
 import {
   formatMoney,
@@ -56,6 +56,7 @@ export interface TransactionRowProps {
   categoryIconMap: Record<string, IconComponent>;
   isReviewing: boolean;
   onToggleReview: () => void;
+  onRemove?: ((txn: TransactionRecord) => void) | undefined;
 }
 
 export function TransactionRow({
@@ -64,6 +65,7 @@ export function TransactionRow({
   categoryIconMap,
   isReviewing,
   onToggleReview,
+  onRemove,
 }: TransactionRowProps) {
   const privacyMode = usePrivacyMode();
   const meta = getCategoryMeta(txn.category, categoryIconMap, txn.description);
@@ -168,6 +170,39 @@ export function TransactionRow({
         <span style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>
           {formatTransactionTime(txn.date)}
         </span>
+      )}
+      {onRemove && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemove(txn);
+          }}
+          aria-label={`Remove transaction ${title}`}
+          title="Remove from ledger"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: 4,
+            minHeight: 22,
+            padding: "2px 0",
+            border: "none",
+            borderRadius: 0,
+            background: "transparent",
+            color: T.status.red,
+            cursor: "pointer",
+            fontSize: 9,
+            fontWeight: 850,
+            letterSpacing: "0.04em",
+            textTransform: "uppercase",
+            opacity: 0.78,
+            lineHeight: 1,
+          }}
+        >
+          <Trash2 size={10} strokeWidth={2.3} />
+          Remove
+        </button>
       )}
     </div>
   );

@@ -4,10 +4,12 @@
   import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
   import { T } from "../constants.js";
+  import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
   import { buildDemoTransactions } from "../demoScenario.js";
   import { ChevronDown,DollarSign } from "../icons";
-  import { getHydratedStoredTransactions } from "../storedTransactions.js";
+  import { getConnections } from "../plaid.js";
+  import { getHydratedStoredTransactions, pruneStoredTransactionsForPortfolio } from "../storedTransactions.js";
   import { Card } from "../ui.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import {
@@ -46,6 +48,7 @@ interface TransactionsSectionProps {
 
 export default function TransactionsSection({ collapsedSections, setCollapsedSections, proEnabled = false }: TransactionsSectionProps) {
     const [plaidTxns, setPlaidTxns] = useState<StoredTransaction[]>([]);
+    const { cards, bankAccounts } = usePortfolio();
     const { financialConfig } = useSettings();
     const isDemoLedger = Boolean((financialConfig as { isDemoConfig?: boolean } | null | undefined)?.isDemoConfig);
     const demoLedgerTxns = useMemo(() => {
@@ -57,6 +60,8 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
     useEffect(() => {
         const loadStoredTransactions = async () => {
             try {
+                const connections = await getConnections().catch(() => []);
+                await pruneStoredTransactionsForPortfolio({ cards, bankAccounts, connections });
                 const stored = (await getHydratedStoredTransactions()) as StoredTransactionsPayload | null;
                 if (stored?.data) setPlaidTxns(stored.data.slice(0, proEnabled ? 15 : 5));
             } catch {
@@ -64,7 +69,7 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
             }
         };
         void loadStoredTransactions();
-    }, [proEnabled]);
+    }, [bankAccounts, cards, proEnabled]);
 
     const visibleTxns = isDemoLedger ? demoLedgerTxns.slice(0, proEnabled ? 15 : 8) : plaidTxns;
 

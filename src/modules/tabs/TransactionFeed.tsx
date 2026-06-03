@@ -46,6 +46,7 @@ import {
   Stethoscope,
   TrendingDown,
   TrendingUp,
+  Trash2,
   Utensils,
   Wifi,
   Wrench,
@@ -59,8 +60,11 @@ import { hydrateRewardOffersWithTransactions, normalizeRewardOffers } from "../r
 import type { RewardOffer } from "../rewardOffers.js";
 import {
   applyStoredTransactionOverrides,
+  clearStoredTransactions,
   getHydratedStoredTransactions,
   normalizeStoredTransactions,
+  pruneStoredTransactionsForPortfolio,
+  removeStoredTransaction,
 } from "../storedTransactions.js";
 import { saveTransactionLinkOverride } from "../transactionLinkOverrides.js";
 import { Card } from "../ui.js";
@@ -329,15 +333,19 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
 
   // ── Load stored transactions on mount ──
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
-        const [stored, connections] = await Promise.all([
-          getHydratedStoredTransactions(),
-          getConnections(),
-        ]);
+        const connections = (await getConnections().catch(() => [])) as PlaidConnection[];
+        await pruneStoredTransactionsForPortfolio({ cards, bankAccounts, connections });
+        const stored = await getHydratedStoredTransactions();
+        if (cancelled) return;
         if (stored?.data?.length) {
           setTransactions(stored.data as TransactionRecord[]);
           setFetchedAt(stored.fetchedAt);
+        } else {
+          setTransactions([]);
+          setFetchedAt(stored?.fetchedAt || null);
         }
         setTransactionLinkOverrides((stored?.overrides || {}) as TransactionLinkOverrideMap);
         setPlaidConnections((connections || []) as PlaidConnection[]);
@@ -346,10 +354,13 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           error: e instanceof Error ? e.message : "unknown",
         });
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [bankAccounts, cards]);
 
   useEffect(() => {
     db.get(ACTIVE_OFFERS_KEY).then(value => setActiveOffers(normalizeRewardOffers(value))).catch(() => setActiveOffers([]));
@@ -580,6 +591,24 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     appWindow.toast?.success?.("Transaction payment method updated");
   }, [appWindow]);
 
+  const handleRemoveTransaction = useCallback(async (txn: TransactionRecord) => {
+    if (!txn.id || isDemoLedger) return;
+    const label = txn.description || txn.name || "this transaction";
+    if (!window.confirm(`Remove "${label}" from your local ledger?`)) return;
+    haptic.light();
+    try {
+      const result = await removeStoredTransaction(txn.id);
+      setTransactions(result.data as TransactionRecord[]);
+      setReviewingTransactionId(current => (current === txn.id ? null : current));
+      appWindow.toast?.success?.("Transaction removed from ledger");
+    } catch (error) {
+      log.warn("transactions", "Failed to remove stored transaction", {
+        error: error instanceof Error ? error.message : "unknown",
+      });
+      appWindow.toast?.error?.("Could not remove that transaction");
+    }
+  }, [appWindow, isDemoLedger]);
+
   // ── Infinite scroll ──
   const handleScroll = useCallback(() => {
     if (!proEnabled) return;
@@ -632,6 +661,25 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     setFilterPicker(null);
     setFilterPickerSearch("");
   }, []);
+
+  const handleClearLedger = useCallback(async () => {
+    if (isDemoLedger || transactions.length === 0) return;
+    if (!window.confirm("Clear every locally stored ledger transaction? Your linked accounts stay connected and can sync fresh transactions later.")) return;
+    haptic.medium();
+    try {
+      const result = await clearStoredTransactions();
+      setTransactions(result.data as TransactionRecord[]);
+      setFetchedAt(result.fetchedAt || null);
+      setReviewingTransactionId(null);
+      clearFilters();
+      appWindow.toast?.success?.(`Cleared ${result.removed} ledger transaction${result.removed === 1 ? "" : "s"}`);
+    } catch (error) {
+      log.warn("transactions", "Failed to clear stored transactions", {
+        error: error instanceof Error ? error.message : "unknown",
+      });
+      appWindow.toast?.error?.("Could not clear the ledger");
+    }
+  }, [appWindow, clearFilters, isDemoLedger, transactions.length]);
 
   const hasDateFilter = timeframe === "custom" ? Boolean(customDateFrom || customDateTo) : timeframe !== "all";
   const hasFilters = searchQuery || activeCategory || activeAccount || hasDateFilter;
@@ -1021,6 +1069,30 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
               <Download size={17} strokeWidth={2} />
             </button>
           )}
+          {!isDemoLedger && transactions.length > 0 && (
+            <button type="button"
+              onClick={handleClearLedger}
+              aria-label="Clear ledger"
+              title="Clear ledger"
+              style={{
+                width: 40,
+                height: 40,
+                minHeight: 40,
+                minWidth: 40,
+                borderRadius: 999,
+                border: "none",
+                background: "transparent",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                color: T.status.red,
+                opacity: 0.78,
+              }}
+            >
+              <Trash2 size={17} strokeWidth={2} />
+            </button>
+          )}
           <button type="button"
             onClick={handleRefresh}
             disabled={refreshing}
@@ -1100,6 +1172,30 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                 }}
               >
                 <Download size={15} strokeWidth={2} />
+              </button>
+            )}
+            {!isDemoLedger && transactions.length > 0 && (
+              <button type="button"
+                onClick={handleClearLedger}
+                aria-label="Clear ledger"
+                title="Clear ledger"
+                style={{
+                  width: 34,
+                  height: 34,
+                  minHeight: 34,
+                  minWidth: 34,
+                  borderRadius: 999,
+                  border: "none",
+                  background: "transparent",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  color: T.status.red,
+                  opacity: 0.78,
+                }}
+              >
+                <Trash2 size={15} strokeWidth={2} />
               </button>
             )}
             <button type="button"
@@ -1560,8 +1656,11 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           <div
             style={{
               padding: "0 16px 14px",
-              borderBottom: `1px solid ${T.border.subtle}`,
-              background: `linear-gradient(180deg, ${T.bg.surface}66, ${T.bg.base})`,
+              borderTop: `1px solid ${T.accent.primary}24`,
+              borderBottom: `1px solid ${T.accent.primary}26`,
+              background: `linear-gradient(180deg, ${T.bg.surface}42, ${T.bg.base})`,
+              boxShadow: `inset 0 1px 0 ${T.accent.primary}10, 0 18px 28px -30px rgba(0, 0, 0, 0.9)`,
+              marginBottom: 10,
               animation: "txnSlideDown 0.2s ease-out",
             }}
           >
@@ -1856,6 +1955,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                       animationDelay={`${(gi * 5 + ti) * 0.02}s`}
                       categoryIconMap={categoryIconMap}
                       isReviewing={reviewingTransactionId === txn.id}
+                      onRemove={isDemoLedger ? undefined : handleRemoveTransaction}
                       onToggleReview={() => {
                         setPaymentCardSearch("");
                         setReviewingTransactionId(reviewingTransactionId === txn.id ? null : txn.id || null);

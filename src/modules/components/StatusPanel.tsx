@@ -177,8 +177,9 @@ export function StatusPanel({
 
   const isFlat = presentation === "flat";
   const useCompactStats = isFlat && summary?.compactStats === true;
+  const compactStatColumns = Math.max(1, Math.min(summary?.stats?.length || 1, 3));
   const statColumns = useCompactStats
-    ? "repeat(3, minmax(0, 1fr))"
+    ? `repeat(${compactStatColumns}, minmax(0, 1fr))`
     : isCompactMobile ? "1fr" : "repeat(3, minmax(0, 1fr))";
   const renderedStatus = maskCurrencyNode(status, privacyMode);
   const renderedFallbackStatus = maskCurrencyNode(fallbackStatus, privacyMode);
@@ -223,7 +224,7 @@ export function StatusPanel({
 
           {summary.stats?.length ? (
             <div
-              data-status-stat-grid={useCompactStats ? "compact-three-column" : isCompactMobile ? "mobile-stack" : "three-column"}
+              data-status-stat-grid={useCompactStats ? `compact-${compactStatColumns}-column` : isCompactMobile ? "mobile-stack" : "three-column"}
               style={{
                 display: "grid",
                 gridTemplateColumns: statColumns,
