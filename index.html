@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" style="background:#0C121B;color-scheme:dark">
+<html lang="en" style="background:#050812;color-scheme:dark">
 
 <head>
   <meta charset="UTF-8" />
@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Catalyst Cash" />
-  <meta name="theme-color" content="#07090F" />
+  <meta name="theme-color" content="#050812" />
   <meta name="description"
     content="Catalyst Cash — AI-powered financial intelligence. Weekly audits, contextual chat, bank sync via Plaid, and full portfolio tracking. Private, on-device, zero-knowledge." />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -32,13 +32,135 @@
 
   <link rel="icon" href="/icon-192.png" type="image/png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preload" as="image" href="/icon-512.png" />
   <link rel="manifest" href="/manifest.json" />
 
   <title>Catalyst Cash</title>
 </head>
 
-<body style="margin:0;background:#0C121B;">
-  <div id="root"></div>
+<body style="margin:0;background:#050812;position:fixed;inset:0;width:100%;height:100vh;height:100dvh;overflow:hidden;">
+  <div id="root">
+    <style>
+      html,
+      body,
+      #root {
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100dvh;
+        overflow: hidden;
+        background: #050812;
+      }
+
+      @keyframes launchBar {
+        0% {
+          transform: translateX(-62%);
+        }
+
+        100% {
+          transform: translateX(116%);
+        }
+      }
+
+      .cc-boot-screen {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100dvh;
+        background: #050812;
+        position: relative;
+        overflow: hidden;
+        padding: 32px;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        box-sizing: border-box;
+      }
+
+      .cc-boot-screen * {
+        box-sizing: border-box;
+      }
+
+      .cc-boot-card {
+        width: min(320px, 78vw);
+        border-top: 1px solid rgba(67, 241, 154, 0.34);
+        border-bottom: 1px solid rgba(155, 108, 255, 0.34);
+        padding: 26px 4px 24px;
+        display: grid;
+        justify-items: center;
+        gap: 16px;
+        transform: translateZ(0);
+      }
+
+      .cc-boot-icon {
+        width: 66px;
+        height: 66px;
+        border-radius: 18px;
+        border: 1px solid rgba(166, 184, 216, 0.17);
+        background: #0B111C;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      .cc-boot-icon img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .cc-boot-title {
+        font-size: 18px;
+        font-weight: 900;
+        letter-spacing: 0;
+        color: #F1F7FF;
+        line-height: 1.1;
+        text-align: center;
+      }
+
+      .cc-boot-subtitle {
+        margin-top: 6px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #AEBBD1;
+        line-height: 1.35;
+        text-align: center;
+      }
+
+      .cc-boot-track {
+        width: 100%;
+        height: 5px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+        margin-top: 2px;
+      }
+
+      .cc-boot-bar {
+        width: 56%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #9B6CFF, #43F19A);
+        animation: launchBar 1.45s ease-in-out infinite;
+        will-change: transform;
+      }
+    </style>
+    <div class="cc-boot-screen" role="status" aria-label="Opening Catalyst Cash">
+      <div class="cc-boot-card">
+        <div class="cc-boot-icon" aria-hidden="true">
+          <img src="/icon-512.png" alt="" />
+        </div>
+        <div>
+          <div class="cc-boot-title">Catalyst Cash</div>
+          <div class="cc-boot-subtitle">Opening your private workspace</div>
+        </div>
+        <div class="cc-boot-track" aria-hidden="true">
+          <div class="cc-boot-bar"></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 

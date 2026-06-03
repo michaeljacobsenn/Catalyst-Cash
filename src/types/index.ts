@@ -663,6 +663,9 @@ export interface Card {
   _plaidManualFallback?: boolean;
   _plaidReviewRequired?: boolean;
   _plaidReviewReason?: string;
+  // Set when the user explicitly edits this card's name so Plaid import/sync never
+  // reverts it to a generic auto-generated name.
+  _nameUserSet?: boolean;
 }
 
 export interface BankAccount {
@@ -679,6 +682,9 @@ export interface BankAccount {
   _plaidAvailable?: number | null;
   _plaidManualFallback?: boolean;
   _plaidAccountTypeOverride?: "checking" | "savings" | string;
+  // Set when the user explicitly edits this account's name so Plaid import/sync never
+  // reverts it to a generic auto-generated name.
+  _nameUserSet?: boolean;
 }
 
 export interface Renewal {

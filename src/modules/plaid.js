@@ -1077,7 +1077,7 @@ export async function purgeStoredTransactionsForPlaidAccountIds(plaidAccountIds 
   if (!transactions.length) return 0;
 
   const filtered = transactions.filter((transaction) => {
-    const accountId = String(transaction?.accountId || "").trim();
+    const accountId = String(transaction?.accountId || transaction?.account_id || "").trim();
     return !accountId || !accountIds.has(accountId);
   });
 
@@ -2903,7 +2903,7 @@ function buildPlaidCashAccountName(account, accountType) {
 function isGenericPlaidCardName(name) {
   const lower = normText(name).replace(/[^a-z0-9]+/g, " ").trim();
   if (!lower) return true;
-  return [
+  if ([
     "card",
     "credit",
     "credit card",
@@ -2916,7 +2916,13 @@ function isGenericPlaidCardName(name) {
     "platinum card",
     "rewards",
     "rewards card",
-  ].includes(lower);
+  ].includes(lower)) return true;
+  // Plaid (notably Chase) often returns placeholder names like "CARD XXXX",
+  // "CARD 1234", or "VISA ····5678". After the alnum normalization above these
+  // collapse to e.g. "card xxxx" / "card 1234", which the exact list misses.
+  // Treat any generic descriptor followed only by a mask token as generic so the
+  // import uses the cleaner issuer fallback instead of persisting the placeholder.
+  return /^(?:card|credit|credit card|visa|visa card|mastercard|master card|amex|american express|discover|platinum|platinum card|rewards|rewards card)(?:\s+[x0-9]+)$/.test(lower);
 }
 
 function buildPlaidCardFallbackName(institution, account) {

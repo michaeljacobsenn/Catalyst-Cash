@@ -13,7 +13,9 @@ import {
   buildResultsInvestmentsSummary,
   buildTacticalPlaybookData,
   cleanAllocationLead,
+  countCheckedMoveItems,
   describeTacticalPlaybookFallback,
+  getMoveChecked,
 } from "./model";
 
 describe("resultsView model", () => {
@@ -322,6 +324,23 @@ describe("resultsView model", () => {
       subtitle: "Recommended order",
       message: "",
     });
+  });
+
+  it("counts only visible checked moves instead of stale persisted keys", () => {
+    const moves = [
+      { text: "Pay Chase $200", done: false },
+      { text: "Move $50 to savings", done: false },
+    ] as ParsedMoveItem[];
+
+    expect(countCheckedMoveItems({ 0: true, 2: true, 99: true }, moves)).toBe(1);
+  });
+
+  it("lets stored move state override provider supplied done flags", () => {
+    const move = { text: "Pay Chase $200", done: true } as ParsedMoveItem;
+
+    expect(getMoveChecked({}, 0, move)).toBe(true);
+    expect(getMoveChecked({ 0: false }, 0, move)).toBe(false);
+    expect(getMoveChecked({ 0: true }, 0, { ...move, done: false })).toBe(true);
   });
 
   it("builds a stable top-level results overview from sparse native inputs", () => {

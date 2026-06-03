@@ -3,20 +3,19 @@
   import { T } from "../constants.js";
   import { BadgePercent, FileText, Gift, Vault } from "../icons";
   import { ViewToggle } from "../ui.js";
+import TransactionFeed from "./TransactionFeed.js";
 const loadCardPortfolioTab = () => import("./CardPortfolioTab.js");
 const loadCardWizardTab = () => import("./CardWizardTab.js");
-const loadTransactionFeed = () => import("./TransactionFeed.js");
 
 const CardPortfolioTab = lazy(loadCardPortfolioTab);
 const CardWizardTab = lazy(loadCardWizardTab);
-const TransactionFeed = lazy(loadTransactionFeed);
 
 type PortfolioView = "vault" | "bestCard" | "rewards" | "ledger";
 const LEGACY_PORTFOLIO_VIEW_STORAGE_KEY = "portfolio-active-view";
 
 function preloadPortfolioView(view: PortfolioView) {
   if (view === "vault") return loadCardPortfolioTab();
-  if (view === "ledger") return loadTransactionFeed();
+  if (view === "ledger") return Promise.resolve();
   return loadCardWizardTab();
 }
 
@@ -122,7 +121,7 @@ export default function PortfolioTab({ onConnectPlaid, onDemoAudit, proEnabled =
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const warmup = () => {
-      void Promise.allSettled([loadCardPortfolioTab(), loadCardWizardTab(), loadTransactionFeed()]);
+      void Promise.allSettled([loadCardPortfolioTab(), loadCardWizardTab()]);
     };
     const idleId =
       typeof window.requestIdleCallback === "function"

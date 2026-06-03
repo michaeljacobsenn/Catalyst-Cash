@@ -20,53 +20,68 @@ void import("./modules/ota.js")
 // On web (vite dev server) this is a no-op.
 
 const App = lazy(() => import("./App.js"));
-const BOOT_BG = "#0C121B";
+const BOOT_BG = "#050812";
+const BOOT_CARD = "#0B111C";
+const BOOT_BORDER = "rgba(166, 184, 216, 0.17)";
+const BOOT_SEPARATOR_TOP = "rgba(67, 241, 154, 0.34)";
+const BOOT_SEPARATOR_BOTTOM = "rgba(155, 108, 255, 0.34)";
+const BOOT_TEXT = "#F1F7FF";
+const BOOT_SECONDARY = "#AEBBD1";
+const BOOT_BAR = "linear-gradient(90deg, #9B6CFF, #43F19A)";
 
 const BootFallback = () => (
   <div
+    role="status"
+    aria-label="Opening Catalyst Cash"
     style={{
-      minHeight: "100vh",
       display: "flex",
+      flexDirection: "column",
       alignItems: "center",
       justifyContent: "center",
-      background: `radial-gradient(circle at 50% 34%, rgba(109,142,217,.12), transparent 34%), ${BOOT_BG}`,
-      color: "#f8fafc",
-      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      height: "100dvh",
+      background: BOOT_BG,
+      position: "relative",
+      overflow: "hidden",
       padding: 32,
+      fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      width: "100%",
+      maxHeight: "100dvh",
+      boxSizing: "border-box",
     }}
   >
     <style>{`
-      @keyframes bootPulse { 0%, 100% { opacity: .72; transform: scale(.985); } 50% { opacity: 1; transform: scale(1); } }
-      @keyframes bootBar { 0% { transform: translateX(-72%); } 100% { transform: translateX(112%); } }
+@keyframes launchBar { 0% { transform: translateX(-62%); } 100% { transform: translateX(116%); } }
     `}</style>
     <div
       style={{
-        width: "min(310px, 78vw)",
-        borderRadius: 30,
-        border: "1px solid rgba(116, 129, 154, 0.22)",
-        background: "linear-gradient(160deg, #121a27, #151f30)",
-        boxShadow: "0 28px 80px rgba(0,0,0,.32)",
-        padding: "26px 24px 22px",
+        width: "min(320px, 78vw)",
+        borderRadius: 0,
+        border: "none",
+        borderTop: `1px solid ${BOOT_SEPARATOR_TOP}`,
+        borderBottom: `1px solid ${BOOT_SEPARATOR_BOTTOM}`,
+        background: "transparent",
+        boxShadow: "none",
+        padding: "26px 4px 24px",
         display: "grid",
         justifyItems: "center",
-        gap: 14,
+        gap: 16,
         transform: "translateZ(0)",
+        boxSizing: "border-box",
       }}
     >
       <div
         style={{
           width: 66,
           height: 66,
-          borderRadius: 22,
-          border: "1px solid rgba(109,142,217,.32)",
-          background: "#121a27",
+          borderRadius: 18,
+          border: `1px solid ${BOOT_BORDER}`,
+          background: BOOT_CARD,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          animation: "bootPulse 1.7s ease-in-out infinite",
-          willChange: "transform, opacity",
           overflow: "hidden",
-          boxShadow: "0 16px 38px rgba(109,142,217,.16)",
+          boxShadow: "none",
+          boxSizing: "border-box",
         }}
       >
         <img
@@ -82,9 +97,27 @@ const BootFallback = () => (
         />
       </div>
       <div style={{ textAlign: "center" }}>
-        <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.1 }}>Catalyst Cash</div>
-        <div style={{ marginTop: 6, fontSize: 12, fontWeight: 700, color: "#aab5c7", lineHeight: 1.35 }}>
-          Preparing your private workspace
+        <div
+          style={{
+            fontSize: 18,
+            fontWeight: 900,
+            letterSpacing: 0,
+            color: BOOT_TEXT,
+            lineHeight: 1.1,
+          }}
+        >
+          Catalyst Cash
+        </div>
+        <div
+          style={{
+            marginTop: 6,
+            fontSize: 12,
+            fontWeight: 700,
+            color: BOOT_SECONDARY,
+            lineHeight: 1.35,
+          }}
+        >
+          Opening your private workspace
         </div>
       </div>
       <div
@@ -103,8 +136,8 @@ const BootFallback = () => (
             width: "56%",
             height: "100%",
             borderRadius: 999,
-            background: "linear-gradient(90deg, #6D8ED9, #48EEA5)",
-            animation: "bootBar 1.45s ease-in-out infinite",
+            background: BOOT_BAR,
+            animation: "launchBar 1.45s ease-in-out infinite",
             willChange: "transform",
           }}
         />

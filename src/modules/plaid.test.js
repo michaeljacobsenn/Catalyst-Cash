@@ -4,11 +4,32 @@ const { trackPlaidTelemetry } = vi.hoisted(() => ({
   trackPlaidTelemetry: vi.fn(async () => true),
 }));
 
+const { dbStore } = vi.hoisted(() => ({
+  dbStore: new Map(),
+}));
+
 vi.mock("./funnelAnalytics.js", async () => {
   const actual = await vi.importActual("./funnelAnalytics.js");
   return {
     ...actual,
     trackPlaidTelemetry,
+  };
+});
+
+vi.mock("./utils.js", async () => {
+  const actual = await vi.importActual("./utils.js");
+  return {
+    ...actual,
+    db: {
+      get: vi.fn(async (key) => (dbStore.has(key) ? dbStore.get(key) : null)),
+      set: vi.fn(async (key, value) => {
+        dbStore.set(key, value);
+        return true;
+      }),
+      del: vi.fn(async (key) => {
+        dbStore.delete(key);
+      }),
+    },
   };
 });
 
@@ -32,6 +53,7 @@ import {
   mergeServerPlaidItemInventory,
   normalizePlaidBalanceSnapshot,
   normalizePlaidLinkExitError,
+  purgeStoredTransactionsForPlaidAccountIds,
   reconcileHealthyPlaidPortfolioLinks,
   removeDisconnectedPlaidPortfolioRecords,
   shouldEnforcePreferredFreeConnectionSwitchCooldown,
@@ -41,6 +63,7 @@ import { dedupeConnectionAccounts } from "./plaid/connectionState.js";
 beforeEach(() => {
   trackPlaidTelemetry.mockClear();
   trackPlaidTelemetry.mockResolvedValue(true);
+  dbStore.clear();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -54,6 +77,26 @@ describe("Plaid OAuth redirects", () => {
 });
 
 describe("Plaid transaction history storage", () => {
+  it("purges transactions for a deleted Plaid account from normalized and raw cached records", async () => {
+    dbStore.set("plaid-transactions", {
+      data: [
+        { id: "normalized", accountId: "acct_deleted", date: "2026-05-01" },
+        { id: "raw", account_id: "acct_deleted", date: "2026-05-02" },
+        { id: "kept", accountId: "acct_live", date: "2026-05-03" },
+        { id: "manual", date: "2026-05-04" },
+      ],
+      fetchedAt: "2026-05-05T00:00:00.000Z",
+    });
+
+    await expect(purgeStoredTransactionsForPlaidAccountIds(["acct_deleted"])).resolves.toBe(2);
+
+    const stored = dbStore.get("plaid-transactions");
+    expect(stored.data).toEqual([
+      { id: "kept", accountId: "acct_live", date: "2026-05-03" },
+      { id: "manual", date: "2026-05-04" },
+    ]);
+  });
+
   it("merges fresh sync results into retained local transaction history", () => {
     const dateDaysAgo = (days) => {
       const date = new Date();

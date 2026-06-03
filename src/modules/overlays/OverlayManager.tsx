@@ -1,5 +1,5 @@
   import { Suspense,lazy,useCallback,useEffect,useState } from "react";
-  import type { AuditFormData } from "../../types/index.js";
+  import type { AuditFormData, ParsedMoveItem } from "../../types/index.js";
   import { StreamingView } from "../components.js";
   import { T } from "../constants.js";
   import type { AppTab,NavViewState } from "../contexts/NavigationContext.js";
@@ -44,7 +44,7 @@ interface OverlayManagerProps {
   handleCancelAudit: () => void;
   dismissRecoverableAuditDraft: () => Promise<void>;
   navTo: (newTab: AppTab, viewState?: NavViewState | null) => void;
-  toggleMove: (index: string) => Promise<void>;
+  toggleMove: (index: string | number, item?: ParsedMoveItem) => Promise<void>;
   updateMoveAssignment: (index: number, patch: { sourceAccountId?: string | null; targetAccountId?: string | null }) => Promise<void>;
   toast: ToastApi;
   clearAll: () => Promise<void>;
@@ -316,8 +316,8 @@ export default function OverlayManager({
                   themeTick={themeTick}
                   audit={display}
                   moveChecks={displayMoveChecks}
-                  onToggleMove={(index: number) => {
-                    void toggleMove(String(index));
+                  onToggleMove={(index: number, item?: ParsedMoveItem) => {
+                    void toggleMove(index, item);
                   }}
                   onUpdateMoveAssignment={(index, patch) => {
                     void updateMoveAssignment(index, patch);

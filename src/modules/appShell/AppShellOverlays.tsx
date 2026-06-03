@@ -348,17 +348,26 @@ export function SimulatedNotificationBanner({
   );
 }
 
-export function LoadingScreen() {
-  const prefersLight =
+type LoadingScreenThemeMode = "system" | "light" | "dark";
+
+interface LoadingScreenProps {
+  themeMode?: LoadingScreenThemeMode;
+}
+
+export function LoadingScreen({ themeMode = "system" }: LoadingScreenProps = {}) {
+  const systemPrefersLight =
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-color-scheme: light)").matches;
+  const prefersLight = themeMode === "light" || (themeMode === "system" && systemPrefersLight);
   const palette = prefersLight
     ? {
         base: "#f6f8fc",
         card: "#ffffff",
         elevated: "#edf2f8",
         border: "rgba(144, 155, 175, 0.22)",
+        separatorTop: "rgba(41, 149, 106, 0.30)",
+        separatorBottom: "rgba(123, 105, 216, 0.30)",
         text: "#121826",
         secondary: "#68758a",
         shadow: "none",
@@ -368,12 +377,16 @@ export function LoadingScreen() {
         card: T.bg.card,
         elevated: T.bg.elevated,
         border: T.border.default,
+        separatorTop: "rgba(67, 241, 154, 0.34)",
+        separatorBottom: "rgba(155, 108, 255, 0.34)",
         text: T.text.primary,
         secondary: T.text.secondary,
         shadow: "none",
       };
   return (
     <div
+      role="status"
+      aria-label="Opening Catalyst Cash"
       style={{
         display: "flex",
         flexDirection: "column",
@@ -384,6 +397,9 @@ export function LoadingScreen() {
         position: "relative",
         overflow: "hidden",
         padding: "32px",
+        width: "100%",
+        maxHeight: "100dvh",
+        boxSizing: "border-box",
       }}
     >
       <GlobalStyles />
@@ -395,8 +411,8 @@ export function LoadingScreen() {
           width: "min(320px, 78vw)",
           borderRadius: 0,
           border: "none",
-          borderTop: `1px solid ${palette.border}`,
-          borderBottom: `1px solid ${palette.border}`,
+          borderTop: `1px solid ${palette.separatorTop}`,
+          borderBottom: `1px solid ${palette.separatorBottom}`,
           background: "transparent",
           boxShadow: "none",
           padding: "26px 4px 24px",
@@ -404,6 +420,7 @@ export function LoadingScreen() {
           justifyItems: "center",
           gap: 16,
           transform: "translateZ(0)",
+          boxSizing: "border-box",
         }}
       >
         <div
@@ -419,6 +436,7 @@ export function LoadingScreen() {
             justifyContent: "center",
             overflow: "hidden",
             boxShadow: "none",
+            boxSizing: "border-box",
           }}
         >
           <img

@@ -5,6 +5,8 @@ dist/
 build/
 output/
 output/app-store-connect/
+__pycache__/
+*.pyc
 
 # ── iOS Build Artifacts ──
 ios/App/Pods/

@@ -7,6 +7,7 @@ import {
   getCategoryLabel,
   getCategoryMeta,
   getNormalizedCategoryKey,
+  isRewardEligibleTransaction,
   isTransactionInSameMonth,
   shouldHighlightRewardMiss,
 } from "./helpers";
@@ -284,7 +285,7 @@ export function analyzeTransactionRewards(
   const referenceTime = options.referenceDate ? new Date(options.referenceDate).getTime() : Date.now();
   const lookbackMs = Number(options.lookbackDays) > 0 ? Number(options.lookbackDays) * 24 * 60 * 60 * 1000 : null;
   const analyzableTransactions = resetTransactions.filter((transaction) => {
-    if (!isExpenseTransaction(transaction) || !transaction.category) return false;
+    if (!isRewardEligibleTransaction(transaction)) return false;
     if (!lookbackMs) return isTransactionInSameMonth(transaction.date);
     const time = new Date(transaction.date).getTime();
     return Number.isFinite(time) && Number.isFinite(referenceTime) && time <= referenceTime && referenceTime - time <= lookbackMs;
@@ -295,7 +296,7 @@ export function analyzeTransactionRewards(
   // history; otherwise a cap spent earlier in the year reads as $0 and the Wizard
   // keeps recommending a maxed-out card at its bonus rate.
   const capUsageTransactions = resetTransactions.filter(
-    (transaction) => isExpenseTransaction(transaction) && transaction.category
+    (transaction) => isRewardEligibleTransaction(transaction)
   );
   const capReferenceDate = options.referenceDate ? new Date(options.referenceDate) : new Date();
   const rewardCapUsage = estimateRewardCapUsage(cards, capUsageTransactions, capReferenceDate);

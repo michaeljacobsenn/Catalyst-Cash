@@ -3,6 +3,7 @@ import path from "node:path";
 import process from "node:process";
 
 import { chromium } from "playwright";
+import { buildDemoTransactions } from "../src/modules/demoScenario.js";
 
 const BASE_URL =
   process.argv.find((arg) => arg.startsWith("--base-url="))?.split("=")[1] ||
@@ -249,6 +250,8 @@ const SEEDED_CHAT_FEEDBACK = {
   },
 };
 
+const SEEDED_LEDGER_TRANSACTIONS = buildDemoTransactions(new Date("2026-04-20T12:00:00.000Z"), "wealth_builder");
+
 const SEEDED_STORAGE = {
   "onboarding-complete": true,
   "financial-config": {
@@ -341,6 +344,12 @@ const SEEDED_STORAGE = {
   "current-audit": SEEDED_AUDIT,
   "audit-history": [SEEDED_AUDIT],
   "move-states": {},
+  "plaid-transactions": {
+    data: SEEDED_LEDGER_TRANSACTIONS,
+    fetchedAt: "2026-04-20T12:00:00.000Z",
+    lastFetchedCount: SEEDED_LEDGER_TRANSACTIONS.length,
+    historyRetainedDays: 395,
+  },
 };
 
 function ensureDir(dir) {
@@ -766,7 +775,37 @@ async function captureRewardsState(page, outputDir) {
   const tracker = await captureSamples(page, outputDir, "rewards-tracker", { rootSelector: MAIN_PAGE_SELECTOR });
 
   await page.getByRole("button", { name: "Ledger", exact: true }).click();
-  await page.waitForTimeout(900);
+  await page.waitForFunction(
+    () => /Sample transactions from the demo household|Ledger preview|Full Ledger|No Ledger Preview Yet|Sweetgreen/i.test(document.body.innerText || ""),
+    {},
+    { timeout: 30000 }
+  );
+  const ledgerState = await page.evaluate(() => {
+    const text = document.body.innerText || "";
+    const parse = (key) => {
+      try {
+        return JSON.parse(window.localStorage.getItem(key) || "null");
+      } catch {
+        return null;
+      }
+    };
+    const financialConfig = parse("financial-config") || parse("CapacitorStorage.financial-config");
+    const transactions = parse("plaid-transactions") || parse("CapacitorStorage.plaid-transactions");
+    return {
+      hasDemoCopy: text.includes("Sample transactions from the demo household"),
+      hasSweetgreen: text.includes("Sweetgreen"),
+      hasFullLedgerBanner: text.includes("Full Ledger"),
+      hasLedgerPreview: text.includes("Ledger preview"),
+      isDemoConfig: Boolean(financialConfig?.isDemoConfig),
+      demoStage: financialConfig?._demoStage || null,
+      storedTransactionCount: Array.isArray(transactions?.data) ? transactions.data.length : 0,
+      excerpt: text.replace(/\s+/g, " ").slice(0, 420),
+    };
+  });
+  if (!ledgerState.hasDemoCopy || !ledgerState.hasSweetgreen) {
+    console.warn("Ledger capture state", JSON.stringify(ledgerState));
+  }
+  await page.waitForTimeout(350);
   const ledger = await captureSamples(page, outputDir, "ledger", { rootSelector: MAIN_PAGE_SELECTOR });
 
   return { home, result, tracker, ledger };
@@ -842,6 +881,9 @@ async function run() {
       if (message.type() === "error") {
         consoleErrors.push(cleanText(message.text()));
       }
+    });
+    page.on("pageerror", (error) => {
+      consoleErrors.push(cleanText(error?.message || String(error)));
     });
 
     try {

@@ -49,32 +49,10 @@ class Scene:
 
 
 SCENES = [
+    # Lead with the differentiator: the weekly audit + Freedom Score is the hook
+    # no competitor opens with. Order runs difference -> proof -> trust.
     Scene(
-        "01-safe-to-spend",
-        "dashboard-top.png",
-        "SAFE-TO-SPEND",
-        "Know what is safe before you spend",
-        "Catalyst turns cash, bills, buffers, and timing into one calm weekly money signal.",
-        "A+ SNAPSHOT",
-        "Clear next move",
-        ("#050812", "#10233f", "#43f19a", "#9b6cff"),
-        -3.0,
-        805,
-    ),
-    Scene(
-        "02-bills-renewals",
-        "bills-top.png",
-        "BILLS + RENEWALS",
-        "Catch recurring spend before it catches you",
-        "See subscriptions, due dates, and monthly load before the account balance surprises you.",
-        "7 ACTIVE",
-        "No surprise bills",
-        ("#06110f", "#102f26", "#43f19a", "#72d7ff"),
-        -2.2,
-        820,
-    ),
-    Scene(
-        "03-weekly-audit",
+        "01-weekly-audit",
         "audit-result-top.png",
         "WEEKLY AUDIT",
         "Turn the week into a clear money plan",
@@ -86,23 +64,23 @@ SCENES = [
         820,
     ),
     Scene(
-        "04-budget-buckets",
-        "budget-top.png",
-        "STARTER BUDGET",
-        "Build a plan that adapts to real life",
-        "Use tracked bills and audit context to seed editable buckets without spreadsheet work.",
-        "4 BUCKETS",
-        "Editable plan",
-        ("#070b15", "#122a4b", "#72d7ff", "#9b6cff"),
-        2.4,
-        820,
+        "02-safe-to-spend",
+        "dashboard-top.png",
+        "SAFE-TO-SPEND",
+        "Know what's safe to spend",
+        "Catalyst turns cash, bills, buffers, and timing into one calm weekly money signal.",
+        "A+ SNAPSHOT",
+        "Clear next move",
+        ("#050812", "#10233f", "#43f19a", "#9b6cff"),
+        -3.0,
+        805,
     ),
     Scene(
-        "05-card-rewards",
-        "rewards-tracker-top.png",
-        "CARD REWARDS",
+        "03-best-card",
+        "best-card-result-top.png",
+        "BEST CARD",
         "Know the card to use before you pay",
-        "Compare rewards, balances, bonuses, and offers before the purchase decision happens.",
+        "Compare rewards, balances, and offers, then get the right card to swipe at checkout.",
         "BEST CARD",
         "Smarter checkout",
         ("#080711", "#2b1643", "#9b6cff", "#43f19a"),
@@ -110,7 +88,19 @@ SCENES = [
         835,
     ),
     Scene(
-        "06-ask-ai",
+        "04-bills-renewals",
+        "bills-top.png",
+        "BILLS + RENEWALS",
+        "Catch recurring spend before it catches you",
+        "See subscriptions, due dates, and monthly load before the account balance surprises you.",
+        "7 ACTIVE",
+        "No surprise bills",
+        ("#06110f", "#102f26", "#43f19a", "#72d7ff"),
+        -2.2,
+        820,
+    ),
+    Scene(
+        "05-ask-ai",
         "chat-history-top.png",
         "ASK AI",
         "Ask sharper questions about your money",
@@ -122,52 +112,64 @@ SCENES = [
         815,
     ),
     Scene(
-        "07-private-backups",
-        "backup-top.png",
-        "PRIVATE BACKUPS",
-        "Restore your money record with confidence",
-        "Encrypted exports help keep your bills, budgets, and setup portable and recoverable.",
-        "ENCRYPTED",
-        "Built to retain trust",
-        ("#07090d", "#10241b", "#43f19a", "#72d7ff"),
-        -2.7,
-        830,
+        "06-budget-buckets",
+        "budget-top.png",
+        "STARTER BUDGET",
+        "Build a plan that adapts to real life",
+        "Use tracked bills and audit context to seed editable buckets without spreadsheet work.",
+        "4 BUCKETS",
+        "Editable plan",
+        ("#070b15", "#122a4b", "#72d7ff", "#9b6cff"),
+        2.4,
+        820,
     ),
     Scene(
-        "08-vault",
-        "vault-middle.png",
-        "CONNECTED VAULT",
-        "See every institution in one clean view",
-        "Track cash, cards, investments, and holdings without losing the calm flat app feel.",
-        "FULL VAULT",
-        "Institutions visible",
-        ("#050812", "#10241b", "#43f19a", "#72d7ff"),
-        2.6,
-        825,
-    ),
-    Scene(
-        "09-audit-result",
-        "audit-result-top.png",
-        "AUDIT RESULT",
-        "Know exactly what changed this week",
-        "Readable results turn cash pressure, spending moves, and priorities into a usable plan.",
-        "A+ BRIEFING",
-        "Actionable summary",
-        ("#06080f", "#171f33", "#72d7ff", "#9b6cff"),
-        -2.4,
-        825,
-    ),
-    Scene(
-        "10-ledger",
+        "07-ledger",
         "ledger-top.png",
         "REWARDS LEDGER",
-        "Keep purchase history honest",
-        "Review recent transactions, missed rewards, and card choices from the same portfolio hub.",
+        "Keep every reward and purchase honest",
+        "Review recent transactions, missed rewards, and card choices from one portfolio hub.",
         "LIVE LEDGER",
         "Spend record",
         ("#050812", "#211736", "#9b6cff", "#43f19a"),
         3.1,
         825,
+    ),
+    Scene(
+        "08-vault",
+        "vault-middle.png",
+        "CONNECTED VAULT",
+        "See every account in one clean view",
+        "Track cash, cards, investments, and holdings without losing the calm, flat app feel.",
+        "FULL VAULT",
+        "Accounts visible",
+        ("#050812", "#10241b", "#43f19a", "#72d7ff"),
+        2.6,
+        825,
+    ),
+    Scene(
+        "09-financial-profile",
+        "financial-profile-top.png",
+        "YOUR PROFILE",
+        "Tuned to your real money life",
+        "Set income, pay cadence, and goals so every audit and plan reflects your situation.",
+        "PERSONAL",
+        "Fits your life",
+        ("#06080f", "#171f33", "#72d7ff", "#9b6cff"),
+        -2.4,
+        825,
+    ),
+    Scene(
+        "10-private-backups",
+        "backup-top.png",
+        "PRIVATE BACKUPS",
+        "Your data stays yours",
+        "Local-first records with encrypted exports - no ad tracking, no selling your data.",
+        "ENCRYPTED",
+        "Private by design",
+        ("#07090d", "#10241b", "#43f19a", "#72d7ff"),
+        -2.7,
+        830,
     ),
 ]
 
@@ -252,14 +254,25 @@ def add_grain(img: Image.Image, opacity: int = 16) -> Image.Image:
     return Image.alpha_composite(img.convert("RGBA"), grain)
 
 
-def draw_orbs(canvas: Image.Image, scene: Scene) -> None:
+def add_atmosphere(canvas: Image.Image, scene: Scene) -> None:
     _, _, accent, warm = scene.colors
     layer = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
     ld = ImageDraw.Draw(layer)
-    ld.rounded_rectangle((-70, 188, CANVAS[0] + 70, 520), radius=0, fill=(*hex_to_rgb(accent), 18))
-    ld.rounded_rectangle((-80, CANVAS[1] - 610, CANVAS[0] + 80, CANVAS[1] - 118), radius=0, fill=(*hex_to_rgb(warm), 16))
-    ld.line((72, 188, CANVAS[0] - 72, 188), fill=(*hex_to_rgb(warm), 52), width=1)
-    ld.line((72, CANVAS[1] - 610, CANVAS[0] - 72, CANVAS[1] - 610), fill=(*hex_to_rgb(accent), 42), width=1)
+    w, h = CANVAS
+
+    ld.ellipse(
+        (-int(w * 0.36), int(h * 0.08), int(w * 0.76), int(h * 0.58)),
+        fill=(*hex_to_rgb(accent), 26),
+    )
+    ld.ellipse(
+        (int(w * 0.38), int(h * 0.46), int(w * 1.18), int(h * 1.04)),
+        fill=(*hex_to_rgb(warm), 18),
+    )
+    ld.ellipse(
+        (int(w * 0.04), int(h * 0.58), int(w * 0.78), int(h * 1.12)),
+        fill=(255, 255, 255, 8),
+    )
+    layer = layer.filter(ImageFilter.GaussianBlur(150))
     canvas.alpha_composite(layer)
 
 
@@ -367,7 +380,7 @@ def perspective_phone(phone: Image.Image, rotation: float) -> Image.Image:
 def render_scene(scene: Scene) -> Path:
     canvas = add_grain(gradient_background(CANVAS, scene.colors), 12)
     draw = ImageDraw.Draw(canvas, "RGBA")
-    draw_orbs(canvas, scene)
+    add_atmosphere(canvas, scene)
 
     margin_x = 72
     canvas.alpha_composite(icon_badge(), (margin_x, 64))

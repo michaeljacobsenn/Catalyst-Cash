@@ -14,15 +14,27 @@ function sliceBetween(source: string, startNeedle: string, endNeedle: string) {
 }
 
 describe("Dashboard visual treatment", () => {
-  it("freedom score color leads capital while safety color leads next-action reads", async () => {
+  it("capital sign leads capital color while safety color leads next-action reads", async () => {
     const dashboardSource = await readText("src/modules/tabs/DashboardTab.tsx");
     const capitalSource = sliceBetween(dashboardSource, 'aria-labelledby="money-snapshot-capital-position"', "</section>");
     const nextActionSource = sliceBetween(dashboardSource, 'aria-label="Money Snapshot next action"', "</section>");
 
-    expect(capitalSource).toContain("color: privacyMode ? T.text.dim : freedomScoreColor");
+    expect(dashboardSource).toContain("function getCapitalPositionColor");
+    expect(dashboardSource).toContain("if (value < 0) return T.status.red");
+    expect(dashboardSource).toContain("return T.status.blue");
+    expect(capitalSource).toContain("color: privacyMode ? T.text.dim : capitalPositionColor");
     expect(capitalSource).not.toContain("color: privacyMode ? T.text.dim : T.text.primary");
     expect(nextActionSource).toContain("color: safetyColor");
     expect(nextActionSource).not.toContain("color: T.accent.primary");
+  });
+
+  it("uses calm primary-risk language when the safety model is stable", async () => {
+    const dashboardSource = await readText("src/modules/tabs/DashboardTab.tsx");
+
+    expect(dashboardSource).toContain("function getPrimaryRiskLabel");
+    expect(dashboardSource).toContain("Pending charges are already counted");
+    expect(dashboardSource).toContain("Pending charges are driving the pressure");
+    expect(dashboardSource).toContain('const isStable = safetyLevel !== "urgent" && safetyLevel !== "caution"');
   });
 
   it("navy retreats to Dashboard command and link surfaces", async () => {

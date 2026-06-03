@@ -46,7 +46,7 @@ import {
   summarizeReconnectRequired,
   trackPlaidStaleSnapshotSeen,
 } from "../portfolio/plaidStatus.js";
-import { formatPlaidSyncDateShort,usePlaidSync } from "../usePlaidSync.js";
+import { formatPlaidSyncDateShort,PLAID_STALE_SYNC_THRESHOLD_MS,usePlaidSync } from "../usePlaidSync.js";
 import { fmt } from "../utils.js";
 import { appendOtherAssetToConfig, appendSavingsGoalToConfig } from "../portfolio/addTrackedEntity.js";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
@@ -248,21 +248,35 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     () => splitPlaidInstitutionsByReconnect(stalePlaidInstitutions, plaidReconnectStatus),
     [stalePlaidInstitutions, plaidReconnectStatus]
   );
+  // A "connected but cached" institution is one whose Plaid balance-freshness lags
+  // the freshest sibling. Right after a manual full refresh, Plaid frequently throttles
+  // some institutions, so they would instantly read "cached" even though the user just
+  // refreshed. Suppress that pill for a grace window after the most recent sync so we
+  // don't nag immediately post-refresh. Reconnect prompts are never suppressed.
+  const recentlyRefreshed = useMemo(() => {
+    if (!lastPlaidSyncAt) return false;
+    return Date.now() - lastPlaidSyncAt.getTime() < PLAID_STALE_SYNC_THRESHOLD_MS;
+  }, [lastPlaidSyncAt]);
+  const connectedButCachedEntries = useMemo(
+    () => (recentlyRefreshed ? [] : stalePlaidBreakdown.connectedButCached),
+    [recentlyRefreshed, stalePlaidBreakdown.connectedButCached]
+  );
   const staleConnectedNameSummary = useMemo(() => {
-    const entries = stalePlaidBreakdown.connectedButCached || [];
-    if (!entries.length) return null;
-    const preview = entries.slice(0, 2).map((entry) => entry.name).join(", ");
-    return entries.length > 2 ? `${preview}, and ${entries.length - 2} more` : preview;
-  }, [stalePlaidBreakdown]);
+    if (!connectedButCachedEntries.length) return null;
+    const preview = connectedButCachedEntries.slice(0, 2).map((entry) => entry.name).join(", ");
+    return connectedButCachedEntries.length > 2
+      ? `${preview}, and ${connectedButCachedEntries.length - 2} more`
+      : preview;
+  }, [connectedButCachedEntries]);
   const reconnectRequiredSummary = useMemo(() => {
     return summarizeReconnectRequired(stalePlaidBreakdown.reconnectRequired);
   }, [stalePlaidBreakdown]);
   const staleSnapshotExposureEntries = useMemo(
     () => [
-      ...stalePlaidBreakdown.connectedButCached,
+      ...connectedButCachedEntries,
       ...stalePlaidBreakdown.reconnectRequired,
     ],
-    [stalePlaidBreakdown]
+    [connectedButCachedEntries, stalePlaidBreakdown.reconnectRequired]
   );
 
   useEffect(() => {
@@ -285,7 +299,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     [cards, bankAccounts, financialConfig?.acknowledgedDuplicateKeys]
   );
   const portfolioFreshnessLabel = useMemo(() => {
-    const cachedCount = stalePlaidBreakdown.connectedButCached.length;
+    const cachedCount = connectedButCachedEntries.length;
     if (cachedCount > 0 && lastPlaidSyncDateShort) {
       return `Last refresh ${lastPlaidSyncDateShort}. ${cachedCount} linked ${cachedCount === 1 ? "institution is" : "institutions are"} waiting for the next live sync.`;
     }
@@ -302,8 +316,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       return "Manual balances are saved on this iPhone. Tap + to add more, or choose Link with Plaid from the add sheet.";
     }
     return "Tap + to add accounts manually or link a bank for automatic balances and ledger sync.";
-  }, [hasManualPortfolioItems, hasPlaidLinkedItems, lastPlaidSyncDateShort, stalePlaidBreakdown.connectedButCached.length]);
-  const portfolioFreshnessTone = stalePlaidBreakdown.connectedButCached.length > 0 ? T.status.amber : T.text.secondary;
+  }, [hasManualPortfolioItems, hasPlaidLinkedItems, lastPlaidSyncDateShort, connectedButCachedEntries.length]);
+  const portfolioFreshnessTone = connectedButCachedEntries.length > 0 ? T.status.amber : T.text.secondary;
 
   useEffect(() => {
     let cancelled = false;
@@ -676,7 +690,9 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
         ...keepCard,
         id: keepCard.id,
         institution: keepCard.institution || removeCard.institution,
-        name: keepCard.name || removeCard.name,
+        // A name the user explicitly set wins over a Plaid-imported one on merge.
+        name: (removeCard._nameUserSet && !keepCard._nameUserSet ? removeCard.name : keepCard.name) || removeCard.name,
+        ...(keepCard._nameUserSet || removeCard._nameUserSet ? { _nameUserSet: true } : {}),
         nickname: keepCard.nickname || removeCard.nickname || "",
         notes: keepCard.notes || removeCard.notes || "",
         last4: keepCard.last4 || removeCard.last4 || removeCard.mask || null,
@@ -720,7 +736,9 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       ...keepBank,
       id: keepBank.id,
       bank: keepBank.bank || removeBank.bank,
-      name: keepBank.name || removeBank.name,
+      // A name the user explicitly set wins over a Plaid-imported one on merge.
+      name: (removeBank._nameUserSet && !keepBank._nameUserSet ? removeBank.name : keepBank.name) || removeBank.name,
+      ...(keepBank._nameUserSet || removeBank._nameUserSet ? { _nameUserSet: true } : {}),
       notes: keepBank.notes || removeBank.notes || "",
       _plaidAccountId: removeBank._plaidAccountId,
       _plaidConnectionId: removeBank._plaidConnectionId,

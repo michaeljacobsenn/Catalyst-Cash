@@ -81,6 +81,48 @@ function buildFreedomVerdict(label?: string | null, score?: number | null) {
   return `${cleanLabel}: ${detail}`;
 }
 
+function getCapitalPositionColor(value: number | null, scoreColor: string) {
+  if (value == null) return scoreColor;
+  if (value < 0) return T.status.red;
+  if (value === 0) return T.status.amber;
+  return T.status.blue;
+}
+
+function getPrimaryRiskLabel(primaryRisk: string | null | undefined, safetyLevel: string | null | undefined) {
+  const isStable = safetyLevel !== "urgent" && safetyLevel !== "caution";
+  if (isStable) {
+    switch (primaryRisk) {
+      case "floor-gap":
+        return "Cash floor is covered";
+      case "pending":
+        return "Pending charges are already counted";
+      case "bills":
+        return "Upcoming bills are covered";
+      case "card-minimums":
+        return "Card minimums are covered";
+      case "score":
+        return "Audit score is steady";
+      default:
+        return "No major near-term issue detected";
+    }
+  }
+
+  switch (primaryRisk) {
+    case "floor-gap":
+      return "Floor coverage needs attention";
+    case "pending":
+      return "Pending charges are driving the pressure";
+    case "bills":
+      return "Upcoming bills are driving the pressure";
+    case "card-minimums":
+      return "Card minimums are driving the pressure";
+    case "score":
+      return "Overall audit health needs attention";
+    default:
+      return "No major near-term issue detected";
+  }
+}
+
 function parseTrendCurrency(value: unknown) {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value !== "string") return null;
@@ -530,13 +572,7 @@ export default memo(function DashboardTab({
   const safetyIcon =
     safetySnapshot.level === "urgent" ? <AlertTriangle size={14} color={safetyColor} strokeWidth={2.5} />
     : <Shield size={14} color={safetyColor} strokeWidth={2.5} />;
-  const primaryRiskLabel =
-    safetySnapshot.primaryRisk === "floor-gap" ? "Floor coverage needs attention"
-    : safetySnapshot.primaryRisk === "pending" ? "Pending charges are driving the pressure"
-    : safetySnapshot.primaryRisk === "bills" ? "Upcoming bills are driving the pressure"
-    : safetySnapshot.primaryRisk === "card-minimums" ? "Card minimums are driving the pressure"
-    : safetySnapshot.primaryRisk === "score" ? "Overall audit health needs attention"
-    : "No major near-term issue detected";
+  const primaryRiskLabel = getPrimaryRiskLabel(safetySnapshot.primaryRisk, safetySnapshot.level);
   const nextActionBrief = buildDashboardNextAction(structuredNextAction);
   const insightSentences = splitDashboardSentences(hs?.narrative)
     .filter((sentence) => !summary || sentence.toLowerCase() !== summary.toLowerCase())
@@ -555,6 +591,7 @@ export default memo(function DashboardTab({
     : latestFreedomScore >= 75 ? T.status.green
     : latestFreedomScore >= 55 ? T.status.amber
     : T.status.red;
+  const capitalPositionColor = getCapitalPositionColor(latestCapitalPosition, freedomScoreColor);
   const moneySnapshotTrend = useMemo(
     () => {
       if (current?.isTest) {
@@ -705,7 +742,7 @@ export default memo(function DashboardTab({
                  steps={isCompactWidth ? [T.type.heroMd, T.type.heroSm, T.type["3xl"]] : [T.type.heroLg, T.type.heroMd, T.type.heroSm]}
                  style={{
                    fontWeight: 950,
-                   color: privacyMode ? T.text.dim : freedomScoreColor,
+                   color: privacyMode ? T.text.dim : capitalPositionColor,
                    letterSpacing: 0,
                    fontFamily: T.font.display,
                  }}

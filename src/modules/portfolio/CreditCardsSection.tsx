@@ -273,6 +273,8 @@ export default function CreditCardsSection({
                         ...c,
                         institution: editForm.institution || c.institution,
                         name: (editForm.name || "").trim() || c.name,
+                        // Lock the name against Plaid auto-naming once the user edits it.
+                        ...((editForm.name || "").trim() ? { _nameUserSet: true } : {}),
                         balance: editForm.balance === "" ? null : optionalNumber(editForm.balance) ?? 0,
                         limit: optionalNumber(editForm.limit),
                         annualFee: optionalNumber(editForm.annualFee),

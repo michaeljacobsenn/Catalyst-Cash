@@ -45,6 +45,8 @@ export interface TacticalPlaybookFallbackCopy {
   message: string;
 }
 
+export type MoveCheckLookup = Record<string | number, boolean | undefined>;
+
 export interface TimelineRow {
   date: string;
   label: string;
@@ -239,6 +241,17 @@ export function buildTacticalPlaybookData({
   }
 
   return { items: [], fallbackSource: null };
+}
+
+export function getMoveChecked(moveChecks: MoveCheckLookup = {}, index: number, item?: ParsedMoveItem | null): boolean {
+  if (Object.prototype.hasOwnProperty.call(moveChecks, index)) return Boolean(moveChecks[index]);
+  const key = String(index);
+  if (Object.prototype.hasOwnProperty.call(moveChecks, key)) return Boolean(moveChecks[key]);
+  return Boolean(item?.done);
+}
+
+export function countCheckedMoveItems(moveChecks: MoveCheckLookup = {}, moveItems: ParsedMoveItem[] = []): number {
+  return moveItems.reduce((count, item, index) => count + (getMoveChecked(moveChecks, index, item) ? 1 : 0), 0);
 }
 
 export function describeTacticalPlaybookFallback(

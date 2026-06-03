@@ -323,4 +323,39 @@ describe("subscription auto-detection", () => {
 
     expect(candidates).toHaveLength(0);
   });
+
+  it("detects a recurring merchant that is not in the curated keyword list", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        {
+          id: "acme-jan",
+          description: "ACME ROBOTICS CLOUD",
+          amount: 42,
+          date: "2026-01-09",
+          category: "general services",
+        },
+        {
+          id: "acme-feb",
+          description: "ACME ROBOTICS CLOUD",
+          amount: 42,
+          date: "2026-02-09",
+          category: "general services",
+        },
+        {
+          id: "acme-mar",
+          description: "ACME ROBOTICS CLOUD",
+          amount: 42,
+          date: "2026-03-09",
+          category: "general services",
+        },
+      ],
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      name: "Acme Robotics Cloud",
+      intervalUnit: "months",
+      amount: 42,
+    });
+  });
 });

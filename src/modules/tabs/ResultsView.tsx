@@ -32,7 +32,9 @@ import {
   buildResultsInvestmentsSummary,
   buildTacticalPlaybookData,
   cleanAllocationLead,
+  countCheckedMoveItems,
   describeTacticalPlaybookFallback,
+  getMoveChecked,
 } from "./resultsView/model";
 
 import type { AuditRecord, MoveCheckState, ParsedMoveItem } from "../../types/index.js";
@@ -44,7 +46,7 @@ import { useSettings } from "../contexts/SettingsContext.js";
 interface ResultsViewProps {
   audit: AuditRecord | null;
   moveChecks: MoveCheckState;
-  onToggleMove: (index: number) => void;
+  onToggleMove: (index: number, item?: ParsedMoveItem) => void;
   onUpdateMoveAssignment?: ((index: number, patch: { sourceAccountId?: string | null; targetAccountId?: string | null }) => void) | null;
   streak?: number;
   themeTick?: number;
@@ -584,6 +586,10 @@ export default memo(function ResultsView({
     [parsed.moveItems, parsed.structured?.weeklyMoves, parsed.weeklyMoves, sections?.moves]
   );
   const displayMoveItems = tacticalPlaybook.items;
+  const checkedMoveCount = useMemo(
+    () => countCheckedMoveItems(moveChecks, displayMoveItems),
+    [moveChecks, displayMoveItems]
+  );
   const nextActionNarrative = useMemo(() => {
     if (baseNextActionNarrative) return baseNextActionNarrative;
     const firstMove = displayMoveItems[0];
@@ -1007,7 +1013,7 @@ export default memo(function ResultsView({
 
       {displayMoveItems.length > 0 &&
         (() => {
-          const done = Object.values(moveChecks).filter(Boolean).length;
+          const done = checkedMoveCount;
           const total = displayMoveItems.length;
           const pct = Math.round((done / total) * 100);
           const pctColor =
@@ -1230,9 +1236,9 @@ export default memo(function ResultsView({
                   {nextActionCard?.detail ? formatAuditDisplayText(stripPaycheckParens(nextActionCard.detail)) : <Md text={formatAuditDisplayText(stripPaycheckParens(nextActionNarrative))} />}
                 </div>
               )}
-              {displayMoveItems[0] && !moveChecks[0] ? (
+              {displayMoveItems[0] && !getMoveChecked(moveChecks, 0, displayMoveItems[0]) ? (
                 <div style={{ display: "flex", justifyContent: "flex-start", paddingTop: T.spacing.xs }}>
-                  <Button variant="primary" icon={<CheckSquare size={16} />} onClick={() => onToggleMove(0)}>
+                  <Button variant="primary" icon={<CheckSquare size={16} />} onClick={() => onToggleMove(0, displayMoveItems[0])}>
                     Mark top move done
                   </Button>
                 </div>
@@ -1260,7 +1266,7 @@ export default memo(function ResultsView({
         />
         {displayMoveItems.length > 0 && (
           <section aria-label="Tactical Playbook" style={{ ...sectionOpenStyle(SECTION_TONES.action), padding: "22px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
-            <PlainSectionHeading title="Recommended Steps" icon={CheckSquare} color={T.accent.primary} meta={`${Object.values(moveChecks).filter(Boolean).length}/${displayMoveItems.length} complete`} />
+            <PlainSectionHeading title="Recommended Steps" icon={CheckSquare} color={T.accent.primary} meta={`${checkedMoveCount}/${displayMoveItems.length} complete`} />
             {tacticalPlaybook.fallbackSource && (
               <div
                 style={{
@@ -1280,8 +1286,8 @@ export default memo(function ResultsView({
                   key={index}
                   item={moveItem}
                   index={index}
-                  checked={moveChecks[index] || false}
-                  onToggle={() => onToggleMove(index)}
+                  checked={getMoveChecked(moveChecks, index, moveItem)}
+                  onToggle={() => onToggleMove(index, moveItem)}
                   detail={
                     (() => {
                       const assignmentUi = moveAssignmentUi[index] || { classification: null, targetOptions: [], sourceOptions: [] };

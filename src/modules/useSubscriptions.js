@@ -354,7 +354,12 @@ export function buildDetectedSubscriptionCandidates({
         const subcategoryText = String(t.subcategory || "").toLowerCase();
         const signal = getRecurringSignal(desc, categoryText, subcategoryText);
 
-        if (!signal.matched) continue;
+        // Recall over keyword coverage: we no longer drop a transaction just because
+        // its merchant isn't in our curated keyword/category lists. Any merchant that
+        // recurs (>=2 times) with a stable amount and a regular cadence is a candidate;
+        // the per-lane cadence + amount-consistency checks below supply the precision.
+        // Known recurring categories still get a precise label via signal.category;
+        // everything else falls back to "subs".
         if (HARD_IGNORE_KEYWORDS.some(k => desc.includes(k))) continue;
         if (
             SOFT_PAYMENT_NOISE_KEYWORDS.some(k => desc.includes(k)) &&

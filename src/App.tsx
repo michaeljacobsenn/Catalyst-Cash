@@ -59,7 +59,7 @@
   import { useToast } from "./modules/Toast.js";
   import { GlobalStyles } from "./modules/ui.js";
   import { db } from "./modules/utils.js";
-  import type { AuditRecord,BankAccount,Card as CardType,CatalystCashConfig,NonCardDebt,ParsedAudit,PlaidInvestmentAccount,Renewal } from "./types/index.js";
+  import type { AuditRecord,BankAccount,Card as CardType,CatalystCashConfig,NonCardDebt,ParsedAudit,ParsedMoveItem,PlaidInvestmentAccount,Renewal } from "./types/index.js";
 // Payday reminder scheduling is handled in SettingsContext
 installGlobalHandlers();
 const SetupWizard = lazy(() => import("./modules/tabs/SetupWizard.js"));
@@ -95,6 +95,13 @@ function isNumericInput(element: EventTarget | null): element is HTMLInputElemen
   if (!(element instanceof HTMLInputElement)) return false;
   const inputMode = String(element.inputMode || "").toLowerCase();
   return element.type === "number" || inputMode === "decimal" || inputMode === "numeric";
+}
+
+function getMoveCheckedState(checks: Record<string | number, boolean | undefined> = {}, index: string | number, move?: ParsedMoveItem | null) {
+  if (Object.prototype.hasOwnProperty.call(checks, index)) return Boolean(checks[index]);
+  const key = String(index);
+  if (Object.prototype.hasOwnProperty.call(checks, key)) return Boolean(checks[key]);
+  return Boolean(move?.done);
 }
 
 function CatalystCashShell() {
@@ -173,6 +180,7 @@ function CatalystCashShell() {
     dismissNotifPrePrompt,
     financialConfig,
     setFinancialConfig,
+    themeMode,
     themeTick,
     isSettingsReady,
     rehydrateSettings,
@@ -508,18 +516,22 @@ function CatalystCashShell() {
     setHeaderHidden,
     lastScrollY,
   });
-  const toggleMove = async i => {
+  const toggleMove = async (i: string | number, displayedMove?: ParsedMoveItem) => {
     haptic.light();
+    const moveIndex = Number(i);
+    const moveKey = String(i);
     if (viewing) {
-      const updatedChecks = { ...(viewing.moveChecks || {}), [i]: !(viewing.moveChecks || {})[i] };
+      const nextChecked = !getMoveCheckedState(viewing.moveChecks || {}, moveKey, displayedMove);
+      const updatedChecks = { ...(viewing.moveChecks || {}), [moveKey]: nextChecked };
       const updatedViewing = normalizeAuditRecordNextAction({ ...viewing, moveChecks: updatedChecks }) as AuditRecord;
       setViewing(updatedViewing);
       const nh = normalizeAuditHistoryNextAction(history.map(a => (a.ts === viewing.ts ? updatedViewing : a))) as AuditRecord[];
       setHistory(nh);
       await db.set("audit-history", nh);
     } else {
-      const moveKey = String(i);
-      const isCurrentlyChecked = Boolean(moveChecks[i] || moveChecks[moveKey]);
+      const currentMove = Number.isInteger(moveIndex) ? current?.parsed?.moveItems?.[moveIndex] : null;
+      const move = displayedMove || currentMove || null;
+      const isCurrentlyChecked = getMoveCheckedState(moveChecks, moveKey, move);
       const alreadyApplied = Boolean(current?.appliedMoveEffects?.[moveKey]);
       const currentAssignment = current?.moveAssignments?.[moveKey] || null;
       if (isCurrentlyChecked && alreadyApplied) {
@@ -530,7 +542,6 @@ function CatalystCashShell() {
       let nextAppliedMoveEffects = current?.appliedMoveEffects || {};
       const nextChecked = !isCurrentlyChecked;
       if (current && nextChecked && !current.isTest) {
-        const move = current.parsed?.moveItems?.[i] || null;
         const moveText = move?.text || "";
         const assignmentOptions = getMoveAssignmentOptions({
           move,
@@ -565,7 +576,7 @@ function CatalystCashShell() {
         }
       }
 
-      const n = { ...moveChecks, [i]: nextChecked };
+      const n = { ...moveChecks, [moveKey]: nextChecked };
       setMoveChecks(n);
       db.set("move-states", n);
       if (current) {
@@ -869,7 +880,7 @@ function CatalystCashShell() {
   });
   useLoadReadyHaptic(ready);
 
-  if (!ready || !launchAnimationComplete) return <LoadingScreen />;
+  if (!ready || !launchAnimationComplete) return <LoadingScreen themeMode={themeMode} />;
 
   if (!onboardingComplete)
     return (

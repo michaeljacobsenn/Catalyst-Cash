@@ -9,6 +9,7 @@ import {
   formatTransactionTime,
   getCategoryLabel,
   getNormalizedCategoryKey,
+  isRewardEligibleTransaction,
   isTransactionInSameMonth,
   normalizeTransactionResult,
 } from "./helpers";
@@ -128,6 +129,21 @@ describe("transaction feed helpers", () => {
     expect(comparison?.optimalRewardValue).toBeCloseTo(2);
     expect(comparison?.incrementalRewardValue).toBeCloseTo(0.5);
     expect(comparison?.usedOptimal).toBe(false);
+  });
+
+  it("does not rank cards for transfers, payments, or investment contributions", () => {
+    const cards = [{ id: "best", name: "Capital One Venture X Rewards Credit Card" }] as never[];
+    const nonPurchases = [
+      { amount: 325, category: "transfer", description: "Transfer to Emergency Fund" },
+      { amount: 500, category: "investment", description: "Roth IRA Contribution" },
+      { amount: 350, category: "investment", description: "401(k) Contribution" },
+      { amount: 967, category: "payments", description: "Extra payment to SavorOne" },
+    ];
+
+    for (const transaction of nonPurchases) {
+      expect(isRewardEligibleTransaction(transaction)).toBe(false);
+      expect(buildRewardComparison(transaction, cards, undefined)).toBeNull();
+    }
   });
 
   it("preserves best-card caveats in reward comparisons", () => {

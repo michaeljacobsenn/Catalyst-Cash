@@ -369,7 +369,9 @@ export default function PlaidSection({
       const nextNonCardDebts = disconnectedState.nonCardDebtsChanged
         ? disconnectedState.updatedNonCardDebts
         : nonCardDebts;
-      await purgeStoredTransactionsForConnection(conn).catch(() => 0);
+      if (!keepManual) {
+        await purgeStoredTransactionsForConnection(conn).catch(() => 0);
+      }
       await reloadConnections({
         cards: disconnectedState.updatedCards,
         bankAccounts: disconnectedState.updatedBankAccounts,

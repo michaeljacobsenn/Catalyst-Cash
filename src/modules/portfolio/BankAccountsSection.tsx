@@ -134,6 +134,8 @@ export default function BankAccountsSection({
                         bank: editBankForm.bank || a.bank,
                         accountType: nextAccountType,
                         name: (editBankForm.name || "").trim() || a.name,
+                        // Lock the name against Plaid auto-naming once the user edits it.
+                        ...((editBankForm.name || "").trim() ? { _nameUserSet: true } : {}),
                         balance: editBankForm.balance === "" ? null : optionalNumber(editBankForm.balance) ?? 0,
                         apy: optionalNumber(editBankForm.apy),
                         notes: editBankForm.notes,

@@ -174,6 +174,22 @@ const PAYMENT_DESCRIPTION_PATTERNS = [
   /\bautopay\b/i,
 ];
 
+const NON_REWARD_CATEGORY_KEYS = new Set([
+  "fees and interest",
+  "income",
+  "investment",
+  "payments",
+  "transfer",
+]);
+
+const NON_REWARD_DESCRIPTION_PATTERNS = [
+  /\b(?:ach|wire)?\s*transfer\b/i,
+  /\b(?:roth|traditional)?\s*ira\s+contribution\b/i,
+  /\b401\s*\(?k\)?\s+contribution\b/i,
+  /\b(?:credit card|card|loan|mortgage)\s+payment\b/i,
+  /\bpayment thank you\b/i,
+];
+
 export function formatDateHeader(dateStr: string) {
   const d = new Date(dateStr + "T12:00:00");
   const today = new Date();
@@ -239,6 +255,14 @@ export function getNormalizedCategoryKey(category: string | null | undefined, de
 export function getCategoryLabel(category: string | null | undefined, description: string | null | undefined = "") {
   const key = getNormalizedCategoryKey(category, description);
   return CATEGORY_LABELS[key] || key.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+export function isRewardEligibleTransaction(txn: TransactionRewardInput | null | undefined) {
+  if (!txn || txn.isCredit || !txn.category || !(Number(txn.amount) > 0)) return false;
+  const description = `${txn.description || ""} ${txn.name || ""} ${txn.merchantName || ""}`.trim();
+  const categoryKey = getNormalizedCategoryKey(txn.category, description);
+  if (NON_REWARD_CATEGORY_KEYS.has(categoryKey)) return false;
+  return !NON_REWARD_DESCRIPTION_PATTERNS.some((pattern) => pattern.test(description));
 }
 
 export function formatRewardRate(yieldValue: number | null | undefined) {
@@ -329,7 +353,7 @@ export function buildRewardComparison(
   customValuations: CustomValuations | undefined,
   options: { usedCaps?: Record<string, Record<string, number> | number | string>; activeOffers?: RewardOffer[] } = {}
 ) {
-  if (!txn || txn.isCredit || !txn.category || txn.amount <= 0 || !Array.isArray(cards) || cards.length === 0) {
+  if (!isRewardEligibleTransaction(txn) || !Array.isArray(cards) || cards.length === 0) {
     return null;
   }
 
@@ -456,7 +480,7 @@ export function estimateRewardCapUsage(cards: PortfolioCard[], transactions: Tra
   const cycleStarts = new Map<string, string>();
 
   return transactions.reduce<RewardCapSpendMap>((acc, txn) => {
-    if (!txn || txn.isCredit || (Number(txn.amount) || 0) <= 0) return acc;
+    if (!isRewardEligibleTransaction(txn)) return acc;
     const linkedCardId = String(txn.linkedCardId || "").trim();
     if (!linkedCardId || !txn.date) return acc;
     const card = cardMap.get(linkedCardId);

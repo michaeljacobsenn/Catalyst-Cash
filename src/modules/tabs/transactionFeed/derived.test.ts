@@ -191,6 +191,47 @@ describe("transaction feed derived state", () => {
     expect(summary.badTxns + summary.optimalTxns).toBe(2);
   });
 
+  it("does not attach reward callouts to transfer or investment ledger rows", () => {
+    const { transactions, summary } = analyzeTransactionRewards(
+      [
+        {
+          id: "transfer",
+          date: currentMonthDate(12),
+          amount: 325,
+          category: "transfer",
+          description: "Transfer to Emergency Fund",
+          accountName: "Emergency Fund",
+        },
+        {
+          id: "roth",
+          date: currentMonthDate(11),
+          amount: 500,
+          category: "investment",
+          description: "Roth IRA Contribution",
+          accountName: "Roth IRA",
+        },
+        {
+          id: "purchase",
+          date: currentMonthDate(10),
+          amount: 36.4,
+          category: "Dining",
+          description: "Sweetgreen",
+          accountName: "Checking",
+          linkedBankAccountId: "bank_1",
+        },
+      ] as never[],
+      [{ id: "venture-x", name: "Capital One Venture X Rewards Credit Card" }] as never[],
+      undefined
+    );
+
+    expect(transactions.find((transaction) => transaction.id === "transfer")?.rewardComparison).toBeUndefined();
+    expect(transactions.find((transaction) => transaction.id === "transfer")?.optimalCard).toBeUndefined();
+    expect(transactions.find((transaction) => transaction.id === "roth")?.rewardComparison).toBeUndefined();
+    expect(transactions.find((transaction) => transaction.id === "roth")?.optimalCard).toBeUndefined();
+    expect(transactions.find((transaction) => transaction.id === "purchase")?.rewardComparison).toBeTruthy();
+    expect(summary.totalTxns).toBe(1);
+  });
+
   it("ignores tiny matched reward deltas so the ledger does not overstate noise", () => {
     const { summary } = analyzeTransactionRewards(
       [
