@@ -161,7 +161,7 @@ describe("usePlaidSync helpers", () => {
     });
   });
 
-  it("downgrades success when one institution is still showing cached data", () => {
+  it("frames a partially-cached refresh as neutral info, not a warning", () => {
     expect(
       summarizeSyncOutcome({
         requestedCount: 2,
@@ -172,7 +172,7 @@ describe("usePlaidSync helpers", () => {
       })
     ).toEqual({
       kind: "info",
-      message: "Live balances refreshed for 1 institution. 1 institution is still connected but showing older cached balances.",
+      message: "Refreshed 1 institution. 1 is showing balances from the last sync — pull to refresh anytime.",
     });
   });
 

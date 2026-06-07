@@ -323,16 +323,15 @@ export function summarizeSyncOutcome({
       kind: "info",
       message:
         staleCount === 1
-          ? `Live balances refreshed for ${freshSuccessCount} institution. 1 institution is still connected but showing older cached balances.`
-          : `Live balances refreshed for ${freshSuccessCount} institutions. ${staleCount} institutions are still connected but showing older cached balances.`,
+          ? `Refreshed ${freshSuccessCount} institution. 1 is showing balances from the last sync — pull to refresh anytime.`
+          : `Refreshed ${freshSuccessCount} institutions. ${staleCount} are showing balances from the last sync — pull to refresh anytime.`,
     };
   }
 
   if (staleCount > 0 && freshSuccessCount === 0) {
-    const institutionLabel = staleCount === 1 ? "institution is" : "institutions are";
     return {
       kind: "info",
-      message: `Catalyst is showing older cached balances. ${staleCount} connected ${institutionLabel} did not return fresh data.`,
+      message: "Showing balances from your last sync. Pull to refresh to check for newer numbers.",
     };
   }
 
@@ -395,13 +394,19 @@ function buildIssueWarningMessage(allIssues = []) {
   if (allIssues.length === 1) {
     return reconnectCount > 0
       ? `${issueNames || "This institution"} needs reconnect before live balances can resume.`
-      : `${issueNames || "This institution"} is showing saved balances until Plaid returns a fresh snapshot.`;
+      : `${issueNames || "This institution"} is showing balances from the last sync. Pull to refresh anytime.`;
   }
 
   if (reconnectCount > 0) {
     return `${allIssues.length} linked institutions need review. ${reconnectCount} ${reconnectCount === 1 ? "needs" : "need"} reconnect.`;
   }
-  return `${allIssues.length} linked institutions are showing saved balances. No action needed unless reconnect is marked.`;
+  return `${allIssues.length} institutions are showing balances from the last sync — no action needed.`;
+}
+
+// Cached/stale balances are normal in a cached-first model and should read as
+// neutral info, not an error. Only reconnect-required issues are user-actionable.
+function plaidIssuesNeedAction(issues = []) {
+  return issues.some((issue) => /reconnect/i.test(String(issue?.message || "")));
 }
 
 export async function refreshTransactionsAfterSync({
@@ -853,12 +858,16 @@ export function usePlaidSync({
           const issueWarning = buildIssueWarningMessage(allIssues);
           const warningMessage = appendSyncWarningDetail(issueWarning, transactionRefresh.warning);
           if (allIssues.length > 0 || !transactionRefresh.ok) {
+            const needsAction = plaidIssuesNeedAction(allIssues);
+            const issueHeaderCount = allIssues.length > 0 ? allIssues.length : 1;
             _setSyncState({
               phase: "warning",
               requestedCount,
               completedCount: progressCompleted || requestedCount,
               activeInstitution: "",
-              message: `Sync finished with ${allIssues.length > 0 ? allIssues.length : 1} issue${(allIssues.length > 0 ? allIssues.length : 1) === 1 ? "" : "s"}.`,
+              message: needsAction
+                ? `Sync finished with ${issueHeaderCount} issue${issueHeaderCount === 1 ? "" : "s"}.`
+                : "Balances shown are from your last sync.",
               warning: warningMessage,
               issues: allIssues,
               background: true,
@@ -896,12 +905,15 @@ export function usePlaidSync({
             );
           }
           if (allIssues.length > 0) {
+            const needsAction = plaidIssuesNeedAction(allIssues);
             _setSyncState({
               phase: "warning",
               requestedCount,
               completedCount: progressCompleted || requestedCount,
               activeInstitution: "",
-              message: `Sync finished with ${allIssues.length} issue${allIssues.length === 1 ? "" : "s"}.`,
+              message: needsAction
+                ? `Sync finished with ${allIssues.length} issue${allIssues.length === 1 ? "" : "s"}.`
+                : "Balances shown are from your last sync.",
               warning: buildIssueWarningMessage(allIssues),
               issues: allIssues,
               background,

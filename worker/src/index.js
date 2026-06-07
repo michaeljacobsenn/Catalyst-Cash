@@ -138,9 +138,14 @@ const PLAID_BALANCE_REFRESH_COOLDOWNS = {
   // Defensive non-zero value; free users skip maintain entirely (line ~1671) but
   // if gating ever lapses this prevents unbounded Plaid calls.
   free: 7 * 24 * 60 * 60 * 1000,
-  // Background auto-refresh: daily. Balances are the cheapest call ($0.10) and
-  // users expect recent data when they open the app. Manual force-sync overrides.
-  pro: 24 * 60 * 60 * 1000,
+  // Background auto-refresh: 48h. Balance is the ONLY per-request Plaid product
+  // (transactions/liabilities/investments are flat per-item subscriptions), so this
+  // cooldown is the primary lever on per-user Plaid cost. 24h->48h ~halves background
+  // balance-call volume for multi-institution Pro users with no perceived staleness:
+  // manual force-sync and on-view fetches always override, so an active user who
+  // wants a live number still gets one on demand. Rationale + ROI math:
+  // docs/ai/proposals/2026-06-07-plaid-refresh-roi.md.
+  pro: 48 * 60 * 60 * 1000,
 };
 const PLAID_TRANSACTION_REFRESH_COOLDOWNS = {
   free: 7 * 24 * 60 * 60 * 1000,
