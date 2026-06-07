@@ -107,6 +107,7 @@ export function buildRewardDecisionPromptContext({
   activeOffers,
   signupBonusProgress,
   missedRewards,
+  referenceDate = new Date(),
 }: {
   activeOffers?: RewardOffer[] | null;
   signupBonusProgress?: SignupBonusProgress[] | null;
@@ -118,10 +119,11 @@ export function buildRewardDecisionPromptContext({
     monthlyTotals?: Array<{ month: string; missedValue: number }>;
     details?: unknown[];
   } | null;
+  referenceDate?: Date;
 }) {
-  const offers = (Array.isArray(activeOffers) ? activeOffers : []).filter((offer) => isRewardOfferActionable(offer)).slice(0, 12).map((offer) => {
+  const offers = (Array.isArray(activeOffers) ? activeOffers : []).filter((offer) => isRewardOfferActionable(offer, referenceDate)).slice(0, 12).map((offer) => {
     const utilizationTarget = getRewardOfferUtilizationTarget(offer);
-    const usedValue = getEffectiveRewardOfferUsedValue(offer);
+    const usedValue = getEffectiveRewardOfferUsedValue(offer, referenceDate);
     return {
       cardId: offer.cardId || null,
       cardName: offer.cardName || null,
@@ -170,7 +172,7 @@ export function buildRewardDecisionPromptContext({
     activeWelcomeBonusCount: welcomeBonuses.length,
     retiredWelcomeBonusCount: retiredWelcomeBonuses.length,
     rankingInstruction:
-      "When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending. Completed or expired welcome bonuses are follow-up cleanup items, not active ranking value.",
+      "When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending. Expired or fully used activated offers are hidden from active ranking value. Completed or expired welcome bonuses are follow-up cleanup items, not active ranking value.",
     offers,
     welcomeBonuses,
     retiredWelcomeBonuses,

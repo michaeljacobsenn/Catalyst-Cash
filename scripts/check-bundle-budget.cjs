@@ -8,9 +8,9 @@ const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
-  portfolioShell: 5500, // +narrative block (Path B, 2026-05-29)
-  cardPortfolio: 90000,
-  cardWizard: 89500,
+  portfolioShell: 5700, // +merchant BrandMark fallback coverage (2026-06-07)
+  cardPortfolio: 92000, // +merchant BrandMark/domain coverage (2026-06-07)
+  cardWizard: 91000, // +Best Card offer expiry filtering context (2026-06-07)
   inputForm: 134000,
   settingsTab: 60000,
   setupWizard: 45000,
@@ -22,9 +22,9 @@ const budgets = {
   shellBootJs: 560000,
   negotiation: 45000,
   decisionRules: 30000,
-  rewardsCatalog: 78000, // +public offers / welcome-bonus catalog expansion (2026-05-29)
+  rewardsCatalog: 80500, // +merchant identity coverage used by reward ranking (2026-06-07)
   rewardOffers: 18000,
-  merchantDatabase: 40000,
+  merchantDatabase: 42000, // +U.S. merchant image coverage expansion (2026-06-07)
   tickerCatalog: 25000,
   fireCalc: 10000,
   bankCatalog: 13000, // +issuer/domain registry coverage expansion (2026-05-29)

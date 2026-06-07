@@ -33,6 +33,18 @@ describe("brand asset domain registry", () => {
     ["OpenTable", "opentable.com"],
     ["Oura Ring", "ouraring.com"],
     ["viagogo", "viagogo.com"],
+    ["G2A Com", "g2a.com"],
+    ["Active N Fit Dirsan", "activeandfitdirect.com"],
+    ["ParkMobile", "parkmobile.us"],
+    ["SpotHero", "spothero.com"],
+    ["LAZ Parking", "lazparking.com"],
+    ["One Medical", "onemedical.com"],
+    ["Carbon Health", "carbonhealth.com"],
+    ["CityMD", "citymd.com"],
+    ["Google Workspace", "workspace.google.com"],
+    ["ZipRecruiter", "ziprecruiter.com"],
+    ["monday.com", "monday.com"],
+    ["Steamgames Store", "steampowered.com"],
   ])("resolves newly added high-confidence merchant domain for %s", (merchant, expectedDomain) => {
     expect(getCanonicalDomain(merchant, "merchant")).toBe(expectedDomain);
   });

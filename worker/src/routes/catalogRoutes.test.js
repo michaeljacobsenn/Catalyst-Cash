@@ -1,0 +1,196 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  handleCatalogRoute,
+  prunePublicCatalog,
+  publishLatestPublicCatalog,
+  signPublicCatalogEnvelope,
+  shouldRefreshStoredPublicCatalog,
+} from "./catalogRoutes.js";
+import { buildHeaders, fetchWithTimeout } from "../lib/http.js";
+
+class CatalogFakeD1 {
+  constructor() {
+    this.snapshot = null;
+  }
+
+  prepare(sql) {
+    const db = this;
+    return {
+      bind(...params) {
+        return {
+          async first() {
+            if (sql.includes("SELECT payload_json FROM public_catalog_snapshots")) {
+              return db.snapshot ? { payload_json: JSON.stringify(db.snapshot) } : null;
+            }
+            return null;
+          },
+          async run() {
+            if (sql.includes("INSERT INTO public_catalog_snapshots")) {
+              db.snapshot = JSON.parse(params[4]);
+            }
+            return { success: true };
+          },
+          async all() {
+            return { results: [] };
+          },
+        };
+      },
+    };
+  }
+}
+
+const SOURCE_CATALOG = {
+  schemaVersion: 2,
+  version: "2026-06-01.1",
+  generatedAt: "2026-06-01T00:00:00.000Z",
+  reviewedAt: "2026-06-01T00:00:00.000Z",
+  REWARDS_CATALOG: {
+    "Test Card": { currency: "CASH", "catch-all": 1 },
+  },
+  PUBLIC_OFFERS: [
+    {
+      id: "pub:expired",
+      title: "Expired offer",
+      category: "dining",
+      percentBack: 10,
+      expiresAt: "2026-06-06",
+    },
+    {
+      id: "pub:today",
+      title: "Today offer",
+      category: "dining",
+      percentBack: 10,
+      expiresAt: "2026-06-07",
+    },
+    {
+      id: "pub:no-expiry",
+      title: "No expiry offer",
+      category: "online_shopping",
+      fixedValue: 5,
+    },
+  ],
+  PUBLIC_WELCOME_BONUSES: [
+    {
+      id: "bonus:expired",
+      issuer: "Test",
+      cardName: "Expired Card",
+      title: "Expired bonus",
+      rewardAmount: 100,
+      rewardCurrency: "CASH",
+      spendRequired: 500,
+      spendWindowDays: 90,
+      endsAt: "2026-06-06",
+    },
+    {
+      id: "bonus:active",
+      issuer: "Test",
+      cardName: "Active Card",
+      title: "Active bonus",
+      rewardAmount: 100,
+      rewardCurrency: "CASH",
+      spendRequired: 500,
+      spendWindowDays: 90,
+      endsAt: "2026-06-07",
+    },
+  ],
+};
+
+describe("Worker public catalog route", () => {
+  it("prunes expired public offers and welcome bonuses while keeping records live through expiry day", () => {
+    const { envelope, stats } = prunePublicCatalog(SOURCE_CATALOG, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+    });
+
+    expect(envelope.version).toBe("2026-06-01.1.server-2026-06-07");
+    expect(envelope.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
+    expect(envelope.PUBLIC_WELCOME_BONUSES.map((bonus) => bonus.id)).toEqual(["bonus:active"]);
+    expect(stats.publicOffers).toEqual({ before: 3, after: 2, removedExpired: 1 });
+    expect(stats.publicWelcomeBonuses).toEqual({ before: 2, after: 1, removedExpired: 1 });
+  });
+
+  it("knows when a stored catalog needs server refresh", () => {
+    const now = new Date("2026-06-07T12:00:00.000Z");
+    expect(shouldRefreshStoredPublicCatalog(SOURCE_CATALOG, now)).toBe(true);
+
+    const { envelope } = prunePublicCatalog(SOURCE_CATALOG, { now });
+    expect(shouldRefreshStoredPublicCatalog(envelope, new Date("2026-06-07T13:00:00.000Z"))).toBe(false);
+    expect(shouldRefreshStoredPublicCatalog(envelope, new Date("2026-06-07T13:00:00.000Z"), { requiresSignature: true })).toBe(true);
+    expect(shouldRefreshStoredPublicCatalog(envelope, new Date("2026-06-09T13:00:00.000Z"))).toBe(true);
+  });
+
+  it("adds HMAC signature metadata when a catalog signing secret is configured", async () => {
+    const { envelope } = prunePublicCatalog(SOURCE_CATALOG, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+    });
+    const signed = await signPublicCatalogEnvelope(envelope, {
+      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
+      CATALOG_SIGNING_KEY_ID: "catalog-test-key",
+    }, {
+      now: new Date("2026-06-07T12:01:00.000Z"),
+    });
+
+    expect(signed.signature).toMatchObject({
+      algorithm: "HMAC-SHA256",
+      keyId: "catalog-test-key",
+      signedAt: "2026-06-07T12:01:00.000Z",
+    });
+    expect(signed.signature.value).toMatch(/^[A-Za-z0-9_-]{32,}$/);
+  });
+
+  it("publishes a pruned signed catalog to D1", async () => {
+    const db = new CatalogFakeD1();
+    const result = await publishLatestPublicCatalog({
+      DB: db,
+      PUBLIC_CATALOG_JSON: JSON.stringify(SOURCE_CATALOG),
+      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
+    }, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+    });
+
+    expect(result.stored).toBe(true);
+    expect(db.snapshot.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
+    expect(db.snapshot.signature.algorithm).toBe("HMAC-SHA256");
+  });
+
+  it("serves the Worker catalog endpoint from source when D1 is empty", async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(SOURCE_CATALOG), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }));
+    const response = await handleCatalogRoute({
+      request: new Request("https://api.catalystcash.app/data/catalog.json"),
+      url: new URL("https://api.catalystcash.app/data/catalog.json"),
+      env: {
+        DB: new CatalogFakeD1(),
+        CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
+      },
+      ctx: { waitUntil: vi.fn() },
+      cors: { "Access-Control-Allow-Origin": "*" },
+      buildHeaders,
+      fetchWithTimeout: fetcher,
+      workerLog: vi.fn(),
+    });
+
+    expect(response.status).toBe(200);
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://catalystcash.app/data/catalog.json",
+      { headers: { Accept: "application/json" } },
+      10000
+    );
+    const body = await response.json();
+    expect(body.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
+    expect(body.signature.algorithm).toBe("HMAC-SHA256");
+  });
+
+  it("returns null for unrelated Worker paths", async () => {
+    await expect(handleCatalogRoute({
+      request: new Request("https://api.catalystcash.app/health"),
+      url: new URL("https://api.catalystcash.app/health"),
+      env: {},
+      cors: {},
+      buildHeaders,
+      fetchWithTimeout,
+    })).resolves.toBeNull();
+  });
+});

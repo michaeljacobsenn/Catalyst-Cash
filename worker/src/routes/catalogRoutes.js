@@ -1,0 +1,352 @@
+const PUBLIC_CATALOG_ID = "public";
+const DEFAULT_PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json";
+const PUBLIC_CATALOG_REFRESH_MAX_AGE_MS = 25 * 60 * 60 * 1000;
+const PUBLIC_CATALOG_SOURCE_TIMEOUT_MS = 10_000;
+const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
+const SAFE_KEY_ID_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
+const CATALOG_ROUTE_PATHS = new Set(["/data/catalog.json", "/catalog.json", "/api/catalog"]);
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function toIsoDate(value) {
+  const text = String(value || "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+}
+
+function isExpiredByDate(value, now) {
+  const day = toIsoDate(value);
+  if (!day) return false;
+  const expiresAt = new Date(`${day}T23:59:59.999Z`);
+  return Number.isFinite(expiresAt.getTime()) && expiresAt.getTime() < now.getTime();
+}
+
+function pruneExpiredRows(rows, dateField, now) {
+  if (!Array.isArray(rows)) return { kept: null, removed: 0, before: 0, after: 0 };
+  const kept = rows.filter((row) => !isExpiredByDate(row?.[dateField], now));
+  return {
+    kept,
+    removed: rows.length - kept.length,
+    before: rows.length,
+    after: kept.length,
+  };
+}
+
+function normalizeVersion(value, fallback) {
+  const text = String(value || "").trim();
+  return SAFE_VERSION_PATTERN.test(text) ? text : fallback;
+}
+
+function getCatalogGeneratedAtMs(catalog) {
+  const timestamp = new Date(String(catalog?.generatedAt || "")).getTime();
+  return Number.isFinite(timestamp) ? timestamp : 0;
+}
+
+function catalogHasExpiredRows(catalog, now) {
+  return (
+    (Array.isArray(catalog?.PUBLIC_OFFERS) && catalog.PUBLIC_OFFERS.some((offer) => isExpiredByDate(offer?.expiresAt, now))) ||
+    (Array.isArray(catalog?.PUBLIC_WELCOME_BONUSES) && catalog.PUBLIC_WELCOME_BONUSES.some((bonus) => isExpiredByDate(bonus?.endsAt, now)))
+  );
+}
+
+export function shouldRefreshStoredPublicCatalog(catalog, now = new Date(), options = {}) {
+  if (!isPlainObject(catalog)) return true;
+  if (catalogHasExpiredRows(catalog, now)) return true;
+  if (options.requiresSignature && !isPlainObject(catalog.signature)) return true;
+  const generatedAtMs = getCatalogGeneratedAtMs(catalog);
+  return !generatedAtMs || (now.getTime() - generatedAtMs) > PUBLIC_CATALOG_REFRESH_MAX_AGE_MS;
+}
+
+export function prunePublicCatalog(sourceCatalog, options = {}) {
+  if (!isPlainObject(sourceCatalog)) throw new Error("catalog_source_not_object");
+  const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
+  if (!Number.isFinite(now.getTime())) throw new Error("catalog_reference_date_invalid");
+
+  const sourceVersion = normalizeVersion(
+    sourceCatalog.catalogVersion || sourceCatalog.version,
+    "unknown"
+  );
+  const dateKey = now.toISOString().slice(0, 10);
+  const catalogVersion = normalizeVersion(`${sourceVersion}.server-${dateKey}`, sourceVersion);
+  const publicOffers = pruneExpiredRows(sourceCatalog.PUBLIC_OFFERS, "expiresAt", now);
+  const publicWelcomeBonuses = pruneExpiredRows(sourceCatalog.PUBLIC_WELCOME_BONUSES, "endsAt", now);
+  const generatedAt = now.toISOString();
+
+  const envelope = {
+    ...sourceCatalog,
+    schemaVersion: 2,
+    version: catalogVersion,
+    catalogVersion,
+    generatedAt,
+    serverCatalog: {
+      sourceVersion,
+      sourceGeneratedAt: sourceCatalog.generatedAt || null,
+      sourceReviewedAt: sourceCatalog.reviewedAt || sourceCatalog.catalogReviewedAt || null,
+      prunedAt: generatedAt,
+      publicOffers: {
+        before: publicOffers.before,
+        after: publicOffers.after,
+        removedExpired: publicOffers.removed,
+      },
+      publicWelcomeBonuses: {
+        before: publicWelcomeBonuses.before,
+        after: publicWelcomeBonuses.after,
+        removedExpired: publicWelcomeBonuses.removed,
+      },
+    },
+  };
+  delete envelope.signature;
+  delete envelope.publicKey;
+
+  if (publicOffers.kept) envelope.PUBLIC_OFFERS = publicOffers.kept;
+  if (publicWelcomeBonuses.kept) envelope.PUBLIC_WELCOME_BONUSES = publicWelcomeBonuses.kept;
+
+  return {
+    envelope,
+    stats: envelope.serverCatalog,
+  };
+}
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (isPlainObject(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function toBase64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
+  const secret = String(env?.CATALOG_SIGNING_SECRET || "").trim();
+  if (!secret) return envelope;
+  const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
+  const keyId = normalizeVersion(env?.CATALOG_SIGNING_KEY_ID, "catalog-hmac-v1");
+  if (!SAFE_KEY_ID_PATTERN.test(keyId)) throw new Error("catalog_signing_key_id_invalid");
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const payload = canonicalJson(envelope);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  return {
+    ...envelope,
+    signature: {
+      algorithm: "HMAC-SHA256",
+      keyId,
+      value: toBase64Url(new Uint8Array(signature)),
+      signedAt: now.toISOString(),
+    },
+  };
+}
+
+async function ensurePublicCatalogTable(db) {
+  if (!db) return false;
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS public_catalog_snapshots (
+      catalog_id TEXT PRIMARY KEY,
+      catalog_version TEXT NOT NULL,
+      generated_at TEXT NOT NULL,
+      source_url TEXT,
+      payload_json TEXT NOT NULL,
+      stats_json TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`
+  ).bind().run();
+  return true;
+}
+
+async function loadStoredPublicCatalog(db) {
+  if (!db) return null;
+  await ensurePublicCatalogTable(db);
+  const row = await db.prepare(
+    "SELECT payload_json FROM public_catalog_snapshots WHERE catalog_id = ?"
+  ).bind(PUBLIC_CATALOG_ID).first();
+  if (!row?.payload_json) return null;
+  try {
+    const parsed = JSON.parse(row.payload_json);
+    return isPlainObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function storePublicCatalogSnapshot(db, envelope, stats, sourceUrl) {
+  if (!db || !isPlainObject(envelope)) return false;
+  await ensurePublicCatalogTable(db);
+  await db.prepare(
+    `INSERT INTO public_catalog_snapshots (
+       catalog_id,
+       catalog_version,
+       generated_at,
+       source_url,
+       payload_json,
+       stats_json
+     ) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(catalog_id) DO UPDATE SET
+       catalog_version = excluded.catalog_version,
+       generated_at = excluded.generated_at,
+       source_url = excluded.source_url,
+       payload_json = excluded.payload_json,
+       stats_json = excluded.stats_json,
+       updated_at = CURRENT_TIMESTAMP`
+  ).bind(
+    PUBLIC_CATALOG_ID,
+    String(envelope.catalogVersion || envelope.version || ""),
+    String(envelope.generatedAt || ""),
+    sourceUrl || null,
+    JSON.stringify(envelope),
+    JSON.stringify(stats || {})
+  ).run();
+  return true;
+}
+
+async function loadSourceCatalog(env, { fetchWithTimeout, timeoutMs = PUBLIC_CATALOG_SOURCE_TIMEOUT_MS } = {}) {
+  const inlineCatalog = String(env?.PUBLIC_CATALOG_JSON || "").trim();
+  if (inlineCatalog) {
+    return {
+      catalog: JSON.parse(inlineCatalog),
+      sourceUrl: "env:PUBLIC_CATALOG_JSON",
+    };
+  }
+
+  const sourceUrl = String(env?.PUBLIC_CATALOG_SOURCE_URL || DEFAULT_PUBLIC_CATALOG_SOURCE_URL).trim();
+  const fetcher = typeof fetchWithTimeout === "function" ? fetchWithTimeout : fetch;
+  const response = await fetcher(sourceUrl, {
+    headers: { Accept: "application/json" },
+  }, timeoutMs);
+  if (!response?.ok) throw new Error("catalog_source_fetch_failed");
+  return {
+    catalog: await response.json(),
+    sourceUrl,
+  };
+}
+
+export async function publishLatestPublicCatalog(env, options = {}) {
+  const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
+  const { catalog, sourceUrl } = await loadSourceCatalog(env, options);
+  const { envelope, stats } = prunePublicCatalog(catalog, { now });
+  const signedEnvelope = await signPublicCatalogEnvelope(envelope, env, { now });
+  const stored = await storePublicCatalogSnapshot(env?.DB, signedEnvelope, stats, sourceUrl);
+  return {
+    envelope: signedEnvelope,
+    stats,
+    sourceUrl,
+    stored,
+  };
+}
+
+function jsonResponse(body, status, cors, buildHeaders, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: buildHeaders(cors, {
+      "Content-Type": "application/json",
+      "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+      ...extraHeaders,
+    }),
+  });
+}
+
+function readBearerToken(request) {
+  const authHeader = request.headers.get("Authorization") || "";
+  return authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+}
+
+function hasAdminCatalogAccess(request, env) {
+  const expected = String(env?.CATALOG_ADMIN_TOKEN || env?.ADMIN_TOKEN || "").trim();
+  return Boolean(expected && readBearerToken(request) === expected);
+}
+
+async function publishWithLogging(env, options) {
+  try {
+    return await publishLatestPublicCatalog(env, options);
+  } catch (error) {
+    if (typeof options?.workerLog === "function") {
+      options.workerLog(env, "warn", "catalog", "Public catalog refresh failed", { error });
+    }
+    throw error;
+  }
+}
+
+export async function handleCatalogRoute({
+  request,
+  url,
+  env,
+  ctx,
+  cors,
+  buildHeaders,
+  fetchWithTimeout,
+  workerLog,
+}) {
+  const isCatalogRead = CATALOG_ROUTE_PATHS.has(url.pathname);
+  const isAdminRefresh = url.pathname === "/api/admin/catalog/refresh";
+  if (!isCatalogRead && !isAdminRefresh) return null;
+
+  if (isAdminRefresh) {
+    if (request.method !== "POST") {
+      return jsonResponse({ error: "Method not allowed" }, 405, cors, buildHeaders);
+    }
+    if (!hasAdminCatalogAccess(request, env)) {
+      return jsonResponse({ error: "Unauthorized" }, 401, cors, buildHeaders);
+    }
+    try {
+      const result = await publishWithLogging(env, { fetchWithTimeout, workerLog });
+      return jsonResponse({
+        ok: true,
+        version: result.envelope.catalogVersion || result.envelope.version,
+        generatedAt: result.envelope.generatedAt,
+        signed: Boolean(result.envelope.signature),
+        stored: result.stored,
+        sourceUrl: result.sourceUrl,
+        stats: result.stats,
+      }, 200, cors, buildHeaders);
+    } catch {
+      return jsonResponse({ error: "catalog_refresh_failed" }, 502, cors, buildHeaders);
+    }
+  }
+
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "Method not allowed" }, 405, cors, buildHeaders);
+  }
+
+  const now = new Date();
+  try {
+    const stored = await loadStoredPublicCatalog(env?.DB);
+    if (stored && !shouldRefreshStoredPublicCatalog(stored, now, {
+      requiresSignature: Boolean(String(env?.CATALOG_SIGNING_SECRET || "").trim()),
+    })) {
+      return jsonResponse(stored, 200, cors, buildHeaders, { "X-Catalog-Source": "d1" });
+    }
+
+    const result = await publishWithLogging(env, { fetchWithTimeout, workerLog, now });
+    return jsonResponse(result.envelope, 200, cors, buildHeaders, {
+      "X-Catalog-Source": result.stored ? "source-d1" : "source",
+    });
+  } catch (error) {
+    if (typeof workerLog === "function") {
+      workerLog(env, "warn", "catalog", "Serving fallback public catalog failed", { error });
+    }
+    const stored = await loadStoredPublicCatalog(env?.DB).catch(() => null);
+    if (stored) {
+      const { envelope } = prunePublicCatalog(stored, { now });
+      const signed = await signPublicCatalogEnvelope(envelope, env, { now });
+      if (ctx?.waitUntil) {
+        ctx.waitUntil(storePublicCatalogSnapshot(env?.DB, signed, signed.serverCatalog, "stored-fallback"));
+      }
+      return jsonResponse(signed, 200, cors, buildHeaders, { "X-Catalog-Source": "d1-pruned" });
+    }
+    return jsonResponse({ error: "catalog_unavailable" }, 503, cors, buildHeaders);
+  }
+}

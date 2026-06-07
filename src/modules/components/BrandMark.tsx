@@ -49,6 +49,7 @@ import {
   Pill,
   Plane,
   ReceiptText,
+  Scissors,
   Shield,
   Shirt,
   ShoppingBag,
@@ -167,14 +168,14 @@ const GENERIC_CATEGORY_PATTERNS: Array<{ pattern: RegExp; icon: LucideIcon; colo
   { pattern: /\b(gym|fitness|workout|hevy|active|fit|yoga|pilates)\b/i, icon: Dumbbell, color: T.accent.emerald },
   { pattern: /\b(medical|doctor|hospital|clinic|urgent care)\b/i, icon: Hospital, color: T.status.red },
   { pattern: /\b(pharmacy|prescription|rx|medicine|medication|pill)\b/i, icon: Pill, color: T.status.red },
-  { pattern: /\b(dental|vision|therapy|health|wellness)\b/i, icon: HeartPulse, color: T.status.red },
+  { pattern: /\b(dental|dentist|orthodontic|oral|vision|therapy|health|wellness)\b/i, icon: HeartPulse, color: T.status.red },
   { pattern: /\b(car insurance|insurance|auto insurance|life insurance|home insurance)\b/i, icon: Shield, color: T.status.amber },
   { pattern: /\b(electric|power|energy|utility|utilities)\b/i, icon: Zap, color: T.status.amber },
   { pattern: /\b(gas bill|water|sewer|trash|waste)\b/i, icon: HousePlug, color: T.accent.teal },
   { pattern: /\b(rent|mortgage|hoa|housing|apartment|home)\b/i, icon: Home, color: T.status.purple },
   { pattern: /\b(car|auto|vehicle|loan|lease|acura|tesla|ford|toyota|honda)\b/i, icon: Car, color: T.status.blue },
   { pattern: /\b(gas station|fuel|shell|chevron|exxon|bp)\b/i, icon: Fuel, color: T.status.amber },
-  { pattern: /\b(train|rail|metro|transit)\b/i, icon: Train, color: T.status.blue },
+  { pattern: /\b(train|rail|railway|metro|transit)\b/i, icon: Train, color: T.status.blue },
   { pattern: /\b(bus|parking|toll|ezpass|e-zpass)\b/i, icon: Bus, color: T.status.blue },
   { pattern: /\b(airline|flight|travel|hotel|plane|uber|lyft)\b/i, icon: Plane, color: T.accent.teal },
   { pattern: /\b(grocery|groceries|market|supermarket|food)\b/i, icon: ShoppingBasket, color: T.status.green },
@@ -199,7 +200,7 @@ const GENERIC_CATEGORY_PATTERNS: Array<{ pattern: RegExp; icon: LucideIcon; colo
   { pattern: /\b(gift|donation|charity)\b/i, icon: Gift, color: T.status.green },
   { pattern: /\b(child|kids|baby|daycare)\b/i, icon: Baby, color: T.status.green },
   { pattern: /\b(pet|vet)\b/i, icon: Heart, color: T.status.red },
-  { pattern: /\b(beauty|skin|skincare|shampoo|conditioner|moisturizer|haircut|salon|barber)\b/i, icon: ReceiptText, color: T.status.purple },
+  { pattern: /\b(beauty|skin|skincare|shampoo|conditioner|moisturizer|haircut|salon|barber)\b/i, icon: Scissors, color: T.status.purple },
   { pattern: /\b(cleaning|cleaner|spray)\b/i, icon: SprayCan, color: T.accent.teal },
   { pattern: /\b(washer|washing|laundry)\b/i, icon: WashingMachine, color: T.status.blue },
   { pattern: /\b(bath|soap)\b/i, icon: Bath, color: T.accent.teal },
@@ -344,11 +345,10 @@ export function BrandMark({
   const hashColor = HASH_COLORS[hashString(`${kind}:${normalizedIdentifier || label}`) % HASH_COLORS.length] || T.accent.primary;
   const brandGlyph = allowBrandGlyphs && kind === "merchant" && !officialIcon && !src ? getBrandGlyphTheme(normalizedIdentifier) : null;
   const neutralCategory = !officialIcon && !brandGlyph && shouldRenderNeutralCategory(kind, bundledSrc, backendBrandAssetSrc);
-  const categoryTheme = neutralCategory
-    ? genericFallbackMode === "bill"
-      ? { icon: ReceiptText, color: T.text.secondary }
-      : getGenericCategoryTheme(identifier, fallback)
-    : null;
+  const inferredCategoryTheme = neutralCategory ? getGenericCategoryTheme(identifier, fallback) : null;
+  const categoryTheme = neutralCategory && genericFallbackMode === "bill" && inferredCategoryTheme?.icon === ReceiptText
+    ? { icon: ReceiptText, color: T.text.secondary }
+    : inferredCategoryTheme;
   const CategoryIcon = categoryTheme?.icon || null;
   const categoryColor = categoryTheme?.color || hashColor;
   const source = officialIcon

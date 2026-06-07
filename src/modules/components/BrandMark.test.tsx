@@ -93,6 +93,19 @@ describe("BrandMark", () => {
     expect(container?.textContent).toBe("");
   });
 
+  it.each([
+    "Haircut",
+    "Railway",
+    "SIUH Parking Garage",
+    "Staten Island Oral Ma",
+  ])("renders local or partial merchant %s as a generic category glyph", (label) => {
+    render(<BrandMark identifier={label} kind="merchant" size="md" fallback={label} />);
+
+    expect(container?.querySelector("img")).toBeNull();
+    expect(container?.querySelector("[data-brand-source='category']")).toBeTruthy();
+    expect(container?.textContent).toBe("");
+  });
+
   it("normalizes iCloud+ to the official iCloud icon", () => {
     render(<BrandMark identifier="iCloud+" kind="merchant" size="md" fallback="iCloud+" />);
 
@@ -330,6 +343,11 @@ describe("BrandMark", () => {
     ["Hims", "hims", "hims.com"],
     ["DentalSave Plan", "dentalsave", "dentalsave.com"],
     ["Dad / EZPass", "ezpass", "e-zpassgroup.org"],
+    ["G2A Com", "g2a", "g2a.com"],
+    ["Active N Fit Dirsan", "activefit", "activeandfitdirect.com"],
+    ["ParkMobile Zone 12345", "parkmobile", "parkmobile.us"],
+    ["One Medical Membership", "onemedical", "onemedical.com"],
+    ["H Mart", "hmart", "hmart.com"],
   ])("uses the backend high-resolution asset route for recognized brands without local vectors: %s", (label, brandKey, domain) => {
     render(<BrandMark identifier={label} kind="merchant" size="md" fallback={label} />);
 

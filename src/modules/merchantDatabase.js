@@ -100,8 +100,9 @@ export let MERCHANT_DATABASE = [
   { id: "poshmark", name: "Poshmark", category: "online_shopping", color: "#C8102E" },
   { id: "thredup", name: "ThredUp", category: "online_shopping", color: "#006341" },
   { id: "mercari", name: "Mercari", category: "online_shopping", color: "#4DC3FF" },
+  { id: "g2a", name: "G2A", category: "online_shopping", color: "#F05A28" },
 
-  // ── General Retail (catch-all) — Physical stores don't code as online shopping ──
+  // General retail catch-all. Physical stores do not code as online shopping.
   { id: "apple_store", name: "Apple Store", category: "catch-all", color: "#000000" },
   { id: "target", name: "Target", category: "catch-all", color: "#E31837" },
   { id: "walmart_supercenter", name: "Walmart Supercenter", category: "catch-all", color: "#0071CE" },
@@ -205,6 +206,7 @@ export let MERCHANT_DATABASE = [
   { id: "kayak", name: "KAYAK", category: "travel", color: "#FF690F" },
   { id: "turo", name: "Turo", category: "travel", color: "#593CFB" },
   { id: "blacklane", name: "Blacklane", category: "travel", color: "#000000" },
+  { id: "opentable", name: "OpenTable", category: "dining", color: "#DA3743" },
   { id: "global_entry", name: "Global Entry", category: "travel", color: "#005EA8" },
   { id: "tsa_precheck", name: "TSA PreCheck", category: "travel", color: "#003E7E" },
   { id: "enterprise", name: "Enterprise", category: "travel", color: "#006C5B" },
@@ -227,6 +229,16 @@ export let MERCHANT_DATABASE = [
   { id: "mbta", name: "MBTA", category: "transit", color: "#003DA5" },
   { id: "spin", name: "Spin", category: "transit", color: "#F97316" },
   { id: "zipcar", name: "Zipcar", category: "transit", color: "#006400" },
+  { id: "parkmobile", name: "ParkMobile", category: "transit", color: "#2D72D9" },
+  { id: "spothero", name: "SpotHero", category: "transit", color: "#00AEEF" },
+  { id: "laz_parking", name: "LAZ Parking", category: "transit", color: "#005BBB" },
+  { id: "the_parking_spot", name: "The Parking Spot", category: "transit", color: "#F47B20" },
+  { id: "parkwhiz", name: "ParkWhiz", category: "transit", color: "#11A2DC" },
+  { id: "paybyphone", name: "PayByPhone", category: "transit", color: "#00A3E0" },
+  { id: "passport_parking", name: "Passport Parking", category: "transit", color: "#1952A3" },
+  { id: "omny", name: "OMNY", category: "transit", color: "#00AEEF" },
+  { id: "nc_quick_pass", name: "NC Quick Pass", category: "transit", color: "#005DAA" },
+  { id: "epass", name: "E-PASS", category: "transit", color: "#0071BC" },
 
   // ── Streaming & Subscriptions ──
   { id: "netflix", name: "Netflix", category: "streaming", color: "#E50914" },
@@ -297,6 +309,7 @@ export let MERCHANT_DATABASE = [
 
   // ── Fitness & Gym ──
   { id: "planet_fitness", name: "Planet Fitness", category: "catch-all", color: "#5D2D91" },
+  { id: "activefit", name: "Active&Fit Direct", category: "catch-all", color: "#0A7B61" },
   { id: "la_fitness", name: "LA Fitness", category: "catch-all", color: "#E31837" },
   { id: "anytime_fitness", name: "Anytime Fitness", category: "catch-all", color: "#9B2335" },
   { id: "equinox", name: "Equinox", category: "catch-all", color: "#000000" },
@@ -304,16 +317,27 @@ export let MERCHANT_DATABASE = [
   { id: "orangetheory", name: "Orangetheory Fitness", category: "catch-all", color: "#F36F21" },
   { id: "crossfit", name: "CrossFit", category: "catch-all", color: "#C8102E" },
   { id: "ymca", name: "YMCA", category: "catch-all", color: "#E31837" },
+  { id: "classpass", name: "ClassPass", category: "catch-all", color: "#00AEEF" },
+  { id: "corepower_yoga", name: "CorePower Yoga", category: "catch-all", color: "#F97316" },
   { id: "peloton", name: "Peloton", category: "streaming", color: "#000000" },
   { id: "f45", name: "F45 Training", category: "catch-all", color: "#00A3E0" },
   { id: "crunch_fitness", name: "Crunch Fitness", category: "catch-all", color: "#003DA5" },
   { id: "lifetime_fitness", name: "Life Time Fitness", category: "catch-all", color: "#000000" },
   { id: "golds_gym", name: "Gold's Gym", category: "catch-all", color: "#FFD700" },
   { id: "24_hour_fitness", name: "24 Hour Fitness", category: "catch-all", color: "#0046BE" },
+  { id: "pure_barre", name: "Pure Barre", category: "catch-all", color: "#D12F7A" },
   { id: "barre3", name: "barre3", category: "catch-all", color: "#000000" },
+  { id: "club_pilates", name: "Club Pilates", category: "catch-all", color: "#0F766E" },
+  { id: "yogasix", name: "YogaSix", category: "catch-all", color: "#6366F1" },
+  { id: "stretchlab", name: "StretchLab", category: "catch-all", color: "#00AEEF" },
+  { id: "rumble_boxing", name: "Rumble Boxing", category: "catch-all", color: "#111827" },
+  { id: "cyclebar", name: "CycleBar", category: "catch-all", color: "#E31837" },
   { id: "solidcore", name: "[solidcore]", category: "catch-all", color: "#000000" },
   { id: "barry_bootcamp", name: "Barry's Bootcamp", category: "catch-all", color: "#C8102E" },
   { id: "soulcycle", name: "SoulCycle", category: "catch-all", color: "#FFD700" },
+  { id: "myfitnesspal", name: "MyFitnessPal", category: "catch-all", color: "#0066EE" },
+  { id: "noom", name: "Noom", category: "catch-all", color: "#FF6B6B" },
+  { id: "weightwatchers", name: "WeightWatchers", category: "catch-all", color: "#0067B1" },
 
   // ── Furniture & Home ──
   { id: "ashley_furniture", name: "Ashley Furniture", category: "catch-all", color: "#5C2D91" },
@@ -367,6 +391,19 @@ export let MERCHANT_DATABASE = [
   { id: "metro_by_t", name: "Metro by T-Mobile", category: "catch-all", color: "#8E2D8E" },
   { id: "boost_mobile", name: "Boost Mobile", category: "catch-all", color: "#F36F21" },
   { id: "us_cellular", name: "US Cellular", category: "catch-all", color: "#003DA5" },
+  { id: "optimum", name: "Optimum", category: "utilities", color: "#005DAA" },
+  { id: "directv", name: "DIRECTV", category: "utilities", color: "#00A6D6" },
+  { id: "dish", name: "DISH", category: "utilities", color: "#E31837" },
+  { id: "google_fiber", name: "Google Fiber", category: "utilities", color: "#4285F4" },
+  { id: "con_edison", name: "Con Edison", category: "utilities", color: "#1D4ED8" },
+  { id: "pseg", name: "PSEG", category: "utilities", color: "#005DAA" },
+  { id: "duke_energy", name: "Duke Energy", category: "utilities", color: "#0073CF" },
+  { id: "dominion_energy", name: "Dominion Energy", category: "utilities", color: "#0067B1" },
+  { id: "xcel_energy", name: "Xcel Energy", category: "utilities", color: "#D71920" },
+  { id: "fpl", name: "FPL", category: "utilities", color: "#0073CF" },
+  { id: "national_grid", name: "National Grid", category: "utilities", color: "#005DAA" },
+  { id: "pge", name: "PG&E", category: "utilities", color: "#0071BC" },
+  { id: "sdge", name: "SDG&E", category: "utilities", color: "#005DAA" },
 
   // ── Delivery Services ──
   { id: "shipt", name: "Shipt", category: "groceries", color: "#00B050" },
@@ -392,6 +429,7 @@ export let MERCHANT_DATABASE = [
   { id: "cinemark", name: "Cinemark", category: "catch-all", color: "#003DA5" },
   { id: "ticketmaster", name: "Ticketmaster", category: "catch-all", color: "#005DAA" },
   { id: "stubhub", name: "StubHub", category: "catch-all", color: "#003DA5" },
+  { id: "viagogo", name: "viagogo", category: "catch-all", color: "#00A88E" },
   { id: "seatgeek", name: "SeatGeek", category: "catch-all", color: "#469B3D" },
   { id: "vivid_seats", name: "Vivid Seats", category: "catch-all", color: "#FF6600" },
   { id: "six_flags", name: "Six Flags", category: "catch-all", color: "#E31837" },
@@ -422,12 +460,39 @@ export let MERCHANT_DATABASE = [
   // ── Cloud & Software Subscriptions ──
   { id: "icloud", name: "iCloud+", category: "catch-all", color: "#3693F5" },
   { id: "google_one", name: "Google One", category: "catch-all", color: "#4285F4" },
+  { id: "google_workspace", name: "Google Workspace", category: "utilities", color: "#4285F4" },
   { id: "dropbox", name: "Dropbox", category: "catch-all", color: "#0061FF" },
   { id: "microsoft_365", name: "Microsoft 365", category: "catch-all", color: "#D83B01" },
   { id: "adobe_cc", name: "Adobe Creative Cloud", category: "catch-all", color: "#FF0000" },
   { id: "notion", name: "Notion", category: "catch-all", color: "#000000" },
   { id: "canva", name: "Canva", category: "catch-all", color: "#00C4CC" },
   { id: "chatgpt_plus", name: "ChatGPT Plus", category: "catch-all", color: "#10A37F" },
+  { id: "ziprecruiter", name: "ZipRecruiter", category: "catch-all", color: "#2F80ED" },
+  { id: "linkedin", name: "LinkedIn", category: "catch-all", color: "#0A66C2" },
+  { id: "zoom", name: "Zoom", category: "catch-all", color: "#2D8CFF" },
+  { id: "slack", name: "Slack", category: "catch-all", color: "#611F69" },
+  { id: "figma", name: "Figma", category: "catch-all", color: "#A259FF" },
+  { id: "asana", name: "Asana", category: "catch-all", color: "#FC636B" },
+  { id: "monday", name: "monday.com", category: "catch-all", color: "#FF3D57" },
+  { id: "squarespace", name: "Squarespace", category: "catch-all", color: "#000000" },
+  { id: "wix", name: "Wix", category: "catch-all", color: "#0C6EFC" },
+  { id: "shopify", name: "Shopify", category: "catch-all", color: "#7AB55C" },
+  { id: "square", name: "Square", category: "catch-all", color: "#006AFF" },
+  { id: "stripe", name: "Stripe", category: "catch-all", color: "#635BFF" },
+  { id: "mailchimp", name: "Mailchimp", category: "catch-all", color: "#FFE01B" },
+  { id: "quickbooks", name: "QuickBooks", category: "catch-all", color: "#2CA01C" },
+  { id: "turbotax", name: "TurboTax", category: "catch-all", color: "#0066B3" },
+  { id: "intuit", name: "Intuit", category: "catch-all", color: "#365EBF" },
+  { id: "vercel", name: "Vercel", category: "catch-all", color: "#000000" },
+  { id: "cloudflare", name: "Cloudflare", category: "catch-all", color: "#F38020" },
+  { id: "cursor", name: "Cursor", category: "catch-all", color: "#111827" },
+  { id: "jetbrains", name: "JetBrains", category: "catch-all", color: "#000000" },
+  { id: "steam", name: "Steam", category: "catch-all", color: "#1B2838" },
+  { id: "playstation", name: "PlayStation", category: "catch-all", color: "#003087" },
+  { id: "xbox", name: "Xbox", category: "catch-all", color: "#107C10" },
+  { id: "roblox", name: "Roblox", category: "catch-all", color: "#111827" },
+  { id: "discord", name: "Discord", category: "catch-all", color: "#5865F2" },
+  { id: "twitch", name: "Twitch", category: "streaming", color: "#9146FF" },
 
   // ── Meal Kits & Food Boxes ──
   { id: "hellofresh", name: "HelloFresh", category: "groceries", color: "#96C93D" },
@@ -443,6 +508,7 @@ export let MERCHANT_DATABASE = [
   { id: "venmo", name: "Venmo", category: "catch-all", color: "#3D95CE" },
   { id: "cash_app", name: "Cash App", category: "catch-all", color: "#00D54B" },
   { id: "paypal", name: "PayPal", category: "catch-all", color: "#003087" },
+  { id: "giftcards_com", name: "Giftcards.com", category: "catch-all", color: "#1F6FEB" },
   { id: "zelle", name: "Zelle", category: "catch-all", color: "#6C1CD3" },
   { id: "robinhood", name: "Robinhood", category: "catch-all", color: "#00C805" },
   { id: "coinbase", name: "Coinbase", category: "catch-all", color: "#0052FF" },
@@ -451,7 +517,7 @@ export let MERCHANT_DATABASE = [
   { id: "vanguard", name: "Vanguard", category: "catch-all", color: "#721422" },
   { id: "sofi", name: "SoFi", category: "catch-all", color: "#003DA5" },
 
-  // ── More Dining — Fast Casual & Regional ──
+  // More dining: fast casual and regional.
   { id: "jersey_mikes", name: "Jersey Mike's", category: "dining", color: "#0033A0" },
   { id: "jimmy_johns", name: "Jimmy John's", category: "dining", color: "#000000" },
   { id: "firehouse_subs", name: "Firehouse Subs", category: "dining", color: "#C8102E" },
@@ -488,7 +554,7 @@ export let MERCHANT_DATABASE = [
   { id: "crumbl", name: "Crumbl Cookies", category: "dining", color: "#F178B6" },
   { id: "nothing_bundt", name: "Nothing Bundt Cakes", category: "dining", color: "#8B0000" },
 
-  // ── More Grocery — Regional Chains ──
+  // More grocery: regional chains.
   { id: "lidl", name: "Lidl", category: "groceries", color: "#003DA5" },
   { id: "hy_vee", name: "Hy-Vee", category: "groceries", color: "#E31837" },
   { id: "winn_dixie", name: "Winn-Dixie", category: "groceries", color: "#E31837" },
@@ -507,6 +573,12 @@ export let MERCHANT_DATABASE = [
   { id: "natural_grocers", name: "Natural Grocers", category: "groceries", color: "#6AAE4C" },
   { id: "earth_fare", name: "Earth Fare", category: "groceries", color: "#006341" },
   { id: "lucky_supermarket", name: "Lucky Supermarket", category: "groceries", color: "#E31837" },
+  { id: "hmart", name: "H Mart", category: "groceries", color: "#E31837" },
+  { id: "99_ranch", name: "99 Ranch Market", category: "groceries", color: "#D71920" },
+  { id: "the_fresh_market", name: "The Fresh Market", category: "groceries", color: "#006341" },
+  { id: "freshdirect", name: "FreshDirect", category: "groceries", color: "#00843D" },
+  { id: "thrive_market", name: "Thrive Market", category: "groceries", color: "#2D5E1E" },
+  { id: "imperfect_foods", name: "Imperfect Foods", category: "groceries", color: "#6AAE4C" },
 
   // ── Bookstores & Office ──
   { id: "barnes_noble", name: "Barnes & Noble", category: "catch-all", color: "#354D27" },
@@ -526,6 +598,25 @@ export let MERCHANT_DATABASE = [
   { id: "lenscrafters", name: "LensCrafters", category: "catch-all", color: "#000000" },
   { id: "pearle_vision", name: "Pearle Vision", category: "catch-all", color: "#003DA5" },
   { id: "warby_parker", name: "Warby Parker", category: "catch-all", color: "#003DA5" },
+  { id: "one_medical", name: "One Medical", category: "catch-all", color: "#00AEEF" },
+  { id: "carbon_health", name: "Carbon Health", category: "catch-all", color: "#00A86B" },
+  { id: "citymd", name: "CityMD", category: "catch-all", color: "#005DAA" },
+  { id: "zocdoc", name: "Zocdoc", category: "catch-all", color: "#0073CF" },
+  { id: "privia_health", name: "Privia Health", category: "catch-all", color: "#005DAA" },
+  { id: "unitedhealthcare", name: "UnitedHealthcare", category: "catch-all", color: "#005DAA" },
+  { id: "cigna", name: "Cigna", category: "catch-all", color: "#007A3D" },
+  { id: "anthem", name: "Anthem", category: "catch-all", color: "#005DAA" },
+  { id: "humana", name: "Humana", category: "catch-all", color: "#5E8C31" },
+
+  // Insurance
+  { id: "geico", name: "GEICO", category: "catch-all", color: "#1F5DA8" },
+  { id: "state_farm", name: "State Farm", category: "catch-all", color: "#D71920" },
+  { id: "progressive", name: "Progressive", category: "catch-all", color: "#1261A6" },
+  { id: "allstate", name: "Allstate", category: "catch-all", color: "#174EA6" },
+  { id: "liberty_mutual", name: "Liberty Mutual", category: "catch-all", color: "#FDB913" },
+  { id: "travelers", name: "Travelers", category: "catch-all", color: "#D71920" },
+  { id: "nationwide", name: "Nationwide", category: "catch-all", color: "#003DA5" },
+  { id: "farmers", name: "Farmers Insurance", category: "catch-all", color: "#005DAA" },
 
   // ── Jewelry & Watches ──
   { id: "tiffany", name: "Tiffany & Co.", category: "catch-all", color: "#0ABAB5" },
@@ -537,8 +628,8 @@ export let MERCHANT_DATABASE = [
 ];
 
 const BUNDLED_MERCHANT_PAYLOAD_SCHEMA_VERSION = 1;
-const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-06-01.1";
-const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-06-01T00:00:00.000Z";
+const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-06-07.1";
+const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-06-07T19:59:33.000Z";
 const BUNDLED_MERCHANT_DATABASE = MERCHANT_DATABASE.map((merchant) => ({ ...merchant }));
 
 export function getBundledMerchantPayloadEnvelope() {

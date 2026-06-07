@@ -1,6 +1,6 @@
 {
-  "version": "2026-06-01.1",
-  "generatedAt": "2026-06-01T00:00:00.000Z",
+  "version": "2026-06-07.1",
+  "generatedAt": "2026-06-07T19:59:33.000Z",
   "MERCHANT_DATABASE": [
     {
       "id": "mcdonalds",
@@ -529,6 +529,12 @@
       "name": "Mercari",
       "category": "online_shopping",
       "color": "#4DC3FF"
+    },
+    {
+      "id": "g2a",
+      "name": "G2A",
+      "category": "online_shopping",
+      "color": "#F05A28"
     },
     {
       "id": "apple_store",
@@ -1125,6 +1131,12 @@
       "color": "#000000"
     },
     {
+      "id": "opentable",
+      "name": "OpenTable",
+      "category": "dining",
+      "color": "#DA3743"
+    },
+    {
       "id": "global_entry",
       "name": "Global Entry",
       "category": "travel",
@@ -1243,6 +1255,66 @@
       "name": "Zipcar",
       "category": "transit",
       "color": "#006400"
+    },
+    {
+      "id": "parkmobile",
+      "name": "ParkMobile",
+      "category": "transit",
+      "color": "#2D72D9"
+    },
+    {
+      "id": "spothero",
+      "name": "SpotHero",
+      "category": "transit",
+      "color": "#00AEEF"
+    },
+    {
+      "id": "laz_parking",
+      "name": "LAZ Parking",
+      "category": "transit",
+      "color": "#005BBB"
+    },
+    {
+      "id": "the_parking_spot",
+      "name": "The Parking Spot",
+      "category": "transit",
+      "color": "#F47B20"
+    },
+    {
+      "id": "parkwhiz",
+      "name": "ParkWhiz",
+      "category": "transit",
+      "color": "#11A2DC"
+    },
+    {
+      "id": "paybyphone",
+      "name": "PayByPhone",
+      "category": "transit",
+      "color": "#00A3E0"
+    },
+    {
+      "id": "passport_parking",
+      "name": "Passport Parking",
+      "category": "transit",
+      "color": "#1952A3"
+    },
+    {
+      "id": "omny",
+      "name": "OMNY",
+      "category": "transit",
+      "color": "#00AEEF"
+    },
+    {
+      "id": "nc_quick_pass",
+      "name": "NC Quick Pass",
+      "category": "transit",
+      "color": "#005DAA"
+    },
+    {
+      "id": "epass",
+      "name": "E-PASS",
+      "category": "transit",
+      "color": "#0071BC"
     },
     {
       "id": "netflix",
@@ -1481,97 +1553,97 @@
     {
       "id": "jiffy_lube",
       "name": "Jiffy Lube",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#E31837"
     },
     {
       "id": "valvoline",
       "name": "Valvoline",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#003DA5"
     },
     {
       "id": "maaco",
       "name": "Maaco",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#0033A0"
     },
     {
       "id": "midas",
       "name": "Midas",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#FFD700"
     },
     {
       "id": "pep_boys",
       "name": "Pep Boys",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#E31837"
     },
     {
       "id": "discount_tire",
       "name": "Discount Tire",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#C8102E"
     },
     {
       "id": "autozone",
       "name": "AutoZone",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#E31837"
     },
     {
       "id": "oreilly",
       "name": "O'Reilly Auto Parts",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#006400"
     },
     {
       "id": "advance_auto",
       "name": "Advance Auto Parts",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#E31837"
     },
     {
       "id": "napa",
       "name": "NAPA Auto Parts",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#003DA5"
     },
     {
       "id": "firestone",
       "name": "Firestone",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#D22630"
     },
     {
       "id": "goodyear",
       "name": "Goodyear",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#003DA5"
     },
     {
       "id": "take5",
       "name": "Take 5 Oil Change",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#003A70"
     },
     {
       "id": "safelite",
       "name": "Safelite AutoGlass",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#00529B"
     },
     {
       "id": "carmax",
       "name": "CarMax",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#003DA5"
     },
     {
       "id": "carvana",
       "name": "Carvana",
-      "category": "gas",
+      "category": "catch-all",
       "color": "#00AEF0"
     },
     {
@@ -1579,6 +1651,12 @@
       "name": "Planet Fitness",
       "category": "catch-all",
       "color": "#5D2D91"
+    },
+    {
+      "id": "activefit",
+      "name": "Active&Fit Direct",
+      "category": "catch-all",
+      "color": "#0A7B61"
     },
     {
       "id": "la_fitness",
@@ -1623,6 +1701,18 @@
       "color": "#E31837"
     },
     {
+      "id": "classpass",
+      "name": "ClassPass",
+      "category": "catch-all",
+      "color": "#00AEEF"
+    },
+    {
+      "id": "corepower_yoga",
+      "name": "CorePower Yoga",
+      "category": "catch-all",
+      "color": "#F97316"
+    },
+    {
       "id": "peloton",
       "name": "Peloton",
       "category": "streaming",
@@ -1659,10 +1749,46 @@
       "color": "#0046BE"
     },
     {
+      "id": "pure_barre",
+      "name": "Pure Barre",
+      "category": "catch-all",
+      "color": "#D12F7A"
+    },
+    {
       "id": "barre3",
       "name": "barre3",
       "category": "catch-all",
       "color": "#000000"
+    },
+    {
+      "id": "club_pilates",
+      "name": "Club Pilates",
+      "category": "catch-all",
+      "color": "#0F766E"
+    },
+    {
+      "id": "yogasix",
+      "name": "YogaSix",
+      "category": "catch-all",
+      "color": "#6366F1"
+    },
+    {
+      "id": "stretchlab",
+      "name": "StretchLab",
+      "category": "catch-all",
+      "color": "#00AEEF"
+    },
+    {
+      "id": "rumble_boxing",
+      "name": "Rumble Boxing",
+      "category": "catch-all",
+      "color": "#111827"
+    },
+    {
+      "id": "cyclebar",
+      "name": "CycleBar",
+      "category": "catch-all",
+      "color": "#E31837"
     },
     {
       "id": "solidcore",
@@ -1681,6 +1807,24 @@
       "name": "SoulCycle",
       "category": "catch-all",
       "color": "#FFD700"
+    },
+    {
+      "id": "myfitnesspal",
+      "name": "MyFitnessPal",
+      "category": "catch-all",
+      "color": "#0066EE"
+    },
+    {
+      "id": "noom",
+      "name": "Noom",
+      "category": "catch-all",
+      "color": "#FF6B6B"
+    },
+    {
+      "id": "weightwatchers",
+      "name": "WeightWatchers",
+      "category": "catch-all",
+      "color": "#0067B1"
     },
     {
       "id": "ashley_furniture",
@@ -1941,6 +2085,84 @@
       "color": "#003DA5"
     },
     {
+      "id": "optimum",
+      "name": "Optimum",
+      "category": "utilities",
+      "color": "#005DAA"
+    },
+    {
+      "id": "directv",
+      "name": "DIRECTV",
+      "category": "utilities",
+      "color": "#00A6D6"
+    },
+    {
+      "id": "dish",
+      "name": "DISH",
+      "category": "utilities",
+      "color": "#E31837"
+    },
+    {
+      "id": "google_fiber",
+      "name": "Google Fiber",
+      "category": "utilities",
+      "color": "#4285F4"
+    },
+    {
+      "id": "con_edison",
+      "name": "Con Edison",
+      "category": "utilities",
+      "color": "#1D4ED8"
+    },
+    {
+      "id": "pseg",
+      "name": "PSEG",
+      "category": "utilities",
+      "color": "#005DAA"
+    },
+    {
+      "id": "duke_energy",
+      "name": "Duke Energy",
+      "category": "utilities",
+      "color": "#0073CF"
+    },
+    {
+      "id": "dominion_energy",
+      "name": "Dominion Energy",
+      "category": "utilities",
+      "color": "#0067B1"
+    },
+    {
+      "id": "xcel_energy",
+      "name": "Xcel Energy",
+      "category": "utilities",
+      "color": "#D71920"
+    },
+    {
+      "id": "fpl",
+      "name": "FPL",
+      "category": "utilities",
+      "color": "#0073CF"
+    },
+    {
+      "id": "national_grid",
+      "name": "National Grid",
+      "category": "utilities",
+      "color": "#005DAA"
+    },
+    {
+      "id": "pge",
+      "name": "PG&E",
+      "category": "utilities",
+      "color": "#0071BC"
+    },
+    {
+      "id": "sdge",
+      "name": "SDG&E",
+      "category": "utilities",
+      "color": "#005DAA"
+    },
+    {
       "id": "shipt",
       "name": "Shipt",
       "category": "groceries",
@@ -2053,6 +2275,12 @@
       "name": "StubHub",
       "category": "catch-all",
       "color": "#003DA5"
+    },
+    {
+      "id": "viagogo",
+      "name": "viagogo",
+      "category": "catch-all",
+      "color": "#00A88E"
     },
     {
       "id": "seatgeek",
@@ -2201,50 +2429,212 @@
     {
       "id": "icloud",
       "name": "iCloud+",
-      "category": "streaming",
+      "category": "catch-all",
       "color": "#3693F5"
     },
     {
       "id": "google_one",
       "name": "Google One",
-      "category": "streaming",
+      "category": "catch-all",
+      "color": "#4285F4"
+    },
+    {
+      "id": "google_workspace",
+      "name": "Google Workspace",
+      "category": "utilities",
       "color": "#4285F4"
     },
     {
       "id": "dropbox",
       "name": "Dropbox",
-      "category": "streaming",
+      "category": "catch-all",
       "color": "#0061FF"
     },
     {
       "id": "microsoft_365",
       "name": "Microsoft 365",
-      "category": "streaming",
+      "category": "catch-all",
       "color": "#D83B01"
     },
     {
       "id": "adobe_cc",
       "name": "Adobe Creative Cloud",
-      "category": "streaming",
+      "category": "catch-all",
       "color": "#FF0000"
     },
     {
       "id": "notion",
       "name": "Notion",
-      "category": "streaming",
+      "category": "catch-all",
       "color": "#000000"
     },
     {
       "id": "canva",
       "name": "Canva",
-      "category": "streaming",
+      "category": "catch-all",
       "color": "#00C4CC"
     },
     {
       "id": "chatgpt_plus",
       "name": "ChatGPT Plus",
-      "category": "streaming",
+      "category": "catch-all",
       "color": "#10A37F"
+    },
+    {
+      "id": "ziprecruiter",
+      "name": "ZipRecruiter",
+      "category": "catch-all",
+      "color": "#2F80ED"
+    },
+    {
+      "id": "linkedin",
+      "name": "LinkedIn",
+      "category": "catch-all",
+      "color": "#0A66C2"
+    },
+    {
+      "id": "zoom",
+      "name": "Zoom",
+      "category": "catch-all",
+      "color": "#2D8CFF"
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "category": "catch-all",
+      "color": "#611F69"
+    },
+    {
+      "id": "figma",
+      "name": "Figma",
+      "category": "catch-all",
+      "color": "#A259FF"
+    },
+    {
+      "id": "asana",
+      "name": "Asana",
+      "category": "catch-all",
+      "color": "#FC636B"
+    },
+    {
+      "id": "monday",
+      "name": "monday.com",
+      "category": "catch-all",
+      "color": "#FF3D57"
+    },
+    {
+      "id": "squarespace",
+      "name": "Squarespace",
+      "category": "catch-all",
+      "color": "#000000"
+    },
+    {
+      "id": "wix",
+      "name": "Wix",
+      "category": "catch-all",
+      "color": "#0C6EFC"
+    },
+    {
+      "id": "shopify",
+      "name": "Shopify",
+      "category": "catch-all",
+      "color": "#7AB55C"
+    },
+    {
+      "id": "square",
+      "name": "Square",
+      "category": "catch-all",
+      "color": "#006AFF"
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "category": "catch-all",
+      "color": "#635BFF"
+    },
+    {
+      "id": "mailchimp",
+      "name": "Mailchimp",
+      "category": "catch-all",
+      "color": "#FFE01B"
+    },
+    {
+      "id": "quickbooks",
+      "name": "QuickBooks",
+      "category": "catch-all",
+      "color": "#2CA01C"
+    },
+    {
+      "id": "turbotax",
+      "name": "TurboTax",
+      "category": "catch-all",
+      "color": "#0066B3"
+    },
+    {
+      "id": "intuit",
+      "name": "Intuit",
+      "category": "catch-all",
+      "color": "#365EBF"
+    },
+    {
+      "id": "vercel",
+      "name": "Vercel",
+      "category": "catch-all",
+      "color": "#000000"
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare",
+      "category": "catch-all",
+      "color": "#F38020"
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "category": "catch-all",
+      "color": "#111827"
+    },
+    {
+      "id": "jetbrains",
+      "name": "JetBrains",
+      "category": "catch-all",
+      "color": "#000000"
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "category": "catch-all",
+      "color": "#1B2838"
+    },
+    {
+      "id": "playstation",
+      "name": "PlayStation",
+      "category": "catch-all",
+      "color": "#003087"
+    },
+    {
+      "id": "xbox",
+      "name": "Xbox",
+      "category": "catch-all",
+      "color": "#107C10"
+    },
+    {
+      "id": "roblox",
+      "name": "Roblox",
+      "category": "catch-all",
+      "color": "#111827"
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "category": "catch-all",
+      "color": "#5865F2"
+    },
+    {
+      "id": "twitch",
+      "name": "Twitch",
+      "category": "streaming",
+      "color": "#9146FF"
     },
     {
       "id": "hellofresh",
@@ -2311,6 +2701,12 @@
       "name": "PayPal",
       "category": "catch-all",
       "color": "#003087"
+    },
+    {
+      "id": "giftcards_com",
+      "name": "Giftcards.com",
+      "category": "catch-all",
+      "color": "#1F6FEB"
     },
     {
       "id": "zelle",
@@ -2673,6 +3069,42 @@
       "color": "#E31837"
     },
     {
+      "id": "hmart",
+      "name": "H Mart",
+      "category": "groceries",
+      "color": "#E31837"
+    },
+    {
+      "id": "99_ranch",
+      "name": "99 Ranch Market",
+      "category": "groceries",
+      "color": "#D71920"
+    },
+    {
+      "id": "the_fresh_market",
+      "name": "The Fresh Market",
+      "category": "groceries",
+      "color": "#006341"
+    },
+    {
+      "id": "freshdirect",
+      "name": "FreshDirect",
+      "category": "groceries",
+      "color": "#00843D"
+    },
+    {
+      "id": "thrive_market",
+      "name": "Thrive Market",
+      "category": "groceries",
+      "color": "#2D5E1E"
+    },
+    {
+      "id": "imperfect_foods",
+      "name": "Imperfect Foods",
+      "category": "groceries",
+      "color": "#6AAE4C"
+    },
+    {
       "id": "barnes_noble",
       "name": "Barnes & Noble",
       "category": "catch-all",
@@ -2761,6 +3193,108 @@
       "name": "Warby Parker",
       "category": "catch-all",
       "color": "#003DA5"
+    },
+    {
+      "id": "one_medical",
+      "name": "One Medical",
+      "category": "catch-all",
+      "color": "#00AEEF"
+    },
+    {
+      "id": "carbon_health",
+      "name": "Carbon Health",
+      "category": "catch-all",
+      "color": "#00A86B"
+    },
+    {
+      "id": "citymd",
+      "name": "CityMD",
+      "category": "catch-all",
+      "color": "#005DAA"
+    },
+    {
+      "id": "zocdoc",
+      "name": "Zocdoc",
+      "category": "catch-all",
+      "color": "#0073CF"
+    },
+    {
+      "id": "privia_health",
+      "name": "Privia Health",
+      "category": "catch-all",
+      "color": "#005DAA"
+    },
+    {
+      "id": "unitedhealthcare",
+      "name": "UnitedHealthcare",
+      "category": "catch-all",
+      "color": "#005DAA"
+    },
+    {
+      "id": "cigna",
+      "name": "Cigna",
+      "category": "catch-all",
+      "color": "#007A3D"
+    },
+    {
+      "id": "anthem",
+      "name": "Anthem",
+      "category": "catch-all",
+      "color": "#005DAA"
+    },
+    {
+      "id": "humana",
+      "name": "Humana",
+      "category": "catch-all",
+      "color": "#5E8C31"
+    },
+    {
+      "id": "geico",
+      "name": "GEICO",
+      "category": "catch-all",
+      "color": "#1F5DA8"
+    },
+    {
+      "id": "state_farm",
+      "name": "State Farm",
+      "category": "catch-all",
+      "color": "#D71920"
+    },
+    {
+      "id": "progressive",
+      "name": "Progressive",
+      "category": "catch-all",
+      "color": "#1261A6"
+    },
+    {
+      "id": "allstate",
+      "name": "Allstate",
+      "category": "catch-all",
+      "color": "#174EA6"
+    },
+    {
+      "id": "liberty_mutual",
+      "name": "Liberty Mutual",
+      "category": "catch-all",
+      "color": "#FDB913"
+    },
+    {
+      "id": "travelers",
+      "name": "Travelers",
+      "category": "catch-all",
+      "color": "#D71920"
+    },
+    {
+      "id": "nationwide",
+      "name": "Nationwide",
+      "category": "catch-all",
+      "color": "#003DA5"
+    },
+    {
+      "id": "farmers",
+      "name": "Farmers Insurance",
+      "category": "catch-all",
+      "color": "#005DAA"
     },
     {
       "id": "tiffany",

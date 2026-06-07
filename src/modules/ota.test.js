@@ -176,7 +176,7 @@ describe("merchant OTA payload envelopes", () => {
   it("validates the bundled merchant payload envelope without changing runtime data", () => {
     const bundledEnvelope = getBundledMerchantPayloadEnvelope();
     const result = validateMerchantOtaEnvelope(bundledEnvelope, {
-      now: new Date("2026-06-02T12:00:00.000Z"),
+      now: new Date("2026-06-08T12:00:00.000Z"),
     });
 
     expect(result).toMatchObject({

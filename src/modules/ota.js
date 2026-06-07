@@ -7,7 +7,8 @@
 
 const OTA_ENDPOINTS = {
   CONFIG: `${getBackendUrl()}/config`,
-  CATALOG: "https://catalystcash.app/data/catalog.json",
+  CATALOG: `${getBackendUrl()}/data/catalog.json`,
+  CATALOG_FALLBACK: "https://catalystcash.app/data/catalog.json",
   MERCHANTS: "https://catalystcash.app/data/merchants.json"
 };
 const OTA_CATALOG_FAILED_AT_KEY = "ota_catalog_sync_failed_at";
@@ -125,6 +126,21 @@ function getSignedEnvelopePayload(envelope) {
 function hasCatalogEndpointPayload(envelope) {
   const payload = isPlainObject(envelope?.payload) ? envelope.payload : envelope;
   return CATALOG_ENDPOINT_PAYLOAD_KEYS.some((key) => payload?.[key] != null);
+}
+
+async function fetchJsonOrNull(url) {
+  try {
+    const res = await fetch(url);
+    return res.ok ? res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCatalogOtaPayload() {
+  const primary = await fetchJsonOrNull(OTA_ENDPOINTS.CATALOG);
+  if (primary) return primary;
+  return fetchJsonOrNull(OTA_ENDPOINTS.CATALOG_FALLBACK);
 }
 
 function validateSignatureMetadata(signature) {
@@ -591,9 +607,9 @@ export async function syncOTAData() {
     let catalogVersion = null;
     let skippedOlderCatalog = false;
     const results = await Promise.allSettled([
-      fetch(OTA_ENDPOINTS.CONFIG).then(res => res.ok ? res.json() : null).catch(() => null),
-      fetch(OTA_ENDPOINTS.CATALOG).then(res => res.ok ? res.json() : null).catch(() => null),
-      fetch(OTA_ENDPOINTS.MERCHANTS).then(res => res.ok ? res.json() : null).catch(() => null)
+      fetchJsonOrNull(OTA_ENDPOINTS.CONFIG),
+      fetchCatalogOtaPayload(),
+      fetchJsonOrNull(OTA_ENDPOINTS.MERCHANTS)
     ]);
 
     const configResult = results[0];

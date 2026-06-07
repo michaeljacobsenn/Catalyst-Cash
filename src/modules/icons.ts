@@ -90,6 +90,7 @@
   export { default as Repeat } from "lucide-react/dist/esm/icons/repeat.js";
   export { default as RotateCw } from "lucide-react/dist/esm/icons/rotate-cw.js";
   export { default as Save } from "lucide-react/dist/esm/icons/save.js";
+  export { default as Scissors } from "lucide-react/dist/esm/icons/scissors.js";
   export { default as Search } from "lucide-react/dist/esm/icons/search.js";
   export { default as Settings2 } from "lucide-react/dist/esm/icons/settings-2.js";
   export { default as Settings } from "lucide-react/dist/esm/icons/settings.js";

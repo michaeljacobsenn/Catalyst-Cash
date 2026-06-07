@@ -5,6 +5,7 @@ import { buildRewardDecisionPromptContext } from "./rewardsDecisionContext";
 describe("rewards decision context", () => {
   it("summarizes activated offers and welcome bonuses for AI and audit decisions", () => {
     const context = buildRewardDecisionPromptContext({
+      referenceDate: new Date("2026-06-07T12:00:00"),
       activeOffers: [
         {
           id: "offer-1",
@@ -118,5 +119,57 @@ describe("rewards decision context", () => {
       retiredWelcomeBonuses: [expect.objectContaining({ cardName: "SavorOne", status: "completed" })],
     });
     expect(context?.rankingInstruction).toContain("Completed or expired welcome bonuses are follow-up cleanup items");
+  });
+
+  it("hides expired, future, and fully used activated offers from Best Card ranking context", () => {
+    const context = buildRewardDecisionPromptContext({
+      referenceDate: new Date("2026-06-07T12:00:00"),
+      activeOffers: [
+        {
+          id: "expires-today",
+          cardId: "card-1",
+          cardName: "Freedom Flex",
+          merchantName: "Walgreens",
+          percentBack: 10,
+          maxReward: 10,
+          expiresAt: "2026-06-07",
+        },
+        {
+          id: "expired",
+          cardId: "card-2",
+          cardName: "SavorOne",
+          merchantName: "G2A",
+          percentBack: 8,
+          maxReward: 12,
+          expiresAt: "2026-06-06",
+        },
+        {
+          id: "future",
+          cardId: "card-3",
+          cardName: "Blue Cash Everyday",
+          merchantName: "H Mart",
+          percentBack: 5,
+          maxReward: 15,
+          startsAt: "2026-06-08",
+          expiresAt: "2026-06-30",
+        },
+        {
+          id: "used",
+          cardId: "card-4",
+          cardName: "Prime Visa",
+          merchantName: "Amazon",
+          percentBack: 5,
+          maxReward: 10,
+          usedValue: 10,
+          expiresAt: "2026-06-30",
+        },
+      ],
+    });
+
+    expect(context).toMatchObject({
+      activeOfferCount: 1,
+      offers: [expect.objectContaining({ cardName: "Freedom Flex", target: "Walgreens", expiresAt: "2026-06-07" })],
+    });
+    expect(context?.rankingInstruction).toContain("Expired or fully used activated offers are hidden");
   });
 });

@@ -85,6 +85,7 @@ import { handleTelemetryRoute, loadTelemetrySummary } from "./routes/telemetryRo
 import { handleReferralRoute } from "./routes/referralRoutes.js";
 import { handleDiscordRoute } from "./routes/discordRoutes.js";
 import { handleRevenueCatWebhookRoute } from "./routes/revenueCatWebhookRoutes.js";
+import { handleCatalogRoute, publishLatestPublicCatalog } from "./routes/catalogRoutes.js";
 
 export {
   buildHouseholdIntegrityTag,
@@ -3969,6 +3970,18 @@ export default {
     });
     if (brandAssetResponse) return brandAssetResponse;
 
+    const catalogResponse = await handleCatalogRoute({
+      request,
+      url,
+      env,
+      ctx,
+      cors,
+      buildHeaders,
+      fetchWithTimeout,
+      workerLog,
+    });
+    if (catalogResponse) return catalogResponse;
+
     // Only accept POST for /audit
     if (request.method !== "POST") {
       return new Response(JSON.stringify({ error: "Method not allowed" }), {
@@ -4735,6 +4748,9 @@ export default {
   },
   async scheduled(_controller, env, ctx) {
     const retentionDays = resolveAuditLogRetentionDays(env);
-    ctx.waitUntil(purgeExpiredAuditLogs(env.DB, retentionDays));
+    ctx.waitUntil(Promise.allSettled([
+      purgeExpiredAuditLogs(env.DB, retentionDays),
+      publishLatestPublicCatalog(env, { fetchWithTimeout, workerLog }),
+    ]));
   },
 };

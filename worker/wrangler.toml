@@ -7,6 +7,8 @@ ALLOWED_ORIGIN = "https://catalystcash.app,https://www.catalystcash.app,https://
 # Launch default: enforce live gating in production unless an environment overrides it.
 GATING_MODE = "live"
 AUDIT_LOG_RETENTION_DAYS = "30"
+PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json"
+# CATALOG_SIGNING_SECRET is a Cloudflare secret, not a committed var.
 
 # Primary web traffic should use api.catalystcash.app; native and loopback builds keep
 # using the workers.dev hostname directly to avoid local-network and certificate drift.

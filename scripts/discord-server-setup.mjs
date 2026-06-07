@@ -309,7 +309,6 @@ const [channels, roles] = await Promise.all([
   discord(`/guilds/${guildId}/roles`),
 ]);
 
-const report = recommendationReport(channels, roles);
 let createdChannel = null;
 if (shouldCreate) {
   createdChannel = await createSuggestionChannel(channels);
