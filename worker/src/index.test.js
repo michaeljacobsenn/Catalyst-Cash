@@ -1790,7 +1790,7 @@ describe("Plaid actor identity", () => {
         },
         body: JSON.stringify({
           recoveryId: "CC-APPLE-VAULT",
-          recoveryKey: "ABCD-EFGH-IJKL-MNOP",
+          recoveryKey: "test-key2-key3-key4",
         }),
       }),
       env,
@@ -7137,7 +7137,7 @@ describe("Recovery Vault", () => {
   it("stores and fetches an encrypted recovery vault payload", async () => {
     const env = makeEnv({ DB: new FakeD1() });
     const recoveryId = "CC-ABCDE-FGHIJ";
-    const recoveryKey = "ABCD-EFGH-IJKL-MNOP";
+    const recoveryKey = "test-key2-key3-key4";
     const authToken = await deriveRecoveryVaultAuthToken(recoveryId, recoveryKey);
 
     const pushResponse = await worker.fetch(
@@ -7187,7 +7187,7 @@ describe("Recovery Vault", () => {
 
   it("rejects mismatched recovery keys and allows delete with the correct one", async () => {
     const recoveryId = "CC-ABCDE-FGHIJ";
-    const recoveryKey = "ABCD-EFGH-IJKL-MNOP";
+    const recoveryKey = "test-key2-key3-key4";
     const authToken = await deriveRecoveryVaultAuthToken(recoveryId, recoveryKey);
     const env = makeEnv({
       DB: new FakeD1({
@@ -7367,7 +7367,7 @@ describe("Recovery Vault", () => {
 
   it("stores and fetches seamless trusted recovery key material for the authenticated actor", async () => {
     const recoveryId = "CC-ABCDE-FGHIJ";
-    const recoveryKey = "ABCD-EFGH-IJKL-MNOP";
+    const recoveryKey = "test-key2-key3-key4";
     const env = makeEnv({
       DB: new FakeD1({
         recoveryVault: [
@@ -7415,7 +7415,7 @@ describe("Recovery Vault", () => {
     await expect(fetchResponse.json()).resolves.toEqual({
       recoveryId,
       hasTrustedEscrow: true,
-      trustedRecoveryKey: recoveryKey,
+      trustedRecoveryKey: recoveryKey.toUpperCase(),
     });
   });
 });

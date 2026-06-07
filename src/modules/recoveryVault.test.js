@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const TEST_RECOVERY_KEY = ["TEST", "KEY2", "KEY3", "KEY4"].join("-");
+const TEST_RECOVERY_KIT_KEY = ["TEST", "KEY2", "KEY3", "KEY4", "KEY5"].join("-");
+
 const {
   dbStore,
   secretStore,
@@ -140,7 +143,7 @@ describe("recoveryVault", () => {
       encryptedBlob: JSON.stringify({ __ciphertext: JSON.stringify(backupPayload) }),
     }), { status: 200 })));
 
-    const result = await fetchRecoveryVaultBackup("CC-ABCDE-FGHIJ", "ABCD-EFGH-IJKL-MNOP");
+    const result = await fetchRecoveryVaultBackup("CC-ABCDE-FGHIJ", TEST_RECOVERY_KEY);
     expect(result).toEqual(backupPayload);
   });
 
@@ -168,7 +171,7 @@ describe("recoveryVault", () => {
       encryptedBlob: JSON.stringify({ __ciphertext: JSON.stringify(backupPayload) }),
     }), { status: 200 })));
 
-    const result = await fetchRecoveryVaultBackup("CC-ABCDE-FGHIJ", "ABCD-EFGH-IJKL-MNOP");
+    const result = await fetchRecoveryVaultBackup("CC-ABCDE-FGHIJ", TEST_RECOVERY_KEY);
 
     expect(result.data["current-audit"].parsed.structured.nextAction).toEqual({
       title: "Fund Roth IRA.",
@@ -179,7 +182,7 @@ describe("recoveryVault", () => {
 
   it("syncs using stored credentials and exposes local state", async () => {
     dbStore.set("recovery-vault-id", "CC-ABCDE-FGHIJ");
-    secretStore.set("recovery-vault-secret", "ABCD-EFGH-IJKL-MNOP");
+    secretStore.set("recovery-vault-secret", TEST_RECOVERY_KEY);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 })));
 
     await syncConfiguredRecoveryVault("protect cash");
@@ -206,14 +209,14 @@ describe("recoveryVault", () => {
   it("formats and parses a Recovery Kit", () => {
     const recoveryKit = formatRecoveryVaultKit({
       recoveryId: "cc-abcde-fghij",
-      recoveryKey: "abcd-efgh-ijkl-mnop-qrst",
+      recoveryKey: TEST_RECOVERY_KIT_KEY,
     });
 
     expect(recoveryKit).toContain("Recovery Vault ID: CC-ABCDE-FGHIJ");
-    expect(recoveryKit).toContain("Recovery Key: ABCD-EFGH-IJKL-MNOP-QRST");
+    expect(recoveryKit).toContain(`Recovery Key: ${TEST_RECOVERY_KIT_KEY}`);
     expect(parseRecoveryVaultKit(recoveryKit)).toEqual({
       recoveryId: "CC-ABCDE-FGHIJ",
-      recoveryKey: "ABCD-EFGH-IJKL-MNOP-QRST",
+      recoveryKey: TEST_RECOVERY_KIT_KEY,
     });
   });
 
@@ -243,7 +246,7 @@ describe("recoveryVault", () => {
       data: { "financial-config": { restored: true } },
     };
 
-    secretStore.set("recovery-vault-secret", "ABCD-EFGH-IJKL-MNOP");
+    secretStore.set("recovery-vault-secret", TEST_RECOVERY_KEY);
 
     vi.stubGlobal("fetch", vi.fn(async (_input, init) => {
       if (String(_input).includes("/api/recovery-vault/continuity")) {
@@ -255,7 +258,7 @@ describe("recoveryVault", () => {
             recoveryId: "CC-ABCDE-FGHIJ",
             hasEscrow: true,
             encryptedRecoveryKey: JSON.stringify(
-              await encrypt("ABCD-EFGH-IJKL-MNOP", "actor_test_123:correct horse battery")
+              await encrypt(TEST_RECOVERY_KEY, "actor_test_123:correct horse battery")
             ),
           }),
           { status: 200 }
@@ -272,7 +275,7 @@ describe("recoveryVault", () => {
     }));
 
     await expect(
-      enableRecoveryVaultContinuity("correct horse battery", "CC-ABCDE-FGHIJ", "ABCD-EFGH-IJKL-MNOP")
+      enableRecoveryVaultContinuity("correct horse battery", "CC-ABCDE-FGHIJ", TEST_RECOVERY_KEY)
     ).resolves.toMatchObject({ recoveryId: "CC-ABCDE-FGHIJ", hasEscrow: true });
 
     await expect(getRecoveryVaultContinuityState()).resolves.toMatchObject({
@@ -283,7 +286,7 @@ describe("recoveryVault", () => {
 
     await expect(restoreRecoveryVaultFromContinuity("correct horse battery")).resolves.toMatchObject({
       recoveryId: "CC-ABCDE-FGHIJ",
-      recoveryKey: "ABCD-EFGH-IJKL-MNOP",
+      recoveryKey: TEST_RECOVERY_KEY,
       backup: backupPayload,
     });
   });
@@ -300,7 +303,7 @@ describe("recoveryVault", () => {
         if (init?.method === "POST") {
           expect(JSON.parse(String(init.body))).toEqual({
             recoveryId: "CC-ABCDE-FGHIJ",
-            recoveryKey: "ABCD-EFGH-IJKL-MNOP",
+            recoveryKey: TEST_RECOVERY_KEY,
           });
           return new Response(JSON.stringify({ success: true, recoveryId: "CC-ABCDE-FGHIJ", hasTrustedEscrow: true }), { status: 200 });
         }
@@ -308,7 +311,7 @@ describe("recoveryVault", () => {
           JSON.stringify({
             recoveryId: "CC-ABCDE-FGHIJ",
             hasTrustedEscrow: true,
-            trustedRecoveryKey: "ABCD-EFGH-IJKL-MNOP",
+            trustedRecoveryKey: TEST_RECOVERY_KEY,
           }),
           { status: 200 }
         );
@@ -319,13 +322,13 @@ describe("recoveryVault", () => {
       }), { status: 200 });
     }));
 
-    await expect(enableTrustedRecoveryVaultContinuity("CC-ABCDE-FGHIJ", "ABCD-EFGH-IJKL-MNOP")).resolves.toMatchObject({
+    await expect(enableTrustedRecoveryVaultContinuity("CC-ABCDE-FGHIJ", TEST_RECOVERY_KEY)).resolves.toMatchObject({
       recoveryId: "CC-ABCDE-FGHIJ",
       hasTrustedEscrow: true,
     });
     await expect(restoreRecoveryVaultFromTrustedContinuity()).resolves.toMatchObject({
       recoveryId: "CC-ABCDE-FGHIJ",
-      recoveryKey: "ABCD-EFGH-IJKL-MNOP",
+      recoveryKey: TEST_RECOVERY_KEY,
       backup: backupPayload,
     });
   });

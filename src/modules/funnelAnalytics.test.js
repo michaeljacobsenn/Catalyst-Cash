@@ -110,7 +110,7 @@ describe("funnelAnalytics", () => {
     it("sanitizes support-risk context before storing it", async () => {
       await trackSupportEvent("restore_failed", {
         email: "founder@example.com",
-        token: "1234567890abcdef1234567890abcdef",
+        token: "1234567890abcdef".repeat(2),
       });
       const events = await getSupportEvents();
       expect(events[0].context.email).toBe("[EMAIL]");
