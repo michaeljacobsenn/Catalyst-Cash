@@ -86,9 +86,59 @@ async function route(body, env = {}, headers = {}) {
   });
 }
 
+async function routeWithCtx(body, env, ctx, headers = {}) {
+  const request = new Request("https://api.test/api/v1/telemetry/funnel", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Device-ID": "device-1",
+      "CF-Connecting-IP": "203.0.113.10",
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+  return handleTelemetryRoute({
+    request,
+    url: new URL(request.url),
+    env: { DB: new TelemetryD1(), ...env },
+    ctx,
+    cors,
+    buildHeaders,
+    redactForWorkerLogs,
+    workerLog: vi.fn(),
+  });
+}
+
 describe("telemetry routes", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("forwards a valid funnel event to Amplitude when AMPLITUDE_API_KEY is set", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+    const tasks = [];
+    const ctx = { waitUntil: (p) => tasks.push(p) };
+    const response = await routeWithCtx({ event: "trial_started", type: "funnel" }, { AMPLITUDE_API_KEY: "k" }, ctx);
+    expect(response.status).toBe(204);
+    await Promise.all(tasks);
+    expect(fetchSpy).toHaveBeenCalledWith("https://api2.amplitude.com/2/httpapi", expect.anything());
+  });
+
+  it("does not forward and still returns 204 when AMPLITUDE_API_KEY is unset", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const ctx = { waitUntil: vi.fn() };
+    const response = await routeWithCtx({ event: "trial_started", type: "funnel" }, {}, ctx);
+    expect(response.status).toBe(204);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("still returns 204 when the Amplitude forward fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("amplitude down"));
+    const tasks = [];
+    const ctx = { waitUntil: (p) => tasks.push(p) };
+    const response = await routeWithCtx({ event: "converted", type: "funnel" }, { AMPLITUDE_API_KEY: "k" }, ctx);
+    expect(response.status).toBe(204);
+    await expect(Promise.all(tasks)).resolves.toBeDefined();
   });
 
   it("persists only allowlisted telemetry event names", async () => {

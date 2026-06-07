@@ -3,6 +3,7 @@ import {
   SUBSCRIPTION_SAVINGS_ALLOWED_ACTIONS,
   SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME,
 } from "../lib/subscriptionSavingsFoundation.js";
+import { forwardToAmplitude } from "../lib/amplitude.js";
 
 const FUNNEL_STAGE_ORDER = [
   "setup_started",
@@ -509,6 +510,7 @@ export async function handleTelemetryRoute({
   request,
   url,
   env,
+  ctx,
   cors,
   buildHeaders,
   redactForWorkerLogs,
@@ -575,6 +577,9 @@ export async function handleTelemetryRoute({
       };
       await persistTelemetryEvent(env.DB, entry);
       workerLog(env, "info", "funnel", `${entry.event} (${entry.type}) from ${entry.deviceId}`, entry);
+      // Fire-and-forget forward to Amplitude (no-op unless AMPLITUDE_API_KEY is set).
+      // Never affects the response: forwardToAmplitude swallows its own errors.
+      forwardToAmplitude(env, ctx, entry, workerLog);
     } catch {
       // discard malformed payloads silently
     }
