@@ -47,6 +47,7 @@ describe("notifications platform gating", () => {
     await expect(mod.triggerStoreArrivalNotification("Whole Foods", "Use Gold card")).resolves.toBe(false);
     await expect(mod.scheduleBillReminders([{ nextDue: "2026-03-20", name: "Rent", amount: 1000 }])).resolves.toBe(0);
     await expect(mod.schedulePlaidReconnectNotification([{ id: "item-1", institutionName: "Chase", _needsReconnect: true }])).resolves.toBe(false);
+    await expect(mod.schedulePlaidSyncReadyNotification(new Date(Date.now() + 60 * 60 * 1000))).resolves.toBe(false);
 
     expect(LocalNotifications.checkPermissions).not.toHaveBeenCalled();
     expect(LocalNotifications.schedule).not.toHaveBeenCalled();
@@ -77,6 +78,7 @@ describe("notifications platform gating", () => {
     await expect(mod.scheduleStreakAtRiskNudge(false)).resolves.toBe(true);
     await expect(mod.scheduleOverrunNotification([{ name: "Dining", amount: 100, actual: 135 }])).resolves.toBe(true);
     await expect(mod.schedulePostAuditCelebration(75, 2)).resolves.toBe(true);
+    await expect(mod.schedulePlaidSyncReadyNotification(new Date(Date.now() + 60 * 60 * 1000), { institutionCount: 2 })).resolves.toBe(true);
 
     const notificationText = LocalNotifications.schedule.mock.calls
       .flatMap(([payload]) => payload.notifications || [])
@@ -89,6 +91,8 @@ describe("notifications platform gating", () => {
     expect(notificationText).toContain("Payday Check-In");
     expect(notificationText).toContain("Your Wednesday paycheck is expected today. Open Catalyst Cash to refresh your Money Snapshot before 6:00 PM.");
     expect(notificationText).toContain("Nearby Card Match");
+    expect(notificationText).toContain("Plaid Sync Ready");
+    expect(notificationText).toContain("2 linked banks are ready for another live balance refresh. Open Catalyst Cash to update your Money Snapshot.");
   });
 
   it("adds one early heads-up for large bills without daily countdown spam", async () => {
@@ -140,5 +144,34 @@ describe("notifications platform gating", () => {
       key: "cc-plaid-reconnect-notification-v1",
       value: expect.stringContaining("item-amex|item-chase"),
     });
+  });
+
+  it("schedules Plaid sync-ready notifications for the next eligible live refresh", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 3, 29, 10, 0, 0, 0) });
+    const { mod, LocalNotifications } = await loadNotificationsModule({ native: true, pluginAvailable: true });
+
+    await expect(
+      mod.schedulePlaidSyncReadyNotification(new Date(Date.now() + 24 * 60 * 60 * 1000), { institutionCount: 1 })
+    ).resolves.toBe(true);
+
+    const scheduled = LocalNotifications.schedule.mock.calls.at(-1)?.[0]?.notifications?.[0];
+    expect(scheduled).toMatchObject({
+      id: 5002,
+      title: "Plaid Sync Ready",
+      body: "Your linked bank is ready for another live balance refresh. Open Catalyst Cash to update your Money Snapshot.",
+      extra: { route: "portfolio" },
+    });
+    expect(scheduled.schedule.at.getTime()).toBe(Date.now() + 24 * 60 * 60 * 1000);
+    expect(`${scheduled.title}\n${scheduled.body}`).not.toMatch(/[—–]/);
+  });
+
+  it("skips Plaid sync-ready notifications for near-immediate fire times", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 3, 29, 10, 0, 0, 0) });
+    const { mod, LocalNotifications } = await loadNotificationsModule({ native: true, pluginAvailable: true });
+
+    await expect(mod.schedulePlaidSyncReadyNotification(new Date(Date.now() + 2 * 60 * 1000))).resolves.toBe(false);
+
+    expect(LocalNotifications.schedule).not.toHaveBeenCalled();
+    expect(LocalNotifications.cancel).not.toHaveBeenCalled();
   });
 });

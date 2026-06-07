@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
+import { getNotificationConfig } from "./appConfig.js";
 import { log } from "./logger.js";
 
 const PAYDAY_REMINDER_ID = 1001;
@@ -9,6 +10,7 @@ const BILL_REMINDER_BASE_ID = 2000; // IDs 2000-2099 reserved for due-tomorrow b
 const LARGE_BILL_REMINDER_BASE_ID = 2100; // IDs 2100-2199 reserved for one early large-bill heads-up
 const GEOFENCE_SIM_NOTIFICATION_ID = 3001;
 const PLAID_RECONNECT_NOTIFICATION_ID = 5001;
+const PLAID_SYNC_READY_NOTIFICATION_ID = 5002;
 const PLAID_RECONNECT_NOTIFICATION_KEY = "cc-plaid-reconnect-notification-v1";
 const PLAID_RECONNECT_NOTIFICATION_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const LARGE_BILL_REMINDER_TIERS = [
@@ -233,6 +235,50 @@ export async function schedulePlaidReconnectNotification(connections = [], { for
     return true;
   } catch (err) {
     void log.warn("notifications", "schedulePlaidReconnectNotification failed", { error: err });
+    return false;
+  }
+}
+
+export async function schedulePlaidSyncReadyNotification(fireAt, { institutionCount = 0 } = {}) {
+  if (!supportsLocalNotifications()) return false;
+  const notificationConfig = getNotificationConfig("plaidSyncReady");
+  if (!notificationConfig?.enabled) return false;
+
+  const scheduledAt = fireAt instanceof Date ? fireAt : new Date(fireAt);
+  const scheduledTimestamp = scheduledAt.getTime();
+  const minDelayMs = Math.max(1, Number(notificationConfig.minDelayMinutes) || 5) * 60 * 1000;
+  if (!Number.isFinite(scheduledTimestamp) || scheduledTimestamp - Date.now() < minDelayMs) {
+    return false;
+  }
+
+  try {
+    const { display } = await LocalNotifications.checkPermissions();
+    if (display !== "granted") return false;
+
+    const count = Math.max(0, Number(institutionCount) || 0);
+    const bodyTemplate = count > 1 ? notificationConfig.bodyPlural : notificationConfig.bodySingular;
+    const notificationId = Number(notificationConfig.id) || PLAID_SYNC_READY_NOTIFICATION_ID;
+    const cancelIds = [{ id: PLAID_SYNC_READY_NOTIFICATION_ID }];
+    if (notificationId !== PLAID_SYNC_READY_NOTIFICATION_ID) cancelIds.push({ id: notificationId });
+
+    await LocalNotifications.cancel({ notifications: cancelIds });
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: notificationId,
+          title: notificationConfig.title,
+          body: String(bodyTemplate || "").replaceAll("{count}", String(count)),
+          schedule: { at: scheduledAt, allowWhileIdle: true },
+          sound: "default",
+          smallIcon: "ic_stat_icon_config_sample",
+          iconColor: notificationConfig.iconColor,
+          extra: { route: notificationConfig.route },
+        },
+      ],
+    });
+    return true;
+  } catch (err) {
+    void log.warn("notifications", "schedulePlaidSyncReadyNotification failed", { error: err });
     return false;
   }
 }

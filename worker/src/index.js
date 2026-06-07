@@ -83,6 +83,8 @@ import { handleBrandAssetRoute } from "./routes/brandAssetRoutes.js";
 import { handleSystemRoute } from "./routes/systemRoutes.js";
 import { handleTelemetryRoute, loadTelemetrySummary } from "./routes/telemetryRoutes.js";
 import { handleReferralRoute } from "./routes/referralRoutes.js";
+import { handleDiscordRoute } from "./routes/discordRoutes.js";
+import { handleRevenueCatWebhookRoute } from "./routes/revenueCatWebhookRoutes.js";
 
 export {
   buildHouseholdIntegrityTag,
@@ -2763,6 +2765,23 @@ export default {
     }
 
     const url = new URL(request.url);
+    const discordResponse = await handleDiscordRoute({
+      request,
+      url,
+      env,
+      ctx,
+      workerLog,
+    });
+    if (discordResponse) return discordResponse;
+
+    const revenueCatWebhookResponse = await handleRevenueCatWebhookRoute({
+      request,
+      url,
+      env,
+      workerLog,
+    });
+    if (revenueCatWebhookResponse) return revenueCatWebhookResponse;
+
     const systemResponse = await handleSystemRoute({
       request,
       url,
@@ -3957,6 +3976,7 @@ export default {
       request,
       url,
       env,
+      ctx,
       cors,
       buildHeaders,
       redactForWorkerLogs,

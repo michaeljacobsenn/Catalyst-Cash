@@ -1,9 +1,12 @@
   import { injectOTAMerchants } from "./merchantDatabase.js";
+  import { applyAppConfig,cacheAppConfig,injectCachedAppConfig,sanitizeAppConfig } from "./appConfig.js";
+  import { getBackendUrl } from "./backendUrl.js";
   import { log } from "./logger.js";
   import { emitRewardsRuntimeUpdated } from "./rewardsRuntime.js";
   import { getBuiltInRewardsCatalogMetadata, injectOTACatalog } from "./rewardsCatalog.js";
 
 const OTA_ENDPOINTS = {
+  CONFIG: `${getBackendUrl()}/config`,
   CATALOG: "https://catalystcash.app/data/catalog.json",
   MERCHANTS: "https://catalystcash.app/data/merchants.json"
 };
@@ -470,6 +473,8 @@ export function validateMerchantOtaEnvelope(envelope, options = {}) {
  */
 export function injectCachedOTA() {
   try {
+    injectCachedAppConfig();
+
     const cachedCatalog = localStorage.getItem("ota_catalog");
     const cachedValuations = localStorage.getItem("ota_valuations");
     const cachedValuationsMetadata = localStorage.getItem(OTA_VALUATIONS_METADATA_KEY);
@@ -586,12 +591,24 @@ export async function syncOTAData() {
     let catalogVersion = null;
     let skippedOlderCatalog = false;
     const results = await Promise.allSettled([
+      fetch(OTA_ENDPOINTS.CONFIG).then(res => res.ok ? res.json() : null).catch(() => null),
       fetch(OTA_ENDPOINTS.CATALOG).then(res => res.ok ? res.json() : null).catch(() => null),
       fetch(OTA_ENDPOINTS.MERCHANTS).then(res => res.ok ? res.json() : null).catch(() => null)
     ]);
 
-    const catalogResult = results[0];
-    const merchantsResult = results[1];
+    const configResult = results[0];
+    const catalogResult = results[1];
+    const merchantsResult = results[2];
+
+    if (configResult.status === "fulfilled" && configResult.value?.appConfig) {
+      const appConfig = sanitizeAppConfig(configResult.value.appConfig);
+      if (appConfig && cacheAppConfig(appConfig)) {
+        applyAppConfig(appConfig, { source: "ota-sync" });
+        log.info("ota", "Cached latest App Config payload.");
+      } else {
+        log.warn("ota", "Remote app config failed validation. Not caching.");
+      }
+    }
 
     if (catalogResult.status === 'fulfilled' && catalogResult.value) {
       const payload = catalogResult.value;

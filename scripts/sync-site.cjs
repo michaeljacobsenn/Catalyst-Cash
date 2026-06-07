@@ -79,6 +79,7 @@ updateSiteHtml(SITE_COMPARE_HTM_PATH);
 updateSiteHtml(SITE_FAQ_HTM_PATH);
 
 const cleanUrlPages = [
+  ["about.html", "about/index.html"],
   ["compare.html", "compare/index.html"],
   ["faq.html", "faq/index.html"],
   ["guide.html", "guide/index.html"],

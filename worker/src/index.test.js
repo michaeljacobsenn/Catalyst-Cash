@@ -1399,6 +1399,63 @@ describe("worker CORS config origins", () => {
         manualUserInitiatedOnly: true,
       },
     });
+    expect(payload.appConfig).toMatchObject({
+      schemaVersion: 1,
+      applyMode: "next_app_restart",
+      notifications: {
+        plaidSyncReady: {
+          enabled: true,
+          id: 5002,
+          title: "Plaid Sync Ready",
+          route: "portfolio",
+          minDelayMinutes: 5,
+        },
+      },
+    });
+  });
+
+  it("allows backend app config overrides for Plaid sync-ready notifications", async () => {
+    const env = makeEnv({
+      APP_CONFIG_JSON: JSON.stringify({
+        configVersion: "remote-plaid-copy-v2",
+        notifications: {
+          plaidSyncReady: {
+            enabled: false,
+            id: 5502,
+            title: "Bank Refresh Ready",
+            bodyPlural: "{count} banks are ready now.",
+            route: "dashboard",
+            iconColor: "#43F19A",
+            minDelayMinutes: 15,
+          },
+        },
+      }),
+    });
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/config", {
+        method: "GET",
+        headers: { Origin: "https://catalystcash.app" },
+      }),
+      env,
+      makeCtx()
+    );
+    const payload = await response.json();
+
+    expect(payload.appConfig).toMatchObject({
+      schemaVersion: 1,
+      configVersion: "remote-plaid-copy-v2",
+      notifications: {
+        plaidSyncReady: {
+          enabled: false,
+          id: 5502,
+          title: "Bank Refresh Ready",
+          bodyPlural: "{count} banks are ready now.",
+          route: "dashboard",
+          iconColor: "#43F19A",
+          minDelayMinutes: 15,
+        },
+      },
+    });
   });
 });
 

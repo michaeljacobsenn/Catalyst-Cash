@@ -24,7 +24,7 @@
     reconcilePlaidConnectionAccess,
     saveConnectionLinks,
   } from "./plaid.js";
-  import { schedulePlaidReconnectNotification } from "./notifications.js";
+  import { schedulePlaidReconnectNotification,schedulePlaidSyncReadyNotification } from "./notifications.js";
   import { getCurrentTier,getRawTier,isGatingEnforced } from "./subscription.js";
 
 // ── Module-level sync state ──────────────────────────────────
@@ -597,10 +597,14 @@ export function usePlaidSync({
     if (!background && cooldownEnforced && lastSyncAt) {
       const remainingMs = getPlaidManualSyncRetryAfterMs(lastSyncAt, cooldown, Date.now());
       if (remainingMs > 0) {
-      const timeStr = formatCompactDuration(remainingMs);
+        const timeStr = formatCompactDuration(remainingMs);
 
-        if (window.toast)
-        window.toast.info(`Next live sync in ${timeStr}`);
+        void schedulePlaidSyncReadyNotification(new Date(Date.now() + remainingMs), {
+          institutionCount: syncConnectionIds.length,
+        }).catch(() => {});
+        if (window.toast) {
+          window.toast.info(`Next live sync in ${timeStr}. We'll notify you if notifications are enabled.`);
+        }
         return;
       }
     }

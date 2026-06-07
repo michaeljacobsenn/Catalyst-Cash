@@ -274,6 +274,38 @@ describe("OTA rewards catalog sync", () => {
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });
 
+  it("caches app config from the Worker config payload", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({
+      ok: true,
+      json: async () => String(url).includes("/config")
+        ? {
+            appConfig: {
+              schemaVersion: 1,
+              configVersion: "remote-config-2026-06-07.1",
+              generatedAt: "2026-06-07T12:00:00.000Z",
+              notifications: {
+                plaidSyncReady: {
+                  enabled: true,
+                  title: "Bank Refresh Ready",
+                  bodyPlural: "{count} banks can refresh again.",
+                  minDelayMinutes: 15,
+                },
+              },
+            },
+          }
+        : null,
+    })));
+
+    await syncOTAData();
+
+    expect(localStorage.getItem("ota_app_config_version")).toBe("remote-config-2026-06-07.1");
+    expect(JSON.parse(localStorage.getItem("ota_app_config_v1")).notifications.plaidSyncReady).toMatchObject({
+      title: "Bank Refresh Ready",
+      bodyPlural: "{count} banks can refresh again.",
+      minDelayMinutes: 15,
+    });
+  });
+
   it("keeps an existing newer cached catalog when the remote endpoint rolls back", async () => {
     const cachedCatalog = { "Newer Cached Card": { currency: "CASH", "catch-all": 3 } };
     localStorage.setItem("ota_catalog", JSON.stringify(cachedCatalog));

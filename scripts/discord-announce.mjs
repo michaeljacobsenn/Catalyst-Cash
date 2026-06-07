@@ -19,10 +19,14 @@ const hasFlag = (name) => args.includes(`--${name}`);
 
 const webhookUrl = flagValue("webhook") || process.env.DISCORD_ANNOUNCEMENTS_WEBHOOK || process.env.DISCORD_WEBHOOK_URL || "";
 const dryRun = hasFlag("dry-run");
+const showPayload = hasFlag("show-payload");
 const toRefInput = flagValue("to") || "HEAD";
 const fromRefInput = flagValue("from") || "";
 const versionLabel = flagValue("version") || "";
 const stateFile = path.join(cwd, ".git", "catalyst-discord-announce.json");
+const DISCORD_EMBED_DESCRIPTION_LIMIT = 4096;
+const DISCORD_EMBED_FIELD_NAME_LIMIT = 256;
+const DISCORD_EMBED_FIELD_VALUE_LIMIT = 1024;
 
 const CATEGORY_DEFS = [
   {
@@ -228,12 +232,35 @@ function buildPayload({ commitDate, commits, files }) {
       {
         title,
         description,
-        color: 0x6d8ed9,
+        color: 7175897,
         fields,
         timestamp: commitDate,
       },
     ],
   };
+}
+
+function validateDiscordPayload(payload) {
+  const errors = [];
+  const embeds = Array.isArray(payload?.embeds) ? payload.embeds : [];
+  if (embeds.length === 0) {
+    errors.push("Payload must include at least one embed.");
+  }
+  embeds.forEach((embed, embedIndex) => {
+    if (String(embed?.description || "").length > DISCORD_EMBED_DESCRIPTION_LIMIT) {
+      errors.push(`Embed ${embedIndex} description exceeds ${DISCORD_EMBED_DESCRIPTION_LIMIT} characters.`);
+    }
+    const fields = Array.isArray(embed?.fields) ? embed.fields : [];
+    fields.forEach((field, fieldIndex) => {
+      if (String(field?.name || "").length > DISCORD_EMBED_FIELD_NAME_LIMIT) {
+        errors.push(`Embed ${embedIndex} field ${fieldIndex} name exceeds ${DISCORD_EMBED_FIELD_NAME_LIMIT} characters.`);
+      }
+      if (String(field?.value || "").length > DISCORD_EMBED_FIELD_VALUE_LIMIT) {
+        errors.push(`Embed ${embedIndex} field ${fieldIndex} value exceeds ${DISCORD_EMBED_FIELD_VALUE_LIMIT} characters.`);
+      }
+    });
+  });
+  return errors;
 }
 
 async function main() {
@@ -282,9 +309,17 @@ async function main() {
     commits,
     files,
   });
+  const payloadErrors = validateDiscordPayload(payload);
+  if (payloadErrors.length > 0) {
+    throw new Error(`Discord payload is invalid:\n${payloadErrors.map((error) => `- ${error}`).join("\n")}`);
+  }
+
+  if (dryRun || showPayload) {
+    console.log(JSON.stringify(payload, null, 2));
+    if (dryRun) return;
+  }
 
   if (dryRun) {
-    console.log(JSON.stringify(payload, null, 2));
     return;
   }
 

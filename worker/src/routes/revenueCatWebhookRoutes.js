@@ -1,0 +1,204 @@
+const REVENUECAT_EVENT_LABELS = {
+  INITIAL_PURCHASE: "New subscription",
+  NON_RENEWING_PURCHASE: "Lifetime purchase",
+  RENEWAL: "Subscription renewed",
+  PRODUCT_CHANGE: "Subscription changed",
+  CANCELLATION: "Subscription canceled",
+  EXPIRATION: "Subscription expired",
+  BILLING_ISSUE: "Billing issue",
+  REFUND: "Refund issued",
+  TEST: "RevenueCat webhook test",
+  UNCANCELLATION: "Subscription reactivated",
+};
+
+const REVENUECAT_ALERT_EVENTS = new Set(Object.keys(REVENUECAT_EVENT_LABELS));
+const SUBSCRIBE_EVENTS = new Set(["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE", "RENEWAL", "PRODUCT_CHANGE", "UNCANCELLATION"]);
+const CANCEL_EVENTS = new Set(["CANCELLATION", "EXPIRATION", "BILLING_ISSUE", "REFUND"]);
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function cleanText(value, fallback = "", maxLength = 160) {
+  const text = String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (text || fallback).slice(0, maxLength);
+}
+
+function getRevenueCatAuthToken(request) {
+  const authorization = request.headers.get("Authorization") || "";
+  const bearer = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
+  return cleanText(bearer || authorization || request.headers.get("X-RevenueCat-Webhook-Token") || "", "", 300);
+}
+
+function timingSafeEqual(a, b) {
+  const left = new TextEncoder().encode(String(a || ""));
+  const right = new TextEncoder().encode(String(b || ""));
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    diff |= left[index] ^ right[index];
+  }
+  return diff === 0;
+}
+
+function verifyRevenueCatWebhook(request, env) {
+  const expected = cleanText(env.REVENUECAT_WEBHOOK_AUTH_TOKEN, "", 300);
+  if (!expected) return { ok: false, status: 503, error: "webhook_auth_not_configured" };
+  const received = getRevenueCatAuthToken(request);
+  if (!received || !timingSafeEqual(received, expected)) {
+    return { ok: false, status: 401, error: "unauthorized" };
+  }
+  return { ok: true };
+}
+
+function getRevenueCatEvent(payload) {
+  const event = payload?.event && typeof payload.event === "object" ? payload.event : payload;
+  return event && typeof event === "object" && !Array.isArray(event) ? event : {};
+}
+
+function inferPlan(productId = "", event = {}) {
+  const rawPlan = cleanText(event.product_plan_identifier || event.period_type || "", "", 80).toLowerCase();
+  const normalizedProduct = cleanText(productId, "", 160).toLowerCase();
+  if (/lifetime|non.?renewing|one.?time/.test(`${normalizedProduct} ${rawPlan}`)) return "lifetime";
+  if (/annual|yearly|year/.test(`${normalizedProduct} ${rawPlan}`)) return "annual";
+  if (/monthly|month/.test(`${normalizedProduct} ${rawPlan}`)) return "monthly";
+  return "unknown";
+}
+
+function formatTimestamp(value) {
+  const raw = Number(value);
+  if (!Number.isFinite(raw) || raw <= 0) return "";
+  const timestamp = raw > 10_000_000_000 ? raw : raw * 1000;
+  try {
+    return new Date(timestamp).toISOString();
+  } catch {
+    return "";
+  }
+}
+
+function formatPrice(event = {}) {
+  const amount =
+    event.price_in_purchased_currency ??
+    event.price ??
+    event.revenue ??
+    event.proceeds;
+  const number = Number(amount);
+  if (!Number.isFinite(number)) return "";
+  const currency = cleanText(event.currency || event.price_currency || "USD", "USD", 8).toUpperCase();
+  return `${currency} ${number.toFixed(2)}`;
+}
+
+async function shortHash(value) {
+  const text = cleanText(value, "", 300);
+  if (!text) return "";
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .slice(0, 6)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function getEventColor(eventType) {
+  if (SUBSCRIBE_EVENTS.has(eventType)) return 0x2ECC71;
+  if (CANCEL_EVENTS.has(eventType)) return 0xE85C6A;
+  return 0x72D7FF;
+}
+
+async function buildDiscordSubscriptionPayload(event) {
+  const eventType = cleanText(event.type || event.event_type, "UNKNOWN", 80).toUpperCase();
+  const productId = cleanText(event.product_id || event.product_identifier || event.productId, "unknown product", 160);
+  const plan = inferPlan(productId, event);
+  const appUserHash = await shortHash(event.app_user_id || event.appUserId || event.original_app_user_id || "");
+  const price = formatPrice(event);
+  const purchasedAt = formatTimestamp(event.purchased_at_ms || event.event_timestamp_ms || event.event_timestamp);
+  const expirationAt = formatTimestamp(event.expiration_at_ms);
+  const cancelReason = cleanText(event.cancel_reason || event.cancellation_reason || "", "", 120);
+
+  const fields = [
+    { name: "Plan", value: plan, inline: true },
+    { name: "Product", value: productId, inline: true },
+    { name: "Environment", value: cleanText(event.environment, "unknown", 40), inline: true },
+    { name: "Store", value: cleanText(event.store, "unknown", 40), inline: true },
+    ...(price ? [{ name: "Price", value: price, inline: true }] : []),
+    ...(appUserHash ? [{ name: "User", value: `hash:${appUserHash}`, inline: true }] : []),
+    ...(purchasedAt ? [{ name: "Purchased", value: purchasedAt, inline: false }] : []),
+    ...(expirationAt ? [{ name: "Expires", value: expirationAt, inline: false }] : []),
+    ...(cancelReason ? [{ name: "Reason", value: cancelReason, inline: false }] : []),
+  ];
+
+  return {
+    username: "Catalyst Cash Revenue",
+    embeds: [
+      {
+        title: REVENUECAT_EVENT_LABELS[eventType] || "RevenueCat subscription event",
+        description: `RevenueCat event: ${eventType}`,
+        color: getEventColor(eventType),
+        fields,
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+async function postSubscriptionDiscordWebhook(env, event) {
+  const webhook = cleanText(env.DISCORD_SUBSCRIPTION_WEBHOOK_URL, "", 600);
+  if (!webhook) {
+    return { ok: false, status: 503, error: "discord_webhook_not_configured" };
+  }
+  const response = await fetch(webhook, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(await buildDiscordSubscriptionPayload(event)),
+  });
+  if (!response.ok) {
+    return {
+      ok: false,
+      status: 502,
+      error: `discord_webhook_failed_${response.status}`,
+    };
+  }
+  return { ok: true };
+}
+
+export async function handleRevenueCatWebhookRoute({ request, url, env, workerLog }) {
+  if (url.pathname !== "/revenuecat/webhook") return null;
+  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
+
+  const auth = verifyRevenueCatWebhook(request, env);
+  if (!auth.ok) return jsonResponse({ error: auth.error }, auth.status);
+
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400);
+  }
+
+  const event = getRevenueCatEvent(payload);
+  const eventType = cleanText(event.type || event.event_type, "", 80).toUpperCase();
+  if (!REVENUECAT_ALERT_EVENTS.has(eventType)) {
+    return jsonResponse({ ok: true, ignored: true, eventType: eventType || "unknown" });
+  }
+
+  const result = await postSubscriptionDiscordWebhook(env, event);
+  if (!result.ok) {
+    workerLog?.(env, "warn", "revenuecat-webhook", "Subscription Discord alert failed.", {
+      eventType,
+      error: result.error,
+    });
+    return jsonResponse({ error: result.error }, result.status);
+  }
+
+  return jsonResponse({ ok: true, eventType });
+}
+
+export const revenueCatWebhookTestInternals = {
+  buildDiscordSubscriptionPayload,
+  inferPlan,
+};

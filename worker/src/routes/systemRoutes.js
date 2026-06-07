@@ -10,6 +10,91 @@ const vaultIpCounts = new Map(); // ip → { count, resetAt }
 const vaultFailedAuthCounts = new Map(); // recoveryId → { count, resetAt }
 const trustedVaultEncoder = new TextEncoder();
 const trustedVaultDecoder = new TextDecoder();
+const DEFAULT_APP_CONFIG = Object.freeze({
+  schemaVersion: 1,
+  configVersion: "worker-2026-06-07.1",
+  generatedAt: "2026-06-07T00:00:00.000Z",
+  applyMode: "next_app_restart",
+  notifications: {
+    plaidSyncReady: {
+      enabled: true,
+      id: 5002,
+      title: "Plaid Sync Ready",
+      bodySingular: "Your linked bank is ready for another live balance refresh. Open Catalyst Cash to update your Money Snapshot.",
+      bodyPlural: "{count} linked banks are ready for another live balance refresh. Open Catalyst Cash to update your Money Snapshot.",
+      route: "portfolio",
+      iconColor: "#2ECC71",
+      minDelayMinutes: 5,
+    },
+  },
+});
+const APP_CONFIG_ROUTES = new Set(["dashboard", "cashflow", "audit", "portfolio", "chat", "settings", "history", "results", "input"]);
+
+function cleanConfigString(value, fallback = "", maxLength = 220) {
+  const text = Array.from(String(value ?? ""))
+    .map((char) => {
+      const code = char.charCodeAt(0);
+      return code < 32 || code === 127 ? " " : char;
+    })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (text || fallback).slice(0, maxLength);
+}
+
+function cleanConfigBoolean(value, fallback = false) {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function cleanConfigInteger(value, fallback, { min = 1, max = 999999 } = {}) {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= min && number <= max ? number : fallback;
+}
+
+function cleanConfigHexColor(value, fallback) {
+  const text = String(value || "").trim();
+  return /^#[0-9A-Fa-f]{6}$/.test(text) ? text : fallback;
+}
+
+function sanitizePlaidSyncReadyConfig(value = {}) {
+  const fallback = DEFAULT_APP_CONFIG.notifications.plaidSyncReady;
+  const route = cleanConfigString(value.route, fallback.route, 32);
+  return {
+    enabled: cleanConfigBoolean(value.enabled, fallback.enabled),
+    id: cleanConfigInteger(value.id, fallback.id),
+    title: cleanConfigString(value.title, fallback.title, 64),
+    bodySingular: cleanConfigString(value.bodySingular, fallback.bodySingular),
+    bodyPlural: cleanConfigString(value.bodyPlural, fallback.bodyPlural),
+    route: APP_CONFIG_ROUTES.has(route) ? route : fallback.route,
+    iconColor: cleanConfigHexColor(value.iconColor, fallback.iconColor),
+    minDelayMinutes: cleanConfigInteger(value.minDelayMinutes, fallback.minDelayMinutes, { min: 1, max: 10080 }),
+  };
+}
+
+function parseJsonEnv(value) {
+  if (!value || typeof value !== "string") return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildAppConfig(env = {}) {
+  const override = parseJsonEnv(env.APP_CONFIG_JSON);
+  const appConfig = override?.appConfig && typeof override.appConfig === "object" ? override.appConfig : override;
+  const notifications = appConfig?.notifications && typeof appConfig.notifications === "object" ? appConfig.notifications : {};
+  return {
+    schemaVersion: 1,
+    configVersion: cleanConfigString(appConfig?.configVersion || appConfig?.version || env.APP_CONFIG_VERSION, DEFAULT_APP_CONFIG.configVersion, 80),
+    generatedAt: cleanConfigString(appConfig?.generatedAt || new Date().toISOString(), DEFAULT_APP_CONFIG.generatedAt, 40),
+    applyMode: cleanConfigString(appConfig?.applyMode, DEFAULT_APP_CONFIG.applyMode, 40),
+    notifications: {
+      plaidSyncReady: sanitizePlaidSyncReadyConfig(notifications.plaidSyncReady),
+    },
+  };
+}
 
 function toBase64Url(bytes) {
   const buffer = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -196,6 +281,7 @@ export async function handleSystemRoute({
           "Chase Freedom Flex": ["gas", "transit"],
           "Discover it Cash Back": ["groceries", "drugstores", "online_shopping"],
         },
+        appConfig: buildAppConfig(env),
         subscriptionSavings: buildSubscriptionSavingsConfig(env),
       }),
       {
