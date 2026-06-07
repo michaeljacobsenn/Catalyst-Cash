@@ -145,3 +145,13 @@ DerivedData/
 *.sqlite
 *.sqlite3
 *.db
+
+# Internal docs, plans, strategy (keep local, not public)
+docs/
+PLAID_ROI_PHASE*_STATE.md
+UPGRADE_BACKLOG.md
+.tmp-*
+_gen-cards.cjs
+extract_frames.swift
+test_backup.cjs
+test_swipe.cjs
