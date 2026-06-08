@@ -154,33 +154,39 @@ describe("Worker public catalog route", () => {
   });
 
   it("serves the Worker catalog endpoint from source when D1 is empty", async () => {
-    const fetcher = vi.fn(async () => new Response(JSON.stringify(SOURCE_CATALOG), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    }));
-    const response = await handleCatalogRoute({
-      request: new Request("https://api.catalystcash.app/data/catalog.json"),
-      url: new URL("https://api.catalystcash.app/data/catalog.json"),
-      env: {
-        DB: new CatalogFakeD1(),
-        CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
-      },
-      ctx: { waitUntil: vi.fn() },
-      cors: { "Access-Control-Allow-Origin": "*" },
-      buildHeaders,
-      fetchWithTimeout: fetcher,
-      workerLog: vi.fn(),
-    });
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-07T12:00:00.000Z"));
+    try {
+      const fetcher = vi.fn(async () => new Response(JSON.stringify(SOURCE_CATALOG), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+      const response = await handleCatalogRoute({
+        request: new Request("https://api.catalystcash.app/data/catalog.json"),
+        url: new URL("https://api.catalystcash.app/data/catalog.json"),
+        env: {
+          DB: new CatalogFakeD1(),
+          CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
+        },
+        ctx: { waitUntil: vi.fn() },
+        cors: { "Access-Control-Allow-Origin": "*" },
+        buildHeaders,
+        fetchWithTimeout: fetcher,
+        workerLog: vi.fn(),
+      });
 
-    expect(response.status).toBe(200);
-    expect(fetcher).toHaveBeenCalledWith(
-      "https://catalystcash.app/data/catalog.json",
-      { headers: { Accept: "application/json" } },
-      10000
-    );
-    const body = await response.json();
-    expect(body.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
-    expect(body.signature.algorithm).toBe("HMAC-SHA256");
+      expect(response.status).toBe(200);
+      expect(fetcher).toHaveBeenCalledWith(
+        "https://catalystcash.app/data/catalog.json",
+        { headers: { Accept: "application/json" } },
+        10000
+      );
+      const body = await response.json();
+      expect(body.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
+      expect(body.signature.algorithm).toBe("HMAC-SHA256");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("returns null for unrelated Worker paths", async () => {
