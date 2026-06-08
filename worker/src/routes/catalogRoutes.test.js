@@ -61,7 +61,16 @@ const SOURCE_CATALOG = {
       title: "Today offer",
       category: "dining",
       percentBack: 10,
+      verifiedAt: "2026-06-01T00:00:00.000Z",
       expiresAt: "2026-06-07",
+    },
+    {
+      id: "pub:future",
+      title: "Future offer",
+      category: "gas",
+      percentBack: 10,
+      startsAt: "2026-06-08",
+      expiresAt: "2026-06-30",
     },
     {
       id: "pub:no-expiry",
@@ -83,6 +92,19 @@ const SOURCE_CATALOG = {
       endsAt: "2026-06-06",
     },
     {
+      id: "bonus:future",
+      issuer: "Test",
+      cardName: "Future Card",
+      title: "Future bonus",
+      rewardAmount: 100,
+      rewardCurrency: "CASH",
+      spendRequired: 500,
+      spendWindowDays: 90,
+      startsAt: "2026-06-08",
+      endsAt: "2026-07-07",
+      verifiedAt: "2026-06-01T00:00:00.000Z",
+    },
+    {
       id: "bonus:active",
       issuer: "Test",
       cardName: "Active Card",
@@ -92,12 +114,13 @@ const SOURCE_CATALOG = {
       spendRequired: 500,
       spendWindowDays: 90,
       endsAt: "2026-06-07",
+      verifiedAt: "2026-06-01T00:00:00.000Z",
     },
   ],
 };
 
 describe("Worker public catalog route", () => {
-  it("prunes expired public offers and welcome bonuses while keeping records live through expiry day", () => {
+  it("prunes expired and not-yet-live public offers and welcome bonuses while keeping records live through expiry day", () => {
     const { envelope, stats } = prunePublicCatalog(SOURCE_CATALOG, {
       now: new Date("2026-06-07T12:00:00.000Z"),
     });
@@ -105,8 +128,30 @@ describe("Worker public catalog route", () => {
     expect(envelope.version).toBe("2026-06-01.1.server-2026-06-07");
     expect(envelope.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
     expect(envelope.PUBLIC_WELCOME_BONUSES.map((bonus) => bonus.id)).toEqual(["bonus:active"]);
-    expect(stats.publicOffers).toEqual({ before: 3, after: 2, removedExpired: 1 });
-    expect(stats.publicWelcomeBonuses).toEqual({ before: 2, after: 1, removedExpired: 1 });
+    expect(stats.publicOffers).toEqual({
+      before: 4,
+      after: 2,
+      removedExpired: 1,
+      removedNotStarted: 1,
+      reviewFreshness: {
+        maxAgeDays: 90,
+        missingDate: 1,
+        staleDate: 0,
+        needsReview: 1,
+      },
+    });
+    expect(stats.publicWelcomeBonuses).toEqual({
+      before: 3,
+      after: 1,
+      removedExpired: 1,
+      removedNotStarted: 1,
+      reviewFreshness: {
+        maxAgeDays: 65,
+        missingDate: 0,
+        staleDate: 0,
+        needsReview: 0,
+      },
+    });
   });
 
   it("knows when a stored catalog needs server refresh", () => {

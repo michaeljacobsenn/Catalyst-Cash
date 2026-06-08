@@ -98,6 +98,60 @@ describe("brand asset routes", () => {
     expect(cache.match).toHaveBeenCalledWith("https://brand-assets.internal/v2/logo-dev/futurebrand.com/160");
   });
 
+  it("uses worker-side built-in aliases for common merchant image misses", async () => {
+    const cache = stubCache();
+    const bytes = new Uint8Array(2048).fill(7);
+    const fetchWithTimeout = vi.fn(async (url) => {
+      expect(String(url)).toContain("acura.com");
+      return new Response(bytes, { status: 200, headers: { "Content-Type": "image/png" } });
+    });
+
+    const response = await route(
+      "/api/brand-assets/merchant/acurazdx?label=Acura%20ZDX&size=160",
+      { LOGO_DEV_TOKEN: "logo-token" },
+      fetchWithTimeout,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Brand-Asset-Domain")).toBe("acura.com");
+    expect(cache.match).toHaveBeenCalledWith("https://brand-assets.internal/v2/logo-dev/acura.com/160");
+  });
+
+  it("supports backend-only domain aliases and blocklists from worker config", async () => {
+    const cache = stubCache();
+    const bytes = new Uint8Array(2048).fill(7);
+    const fetchWithTimeout = vi.fn(async (url) => {
+      expect(String(url)).toContain("rail.example.com");
+      return new Response(bytes, { status: 200, headers: { "Content-Type": "image/png" } });
+    });
+    const env = {
+      LOGO_DEV_TOKEN: "logo-token",
+      BRAND_DOMAIN_OVERRIDES: JSON.stringify({
+        merchant: {
+          domains: { "Rail Co": "rail.example.com", "Bad Gym": "badgym.com" },
+          aliases: { "Railway Plus": "Rail Co" },
+          blocked: ["Bad Gym"],
+        },
+      }),
+    };
+
+    const response = await route(
+      "/api/brand-assets/merchant/railwayplus?label=Railway%20Plus&size=160",
+      env,
+      fetchWithTimeout,
+    );
+    const blockedResponse = await route(
+      "/api/brand-assets/merchant/badgym?label=Bad%20Gym&size=160",
+      env,
+      fetchWithTimeout,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Brand-Asset-Domain")).toBe("rail.example.com");
+    expect(blockedResponse.status).toBe(404);
+    expect(cache.match).toHaveBeenCalledWith("https://brand-assets.internal/v2/logo-dev/rail.example.com/160");
+  });
+
   it("keeps peer-transfer labels out of worker-side merchant resolution", async () => {
     stubCache();
     const fetchWithTimeout = vi.fn();

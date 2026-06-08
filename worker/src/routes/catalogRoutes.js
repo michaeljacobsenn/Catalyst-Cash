@@ -2,6 +2,8 @@ const PUBLIC_CATALOG_ID = "public";
 const DEFAULT_PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json";
 const PUBLIC_CATALOG_REFRESH_MAX_AGE_MS = 25 * 60 * 60 * 1000;
 const PUBLIC_CATALOG_SOURCE_TIMEOUT_MS = 10_000;
+const PUBLIC_CATALOG_MAX_REVIEW_AGE_DAYS = 90;
+const PUBLIC_WELCOME_BONUS_MAX_VERIFIED_AGE_DAYS = 65;
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const SAFE_KEY_ID_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
 const CATALOG_ROUTE_PATHS = new Set(["/data/catalog.json", "/catalog.json", "/api/catalog"]);
@@ -22,14 +24,60 @@ function isExpiredByDate(value, now) {
   return Number.isFinite(expiresAt.getTime()) && expiresAt.getTime() < now.getTime();
 }
 
-function pruneExpiredRows(rows, dateField, now) {
-  if (!Array.isArray(rows)) return { kept: null, removed: 0, before: 0, after: 0 };
-  const kept = rows.filter((row) => !isExpiredByDate(row?.[dateField], now));
+function isNotStartedByDate(value, now) {
+  const day = toIsoDate(value);
+  if (!day) return false;
+  const startsAt = new Date(`${day}T00:00:00.000Z`);
+  return Number.isFinite(startsAt.getTime()) && startsAt.getTime() > now.getTime();
+}
+
+function pruneRowsByActiveWindow(rows, { startField, endField }, now) {
+  if (!Array.isArray(rows)) {
+    return { kept: null, removedExpired: 0, removedNotStarted: 0, before: 0, after: 0 };
+  }
+  const kept = [];
+  let removedExpired = 0;
+  let removedNotStarted = 0;
+  for (const row of rows) {
+    if (endField && isExpiredByDate(row?.[endField], now)) {
+      removedExpired += 1;
+      continue;
+    }
+    if (startField && isNotStartedByDate(row?.[startField], now)) {
+      removedNotStarted += 1;
+      continue;
+    }
+    kept.push(row);
+  }
   return {
     kept,
-    removed: rows.length - kept.length,
+    removedExpired,
+    removedNotStarted,
     before: rows.length,
     after: kept.length,
+  };
+}
+
+function buildFreshnessReview(rows, { dateField, maxAgeDays, now }) {
+  if (!Array.isArray(rows)) {
+    return { maxAgeDays, missingDate: 0, staleDate: 0, needsReview: 0 };
+  }
+  const maxAgeMs = maxAgeDays * 24 * 60 * 60 * 1000;
+  let missingDate = 0;
+  let staleDate = 0;
+  for (const row of rows) {
+    const timestamp = Date.parse(String(row?.[dateField] || ""));
+    if (!Number.isFinite(timestamp)) {
+      missingDate += 1;
+      continue;
+    }
+    if ((now.getTime() - timestamp) > maxAgeMs) staleDate += 1;
+  }
+  return {
+    maxAgeDays,
+    missingDate,
+    staleDate,
+    needsReview: missingDate + staleDate,
   };
 }
 
@@ -43,16 +91,16 @@ function getCatalogGeneratedAtMs(catalog) {
   return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
-function catalogHasExpiredRows(catalog, now) {
+function catalogHasOutOfWindowRows(catalog, now) {
   return (
-    (Array.isArray(catalog?.PUBLIC_OFFERS) && catalog.PUBLIC_OFFERS.some((offer) => isExpiredByDate(offer?.expiresAt, now))) ||
-    (Array.isArray(catalog?.PUBLIC_WELCOME_BONUSES) && catalog.PUBLIC_WELCOME_BONUSES.some((bonus) => isExpiredByDate(bonus?.endsAt, now)))
+    (Array.isArray(catalog?.PUBLIC_OFFERS) && catalog.PUBLIC_OFFERS.some((offer) => isExpiredByDate(offer?.expiresAt, now) || isNotStartedByDate(offer?.startsAt, now))) ||
+    (Array.isArray(catalog?.PUBLIC_WELCOME_BONUSES) && catalog.PUBLIC_WELCOME_BONUSES.some((bonus) => isExpiredByDate(bonus?.endsAt, now) || isNotStartedByDate(bonus?.startsAt, now)))
   );
 }
 
 export function shouldRefreshStoredPublicCatalog(catalog, now = new Date(), options = {}) {
   if (!isPlainObject(catalog)) return true;
-  if (catalogHasExpiredRows(catalog, now)) return true;
+  if (catalogHasOutOfWindowRows(catalog, now)) return true;
   if (options.requiresSignature && !isPlainObject(catalog.signature)) return true;
   const generatedAtMs = getCatalogGeneratedAtMs(catalog);
   return !generatedAtMs || (now.getTime() - generatedAtMs) > PUBLIC_CATALOG_REFRESH_MAX_AGE_MS;
@@ -69,8 +117,8 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
   );
   const dateKey = now.toISOString().slice(0, 10);
   const catalogVersion = normalizeVersion(`${sourceVersion}.server-${dateKey}`, sourceVersion);
-  const publicOffers = pruneExpiredRows(sourceCatalog.PUBLIC_OFFERS, "expiresAt", now);
-  const publicWelcomeBonuses = pruneExpiredRows(sourceCatalog.PUBLIC_WELCOME_BONUSES, "endsAt", now);
+  const publicOffers = pruneRowsByActiveWindow(sourceCatalog.PUBLIC_OFFERS, { startField: "startsAt", endField: "expiresAt" }, now);
+  const publicWelcomeBonuses = pruneRowsByActiveWindow(sourceCatalog.PUBLIC_WELCOME_BONUSES, { startField: "startsAt", endField: "endsAt" }, now);
   const generatedAt = now.toISOString();
 
   const envelope = {
@@ -87,12 +135,24 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
       publicOffers: {
         before: publicOffers.before,
         after: publicOffers.after,
-        removedExpired: publicOffers.removed,
+        removedExpired: publicOffers.removedExpired,
+        removedNotStarted: publicOffers.removedNotStarted,
+        reviewFreshness: buildFreshnessReview(publicOffers.kept, {
+          dateField: "verifiedAt",
+          maxAgeDays: PUBLIC_CATALOG_MAX_REVIEW_AGE_DAYS,
+          now,
+        }),
       },
       publicWelcomeBonuses: {
         before: publicWelcomeBonuses.before,
         after: publicWelcomeBonuses.after,
-        removedExpired: publicWelcomeBonuses.removed,
+        removedExpired: publicWelcomeBonuses.removedExpired,
+        removedNotStarted: publicWelcomeBonuses.removedNotStarted,
+        reviewFreshness: buildFreshnessReview(publicWelcomeBonuses.kept, {
+          dateField: "verifiedAt",
+          maxAgeDays: PUBLIC_WELCOME_BONUS_MAX_VERIFIED_AGE_DAYS,
+          now,
+        }),
       },
     },
   };

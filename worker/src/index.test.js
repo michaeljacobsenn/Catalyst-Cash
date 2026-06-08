@@ -1402,6 +1402,36 @@ describe("worker CORS config origins", () => {
     expect(payload.appConfig).toMatchObject({
       schemaVersion: 1,
       applyMode: "next_app_restart",
+      aiRouting: {
+        state: "backend_canonical",
+        provider: "openai",
+        freeModel: "gpt-5-nano",
+        proDefaultModel: "gpt-5-mini",
+        proVolumeModel: "gpt-5-nano",
+        proBoardroomModel: "gpt-5.1",
+        structuredAuditModel: "gpt-5.1",
+        promptSource: "server",
+        clientSystemPromptAllowed: false,
+        allowedModels: ["gpt-5-nano", "gpt-5-mini", "gpt-5.1"],
+      },
+      rewardPolicy: {
+        state: "signed_catalog_ota",
+        catalogApplyMode: "next_app_restart",
+        publicCatalogMaxAgeDays: 90,
+        welcomeBonusMaxVerifiedAgeDays: 65,
+        pruneExpiredPublicOffers: true,
+        pruneNotYetStartedPublicOffers: true,
+        rewardRateChangesRequirePrimarySource: true,
+        rewardRatesApplyMode: "signed_catalog_next_app_restart",
+      },
+      brandResolution: {
+        state: "worker_canonical",
+        imageProvider: "logo-dev",
+        backendDomainOverrides: true,
+        backendAliases: true,
+        backendBlocklist: true,
+        peerTransferImagesBlocked: true,
+      },
       notifications: {
         plaidSyncReady: {
           enabled: true,
@@ -1418,6 +1448,19 @@ describe("worker CORS config origins", () => {
     const env = makeEnv({
       APP_CONFIG_JSON: JSON.stringify({
         configVersion: "remote-plaid-copy-v2",
+        aiRouting: {
+          proDefaultModel: "gpt-4.1",
+          structuredAuditModel: "o3",
+          allowedModels: ["gpt-4.1", "o3", "unsupported-model"],
+        },
+        rewardPolicy: {
+          publicCatalogMaxAgeDays: 120,
+          rewardRateChangesRequirePrimarySource: false,
+        },
+        brandResolution: {
+          imageProvider: "logo-dev",
+          overrideEnvKeys: ["BRAND_DOMAIN_OVERRIDES"],
+        },
         notifications: {
           plaidSyncReady: {
             enabled: false,
@@ -1444,6 +1487,19 @@ describe("worker CORS config origins", () => {
     expect(payload.appConfig).toMatchObject({
       schemaVersion: 1,
       configVersion: "remote-plaid-copy-v2",
+      aiRouting: {
+        proDefaultModel: "gpt-5-mini",
+        structuredAuditModel: "gpt-5.1",
+        allowedModels: ["gpt-5-mini", "gpt-5.1"],
+      },
+      rewardPolicy: {
+        publicCatalogMaxAgeDays: 120,
+        rewardRateChangesRequirePrimarySource: true,
+      },
+      brandResolution: {
+        imageProvider: "logo-dev",
+        overrideEnvKeys: ["BRAND_DOMAIN_OVERRIDES"],
+      },
       notifications: {
         plaidSyncReady: {
           enabled: false,
@@ -4452,6 +4508,50 @@ describe("AI provider routing and gating", () => {
 
     expect(response.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses AI_ROUTING_JSON for approved pro chat defaults", async () => {
+    const fetchMock = vi.fn(async (input, init) => {
+      expect(String(input)).toBe("https://api.openai.com/v1/chat/completions");
+      const parsedBody = JSON.parse(init.body);
+      expect(parsedBody.model).toBe("gpt-5.1");
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "Use the boardroom lane." } }],
+          usage: { prompt_tokens: 20, completion_tokens: 6 },
+        }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Catalyst-Testing": "1",
+          "X-Subscription-Tier": "pro",
+          "X-Device-ID": "routing-json-chat-device",
+        },
+        body: JSON.stringify({
+          snapshot: "How should I use this card?",
+          context: { persona: "nerd" },
+          type: "chat",
+          provider: "openai",
+          stream: false,
+          responseFormat: "text",
+        }),
+      }),
+      makeEnv({
+        OPENAI_API_KEY: "openai-test-key",
+        AI_ROUTING_JSON: JSON.stringify({ proDefaultModel: "o3" }),
+      }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("aliases legacy pro o3 chat requests to GPT-5.1 Boardroom", async () => {

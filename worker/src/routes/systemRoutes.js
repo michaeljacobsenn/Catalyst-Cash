@@ -1,4 +1,11 @@
 import { verifyAppleIdentityToken } from "../lib/appleIdentity.js";
+import {
+  FREE_MODEL_ID,
+  PRO_BOARDROOM_MODEL_ID,
+  PRO_PRIMARY_MODEL_ID,
+  PRO_VOLUME_MODEL_ID,
+  canonicalizeModelId,
+} from "../lib/quota.js";
 import { buildSubscriptionSavingsConfig } from "../lib/subscriptionSavingsFoundation.js";
 import { buildSubscriptionSavingsGoldenReviewReport } from "../lib/subscriptionSavingsGoldenReviewer.js";
 
@@ -26,6 +33,42 @@ const DEFAULT_APP_CONFIG = Object.freeze({
       iconColor: "#2ECC71",
       minDelayMinutes: 5,
     },
+  },
+});
+const AI_MODEL_ALLOWLIST = Object.freeze([FREE_MODEL_ID, PRO_PRIMARY_MODEL_ID, PRO_VOLUME_MODEL_ID, PRO_BOARDROOM_MODEL_ID]);
+const DEFAULT_BACKEND_POLICY = Object.freeze({
+  aiRouting: {
+    state: "backend_canonical",
+    provider: "openai",
+    freeModel: FREE_MODEL_ID,
+    proDefaultModel: PRO_PRIMARY_MODEL_ID,
+    proVolumeModel: PRO_VOLUME_MODEL_ID,
+    proBoardroomModel: PRO_BOARDROOM_MODEL_ID,
+    structuredAuditModel: PRO_BOARDROOM_MODEL_ID,
+    promptSource: "server",
+    clientSystemPromptAllowed: false,
+    allowedModels: AI_MODEL_ALLOWLIST,
+  },
+  rewardPolicy: {
+    state: "signed_catalog_ota",
+    catalogApplyMode: "next_app_restart",
+    publicCatalogMaxAgeDays: 90,
+    welcomeBonusMaxVerifiedAgeDays: 65,
+    pruneExpiredPublicOffers: true,
+    pruneNotYetStartedPublicOffers: true,
+    pruneExpiredWelcomeBonuses: true,
+    pruneNotYetStartedWelcomeBonuses: true,
+    rewardRateChangesRequirePrimarySource: true,
+    rewardRatesApplyMode: "signed_catalog_next_app_restart",
+  },
+  brandResolution: {
+    state: "worker_canonical",
+    imageProvider: "logo-dev",
+    backendDomainOverrides: true,
+    backendAliases: true,
+    backendBlocklist: true,
+    peerTransferImagesBlocked: true,
+    overrideEnvKeys: ["BRAND_DOMAIN_OVERRIDES", "BRAND_DOMAIN_MAP"],
   },
 });
 const APP_CONFIG_ROUTES = new Set(["dashboard", "cashflow", "audit", "portfolio", "chat", "settings", "history", "results", "input"]);
@@ -56,6 +99,25 @@ function cleanConfigHexColor(value, fallback) {
   return /^#[0-9A-Fa-f]{6}$/.test(text) ? text : fallback;
 }
 
+function cleanConfigStringArray(value, fallback = [], { maxItems = 40, maxLength = 80 } = {}) {
+  if (!Array.isArray(value)) return [...fallback];
+  const cleanValues = [];
+  const seen = new Set();
+  for (const item of value) {
+    const cleaned = cleanConfigString(item, "", maxLength);
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    cleanValues.push(cleaned);
+    if (cleanValues.length >= maxItems) break;
+  }
+  return cleanValues.length ? cleanValues : [...fallback];
+}
+
+function cleanConfigModel(value, fallback) {
+  const model = canonicalizeModelId(cleanConfigString(value, fallback, 80));
+  return AI_MODEL_ALLOWLIST.includes(model) ? model : fallback;
+}
+
 function sanitizePlaidSyncReadyConfig(value = {}) {
   const fallback = DEFAULT_APP_CONFIG.notifications.plaidSyncReady;
   const route = cleanConfigString(value.route, fallback.route, 32);
@@ -81,8 +143,67 @@ function parseJsonEnv(value) {
   }
 }
 
+function sanitizeAiRoutingConfig(value = {}, env = {}) {
+  const fallback = DEFAULT_BACKEND_POLICY.aiRouting;
+  const config = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const freeModel = cleanConfigModel(config.freeModel || env.FREE_MODEL_ID, fallback.freeModel);
+  const proDefaultModel = cleanConfigModel(config.proDefaultModel || config.proModel || env.PRO_DEFAULT_MODEL_ID, fallback.proDefaultModel);
+  const proVolumeModel = cleanConfigModel(config.proVolumeModel || env.PRO_VOLUME_MODEL_ID, fallback.proVolumeModel);
+  const proBoardroomModel = cleanConfigModel(config.proBoardroomModel || env.PRO_BOARDROOM_MODEL_ID, fallback.proBoardroomModel);
+  const structuredAuditModel = cleanConfigModel(config.structuredAuditModel || config.auditModel || env.AUDIT_MODEL, fallback.structuredAuditModel);
+  const allowedModels = cleanConfigStringArray(config.allowedModels, fallback.allowedModels)
+    .map((model) => canonicalizeModelId(model))
+    .filter((model) => AI_MODEL_ALLOWLIST.includes(model));
+  return {
+    state: cleanConfigString(config.state, fallback.state, 40),
+    provider: cleanConfigString(config.provider, fallback.provider, 40) === "openai" ? "openai" : fallback.provider,
+    freeModel,
+    proDefaultModel,
+    proVolumeModel,
+    proBoardroomModel,
+    structuredAuditModel,
+    promptSource: cleanConfigString(config.promptSource, fallback.promptSource, 40) === "server" ? "server" : fallback.promptSource,
+    clientSystemPromptAllowed: cleanConfigBoolean(config.clientSystemPromptAllowed, fallback.clientSystemPromptAllowed),
+    allowedModels: allowedModels.length ? Array.from(new Set(allowedModels)) : [...fallback.allowedModels],
+  };
+}
+
+function sanitizeRewardPolicyConfig(value = {}) {
+  const fallback = DEFAULT_BACKEND_POLICY.rewardPolicy;
+  const config = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return {
+    state: cleanConfigString(config.state, fallback.state, 40),
+    catalogApplyMode: cleanConfigString(config.catalogApplyMode, fallback.catalogApplyMode, 40),
+    publicCatalogMaxAgeDays: cleanConfigInteger(config.publicCatalogMaxAgeDays, fallback.publicCatalogMaxAgeDays, { min: 1, max: 365 }),
+    welcomeBonusMaxVerifiedAgeDays: cleanConfigInteger(config.welcomeBonusMaxVerifiedAgeDays, fallback.welcomeBonusMaxVerifiedAgeDays, { min: 1, max: 365 }),
+    pruneExpiredPublicOffers: cleanConfigBoolean(config.pruneExpiredPublicOffers, fallback.pruneExpiredPublicOffers),
+    pruneNotYetStartedPublicOffers: cleanConfigBoolean(config.pruneNotYetStartedPublicOffers, fallback.pruneNotYetStartedPublicOffers),
+    pruneExpiredWelcomeBonuses: cleanConfigBoolean(config.pruneExpiredWelcomeBonuses, fallback.pruneExpiredWelcomeBonuses),
+    pruneNotYetStartedWelcomeBonuses: cleanConfigBoolean(config.pruneNotYetStartedWelcomeBonuses, fallback.pruneNotYetStartedWelcomeBonuses),
+    rewardRateChangesRequirePrimarySource: fallback.rewardRateChangesRequirePrimarySource,
+    rewardRatesApplyMode: cleanConfigString(config.rewardRatesApplyMode, fallback.rewardRatesApplyMode, 40),
+  };
+}
+
+function sanitizeBrandResolutionConfig(value = {}) {
+  const fallback = DEFAULT_BACKEND_POLICY.brandResolution;
+  const config = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return {
+    state: cleanConfigString(config.state, fallback.state, 40),
+    imageProvider: cleanConfigString(config.imageProvider, fallback.imageProvider, 40),
+    backendDomainOverrides: cleanConfigBoolean(config.backendDomainOverrides, fallback.backendDomainOverrides),
+    backendAliases: cleanConfigBoolean(config.backendAliases, fallback.backendAliases),
+    backendBlocklist: cleanConfigBoolean(config.backendBlocklist, fallback.backendBlocklist),
+    peerTransferImagesBlocked: cleanConfigBoolean(config.peerTransferImagesBlocked, fallback.peerTransferImagesBlocked),
+    overrideEnvKeys: cleanConfigStringArray(config.overrideEnvKeys, fallback.overrideEnvKeys, { maxItems: 6, maxLength: 40 }),
+  };
+}
+
 function buildAppConfig(env = {}) {
   const override = parseJsonEnv(env.APP_CONFIG_JSON);
+  const aiRoutingOverride = parseJsonEnv(env.AI_ROUTING_JSON);
+  const rewardPolicyOverride = parseJsonEnv(env.REWARD_POLICY_JSON);
+  const brandResolutionOverride = parseJsonEnv(env.BRAND_RESOLUTION_CONFIG_JSON);
   const appConfig = override?.appConfig && typeof override.appConfig === "object" ? override.appConfig : override;
   const notifications = appConfig?.notifications && typeof appConfig.notifications === "object" ? appConfig.notifications : {};
   return {
@@ -93,6 +214,9 @@ function buildAppConfig(env = {}) {
     notifications: {
       plaidSyncReady: sanitizePlaidSyncReadyConfig(notifications.plaidSyncReady),
     },
+    aiRouting: sanitizeAiRoutingConfig(appConfig?.aiRouting || aiRoutingOverride, env),
+    rewardPolicy: sanitizeRewardPolicyConfig(appConfig?.rewardPolicy || rewardPolicyOverride),
+    brandResolution: sanitizeBrandResolutionConfig(appConfig?.brandResolution || brandResolutionOverride),
   };
 }
 

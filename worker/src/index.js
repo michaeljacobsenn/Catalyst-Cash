@@ -2242,8 +2242,32 @@ function getPlaidCooldownMs(env, cooldowns, tierId) {
   return cooldowns[tierId] || cooldowns.free;
 }
 
-function getDefaultModelForTier(provider, tier) {
-  if (provider === "openai") return tier === "pro" ? PRO_PRIMARY_MODEL_ID : FREE_MODEL_ID;
+function getAiRoutingConfig(env) {
+  const parsed = parseStoredJson(env?.AI_ROUTING_JSON, {});
+  return parsed?.aiRouting && typeof parsed.aiRouting === "object" ? parsed.aiRouting : parsed;
+}
+
+function getAllowedConfiguredModel({ env, keys = [], fallback, tier = "pro" }) {
+  const routing = getAiRoutingConfig(env);
+  for (const key of keys) {
+    const model = canonicalizeModelId(routing?.[key] || env?.[key]);
+    if (MODEL_ALLOWLIST[tier]?.has(model)) return model;
+  }
+  const fallbackModel = canonicalizeModelId(fallback);
+  return MODEL_ALLOWLIST[tier]?.has(fallbackModel) ? fallbackModel : FREE_MODEL_ID;
+}
+
+function getDefaultModelForTier(provider, tier, env = {}) {
+  if (provider === "openai") {
+    return tier === "pro"
+      ? getAllowedConfiguredModel({
+          env,
+          keys: ["proDefaultModel", "proModel", "PRO_DEFAULT_MODEL_ID", "PRO_MODEL_ID"],
+          fallback: PRO_PRIMARY_MODEL_ID,
+          tier,
+        })
+      : FREE_MODEL_ID;
+  }
   if (provider === "gemini") return FREE_MODEL_ID;
   if (provider === "anthropic" || provider === "claude") return tier === "pro" ? "claude-haiku-4-5" : FREE_MODEL_ID;
   return DEFAULTS[provider] || FREE_MODEL_ID;
@@ -2251,7 +2275,12 @@ function getDefaultModelForTier(provider, tier) {
 
 function getAuditStructuredModel(env, tier) {
   if (tier !== "pro") return FREE_MODEL_ID;
-  return canonicalizeModelId(env?.AUDIT_MODEL || PRO_BOARDROOM_MODEL_ID);
+  return getAllowedConfiguredModel({
+    env,
+    keys: ["structuredAuditModel", "auditModel", "AUDIT_MODEL"],
+    fallback: env?.AUDIT_MODEL || PRO_BOARDROOM_MODEL_ID,
+    tier,
+  });
 }
 
 function isModelAllowedForTier(model, tier) {
@@ -4121,7 +4150,7 @@ export default {
       subscriptionTier === "pro"
         ? (isStructuredAuditForQuota
             ? getAuditStructuredModel(env, subscriptionTier)
-            : canonicalizeModelId(body.model || getDefaultModelForTier(requestedProviderForQuota, subscriptionTier)))
+            : canonicalizeModelId(body.model || getDefaultModelForTier(requestedProviderForQuota, subscriptionTier, env)))
         : FREE_MODEL_ID;
 
     // ─── Per-Model Rate Limit (Pro only) ──────────────────
@@ -4244,7 +4273,7 @@ export default {
     }
     let resolvedModel = isStructuredAuditRequest
       ? getAuditStructuredModel(env, subscriptionTier)
-      : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier));
+      : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier, env));
     if (resolvedModel.startsWith("gpt") || resolvedModel.startsWith("o")) {
       selectedProvider = "openai";
     }
