@@ -50,3 +50,13 @@ jobs:
 
       - name: Critical Path E2E
         run: npm run test:e2e:critical
+
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-failure-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
