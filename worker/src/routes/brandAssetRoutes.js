@@ -1,3 +1,5 @@
+import { resolveServerBrandDomain } from "../lib/brandResolution.js";
+
 const DEFAULT_BRAND_ASSET_TTL_SECONDS = 7 * 24 * 60 * 60;
 const BRAND_ASSET_TIMEOUT_MS = 8_000;
 const BRAND_ASSET_CACHE_VERSION = "v2";
@@ -116,9 +118,19 @@ export async function handleBrandAssetRoute({
     return errorResponse(503, "Brand asset provider is not configured", cors, buildHeaders);
   }
 
-  const domain = normalizeDomain(url.searchParams.get("domain"));
+  const parts = url.pathname.split("/").filter(Boolean);
+  const kind = parts[2] || "";
+  const key = decodeURIComponent(parts[3] || "");
+  const explicitDomain = normalizeDomain(url.searchParams.get("domain"));
+  const routeResolvedDomain = explicitDomain || resolveServerBrandDomain({
+    kind,
+    key,
+    label: url.searchParams.get("label"),
+    env,
+  });
+  const domain = normalizeDomain(routeResolvedDomain);
   if (!domain) {
-    return errorResponse(400, "A valid public brand domain is required", cors, buildHeaders);
+    return errorResponse(404, "Brand domain unresolved", cors, buildHeaders);
   }
 
   const size = normalizeSize(url.searchParams.get("size"));
@@ -137,11 +149,11 @@ export async function handleBrandAssetRoute({
   }
 
   let providerResponse;
-  let resolvedDomain = domain;
+  let providerResolvedDomain = domain;
   try {
     const result = await fetchLogoDevAssetWithFallback({ domain, size, token, fetchWithTimeout });
     providerResponse = result.response;
-    resolvedDomain = result.resolvedDomain;
+    providerResolvedDomain = result.resolvedDomain;
   } catch {
     return errorResponse(502, "Brand asset provider unavailable", cors, buildHeaders);
   }
@@ -165,8 +177,8 @@ export async function handleBrandAssetRoute({
     "Content-Type": contentType,
     "Cache-Control": `public, max-age=${DEFAULT_BRAND_ASSET_TTL_SECONDS}, immutable`,
     "X-Brand-Asset-Source": "logo-dev",
-    "X-Brand-Asset-Domain": resolvedDomain,
-    ...(resolvedDomain === domain ? {} : { "X-Brand-Asset-Requested-Domain": domain }),
+    "X-Brand-Asset-Domain": providerResolvedDomain,
+    ...(providerResolvedDomain === domain ? {} : { "X-Brand-Asset-Requested-Domain": domain }),
   };
   const cachedResponse = new Response(bytes.slice(0), {
     status: 200,

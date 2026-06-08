@@ -52,6 +52,13 @@ describe("BrandMark", () => {
     expect(getLogoDevImageUrl("ZZZ*1234SUBSCR", "merchant", 40)).toBeNull();
   });
 
+  it("lets the backend resolve clean future merchant labels without an app-side domain", () => {
+    const url = getBackendBrandAssetImageUrl("Future Brand", "merchant", 40);
+    expect(url).toContain("/api/brand-assets/merchant/futurebrand");
+    expect(url).toContain("label=Future+Brand");
+    expect(url).not.toContain("domain=");
+  });
+
   it("does not request merchant logos for peer-transfer descriptors", () => {
     render(<BrandMark identifier="Zelle Money Sent Matthew Albert" kind="merchant" size="md" fallback="Matthew Albert" />);
 

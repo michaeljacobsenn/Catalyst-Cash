@@ -76,6 +76,46 @@ describe("brand asset routes", () => {
     expect((await response.arrayBuffer()).byteLength).toBe(2048);
   });
 
+  it("resolves merchant domains on the worker when the app only sends a clean label", async () => {
+    const cache = stubCache();
+    const bytes = new Uint8Array(2048).fill(7);
+    const fetchWithTimeout = vi.fn(async (url) => {
+      expect(String(url)).toContain("futurebrand.com");
+      return new Response(bytes, { status: 200, headers: { "Content-Type": "image/png" } });
+    });
+
+    const response = await route(
+      "/api/brand-assets/merchant/futurebrand?label=Future%20Brand&size=160",
+      {
+        LOGO_DEV_TOKEN: "logo-token",
+        BRAND_DOMAIN_OVERRIDES: JSON.stringify({ merchant: { "Future Brand": "futurebrand.com" } }),
+      },
+      fetchWithTimeout,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Brand-Asset-Domain")).toBe("futurebrand.com");
+    expect(cache.match).toHaveBeenCalledWith("https://brand-assets.internal/v2/logo-dev/futurebrand.com/160");
+  });
+
+  it("keeps peer-transfer labels out of worker-side merchant resolution", async () => {
+    stubCache();
+    const fetchWithTimeout = vi.fn();
+
+    const response = await route(
+      "/api/brand-assets/merchant/zellemoneysentmatthewalbert?label=Zelle%20Money%20Sent%20Matthew%20Albert&size=160",
+      {
+        LOGO_DEV_TOKEN: "logo-token",
+        BRAND_DOMAIN_OVERRIDES: JSON.stringify({ "Matthew Albert": "albert.com" }),
+      },
+      fetchWithTimeout,
+    );
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ error: "Brand domain unresolved" });
+    expect(fetchWithTimeout).not.toHaveBeenCalled();
+  });
+
   it("rejects tiny provider responses instead of serving blurry icons", async () => {
     stubCache();
     const fetchWithTimeout = vi.fn(async () =>

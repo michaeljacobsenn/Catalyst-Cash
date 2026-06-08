@@ -1090,6 +1090,7 @@ const INSTITUTION_ALIASES: Record<string, string> = {
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
 const BLOCKED_HOST_RE = /(?:^|\.)localhost$|(?:^|\.)local$|(?:^|\.)internal$/i;
 const PEER_TRANSFER_IDENTIFIER_RE = /\b(?:zelle|venmo|cash\s*app|cashapp|p2p|peer\s*to\s*peer|person\s*to\s*person|money\s+(?:sent|received)|(?:payment|transfer)\s+(?:to|from))\b/i;
+const LOCAL_SERVICE_IDENTIFIER_RE = /\b(?:internet|wifi|cable|haircut|barber|salon|shampoo|garage|parking garage|oral|dentist|dental|doctor|clinic|urgent care)\b/i;
 
 export function normalizeBrandDomain(value: string | null | undefined) {
   const raw = String(value || "").trim().toLowerCase();
@@ -1104,6 +1105,22 @@ export function normalizeBrandDomain(value: string | null | undefined) {
   if (!DOMAIN_RE.test(hostname) || BLOCKED_HOST_RE.test(hostname)) return "";
   if (/^\d+\.\d+\.\d+\.\d+$/.test(hostname) || hostname.includes(":")) return "";
   return hostname;
+}
+
+export function isBlockedMerchantBrandIdentifier(identifier: string | null | undefined) {
+  return PEER_TRANSFER_IDENTIFIER_RE.test(String(identifier || "").trim());
+}
+
+export function shouldRequestServerMerchantBrandResolution(identifier: string | null | undefined) {
+  const raw = String(identifier || "").trim();
+  if (!raw || raw.length > 80) return false;
+  if (isBlockedMerchantBrandIdentifier(raw)) return false;
+  if (LOCAL_SERVICE_IDENTIFIER_RE.test(raw)) return false;
+  if (/[*#@]/.test(raw) || /\d{3,}/.test(raw)) return false;
+  const clean = raw.replace(/&/g, " and ").replace(/[^a-z0-9]+/gi, " ").replace(/\s+/g, " ").trim();
+  if (!/[a-z]/i.test(clean) || clean.length < 3) return false;
+  const words = clean.split(/\s+/).filter(Boolean);
+  return words.length >= 1 && words.length <= 5;
 }
 
 export function normalizeBrandIdentifier(identifier: string | null | undefined, kind: BrandAssetKind = "merchant") {
@@ -1143,7 +1160,7 @@ function getMerchantDomainLookupKeys(identifier: string | null | undefined, norm
 
 export function getCanonicalDomain(identifier: string | null | undefined, kind: BrandAssetKind = "merchant") {
   const raw = String(identifier || "").trim();
-  if (kind === "merchant" && PEER_TRANSFER_IDENTIFIER_RE.test(raw)) return null;
+  if (kind === "merchant" && isBlockedMerchantBrandIdentifier(raw)) return null;
   const key = normalizeBrandIdentifier(identifier, kind);
   if (!key) return null;
   if (kind === "merchant") {

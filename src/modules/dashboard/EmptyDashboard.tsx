@@ -138,8 +138,8 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
         }}
         style={{
           animationDelay: "200ms",
-          padding: isCompactMobileHeight ? "10px 2px 12px" : isSmallPhone ? "16px 2px 18px" : "18px 2px 20px",
-          marginBottom: isCompactMobileHeight ? 8 : 12,
+          padding: isCompactMobileHeight ? "8px 2px 6px" : isSmallPhone ? "16px 2px 18px" : "18px 2px 20px",
+          marginBottom: isCompactMobileHeight ? 4 : 12,
           cursor: "pointer",
           background: "transparent",
           borderTop: `1px solid ${T.accent.emerald}32`,
@@ -210,8 +210,8 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
           data-dashboard-primary-cta="true"
           style={{
             width: "100%",
-            minHeight: 44,
-            padding: "12px 14px",
+            minHeight: isCompactMobileHeight ? 40 : 44,
+            padding: isCompactMobileHeight ? "10px 12px" : "12px 14px",
             borderRadius: 14,
             border: "none",
             background: T.accent.gradient,

@@ -7,6 +7,7 @@ import {
   getCanonicalDomain,
   normalizeBrandDomain,
   normalizeBrandIdentifier,
+  shouldRequestServerMerchantBrandResolution,
   type BrandAssetKind,
 } from "../brandAssets/index.js";
 import { getOfficialBrandIcon } from "../brandAssets/officialBrandIcons.js";
@@ -230,9 +231,12 @@ export function getBackendBrandAssetImageUrl(
   domainOverride?: string | null,
 ) {
   const domain = normalizeBrandDomain(domainOverride) || getCanonicalDomain(identifier, kind) || normalizeBrandDomain(identifier);
-  if (!domain) return null;
+  const serverResolvable = !domain && kind === "merchant" && shouldRequestServerMerchantBrandResolution(identifier);
+  if (!domain && !serverResolvable) return null;
   const requestedSize = Math.max(96, sizePx * 4);
-  const params = new URLSearchParams({ domain, size: String(requestedSize), v: BACKEND_BRAND_ASSET_VERSION });
+  const params = new URLSearchParams({ size: String(requestedSize), v: BACKEND_BRAND_ASSET_VERSION });
+  if (domain) params.set("domain", domain);
+  else if (identifier) params.set("label", String(identifier).trim());
   return `${getBackendUrl()}/api/brand-assets/${kind}/${encodeURIComponent(normalizeBrandIdentifier(identifier, kind) || "brand")}?${params.toString()}`;
 }
 
@@ -320,8 +324,12 @@ export function BrandMark({
   const preferBackendBrandAsset = kind === "institution" || kind === "issuer" || kind === "asset";
   const canonicalBrandMetadata = useMemo(() => getCanonicalBrandMetadata(identifier, kind, domain), [domain, identifier, kind]);
   const backendBrandAssetSrc = useMemo(
-    () => officialIcon || (!preferBackendBrandAsset && bundledSrc) ? null : getBackendBrandAssetImageUrl(identifier, kind, sizePx, domain),
-    [bundledSrc, domain, identifier, kind, officialIcon, preferBackendBrandAsset, sizePx],
+    () => {
+      if (officialIcon || (!preferBackendBrandAsset && bundledSrc)) return null;
+      if (kind === "merchant" && !allowBrandGlyphs && !domain && !getCanonicalDomain(identifier, kind)) return null;
+      return getBackendBrandAssetImageUrl(identifier, kind, sizePx, domain);
+    },
+    [allowBrandGlyphs, bundledSrc, domain, identifier, kind, officialIcon, preferBackendBrandAsset, sizePx],
   );
   const [failedBundled, setFailedBundled] = useState(false);
   const [failedBackendBrandAsset, setFailedBackendBrandAsset] = useState(false);

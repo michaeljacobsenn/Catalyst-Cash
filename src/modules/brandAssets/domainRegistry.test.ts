@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getCanonicalDomain, normalizeBrandIdentifier } from "./domainRegistry.js";
+import {
+  getCanonicalDomain,
+  normalizeBrandIdentifier,
+  shouldRequestServerMerchantBrandResolution,
+} from "./domainRegistry.js";
 
 describe("brand asset domain registry", () => {
   it.each([
@@ -149,6 +153,13 @@ describe("brand asset domain registry", () => {
     "Cash App Transfer From Samantha Hunter",
   ])("does not resolve peer-transfer descriptors as merchant domains for %s", (merchant) => {
     expect(getCanonicalDomain(merchant, "merchant")).toBeNull();
+  });
+
+  it("allows clean future merchant labels to use worker-side brand resolution", () => {
+    expect(shouldRequestServerMerchantBrandResolution("Future Brand")).toBe(true);
+    expect(shouldRequestServerMerchantBrandResolution("ZZZ*1234SUBSCR")).toBe(false);
+    expect(shouldRequestServerMerchantBrandResolution("Zelle Money Sent Matthew Albert")).toBe(false);
+    expect(shouldRequestServerMerchantBrandResolution("Haircut")).toBe(false);
   });
 
   it.each([

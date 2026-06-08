@@ -45,4 +45,12 @@ export function getBundledBrandAsset(identifier: string | null | undefined, kind
   return brandAssetRegistry[kind]?.[key] || null;
 }
 
-export { getCanonicalBrandMetadata, getCanonicalDomain, normalizeBrandDomain, normalizeBrandIdentifier, type BrandAssetKind } from "./domainRegistry.js";
+export {
+  getCanonicalBrandMetadata,
+  getCanonicalDomain,
+  isBlockedMerchantBrandIdentifier,
+  normalizeBrandDomain,
+  normalizeBrandIdentifier,
+  shouldRequestServerMerchantBrandResolution,
+  type BrandAssetKind,
+} from "./domainRegistry.js";
