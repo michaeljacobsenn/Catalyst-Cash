@@ -90,83 +90,82 @@ export function TransactionRow({
       domain={brandDomain}
       allowBrandGlyphs={!isPeerTransfer || Boolean(txn.merchantBrand)}
       genericFallbackMode="bill"
-      style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, borderRadius: 999, marginTop: 3, background: meta.bg, color: meta.color }}
+      style={{ width: 34, height: 34, minWidth: 34, minHeight: 34, borderRadius: 999, marginTop: 0, background: meta.bg, color: meta.color }}
     />
   );
 
   const titleNode = (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-      <span
-        style={{
-          fontSize: 13,
-          fontWeight: 700,
-          color: T.text.primary,
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-        }}
-      >
-        {title}
-      </span>
-      {txn.pending && (
+    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 3, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
         <span
-          className="txn-pending-badge"
           style={{
-            fontSize: 9,
-            fontWeight: 800,
-            color: T.status.amber,
-            background: T.status.amberDim,
-            padding: "2px 6px",
-            borderRadius: 6,
-            letterSpacing: "0.04em",
-            textTransform: "uppercase",
-            flexShrink: 0,
+            fontSize: 12.5,
+            fontWeight: 760,
+            color: T.text.primary,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
           }}
         >
-          PENDING
+          {title}
         </span>
-      )}
-    </div>
-  );
-
-  const metaNode = (
-    <div
-      style={{
-        fontSize: 11,
-        color: T.text.dim,
-        marginTop: 2,
-        display: "flex",
-        alignItems: "center",
-        gap: 4,
-        minWidth: 0,
-      }}
-    >
-      <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        {txn.accountName || txn.institution}
-      </span>
-      {txn.category && (
-        <>
-          <span style={{ opacity: 0.4 }}>·</span>
+        {txn.pending && (
           <span
+            className="txn-pending-badge"
             style={{
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
+              fontSize: 9,
+              fontWeight: 800,
+              color: T.status.amber,
+              background: T.status.amberDim,
+              padding: "2px 6px",
+              borderRadius: 6,
+              letterSpacing: "0.04em",
+              textTransform: "uppercase",
+              flexShrink: 0,
             }}
           >
-            {categoryLabel}
+            PENDING
           </span>
-        </>
-      )}
+        )}
+      </div>
+      <div
+        style={{
+          fontSize: 10.5,
+          color: T.text.dim,
+          display: "flex",
+          alignItems: "center",
+          gap: 4,
+          minWidth: 0,
+          lineHeight: 1.15,
+        }}
+      >
+        <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {txn.accountName || txn.institution}
+        </span>
+        {txn.category && (
+          <>
+            <span style={{ opacity: 0.4 }}>·</span>
+            <span
+              style={{
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {categoryLabel}
+            </span>
+          </>
+        )}
+      </div>
     </div>
   );
 
   const value = (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0, minWidth: 74, marginTop: 4 }}>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, flexShrink: 0, minWidth: 72, marginTop: 0 }}>
       <span
         style={{
-          fontSize: 13.5,
-          fontWeight: 800,
+          fontSize: 13,
+          fontWeight: 820,
           fontVariantNumeric: "tabular-nums",
           color: txn.isCredit ? T.status.green : T.text.primary,
         }}
@@ -192,8 +191,8 @@ export function TransactionRow({
             alignItems: "center",
             justifyContent: "flex-end",
             gap: 4,
-            minHeight: 22,
-            padding: "2px 0",
+            minHeight: 18,
+            padding: "0",
             border: "none",
             borderRadius: 0,
             background: "transparent",
@@ -219,11 +218,13 @@ export function TransactionRow({
       className="txn-row"
       visual={visual}
       title={titleNode}
-      meta={metaNode}
       value={value}
-      gridStyle={{ gridTemplateColumns: "36px minmax(0, 1fr) auto", columnGap: 12 }}
+      gridStyle={{ gridTemplateColumns: "34px minmax(0, 1fr) auto", columnGap: 10, rowGap: 2, alignItems: "center" }}
+      visualStyle={{ alignSelf: "center" }}
+      titleStyle={{ gridRow: "1 / 3", alignSelf: "center" }}
+      valueStyle={{ gridRow: "1 / 3", alignSelf: "center" }}
       style={{
-        padding: "14px 16px",
+        padding: "10px 16px",
         border: 0,
         borderRadius: 0,
         borderBottom: `1px solid ${T.border.subtle}`,
@@ -234,22 +235,22 @@ export function TransactionRow({
       }}
     >
         {shouldShowRewardCallout && txn.optimalCard && txn.rewardComparison && (
-          <div style={{ marginTop: shouldShowRewardCallout ? 6 : 2, display: "flex", flexDirection: "column", alignItems: "stretch", gap: 7 }}>
+          <div style={{ marginTop: 5, display: "flex", flexDirection: "column", alignItems: "stretch", gap: 5 }}>
               <div
                 style={{
                   display: "grid",
                   gridTemplateColumns: "minmax(0, 1fr) auto",
                   alignItems: "center",
-                  gap: 8,
-                  padding: "6px 7px",
-                  borderRadius: 11,
+                  gap: 6,
+                  padding: "5px 7px",
+                  borderRadius: 9,
                   border: `1px solid ${T.accent.primary}22`,
                   background: `${T.accent.primary}0D`,
                 }}
               >
                 <span
                   style={{
-                    fontSize: 10.5,
+                    fontSize: 10,
                     fontWeight: 850,
                     color: T.accent.primary,
                     display: "inline-flex",
@@ -272,7 +273,7 @@ export function TransactionRow({
                       color: matchTone.color,
                       background: matchTone.background,
                       border: `1px solid ${matchTone.borderColor}26`,
-                      padding: "3px 6px",
+                      padding: "2px 6px",
                       borderRadius: 999,
                       textTransform: "uppercase",
                       letterSpacing: "0.035em",
@@ -286,8 +287,8 @@ export function TransactionRow({
                     aria-expanded={isReviewing}
                     title="Fix the card or bank account Catalyst matched to this transaction"
                     style={{
-                      padding: "5px 8px",
-                      minHeight: 28,
+                      padding: "4px 8px",
+                      minHeight: 24,
                       borderRadius: 999,
                       border: `1px solid ${isReviewing ? T.accent.primary : T.border.default}`,
                       background: isReviewing ? T.accent.primaryDim : T.bg.surface,

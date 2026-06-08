@@ -640,13 +640,50 @@ function formatValuationLabel(currency: string) {
   return VALUATION_SHORT_LABELS[currency] || currency.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-function formatCatalogVersionLabel(value: string | null) {
-  if (!value) return null;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : null;
-  if (date && Number.isFinite(date.getTime())) {
-    return date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+function parseCatalogDateLike(value: string | null) {
+  const match = String(value || "").match(/\d{4}-\d{2}-\d{2}/);
+  if (!match) return null;
+  const date = new Date(`${match[0]}T00:00:00`);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+function formatCatalogDateLabel(value: string | null) {
+  const date = parseCatalogDateLike(value);
+  if (!date) return null;
+  return date.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
+}
+
+function formatLatestCatalogDateLabel(values: Array<string | null>) {
+  const latest = values
+    .map((value) => parseCatalogDateLike(value))
+    .filter((date): date is Date => Boolean(date))
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  if (!latest) return null;
+  return latest.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
+}
+
+function readCatalogServerDate(value: string | null) {
+  return String(value || "").match(/\.server-(\d{4}-\d{2}-\d{2})$/)?.[1] || null;
+}
+
+function buildCatalogRuntimeDetailLines({
+  catalogVersion,
+  reviewedAt,
+  syncedAt,
+}: {
+  catalogVersion: string | null;
+  reviewedAt: string | null;
+  syncedAt: string | null;
+}) {
+  const serverDate = readCatalogServerDate(catalogVersion);
+  const reviewedDate = formatLatestCatalogDateLabel([reviewedAt, catalogVersion, serverDate]);
+  const refreshedDate = formatCatalogDateLabel(serverDate) || formatCatalogDateLabel(syncedAt);
+  if (reviewedDate && refreshedDate && reviewedDate !== refreshedDate) {
+    return [`Reviewed ${reviewedDate}`, `Refreshed ${refreshedDate}`];
   }
-  return value;
+  if (reviewedDate) return [`Reviewed ${reviewedDate}`];
+  if (refreshedDate) return [`Refreshed ${refreshedDate}`];
+  return ["Live reward rules loaded"];
 }
 
 function readRewardsRuntimeStatus() {
@@ -656,21 +693,25 @@ function readRewardsRuntimeStatus() {
       syncedAt: null,
       statusLabel: "Built-in rules",
       detailLabel: "Using Catalyst's on-device reward rules.",
+      detailLines: ["Using Catalyst's on-device reward rules."],
     };
   }
 
   const catalogVersion = localStorage.getItem("ota_catalog_version");
-  const catalogLabel = formatCatalogVersionLabel(catalogVersion);
+  const catalogReviewedAt = localStorage.getItem("ota_catalog_reviewed_at");
+  const catalogSyncedAt = localStorage.getItem("ota_catalog_synced_at");
+  const detailLines = catalogVersion
+    ? buildCatalogRuntimeDetailLines({ catalogVersion, reviewedAt: catalogReviewedAt, syncedAt: catalogSyncedAt })
+    : ["Using Catalyst's on-device reward rules."];
 
   return {
     catalogVersion,
-    syncedAt: localStorage.getItem("ota_catalog_synced_at"),
+    syncedAt: catalogSyncedAt,
     statusLabel: catalogVersion
       ? "Live rules"
       : "Built-in rules",
-    detailLabel: catalogVersion
-      ? `Catalog reviewed ${catalogLabel}`
-      : "Using Catalyst's on-device reward rules.",
+    detailLabel: detailLines.join(" "),
+    detailLines,
   };
 }
 
@@ -1977,8 +2018,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                   </Badge>
                   <PointValuesButton />
                 </div>
-                <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45, textAlign: isNarrowPhone ? "left" : "right", fontFamily: T.font.mono }}>
-                  {runtimeStatus.detailLabel}
+                <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35, textAlign: isNarrowPhone ? "left" : "right", fontFamily: T.font.mono, minWidth: 154, whiteSpace: "nowrap" }}>
+                  {runtimeStatus.detailLines.map((line) => (
+                    <div key={line}>{line}</div>
+                  ))}
                 </div>
                 {renderLocationControl()}
               </div>

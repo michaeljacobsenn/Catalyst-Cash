@@ -1,7 +1,7 @@
 {
-  "version": "2026-06-01.1",
-  "generatedAt": "2026-06-01T00:00:00.000Z",
-  "reviewedAt": "2026-06-01T00:00:00.000Z",
+  "version": "2026-06-08.1",
+  "generatedAt": "2026-06-08T19:02:41.000Z",
+  "reviewedAt": "2026-06-08T00:00:00.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",

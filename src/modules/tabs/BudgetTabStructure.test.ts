@@ -397,6 +397,22 @@ describe("Budget tab structure", () => {
     expect(commandSource.indexOf("Monthly budget status")).toBeLessThan(commandSource.indexOf('data-budget-hero-metric="remaining-cycle"'));
   });
 
+  it("keeps the clear budget action inline with the monthly status label", async () => {
+    const commandSource = getBudgetCommandCenterSource(await readBudgetSource());
+    const statusIndex = commandSource.indexOf("Monthly budget status");
+    const clearIndex = commandSource.indexOf('aria-label="Clear budget plan"');
+    const titleIndex = commandSource.indexOf('dataRole="budget-monthly-status"');
+    const headerRowStart = commandSource.lastIndexOf('<div style={{ display: "flex"', statusIndex);
+    const headerSource = commandSource.slice(headerRowStart, titleIndex);
+
+    expect(statusIndex).toBeGreaterThanOrEqual(0);
+    expect(headerRowStart).toBeGreaterThanOrEqual(0);
+    expect(clearIndex).toBeGreaterThan(statusIndex);
+    expect(clearIndex).toBeLessThan(titleIndex);
+    expect(headerSource).toContain('justifyContent: "space-between"');
+    expect(headerSource).not.toContain('gridTemplateColumns');
+  });
+
   it("command center HeroMetric leads with Ready to Assign when hasAudit is false", async () => {
     const source = await readBudgetSource();
     const branchStart = source.indexOf("const heroMetricLabel = !hasAudit");

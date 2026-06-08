@@ -1247,11 +1247,40 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 gap: 16,
               }}
             >
-              <div style={{ minWidth: 0, display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto", gap: isNarrowPhone ? 12 : 16, alignItems: "start" }}>
-                <div style={{ minWidth: 0, display: "grid", gap: 9 }}>
-                  <div style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
+              <div style={{ minWidth: 0, display: "grid", gap: 9 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, minWidth: 0 }}>
+                  <div style={{ minWidth: 0, fontSize: 11, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
                     Monthly budget status
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleClearBudget}
+                    aria-label="Clear budget plan"
+                    title="Clear plan"
+                    disabled={!lines.length || isDemoBudget}
+                    style={{
+                      minHeight: 30,
+                      width: 30,
+                      minWidth: 30,
+                      padding: 0,
+                      borderRadius: 999,
+                      border: "none",
+                      background: "transparent",
+                      color: lines.length && !isDemoBudget ? T.status.red : T.text.muted,
+                      fontSize: 10.5,
+                      fontWeight: 850,
+                      cursor: lines.length && !isDemoBudget ? "pointer" : "default",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 6,
+                      flex: "0 0 auto",
+                      opacity: lines.length && !isDemoBudget ? 1 : 0.5,
+                    }}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
                   <DynamicFitText
                     dataRole="budget-monthly-status"
                     steps={isNarrowPhone ? [T.type["4xl"], T.type["3xl"], T.type["2xl"]] : [T.type.heroLg, T.type["4xl"], T.type["3xl"], T.type["2xl"]]}
@@ -1262,35 +1291,6 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   <div style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.5, maxWidth: 620 }}>
                     {commandCenter.statusDetail}
                   </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleClearBudget}
-                  aria-label="Clear budget plan"
-                  title="Clear plan"
-                  disabled={!lines.length || isDemoBudget}
-                  style={{
-                    minHeight: 34,
-                    width: 34,
-                    minWidth: 34,
-                    padding: 0,
-                    borderRadius: 999,
-                    border: "none",
-                    background: "transparent",
-                    color: lines.length && !isDemoBudget ? T.status.red : T.text.muted,
-                    fontSize: 10.5,
-                    fontWeight: 850,
-                    cursor: lines.length && !isDemoBudget ? "pointer" : "default",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    justifySelf: isNarrowPhone ? "end" : "auto",
-                    opacity: lines.length && !isDemoBudget ? 1 : 0.5,
-                  }}
-                >
-                  <Trash2 size={15} />
-                </button>
               </div>
 
               <div data-budget-hero-metric="remaining-cycle" style={{ minWidth: 0, display: "grid", gap: 6 }}>
