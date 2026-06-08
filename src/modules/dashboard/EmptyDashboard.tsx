@@ -138,17 +138,17 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
         }}
         style={{
           animationDelay: "200ms",
-          padding: isCompactMobileHeight ? "8px 2px 6px" : isSmallPhone ? "16px 2px 18px" : "18px 2px 20px",
-          marginBottom: isCompactMobileHeight ? 4 : 12,
+          padding: isCompactMobileHeight ? "6px 2px 4px" : isSmallPhone ? "16px 2px 18px" : "18px 2px 20px",
+          marginBottom: isCompactMobileHeight ? 0 : 12,
           cursor: "pointer",
           background: "transparent",
           borderTop: `1px solid ${T.accent.emerald}32`,
           borderBottom: `1px solid ${T.border.subtle}`,
         }}
       >
-        <div style={{ marginBottom: isCompactMobileHeight ? 10 : 14 }}>
+        <div style={{ marginBottom: isCompactMobileHeight ? 8 : 14 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10, maxWidth: "100%", marginBottom: isCompactMobileHeight ? 8 : 12, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10, maxWidth: "100%", marginBottom: isCompactMobileHeight ? 6 : 12, flexWrap: "wrap" }}>
               <div style={{ color: T.accent.emerald, fontSize: isSmallPhone ? 9 : 10, fontWeight: 850, letterSpacing: "0.08em", textTransform: "uppercase", minWidth: 0 }}>
                 {heroLabel}
               </div>
@@ -189,14 +189,14 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
           </div>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: isCompactMobileHeight ? "4px 14px" : "6px 16px", marginBottom: isCompactMobileHeight ? 10 : 16, color: T.text.secondary, fontSize: 12, lineHeight: 1.4 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: isCompactMobileHeight ? "4px 14px" : "6px 16px", marginBottom: isCompactMobileHeight ? 6 : 16, color: T.text.secondary, fontSize: 12, lineHeight: 1.4 }}>
           <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>~2 min</strong> setup time</span>
           <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>{completedSteps}/{steps.length}</strong> setup complete</span>
           {setupComplete && <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>{connectedInputCount}</strong> inputs connected</span>}
         </div>
 
         {nextRecommendedStep && !setupComplete && (
-          <div style={{ marginBottom: isCompactMobileHeight ? 10 : 14, textAlign: "left" }}>
+          <div style={{ marginBottom: isCompactMobileHeight ? 6 : 14, textAlign: "left" }}>
             <div style={{ fontSize: 11, color: T.text.dim, fontWeight: 800, letterSpacing: 0, textTransform: "none", marginBottom: isCompactMobileHeight ? 2 : 4 }}>
               Recommended next setup
             </div>
@@ -210,8 +210,8 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
           data-dashboard-primary-cta="true"
           style={{
             width: "100%",
-            minHeight: isCompactMobileHeight ? 40 : 44,
-            padding: isCompactMobileHeight ? "10px 12px" : "12px 14px",
+            minHeight: isCompactMobileHeight ? 38 : 44,
+            padding: isCompactMobileHeight ? "8px 12px" : "12px 14px",
             borderRadius: 14,
             border: "none",
             background: T.accent.gradient,
