@@ -38,6 +38,7 @@ describe("brand asset domain registry", () => {
     ["ParkMobile", "parkmobile.us"],
     ["SpotHero", "spothero.com"],
     ["LAZ Parking", "lazparking.com"],
+    ["Railway", "railway.com"],
     ["One Medical", "onemedical.com"],
     ["Carbon Health", "carbonhealth.com"],
     ["CityMD", "citymd.com"],
@@ -139,6 +140,14 @@ describe("brand asset domain registry", () => {
     "Bi-Lo",
     "Urgent Care",
   ])("leaves low-confidence merchant domain unresolved for %s", (merchant) => {
+    expect(getCanonicalDomain(merchant, "merchant")).toBeNull();
+  });
+
+  it.each([
+    "Zelle Money Sent Matthew Albert",
+    "Venmo Payment To Matthew Albert",
+    "Cash App Transfer From Samantha Hunter",
+  ])("does not resolve peer-transfer descriptors as merchant domains for %s", (merchant) => {
     expect(getCanonicalDomain(merchant, "merchant")).toBeNull();
   });
 

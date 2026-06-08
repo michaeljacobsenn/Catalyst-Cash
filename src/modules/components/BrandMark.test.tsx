@@ -52,6 +52,14 @@ describe("BrandMark", () => {
     expect(getLogoDevImageUrl("ZZZ*1234SUBSCR", "merchant", 40)).toBeNull();
   });
 
+  it("does not request merchant logos for peer-transfer descriptors", () => {
+    render(<BrandMark identifier="Zelle Money Sent Matthew Albert" kind="merchant" size="md" fallback="Matthew Albert" />);
+
+    expect(container?.querySelector("img")).toBeNull();
+    expect(container?.querySelector("[data-brand-source='category']")).toBeTruthy();
+    expect(getBackendBrandAssetImageUrl("Zelle Money Sent Matthew Albert", "merchant", 40)).toBeNull();
+  });
+
   it("keeps Logo.dev disabled for every BrandMark kind", () => {
     expect(getLogoDevImageUrl("Chipotle", "merchant", 40)).toBeNull();
     expect(getLogoDevImageUrl("Citi", "issuer", 64)).toBeNull();
@@ -95,7 +103,6 @@ describe("BrandMark", () => {
 
   it.each([
     "Haircut",
-    "Railway",
     "SIUH Parking Garage",
     "Staten Island Oral Ma",
   ])("renders local or partial merchant %s as a generic category glyph", (label) => {

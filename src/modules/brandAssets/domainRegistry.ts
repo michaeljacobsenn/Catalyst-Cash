@@ -66,6 +66,7 @@ const MERCHANT_DOMAINS: Record<string, string> = {
   parkmobile: "parkmobile.us",
   spothero: "spothero.com",
   lazparking: "lazparking.com",
+  railway: "railway.com",
   theparkingspot: "theparkingspot.com",
   parkwhiz: "parkwhiz.com",
   paybyphone: "paybyphone.com",
@@ -1088,6 +1089,7 @@ const INSTITUTION_ALIASES: Record<string, string> = {
 
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
 const BLOCKED_HOST_RE = /(?:^|\.)localhost$|(?:^|\.)local$|(?:^|\.)internal$/i;
+const PEER_TRANSFER_IDENTIFIER_RE = /\b(?:zelle|venmo|cash\s*app|cashapp|p2p|peer\s*to\s*peer|person\s*to\s*person|money\s+(?:sent|received)|(?:payment|transfer)\s+(?:to|from))\b/i;
 
 export function normalizeBrandDomain(value: string | null | undefined) {
   const raw = String(value || "").trim().toLowerCase();
@@ -1140,6 +1142,8 @@ function getMerchantDomainLookupKeys(identifier: string | null | undefined, norm
 }
 
 export function getCanonicalDomain(identifier: string | null | undefined, kind: BrandAssetKind = "merchant") {
+  const raw = String(identifier || "").trim();
+  if (kind === "merchant" && PEER_TRANSFER_IDENTIFIER_RE.test(raw)) return null;
   const key = normalizeBrandIdentifier(identifier, kind);
   if (!key) return null;
   if (kind === "merchant") {

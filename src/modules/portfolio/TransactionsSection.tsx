@@ -10,6 +10,7 @@
   import { ChevronDown,DollarSign } from "../icons";
   import { getConnections } from "../plaid.js";
   import { getHydratedStoredTransactions, pruneStoredTransactionsForPortfolio } from "../storedTransactions.js";
+  import { getPeerTransferDisplayName, isPeerTransferLikeTransaction } from "../tabs/transactionFeed/helpers.js";
   import { Card } from "../ui.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import {
@@ -31,6 +32,8 @@ interface StoredTransaction {
     name?: string;
     date: string;
     category?: string;
+    subcategory?: string;
+    merchantName?: string | null;
     merchantBrand?: string | null;
     merchantWebsite?: string | null;
 }
@@ -111,12 +114,16 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
                 <Card animate variant="glass" style={{ padding: 0, overflow: "hidden", background: `linear-gradient(180deg, ${T.bg.card}, ${T.bg.elevated})` }}>
                     {visibleTxns.map((txn, i) => {
                         const isPositive = txn.amount < 0;
-                        const merchant = txn.description || txn.name || "Unknown";
+                        const fallbackMerchant = txn.description || txn.name || "Unknown";
+                        const isPeerTransfer = isPeerTransferLikeTransaction(txn);
+                        const merchant = isPeerTransfer ? getPeerTransferDisplayName(txn, fallbackMerchant) : fallbackMerchant;
+                        const brandIdentifier = txn.merchantBrand || (isPeerTransfer ? "" : merchant);
+                        const brandDomain = !isPeerTransfer || txn.merchantBrand ? txn.merchantWebsite : null;
                         const amountColor = isPositive ? T.status.green : T.status.red;
                         return (
                             <FinancialRow
                                 key={i}
-                                visual={<BrandMark identifier={txn.merchantBrand || merchant} kind="merchant" size="sm" fallback={merchant} domain={txn.merchantWebsite} genericFallbackMode="bill" style={{ width: 32, height: 32, minWidth: 32, minHeight: 32, borderRadius: 999, marginTop: 1 }} />}
+                                visual={<BrandMark identifier={brandIdentifier} kind="merchant" size="sm" fallback={merchant} domain={brandDomain} allowBrandGlyphs={!isPeerTransfer || Boolean(txn.merchantBrand)} genericFallbackMode="bill" style={{ width: 32, height: 32, minWidth: 32, minHeight: 32, borderRadius: 999, marginTop: 1 }} />}
                                 title={
                                     <div
                                         style={{

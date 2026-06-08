@@ -193,6 +193,34 @@ const NON_REWARD_DESCRIPTION_PATTERNS = [
   /\bpayment thank you\b/i,
 ];
 
+const PEER_TRANSFER_RAIL_PATTERNS = [
+  /\bzelle\b/i,
+  /\bvenmo\b/i,
+  /\bcash\s*app\b/i,
+  /\bcashapp\b/i,
+  /\bp2p\b/i,
+  /\bpeer\s*to\s*peer\b/i,
+];
+
+const PEER_TRANSFER_PHRASE_PATTERNS = [
+  /\bmoney\s+(?:sent|received)\b/i,
+  /\b(?:payment|transfer)\s+(?:to|from)\b/i,
+  /\bperson\s*to\s*person\b/i,
+];
+
+const PEER_TRANSFER_GENERIC_NAMES = new Set([
+  "cash app",
+  "cashapp",
+  "money sent",
+  "money received",
+  "payment from",
+  "payment to",
+  "transfer from",
+  "transfer to",
+  "venmo",
+  "zelle",
+]);
+
 export function formatDateHeader(dateStr: string) {
   const d = new Date(dateStr + "T12:00:00");
   const today = new Date();
@@ -258,6 +286,55 @@ export function getNormalizedCategoryKey(category: string | null | undefined, de
 export function getCategoryLabel(category: string | null | undefined, description: string | null | undefined = "") {
   const key = getNormalizedCategoryKey(category, description);
   return CATEGORY_LABELS[key] || key.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function cleanPeerTransferName(value?: string | null) {
+  return String(value || "")
+    .replace(/\b(?:zelle|venmo|cash\s*app|cashapp|paypal)\b/gi, " ")
+    .replace(/\bmoney\s+(?:sent|received)\b/gi, " ")
+    .replace(/\b(?:payment|transfer)\s+(?:to|from)\b/gi, " ")
+    .replace(/\bperson\s*to\s*person\b/gi, " ")
+    .replace(/\b(?:sent|received)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function titleCaseAllCapsName(value: string) {
+  if (!value || value !== value.toUpperCase()) return value;
+  return value.toLowerCase().replace(/\b([a-z])/g, (letter) => letter.toUpperCase());
+}
+
+function hasUsefulCounterpartyName(value: string, fallbackValue: string) {
+  const clean = value.replace(/[^a-z0-9]+/gi, " ").trim();
+  if (!clean) return false;
+  if (PEER_TRANSFER_GENERIC_NAMES.has(clean.toLowerCase())) return false;
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length >= 2 && words.length <= 5) return true;
+  return clean.length > fallbackValue.replace(/[^a-z0-9]+/gi, " ").trim().length + 2;
+}
+
+export function isPeerTransferLikeTransaction(transaction: Pick<TransactionRewardInput, "category" | "subcategory" | "description" | "merchantName" | "name">) {
+  const categoryText = `${transaction.category || ""} ${transaction.subcategory || ""}`;
+  const descriptorText = `${transaction.description || ""} ${transaction.name || ""} ${transaction.merchantName || ""}`;
+  const normalizedCategory = getNormalizedCategoryKey(transaction.category, transaction.description);
+  const transferCategory = normalizedCategory === "transfer" || /\btransfer\b/i.test(categoryText);
+  const hasPeerRail = PEER_TRANSFER_RAIL_PATTERNS.some(pattern => pattern.test(descriptorText));
+  const hasPeerPhrase = PEER_TRANSFER_PHRASE_PATTERNS.some(pattern => pattern.test(descriptorText));
+  const hasCounterpartyName = hasUsefulCounterpartyName(cleanPeerTransferName(transaction.name), transaction.description || "");
+  return hasPeerRail || (transferCategory && (hasPeerPhrase || hasCounterpartyName));
+}
+
+export function getPeerTransferDisplayName(
+  transaction: Pick<TransactionRewardInput, "description" | "merchantName" | "name">,
+  fallbackValue = "Transfer",
+) {
+  const fallback = String(fallbackValue || "Transfer").trim() || "Transfer";
+  const candidates = [transaction.name, transaction.description, transaction.merchantName, fallback];
+  for (const candidate of candidates) {
+    const cleaned = cleanPeerTransferName(candidate);
+    if (hasUsefulCounterpartyName(cleaned, fallback)) return titleCaseAllCapsName(cleaned);
+  }
+  return fallback;
 }
 
 export function isRewardEligibleTransaction(txn: TransactionRewardInput | null | undefined) {

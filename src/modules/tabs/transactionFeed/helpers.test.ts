@@ -7,8 +7,10 @@ import {
   estimateStatementCycleSpend,
   formatRewardRate,
   formatTransactionTime,
+  getPeerTransferDisplayName,
   getCategoryLabel,
   getNormalizedCategoryKey,
+  isPeerTransferLikeTransaction,
   isRewardEligibleTransaction,
   isTransactionInSameMonth,
   normalizeTransactionResult,
@@ -95,6 +97,27 @@ describe("transaction feed helpers", () => {
     expect(getNormalizedCategoryKey("other", "MOBILE PAYMENT - THANK YOU")).toBe("payments");
     expect(getCategoryLabel("other", "ONLINE PAYMENT, THANK YOU")).toBe("Payments");
     expect(getCategoryLabel("", "Autopay confirmation")).toBe("Payments");
+  });
+
+  it("keeps peer transfer counterparties from collapsing to merchant brands", () => {
+    const transaction = {
+      category: "transfer",
+      description: "Albert",
+      merchantName: "Albert",
+      name: "MATTHEW ALBERT",
+    };
+
+    expect(isPeerTransferLikeTransaction(transaction)).toBe(true);
+    expect(getPeerTransferDisplayName(transaction, transaction.description)).toBe("Matthew Albert");
+  });
+
+  it("does not treat ordinary PayPal merchant purchases as peer transfers", () => {
+    expect(isPeerTransferLikeTransaction({
+      category: "shopping",
+      description: "PayPal *Nike",
+      merchantName: "Nike",
+      name: "PAYPAL *NIKE",
+    })).toBe(false);
   });
 
   it("matches only transactions in the same calendar month as the reference date", () => {

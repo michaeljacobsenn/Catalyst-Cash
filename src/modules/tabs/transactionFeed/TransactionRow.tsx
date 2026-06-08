@@ -8,6 +8,8 @@ import {
   formatTransactionTime,
   getCategoryLabel,
   getCategoryMeta,
+  getPeerTransferDisplayName,
+  isPeerTransferLikeTransaction,
   shouldHighlightRewardMiss,
 } from "./helpers";
 import type { IconComponent, TransactionRecord, TransactionRewardComparison } from "./types";
@@ -71,17 +73,22 @@ export function TransactionRow({
   const meta = getCategoryMeta(txn.category, categoryIconMap, txn.description);
   const categoryLabel = getCategoryLabel(txn.category, txn.description);
   const matchTone = getMatchBadgeTone(txn.rewardComparison?.usedCardMatchConfidence);
-  const title = txn.description || txn.name || "Transaction";
+  const fallbackTitle = txn.description || txn.name || "Transaction";
+  const isPeerTransfer = isPeerTransferLikeTransaction(txn);
+  const title = isPeerTransfer ? getPeerTransferDisplayName(txn, fallbackTitle) : fallbackTitle;
+  const brandIdentifier = txn.merchantBrand || (isPeerTransfer ? "" : title);
+  const brandDomain = !isPeerTransfer || txn.merchantBrand ? txn.merchantWebsite : null;
   const shouldShowRewardCallout = !txn.isCredit && Boolean(txn.optimalCard) && shouldHighlightRewardMiss(txn.rewardComparison);
   const deltaRewardText = txn.rewardComparison?.incrementalRewardValue.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
   const visual = (
     <BrandMark
-      identifier={txn.merchantBrand || title}
+      identifier={brandIdentifier}
       kind="merchant"
       size="md"
       fallback={title}
-      domain={txn.merchantWebsite}
+      domain={brandDomain}
+      allowBrandGlyphs={!isPeerTransfer || Boolean(txn.merchantBrand)}
       genericFallbackMode="bill"
       style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, borderRadius: 999, marginTop: 3, background: meta.bg, color: meta.color }}
     />
