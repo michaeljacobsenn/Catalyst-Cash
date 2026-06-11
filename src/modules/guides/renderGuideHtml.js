@@ -669,8 +669,8 @@ function renderGuideCss() {
     }
     .plan-feature-row {
       display: grid;
-      grid-template-columns: minmax(94px, 0.72fr) minmax(0, 1fr) minmax(0, 1fr);
-      gap: 8px;
+      grid-template-columns: minmax(150px, 0.92fr) repeat(2, minmax(150px, 1fr));
+      column-gap: 10px;
       align-items: center;
       padding: 11px 0;
       border-top: 1px solid var(--border-subtle);
@@ -705,7 +705,7 @@ function renderGuideCss() {
       display: grid;
       gap: 2px;
       color: var(--text2);
-      padding-left: 9px;
+      padding-left: 12px;
       border-left: 1px solid color-mix(in srgb, var(--purple) 30%, var(--border-subtle));
       min-height: 34px;
       align-content: center;
@@ -724,7 +724,7 @@ function renderGuideCss() {
     .plan-feature-value strong {
       min-width: 0;
       color: var(--purple);
-      font-size: clamp(10px, 2.25vw, 12.5px);
+      font-size: 12.5px;
       line-height: 1.25;
       font-weight: 820;
       letter-spacing: 0;
@@ -858,8 +858,8 @@ function renderGuideCss() {
         border-top: none;
       }
       .plan-feature-row {
-        grid-template-columns: minmax(74px, 0.62fr) minmax(0, 1fr) minmax(0, 1fr);
-        gap: 6px;
+        grid-template-columns: minmax(80px, 0.72fr) repeat(2, minmax(0, 1fr));
+        column-gap: 7px;
         padding: 10px 0;
       }
       .plan-feature-value {
@@ -886,7 +886,7 @@ function renderGuideCss() {
         letter-spacing: 0.05em;
       }
       .plan-feature-value strong {
-        font-size: clamp(9px, 2.7vw, 11px);
+        font-size: clamp(9px, 2.6vw, 11px);
       }
     }
   `;

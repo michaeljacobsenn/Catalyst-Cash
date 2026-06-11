@@ -124,8 +124,11 @@ describe("StatusPanel", () => {
     );
 
     const grid = container?.querySelector("[data-status-stat-grid='compact-2-column']") as HTMLElement | null;
+    const cells = Array.from(container?.querySelectorAll("[data-status-flat-compact-stat-cell='true']") || []) as HTMLElement[];
     expect(grid?.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
-    expect(container?.querySelectorAll("[data-status-flat-compact-stat-cell='true']").length).toBe(2);
+    expect(cells.length).toBe(2);
+    expect(cells.every((cell) => cell.style.justifyItems === "center")).toBe(true);
+    expect(cells.every((cell) => cell.style.textAlign === "center")).toBe(true);
     expect(grid?.textContent).toContain("$118,518,518.52");
     expect(grid?.textContent).not.toContain("Monthly");
     expect(grid?.textContent).not.toContain("/mo");

@@ -1609,7 +1609,10 @@ describe("parseAudit", () => {
     );
 
     expect(renderAudit([{ level: "info", title: "Floor covered", detail: "No cash gap." }])).toContain("Healthy signals to keep");
-    expect(renderAudit([{ level: "warn", title: "Reserve below target", detail: "Keep building." }])).toContain("Watch items need review");
+    const warningMarkup = renderAudit([{ level: "warn", title: "Reserve below target", detail: "Keep building." }]);
+    expect(warningMarkup).toContain("Watch items need review");
+    expect(warningMarkup).not.toContain("Alert Detail");
+    expect(warningMarkup).toContain("data-results-section-heading");
     expect(renderAudit([{ level: "critical", title: "Floor breach", detail: "Cash is below the protected floor." }])).toContain("Critical alerts need review");
   });
 

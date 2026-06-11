@@ -113,7 +113,9 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
     }
   ];
 
-  const isSmallPhone = typeof window !== "undefined" ? window.innerWidth <= 390 : false;
+  const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1024;
+  const isSmallPhone = viewportWidth <= 390;
+  const isNarrowFinanceLayout = viewportWidth <= 520;
   const isCompactMobileHeight = typeof window !== "undefined" ? window.innerWidth <= 640 && window.innerHeight <= 720 : false;
   const nextRecommendedStep = steps.find((step) => !step.done) || null;
   const setupComplete = completedSteps === steps.length;
@@ -300,7 +302,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
               borderBottom: `1px solid ${T.border.subtle}`,
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12, marginBottom: 14 }}>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, marginBottom: 14, textAlign: "center" }}>
               <div>
                 <Label style={{ margin: 0, textTransform: "none", fontSize: 14, letterSpacing: 0 }}>Your Finances at a Glance</Label>
                 <div style={{ fontSize: 11, color: T.text.dim, marginTop: 3 }}>
@@ -317,26 +319,28 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: cells.length > 1 && !isSmallPhone ? `repeat(${cells.length}, minmax(0, 1fr))` : "1fr",
-                gap: isSmallPhone ? 0 : 10,
+                gridTemplateColumns: cells.length > 1 ? `repeat(${cells.length}, minmax(0, 1fr))` : "1fr",
+                gap: isNarrowFinanceLayout ? 8 : 10,
                 marginBottom: nextBill || netPosition != null ? 10 : 0,
               }}
             >
-              {cells.map((cell, i) => (
+              {cells.map((cell) => (
                 <div
                   key={cell.label}
                   style={{
-                    padding: isSmallPhone ? "10px 0" : "12px 0",
-                    borderBottom: isSmallPhone && i !== cells.length - 1 ? `1px solid ${T.border.subtle}` : "none",
-                    borderTop: !isSmallPhone ? `1px solid ${T.border.subtle}` : "none",
+                    padding: isNarrowFinanceLayout ? "9px 0 10px" : "12px 0",
+                    borderTop: `1px solid ${T.border.subtle}`,
                     display: "flex",
-                    alignItems: "baseline",
-                    justifyContent: "space-between",
-                    gap: 12,
+                    flexDirection: isNarrowFinanceLayout ? "column" : "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: isNarrowFinanceLayout ? 4 : 12,
+                    minWidth: 0,
+                    textAlign: "center",
                   }}
                 >
-                  <div style={{ fontSize: 11, color: T.text.secondary, fontWeight: 750 }}>{cell.label}</div>
-                  <div style={{ fontSize: 17, fontWeight: 850, color: cell.color === T.text.dim ? T.text.primary : cell.color, fontFamily: T.font.mono }}>{cell.value}</div>
+                  <div style={{ fontSize: isNarrowFinanceLayout ? 9.5 : 11, color: T.text.secondary, fontWeight: 750, whiteSpace: "nowrap", lineHeight: 1.15 }}>{cell.label}</div>
+                  <div style={{ fontSize: isNarrowFinanceLayout ? 16 : 17, fontWeight: 850, color: cell.color === T.text.dim ? T.text.primary : cell.color, fontFamily: T.font.mono, lineHeight: 1.05, whiteSpace: "nowrap" }}>{cell.value}</div>
                 </div>
               ))}
             </div>

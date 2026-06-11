@@ -270,7 +270,8 @@ const ReportSection = ({ title, icon: Icon, content, accentColor, badge, isLast 
   return (
     <section
       aria-label={title}
-      style={{ padding: "18px 0", borderBottom: isLast ? "none" : `1px solid ${T.border.subtle}` }}
+      data-results-report-section="true"
+      style={{ padding: "20px 0", borderBottom: isLast ? "none" : `1px solid ${T.border.subtle}` }}
     >
       <PlainSectionHeading title={title} color={accentColor} meta={badge} icon={Icon} />
       <Md text={formatAuditDisplayText(content)} />
@@ -351,15 +352,15 @@ const PlainSectionHeading = ({
   meta?: ReactNode | undefined;
   icon?: LucideIcon | undefined;
 }) => (
-  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
-    <div style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0 }}>
+  <div data-results-section-heading="true" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
       {Icon ? <Icon size={14} color={color} strokeWidth={2.4} style={{ flexShrink: 0, transform: "translateY(1px)" }} /> : null}
       <h2 style={{ margin: 0, color: T.text.primary, fontSize: "clamp(16px, 4.4vw, 19px)", lineHeight: 1.15, fontWeight: 850, letterSpacing: 0 }}>
         {title}
       </h2>
     </div>
     {meta ? (
-      <div style={{ color, fontFamily: T.font.mono, fontSize: 10.5, fontWeight: 850, whiteSpace: "nowrap" }}>
+      <div style={{ color, fontFamily: T.font.mono, fontSize: 10.5, fontWeight: 850, whiteSpace: "nowrap", border: `1px solid ${color}26`, borderRadius: 999, padding: "2px 8px", background: `${color}0F` }}>
         {meta}
       </div>
     ) : null}
@@ -904,8 +905,8 @@ export default memo(function ResultsView({
           icon={FileText}
           meta={`Grade ${resultsOverview.grade}`}
         />
-        <div style={{ display: "grid", gridTemplateColumns: isNarrowResultsLayout ? "1fr" : "minmax(0, 0.56fr) minmax(0, 1fr)", gap: isSmallPhone ? 14 : 18, alignItems: "center" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0 }}>
+        <div style={{ display: "grid", gridTemplateColumns: isNarrowResultsLayout ? "1fr" : "minmax(0, 0.56fr) minmax(0, 1fr)", gap: isSmallPhone ? 16 : 18, alignItems: "center" }}>
+          <div style={{ display: "flex", flexDirection: isNarrowResultsLayout ? "column" : "row", alignItems: "center", justifyContent: isNarrowResultsLayout ? "center" : "flex-start", gap: 14, minWidth: 0, textAlign: isNarrowResultsLayout ? "center" : "left" }}>
             <ScoreRing score={scoreValue} color={scoreToneStyles.color} size={isSmallPhone ? 96 : 108} />
             <div style={{ minWidth: 0 }}>
               <div style={{ color: scoreToneStyles.color, fontFamily: T.font.mono, fontSize: 10.5, fontWeight: 900, letterSpacing: "0.04em", textTransform: "uppercase" }}>
@@ -917,21 +918,24 @@ export default memo(function ResultsView({
               <div style={{ marginTop: 6, color: T.text.secondary, fontSize: 12, lineHeight: 1.45 }}>
                 {resultsOverview.statusLabel}
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", marginTop: 10, color: T.text.dim, fontFamily: T.font.mono, fontSize: 10, fontWeight: 800 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", justifyContent: isNarrowResultsLayout ? "center" : "flex-start", marginTop: 10, color: T.text.dim, fontFamily: T.font.mono, fontSize: 10, fontWeight: 800 }}>
                 <span>{resultsOverview.modeLabel}</span>
                 {resultsOverview.confidenceLabel ? <span>{resultsOverview.confidenceLabel}</span> : null}
               </div>
             </div>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: isSmallPhone ? "1fr" : "repeat(auto-fit, minmax(136px, 1fr))", gap: isSmallPhone ? 0 : 16, minWidth: 0 }}>
-            {heroMetricCards.map((metric) => (
+          <div style={{ display: "grid", gridTemplateColumns: isNarrowResultsLayout ? "repeat(2, minmax(0, 1fr))" : "repeat(auto-fit, minmax(136px, 1fr))", gap: isNarrowResultsLayout ? 10 : 16, minWidth: 0 }}>
+            {heroMetricCards.map((metric, index) => {
+              const shouldCenterOddLast = isNarrowResultsLayout && heroMetricCards.length % 2 === 1 && index === heroMetricCards.length - 1;
+              return (
               <div
                 key={`hero-${metric.label}`}
                 style={{
                   minWidth: 0,
                   padding: isSmallPhone ? "10px 0" : "10px 0 12px",
                   borderTop: `1px solid ${getMetricToneColor(metric.tone)}32`,
-                  borderBottom: isSmallPhone ? `1px solid ${T.border.subtle}` : "none",
+                  gridColumn: shouldCenterOddLast ? "1 / -1" : undefined,
+                  textAlign: "center",
                 }}
               >
                 <div style={{ color: T.text.dim, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850, letterSpacing: "0.05em", textTransform: "uppercase", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -941,12 +945,13 @@ export default memo(function ResultsView({
                   {formatAuditDisplayText(metric.value)}
                 </div>
               </div>
-            ))}
-            <p style={{ gridColumn: "1 / -1", margin: heroMetricCards.length ? "4px 0 0" : 0, color: T.text.primary, fontSize: 13, fontWeight: 700, lineHeight: 1.55 }}>
+              );
+            })}
+            <p style={{ gridColumn: "1 / -1", margin: heroMetricCards.length ? "6px 0 0" : 0, color: T.text.primary, fontSize: 13, fontWeight: 750, lineHeight: 1.55, textAlign: isNarrowResultsLayout ? "center" : "left" }}>
               {resultsOverview.summary}
             </p>
             {resultsOverview.narrative ? (
-              <p style={{ gridColumn: "1 / -1", margin: "8px 0 0", color: T.text.secondary, fontSize: 13, lineHeight: 1.6 }}>
+              <p style={{ gridColumn: "1 / -1", margin: "6px 0 0", color: T.text.secondary, fontSize: 13, lineHeight: 1.6, textAlign: isNarrowResultsLayout ? "center" : "left" }}>
                 {resultsOverview.narrative}
               </p>
             ) : null}
@@ -957,7 +962,7 @@ export default memo(function ResultsView({
       <section aria-label="Findings" style={{ ...sectionOpenStyle(SECTION_TONES.watch), padding: "18px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
         <PlainSectionHeading title="Findings" color={T.status.amber} icon={AlertTriangle} meta={`${findings.length} signal${findings.length === 1 ? "" : "s"}`} />
         {priorityFinding ? (
-          <div style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "0 0 10px", borderBottom: `1px solid ${T.border.subtle}`, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "0 0 8px", minWidth: 0 }}>
             <span style={{ color: T.status.amber, fontFamily: T.font.mono, fontSize: 10, fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.05em", whiteSpace: "nowrap" }}>
               Top signal
             </span>
@@ -966,7 +971,7 @@ export default memo(function ResultsView({
             </span>
           </div>
         ) : null}
-        <div style={{ display: "grid", gap: 0 }}>
+        <div style={{ display: "grid", gap: 10, marginTop: priorityFinding ? 4 : 0 }}>
           {findings.map((finding) => (
             <div
               key={finding.key}
@@ -974,8 +979,7 @@ export default memo(function ResultsView({
                 display: "grid",
                 gridTemplateColumns: isSmallPhone ? "1fr" : "minmax(0, 0.36fr) minmax(0, 0.64fr)",
                 gap: isSmallPhone ? 4 : 16,
-                padding: "12px 0",
-                borderBottom: `1px solid ${T.border.subtle}`,
+                padding: "10px 0",
               }}
             >
               <div style={{ color: finding.severity === "critical" ? T.status.red : finding.severity === "warning" ? T.status.amber : T.status.blue, fontSize: 11, fontWeight: 850, fontFamily: T.font.mono }}>
@@ -994,11 +998,11 @@ export default memo(function ResultsView({
 
       <section aria-label="Key Metrics" style={{ ...sectionOpenStyle(SECTION_TONES.primary), padding: "18px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
         <PlainSectionHeading title="Key Metrics" color={T.accent.primary} icon={TrendingUp} meta={`${keyMetricCards.length + (isDegraded ? 3 : 0)} metrics`} />
-        <div style={{ display: "grid", gap: 0 }}>
+        <div style={{ display: "grid", gridTemplateColumns: isSmallPhone ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
           {keyMetricCards.map((metric) => (
-            <div key={metric.label} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 14, padding: "10px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
+            <div key={metric.label} style={{ display: "grid", gap: 5, padding: "10px 0", borderTop: `1px solid ${getMetricToneColor(metric.tone)}32`, textAlign: isSmallPhone ? "center" : "left" }}>
               <span style={{ color: T.text.secondary, fontSize: 12 }}>{metric.label}</span>
-              <span style={{ color: metric.tone === "red" ? T.status.red : metric.tone === "green" ? T.status.green : T.text.primary, fontFamily: T.font.mono, fontSize: 14, fontWeight: 850, textAlign: "right" }}>{formatAuditDisplayText(metric.value)}</span>
+              <span style={{ color: metric.tone === "red" ? T.status.red : metric.tone === "green" ? T.status.green : T.text.primary, fontFamily: T.font.mono, fontSize: 14, fontWeight: 850 }}>{formatAuditDisplayText(metric.value)}</span>
             </div>
           ))}
           {isDegraded ? (
@@ -1246,16 +1250,6 @@ export default memo(function ResultsView({
             </div>
           </section>
         )}
-
-        {alertFindings.length > 0 ? (
-          <ReportSection
-            title="Alert Detail"
-            icon={AlertTriangle}
-            content={sections.alerts}
-            accentColor={T.status.amber}
-            badge="review"
-          />
-        ) : null}
 
         <ReportSection
           title="Executive Summary"

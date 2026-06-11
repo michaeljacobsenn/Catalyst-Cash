@@ -97,4 +97,18 @@ describe("Dashboard visual treatment", () => {
     expect(emptyHeroSource).not.toContain("boxShadow");
     expect(syncWarningSource).toContain("boxShadow: `inset 0 1px 0 rgba(255,255,255,0.03)`");
   });
+
+  it("keeps empty dashboard finance metrics compact on narrow screens", async () => {
+    const emptySource = await readText("src/modules/dashboard/EmptyDashboard.tsx");
+    const financeSource = sliceBetween(emptySource, "Your Finances at a Glance", "{netPosition != null");
+
+    expect(emptySource).toContain("const isNarrowFinanceLayout = viewportWidth <= 520");
+    expect(financeSource).toContain("gridTemplateColumns: cells.length > 1 ? `repeat(${cells.length}, minmax(0, 1fr))` : \"1fr\"");
+    expect(financeSource).toContain("flexDirection: isNarrowFinanceLayout ? \"column\" : \"row\"");
+    expect(financeSource).toContain('alignItems: "center"');
+    expect(financeSource).toContain('textAlign: "center"');
+    expect(financeSource).toContain("fontSize: isNarrowFinanceLayout ? 9.5 : 11");
+    expect(financeSource).toContain('whiteSpace: "nowrap"');
+    expect(financeSource).not.toContain("borderBottom: isSmallPhone && i !== cells.length - 1");
+  });
 });

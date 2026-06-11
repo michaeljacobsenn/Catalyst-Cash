@@ -8,8 +8,8 @@
  */
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-06-01.1";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-06-01T00:00:00.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-06-11.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-06-11T12:33:33.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
@@ -227,6 +227,62 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     source: "https://www.capitalone.com/credit-cards/",
     cardMatchers: [{ issuer: "Capital One", names: ["VentureOne Rewards", "Capital One VentureOne Rewards", "VentureOne"] }],
     notes: "Public Capital One page showed 20,000 miles after $500 in 3 months. Verify Venture-family 48-month limits.",
+  },
+  {
+    id: "bonus:capital-one-venture-business-100000-10000-90",
+    issuer: "Capital One",
+    cardName: "Venture Business",
+    title: "Venture Business miles bonus",
+    rewardAmount: 100000,
+    rewardCurrency: "CAPITAL_ONE",
+    spendRequired: 10000,
+    spendWindowDays: 90,
+    verifiedAt: "2026-06-11",
+    source: "https://www.capitalone.com/small-business/credit-cards/venture-business/",
+    cardMatchers: [{ issuer: "Capital One", names: ["Venture Business", "Capital One Venture Business"] }],
+    notes: "Public Capital One page showed 100,000 bonus miles after $10,000 in the first 3 months. Purchase APR shown on the source page was 24.49% variable. Business-card eligibility applies.",
+  },
+  {
+    id: "bonus:capital-one-ventureone-business-50000-4500-90",
+    issuer: "Capital One",
+    cardName: "VentureOne Business",
+    title: "VentureOne Business miles bonus",
+    rewardAmount: 50000,
+    rewardCurrency: "CAPITAL_ONE",
+    spendRequired: 4500,
+    spendWindowDays: 90,
+    verifiedAt: "2026-06-11",
+    source: "https://www.capitalone.com/small-business/credit-cards/ventureone-business/",
+    cardMatchers: [{ issuer: "Capital One", names: ["VentureOne Business", "Capital One VentureOne Business"] }],
+    notes: "Public Capital One page showed 50,000 miles after $4,500 in the first 3 months. Purchase APR shown on the source page was 16.74% to 22.74% variable. Business-card eligibility applies.",
+  },
+  {
+    id: "bonus:capital-one-spark-cash-1000-10000-90",
+    issuer: "Capital One",
+    cardName: "Spark Cash",
+    title: "Spark Cash business bonus",
+    rewardAmount: 1000,
+    rewardCurrency: "CASH",
+    spendRequired: 10000,
+    spendWindowDays: 90,
+    verifiedAt: "2026-06-11",
+    source: "https://www.capitalone.com/small-business/credit-cards/spark-cash/",
+    cardMatchers: [{ issuer: "Capital One", names: ["Spark Cash", "Capital One Spark Cash"] }],
+    notes: "Public Capital One page showed a $1,000 cash bonus after $10,000 in the first 3 months. Purchase APR shown on the source page was 24.49% variable. Business-card eligibility applies.",
+  },
+  {
+    id: "bonus:capital-one-spark-cash-select-750-6000-90",
+    issuer: "Capital One",
+    cardName: "Spark Cash Select",
+    title: "Spark Cash Select business bonus",
+    rewardAmount: 750,
+    rewardCurrency: "CASH",
+    spendRequired: 6000,
+    spendWindowDays: 90,
+    verifiedAt: "2026-06-11",
+    source: "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/",
+    cardMatchers: [{ issuer: "Capital One", names: ["Spark Cash Select", "Capital One Spark Cash Select"] }],
+    notes: "Public Capital One page showed a $750 cash bonus after $6,000 in the first 3 months. Purchase APR shown on the source page was 16.74% to 22.74% variable. Business-card eligibility applies.",
   },
   {
     id: "bonus:capital-one-venture-x-business-150000-30000-90",
@@ -640,6 +696,34 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     source: "https://www.usbank.com/business-banking/business-credit-cards/business-altitude-connect-credit-card.html",
     cardMatchers: [{ issuer: "US Bank", names: ["U.S. Bank Business Altitude Connect", "Business Altitude Connect"] }],
     notes: "Public U.S. Bank page showed 75,000 bonus points after $6,000 in eligible purchases within 180 days.",
+  },
+  {
+    id: "bonus:us-bank-business-leverage-60000-6000-120",
+    issuer: "US Bank",
+    cardName: "U.S. Bank Business Leverage Visa Signature Card",
+    title: "Business Leverage bonus",
+    rewardAmount: 60000,
+    rewardCurrency: "CASH",
+    spendRequired: 6000,
+    spendWindowDays: 120,
+    verifiedAt: "2026-06-11",
+    source: "https://www.usbank.com/business-banking/business-credit-cards/business-leverage-rewards-credit-card.html",
+    cardMatchers: [{ issuer: "US Bank", names: ["U.S. Bank Business Leverage", "Business Leverage Visa Signature"] }],
+    notes: "Public U.S. Bank page showed 60,000 bonus points, up to a $600 value, after $6,000 in eligible purchases within 120 days.",
+  },
+  {
+    id: "bonus:us-bank-business-altitude-power-75000-10000-120",
+    issuer: "US Bank",
+    cardName: "U.S. Bank Business Altitude Power Visa Signature Card",
+    title: "Business Altitude Power bonus",
+    rewardAmount: 75000,
+    rewardCurrency: "CASH",
+    spendRequired: 10000,
+    spendWindowDays: 120,
+    verifiedAt: "2026-06-11",
+    source: "https://www.usbank.com/business-banking/business-credit-cards/business-altitude-power-credit-card.html",
+    cardMatchers: [{ issuer: "US Bank", names: ["U.S. Bank Business Altitude Power", "Business Altitude Power"] }],
+    notes: "Public U.S. Bank page showed 75,000 bonus points, up to a $750 value, after $10,000 in purchases within the first 120 days.",
   },
 ];
 

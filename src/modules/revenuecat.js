@@ -2,7 +2,7 @@
   import { Capacitor } from "@capacitor/core";
   import { LOG_LEVEL,Purchases,PURCHASES_ERROR_CODE } from "@revenuecat/purchases-capacitor";
   import { log } from "./logger.js";
-  import { activatePro,deactivatePro,IAP_PRODUCTS } from "./subscription.js";
+  import { activatePro,deactivatePro,getOrCreateDeviceId,IAP_PRODUCTS } from "./subscription.js";
 
 const ENTITLEMENT_ID = "Catalyst Cash Pro";
 const APPLE_SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";
@@ -173,6 +173,38 @@ function resolveEntitlementPurchaseDate(entitlement) {
   return purchasedAt || null;
 }
 
+/**
+ * Joins RevenueCat events to the existing Amplitude funnel user.
+ *
+ * Funnel telemetry reaches Amplitude keyed by the keychain device UUID, while
+ * RevenueCat's native Amplitude integration sends events keyed by its own
+ * app_user_id (`cc_<actorId>`) — landing as a separate Amplitude user. Setting
+ * the reserved `$amplitudeDeviceId` subscriber attribute makes RevenueCat send
+ * its events with our device id so Amplitude merges them onto the same user.
+ *
+ * Best-effort and non-fatal: never affects purchase or identity flows.
+ * See docs/ai/proposals/2026-06-11-revenuecat-amplitude-connection.md.
+ */
+async function syncAmplitudeDeviceAttribute() {
+  if (!revenueCatConfigured) return false;
+  if (typeof Purchases.setAttributes !== "function") return false;
+
+  try {
+    const deviceId = await getOrCreateDeviceId();
+    if (!deviceId || typeof deviceId !== "string") return false;
+    await withRevenueCatTimeout(
+      () => Purchases.setAttributes({ $amplitudeDeviceId: deviceId }),
+      "RevenueCat setAttributes"
+    );
+    return true;
+  } catch (error) {
+    log.warn("revenuecat", "Could not set $amplitudeDeviceId subscriber attribute", {
+      error: error instanceof Error ? error.message : "unknown",
+    });
+    return false;
+  }
+}
+
 async function refreshProtectedIdentityAfterEntitlement() {
   if (entitlementIdentityRefreshPromise) return entitlementIdentityRefreshPromise;
 
@@ -283,6 +315,8 @@ export async function syncRevenueCatIdentityWithActor(identitySession) {
     );
     cacheRevenueCatIdentity(loginResult?.customerInfo, targetAppUserId);
     await applyCustomerInfo(loginResult?.customerInfo);
+    // logIn creates/switches the RC subscriber — re-assert the Amplitude join on the new identity.
+    await syncAmplitudeDeviceAttribute();
     return {
       synced: true,
       changed: currentAppUserId !== targetAppUserId,
@@ -356,6 +390,7 @@ export async function initRevenueCat() {
     );
     revenueCatConfigured = true;
     await getRevenueCatAppUserId();
+    await syncAmplitudeDeviceAttribute();
 
     // Listen for real-time changes to the customer's purchase status
     if (customerInfoListenerId) {

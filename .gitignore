@@ -155,3 +155,9 @@ _gen-cards.cjs
 extract_frames.swift
 test_backup.cjs
 test_swipe.cjs
+
+# Local agent / webhook scratch
+.codex/
+.mcp.json
+AGENTS.md
+webhook-v*.json

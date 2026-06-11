@@ -122,6 +122,8 @@ function FlatStatusCompactMetricCell({
         padding: "8px 0",
         display: "grid",
         gap: 3,
+        justifyItems: "center",
+        textAlign: "center",
       }}
     >
       <div style={{ color: T.text.dim, fontSize: 10, lineHeight: 1, fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: T.font.mono }}>
@@ -141,6 +143,7 @@ function FlatStatusCompactMetricCell({
           fontFamily: T.font.mono,
           fontVariantNumeric: "tabular-nums",
           fontFeatureSettings: '"tnum" 1',
+          textAlign: "center",
         }}
       >
         <span>{renderedValue}</span>

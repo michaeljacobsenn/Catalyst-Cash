@@ -4,7 +4,7 @@ import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ReferralCard } from "./SettingsHomeSections";
+import { ReferralCard, SupportCommunityCard } from "./SettingsHomeSections";
 
 const referralMock = vi.hoisted(() => ({
   getPendingReferral: vi.fn(async () => null),
@@ -52,6 +52,33 @@ async function renderReferralCard(privacyMode: boolean) {
     await Promise.resolve();
   });
 }
+
+async function renderSupportCommunityCard() {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    root?.render(<SupportCommunityCard />);
+  });
+}
+
+describe("SupportCommunityCard", () => {
+  it("opens the permanent Discord invite for support", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => ({ closed: false } as Window));
+    await renderSupportCommunityCard();
+
+    expect(container?.textContent).toContain("Support & Community");
+    expect(container?.textContent).toContain("Join Discord");
+    const button = container?.querySelector('button[aria-label="Join the Catalyst Cash Discord"]') as HTMLButtonElement | null;
+    expect(button).toBeTruthy();
+
+    await act(async () => {
+      button?.click();
+    });
+
+    expect(openSpy).toHaveBeenCalledWith("https://discord.gg/uyKGmZj5cE", "_blank", "noopener,noreferrer");
+  });
+});
 
 describe("ReferralCard", () => {
   it("shows the referral code when Privacy Mode is off", async () => {
