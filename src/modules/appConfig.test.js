@@ -50,6 +50,9 @@ describe("app config OTA", () => {
       flags: {
         paywallProofLed: { enabled: false, killSwitch: false },
       },
+      experiments: {
+        paywallProofLed: { enabled: false, rolloutPct: 0, salt: "" },
+      },
       paywall: {
         layoutVariant: "feature_led",
       },
@@ -62,6 +65,116 @@ describe("app config OTA", () => {
         },
       },
     });
+  });
+
+  it("keeps baked education copy byte-identical when no override exists", async () => {
+    const { sanitizeAppConfig } = await import("./appConfig.js");
+    const {
+      CATALYST_METHOD_DESCRIPTION,
+      CATALYST_METHOD_STEPS,
+      CATALYST_METHOD_TITLE,
+      getEducationCopy,
+    } = await import("./methodFraming.js");
+
+    expect(sanitizeAppConfig({ schemaVersion: 1 })?.education).toBeNull();
+    expect(sanitizeAppConfig({ schemaVersion: 2 })?.education).toBeNull();
+    expect(getEducationCopy()).toMatchObject({
+      methodTitle: CATALYST_METHOD_TITLE,
+      guideIntro: CATALYST_METHOD_DESCRIPTION,
+      methodSteps: CATALYST_METHOD_STEPS,
+    });
+  });
+
+  it("applies education copy only through restart-style resolution", async () => {
+    const { applyAppConfig, cacheAppConfig } = await import("./appConfig.js");
+    const { getEducationCopy } = await import("./methodFraming.js");
+
+    expect(applyAppConfig({
+      schemaVersion: 2,
+      education: {
+        methodTitle: "Remote loop title",
+      },
+    }, { source: "test", hotOnly: true })).toBe(true);
+    expect(getEducationCopy().methodTitle).toBe("A weekly loop, not a one-time checklist.");
+
+    expect(cacheAppConfig({
+      schemaVersion: 2,
+      configVersion: "remote-config-2026-06-12.2",
+      generatedAt: "2026-06-12T20:00:00.000Z",
+      education: {
+        methodTitle: "Remote loop title",
+        guideIntro: "Remote guide intro for the next app start.",
+        methodSteps: [
+          { title: "Remote brief", body: "Use the setup you already chose." },
+          { title: "Remote act", body: "Pick the move that fits this week." },
+          { title: "Remote repeat", body: "Bring the result into the next check-in." },
+        ],
+        tips: { dashboard: "Review the first card before you move on." },
+      },
+    })).toBe(true);
+
+    vi.resetModules();
+    const freshConfig = await import("./appConfig.js");
+    const freshMethod = await import("./methodFraming.js");
+    expect(freshConfig.injectCachedAppConfig()).toBe(true);
+    expect(freshMethod.getEducationCopy()).toMatchObject({
+      methodTitle: "Remote loop title",
+      guideIntro: "Remote guide intro for the next app start.",
+      methodSteps: [
+        { title: "Remote brief", body: "Use the setup you already chose.", glyph: "📋" },
+        { title: "Remote act", body: "Pick the move that fits this week.", glyph: "🎯" },
+        { title: "Remote repeat", body: "Bring the result into the next check-in.", glyph: "🔁" },
+      ],
+      tips: { dashboard: "Review the first card before you move on." },
+    });
+  });
+
+  it("sanitizes education copy claims, string lengths, tips, and structure", async () => {
+    const { applyAppConfig, sanitizeAppConfig } = await import("./appConfig.js");
+    const { DEFAULT_EDUCATION_CONFIG } = await import("./educationDefaults.js");
+    const { getEducationCopy } = await import("./methodFraming.js");
+    const tips = Object.fromEntries(Array.from({ length: 14 }, (_, index) => ["tip" + index, "Plain tip " + index]));
+    tips.badClaim = "Guaranteed 20% improvement.";
+    tips["bad key!"] = "Dropped key";
+
+    const config = sanitizeAppConfig({
+      schemaVersion: 2,
+      education: {
+        applyMode: "hot",
+        methodTitle: "Guaranteed money in week one",
+        guideIntro: "Remote intro without claims".repeat(20),
+        methodSteps: [
+          { title: "Remote safe", body: "x".repeat(240) },
+          { title: "10% better", body: "Keep this fallback safe." },
+          { title: "Remote repeat", body: "Costs $5/month to try." },
+          { title: "Extra step", body: "Dropped by structure." },
+        ],
+        tips,
+        unknown: "drop me",
+      },
+    });
+
+    expect(config.education.applyMode).toBe("hot");
+    expect(config.education.unknown).toBe("drop me");
+
+    expect(applyAppConfig(config, { source: "test" })).toBe(true);
+    const education = getEducationCopy();
+    expect(education.methodTitle).toBe(DEFAULT_EDUCATION_CONFIG.methodTitle);
+    expect(education.guideIntro).toHaveLength(220);
+    expect(education.methodSteps).toHaveLength(3);
+    expect(education.methodSteps[0]).toMatchObject({ title: "Remote safe", body: "x".repeat(180) });
+    expect(education.methodSteps[1]).toMatchObject({
+      title: DEFAULT_EDUCATION_CONFIG.methodSteps[1].title,
+      body: "Keep this fallback safe.",
+    });
+    expect(education.methodSteps[2]).toMatchObject({
+      title: "Remote repeat",
+      body: DEFAULT_EDUCATION_CONFIG.methodSteps[2].body,
+    });
+    expect(Object.keys(education.tips)).toHaveLength(12);
+    expect(education.tips.badClaim).toBeUndefined();
+    expect(education.tips["bad key!"]).toBeUndefined();
+    expect(education.unknown).toBeUndefined();
   });
 
   it("caches and injects app config for next boot", async () => {
@@ -191,6 +304,41 @@ describe("app config OTA", () => {
       minAmountCents: 25000,
     });
     expect(config.extraRootKey).toBeUndefined();
+  });
+
+  it("sanitizes v2 experiment config with clamped rollout and salt limits", async () => {
+    const { sanitizeAppConfig } = await import("./appConfig.js");
+    const config = sanitizeAppConfig({
+      schemaVersion: 2,
+      experiments: {
+        paywallProofLed: {
+          enabled: true,
+          rolloutPct: 101,
+          salt: "x".repeat(80),
+        },
+      },
+    });
+
+    expect(config.experiments.paywallProofLed).toEqual({
+      enabled: true,
+      rolloutPct: 100,
+      salt: "x".repeat(40),
+    });
+
+    expect(sanitizeAppConfig({
+      schemaVersion: 2,
+      experiments: {
+        paywallProofLed: {
+          enabled: true,
+          rolloutPct: 37,
+          salt: "paywall-june",
+        },
+      },
+    }).experiments.paywallProofLed).toEqual({
+      enabled: true,
+      rolloutPct: 37,
+      salt: "paywall-june",
+    });
   });
 
   it("keeps OTA notification rules disabled by default behind the kill switch flag", async () => {

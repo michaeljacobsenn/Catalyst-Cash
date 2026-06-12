@@ -34,7 +34,7 @@ export function buildAmplitudeEvent(entry) {
     time,
     event_properties: eventProperties,
     platform: "iOS",
-    insert_id: `${deviceId}:${eventType}:${time}`,
+    insert_id: String(entry?.insertId || entry?.insert_id || `${deviceId}:${eventType}:${time}`).slice(0, 160),
   };
 }
 

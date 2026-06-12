@@ -28,6 +28,9 @@ const DEFAULT_APP_CONFIG = Object.freeze({
     paywallProofLed: { enabled: false, killSwitch: false },
     notificationRules: { enabled: false, killSwitch: false },
   },
+  experiments: {
+    paywallProofLed: { enabled: false, rolloutPct: 0, salt: "" },
+  },
   paywall: {
     applyMode: "next_app_restart",
     layoutVariant: "feature_led",
@@ -49,6 +52,7 @@ const DEFAULT_APP_CONFIG = Object.freeze({
       results: "Potential value found: {amount}.",
     },
   },
+  education: null,
   notifications: {
     plaidSyncReady: {
       enabled: true,
@@ -140,6 +144,12 @@ function cleanInteger(value, fallback, { min = 0, max = 999999 } = {}) {
   return number;
 }
 
+function cleanClampedInteger(value, fallback, { min = 0, max = 100 } = {}) {
+  const number = Number(value);
+  if (!Number.isInteger(number)) return fallback;
+  return Math.max(min, Math.min(max, number));
+}
+
 function cleanHexColor(value, fallback) {
   const text = String(value || "").trim();
   return /^#[0-9A-Fa-f]{6}$/.test(text) ? text : fallback;
@@ -178,6 +188,25 @@ function sanitizeFlagsConfig(value, fallback = DEFAULT_APP_CONFIG.flags) {
         },
       ];
     })
+  );
+}
+
+function sanitizeExperimentConfig(value, fallback) {
+  const source = isPlainObject(value) ? value : {};
+  return {
+    enabled: cleanBoolean(source.enabled, fallback.enabled),
+    rolloutPct: cleanClampedInteger(source.rolloutPct, fallback.rolloutPct, { min: 0, max: 100 }),
+    salt: cleanString(source.salt, fallback.salt, 40),
+  };
+}
+
+function sanitizeExperimentsConfig(value, fallback = DEFAULT_APP_CONFIG.experiments) {
+  const source = isPlainObject(value) ? value : {};
+  return Object.fromEntries(
+    Object.entries(fallback).map(([name, experimentFallback]) => [
+      name,
+      sanitizeExperimentConfig(source[name], experimentFallback),
+    ])
   );
 }
 
@@ -342,8 +371,10 @@ export function sanitizeAppConfig(value) {
     generatedAt: cleanString(config.generatedAt, "", 40) || null,
     applyMode: cleanApplyMode(config.applyMode, DEFAULT_APP_CONFIG.applyMode),
     flags: sanitizeFlagsConfig(config.flags),
+    experiments: sanitizeExperimentsConfig(config.experiments),
     paywall: sanitizePaywallConfig(config.paywall),
     valueProof: sanitizeValueProofConfig(config.valueProof),
+    education: isPlainObject(config.education) ? config.education : null,
     notifications: {
       plaidSyncReady,
       rules: sanitizeNotificationRulesConfig(config.notifications?.rules),
@@ -409,6 +440,10 @@ export function getFlag(name, fallback = false) {
   return flag.killSwitch === true ? false : flag.enabled === true;
 }
 
+export function getExperimentConfig(name) {
+  return activeAppConfig.experiments?.[name] || DEFAULT_APP_CONFIG.experiments[name] || null;
+}
+
 export function getPaywallConfig() {
   const paywall = activeAppConfig.paywall || DEFAULT_APP_CONFIG.paywall;
   return {
@@ -419,6 +454,10 @@ export function getPaywallConfig() {
 
 export function getValueProofConfig() {
   return activeAppConfig.valueProof || DEFAULT_APP_CONFIG.valueProof;
+}
+
+export function getEducationConfig() {
+  return activeAppConfig.education;
 }
 
 export function getNotificationConfig(name) {

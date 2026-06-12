@@ -385,6 +385,124 @@ describe("Plaid matching", () => {
     expect(unmatched).toHaveLength(0);
   });
 
+  it("keeps user-set card and bank account names through re-match repair and balance sync", () => {
+    const cardConnection = {
+      id: "item_chase",
+      institutionName: "Chase",
+      lastSync: "2026-06-12T12:00:00.000Z",
+      accounts: [
+        {
+          plaidAccountId: "acct_card_new",
+          name: "CARD 1234",
+          officialName: "CARD 1234",
+          type: "credit",
+          subtype: "credit card",
+          mask: "1234",
+          linkedCardId: null,
+          linkedBankAccountId: null,
+          balance: { current: 44, available: 956, limit: 1000 },
+        },
+      ],
+    };
+    const cards = [
+      {
+        id: "card_user_named",
+        institution: "Chase",
+        name: "Household Travel Card",
+        last4: "1234",
+        _nameUserSet: true,
+        _plaidAccountId: "acct_card_old",
+        _plaidConnectionId: "item_chase",
+      },
+    ];
+
+    const cardMatch = autoMatchAccounts(cardConnection, cards, [], null);
+    expect(cardMatch.newCards).toHaveLength(0);
+    expect(cardMatch.matched).toHaveLength(1);
+    expect(cardMatch.repairedLinks).toBe(1);
+    expect(cardConnection.accounts[0].linkedCardId).toBe("card_user_named");
+    expect(cards[0].name).toBe("Household Travel Card");
+    expect(cards[0]._nameUserSet).toBe(true);
+
+    const syncedCards = applyBalanceSync(cardConnection, cards, []);
+    expect(syncedCards.updatedCards[0].name).toBe("Household Travel Card");
+    expect(syncedCards.updatedCards[0]._nameUserSet).toBe(true);
+
+    const bankConnection = {
+      id: "item_ally",
+      institutionName: "Ally Bank",
+      lastSync: "2026-06-12T12:00:00.000Z",
+      accounts: [
+        {
+          plaidAccountId: "acct_bank_new",
+          name: "ONLINE SAVINGS 4321",
+          officialName: "ONLINE SAVINGS 4321",
+          type: "depository",
+          subtype: "savings",
+          mask: "4321",
+          linkedCardId: null,
+          linkedBankAccountId: null,
+          balance: { current: 1200, available: 1200 },
+        },
+      ],
+    };
+    const bankAccounts = [
+      {
+        id: "bank_user_named",
+        bank: "Ally",
+        accountType: "savings",
+        name: "Emergency Fund",
+        notes: "Auto-imported from Plaid (···4321)",
+        _nameUserSet: true,
+        _plaidAccountId: "acct_bank_old",
+        _plaidConnectionId: "item_ally",
+      },
+    ];
+
+    const bankMatch = autoMatchAccounts(bankConnection, [], bankAccounts, null);
+    expect(bankMatch.newBankAccounts).toHaveLength(0);
+    expect(bankMatch.matched).toHaveLength(1);
+    expect(bankMatch.repairedLinks).toBe(1);
+    expect(bankConnection.accounts[0].linkedBankAccountId).toBe("bank_user_named");
+    expect(bankAccounts[0].name).toBe("Emergency Fund");
+    expect(bankAccounts[0]._nameUserSet).toBe(true);
+
+    const syncedBanks = applyBalanceSync(bankConnection, [], bankAccounts);
+    expect(syncedBanks.updatedBankAccounts[0].name).toBe("Emergency Fund");
+    expect(syncedBanks.updatedBankAccounts[0]._nameUserSet).toBe(true);
+  });
+
+  it("keeps generic Plaid card placeholder names unlocked for auto-naming", () => {
+    const connection = {
+      id: "item_chase_generic",
+      institutionName: "Chase",
+      accounts: [
+        {
+          plaidAccountId: "acct_generic_card",
+          name: "CARD 1234",
+          officialName: "CARD 1234",
+          type: "credit",
+          subtype: "credit card",
+          mask: "1234",
+          linkedCardId: null,
+          linkedBankAccountId: null,
+          balance: { current: 25, available: 975, limit: 1000 },
+        },
+      ],
+    };
+
+    const { newCards, matched, unmatched } = autoMatchAccounts(connection, [], [], null);
+
+    expect(newCards).toHaveLength(1);
+    expect(newCards[0].name).toBe("Chase credit card ···1234");
+    expect(newCards[0].name).not.toBe("CARD 1234");
+    expect(newCards[0]._nameUserSet).toBeUndefined();
+    expect(newCards[0]._plaidReviewReason).toContain("generic-plaid-name");
+    expect(connection.accounts[0].linkedCardId).toBe("plaid_acct_generic_card");
+    expect(matched).toHaveLength(1);
+    expect(unmatched).toHaveLength(0);
+  });
+
   it("classifies Plaid cash account subtypes into visible checking and savings sections", () => {
     const connection = {
       id: "item_cash",

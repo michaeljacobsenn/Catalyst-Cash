@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { T } from "../../constants.js";
 import { AlertTriangle, CheckCircle, Plus, Trash2 } from "../../icons";
 import { vaultColorAlpha } from "../../portfolio/vaultHeaderStyles.js";
+import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
 import { SECTION_TONES, sectionIconTileStyle, sectionOpenStyle } from "../../sectionFrame.js";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout.js";
 import { InlineOverrideMoneyInput } from "./InlineOverrideMoneyInput";
@@ -43,8 +44,11 @@ export function PendingChargesSection({
   onToggleConfirmed,
 }: PendingChargesSectionProps) {
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
+  const privacyMode = usePrivacyMode();
   const stackHeaderActions = isNarrowPhone || isTablet;
   const pendingChargeTotal = pendingCharges.reduce((sum, charge) => sum + toNumber(charge.amount), 0);
+  const pendingChargeTotalLabel = `$${pendingChargeTotal.toFixed(2)}`;
+  const displayPendingChargeTotal = privacyMode ? maskCurrencyText(pendingChargeTotalLabel) : pendingChargeTotalLabel;
   const chargeRowGrid = isNarrowPhone
     ? "minmax(0, 1fr) 28px"
     : isTablet
@@ -148,7 +152,7 @@ export function PendingChargesSection({
             }}
           >
             {hasPendingCharges
-              ? `$${pendingChargeTotal.toFixed(2)} in unposted charges will be included.`
+              ? `${displayPendingChargeTotal} in unposted charges will be included.`
               : "Optional: add charges that have not posted yet so this week’s audit reflects real spending pressure."}
           </div>
         </div>

@@ -1,9 +1,10 @@
 import { T } from "../../constants.js";
-import { CATALYST_METHOD_DESCRIPTION, CATALYST_METHOD_EYEBROW, CATALYST_METHOD_LOOP_GLYPH, CATALYST_METHOD_STEPS, CATALYST_METHOD_TITLE } from "../../methodFraming.js";
+import { CATALYST_METHOD_EYEBROW, CATALYST_METHOD_LOOP_GLYPH, getEducationCopy } from "../../methodFraming.js";
 import UiGlyph from "../../UiGlyph.js";
 import { NavRow, WizardCallout, WizardSection } from "./primitives.js";
 
 export function PageMethod({ onNext, onBack, onSkip }: { onNext: () => void; onBack: () => void; onSkip: () => void }) {
+  const educationCopy = getEducationCopy();
   return (
     <>
       <div style={{ marginBottom: 22, padding: "2px 2px 0" }}>
@@ -21,9 +22,9 @@ export function PageMethod({ onNext, onBack, onSkip }: { onNext: () => void; onB
           {CATALYST_METHOD_EYEBROW}
         </div>
         <h2 style={{ margin: 0, fontSize: 28, lineHeight: 1.1, fontWeight: 900, color: T.text.primary, letterSpacing: 0 }}>
-          {CATALYST_METHOD_TITLE}
+          {educationCopy.methodTitle}
         </h2>
-        <p style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5, color: T.text.secondary }}>{CATALYST_METHOD_DESCRIPTION}</p>
+        <p style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5, color: T.text.secondary }}>{educationCopy.guideIntro}</p>
       </div>
 
       <WizardSection
@@ -32,7 +33,7 @@ export function PageMethod({ onNext, onBack, onSkip }: { onNext: () => void; onB
         icon={<UiGlyph glyph={CATALYST_METHOD_LOOP_GLYPH} size={17} />}
       >
         <div style={{ display: "grid", gap: 12 }}>
-          {CATALYST_METHOD_STEPS.map((step, index) => (
+          {educationCopy.methodSteps.map((step, index) => (
             <div
               key={step.id}
               style={{
@@ -41,7 +42,7 @@ export function PageMethod({ onNext, onBack, onSkip }: { onNext: () => void; onB
                 gap: 12,
                 alignItems: "start",
                 padding: "2px 0 14px",
-                borderBottom: index === CATALYST_METHOD_STEPS.length - 1 ? "none" : `1px solid ${T.border.subtle}`,
+                borderBottom: index === educationCopy.methodSteps.length - 1 ? "none" : `1px solid ${T.border.subtle}`,
               }}
             >
               <div

@@ -1,4 +1,4 @@
-  import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties } from "react";
+  import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { classifyMerchant } from "../api.js";
   import { getShortCardLabel } from "../cards.js";
@@ -8,15 +8,13 @@
   import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { HeroMetric } from "../components/HeroMetric.js";
   import { T } from "../constants.js";
-  import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
-  import { buildDemoRewardArtifacts, buildDemoTransactions } from "../demoScenario.js";
   import { trackFirstBestCardLookup } from "../funnelAnalytics.js";
   import { log } from "../logger.js";
   import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
-  import { getBestRewardOfferBoost, hydrateRewardOffersWithTransactions, isRewardOfferActionable, normalizeRewardOffers } from "../rewardOffers.js";
+  import { getBestRewardOfferBoost, hydrateRewardOffersWithTransactions, normalizeRewardOffers } from "../rewardOffers.js";
   import type { RewardOffer } from "../rewardOffers.js";
   import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
   import {
@@ -35,38 +33,66 @@
     Check,
     ChevronDown,
     Clock,
-    Coffee,
     CreditCard,
     DollarSign,
-    Fuel,
     Gift,
     Info,
     BadgePercent,
-    Package,
-    Pill,
-    Plane,
     RefreshCw,
     RotateCw,
     Search,
     Settings2,
-    ShoppingCart,
     Smartphone,
-    Store,
     Target,
-    Train,
     TrendingUp,
-    Tv,
     X
   } from "../icons";
   import { extractCategoryByKeywords,MERCHANT_DATABASE } from "../merchantDatabase.js";
   import { getCardMultiplier,VALUATIONS } from "../rewardsCatalog.js";
   import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
-import { getHydratedStoredTransactions, STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
+import { STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
   import { Badge,Card,InlineTooltip,Skeleton } from "../ui.js";
   import { db } from "../utils.js";
   import { estimateRewardCapUsage, getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
-  import { analyzeTransactionRewards } from "./transactionFeed/derived";
-  import { SECTION_TONES, sectionMetricCellStyle, sectionOpenStyle } from "../sectionFrame.js";
+import { analyzeTransactionRewards } from "./transactionFeed/derived";
+import { SECTION_TONES, sectionMetricCellStyle, sectionOpenStyle } from "../sectionFrame.js";
+import { BestCardFace, RewardsTrackerHeader } from "./cardWizard/components.js";
+import { QUICK_CATEGORIES } from "./cardWizard/constants.js";
+import {
+  buildDemoRewardArtifactsForConfig,
+  buildDemoRewardTransactionsForConfig,
+  getRewardTransactionsForMode,
+  isDemoRewardsFinancialConfig,
+} from "./cardWizard/demoRewards.js";
+import {
+  formatCatalogDateLabel,
+  formatCompactCurrency,
+  formatLatestCatalogDateLabel,
+  formatMatchSourceLabel,
+  formatMerchantSurfaceLabel,
+  formatRewardCategoryLabel,
+  formatRewardNumber,
+  formatRewardRate,
+  formatRewardRateShort,
+  formatTightCardLabel,
+  formatValuationLabel,
+  readCatalogServerDate,
+} from "./cardWizard/format.js";
+import { getControversialWarning, getIssuerCategoryOverride } from "./cardWizard/merchantNotes.js";
+import { buildRewardsOperationalSummary } from "./cardWizard/operationalSummary.js";
+import {
+  addToHistory,
+  loadUsedCaps,
+  saveUsedCaps,
+  searchHistory,
+  USED_CAPS_KEY,
+  type MerchantOption,
+  type UsedCaps,
+} from "./cardWizard/persistence.js";
+import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
+
+export { USED_CAPS_KEY };
+export { RewardsTrackerHeader };
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const LazyProBanner = lazy(() => import("./ProBanner.js"));
@@ -74,128 +100,13 @@ const LazyRewardOffersPanel = lazy(() => import("./RewardOffersPanel.js"));
 const LazySignupBonusPanel = lazy(() => import("./SignupBonusPanel.js"));
 const LazyGeoSuggestWidget = lazy(() => import("../dashboard/GeoSuggestWidget.js"));
 
-export function isDemoRewardsFinancialConfig(financialConfig: unknown) {
-  return Boolean((financialConfig as { isDemoConfig?: boolean } | null | undefined)?.isDemoConfig);
-}
-
-export function buildDemoRewardTransactionsForConfig(financialConfig: unknown, referenceDate = new Date()) {
-  if (!isDemoRewardsFinancialConfig(financialConfig)) return null;
-  const demoStage = String((financialConfig as { _demoStage?: string } | null | undefined)?._demoStage || "everyday_momentum");
-  return buildDemoTransactions(referenceDate, demoStage).filter((transaction) => {
-    if (!transaction?.linkedCardId || transaction.isCredit) return false;
-    const category = String(transaction.category || "").toLowerCase();
-    return !["payments", "payment", "transfer", "income", "interest"].includes(category);
-  });
-}
-
-export function buildDemoRewardArtifactsForConfig(financialConfig: unknown, referenceDate = new Date()) {
-  if (!isDemoRewardsFinancialConfig(financialConfig)) return null;
-  const demoStage = String((financialConfig as { _demoStage?: string } | null | undefined)?._demoStage || "everyday_momentum");
-  return buildDemoRewardArtifacts(referenceDate, demoStage);
-}
-
-export async function getRewardTransactionsForMode({
-  financialConfig,
-  referenceDate = new Date(),
-  loadStoredTransactions = getHydratedStoredTransactions,
-}: {
-  financialConfig: unknown;
-  referenceDate?: Date;
-  loadStoredTransactions?: typeof getHydratedStoredTransactions;
-}) {
-  const demoTransactions = buildDemoRewardTransactionsForConfig(financialConfig, referenceDate);
-  if (demoTransactions) {
-    return { source: "demo" as const, data: demoTransactions };
-  }
-  const stored = await loadStoredTransactions();
-  return { source: "stored" as const, data: stored.data || [] };
-}
-
-// ── Controversial Merchants (coded differently across card issuers) ──
-// These are merchants where the same transaction can be categorized under
-// different spend categories depending on which card/issuer processes it.
-const CONTROVERSIAL_MERCHANTS = {
-  // Gas station convenience hybrids — gas at Chase/Citi, often "other" at Capital One/Amex
-  "7-eleven":     { issuers: "Chase/Citi → Gas · Capital One → Other", tip: "7-Eleven codes as gas at most issuers but falls into catch-all at Capital One.", overrides: { "chase": "gas", "citi": "gas", "capital one": "catch-all", "amex": "catch-all" } },
-  "wawa":         { issuers: "Chase/Citi → Gas · Amex → Other", tip: "Wawa codes as a gas/convenience purchase; category varies by issuer.", overrides: { "chase": "gas", "citi": "gas", "amex": "catch-all" } },
-  "sheetz":       { issuers: "Chase → Gas · Capital One → Other", tip: "Sheetz is typically gas but some issuers treat it as general retail.", overrides: { "chase": "gas", "capital one": "catch-all" } },
-  "casey's":      { issuers: "Chase → Gas · Others → Varies", tip: "Casey's General Store is often coded as gas but varies by issuer.", overrides: { "chase": "gas" } },
-  "quiktrip":     { issuers: "Chase → Gas · Capital One → Other", tip: "QuikTrip typically codes as gas but varies across issuers.", overrides: { "chase": "gas", "capital one": "catch-all" } },
-  "buc-ee's":     { issuers: "Chase → Gas · Others → Varies", tip: "Buc-ee's is a large gas/convenience chain; category varies by issuer.", overrides: { "chase": "gas" } },
-  "speedway":     { issuers: "Chase → Gas · Others → Varies", tip: "Speedway codes as gas at most issuers but may vary.", overrides: { "chase": "gas" } },
-  "circle k":     { issuers: "Chase → Gas · Capital One → Other", tip: "Circle K is often coded as gas but can fall into other categories.", overrides: { "chase": "gas", "capital one": "catch-all" } },
-  "racetrac":     { issuers: "Various → Gas or Other", tip: "RaceTrac is a gas/convenience hybrid; coding varies by issuer.", overrides: {} },
-  // Superstores — wholesale/superstore (no grocery bonus) at most, but some edge cases
-  "walmart":      { issuers: "Most → Wholesale/Other · Amex Gold → Check Notes", tip: "Walmart usually misses grocery bonuses and codes as wholesale/other.", overrides: {} },
-  "target":       { issuers: "Most → Wholesale/Other", tip: "Target usually codes as wholesale or general retail.", overrides: {} },
-  "meijer":       { issuers: "Some → Groceries · Others → Wholesale", tip: "Meijer is coded as groceries at some issuers but wholesale/other at others.", overrides: { "chase": "groceries", "citi": "groceries" } },
-  // Online ambiguity
-  "paypal":       { issuers: "Citi/Chase → Online Shopping · Amex/Capital One → Catch-all", tip: "PayPal online-shopping bonuses vary by issuer.", overrides: { "citi": "online_shopping", "chase": "online_shopping", "amex": "catch-all", "capital one": "catch-all" } },
-  "venmo":        { issuers: "Most → Catch-all", tip: "Venmo purchases vary widely; many issuers treat them as catch-all.", overrides: {} },
-  // Travel ambiguity
-  "airbnb":       { issuers: "Chase/Amex → Travel · Capital One → Catch-all", tip: "Airbnb codes as travel at premium cards but catch-all at others.", overrides: { "chase": "travel", "amex": "travel", "capital one": "catch-all" } },
-  "vrbo":         { issuers: "Chase → Travel · Others → Catch-all", tip: "VRBO may or may not trigger travel bonuses depending on your card issuer.", overrides: { "chase": "travel", "amex": "travel" } },
-  // Warehouse gas — same issuer can split gas vs membership
-  "costco gas":   { issuers: "Citi Costco → Gas · Others → Varies", tip: "Costco gas usually codes as gas; membership fees do not.", overrides: { "citi": "gas" } },
-  "sam's club":   { issuers: "Most → Wholesale · Walmart Visa → Special rate", tip: "Sam's Club often codes as wholesale clubs, not grocery.", overrides: {} },
+export {
+  buildDemoRewardArtifactsForConfig,
+  buildDemoRewardTransactionsForConfig,
+  buildRewardsOperationalSummary,
+  getRewardTransactionsForMode,
+  isDemoRewardsFinancialConfig,
 };
-
-function getControversialWarning(merchantName) {
-  if (!merchantName) return null;
-  const lower = merchantName.toLowerCase().trim();
-  // Exact match
-  if (CONTROVERSIAL_MERCHANTS[lower]) return CONTROVERSIAL_MERCHANTS[lower];
-  // Partial match
-  const key = Object.keys(CONTROVERSIAL_MERCHANTS).find(k => lower.includes(k) || k.includes(lower));
-  return key ? CONTROVERSIAL_MERCHANTS[key] : null;
-}
-
-// Returns the category this specific issuer actually uses for a merchant, or null if no override known.
-// e.g. getIssuerCategoryOverride("7-Eleven", "Capital One") → "catch-all"
-//      getIssuerCategoryOverride("7-Eleven", "Chase") → "gas"
-function getIssuerCategoryOverride(merchantName, institution) {
-  if (!merchantName || !institution) return null;
-  const entry = getControversialWarning(merchantName);
-  if (!entry?.overrides || Object.keys(entry.overrides).length === 0) return null;
-  const instLower = institution.toLowerCase();
-  const matchKey = Object.keys(entry.overrides).find(k => instLower.includes(k) || k.includes(instLower));
-  return matchKey ? entry.overrides[matchKey] : null;
-}
-
-const QUICK_CATEGORIES = [
-  { id: "dining", label: "Dining", icon: Coffee, color: T.status.amber, bg: T.status.amberDim },
-  { id: "groceries", label: "Groceries", icon: ShoppingCart, color: T.status.green, bg: T.status.greenDim },
-  { id: "gas", label: "Gas", icon: Fuel, color: T.status.red, bg: T.status.redDim },
-  { id: "travel", label: "Travel", icon: Plane, color: T.status.blue, bg: T.status.blueDim },
-  { id: "transit", label: "Transit", icon: Train, color: T.accent.primary, bg: T.accent.primaryDim },
-  { id: "online_shopping", label: "Online", icon: Package, color: T.status.purple, bg: T.status.purpleDim },
-  { id: "streaming", label: "Streaming", icon: Tv, color: T.status.blue, bg: T.status.blueDim },
-  { id: "wholesale_clubs", label: "Wholesale", icon: Store, color: T.accent.copper, bg: T.accent.copperDim },
-  { id: "drugstores", label: "Pharmacy", icon: Pill, color: T.status.green, bg: T.status.greenDim },
-];
-
-const REWARD_CATEGORY_LABELS: Record<string, string> = {
-  dining: "Dining",
-  groceries: "Groceries",
-  gas: "Gas",
-  travel: "Travel",
-  transit: "Transit",
-  online_shopping: "Online shopping",
-  streaming: "Streaming",
-  wholesale_clubs: "Wholesale clubs",
-  drugstores: "Pharmacy",
-  "catch-all": "Everywhere else",
-};
-
-// ── Persistent Search History — stored via db for proper data-layer consistency ──
-// Module-level cache so history persists across tab navigation without re-fetching.
-const HISTORY_KEY = "cw-search-history";
-interface MerchantOption {
-  id?: string | number;
-  name: string;
-  category: string;
-  color?: string | null;
-}
 
 interface RewardInfo {
   multiplier: number;
@@ -277,16 +188,6 @@ interface RewardCategoryLeader {
   rateLabel: string;
 }
 
-let searchHistory: MerchantOption[] = [];
-// Async load on module init — brief empty state on first render is acceptable
-db.get(HISTORY_KEY).then(val => { if (Array.isArray(val)) searchHistory = val as MerchantOption[]; }).catch(() => {});
-
-function addToHistory(merchant: MerchantOption) {
-  if (!merchant || !merchant.name) return;
-  searchHistory = [merchant, ...searchHistory.filter(m => m.name !== merchant.name)].slice(0, 5);
-  db.set(HISTORY_KEY, searchHistory);
-}
-
 let cachedQuery = "";
 let cachedCategory: string | null = null;
 let cachedMerchant: MerchantOption | null = null;
@@ -299,375 +200,7 @@ interface CardWizardTabProps {
   onDemoAudit?: () => void;
 }
 
-type UsedCaps = Record<string, number | "">;
-export const USED_CAPS_KEY = "cw-used-caps";
 type StatementCycleSpendMap = Record<string, Record<string, number>>;
-
-function modernFrameStyle(options: { accent?: string; padding?: string | number } = {}): CSSProperties {
-  return {
-    padding: options.padding ?? "16px",
-  };
-}
-
-function iconTileStyle(color: string, size = 34): CSSProperties {
-  return {
-    width: size,
-    height: size,
-    borderRadius: T.radius.sm - 1,
-    background: `${color}12`,
-    border: `1px solid ${color}18`,
-    color,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  };
-}
-
-function eyebrowStyle(): CSSProperties {
-  return {
-    fontSize: 10,
-    fontWeight: 850,
-    color: T.text.dim,
-    textTransform: "uppercase",
-    letterSpacing: "0.06em",
-    fontFamily: T.font.mono,
-  };
-}
-
-function formatRewardNumber(value: number) {
-  const normalized = Number.isFinite(value) ? Number.parseFloat(value.toFixed(2)) : 0;
-  return Number.isInteger(normalized) ? String(normalized) : normalized.toString();
-}
-
-function formatRewardRate(multiplier: number, currency: string) {
-  return currency === "CASH"
-    ? `${formatRewardNumber(multiplier)}% cash back`
-    : `${formatRewardNumber(multiplier)}x points`;
-}
-
-function formatRewardRateShort(multiplier: number, currency: string) {
-  return currency === "CASH" ? `${formatRewardNumber(multiplier)}%` : `${formatRewardNumber(multiplier)}x`;
-}
-
-function formatCompactCurrency(value: number | null | undefined) {
-  const numeric = Number(value) || 0;
-  if (Math.abs(numeric) >= 1000) {
-    const short = Math.abs(numeric) >= 10000 ? (numeric / 1000).toFixed(0) : (numeric / 1000).toFixed(1);
-    return `$${short}k`;
-  }
-  return numeric.toLocaleString("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  });
-}
-
-export function buildRewardsOperationalSummary({
-  signupBonuses = [],
-  activeOffers = [],
-}: {
-  signupBonuses?: SignupBonus[];
-  activeOffers?: RewardOffer[];
-}) {
-  const activeBonuses = signupBonuses.filter((bonus) => {
-    if (!bonus) return false;
-    if (bonus.endDate) {
-      const deadline = new Date(`${bonus.endDate}T23:59:59`);
-      if (Number.isFinite(deadline.getTime()) && deadline.getTime() < Date.now()) return false;
-    }
-    return true;
-  });
-  const nextDeadline = activeBonuses
-    .filter((bonus) => bonus.endDate)
-    .sort((left, right) => String(left.endDate).localeCompare(String(right.endDate)))[0]?.endDate || null;
-
-  const actionableOffers = activeOffers.filter((offer) => isRewardOfferActionable(offer));
-
-  return [
-    { label: "Active bonuses", value: String(activeBonuses.length), detail: activeBonuses.length === 1 ? "offer tracked" : "offers tracked" },
-    { label: "Active offers", value: String(actionableOffers.length), detail: actionableOffers.length === 1 ? "card offer" : "card offers" },
-    { label: "Next deadline", value: nextDeadline ? formatIsoDateMmDdYyyy(nextDeadline, nextDeadline) : "None", detail: nextDeadline ? "welcome offer" : "no deadlines" },
-  ];
-}
-
-type RewardsOperationalSummaryMetric = ReturnType<typeof buildRewardsOperationalSummary>[number];
-
-interface RewardsTrackerHeaderProps {
-  denseEmbedded?: boolean;
-  embedded?: boolean;
-  isNarrowPhone?: boolean;
-  rewardsTrackerTitleSize?: number;
-  summary: RewardsOperationalSummaryMetric[];
-}
-
-export function RewardsTrackerHeader({
-  denseEmbedded = false,
-  embedded = false,
-  isNarrowPhone = false,
-  rewardsTrackerTitleSize = 28,
-  summary,
-}: RewardsTrackerHeaderProps) {
-  const hasSummaryActivity = summary.some((metric) => metric.value !== "0" && metric.value !== "None");
-  return (
-    <div className="fade-in" data-rewards-tracker-header="true" style={{ marginTop: embedded ? 0 : 8, display: "grid", gap: 12, paddingBottom: 4, borderBottom: `1px solid ${T.border.subtle}` }}>
-      <div style={eyebrowStyle()}>
-        Rewards
-      </div>
-      <h1 style={{ fontSize: rewardsTrackerTitleSize, fontWeight: 900, color: T.text.primary, margin: 0, letterSpacing: 0, lineHeight: 1.08 }}>
-        Bonuses and activated offers
-      </h1>
-      <p style={{ fontSize: denseEmbedded ? 11.5 : 12.5, color: T.text.secondary, maxWidth: 520, lineHeight: 1.45, margin: 0 }}>
-        Track welcome bonuses and the few issuer offers worth remembering. Best-card search lives in the Best Card tab.
-      </p>
-      {hasSummaryActivity && (
-        <div
-          data-rewards-operational-summary="true"
-          style={{
-            display: "grid",
-            gridTemplateColumns: isNarrowPhone ? "repeat(3, minmax(0, 1fr))" : "repeat(3, minmax(120px, 1fr))",
-            gap: 8,
-            paddingTop: 2,
-          }}
-        >
-          {summary.map((metric) => (
-            <div
-              key={metric.label}
-              style={{
-                minWidth: 0,
-                padding: "10px 0",
-                borderTop: `1px solid ${T.border.subtle}`,
-              }}
-            >
-              <div style={{ color: T.text.dim, fontSize: 10, fontWeight: 850, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {metric.label}
-              </div>
-              <div style={{ marginTop: 4, color: T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-                {metric.value}
-              </div>
-              <div style={{ marginTop: 4, color: T.text.secondary, fontSize: 10.5, lineHeight: 1.25, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {metric.detail}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function formatRewardCategoryLabel(value: string | null | undefined) {
-  const key = String(value || "").trim();
-  if (!key) return "Everyday spending";
-  return REWARD_CATEGORY_LABELS[key] || key.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-function formatTightCardLabel(value: string | null | undefined) {
-  const cleaned = String(value || "")
-    .replace(/\([^)]*\)/g, "")
-    .replace(/\b(?:card|rewards|signature|cash rewards)\b/gi, "")
-    .replace(/\bBlue Cash Everyday\b/i, "Blue Cash")
-    .replace(/\bFreedom Unlimited\b/i, "Freedom")
-    .replace(/\bSavorOne\b/i, "Savor")
-    .replace(/\bVenture X\b/i, "Venture X")
-    .replace(/\s+/g, " ")
-    .trim();
-  const words = cleaned.split(" ").filter(Boolean);
-  return words.length > 3 ? words.slice(0, 3).join(" ") : cleaned;
-}
-
-function toTitleCaseLabel(value: string) {
-  const lowerCaseWords = new Set(["and", "of", "for", "the", "to", "at", "on", "in"]);
-  return value
-    .toLowerCase()
-    .split(" ")
-    .filter(Boolean)
-    .map((token) => {
-      if (lowerCaseWords.has(token)) return token;
-      if (token.length <= 3 && /^[a-z]+$/.test(token) && token !== "pay") return token.toUpperCase();
-      return token.charAt(0).toUpperCase() + token.slice(1);
-    })
-    .join(" ");
-}
-
-function formatMerchantSurfaceLabel(value: string | null | undefined, categoryId?: string | null) {
-  const raw = String(value || "")
-    .replace(/[*_]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!raw) return categoryId ? `${formatRewardCategoryLabel(categoryId)} purchase` : "Purchase";
-
-  const cleaned = raw
-    .replace(/\b(?:debit|purchase|checkcard|pending|withdrawal|recurring|payment|online|visa|mastercard|pos)\b/gi, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  const display = toTitleCaseLabel(cleaned || raw);
-  const tokens = display.split(" ").filter(Boolean);
-  const looksLikeInternalCode =
-    /\b(?:IRS|DMV|DTF|PIT|ACH|NYS)\b/i.test(raw) ||
-    (tokens.length >= 3 && tokens.every((token) => token.length <= 4));
-
-  if (looksLikeInternalCode && categoryId) {
-    return `${formatRewardCategoryLabel(categoryId)} purchase`;
-  }
-  return display;
-}
-
-function getCardAccent(card: Pick<PortfolioCard, "institution" | "name">) {
-  const label = `${card.institution || ""} ${card.name || ""}`.toLowerCase();
-  if (label.includes("chase") || label.includes("sapphire") || label.includes("freedom")) return "#6D8ED9";
-  if (label.includes("capital one") || label.includes("venture") || label.includes("quicksilver") || label.includes("savor")) return "#E87284";
-  if (label.includes("american express") || label.includes("amex")) return "#4AC7E8";
-  if (label.includes("citi")) return "#4EA8DE";
-  if (label.includes("discover")) return "#F2A65A";
-  if (label.includes("wells")) return "#D35D5D";
-  return T.accent.primary;
-}
-
-function BestCardFace({ card, label, compact }: { card: PortfolioCard; label: string; compact: boolean }) {
-  const cardFaceAccent = getCardAccent(card);
-  const winnerLastFour = String(card.last4 || card.mask || "").replace(/\D/g, "").slice(-4);
-  const cardIssuer = card.issuer || card.institution || card.name;
-  return (
-    <div
-      data-best-card-result-card-face="true"
-      aria-hidden="true"
-      style={{
-        justifySelf: compact ? "end" : "end",
-        alignSelf: "center",
-        width: compact ? 132 : 164,
-        height: compact ? 82 : 98,
-        borderRadius: T.radius.lg,
-        border: `1px solid ${cardFaceAccent}30`,
-        background: `linear-gradient(135deg, ${cardFaceAccent}20, ${T.bg.surface} 54%, ${cardFaceAccent}10)`,
-        boxShadow: "none",
-        overflow: "hidden",
-        position: "relative",
-      }}
-    >
-      <div style={{ position: "absolute", inset: 0, borderTop: `2px solid ${cardFaceAccent}55` }} />
-      <div style={{ position: "relative", zIndex: 1, height: "100%", padding: compact ? "11px 12px" : "12px 14px", display: "grid", alignContent: "space-between", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <BrandMark
-            identifier={cardIssuer}
-            kind="issuer"
-            size="sm"
-            fallback={cardIssuer}
-            imageFit="contain"
-            imageLoading="eager"
-            imagePadding={0}
-            style={{
-              width: 24,
-              height: 24,
-              minWidth: 24,
-              minHeight: 24,
-              borderRadius: 8,
-              border: "none",
-              background: "transparent",
-              boxShadow: "none",
-            }}
-          />
-          <span style={{ color: cardFaceAccent, fontSize: 8.5, fontWeight: 900, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
-            Card
-          </span>
-        </div>
-        <div style={{ display: "grid", gridTemplateRows: compact ? "25px auto" : "28px auto", gap: 5, minWidth: 0, alignItems: "end" }}>
-          <DynamicFitText
-            dataRole="best-card-face-name"
-            title={label}
-            steps={[
-              { fontSize: compact ? 10.5 : 11.5, lineHeight: 1.08 },
-              { fontSize: compact ? 9.5 : 10.5, lineHeight: 1.08 },
-              { fontSize: compact ? 8.5 : 9.5, lineHeight: 1.08 },
-              { fontSize: compact ? 7.5 : 8.5, lineHeight: 1.08 },
-            ]}
-            style={{
-              color: T.text.primary,
-              fontWeight: 900,
-              letterSpacing: 0,
-              overflow: "hidden",
-              textOverflow: "clip",
-              whiteSpace: "nowrap",
-              alignSelf: "center",
-              maxHeight: compact ? 25 : 28,
-            }}
-          >
-            {label}
-          </DynamicFitText>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <span style={{ width: 34, height: 3, borderRadius: 999, background: `${cardFaceAccent}38` }} />
-            {winnerLastFour.length === 4 ? (
-              <span style={{ color: T.text.secondary, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850, fontVariantNumeric: "tabular-nums" }}>
-                •••• {winnerLastFour}
-              </span>
-            ) : null}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function formatMatchSourceLabel(value: string) {
-  if (value === "ai") return "AI match";
-  if (value === "keyword") return "Suggested category";
-  if (value === "category") return "Manual category";
-  if (value === "nearby") return "Nearby pick";
-  return "Saved merchant";
-}
-
-const VALUATION_SHORT_LABELS: Record<string, string> = {
-  CHASE_UR: "Chase",
-  AMEX_MR: "Amex",
-  CAPITAL_ONE: "Cap One",
-  CITI_TYP: "Citi",
-  BILT: "Bilt",
-  CASH: "Cash",
-  DELTA_SKYMILES: "Delta",
-  UNITED_MILES: "United",
-  AA_AADVANTAGE: "AA",
-  SOUTHWEST_RR: "Southwest",
-  HILTON_HONORS: "Hilton",
-  MARRIOTT_BONVOY: "Marriott",
-  HYATT_POINTS: "Hyatt",
-  IHG_POINTS: "IHG",
-  JETBLUE_POINTS: "JetBlue",
-  ALASKA_MILES: "Alaska",
-  AEROPLAN: "Aeroplan",
-  AVIOS: "Avios",
-};
-
-function formatValuationLabel(currency: string) {
-  return VALUATION_SHORT_LABELS[currency] || currency.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-function parseCatalogDateLike(value: string | null) {
-  const match = String(value || "").match(/\d{4}-\d{2}-\d{2}/);
-  if (!match) return null;
-  const date = new Date(`${match[0]}T00:00:00`);
-  return Number.isFinite(date.getTime()) ? date : null;
-}
-
-function formatCatalogDateLabel(value: string | null) {
-  const date = parseCatalogDateLike(value);
-  if (!date) return null;
-  return date.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
-}
-
-function formatLatestCatalogDateLabel(values: Array<string | null>) {
-  const latest = values
-    .map((value) => parseCatalogDateLike(value))
-    .filter((date): date is Date => Boolean(date))
-    .sort((a, b) => b.getTime() - a.getTime())[0];
-  if (!latest) return null;
-  return latest.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
-}
-
-function readCatalogServerDate(value: string | null) {
-  return String(value || "").match(/\.server-(\d{4}-\d{2}-\d{2})$/)?.[1] || null;
-}
 
 function buildCatalogRuntimeDetailLines({
   catalogVersion,
@@ -804,10 +337,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       return undefined;
     }
     let cancelled = false;
-    db.get(USED_CAPS_KEY).then(val => {
-      if (!cancelled) setUsedCaps(val && typeof val === "object" ? val as UsedCaps : {});
-    }).catch(() => {
-      if (!cancelled) setUsedCaps({});
+    loadUsedCaps().then((val) => {
+      if (!cancelled) setUsedCaps(val);
     });
     return () => {
       cancelled = true;
@@ -864,7 +395,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     const val = e.target.value;
     const newCaps: UsedCaps = { ...usedCaps, [cardId]: val === "" ? "" : parseFloat(val) };
     setUsedCaps(newCaps);
-    if (!demoRewardArtifacts) db.set(USED_CAPS_KEY, newCaps);
+    if (!demoRewardArtifacts) saveUsedCaps(newCaps);
   };
 
   const persistActiveOffers = (nextOffers: RewardOffer[]) => {

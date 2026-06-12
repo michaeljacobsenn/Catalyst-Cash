@@ -2,12 +2,14 @@
   import { T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
+  import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
   import { Card } from "../ui.js";
   import { buildDashboardSafetyModel } from "./safetyModel.js";
 
 export function SafeToSpendCard({ spendableCash, ccDebt }) {
   const { renewals, cards } = usePortfolio();
   const { financialConfig } = useSettings();
+  const privacyMode = usePrivacyMode();
 
   const floor =
     (Number.isFinite(financialConfig?.weeklySpendAllowance) ? financialConfig.weeklySpendAllowance : 0) +
@@ -33,14 +35,18 @@ export function SafeToSpendCard({ spendableCash, ccDebt }) {
       : safetySnapshot.level === "caution"
         ? T.status.amber
         : T.status.green;
+  const displayMoney = (value: number) => {
+    const formatted = `$${value.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+    return privacyMode ? maskCurrencyText(formatted) : formatted;
+  };
 
   // Build deductions breakdown text
   const parts: string[] = [];
   if (safetySnapshot.upcomingBills30d > 0) {
-    parts.push(`$${safetySnapshot.upcomingBills30d.toLocaleString(undefined, { maximumFractionDigits: 0 })} bills`);
+    parts.push(`${displayMoney(safetySnapshot.upcomingBills30d)} bills`);
   }
-  if (cardMinimums > 0) parts.push(`$${Math.round(cardMinimums).toLocaleString()} CC min`);
-  if (floor > 0) parts.push(`$${floor.toLocaleString()} floor`);
+  if (cardMinimums > 0) parts.push(`${displayMoney(Math.round(cardMinimums))} CC min`);
+  if (floor > 0) parts.push(`${displayMoney(floor)} floor`);
   const deductionText = parts.length > 0
     ? `Checking minus ${parts.join(" + ")}`
     : "No upcoming deductions detected";
@@ -68,7 +74,7 @@ export function SafeToSpendCard({ spendableCash, ccDebt }) {
 
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
         <span style={{ fontSize: 24, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.04em", fontFamily: T.font.mono }}>
-          ${Math.max(0, safetySnapshot.safeToSpend).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+          {displayMoney(Math.max(0, safetySnapshot.safeToSpend))}
         </span>
       </div>
     </Card>

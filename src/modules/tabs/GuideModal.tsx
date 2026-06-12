@@ -3,7 +3,7 @@ import { Suspense,lazy,useCallback,useEffect,useMemo,useRef,useState } from "rea
 import { APP_VERSION,T } from "../constants.js";
 import { PLAN_FACTS } from "../guides/guideData.js";
 import { X } from "../icons";
-import { CATALYST_METHOD_DESCRIPTION, CATALYST_METHOD_LOOP_GLYPH, CATALYST_METHOD_STEPS, CATALYST_METHOD_TITLE } from "../methodFraming.js";
+import { CATALYST_METHOD_LOOP_GLYPH, getEducationCopy } from "../methodFraming.js";
 import UiGlyph from "../UiGlyph.js";
 import { clamp } from "../mathHelpers.js";
 
@@ -15,6 +15,7 @@ interface GuideModalProps {
 }
 
 export default function GuideModal({ onClose: onExplicitClose, proEnabled = false }: GuideModalProps) {
+  const educationCopy = getEducationCopy();
   const [isDismissing, setIsDismissing] = useState(false);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [iframeReady, setIframeReady] = useState(false);
@@ -332,13 +333,13 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <h2 id="guide-method-title" style={{ margin: 0, fontSize: 15, lineHeight: 1.25, fontWeight: 850, color: headerPalette.textPrimary }}>
-                      {CATALYST_METHOD_TITLE}
+                      {educationCopy.methodTitle}
                     </h2>
-                    <p style={{ margin: "4px 0 0", fontSize: 12, lineHeight: 1.45, color: headerPalette.textSecondary }}>{CATALYST_METHOD_DESCRIPTION}</p>
+                    <p style={{ margin: "4px 0 0", fontSize: 12, lineHeight: 1.45, color: headerPalette.textSecondary }}>{educationCopy.guideIntro}</p>
                   </div>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
-                  {CATALYST_METHOD_STEPS.map((step, index) => (
+                  {educationCopy.methodSteps.map((step, index) => (
                     <div key={step.id} style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr)", gap: 8, alignItems: "start" }}>
                       <div
                         aria-hidden="true"

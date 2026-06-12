@@ -9,10 +9,21 @@ async function readGeoSuggestSource() {
   return readFile("src/modules/dashboard/GeoSuggestWidget.tsx", "utf8");
 }
 
+async function readBestCardComponentsSource() {
+  return readFile("src/modules/tabs/cardWizard/components.tsx", "utf8");
+}
+
+async function readBestCardStylesSource() {
+  return readFile("src/modules/tabs/cardWizard/styles.ts", "utf8");
+}
+
 function functionBody(source: string, name: string) {
   const start = source.indexOf(`function ${name}`);
   expect(start).toBeGreaterThanOrEqual(0);
-  const next = source.indexOf("\nfunction ", start + 1);
+  const nextPlain = source.indexOf("\nfunction ", start + 1);
+  const nextExported = source.indexOf("\nexport function ", start + 1);
+  const nextCandidates = [nextPlain, nextExported].filter((index) => index > start);
+  const next = nextCandidates.length > 0 ? Math.min(...nextCandidates) : -1;
   return source.slice(start, next > start ? next : undefined);
 }
 
@@ -35,20 +46,21 @@ describe("Best Card surface structure", () => {
 
   it("keeps a BrandMark winner icon and one real card face inside the consolidated result", async () => {
     const source = await readBestCardSource();
+    const componentSource = await readBestCardComponentsSource();
     const resultStart = source.indexOf('data-best-card-consolidated-result="true"');
     const resultEnd = source.indexOf("{/* Controversial Merchant Warning */}", resultStart);
     const resultSource = source.slice(resultStart, resultEnd);
 
     expect(resultSource).toContain("<BestCardFace");
     expect(resultSource).not.toContain("<CardBrandVisual");
-    expect(resultSource).toContain("<BrandMark");
-    expect(source).toContain('data-best-card-result-card-face="true"');
-    expect(source).toContain("winnerLastFour");
+    expect(componentSource).toContain("<BrandMark");
+    expect(componentSource).toContain('data-best-card-result-card-face="true"');
+    expect(componentSource).toContain("winnerLastFour");
     expect(resultSource).not.toContain("<RewardCardToken");
   });
 
   it("keeps modernFrameStyle as pass-through and eliminates modernInsetStyle", async () => {
-    const source = await readBestCardSource();
+    const source = await readBestCardStylesSource();
     const frameBody = functionBody(source, "modernFrameStyle");
 
     expect(frameBody).toContain("padding: options.padding");

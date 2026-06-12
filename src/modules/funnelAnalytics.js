@@ -106,6 +106,7 @@ export const VALID_INTERACTION_EVENTS = new Set([
 export const INTERACTION_CONTEXT_KEYS = new Set([
   "layoutVariant",
   "requestedVariant",
+  "experimentArm",
   "surface",
   "source",
   "mode",

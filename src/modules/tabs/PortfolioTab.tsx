@@ -74,7 +74,7 @@ const PortfolioViewFallback = () => (
       style={{
         height: 88,
         borderRadius: 20,
-        background: "rgba(255,255,255,0.04)",
+        background: "#ffffff0a",
         border: `1px solid ${T.border.subtle}`,
       }}
     />

@@ -12,13 +12,13 @@ const THRESHOLDS = {
   // a change shrinks a category, lower the matching threshold in the same PR.
   maxFilesOver500: 115,
   maxFilesOver800: 58,
-  maxFilesOver1000: 39,
-  maxFilesOver1500: 20,
+  maxFilesOver1000: 38,
+  maxFilesOver1500: 17,
   maxExplicitAny: 28,
   maxSuppressionComments: 1,
   maxBannerComments: 243,
   maxTodoMarkers: 0,
-  minTestToProdRatio: 0.5,
+  minTestToProdRatio: 0.51,
 };
 
 function isCodeFile(filePath) {

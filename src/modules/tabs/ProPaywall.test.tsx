@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   getPaywallConfigMock,
+  getExperimentArmMock,
   useValueProofMock,
   trackFunnelMock,
   trackPaywallViewMock,
@@ -16,6 +17,7 @@ const {
   restorePurchasesMock,
 } = vi.hoisted(() => ({
   getPaywallConfigMock: vi.fn(),
+  getExperimentArmMock: vi.fn(async () => "off"),
   useValueProofMock: vi.fn(),
   trackFunnelMock: vi.fn(async () => true),
   trackPaywallViewMock: vi.fn(async () => true),
@@ -27,6 +29,10 @@ const {
 
 vi.mock("../appConfig.js", () => ({
   getPaywallConfig: getPaywallConfigMock,
+}));
+
+vi.mock("../experiments.js", () => ({
+  getExperimentArm: getExperimentArmMock,
 }));
 
 vi.mock("../valueProof/useValueProof.js", () => ({
@@ -151,6 +157,8 @@ afterEach(() => {
 
 beforeEach(() => {
   getPaywallConfigMock.mockReset();
+  getExperimentArmMock.mockClear();
+  getExperimentArmMock.mockResolvedValue("off");
   useValueProofMock.mockReset();
   trackFunnelMock.mockClear();
   trackPaywallViewMock.mockClear();
@@ -178,7 +186,7 @@ describe("ProPaywall proof-led variant", () => {
     expect(bodyText()).toContain("Terms of Service");
     expect(bodyText()).toContain("Privacy Policy");
     expect(bodyText()).not.toContain("PROOF FROM YOUR CATALYST");
-    expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", { source: "default" });
+    expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", { source: "default", experimentArm: "off" });
   });
 
   it("renders proof-led when requested proof qualifies and preserves trust/legal disclosure", async () => {
@@ -193,7 +201,33 @@ describe("ProPaywall proof-led variant", () => {
     expect(bodyText()).toContain("Why trust Catalyst?");
     expect(bodyText()).toContain("Catalyst Cash Pro Annual is $119.99 for 1 year");
     expect(bodyText()).not.toContain("Run the full weekly money routine");
-    expect(trackPaywallViewMock).toHaveBeenCalledWith("proof_led", { source: "default" });
+    expect(trackPaywallViewMock).toHaveBeenCalledWith("proof_led", { source: "default", experimentArm: "off" });
+  });
+
+  it("uses experiment treatment to request proof-led and control to stay feature-led", async () => {
+    getPaywallConfigMock.mockReturnValue(paywallConfig({ layoutVariant: "proof_led" }));
+    getExperimentArmMock.mockResolvedValueOnce("treatment");
+    useValueProofMock.mockReturnValue(valueProofState({ totalFoundCents: 25000, rewardsCents: 25000 }));
+
+    await renderPaywall();
+
+    expect(trackPaywallViewMock).toHaveBeenCalledWith("proof_led", { source: "default", experimentArm: "treatment" });
+
+    if (root) act(() => root?.unmount());
+    root = null;
+    container?.remove();
+    container = null;
+    document.body.innerHTML = "";
+    trackPaywallViewMock.mockClear();
+    getExperimentArmMock.mockResolvedValueOnce("control");
+
+    await renderPaywall();
+
+    expect(bodyText()).toContain("Run the full weekly money routine");
+    expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", {
+      source: "default",
+      experimentArm: "control",
+    });
   });
 
   it("tracks the effective feature-led variant when proof-led is requested but does not qualify", async () => {
@@ -204,7 +238,11 @@ describe("ProPaywall proof-led variant", () => {
 
     expect(bodyText()).toContain("Run the full weekly money routine");
     expect(bodyText()).not.toContain("PROOF FROM YOUR CATALYST");
-    expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", { source: "default", requestedVariant: "proof_led" });
+    expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", {
+      source: "default",
+      experimentArm: "off",
+      requestedVariant: "proof_led",
+    });
   });
 
   it("excludes demo proof from personal-number rendering", async () => {
@@ -215,7 +253,11 @@ describe("ProPaywall proof-led variant", () => {
 
     expect(bodyText()).toContain("Run the full weekly money routine");
     expect(bodyText()).not.toContain("$250");
-    expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", { source: "default", requestedVariant: "proof_led" });
+    expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", {
+      source: "default",
+      experimentArm: "off",
+      requestedVariant: "proof_led",
+    });
   });
 
   it("uses period-safe plain-text proof headline interpolation", () => {

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "../constants.js";
 import { getPaywallConfig } from "../appConfig.js";
+import { type ExperimentArm, getExperimentArm } from "../experiments.js";
 import {
   Activity,
   Calendar,
@@ -336,11 +337,18 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const appWindow = window as Window & { toast?: LocalToastApi };
   const context = PAYWALL_CONTEXT[source as keyof typeof PAYWALL_CONTEXT] || PAYWALL_CONTEXT.default;
   const paywallConfig = getPaywallConfig();
+  const [paywallExperimentArm, setPaywallExperimentArm] = useState<ExperimentArm | "loading">(
+    paywallConfig.layoutVariant === "proof_led" ? "loading" : "off"
+  );
   const valueProof = useValueProof();
-  const requestedVariant = resolveRequestedVariant(paywallConfig.layoutVariant);
+  const experimentResolving = paywallConfig.layoutVariant === "proof_led" && paywallExperimentArm === "loading";
+  // Variant resolution order: kill switch in getPaywallConfig -> explicit feature_led -> experiment bucket -> proof qualification.
+  const requestedVariant = resolveRequestedVariant(
+    paywallConfig.layoutVariant === "proof_led" && paywallExperimentArm !== "control" && !experimentResolving ? "proof_led" : "feature_led"
+  );
   const proofQualifies = requestedVariant === "proof_led" && paywallProofQualifies(valueProof, paywallConfig.proofThresholds);
   const effectiveLayoutVariant: PaywallLayoutVariant = proofQualifies ? "proof_led" : "feature_led";
-  const paywallViewReady = requestedVariant !== "proof_led" || !valueProof.loading;
+  const paywallViewReady = !experimentResolving && (requestedVariant !== "proof_led" || !valueProof.loading);
   const orderedProUnlocks = useMemo(() => orderUnlocksForDisplay(paywallConfig.featureOrder), [paywallConfig.featureOrder]);
   const selectedPlanCopy = PLAN_COPY[plan];
   const selectedPlanPrice =
@@ -348,14 +356,38 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const gridTemplateColumns = availablePlans.length === 1 ? "1fr" : `repeat(${availablePlans.length}, minmax(0, 1fr))`;
 
   useEffect(() => {
+    let cancelled = false;
+    if (paywallConfig.layoutVariant !== "proof_led") {
+      setPaywallExperimentArm("off");
+      return () => {
+        cancelled = true;
+      };
+    }
+    setPaywallExperimentArm("loading");
+    getExperimentArm("paywallProofLed")
+      .then((arm) => {
+        if (!cancelled) setPaywallExperimentArm(arm);
+      })
+      .catch(() => {
+        if (!cancelled) setPaywallExperimentArm("off");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [paywallConfig.layoutVariant]);
+
+  useEffect(() => {
     if (!paywallViewReady || paywallViewTrackedRef.current) return;
     paywallViewTrackedRef.current = true;
     void trackFunnel("paywall_viewed");
+    const experimentArm = paywallExperimentArm === "loading" ? "off" : paywallExperimentArm;
     void trackPaywallView(
       effectiveLayoutVariant,
-      requestedVariant === effectiveLayoutVariant ? { source } : { source, requestedVariant }
+      requestedVariant === effectiveLayoutVariant
+        ? { source, experimentArm }
+        : { source, experimentArm, requestedVariant }
     );
-  }, [effectiveLayoutVariant, paywallViewReady, requestedVariant, source]);
+  }, [effectiveLayoutVariant, paywallExperimentArm, paywallViewReady, requestedVariant, source]);
 
   useEffect(() => {
     let cancelled = false;

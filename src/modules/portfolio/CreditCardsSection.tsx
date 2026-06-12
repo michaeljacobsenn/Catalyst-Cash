@@ -11,7 +11,8 @@
   import { haptic } from "../haptics.js";
   import { Check,CheckCircle2,ChevronDown,CreditCard,Edit3 } from "../icons";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
-  import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
+  import { getConnections } from "../plaid/connectionState.js";
+  import { detachStoredPlaidAccount } from "../plaid.js";
   import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
   import UiGlyph from "../UiGlyph.js";
   import { fmt } from "../utils.js";

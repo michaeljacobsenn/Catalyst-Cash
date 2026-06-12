@@ -61,7 +61,7 @@ function parseObjectLiteral(source, name) {
   return entries;
 }
 
-const workerIndex = readRepoFile("worker/src/index.js");
+const plaidConfigSource = readRepoFile("worker/src/lib/plaidConfig.js");
 const gatingSource = readRepoFile("src/modules/subscription/gating.js");
 const syncSiteSource = readRepoFile("scripts/sync-site.cjs");
 
@@ -74,7 +74,7 @@ expectEqual("pro primary model", PRO_PRIMARY_MODEL_ID, WORKER_PRO_PRIMARY_MODEL_
 expectEqual("pro volume model", PRO_VOLUME_MODEL_ID, WORKER_PRO_VOLUME_MODEL_ID);
 expectEqual("pro boardroom model", PRO_BOARDROOM_MODEL_ID, WORKER_PRO_BOARDROOM_MODEL_ID);
 expectEqual("pro model caps", PRO_MODEL_CAPS, WORKER_PRO_MODEL_CAPS);
-expectEqual("Plaid institution limits", parseObjectLiteral(workerIndex, "PLAID_INSTITUTION_LIMITS"), INSTITUTION_LIMITS);
+expectEqual("Plaid institution limits", parseObjectLiteral(plaidConfigSource, "PLAID_INSTITUTION_LIMITS"), INSTITUTION_LIMITS);
 
 if (!/const\s+BUILD_GATING_OVERRIDE\s*=\s*null;/.test(gatingSource)) {
   fail("production launch gating override must be null so live entitlement gates are enforced.");

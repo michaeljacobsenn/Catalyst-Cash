@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState, type TouchEvent } from "react";
 
 import { EmptyState } from "../components.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
@@ -54,7 +54,8 @@ import {
   Zap,
 } from "../icons";
 import { log } from "../logger.js";
-import { fetchAllTransactions, getConnections } from "../plaid.js";
+import { getConnections } from "../plaid/connectionState.js";
+import { fetchAllTransactions } from "../plaid/transactions.js";
 import { trackPlaidTelemetry } from "../funnelAnalytics.js";
 import { hydrateRewardOffersWithTransactions, normalizeRewardOffers } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
@@ -89,6 +90,14 @@ import {
   getCategoryLabel,
   getCategoryMeta,
 } from "./transactionFeed/helpers";
+import {
+  createTransactionFeedFilterState,
+  getTransactionFeedActiveDateRange,
+  hasTransactionFeedDateFilter,
+  hasTransactionFeedFilters,
+  transactionFeedFilterReducer,
+  type TransactionFeedTimeframeKey,
+} from "./transactionFeed/model";
 import { TransactionRow } from "./transactionFeed/TransactionRow";
 import RewardCardVisual from "../RewardCardVisual.js";
 import type {
@@ -112,7 +121,6 @@ const TIMEFRAME_OPTIONS = [
   { key: "custom", label: "Custom Range", months: null },
 ] as const;
 
-type TimeframeKey = (typeof TIMEFRAME_OPTIONS)[number]["key"];
 type FilterPickerKind = "category" | "account";
 type PickerGroup<T> = { label: string; items: T[] };
 
@@ -302,17 +310,24 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const [plaidConnections, setPlaidConnections] = useState<PlaidConnection[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [activeAccount, setActiveAccount] = useState<string | null>(null);
-  const [timeframe, setTimeframe] = useState<TimeframeKey>("all");
-  const [customDateFrom, setCustomDateFrom] = useState("");
-  const [customDateTo, setCustomDateTo] = useState("");
+  const [filterState, dispatchFilterState] = useReducer(
+    transactionFeedFilterReducer,
+    undefined,
+    createTransactionFeedFilterState
+  );
+  const {
+    searchQuery,
+    activeCategory,
+    activeAccount,
+    timeframe,
+    customDateFrom,
+    customDateTo,
+    visibleCount,
+  } = filterState;
   const [showFilters, setShowFilters] = useState(false);
   const [filterPicker, setFilterPicker] = useState<FilterPickerKind | null>(null);
   const [filterPickerSearch, setFilterPickerSearch] = useState("");
   const [showExportMenu, setShowExportMenu] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(50);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [reviewingTransactionId, setReviewingTransactionId] = useState<string | null>(null);
   const [paymentCardSearch, setPaymentCardSearch] = useState("");
@@ -490,41 +505,22 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     }
     return `Available history: ${formatHistoryDateLabel(availableDateRange.min)} - ${formatHistoryDateLabel(availableDateRange.max)}`;
   }, [availableDateRange.max, availableDateRange.min]);
-  const activeDateRange = useMemo(() => {
-    if (timeframe === "custom") {
-      return {
-        dateFrom: customDateFrom || null,
-        dateTo: customDateTo || null,
-      };
-    }
-    const selected = TIMEFRAME_OPTIONS.find(option => option.key === timeframe);
-    if (!selected?.months) return { dateFrom: null, dateTo: null };
-    const to = new Date();
-    const from = new Date(to);
-    from.setMonth(from.getMonth() - selected.months);
-    return {
-      dateFrom: from.toISOString().slice(0, 10),
-      dateTo: to.toISOString().slice(0, 10),
-    };
-  }, [customDateFrom, customDateTo, timeframe]);
+  const activeDateRange = useMemo(
+    () => getTransactionFeedActiveDateRange(filterState),
+    [filterState]
+  );
   useEffect(() => {
-    if (!availableTimeframeOptions.some(option => option.key === timeframe)) {
-      setTimeframe("all");
-    }
-  }, [availableTimeframeOptions, timeframe]);
+    dispatchFilterState({
+      type: "ensureTimeframe",
+      allowed: availableTimeframeOptions.map(option => option.key as TransactionFeedTimeframeKey),
+    });
+  }, [availableTimeframeOptions]);
   useEffect(() => {
     if (timeframe !== "custom" || !availableDateRange.min || !availableDateRange.max) return;
-    setCustomDateFrom(value => {
-      if (!value) return value;
-      if (value < availableDateRange.min) return availableDateRange.min;
-      if (value > availableDateRange.max) return availableDateRange.max;
-      return value;
-    });
-    setCustomDateTo(value => {
-      if (!value) return value;
-      if (value < availableDateRange.min) return availableDateRange.min;
-      if (value > availableDateRange.max) return availableDateRange.max;
-      return value;
+    dispatchFilterState({
+      type: "clampCustomDates",
+      min: availableDateRange.min,
+      max: availableDateRange.max,
     });
   }, [availableDateRange.max, availableDateRange.min, timeframe]);
   const filtered = useMemo(
@@ -615,7 +611,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     const el = scrollRef.current;
     if (!el) return;
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 200) {
-      setVisibleCount(prev => Math.min(prev + 30, filtered.length));
+      dispatchFilterState({ type: "showMore", increment: 30, max: filtered.length });
     }
   }, [filtered.length, proEnabled]);
 
@@ -651,12 +647,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   }, [filtered, appWindow]);
 
   const clearFilters = useCallback(() => {
-    setSearchQuery("");
-    setActiveCategory(null);
-    setActiveAccount(null);
-    setTimeframe("all");
-    setCustomDateFrom("");
-    setCustomDateTo("");
+    dispatchFilterState({ type: "resetFilters" });
     setShowFilters(false);
     setFilterPicker(null);
     setFilterPickerSearch("");
@@ -681,8 +672,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     }
   }, [appWindow, clearFilters, isDemoLedger, transactions.length]);
 
-  const hasDateFilter = timeframe === "custom" ? Boolean(customDateFrom || customDateTo) : timeframe !== "all";
-  const hasFilters = searchQuery || activeCategory || activeAccount || hasDateFilter;
+  const hasDateFilter = hasTransactionFeedDateFilter(filterState);
+  const hasFilters = hasTransactionFeedFilters(filterState);
   const formatAccountLabel = useCallback((account: string) => {
     const [institution = "", ...nameParts] = account.split(" - ");
     const name = nameParts.join(" - ");
@@ -1581,12 +1572,12 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                     type="text"
                     placeholder="Search merchant, category, account"
                     value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
+                    onChange={e => dispatchFilterState({ type: "setSearchQuery", value: e.target.value })}
                     style={{ color: T.text.primary }}
                   />
                   {searchQuery && (
                     <button type="button"
-                      onClick={() => setSearchQuery("")}
+                      onClick={() => dispatchFilterState({ type: "setSearchQuery", value: "" })}
                       aria-label="Clear transaction search"
                       style={{
                         background: "transparent",
@@ -1692,7 +1683,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                         key={option.key}
                         onClick={() => {
                           haptic.light();
-                          setTimeframe(option.key);
+                          dispatchFilterState({ type: "setTimeframe", value: option.key });
                         }}
                         className="txn-filter-pill"
                         data-active={String(active)}
@@ -1711,7 +1702,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                         value={customDateFrom}
                         min={availableDateRange.min || undefined}
                         max={availableDateRange.max || undefined}
-                        onChange={e => setCustomDateFrom(clampCustomDate(e.target.value))}
+                        onChange={e => dispatchFilterState({ type: "setCustomDateFrom", value: clampCustomDate(e.target.value) })}
                       />
                     </label>
                     <label className="txn-date-field">
@@ -1721,7 +1712,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                         value={customDateTo}
                         min={availableDateRange.min || undefined}
                         max={availableDateRange.max || undefined}
-                        onChange={e => setCustomDateTo(clampCustomDate(e.target.value))}
+                        onChange={e => dispatchFilterState({ type: "setCustomDateTo", value: clampCustomDate(e.target.value) })}
                       />
                     </label>
                   </div>
@@ -1733,7 +1724,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                   <Filter size={13} />
                   <span>Categories</span>
                   {activeCategory && (
-                    <button type="button" className="txn-filter-inline-clear" onClick={() => setActiveCategory(null)}>
+                    <button type="button" className="txn-filter-inline-clear" onClick={() => dispatchFilterState({ type: "setActiveCategory", value: null })}>
                       Clear
                     </button>
                   )}
@@ -1757,7 +1748,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                   <CreditCard size={13} />
                   <span>Accounts</span>
                   {activeAccount && (
-                    <button type="button" className="txn-filter-inline-clear" onClick={() => setActiveAccount(null)}>
+                    <button type="button" className="txn-filter-inline-clear" onClick={() => dispatchFilterState({ type: "setActiveAccount", value: null })}>
                       Clear
                     </button>
                   )}
@@ -2046,7 +2037,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             {proEnabled && visibleCount < filtered.length && (
               <div style={{ padding: "16px", display: "flex", justifyContent: "center" }}>
                 <button type="button"
-                  onClick={() => setVisibleCount(v => v + 50)}
+                  onClick={() => dispatchFilterState({ type: "showMore", increment: 50 })}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -2157,8 +2148,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                 className="txn-filter-picker-choice"
                 data-active={String(filterPicker === "category" ? !activeCategory : !activeAccount)}
                 onClick={() => {
-                  if (filterPicker === "category") setActiveCategory(null);
-                  else setActiveAccount(null);
+                  if (filterPicker === "category") dispatchFilterState({ type: "setActiveCategory", value: null });
+                  else dispatchFilterState({ type: "setActiveAccount", value: null });
                   closeFilterPicker();
                 }}
               >
@@ -2182,7 +2173,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                         className="txn-filter-picker-choice"
                         data-active={String(active)}
                         onClick={() => {
-                          setActiveCategory(category);
+                          dispatchFilterState({ type: "setActiveCategory", value: category });
                           closeFilterPicker();
                         }}
                       >
@@ -2211,7 +2202,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                           className="txn-filter-picker-choice"
                           data-active={String(active)}
                           onClick={() => {
-                            setActiveAccount(account.raw);
+                            dispatchFilterState({ type: "setActiveAccount", value: account.raw });
                             closeFilterPicker();
                           }}
                         >

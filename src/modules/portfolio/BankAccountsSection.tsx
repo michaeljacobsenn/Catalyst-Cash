@@ -7,7 +7,8 @@
   import { T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { Check,ChevronDown,Edit3,Landmark,Vault } from "../icons";
-  import { detachStoredPlaidAccount,getConnections } from "../plaid.js";
+  import { getConnections } from "../plaid/connectionState.js";
+  import { detachStoredPlaidAccount } from "../plaid.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
   import { fmt } from "../utils.js";

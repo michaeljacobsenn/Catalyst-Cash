@@ -3,6 +3,7 @@ import { Mono as UIMono } from "../../components.js";
 import { T } from "../../constants.js";
 import { Landmark, Plus, Trash2, Vault } from "../../icons";
 import { vaultColorAlpha } from "../../portfolio/vaultHeaderStyles.js";
+import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
 import { sectionIconTileStyle, sectionListRowStyle, sectionOpenStyle } from "../../sectionFrame.js";
 import { fmt } from "../../utils.js";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout.js";
@@ -55,6 +56,7 @@ export function CashAccountSection({
   onAddAccount,
 }: CashAccountSectionProps) {
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
+  const privacyMode = usePrivacyMode();
   const hasAccounts = meta.accounts.length > 0;
   const hasLinkedAccounts = hasAccounts || hiddenAccounts.length > 0;
   const visibleCount = meta.accounts.length;
@@ -80,6 +82,10 @@ export function CashAccountSection({
   const HeaderIcon = isCheckingSection ? Landmark : Vault;
   const displayTitle = isNarrowPhone ? (isCheckingSection ? "Checking" : "Savings") : title;
   const emptySubtitle = `Add a saved ${inputLabel.toLowerCase().replace(" balance", "")} account so this audit uses the same balances as Vault.`;
+  const displayMoney = (value: number) => {
+    const formatted = fmt(value);
+    return privacyMode ? maskCurrencyText(formatted) : formatted;
+  };
   const sectionSubtitle = hasAccounts
     ? `${visibleCount} ${visibleCount === 1 ? "account is" : "accounts are"} included in this audit.`
     : hasLinkedAccounts
@@ -204,7 +210,7 @@ export function CashAccountSection({
               }}
             >
               <Mono size={summaryMonoSize} weight={800} color={T._mode === "light" ? T.text.primary : toneColor}>
-                {fmt(effectiveTotal)}
+                {displayMoney(effectiveTotal)}
               </Mono>
             </div>
           )}
@@ -316,7 +322,7 @@ export function CashAccountSection({
                       }}
                     >
                       <Mono size={12.5} weight={800} color={T.text.secondary}>
-                        {fmt(account.amount)}
+                        {displayMoney(account.amount)}
                       </Mono>
                     </button>
                     <button type="button"
@@ -413,7 +419,7 @@ export function CashAccountSection({
                         }}
                       >
                         <Mono size={12.5} weight={800} color={T.text.secondary}>
-                          {fmt(account.amount)}
+                          {displayMoney(account.amount)}
                         </Mono>
                       </button>
                     )}

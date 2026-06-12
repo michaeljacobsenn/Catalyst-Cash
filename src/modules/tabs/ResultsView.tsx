@@ -91,6 +91,7 @@ interface ReportSectionProps {
   accentColor: string;
   badge?: ReactNode;
   isLast?: boolean;
+  privacyMode?: boolean;
 }
 
 interface TimelineSectionProps {
@@ -100,6 +101,7 @@ interface TimelineSectionProps {
   accentColor: string;
   badge?: ReactNode;
   isLast?: boolean;
+  privacyMode?: boolean;
 }
 
 type AlertFindingLevel = "info" | "warn" | "critical";
@@ -173,25 +175,39 @@ function formatDateMatches(text: string) {
     });
 }
 
-function formatAuditDisplayText(text: string | null | undefined) {
-  return formatDateMatches(formatCurrencyMatches(String(text || "")));
+function formatAuditDisplayText(text: string | null | undefined, privacyMode = false) {
+  const formatted = formatDateMatches(formatCurrencyMatches(String(text || "")));
+  return privacyMode ? maskCurrencyText(formatted) : formatted;
 }
 
-function cleanReportText(text: string | null | undefined) {
+function maskMoveItemForPrivacy(item: ParsedMoveItem): ParsedMoveItem {
+  const maskedItem: ParsedMoveItem = {
+    ...item,
+    text: maskCurrencyText(item.text),
+  };
+  if (item.title) maskedItem.title = maskCurrencyText(item.title);
+  if (item.detail) maskedItem.detail = maskCurrencyText(item.detail);
+  if (item.amount != null) {
+    maskedItem.amount = maskCurrencyText(fmtMoney(item.amount)) as unknown as number;
+  }
+  return maskedItem;
+}
+
+function cleanReportText(text: string | null | undefined, privacyMode = false) {
   const clean = String(text || "")
     .replace(/[#*_`>-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return formatAuditDisplayText(clean);
+  return formatAuditDisplayText(clean, privacyMode);
 }
 
-function parseAlertLines(text: string | null | undefined) {
+function parseAlertLines(text: string | null | undefined, privacyMode = false) {
   return String(text || "")
     .replace(/\r/g, "")
     .split(/\n+|(?=\b(?:Alert|Critical|Info):)/i)
     .map((line) => line.replace(/^\s*[-*•]?\s*/u, "").replace(/^(?:Alert|Critical|Info):\s*/i, "").trim())
     .filter(Boolean)
-    .map(formatAuditDisplayText);
+    .map((line) => formatAuditDisplayText(line, privacyMode));
 }
 
 function normalizeAlertLevel(level: unknown): AlertFindingLevel {
@@ -201,7 +217,7 @@ function normalizeAlertLevel(level: unknown): AlertFindingLevel {
   return "info";
 }
 
-function normalizeStructuredAlertFindings(alertsCard: unknown): NormalizedAlertFinding[] {
+function normalizeStructuredAlertFindings(alertsCard: unknown, privacyMode = false): NormalizedAlertFinding[] {
   if (!Array.isArray(alertsCard)) return [];
   return alertsCard
     .map((entry) => {
@@ -213,7 +229,7 @@ function normalizeStructuredAlertFindings(alertsCard: unknown): NormalizedAlertF
       if (!text) return null;
       return {
         level: normalizeAlertLevel(alert.level),
-        text: formatAuditDisplayText(text),
+        text: formatAuditDisplayText(text, privacyMode),
       };
     })
     .filter((entry): entry is NormalizedAlertFinding => Boolean(entry));
@@ -277,7 +293,7 @@ function buildMetricSparkline(label: string, history: AuditRecord[]) {
   return undefined;
 }
 
-const ReportSection = ({ title, icon: Icon, content, accentColor, badge, isLast = false }: ReportSectionProps) => {
+const ReportSection = ({ title, icon: Icon, content, accentColor, badge, isLast = false, privacyMode = false }: ReportSectionProps) => {
   if (!content || !content.trim()) return null;
   return (
     <section
@@ -286,12 +302,12 @@ const ReportSection = ({ title, icon: Icon, content, accentColor, badge, isLast 
       style={{ padding: "20px 0", borderBottom: isLast ? "none" : `1px solid ${T.border.subtle}` }}
     >
       <PlainSectionHeading title={title} color={accentColor} meta={badge} icon={Icon} />
-      <Md text={formatAuditDisplayText(content)} />
+      <Md text={formatAuditDisplayText(content, privacyMode)} />
     </section>
   );
 };
 
-const TimelineSection = ({ title, icon: Icon, rows, accentColor, badge, isLast = false }: TimelineSectionProps) => {
+const TimelineSection = ({ title, icon: Icon, rows, accentColor, badge, isLast = false, privacyMode = false }: TimelineSectionProps) => {
   if (!rows.length) return null;
   return (
     <section
@@ -329,7 +345,7 @@ const TimelineSection = ({ title, icon: Icon, rows, accentColor, badge, isLast =
                 {formatAuditDateLabel(row.date)}
               </div>
               <div style={{ fontSize: 14, fontWeight: 700, color: T.text.primary, lineHeight: 1.45, minWidth: 0 }}>
-                {formatAuditDisplayText(row.label)}
+                {formatAuditDisplayText(row.label, privacyMode)}
               </div>
             </div>
             {row.amount ? (
@@ -343,7 +359,7 @@ const TimelineSection = ({ title, icon: Icon, rows, accentColor, badge, isLast =
                   fontVariantNumeric: "tabular-nums",
                 }}
               >
-                {formatAuditDisplayText(row.amount)}
+                {formatAuditDisplayText(row.amount, privacyMode)}
               </div>
             ) : null}
           </div>
@@ -691,8 +707,8 @@ export default memo(function ResultsView({
   const longRangeRows = useMemo(() => buildTimelineRows(sections.longRange), [sections.longRange]);
   const forwardRadarRows = useMemo(() => buildTimelineRows(sections.forwardRadar), [sections.forwardRadar]);
   const scoreValue = parseScoreValue(resultsOverview.score);
-  const structuredAlertFindings = useMemo(() => normalizeStructuredAlertFindings(parsed.structured?.alertsCard), [parsed.structured?.alertsCard]);
-  const fallbackAlertLines = useMemo(() => parseAlertLines(sections.alerts), [sections.alerts]);
+  const structuredAlertFindings = useMemo(() => normalizeStructuredAlertFindings(parsed.structured?.alertsCard, privacyMode), [parsed.structured?.alertsCard, privacyMode]);
+  const fallbackAlertLines = useMemo(() => parseAlertLines(sections.alerts, privacyMode), [privacyMode, sections.alerts]);
   const hasFallbackAlerts = structuredAlertFindings.length === 0 && Boolean(sections.alerts && !/^\s*(no\s*alerts|omit|none|\[\])\s*$/i.test(sections.alerts) && sections.alerts.length > 5);
   const alertFindings = useMemo(
     () => structuredAlertFindings.length > 0
@@ -711,7 +727,7 @@ export default memo(function ResultsView({
         key: "degraded",
         severity: "warning",
         title: "Model narrative did not return.",
-        description: formatAuditDisplayText(degradedInfo?.reason || "This briefing uses native cash math."),
+        description: formatAuditDisplayText(degradedInfo?.reason || "This briefing uses native cash math.", privacyMode),
       });
     }
     if (alertFindings.length > 0) {
@@ -734,7 +750,7 @@ export default memo(function ResultsView({
         key: "handling",
         severity: isDegraded ? "warning" : "info",
         title: isDegraded ? "Native cash math notes." : "Audit math corrected against native math.",
-        description: cleanReportText(auditHandlingNotes.content),
+        description: cleanReportText(auditHandlingNotes.content, privacyMode),
       });
     }
     if (cards.length === 0) {
@@ -746,7 +762,7 @@ export default memo(function ResultsView({
       });
     }
     return cards;
-  }, [alertFindingPresentation.severity, alertFindingPresentation.title, alertFindings, auditHandlingNotes.content, degradedInfo?.reason, expandedFindings.alerts, isDegraded]);
+  }, [alertFindingPresentation.severity, alertFindingPresentation.title, alertFindings, auditHandlingNotes.content, degradedInfo?.reason, expandedFindings.alerts, isDegraded, privacyMode]);
   const keyMetricCards = useMemo(
     () =>
       resultsOverview.metrics.map((metric) => ({
@@ -957,7 +973,7 @@ export default memo(function ResultsView({
                   {metric.label}
                 </div>
                 <div style={{ marginTop: 6, color: getMetricToneColor(metric.tone), fontFamily: T.font.mono, fontSize: "clamp(14px, 3.8vw, 18px)", fontWeight: 900, lineHeight: 1.15, overflowWrap: "anywhere" }}>
-                  {formatAuditDisplayText(metric.value)}
+                  {formatAuditDisplayText(metric.value, privacyMode)}
                 </div>
               </div>
               );
@@ -1017,7 +1033,7 @@ export default memo(function ResultsView({
           {keyMetricCards.map((metric) => (
             <div key={metric.label} style={{ display: "grid", gap: 5, padding: "10px 0", borderTop: `1px solid ${getMetricToneColor(metric.tone)}32`, textAlign: isSmallPhone ? "center" : "left" }}>
               <span style={{ color: T.text.secondary, fontSize: 12 }}>{metric.label}</span>
-              <span style={{ color: metric.tone === "red" ? T.status.red : metric.tone === "green" ? T.status.green : T.text.primary, fontFamily: T.font.mono, fontSize: 14, fontWeight: 850 }}>{formatAuditDisplayText(metric.value)}</span>
+              <span style={{ color: metric.tone === "red" ? T.status.red : metric.tone === "green" ? T.status.green : T.text.primary, fontFamily: T.font.mono, fontSize: 14, fontWeight: 850 }}>{formatAuditDisplayText(metric.value, privacyMode)}</span>
             </div>
           ))}
           {isDegraded ? (
@@ -1105,7 +1121,7 @@ export default memo(function ResultsView({
                     fontFamily: T.font.mono,
                   }}
                 >
-                  {highlight.label} {highlight.delta < 0 ? "" : "+"}{fmtMoney(highlight.delta || 0)}
+                  {highlight.label} {highlight.delta < 0 ? "" : "+"}{privacyMode ? maskCurrencyText(fmtMoney(highlight.delta || 0)) : fmtMoney(highlight.delta || 0)}
                 </div>
               ))}
             </div>
@@ -1125,7 +1141,7 @@ export default memo(function ResultsView({
 
         {(nextActionCard || nextActionNarrative) && (
           <section aria-label="Next Moves" style={{ padding: "4px 0 22px", borderBottom: `1px solid ${T.border.subtle}` }}>
-            <PlainSectionHeading title="Next Moves" icon={Zap} color={T.accent.primary} meta={nextActionAmount ? formatAuditDisplayText(nextActionAmount) : displayMoveItems.length || undefined} />
+            <PlainSectionHeading title="Next Moves" icon={Zap} color={T.accent.primary} meta={nextActionAmount ? formatAuditDisplayText(nextActionAmount, privacyMode) : displayMoveItems.length || undefined} />
             <div
               style={{
                 display: "flex",
@@ -1143,14 +1159,14 @@ export default memo(function ResultsView({
                   ) : <div />}
                   {nextActionAmount ? (
                     <div style={{ color: T.accent.primary, fontSize: 11, fontWeight: 900, fontFamily: T.font.mono }}>
-                      {formatAuditDisplayText(nextActionAmount)}
+                      {formatAuditDisplayText(nextActionAmount, privacyMode)}
                     </div>
                   ) : null}
                 </div>
               ) : null}
               {nextActionLead ? (
                 <p style={{ fontSize: 13, lineHeight: 1.65, color: T.text.secondary, margin: 0 }}>
-                  {formatAuditDisplayText(stripPaycheckParens(nextActionLead))}
+                  {formatAuditDisplayText(stripPaycheckParens(nextActionLead), privacyMode)}
                 </p>
               ) : null}
               {allocationLedger.length > 0 ? (
@@ -1177,7 +1193,7 @@ export default memo(function ResultsView({
                         {entry.label}
                       </div>
                       <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary, fontFamily: T.font.mono }}>
-                        {entry.value}
+                        {privacyMode ? maskCurrencyText(entry.value) : entry.value}
                       </div>
                     </div>
                   ))}
@@ -1232,7 +1248,7 @@ export default memo(function ResultsView({
                             </div>
                           ) : null}
                           <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>
-                            {row.date ? `Due ${formatAuditDateLabel(row.date)}` : formatAuditDisplayText(row.detail)}
+                            {row.date ? `Due ${formatAuditDateLabel(row.date)}` : formatAuditDisplayText(row.detail, privacyMode)}
                           </div>
                         </div>
                       </div>
@@ -1245,14 +1261,14 @@ export default memo(function ResultsView({
                           whiteSpace: "nowrap",
                         }}
                       >
-                        {formatAuditDisplayText(row.amount)}
+                        {formatAuditDisplayText(row.amount, privacyMode)}
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
                 <div style={{ fontSize: 13, lineHeight: 1.65, color: T.text.secondary }}>
-                  {nextActionCard?.detail ? formatAuditDisplayText(stripPaycheckParens(nextActionCard.detail)) : <Md text={formatAuditDisplayText(stripPaycheckParens(nextActionNarrative))} />}
+                  {nextActionCard?.detail ? formatAuditDisplayText(stripPaycheckParens(nextActionCard.detail), privacyMode) : <Md text={formatAuditDisplayText(stripPaycheckParens(nextActionNarrative), privacyMode)} />}
                 </div>
               )}
               {displayMoveItems[0] && !getMoveChecked(moveChecks, 0, displayMoveItems[0]) ? (
@@ -1272,6 +1288,7 @@ export default memo(function ResultsView({
           content={sections.dashboard}
           accentColor={T.accent.primary}
           badge="where you stand"
+          privacyMode={privacyMode}
         />
         {displayMoveItems.length > 0 && (
           <section aria-label="Tactical Playbook" style={{ ...sectionOpenStyle(SECTION_TONES.action), padding: "22px 0", borderBottom: `1px solid ${T.border.subtle}` }}>
@@ -1300,15 +1317,17 @@ export default memo(function ResultsView({
               </div>
             ) : null}
             <div style={{ display: "grid", gap: 12 }}>
-              {displayMoveItems.map((moveItem: ParsedMoveItem, index: number) => (
-                <MoveRow
-                  key={index}
-                  item={moveItem}
-                  index={index}
-                  checked={getMoveChecked(moveChecks, index, moveItem)}
-                  onToggle={() => onToggleMove(index, moveItem)}
-                  detail={
-                    (() => {
+              {displayMoveItems.map((moveItem: ParsedMoveItem, index: number) => {
+                const displayMoveItem = privacyMode ? maskMoveItemForPrivacy(moveItem) : moveItem;
+                return (
+                  <MoveRow
+                    key={index}
+                    item={displayMoveItem}
+                    index={index}
+                    checked={getMoveChecked(moveChecks, index, moveItem)}
+                    onToggle={() => onToggleMove(index, moveItem)}
+                    detail={
+                      (() => {
                       const assignmentUi = moveAssignmentUi[index] || { classification: null, targetOptions: [], sourceOptions: [] };
                       const moveKey = String(index);
                       const assignment = liveMoveAssignments[moveKey] || {};
@@ -1386,28 +1405,29 @@ export default memo(function ResultsView({
                           ) : null}
                         </div>
                       );
-                    })()
-                  }
-                />
-              ))}
+                      })()
+                    }
+                  />
+                );
+              })}
             </div>
           </section>
         )}
 
         {radarRows.length > 0 ? (
-          <TimelineSection title="RADAR: 90 DAYS" icon={Target} rows={radarRows} accentColor={T.status.amber} />
+          <TimelineSection title="RADAR: 90 DAYS" icon={Target} rows={radarRows} accentColor={T.status.amber} privacyMode={privacyMode} />
         ) : (
-          <ReportSection title="RADAR: 90 DAYS" icon={Target} content={sections.radar} accentColor={T.status.amber} />
+          <ReportSection title="RADAR: 90 DAYS" icon={Target} content={sections.radar} accentColor={T.status.amber} privacyMode={privacyMode} />
         )}
         {longRangeRows.length > 0 ? (
-          <TimelineSection title="LONG-RANGE RADAR" icon={Clock} rows={longRangeRows} accentColor={T.text.secondary} />
+          <TimelineSection title="LONG-RANGE RADAR" icon={Clock} rows={longRangeRows} accentColor={T.text.secondary} privacyMode={privacyMode} />
         ) : (
-          <ReportSection title="LONG-RANGE RADAR" icon={Clock} content={sections.longRange} accentColor={T.text.secondary} />
+          <ReportSection title="LONG-RANGE RADAR" icon={Clock} content={sections.longRange} accentColor={T.text.secondary} privacyMode={privacyMode} />
         )}
         {forwardRadarRows.length > 0 ? (
-          <TimelineSection title="FORWARD RADAR" icon={TrendingUp} rows={forwardRadarRows} accentColor={T.status.blue} />
+          <TimelineSection title="FORWARD RADAR" icon={TrendingUp} rows={forwardRadarRows} accentColor={T.status.blue} privacyMode={privacyMode} />
         ) : (
-          <ReportSection title="FORWARD RADAR" icon={TrendingUp} content={sections.forwardRadar} accentColor={T.status.blue} />
+          <ReportSection title="FORWARD RADAR" icon={TrendingUp} content={sections.forwardRadar} accentColor={T.status.blue} privacyMode={privacyMode} />
         )}
         {investmentsSummary ? (
           <section aria-label="Investments & Roth" style={{ padding: "22px 0 0" }}>
@@ -1423,11 +1443,11 @@ export default memo(function ResultsView({
                   Balance
                 </div>
                 <div style={{ fontSize: "clamp(24px, 7vw, 30px)", fontWeight: 900, letterSpacing: "-0.03em", color: T.text.primary }}>
-                  {formatAuditDisplayText(investmentsSummary.balance || "N/A")}
+                  {formatAuditDisplayText(investmentsSummary.balance || "N/A", privacyMode)}
                 </div>
                 {showInvestmentNetWorthAnchor ? (
                   <div style={{ fontSize: 11, color: T.text.secondary }}>
-                    Net worth anchor {formatAuditDisplayText(investmentsSummary.netWorth)}
+                    Net worth anchor {formatAuditDisplayText(investmentsSummary.netWorth, privacyMode)}
                   </div>
                 ) : null}
               </div>
@@ -1461,6 +1481,7 @@ export default memo(function ResultsView({
             content={sections.investments}
             accentColor={T.accent.primary}
             isLast={true}
+            privacyMode={privacyMode}
           />
         )}
       </section>
@@ -1569,6 +1590,7 @@ export default memo(function ResultsView({
             accentColor={isDegraded ? T.status.amber : T.accent.primary}
             isLast={true}
             badge={auditHandlingNotes.badgeLabel}
+            privacyMode={privacyMode}
           />
         </section>
       )}

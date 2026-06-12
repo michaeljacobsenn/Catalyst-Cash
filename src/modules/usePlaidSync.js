@@ -15,7 +15,6 @@
     applyBalanceSync,
     ensureConnectionAccountsPresent,
     fetchAllBalancesAndLiabilities,
-    fetchAllTransactions,
     fetchInvestmentHoldings,
     forceBackendSync,
     getConnections,
@@ -24,6 +23,7 @@
     reconcilePlaidConnectionAccess,
     saveConnectionLinks,
   } from "./plaid.js";
+  import { fetchAllTransactions } from "./plaid/transactions.js";
   import { schedulePlaidReconnectNotification,schedulePlaidSyncReadyNotification } from "./notifications.js";
   import { getCurrentTier,getRawTier,isGatingEnforced } from "./subscription.js";
 

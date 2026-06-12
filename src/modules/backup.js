@@ -12,12 +12,12 @@ import {
 import { normalizeBackupPayloadAuditRecords } from "./auditPersistence.js";
 import { normalizeBudgetLines } from "./budgetBuckets.js";
 import { decrypt, encrypt, isEncrypted } from "./crypto.js";
+import { ensureConnectionAccountsPresent } from "./plaid.js";
+import { getDisconnectedPlaidItemIds } from "./plaid/connectionState.js";
 import {
-  ensureConnectionAccountsPresent,
-  getDisconnectedPlaidItemIds,
   materializeManualFallbackForConnections,
   removeDisconnectedPlaidPortfolioRecords,
-} from "./plaid.js";
+} from "./plaid/connectionPortfolio.js";
 import {
   filterIgnoredPlaidConnectionAccounts,
   getIgnoredPlaidAccounts,

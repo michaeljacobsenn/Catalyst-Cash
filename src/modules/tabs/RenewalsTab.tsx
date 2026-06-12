@@ -8,39 +8,30 @@ import React, {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 
-import type { CatalystCashConfig, Renewal } from "../../types/index.js";
+import type { Renewal } from "../../types/index.js";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
-import { EmptyState as UIEmptyState, Mono as UIMono } from "../components.js";
+import { EmptyState as UIEmptyState } from "../components.js";
 import { Button } from "../components/Button.js";
 import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import { SignalCard, type SignalCardProps, type SignalSeverity } from "../components/SignalCard.js";
 import { StatusPanel, type StatusPanelAction } from "../components/StatusPanel.js";
 import { SubscriptionRow } from "../components/SubscriptionRow.js";
-import { cleanPaymentMethodLabel } from "../components/PaymentMethodMeta.js";
-import SearchableSelect from "../SearchableSelect.js";
 import { computeCycleIncome, paychecksPerMonth } from "../budgetEngine.js";
 import { buildCardSelectionGroups } from "../cards.js";
-import { formatInterval, T } from "../constants.js";
+import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
-import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { haptic } from "../haptics.js";
 import { usePrivacyMode } from "../privacyDisplay.js";
 import { trackSavingsOutcomeRecorded } from "../funnelAnalytics.js";
 import {
-  Bot,
   Check,
-  CheckCircle2,
-  Plus,
   ReceiptText,
   RefreshCw,
-  X,
-  Zap,
 } from "../icons";
 import { getNegotiableMerchant } from "../negotiation.js";
 import {
@@ -49,7 +40,6 @@ import {
   resolveRenewalPaymentState,
 } from "../renewalPaymentSources.js";
 import { shouldShowGating } from "../subscription.js";
-import { Badge as UIBadge, Card as UICard } from "../ui.js";
 import { useSubscriptions } from "../useSubscriptions.js";
 import { fmt } from "../utils.js";
 import { clearDeletedRenewal,recordDeletedRenewal } from "../renewalTombstones.js";
@@ -98,29 +88,36 @@ import {
   type RenewalSavingsOpportunity,
 } from "./renewals/savingsModel";
 import { buildSkippedRenewal, buildSkippedRenewalFromVisibleDue } from "../renewalSchedule";
+import DetectedSubscriptionsCard from "./renewals/DetectedSubscriptionsCard";
+import NegotiationSheet, { type NegotiationSheetState } from "./renewals/NegotiationSheet";
+import RenewalFormWizard from "./renewals/RenewalFormWizard";
+import StackOverlays, { type NewStackState, type StackAssignmentState } from "./renewals/StackOverlays";
 import {
-  RenewalDetailsFields,
-  RenewalPaymentFields,
-  RenewalScheduleFields,
-} from "./renewals/editorSections";
+  buildSkippedLabel,
+  cleanRenewalPaymentLabel,
+  daysUntil,
+  formatLongRenewalDate,
+  formatPercentIncrease,
+  formatRenewalDueDate,
+  getAuditSavingsSection,
+  getCompactRenewalCadence,
+  getMissedRewardMerchantKey,
+  getNextRenewalSortMode,
+  getRenewalExpansionKey,
+  getRenewalSortLabel,
+  getStackScheduleSummary,
+  getVisibleRenewalRecommendation,
+  getVisibleStackName,
+  itemSignalKeys,
+  renewalRewardMerchantKeys,
+  signalKey,
+  signalRecencyValue,
+  type AuditSavingsSignal,
+  type MissedRewardDetail,
+  type RowSignal,
+} from "./renewals/display";
 
 const LazyProPaywall = React.lazy(() => import("./ProPaywall.js"));
-
-const RENEWAL_SORT_OPTIONS: Array<{ mode: SortMode; label: string }> = [
-  { mode: "date", label: "Next Due" },
-  { mode: "type", label: "Type" },
-  { mode: "amount", label: "Amount" },
-  { mode: "name", label: "A-Z" },
-];
-
-function getRenewalSortLabel(sortBy: SortMode): string {
-  return RENEWAL_SORT_OPTIONS.find((option) => option.mode === sortBy)?.label || "Next Due";
-}
-
-function getNextRenewalSortMode(sortBy: SortMode): SortMode {
-  const currentIndex = RENEWAL_SORT_OPTIONS.findIndex((option) => option.mode === sortBy);
-  return RENEWAL_SORT_OPTIONS[(currentIndex + 1) % RENEWAL_SORT_OPTIONS.length]?.mode || "date";
-}
 
 interface RenewalsTabProps {
   proEnabled?: boolean;
@@ -128,34 +125,6 @@ interface RenewalsTabProps {
   privacyMode?: boolean;
   themeTick?: number;
   onDemoAudit?: () => void;
-}
-
-interface NegotiationSheetState {
-  merchant: string;
-  type: string;
-  tactic: string;
-  amount: number;
-  name: string;
-}
-
-interface NegotiationFlowPayload {
-  merchant: string;
-  amount: number;
-  tactic: string;
-  financialContext?: Partial<CatalystCashConfig> | null;
-}
-
-interface StackAssignmentState {
-  renewalIndex: number;
-  itemName: string;
-  currentValue: string;
-  stagedValue: string;
-}
-
-interface NewStackState {
-  renewalIndex: number;
-  name: string;
-  color: string;
 }
 
 interface AddToStackTarget {
@@ -199,50 +168,6 @@ interface PaymentOptionGroup {
   options: PaymentOption[];
 }
 
-interface MissedRewardDetail {
-  id?: string | null;
-  date?: string | null;
-  merchantName?: string | null;
-  optimalCard?: string | null;
-  delta?: number | null;
-  reasoning?: string | null;
-}
-
-function ScrollLock() {
-  useEffect(() => {
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, []);
-  return null;
-}
-
-interface CardProps {
-  children?: ReactNode;
-  animate?: boolean;
-  delay?: number;
-  variant?: string;
-  style?: CSSProperties;
-  className?: string;
-}
-
-
-interface BadgeProps {
-  children?: ReactNode;
-  variant?: string;
-  size?: string;
-  style?: CSSProperties;
-}
-
-interface MonoProps {
-  children?: ReactNode;
-  size?: number;
-  weight?: number;
-  color?: string;
-  style?: CSSProperties;
-}
-
 interface EmptyStateProps {
   icon?: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number; style?: CSSProperties }>;
   title?: ReactNode;
@@ -259,229 +184,7 @@ interface EmptyStateProps {
   teachingHint?: ReactNode;
 }
 
-const Card = UICard as unknown as (props: CardProps) => ReactNode;
-const Badge = UIBadge as unknown as (props: BadgeProps) => ReactNode;
-const Mono = UIMono as unknown as (props: MonoProps) => ReactNode;
 const EmptyState = UIEmptyState as unknown as (props: EmptyStateProps) => ReactNode;
-
-function formatRenewalDueDate(dateValue?: string) {
-  if (!dateValue) return "";
-  const parsed = new Date(dateValue);
-  if (Number.isNaN(parsed.getTime())) return dateValue;
-  return formatIsoDateMmDdYyyy(dateValue, dateValue);
-}
-
-function formatShortRenewalDate(dateValue?: string) {
-  if (!dateValue) return "";
-  const parsed = new Date(`${dateValue}T12:00:00`);
-  if (Number.isNaN(parsed.getTime())) return dateValue;
-  return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-function formatLongRenewalDate(dateValue?: string) {
-  if (!dateValue) return "";
-  const parsed = new Date(`${dateValue}T12:00:00`);
-  if (Number.isNaN(parsed.getTime())) return formatRenewalDueDate(dateValue);
-  return parsed.toLocaleDateString("en-US", { month: "long", day: "numeric" });
-}
-
-function getCompactRenewalCadence(item: GroupedRenewalItem) {
-  return item.cadence || formatInterval(item.interval, item.intervalUnit);
-}
-
-function cleanRenewalPaymentLabel(label?: string | null) {
-  return cleanPaymentMethodLabel(label);
-}
-
-function getVisibleStackName(merchantName?: string | null, stackName?: string | null) {
-  const display = String(stackName || "").trim();
-  if (!display) return null;
-  const merchantKey = normalizeMerchantName(String(merchantName || ""), { merchantName: String(merchantName || "") });
-  const stackKey = normalizeMerchantName(display, { merchantName: display });
-  return merchantKey && stackKey && merchantKey === stackKey ? null : display;
-}
-
-function getStackChildrenSummary(children: GroupedRenewalItem[] = []) {
-  const names = children
-    .map((child) => String(child.name || "").trim())
-    .filter(Boolean)
-    .slice(0, 3);
-  if (names.length === 0) return "No active subscriptions";
-  const suffix = children.length > names.length ? ` +${children.length - names.length} more` : "";
-  return `${names.join(", ")}${suffix}`;
-}
-
-function getStackScheduleSummary(children: GroupedRenewalItem[] = []) {
-  const upcoming = children
-    .filter((child) => child.nextDue)
-    .map((child) => ({ child, time: new Date(String(child.nextDue)).getTime() }))
-    .filter((entry) => Number.isFinite(entry.time))
-    .sort((left, right) => left.time - right.time)[0];
-  if (!upcoming) return getStackChildrenSummary(children);
-  return `Next: ${upcoming.child.name} · ${formatShortRenewalDate(String(upcoming.child.nextDue))}`;
-}
-
-function getRenewalRecommendationReasoning(
-  recommendation: ReturnType<typeof buildBillRewardRecommendation> | null
-) {
-  if (!recommendation?.bestCard) return "";
-  if (recommendation.action === "keep") return "";
-  if (recommendation.action === "move" && Number(recommendation.valueEstimate || 0) <= 0) return "";
-  return recommendation.detail || "";
-}
-
-function reasoningMentionsCard(reasoning: string, cardName?: string | null) {
-  const normalizedReasoning = reasoning.toLowerCase();
-  const normalizedCardName = String(cardName || "").trim().toLowerCase();
-  if (!normalizedReasoning || !normalizedCardName) return false;
-  if (normalizedReasoning.includes(normalizedCardName)) return true;
-  return normalizedCardName
-    .split(/\s+/)
-    .filter((word) => word.length >= 4)
-    .some((word) => normalizedReasoning.includes(word));
-}
-
-function getRecommendationTone(recommendation: ReturnType<typeof buildBillRewardRecommendation> | null): "success" | "neutral" {
-  return recommendation?.action === "move" || recommendation?.action === "choose" ? "success" : "neutral";
-}
-
-function getVisibleRenewalRecommendation({
-  recommendation,
-  showBestCards,
-}: {
-  recommendation: ReturnType<typeof buildBillRewardRecommendation> | null;
-  showBestCards: boolean;
-}) {
-  if (!showBestCards) return null;
-  const reasoning = getRenewalRecommendationReasoning(recommendation);
-  if (!reasoning) return null;
-  const bestCardName = recommendation?.bestCard?.name || "";
-  const bestCardCallout = bestCardName && !reasoningMentionsCard(reasoning, bestCardName)
-    ? `Best card: ${bestCardName}`
-    : "";
-  return {
-    reasoning,
-    tone: getRecommendationTone(recommendation),
-    bestCardCallout,
-  };
-}
-
-function getRenewalExpansionKey(item: Pick<GroupedRenewalItem, "name" | "nextDue" | "amount">) {
-  return `${item.name || "item"}-${item.nextDue || ""}-${item.amount || 0}`;
-}
-
-function daysUntil(dateValue?: string | null) {
-  if (!dateValue) return null;
-  const due = new Date(dateValue);
-  if (Number.isNaN(due.getTime())) return null;
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const dueStart = new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime();
-  return Math.round((dueStart - start) / 86400000);
-}
-
-interface AuditSavingsSignal {
-  id?: string;
-  providerName?: string;
-  canonicalMerchantKey?: string;
-  confidence?: "high" | "medium" | "low" | string;
-  detectedAt?: string;
-  currentAmount?: number;
-  previousMedianAmount?: number;
-  pctIncrease?: number;
-  conversionDate?: string;
-  trialAmount?: number;
-  paidAmount?: number;
-  daysSinceConversion?: number;
-  lookbackDays?: number;
-  lastActivityDate?: string | null;
-  lastChargeDate?: string | null;
-  nextActiveRenewalDate?: string;
-  originalRenewalDate?: string;
-  bundleName?: string;
-  serviceCount?: number;
-  currentMonthlyAmount?: number;
-  bundleMonthlyAmount?: number;
-  savingsMonthlyAmount?: number;
-}
-
-interface AuditSavingsSectionLike {
-  signals?: {
-    priceHikes?: AuditSavingsSignal[];
-    zombieCandidates?: AuditSavingsSignal[];
-    trialConversions?: AuditSavingsSignal[];
-    skippedRenewals?: AuditSavingsSignal[];
-  };
-}
-
-interface RowSignal {
-  kind: "priceHike" | "zombie" | "trialConversion" | "skipped";
-  severity: SignalSeverity;
-  title: string;
-  description: string;
-  detectedAt?: string;
-}
-
-function getAuditSavingsSection(currentAudit: unknown): AuditSavingsSectionLike | null {
-  const audit = currentAudit as any;
-  const candidates = [
-    audit?.parsed?.structured?.auditSavingsSection,
-    audit?.parsed?.structured?.audit_savings_section,
-    audit?.parsed?.auditSavingsSection,
-    audit?.parsed?.compactState?.auditSavingsSection,
-    audit?.auditSavingsSection,
-  ];
-  return candidates.find((candidate) => candidate && typeof candidate === "object" && candidate.signals) || null;
-}
-
-function normalizeSignalMerchantKey(value?: string | null) {
-  return normalizeMerchantName(String(value || "")).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-}
-
-function signalKey(signal: AuditSavingsSignal) {
-  return normalizeSignalMerchantKey(signal.canonicalMerchantKey || signal.providerName || "");
-}
-
-function itemSignalKeys(item: Pick<GroupedRenewalItem, "name" | "chargedTo" | "source" | "stackParentMerchant" | "stackParentName">) {
-  return [
-    item.name,
-    item.chargedTo,
-    item.source,
-    item.stackParentMerchant,
-    item.stackParentName,
-  ]
-    .map((value) => normalizeSignalMerchantKey(value))
-    .filter(Boolean);
-}
-
-function renewalRewardMerchantKeys(item: Pick<GroupedRenewalItem, "name" | "source" | "stackParentMerchant" | "stackParentName">) {
-  return [
-    item.name,
-    item.source,
-    item.stackParentMerchant,
-    item.stackParentName,
-  ]
-    .map((value) => normalizeSignalMerchantKey(value))
-    .filter(Boolean);
-}
-
-function getMissedRewardMerchantKey(detail: MissedRewardDetail) {
-  return normalizeSignalMerchantKey(detail?.merchantName || "");
-}
-
-function signalRecencyValue(signal: AuditSavingsSignal) {
-  return String(signal.detectedAt || signal.conversionDate || signal.lastChargeDate || signal.originalRenewalDate || "");
-}
-
-function formatPercentIncrease(value?: number) {
-  const number = Number(value);
-  return Number.isFinite(number) ? `${Math.round(number * 1000) / 10}%` : "";
-}
-
-function buildSkippedLabel(item: GroupedRenewalItem) {
-  const resumeDate = item.nextActiveRenewalDate || item.nextDue;
-  return resumeDate ? `Skipped — resumes ${formatRenewalDueDate(resumeDate)}` : "Skipped renewal";
-}
 
 export default memo(function RenewalsTab({
   proEnabled = false,
@@ -898,168 +601,27 @@ export default memo(function RenewalsTab({
   );
   const renderRenewalEditForm = useCallback(
     (renewalIndex: number | null | undefined, fallbackName: string | undefined) => {
-      const tabs = [
-        { label: "Details", filled: !!(editVal.name || editVal.amount || editVal.category) },
-        { label: "Schedule", filled: !!(editVal.intervalUnit || editVal.nextDue) },
-        { label: "Payment", filled: !!(editVal.chargedTo || editVal.chargedToId) },
-      ];
       return (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div
-            style={{
-              display: "flex",
-              borderRadius: 0,
-              background: "transparent",
-              border: "none",
-              borderTop: `1px solid ${T.border.subtle}`,
-              borderBottom: `1px solid ${T.border.subtle}`,
-              padding: 0,
-              position: "relative",
-            }}
-          >
-            <div
-              style={{
-                position: "absolute",
-                top: 2,
-                left: `calc(${editStep * 33.33}% + 2px)`,
-                width: "calc(33.33% - 4px)",
-                height: "calc(100% - 4px)",
-                borderRadius: 0,
-                background: T.accent.primaryDim,
-                transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-                zIndex: 0,
-              }}
-            />
-            {tabs.map((tab, idx) => (
-              <button
-                type="button"
-                key={idx}
-                onClick={() => {
-                  haptic.selection();
-                  setEditStep(idx);
-                }}
-                style={{
-                  flex: 1,
-                  padding: "8px 0",
-                  border: "none",
-                  background: "transparent",
-                  color: editStep === idx ? T.accent.primary : T.text.dim,
-                  fontSize: 10,
-                  fontWeight: editStep === idx ? 800 : 600,
-                  cursor: "pointer",
-                  fontFamily: T.font.mono,
-                  position: "relative",
-                  zIndex: 1,
-                  transition: "color 0.2s",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 4,
-                }}
-              >
-                {tab.filled && editStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {editStep === 0 && (
-            <RenewalDetailsFields
-              value={editVal}
-              onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
-              formInputStyle={formInputStyle}
-              categorySelectOptions={categorySelectOptions}
-            />
-          )}
-          {editStep === 1 && (
-            <RenewalScheduleFields
-              value={editVal}
-              onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
-              formInputStyle={formInputStyle}
-            />
-          )}
-          {editStep === 2 && (
-            <RenewalPaymentFields
-              value={editVal}
-              onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
-              cards={cards || []}
-              bankAccounts={bankAccounts || []}
-              formInputStyle={formInputStyle}
-            />
-          )}
-
-          <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
-            {editStep > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  haptic.selection();
-                  setEditStep((step) => step - 1);
-                }}
-                aria-label="Previous page"
-                className="btn-secondary"
-                style={{ flex: 0.6, padding: 10, fontSize: 11 }}
-              >
-                ← Back
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                saveEdit(renewalIndex, fallbackName);
-                setEditStep(0);
-              }}
-              className="hover-lift"
-              style={{
-                flex: 1,
-                padding: 10,
-                borderRadius: 0,
-                border: "none",
-                borderTop: `1px solid ${T.accent.primary}44`,
-                borderBottom: `1px solid ${T.accent.primary}44`,
-                background: "transparent",
-                color: T.accent.primary,
-                fontSize: 11,
-                fontWeight: 800,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-              }}
-            >
-              <Check size={12} />
-              Save
-            </button>
-            {editStep < 2 && (
-              <button
-                type="button"
-                onClick={() => {
-                  haptic.selection();
-                  setEditStep((step) => step + 1);
-                }}
-                aria-label="Next page"
-                className="btn-secondary"
-                style={{ flex: 0.6, padding: 10, fontSize: 11 }}
-              >
-                Next →
-              </button>
-            )}
-            {editStep === 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditing(null);
-                  setEditStep(0);
-                }}
-                className="btn-secondary"
-                style={{ flex: 0.5, padding: 10, fontSize: 11 }}
-              >
-                Cancel
-              </button>
-            )}
-          </div>
-        </div>
+        <RenewalFormWizard
+          value={editVal}
+          onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
+          step={editStep}
+          onStepChange={setEditStep}
+          cards={cards || []}
+          bankAccounts={bankAccounts || []}
+          formInputStyle={formInputStyle}
+          categorySelectOptions={categorySelectOptions}
+          variant="edit"
+          submitLabel="Save"
+          onSubmit={() => {
+            saveEdit(renewalIndex, fallbackName);
+            setEditStep(0);
+          }}
+          onCancel={() => {
+            setEditing(null);
+            setEditStep(0);
+          }}
+        />
       );
     },
     [bankAccounts, cards, categorySelectOptions, editStep, editVal, formInputStyle, saveEdit]
@@ -1637,475 +1199,59 @@ export default memo(function RenewalsTab({
           </button>
         </div>
       ) : null}
-      {(() => {
-        const tabs = [
-          { label: "Details", filled: !!(addForm.name || addForm.amount || addForm.category) },
-          { label: "Schedule", filled: !!(addForm.intervalUnit || addForm.nextDue) },
-          { label: "Payment", filled: !!(addForm.chargedTo || addForm.chargedToId || addForm.source) },
-        ];
-        return (
-          <div
-            style={{
-              display: "flex",
-              borderRadius: 0,
-              background: "transparent",
-              border: "none",
-              borderTop: `1px solid ${T.border.subtle}`,
-              borderBottom: `1px solid ${T.border.subtle}`,
-              padding: 0,
-              position: "relative",
-            }}
-          >
-            <div
-              style={{
-                position: "absolute",
-                top: 2,
-                left: `calc(${addStep * 33.33}% + 2px)`,
-                width: "calc(33.33% - 4px)",
-                height: "calc(100% - 4px)",
-                borderRadius: 0,
-                background: T.accent.primaryDim,
-                transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-                zIndex: 0,
-              }}
-            />
-            {tabs.map((tab, idx) => (
-              <button
-                type="button"
-                key={tab.label}
-                onClick={() => {
-                  haptic.selection();
-                  setAddStep(idx);
-                }}
-                style={{
-                  flex: 1,
-                  padding: "8px 0",
-                  border: "none",
-                  background: "transparent",
-                  color: addStep === idx ? T.accent.primary : T.text.dim,
-                  fontSize: 10,
-                  fontWeight: addStep === idx ? 800 : 600,
-                  cursor: "pointer",
-                  fontFamily: T.font.mono,
-                  position: "relative",
-                  zIndex: 1,
-                  transition: "color 0.2s",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 4,
-                }}
-              >
-                {tab.filled && addStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        );
-      })()}
-
-      {addStep === 0 && (
-        <RenewalDetailsFields
-          value={addForm}
-          onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
-          formInputStyle={formInputStyle}
-          categorySelectOptions={categorySelectOptions}
-        />
-      )}
-      {addStep === 1 && (
-        <RenewalScheduleFields
-          value={addForm}
-          onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
-          formInputStyle={formInputStyle}
-        />
-      )}
-      {addStep === 2 && (
-        <RenewalPaymentFields
-          value={addForm}
-          onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
-          cards={cards || []}
-          bankAccounts={bankAccounts || []}
-          formInputStyle={formInputStyle}
-        />
-      )}
-
-      <div data-add-renewal-footer="true" style={{ display: "flex", gap: 8, marginTop: 4 }}>
-        {addStep === 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              setAddToStackTarget(null);
-              setAddStep(0);
-              setShowAdd(false);
-              haptic.light();
-            }}
-            className="btn-secondary"
-            style={{
-              flex: 0.65,
-              padding: 12,
-              fontSize: 11,
-            }}
-          >
-            Cancel
-          </button>
-        )}
-        {addStep > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              haptic.selection();
-              setAddStep((currentValue) => currentValue - 1);
-            }}
-            aria-label="Previous page"
-            className="btn-secondary"
-            style={{
-              flex: 0.6,
-              padding: 12,
-              fontSize: 11,
-            }}
-          >
-            ← Back
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            if (addStep < 2) {
-              haptic.selection();
-              setAddStep((currentValue) => currentValue + 1);
-              return;
-            }
-            addItem();
-          }}
-          disabled={addStep === 2 && (!addForm.name.trim() || !addForm.amount)}
-          className="hover-lift"
-          style={{
-            flex: 1,
-            padding: 12,
-            borderRadius: 0,
-            border: "none",
-            borderTop: `1px solid ${T.accent.primary}44`,
-            borderBottom: `1px solid ${T.accent.primary}44`,
-            background:
-              addStep < 2 || (addForm.name.trim() && addForm.amount)
-                ? "transparent"
-                : "transparent",
-            color:
-              addStep < 2 || (addForm.name.trim() && addForm.amount)
-                ? T.accent.primary
-                : T.text.muted,
-            fontSize: 11,
-            fontWeight: 800,
-            cursor:
-              addStep < 2 || (addForm.name.trim() && addForm.amount)
-                ? "pointer"
-                : "not-allowed",
-          }}
-        >
-          {addStep < 2 ? "Next →" : addToStackTarget ? "Add to Stack" : "Add Bill"}
-        </button>
-      </div>
+      <RenewalFormWizard
+        value={addForm}
+        onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
+        step={addStep}
+        onStepChange={setAddStep}
+        cards={cards || []}
+        bankAccounts={bankAccounts || []}
+        formInputStyle={formInputStyle}
+        categorySelectOptions={categorySelectOptions}
+        variant="add"
+        submitLabel={addToStackTarget ? "Add to Stack" : "Add Bill"}
+        submitDisabled={addStep === 2 && (!addForm.name.trim() || !addForm.amount)}
+        onSubmit={addItem}
+        onCancel={() => {
+          setAddToStackTarget(null);
+          setAddStep(0);
+          setShowAdd(false);
+          haptic.light();
+        }}
+      />
     </div>
   ) : null;
 
-  const stackAssignmentOverlay =
-    stackAssignment && typeof document !== "undefined"
-      ? createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Change stack for ${stackAssignment.itemName}`}
-            data-stack-assignment-sheet="true"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setStackAssignment(null);
-            }}
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 99998,
-              background: "rgba(0,0,0,0.46)",
-              backdropFilter: "blur(8px)",
-              WebkitBackdropFilter: "blur(8px)",
-              display: "flex",
-              alignItems: "flex-end",
-              justifyContent: "center",
-              padding: T.spacing.md,
-            }}
-          >
-            <div
-              style={{
-                width: "min(100%, 520px)",
-                borderRadius: T.radius.xl,
-                border: `1px solid ${T.border.default}`,
-                background: T.bg.card,
-                boxShadow: T.shadow.elevated,
-                padding: T.spacing.lg,
-                display: "grid",
-                gap: T.spacing.md,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.md }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize, fontFamily: T.font.sans, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>
-                    Stack assignment
-                  </div>
-                  <div style={{ color: T.text.primary, fontSize: T.type.lg.fontSize, fontWeight: 900, marginTop: T.spacing.xs }}>
-                    {stackAssignment.itemName}
-                  </div>
-                  {stackAssignment.currentValue ? (
-                    <div style={{ color: T.text.secondary, fontSize: T.type.sm.fontSize, marginTop: T.spacing.xs }}>
-                      Current: {stackOptions.find((option) => option.value === stackAssignment.currentValue)?.label || stackAssignment.currentValue}
-                    </div>
-                  ) : null}
-                </div>
-                <Button variant="icon" aria-label="Close stack assignment" icon={<X size={16} />} onClick={() => setStackAssignment(null)} />
-              </div>
-              <SearchableSelect
-                value={stackAssignment.stagedValue}
-                displayValue={stackOptions.find((option) => option.value === stackAssignment.stagedValue)?.label || "No stack (standalone)"}
-                options={stackOptions}
-                placeholder="Choose stack"
-                searchPlaceholder="Search stacks"
-                onChange={(value) => {
-                  if (value === "__create_stack__") {
-                    setNewStack({ renewalIndex: stackAssignment.renewalIndex, name: "", color: T.accent.primary });
-                    setStackAssignment(null);
-                    return;
-                  }
-                  setStackAssignment((currentValue) => currentValue ? { ...currentValue, stagedValue: value } : currentValue);
-                }}
-              />
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.spacing.sm }}>
-                <Button variant="secondary" onClick={() => setStackAssignment(null)}>Cancel</Button>
-                <Button variant="primary" onClick={saveStackAssignment}>Save stack</Button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )
-      : null;
+  const stackOverlays = (
+    <StackOverlays
+      stackAssignment={stackAssignment}
+      newStack={newStack}
+      stackOptions={stackOptions}
+      onCloseStackAssignment={() => setStackAssignment(null)}
+      onStageStackAssignment={(value) =>
+        setStackAssignment((currentValue) => currentValue ? { ...currentValue, stagedValue: value } : currentValue)
+      }
+      onCreateStackFromAssignment={() => {
+        if (!stackAssignment) return;
+        setNewStack({ renewalIndex: stackAssignment.renewalIndex, name: "", color: T.accent.primary });
+        setStackAssignment(null);
+      }}
+      onSaveStackAssignment={saveStackAssignment}
+      onCloseNewStack={() => setNewStack(null)}
+      onRenameNewStack={(name) => setNewStack((currentValue) => currentValue ? { ...currentValue, name } : currentValue)}
+      onCreateCustomStack={createCustomStack}
+    />
+  );
 
-  const newStackOverlay =
-    newStack && typeof document !== "undefined"
-      ? createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Create new stack"
-            data-create-stack-modal="true"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setNewStack(null);
-            }}
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 99999,
-              background: "rgba(0,0,0,0.52)",
-              backdropFilter: "blur(8px)",
-              WebkitBackdropFilter: "blur(8px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: T.spacing.lg,
-            }}
-          >
-            <div style={{ width: "min(100%, 440px)", borderRadius: T.radius.xl, border: `1px solid ${T.border.default}`, background: T.bg.card, boxShadow: T.shadow.card, padding: T.spacing.lg, display: "grid", gap: T.spacing.md }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: T.spacing.md, alignItems: "center" }}>
-                <div>
-                  <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize, fontFamily: T.font.sans, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>
-                    Custom stack
-                  </div>
-                  <div style={{ color: T.text.primary, fontSize: T.type.lg.fontSize, fontWeight: 900, marginTop: T.spacing.xs }}>
-                    Create new stack
-                  </div>
-                </div>
-                <Button variant="icon" aria-label="Close create stack" icon={<X size={16} />} onClick={() => setNewStack(null)} />
-              </div>
-              <label style={{ display: "grid", gap: T.spacing.xs, color: T.text.secondary, fontSize: T.type.sm.fontSize, fontWeight: 800 }}>
-                Stack name
-                <input
-                  value={newStack.name}
-                  onChange={(event) => setNewStack((currentValue) => currentValue ? { ...currentValue, name: event.target.value } : currentValue)}
-                  placeholder="Household streaming"
-                  autoFocus
-                  style={{
-                    minHeight: T.buttonHeight.md,
-                    borderRadius: T.radius.md,
-                    border: `1px solid ${T.border.default}`,
-                    background: T.bg.surface,
-                    color: T.text.primary,
-                    padding: `0 ${T.spacing.md}px`,
-                    fontSize: T.type.base.fontSize,
-                  }}
-                />
-              </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.spacing.sm }}>
-                <Button variant="secondary" onClick={() => setNewStack(null)}>Cancel</Button>
-                <Button variant="primary" disabled={!newStack.name.trim()} onClick={createCustomStack}>Create stack</Button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )
-      : null;
-
-  const negotiateSheetOverlay =
-    negotiateSheet && typeof document !== "undefined"
-      ? createPortal(
-          <>
-            <ScrollLock />
-            <div
-              onClick={() => { setNegotiateSheet(null); haptic.light(); }}
-              style={{
-                position: "fixed", inset: 0, zIndex: 200,
-                background: "rgba(0,0,0,0.55)",
-                backdropFilter: "blur(4px)",
-                WebkitBackdropFilter: "blur(4px)",
-                animation: "fadeIn .2s ease",
-                touchAction: "none",
-              }}
-            />
-            <div
-              style={{
-                position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 201,
-                background: T.bg.card,
-                borderTop: `1px solid ${T.border.default}`,
-                borderRadius: `${T.radius.xl}px ${T.radius.xl}px 0 0`,
-                padding: "0 0 env(safe-area-inset-bottom, 20px)",
-                maxHeight: "82vh",
-                display: "flex",
-                flexDirection: "column",
-                boxShadow: "0 -8px 40px rgba(0,0,0,0.45)",
-                animation: "slideUp .3s cubic-bezier(.16,1,.3,1)",
-                overscrollBehavior: "contain",
-              }}
-            >
-              <style>{`
-                @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
-                @keyframes fadeIn  { from { opacity:0; } to { opacity:1; } }
-              `}</style>
-
-              <div style={{ display: "flex", justifyContent: "center", padding: "12px 0 4px" }}>
-                <div style={{ width: 36, height: 4, borderRadius: 2, background: T.border.default }} />
-              </div>
-
-              <div style={{
-                display: "flex", alignItems: "center", justifyContent: "space-between",
-                padding: "8px 20px 12px",
-                borderBottom: `1px solid ${T.border.subtle}`,
-              }}>
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <Bot size={16} color={T.accent.primary} />
-                    <span style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.02em" }}>
-                      {negotiateSheet.merchant}
-                    </span>
-                    <span style={{
-                      fontSize: 10, fontWeight: 700, letterSpacing: 0, textTransform: "none",
-                      color: T.accent.primary, background: T.accent.primaryDim,
-                      border: `1px solid ${T.accent.primary}30`,
-                      padding: "2px 7px", borderRadius: 99,
-                      fontFamily: T.font.sans,
-                    }}>{ negotiateSheet.type }</span>
-                  </div>
-                  <div style={{ fontSize: 12, color: T.text.dim, marginTop: 3 }}>
-                    ${(negotiateSheet.amount || 0).toFixed(2)}/mo · Negotiation Playbook
-                  </div>
-                </div>
-                <button type="button"
-                  onClick={() => { setNegotiateSheet(null); haptic.light(); }}
-                  style={{
-                    width: 32, height: 32, borderRadius: "50%",
-                    background: T.bg.elevated, border: `1px solid ${T.border.default}`,
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    cursor: "pointer", color: T.text.dim,
-                  }}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-
-              <div style={{ overflowY: "auto", padding: "16px 20px", flex: 1 }}>
-                <div style={{
-                  background: T.bg.elevated,
-                  border: `1px solid ${T.border.default}`,
-                  borderRadius: T.radius.lg,
-                  padding: "14px 16px",
-                  marginBottom: 16,
-                }}>
-                  <div style={{
-                    fontSize: 11, fontWeight: 800, letterSpacing: 0, textTransform: "none",
-                    color: T.status.green, fontFamily: T.font.sans, marginBottom: 10,
-                    display: "flex", alignItems: "center", gap: 6,
-                  }}>
-                    <span style={{ display: "inline-block", width: 14, height: 1, background: T.status.green }} />
-                    Proven Tactic
-                  </div>
-                  <p style={{
-                    fontSize: 14, lineHeight: 1.75, color: T.text.secondary,
-                    margin: 0, whiteSpace: "pre-wrap",
-                  }}>
-                    {negotiateSheet.tactic}
-                  </p>
-                </div>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <button type="button"
-                    onClick={() => {
-                      if (shouldShowGating() && !proEnabled) {
-                        haptic.selection();
-                        setShowPaywall(true);
-                        return;
-                      }
-                      haptic.success();
-                      setNegotiateSheet(null);
-                      const payload: NegotiationFlowPayload = {
-                        merchant: negotiateSheet.merchant,
-                        amount: negotiateSheet.amount,
-                        tactic: negotiateSheet.tactic,
-                        financialContext: null,
-                      };
-                      navTo("chat", {
-                        negotiateBill: {
-                          merchant: payload.merchant,
-                          amount: payload.amount,
-                          tactic: payload.tactic,
-                        }
-                      });
-                    }}
-                    style={{
-                      width: "100%", padding: "14px",
-                      borderRadius: T.radius.md, border: "none",
-                      background: T.accent.primary,
-                      color: "#fff", fontSize: 14, fontWeight: 800,
-                      cursor: "pointer", display: "flex",
-                      alignItems: "center", justifyContent: "center", gap: 8,
-                      boxShadow: `0 4px 16px ${T.accent.primary}40`,
-                    }}
-                  >
-                    <Bot size={15} />
-                    Generate Full AI Phone Script
-                  </button>
-                  <button type="button"
-                    onClick={() => { setNegotiateSheet(null); haptic.light(); }}
-                    style={{
-                      width: "100%", padding: "12px",
-                      borderRadius: T.radius.md,
-                      border: `1px solid ${T.border.default}`,
-                      background: "transparent",
-                      color: T.text.secondary, fontSize: 13, fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Got It
-                  </button>
-                </div>
-              </div>
-            </div>
-          </>,
-          document.body
-        )
-      : null;
+  const negotiateSheetOverlay = (
+    <NegotiationSheet
+      sheet={negotiateSheet}
+      proEnabled={proEnabled}
+      navTo={navTo}
+      onClose={() => setNegotiateSheet(null)}
+      onShowPaywall={() => setShowPaywall(true)}
+    />
+  );
 
   return (
     <>
@@ -2165,125 +1311,14 @@ export default memo(function RenewalsTab({
           </Suspense>
         )}
 
-        {/* Detected Subscriptions (Pro Only) */}
         {proEnabled && detected && detected.length > 0 && (
-          <Card
-            animate
-            variant="glass"
-            style={{
-              marginBottom: 16,
-              padding: 0,
-              overflow: "hidden",
-              border: `1px solid ${T.border.default}`,
-              boxShadow: T.shadow.card
-            }}
-          >
-            <div
-              style={{
-                padding: "12px 14px",
-                background: T.bg.elevated,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                borderBottom: `1px solid ${T.accent.primary}20`
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <Zap size={14} color={T.accent.primary} />
-                <span style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>
-                  Detected Subscriptions
-                </span>
-              </div>
-              <Badge variant="accent" size="sm">{detected.length} found</Badge>
-            </div>
-            <div style={{ padding: "8px 14px" }}>
-              {detected.map((sub, i) => (
-                <div
-                  key={sub.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "12px 0",
-                    borderBottom: i === detected.length - 1 ? "none" : `1px solid ${T.border.subtle}`
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: T.text.primary }}>
-                      {sub.name}
-                    </div>
-                    <div style={{ fontSize: 12, color: T.text.dim, marginTop: 2 }}>
-                      Last seen {formatIsoDateMmDdYyyy(sub.txDate, sub.txDate)} · {sub.chargedTo}
-                    </div>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <Mono size={14} weight={700} color={T.text.primary}>
-                      {fmt(sub.amount)}
-                    </Mono>
-                    <div style={{ display: "flex", gap: 4 }}>
-                      <button type="button"
-                        aria-label={`Add detected subscription ${sub.name}`}
-                        onClick={() => {
-                          const paymentState = resolveRenewalPaymentState(sub, cards || [], bankAccounts || []);
-                          const newItem = buildNewRenewal({
-                            name: sub.name,
-                            amount: String(sub.amount),
-                            interval: sub.interval || 1,
-                            intervalUnit: sub.intervalUnit || "months",
-                            category: sub.category || "subs",
-                            source: sub.source || "",
-                            chargedTo: paymentState.chargedTo || sub.chargedTo || "",
-                            chargedToId: paymentState.chargedToId || sub.chargedToId || "",
-                            chargedToType: paymentState.chargedToType || sub.chargedToType || "",
-                            nextDue: sub.nextDue || "",
-                          }, paymentState.chargedTo || sub.chargedTo || "");
-                          void clearDeletedRenewal(newItem);
-                          setRenewals(prev => [...(prev || []), newItem]);
-                          dismissSuggestion(sub.id);
-                          haptic.success();
-                        }}
-                        style={{
-                          background: T.accent.primary,
-                          color: T.bg.base,
-                          border: "none",
-                          width: 28,
-                          height: 28,
-                          borderRadius: "50%",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          cursor: "pointer"
-                        }}
-                      >
-                        <Plus size={16} />
-                      </button>
-                      <button type="button"
-                        aria-label={`Dismiss detected subscription ${sub.name}`}
-                        onClick={() => {
-                          dismissSuggestion(sub.id);
-                          haptic.light();
-                        }}
-                        style={{
-                          background: T.bg.elevated,
-                          color: T.text.dim,
-                          border: `1px solid ${T.border.subtle}`,
-                          width: 28,
-                          height: 28,
-                          borderRadius: "50%",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          cursor: "pointer"
-                        }}
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
+          <DetectedSubscriptionsCard
+            detected={detected}
+            cards={cards || []}
+            bankAccounts={bankAccounts || []}
+            setRenewals={setRenewals}
+            dismissSuggestion={dismissSuggestion}
+          />
         )}
 
         {!hasRenewalContent ? proUpsell : null}
@@ -2684,167 +1719,7 @@ export default memo(function RenewalsTab({
                       }}
                     >
                       {editing === renewalIndex ? (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                          {/* ── iOS Segmented Control ── */}
-                          {(() => {
-                            const tabs = [
-                              { label: "Details", filled: !!(editVal.name || editVal.amount || editVal.category) },
-                              { label: "Schedule", filled: !!(editVal.intervalUnit || editVal.nextDue) },
-                              { label: "Payment", filled: !!(editVal.chargedTo || editVal.chargedToId) },
-                            ];
-                            return (
-                              <div
-                                style={{
-                                  display: "flex",
-                                  borderRadius: 0,
-                                  background: "transparent",
-                                  border: "none",
-                                  borderTop: `1px solid ${T.border.subtle}`,
-                                  borderBottom: `1px solid ${T.border.subtle}`,
-                                  padding: 0,
-                                  position: "relative",
-                                }}
-                              >
-                                <div
-                                  style={{
-                                    position: "absolute",
-                                    top: 2,
-                                    left: `calc(${editStep * 33.33}% + 2px)`,
-                                    width: "calc(33.33% - 4px)",
-                                    height: "calc(100% - 4px)",
-                                    borderRadius: 0,
-                                    background: T.accent.primaryDim,
-                                    transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-                                    zIndex: 0,
-                                  }}
-                                />
-                                {tabs.map((tab, idx) => (
-                                  <button type="button"
-                                    key={idx}
-                                    onClick={() => {
-                                      if (typeof haptic !== "undefined") haptic.selection();
-                                      setEditStep(idx);
-                                    }}
-                                    style={{
-                                      flex: 1,
-                                      padding: "8px 0",
-                                      border: "none",
-                                      background: "transparent",
-                                      color: editStep === idx ? T.accent.primary : T.text.dim,
-                                      fontSize: 10,
-                                      fontWeight: editStep === idx ? 800 : 600,
-                                      cursor: "pointer",
-                                      fontFamily: T.font.mono,
-                                      position: "relative",
-                                      zIndex: 1,
-                                      transition: "color 0.2s",
-                                      display: "flex",
-                                      alignItems: "center",
-                                      justifyContent: "center",
-                                      gap: 4,
-                                    }}
-                                  >
-                                    {tab.filled && editStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
-                                    {tab.label}
-                                  </button>
-                                ))}
-                              </div>
-                            );
-                          })()}
-
-                          {editStep === 0 && (
-                            <RenewalDetailsFields
-                              value={editVal}
-                              onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
-                              formInputStyle={formInputStyle}
-                              categorySelectOptions={categorySelectOptions}
-                            />
-                          )}
-                          {editStep === 1 && (
-                            <RenewalScheduleFields
-                              value={editVal}
-                              onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
-                              formInputStyle={formInputStyle}
-                            />
-                          )}
-                          {editStep === 2 && (
-                            <RenewalPaymentFields
-                              value={editVal}
-                              onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
-                              cards={cards || []}
-                              bankAccounts={bankAccounts || []}
-                              formInputStyle={formInputStyle}
-                            />
-                          )}
-
-                          <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
-                            {editStep > 0 && (
-                              <button type="button"
-                                onClick={() => {
-                                  if (typeof haptic !== "undefined") haptic.selection();
-                                  setEditStep(s => s - 1);
-                                }}
-                                aria-label="Previous page"
-                                className="btn-secondary"
-                                style={{ flex: 0.6, padding: 10, fontSize: 11 }}
-                              >
-                                ← Back
-                              </button>
-                            )}
-                            <button type="button"
-                              onClick={() => {
-                                saveEdit(renewalIndex, item.name);
-                                setEditStep(0);
-                              }}
-                              className="hover-lift"
-                              style={{
-                                flex: 1,
-                                padding: 10,
-                                borderRadius: 0,
-                                border: "none",
-                                borderTop: `1px solid ${T.accent.primary}44`,
-                                borderBottom: `1px solid ${T.accent.primary}44`,
-                                background: "transparent",
-                                color: T.accent.primary,
-                                fontSize: 11,
-                                fontWeight: 800,
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                gap: 6,
-                              }}
-                            >
-                              <Check size={12} />
-                              Save
-                            </button>
-                            {editStep < 2 && (
-                              <button type="button"
-                                onClick={() => {
-                                  if (typeof haptic !== "undefined") haptic.selection();
-                                  setEditStep(s => s + 1);
-                                }}
-                                aria-label="Next page"
-                                className="btn-secondary"
-                                style={{ flex: 0.6, padding: 10, fontSize: 11 }}
-                              >
-                                Next →
-                              </button>
-                            )}
-                            {editStep === 0 && (
-                              <button type="button"
-                                onClick={() => {
-                                  setEditing(null);
-                                  setEditStep(0);
-                                }}
-                                className="btn-secondary"
-                                style={{ flex: 0.5, padding: 10, fontSize: 11 }}
-                              >
-                                Cancel
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                        renderRenewalEditForm(renewalIndex, item.name)
                       ) : (
                         <SubscriptionRow
                           merchantName={item.name}
@@ -2924,8 +1799,7 @@ export default memo(function RenewalsTab({
         </div>
       </div>
 
-      {stackAssignmentOverlay}
-      {newStackOverlay}
+      {stackOverlays}
       {negotiateSheetOverlay}
     </>
   );

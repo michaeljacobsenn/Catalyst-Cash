@@ -47,6 +47,7 @@ const ALLOWED_FUNNEL_EVENTS = new Set([
   "ledger_preview_opened",
   "ledger_preview_upgraded",
   "plaid_cost_summary_joined_to_conversion",
+  "subscription_renewed",
   "paywall_view",
   "demo_loaded",
   "demo_exited",
@@ -65,6 +66,9 @@ const ALLOWED_SUPPORT_EVENTS = new Set([
   "export_used",
   "vault_sync_failed",
   "recovery_restore_failed",
+  "billing_issue",
+  "cancel_scheduled",
+  "subscription_uncancelled",
 ]);
 
 const IGNORED_CLIENT_TELEMETRY_EVENTS = new Set([

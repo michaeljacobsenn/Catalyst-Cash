@@ -1,7 +1,8 @@
   import { T } from "../constants.js";
   import { haptic } from "../haptics.js";
   import { ExternalLink,Loader2,Shield } from "../icons";
-  import { getConnections,removeConnection } from "../plaid.js";
+  import { getConnections } from "../plaid/connectionState.js";
+  import { removeConnection } from "../plaid.js";
   import { runSecurityDataDeletion } from "../recoveryFlows.js";
   import { deleteSecureItem } from "../secureStore.js";
   import { Label,ListRow,NoticeBanner } from "../ui.js";

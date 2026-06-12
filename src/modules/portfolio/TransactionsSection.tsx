@@ -8,7 +8,7 @@
   import { useSettings } from "../contexts/SettingsContext.js";
   import { buildDemoTransactions } from "../demoScenario.js";
   import { ChevronDown,DollarSign } from "../icons";
-  import { getConnections } from "../plaid.js";
+  import { getConnections } from "../plaid/connectionState.js";
   import { getHydratedStoredTransactions, pruneStoredTransactionsForPortfolio } from "../storedTransactions.js";
   import { getPeerTransferDisplayName, isPeerTransferLikeTransaction } from "../tabs/transactionFeed/helpers.js";
   import { Card } from "../ui.js";

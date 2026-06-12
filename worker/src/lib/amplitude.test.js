@@ -37,6 +37,17 @@ describe("buildAmplitudeEvent", () => {
     const out = buildAmplitudeEvent({ event: "sync_failed", type: "support", deviceId: "d" });
     expect(out.event_properties.event_kind).toBe("support");
   });
+
+  it("uses an explicit insertId when supplied", () => {
+    const out = buildAmplitudeEvent({
+      event: "subscription_renewed",
+      type: "funnel",
+      deviceId: "rc:hash:abc123",
+      timestamp: "2026-06-06T12:00:00.000Z",
+      insertId: "revenuecat:event-1:subscription_renewed",
+    });
+    expect(out.insert_id).toBe("revenuecat:event-1:subscription_renewed");
+  });
 });
 
 describe("sendAmplitudeEvent", () => {

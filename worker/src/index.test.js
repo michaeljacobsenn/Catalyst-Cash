@@ -1529,6 +1529,9 @@ describe("worker CORS config origins", () => {
         paywallProofLed: { enabled: false, killSwitch: false },
         notificationRules: { enabled: false, killSwitch: false },
       },
+      experiments: {
+        paywallProofLed: { enabled: false, rolloutPct: 0, salt: "" },
+      },
       paywall: {
         applyMode: "next_app_restart",
         layoutVariant: "feature_led",
@@ -1542,6 +1545,17 @@ describe("worker CORS config origins", () => {
         applyMode: "hot",
         enabled: true,
         minDisplayCents: 100,
+      },
+      education: {
+        applyMode: "next_app_restart",
+        methodTitle: "A weekly loop, not a one-time checklist.",
+        guideIntro: "Catalyst turns your setup into a short briefing, gives you a few concrete moves, then carries what changed into the next week.",
+        methodSteps: [
+          { title: "Brief" },
+          { title: "Act" },
+          { title: "Repeat" },
+        ],
+        tips: {},
       },
       aiRouting: {
         state: "backend_canonical",
@@ -1601,6 +1615,13 @@ describe("worker CORS config origins", () => {
           paywallProofLed: { enabled: true, killSwitch: false },
           notificationRules: { enabled: true, killSwitch: false },
         },
+        experiments: {
+          paywallProofLed: {
+            enabled: true,
+            rolloutPct: 101,
+            salt: "worker-proof-salt-over-forty-characters-long",
+          },
+        },
         paywall: {
           applyMode: "hot",
           layoutVariant: "proof_led",
@@ -1614,6 +1635,22 @@ describe("worker CORS config origins", () => {
         valueProof: {
           applyMode: "hot",
           minDisplayCents: 250,
+        },
+        education: {
+          applyMode: "hot",
+          methodTitle: "Remote method title",
+          guideIntro: "Guaranteed $500 outcome",
+          methodSteps: [
+            { title: "Remote brief", body: "Use your current setup." },
+            { title: "15% better", body: "This claim falls back." },
+            { title: "Remote repeat", body: "Bring the result forward." },
+            { title: "Extra", body: "Dropped." },
+          ],
+          tips: {
+            dashboard: "Start with the first card.",
+            unsafe: "Guaranteed 20% improvement.",
+            "bad key!": "Dropped.",
+          },
         },
         aiRouting: {
           proDefaultModel: "gpt-4.1",
@@ -1674,6 +1711,13 @@ describe("worker CORS config origins", () => {
         paywallProofLed: { enabled: true, killSwitch: false },
         notificationRules: { enabled: true, killSwitch: false },
       },
+      experiments: {
+        paywallProofLed: {
+          enabled: true,
+          rolloutPct: 100,
+          salt: "worker-proof-salt-over-forty-characters-",
+        },
+      },
       paywall: {
         applyMode: "next_app_restart",
         layoutVariant: "proof_led",
@@ -1687,6 +1731,17 @@ describe("worker CORS config origins", () => {
       valueProof: {
         applyMode: "hot",
         minDisplayCents: 250,
+      },
+      education: {
+        applyMode: "next_app_restart",
+        methodTitle: "Remote method title",
+        guideIntro: "Catalyst turns your setup into a short briefing, gives you a few concrete moves, then carries what changed into the next week.",
+        methodSteps: [
+          { title: "Remote brief", body: "Use your current setup." },
+          { title: "Act", body: "This claim falls back." },
+          { title: "Remote repeat", body: "Bring the result forward." },
+        ],
+        tips: { dashboard: "Start with the first card." },
       },
       aiRouting: {
         proDefaultModel: "gpt-5-mini",

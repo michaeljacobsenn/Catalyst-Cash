@@ -3,6 +3,7 @@ import { CustomSelect as UICustomSelect, Mono as UIMono } from "../../components
 import { T } from "../../constants.js";
 import { CreditCard, Plus, Trash2 } from "../../icons";
 import { vaultColorAlpha } from "../../portfolio/vaultHeaderStyles.js";
+import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
 import { sectionIconTileStyle, sectionListRowStyle, sectionOpenStyle } from "../../sectionFrame.js";
 import { fmt } from "../../utils.js";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout.js";
@@ -79,6 +80,7 @@ export function DebtBalancesSection({
   onAddCardAccount,
 }: DebtBalancesSectionProps) {
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
+  const privacyMode = usePrivacyMode();
   const rowActionSize = isTablet ? 36 : 34;
   const stackHeaderActions = isTablet || isNarrowPhone;
   const debtRowGrid = isNarrowPhone
@@ -106,6 +108,10 @@ export function DebtBalancesSection({
     : `${T.spacing.md}px 0 ${T.spacing.md}px 46px`;
   const sectionTitle = isNarrowPhone ? "Credit Cards" : "Credit Card Balances";
   const sectionAccent = T.accent.portfolioDebt || T.status.amber;
+  const displayMoney = (value: number) => {
+    const formatted = fmt(value);
+    return privacyMode ? maskCurrencyText(formatted) : formatted;
+  };
   const sectionSubtitle = debts.length > 0
     ? `${debts.length} ${debts.length === 1 ? "card balance is" : "card balances are"} included in this audit.`
     : hasAvailableCards
@@ -226,7 +232,7 @@ export function DebtBalancesSection({
               }}
             >
               <Mono size={summaryMonoSize} weight={800} color={T._mode === "light" ? T.text.primary : sectionAccent}>
-                {fmt(totalBalance)}
+                {displayMoney(totalBalance)}
               </Mono>
             </div>
           )}
@@ -368,7 +374,7 @@ export function DebtBalancesSection({
                       }}
                     >
                       <Mono size={12.5} weight={800} color={sectionAccent}>
-                        {fmt(liveBalance)}
+                        {displayMoney(liveBalance)}
                       </Mono>
                     </button>
                     <button
@@ -487,7 +493,7 @@ export function DebtBalancesSection({
                           }}
                         >
                           <Mono size={12.5} weight={800} color={sectionAccent}>
-                            {fmt(liveBalance)}
+                            {displayMoney(liveBalance)}
                           </Mono>
                         </button>
                       ) : isOverridden && hasLiveBalance && debt.cardId ? (

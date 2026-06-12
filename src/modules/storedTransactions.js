@@ -1,4 +1,4 @@
-import { getStoredTransactions, TRANSACTIONS_STORAGE_KEY } from "./plaid.js";
+import { getStoredTransactions, TRANSACTIONS_STORAGE_KEY } from "./plaid/transactions.js";
 import { loadTransactionLinkOverrides } from "./transactionLinkOverrides.js";
 import { db } from "./utils.js";
 

@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  bucketPlaidAccountCount,
+  bucketPlaidDuration,
+  getPlaidInstitutionId,
+  isPlaidOAuthRedirectUri,
+  normalizePlaidLinkExitError,
+} from "./linkOAuth.js";
+
+describe("Plaid Link OAuth helpers", () => {
+  it("detects Plaid OAuth return URLs", () => {
+    expect(isPlaidOAuthRedirectUri("https://catalystcash.app/plaid-oauth?oauth_state_id=abc")).toBe(true);
+    expect(isPlaidOAuthRedirectUri("catalystcash://plaid-oauth?oauth_state_id=abc")).toBe(true);
+    expect(isPlaidOAuthRedirectUri("https://example.com/callback")).toBe(false);
+  });
+
+  it("buckets link metadata for telemetry", () => {
+    expect(bucketPlaidAccountCount(0)).toBe("0");
+    expect(bucketPlaidAccountCount(4)).toBe("4-5");
+    expect(bucketPlaidAccountCount(15)).toBe("11+");
+    expect(bucketPlaidDuration(4_999)).toBe("<5s");
+    expect(bucketPlaidDuration(30_000)).toBe("30-120s");
+  });
+
+  it("normalizes known Discover institution outages", () => {
+    const normalized = normalizePlaidLinkExitError(
+      { error_code: "INSTITUTION_NOT_RESPONDING", error_type: "INSTITUTION_ERROR" },
+      { institution: { institution_id: "ins_33", name: "Discover" } }
+    );
+    expect(getPlaidInstitutionId({ institution: { institution_id: "ins_33" } })).toBe("ins_33");
+    expect(normalized.knownIssueId).toBe("KI756737");
+    expect(normalized.retryable).toBe(false);
+  });
+});

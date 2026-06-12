@@ -1,3 +1,5 @@
+import { forwardToAmplitude } from "../lib/amplitude.js";
+
 const REVENUECAT_EVENT_LABELS = {
   INITIAL_PURCHASE: "New subscription",
   NON_RENEWING_PURCHASE: "Lifetime purchase",
@@ -14,6 +16,7 @@ const REVENUECAT_EVENT_LABELS = {
 const REVENUECAT_ALERT_EVENTS = new Set(Object.keys(REVENUECAT_EVENT_LABELS));
 const SUBSCRIBE_EVENTS = new Set(["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE", "RENEWAL", "PRODUCT_CHANGE", "UNCANCELLATION"]);
 const CANCEL_EVENTS = new Set(["CANCELLATION", "EXPIRATION", "BILLING_ISSUE", "REFUND"]);
+const REVENUECAT_CHURN_TELEMETRY_EVENTS = new Set(["EXPIRATION", "CANCELLATION", "RENEWAL", "BILLING_ISSUE", "UNCANCELLATION"]);
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -27,6 +30,11 @@ function cleanText(value, fallback = "", maxLength = 160) {
     .replace(/\s+/g, " ")
     .trim();
   return (text || fallback).slice(0, maxLength);
+}
+
+function sanitizeIdPart(value, fallback = "unknown", maxLength = 160) {
+  const text = cleanText(value, fallback, maxLength);
+  return (text || fallback).replace(/[^a-zA-Z0-9_.:@-]/g, "_").slice(0, maxLength);
 }
 
 function getRevenueCatAuthToken(request) {
@@ -81,6 +89,12 @@ function formatTimestamp(value) {
   }
 }
 
+function normalizeTimestampMs(value) {
+  const raw = Number(value);
+  if (!Number.isFinite(raw) || raw <= 0) return null;
+  return raw > 10_000_000_000 ? raw : raw * 1000;
+}
+
 function formatPrice(event = {}) {
   const amount =
     event.price_in_purchased_currency ??
@@ -102,6 +116,18 @@ async function shortHash(value) {
     .slice(0, 6)
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+}
+
+async function buildRevenueCatDedupeKey(eventType, event) {
+  const explicitId = sanitizeIdPart(event.id || event.event_id || event.eventId || "", "", 180);
+  if (explicitId) return explicitId;
+  const stableParts = [
+    eventType,
+    event.app_user_id || event.appUserId || event.original_app_user_id || "",
+    event.product_id || event.product_identifier || event.productId || "",
+    event.event_timestamp_ms || event.event_timestamp || event.purchased_at_ms || event.expiration_at_ms || "",
+  ];
+  return `derived:${await shortHash(stableParts.join("|"))}`;
 }
 
 function getEventColor(eventType) {
@@ -146,6 +172,92 @@ async function buildDiscordSubscriptionPayload(event) {
   };
 }
 
+function getExpirationState(event) {
+  const expirationMs = normalizeTimestampMs(event.expiration_at_ms);
+  if (!expirationMs) return "missing";
+  const referenceMs = normalizeTimestampMs(event.event_timestamp_ms || event.event_timestamp) || Date.now();
+  return expirationMs > referenceMs ? "future" : "now_or_past";
+}
+
+function getRevenueCatTelemetryMapping(eventType, event) {
+  if (!REVENUECAT_CHURN_TELEMETRY_EVENTS.has(eventType)) return null;
+  if (eventType === "EXPIRATION") return { event: "churned", type: "funnel" };
+  if (eventType === "RENEWAL") return { event: "subscription_renewed", type: "funnel" };
+  if (eventType === "BILLING_ISSUE") return { event: "billing_issue", type: "support" };
+  if (eventType === "UNCANCELLATION") return { event: "subscription_uncancelled", type: "support" };
+  if (eventType === "CANCELLATION") {
+    return getExpirationState(event) === "future"
+      ? { event: "cancel_scheduled", type: "support" }
+      : { event: "churned", type: "funnel" };
+  }
+  return null;
+}
+
+function buildRevenueCatTelemetryContext(eventType, event) {
+  const context = {
+    revenuecatEventType: eventType,
+    productPlan: inferPlan(event.product_id || event.product_identifier || event.productId || "", event),
+    store: cleanText(event.store, "unknown", 40),
+    environment: cleanText(event.environment, "unknown", 40),
+    expirationState: getExpirationState(event),
+  };
+  const periodType = cleanText(event.period_type || event.product_plan_identifier || "", "", 60);
+  if (periodType) context.periodType = periodType;
+  const cancelReason = cleanText(event.cancel_reason || event.cancellation_reason || "", "", 120);
+  if (cancelReason && (eventType === "CANCELLATION" || eventType === "BILLING_ISSUE")) {
+    context.cancelReason = cancelReason;
+  }
+  return context;
+}
+
+async function buildRevenueCatTelemetryEntry(eventType, event, dedupeKey) {
+  const appUserHash = await shortHash(event.app_user_id || event.appUserId || event.original_app_user_id || "");
+  const mapping = getRevenueCatTelemetryMapping(eventType, event);
+  if (!mapping) return null;
+  return {
+    event: mapping.event,
+    type: mapping.type,
+    deviceId: appUserHash ? `rc:hash:${appUserHash}` : "rc:unknown",
+    timestamp: formatTimestamp(event.event_timestamp_ms || event.event_timestamp || event.purchased_at_ms) || new Date().toISOString(),
+    context: buildRevenueCatTelemetryContext(eventType, event),
+    insertId: `revenuecat:${sanitizeIdPart(dedupeKey, "unknown", 120)}:${mapping.event}`.slice(0, 160),
+  };
+}
+
+async function reserveRevenueCatWebhookEvent(db, dedupeKey, eventType, telemetryEntry) {
+  if (!db) return { reserved: true, noDb: true };
+  const result = await db.prepare(
+    `INSERT OR IGNORE INTO revenuecat_webhook_events (event_id, event_type, telemetry_event_name, telemetry_event_type)
+     VALUES (?, ?, ?, ?)`
+  ).bind(
+    dedupeKey,
+    eventType,
+    telemetryEntry?.event || null,
+    telemetryEntry?.type || null
+  ).run();
+  const changes = Number(result?.meta?.changes ?? result?.changes ?? 1);
+  return { reserved: changes > 0, noDb: false };
+}
+
+async function releaseRevenueCatWebhookEvent(db, dedupeKey) {
+  if (!db || !dedupeKey) return;
+  await db.prepare("DELETE FROM revenuecat_webhook_events WHERE event_id = ?").bind(dedupeKey).run().catch(() => {});
+}
+
+async function persistRevenueCatTelemetry(db, entry) {
+  if (!db || !entry) return;
+  await db.prepare(
+    `INSERT INTO telemetry_events (event_name, event_type, device_id, created_at, context_json)
+     VALUES (?, ?, ?, ?, ?)`
+  ).bind(
+    entry.event,
+    entry.type,
+    entry.deviceId,
+    entry.timestamp,
+    entry.context ? JSON.stringify(entry.context) : null
+  ).run();
+}
+
 async function postSubscriptionDiscordWebhook(env, event) {
   const webhook = cleanText(env.DISCORD_SUBSCRIPTION_WEBHOOK_URL, "", 600);
   if (!webhook) {
@@ -166,7 +278,7 @@ async function postSubscriptionDiscordWebhook(env, event) {
   return { ok: true };
 }
 
-export async function handleRevenueCatWebhookRoute({ request, url, env, workerLog }) {
+export async function handleRevenueCatWebhookRoute({ request, url, env, ctx, workerLog }) {
   if (url.pathname !== "/revenuecat/webhook") return null;
   if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
 
@@ -186,12 +298,38 @@ export async function handleRevenueCatWebhookRoute({ request, url, env, workerLo
     return jsonResponse({ ok: true, ignored: true, eventType: eventType || "unknown" });
   }
 
+  const dedupeKey = await buildRevenueCatDedupeKey(eventType, event);
+  const telemetryEntry = await buildRevenueCatTelemetryEntry(eventType, event, dedupeKey);
+  let telemetryScheduled = false;
+
+  if (telemetryEntry) {
+    let reservation;
+    try {
+      reservation = await reserveRevenueCatWebhookEvent(env.DB, dedupeKey, eventType, telemetryEntry);
+      if (!reservation.reserved) {
+        return jsonResponse({ ok: true, duplicate: true, eventType });
+      }
+      await persistRevenueCatTelemetry(env.DB, telemetryEntry);
+      telemetryScheduled = forwardToAmplitude(env, ctx, telemetryEntry, workerLog);
+    } catch (error) {
+      await releaseRevenueCatWebhookEvent(env.DB, dedupeKey);
+      workerLog?.(env, "warn", "revenuecat-webhook", "Lifecycle telemetry persistence failed.", {
+        eventType,
+        error: String(error?.message || error),
+      });
+      return jsonResponse({ error: "telemetry_persist_failed" }, 500);
+    }
+  }
+
   const result = await postSubscriptionDiscordWebhook(env, event);
   if (!result.ok) {
     workerLog?.(env, "warn", "revenuecat-webhook", "Subscription Discord alert failed.", {
       eventType,
       error: result.error,
     });
+    if (telemetryEntry) {
+      return jsonResponse({ ok: true, eventType, telemetry: telemetryScheduled ? "forwarded" : "recorded" });
+    }
     return jsonResponse({ error: result.error }, result.status);
   }
 
@@ -199,6 +337,8 @@ export async function handleRevenueCatWebhookRoute({ request, url, env, workerLo
 }
 
 export const revenueCatWebhookTestInternals = {
+  buildRevenueCatDedupeKey,
   buildDiscordSubscriptionPayload,
+  buildRevenueCatTelemetryEntry,
   inferPlan,
 };

@@ -235,6 +235,7 @@ describe("funnelAnalytics", () => {
       const sanitized = buildInteractionTelemetryContext({
         layoutVariant: "proof_led",
         requestedVariant: "proof_led",
+        experimentArm: "treatment",
         surface: "paywall",
         source: "settings",
         mode: "best-card",
