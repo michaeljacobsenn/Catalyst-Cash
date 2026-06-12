@@ -447,7 +447,18 @@ export interface AuditRecord {
   demoScenarioName?: string;
   moveChecks: MoveCheckState;
   moveAssignments?: Record<string, { sourceAccountId?: string; targetAccountId?: string }>;
-  appliedMoveEffects?: Record<string, boolean>;
+  appliedMoveEffects?: Record<string, boolean | {
+    applied: true;
+    appliedAt?: string;
+    inverse: {
+      cards?: Array<{ id: string; balance: unknown }>;
+      bankAccounts?: Array<{ id: string; balance: unknown }>;
+      financialConfig?: {
+        fields?: Array<{ key: string; value: unknown; existed?: boolean }>;
+        nonCardDebts?: Array<{ index: number; id?: string | null; balance: unknown }>;
+      };
+    };
+  }>;
   demoPortfolio?: DemoPortfolio;
 }
 
@@ -712,6 +723,8 @@ export interface Renewal {
   isWaived?: boolean;
   isCancelled?: boolean;
   cancelledAt?: string;
+  negotiatedAt?: string;
+  savingsOutcomeKind?: "negotiated";
   status?: "active" | "skipped" | "cancelled";
   skipDate?: string;
   skippedAt?: string;

@@ -2333,15 +2333,35 @@ export class RateLimiter {
 export async function peekRateLimit(deviceId, tier, isChat, env) {
   const { limit, periodKey, resetAt } = getQuotaWindow(tier, isChat);
   const type = isChat ? "chat" : "audit";
-  const limitName = `${tier}-${sanitizeRateLimitKeyPart(deviceId, "unknown")}-${type}`;
+  const identityKey = sanitizeRateLimitKeyPart(deviceId, "unknown");
+  const limitName = `${tier}-${identityKey}-${type}`;
 
-  return peekNamedRateLimit({
+  const result = await peekNamedRateLimit({
     key: limitName,
     periodKey,
     limit,
     resetAt,
     env,
   });
+
+  if (tier !== "free" || !isChat || !env.RATE_LIMITER) return result;
+
+  const proChatKey = `pro-${identityKey}-chat`;
+  const proChatId = env.RATE_LIMITER.idFromName(proChatKey);
+  const proChatStub = env.RATE_LIMITER.get(proChatId);
+  const proChatRes = await proChatStub.fetch(`http://internal/?periodKey=${encodeURIComponent(periodKey)}&commit=false`);
+  const { count: proChatCount = 0 } = await proChatRes.json();
+  const priorUsageOffset = Math.max(0, Number(proChatCount) || 0);
+  if (priorUsageOffset <= 0) return result;
+
+  const combinedCount = result.count + priorUsageOffset;
+  return {
+    ...result,
+    allowed: combinedCount < result.limit,
+    remaining: Math.max(0, result.limit - combinedCount),
+    count: combinedCount,
+    priorUsageOffset,
+  };
 }
 
 function sanitizeRateLimitKeyPart(value, fallback = "unknown") {
@@ -2463,11 +2483,12 @@ export async function commitRateLimit(rateResult, env) {
 
   const res = await stub.fetch(`http://internal/?periodKey=${encodeURIComponent(rateResult.periodKey)}&commit=true`);
   const { count } = await res.json();
+  const totalCount = count + Math.max(0, Number(rateResult.priorUsageOffset) || 0);
 
   return {
     ...rateResult,
-    count,
-    remaining: Math.max(0, rateResult.limit - count),
+    count: totalCount,
+    remaining: Math.max(0, rateResult.limit - totalCount),
   };
 }
 

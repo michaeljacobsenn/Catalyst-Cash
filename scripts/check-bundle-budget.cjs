@@ -10,9 +10,9 @@ const budgets = {
   appChunk: 160000,
   portfolioShell: 5700, // +merchant BrandMark fallback coverage (2026-06-07)
   cardPortfolio: 92000, // +merchant BrandMark/domain coverage (2026-06-07)
-  cardWizard: 91000, // +Best Card offer expiry filtering context (2026-06-07)
+  cardWizard: 94500, // +value-proof rewards context and freshness trust UI (2026-06-12)
   inputForm: 134000,
-  settingsTab: 60000,
+  settingsTab: 64500, // +trust/consent settings controls from finalization pass (2026-06-12)
   setupWizard: 45000,
   marketData: 45000,
   spreadsheet: 7000,

@@ -10,6 +10,7 @@ import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
 import { Check, ChevronUp, CreditCard, Edit3, Gift, Landmark, Plus, Trash2 } from "../icons";
 import { formatPublicWelcomeBonusTitle, getBrowseablePublicWelcomeBonusesForCards } from "../publicWelcomeBonusCatalog.js";
+import CatalogFreshnessPill, { getCatalogEntryFreshnessLabel, getCatalogFreshnessDate } from "../rewards/CatalogFreshnessPill.js";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
 import SearchableSelect from "../SearchableSelect.js";
 import type { SignupBonus } from "../signupBonuses.js";
@@ -220,6 +221,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   const activeCount = progressList.filter((item) => item.status !== "completed" && item.status !== "expired").length;
   const activeProgressList = progressList.filter((item) => item.status !== "completed" && item.status !== "expired");
   const retiredProgressList = progressList.filter((item) => item.status === "completed" || item.status === "expired");
+  const catalogFreshnessDate = getCatalogFreshnessDate(new Date(), activeCreditCards);
   const missingProgressCount = linkedTrackingLocked ? 0 : activeProgressList.filter((item) => item.dataStatus === "missing").length;
   const cachedProgressCount = linkedTrackingLocked ? 0 : activeProgressList.filter((item) => item.dataStatus === "cached").length;
   const totalRewardValue = activeProgressList.reduce((sum, item) => sum + item.rewardValue, 0);
@@ -402,6 +404,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   };
 
   const trackCatalogBonus = (catalogBonus: BrowseablePublicWelcomeBonus) => {
+    const catalogFreshness = catalogBonus as Record<string, unknown>;
     if (bonuses.length >= MAX_TRACKED_SIGNUP_BONUSES) {
       haptic.warning();
       toast.warning(`You're tracking the max of ${MAX_TRACKED_SIGNUP_BONUSES} welcome bonuses. Archive or remove one to add another.`);
@@ -427,6 +430,8 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       startDate,
       endDate,
       manualSpent: 0,
+      verifiedAt: catalogBonus.verifiedAt ?? null,
+      reviewedAt: catalogFreshness.reviewedAt ?? catalogFreshness.lastReviewed ?? null,
       notes: noteParts.join(" "),
     }])[0];
     if (!normalized) {
@@ -518,6 +523,9 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
             </div>
             <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 5, maxWidth: 520 }}>
               Track issuer welcome offers and let synced card transactions monitor spend windows, deadlines, and completion.
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 7 }}>
+              <CatalogFreshnessPill cards={activeCreditCards} compact />
             </div>
             {(linkedTrackingLocked || missingProgressCount > 0 || cachedProgressCount > 0) && (
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 7 }}>
@@ -779,6 +787,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
             const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Pending" : formatMoney(item.totalSpend);
             const hasManualSpend = Number(item.bonus.manualSpent) > 0;
             const showNotes = Boolean(item.bonus.notes && !isAutoCatalogBonusNote(item.bonus.notes));
+            const freshnessLabel = getCatalogEntryFreshnessLabel(item.bonus as unknown as Record<string, unknown>, catalogFreshnessDate);
             const issuerLabel = item.card?.institution || item.card?.issuer || item.bonus.cardName || "Institution";
             return (
               <div key={item.bonus.id} data-rewards-list-row="welcome-bonus" style={trackedBonusRowStyle(tone)}>
@@ -855,6 +864,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                 {item.dataStatus === "cached" ? (
                   <BonusMeta icon={<Check size={11} />} label="last known progress" />
                 ) : null}
+                {freshnessLabel ? <BonusMeta icon={<Check size={11} />} label={freshnessLabel} /> : null}
                 {showNotes ? <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>{item.bonus.notes}</div> : null}
               </div>
             );
@@ -871,6 +881,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
             const statusLabel = item.status === "completed" ? "Goal hit" : "Expired";
             const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Pending" : formatMoney(item.totalSpend);
             const showNotes = Boolean(item.bonus.notes && !isAutoCatalogBonusNote(item.bonus.notes));
+            const freshnessLabel = getCatalogEntryFreshnessLabel(item.bonus as unknown as Record<string, unknown>, catalogFreshnessDate);
             const issuerLabel = item.card?.institution || item.card?.issuer || item.bonus.cardName || "Institution";
             return (
               <div key={item.bonus.id} data-rewards-list-row="welcome-bonus-retired" style={trackedBonusRowStyle(tone)}>
@@ -906,6 +917,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                   <MiniStat label="Pace" value={statusLabel} />
                   <MiniStat label="Bonus yield" value={`${item.bonusYield}%`} />
                 </div>
+                {freshnessLabel ? <BonusMeta icon={<Check size={11} />} label={freshnessLabel} /> : null}
                 {showNotes ? <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45 }}>{item.bonus.notes}</div> : null}
               </div>
             );
@@ -1011,6 +1023,7 @@ function CatalogBonusRow({
   const issuerLabel = catalogBonus.issuer || "Institution";
   const rewardLabel = formatKnownBonusReward(catalogBonus);
   const spendLabel = formatKnownBonusSpend(catalogBonus);
+  const freshnessLabel = getCatalogEntryFreshnessLabel(catalogBonus as Record<string, unknown>, getCatalogFreshnessDate());
   return (
     <div data-rewards-list-row="catalog-bonus" style={catalogBrowseRowStyle(T.status.purple)}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
@@ -1053,10 +1066,10 @@ function CatalogBonusRow({
           <Plus size={13} /> Track
         </button>
       </div>
-      {catalogBonus.notes ? (
+      {catalogBonus.notes || freshnessLabel ? (
         <div style={catalogBrowseNoteStyle}>
           <Check size={11} style={{ flexShrink: 0, color: T.text.dim }} />
-          {catalogBonus.notes}
+          <span>{freshnessLabel}{freshnessLabel && catalogBonus.notes ? ". " : ""}{catalogBonus.notes || ""}</span>
         </div>
       ) : null}
     </div>

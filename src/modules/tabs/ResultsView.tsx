@@ -20,7 +20,9 @@ import {
   type LucideIcon,
 } from "../icons";
 import { InlineTooltip as UIInlineTooltip } from "../ui.js";
+import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import { fmtLongDate, fmtMoney, stripPaycheckParens } from "../utils.js";
+import { useValueProof } from "../valueProof/useValueProof.js";
 import AuditExportSheet from "./AuditExportSheet.js";
 import {
   buildActionPreviewRows,
@@ -235,6 +237,16 @@ function getAlertFindingPresentation(level: AlertFindingLevel | null): { severit
     default:
       return { severity: "info", title: "No urgent audit findings." };
   }
+}
+
+function formatValueProofCents(cents: number, privacyMode: boolean) {
+  const value = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: Math.round(cents) % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: Math.round(cents) % 100 === 0 ? 0 : 2,
+  }).format(Math.max(0, Math.round(cents)) / 100);
+  return privacyMode ? maskCurrencyText(value) : value;
 }
 
 function formatAuditDateLabel(value: string) {
@@ -525,6 +537,9 @@ export default memo(function ResultsView({
   const { cards, bankAccounts } = usePortfolio();
   const { financialConfig } = useSettings();
   const { navTo } = useNavigation() as NavigationApi;
+  const privacyMode = usePrivacyMode();
+  const valueProof = useValueProof();
+  const moveSavingsCents = valueProof.display.components.find((component) => component.component === "move_savings")?.foundCents || 0;
 
   const [showExportSheet, setShowExportSheet] = useState<boolean>(false);
   const [expandedFindings, setExpandedFindings] = useState<Record<string, boolean>>({});
@@ -1274,6 +1289,16 @@ export default memo(function ResultsView({
                 {tacticalPlaybookFallback.message}
               </div>
             )}
+            {moveSavingsCents > 0 ? (
+              <div style={{ marginBottom: 12, padding: "10px 0", borderTop: `1px solid ${T.accent.emerald}33`, borderBottom: `1px solid ${T.border.subtle}` }}>
+                <div style={{ fontSize: 11, fontWeight: 850, color: T.accent.emerald, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase", marginBottom: 4 }}>
+                  Confirmed move savings
+                </div>
+                <div style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.5 }}>
+                  {formatValueProofCents(moveSavingsCents, privacyMode)} from completed moves with explicit savings outcomes.
+                </div>
+              </div>
+            ) : null}
             <div style={{ display: "grid", gap: 12 }}>
               {displayMoveItems.map((moveItem: ParsedMoveItem, index: number) => (
                 <MoveRow

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Mock db
 const mockDb = { store: {}, get: vi.fn(), set: vi.fn(), del: vi.fn() };
-mockDb.get.mockImplementation((key) => Promise.resolve(mockDb.store[key] || null));
+mockDb.get.mockImplementation((key) => Promise.resolve(Object.prototype.hasOwnProperty.call(mockDb.store, key) ? mockDb.store[key] : null));
 mockDb.set.mockImplementation((key, value) => {
   mockDb.store[key] = value;
   return Promise.resolve();
@@ -19,13 +19,21 @@ const {
   trackFunnel,
   hasFunnelEvent,
   getFunnelEvents,
+  getFunnelDeliveryState,
+  retryUndeliveredFunnelMilestones,
   trackSupportEvent,
+  getTelemetryAnalyticsEnabled,
+  setTelemetryAnalyticsEnabled,
   getSupportEvents,
   VALID_PLAID_TELEMETRY_EVENTS,
   PLAID_TELEMETRY_CONTEXT_KEYS,
   isValidPlaidTelemetryEvent,
   buildPlaidTelemetryContext,
   trackPlaidTelemetry,
+  VALID_INTERACTION_EVENTS,
+  INTERACTION_CONTEXT_KEYS,
+  buildInteractionTelemetryContext,
+  trackInteraction,
 } = await import("./funnelAnalytics.js");
 
 const REQUIRED_PHASE_0_PLAID_EVENTS = [
@@ -51,6 +59,10 @@ describe("funnelAnalytics", () => {
     mockDb.store = {};
     mockDb.get.mockClear();
     mockDb.set.mockClear();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   describe("trackFunnel", () => {
@@ -85,6 +97,42 @@ describe("funnelAnalytics", () => {
       const events = await getFunnelEvents();
       expect(Object.keys(events)).toHaveLength(3);
     });
+
+    it("tracks Worker-204 delivery acknowledgements separately from local recording", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await trackFunnel("setup_started");
+      const state = await getFunnelDeliveryState();
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(state.setup_started.recordedAt).toBeGreaterThan(0);
+      expect(state.setup_started.lastAttemptAt).toBeGreaterThan(0);
+      expect(state.setup_started.deliveredAt).toBeGreaterThan(0);
+
+      await trackFunnel("setup_started");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("retries recorded-but-undelivered milestones only after the backoff", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+      mockDb.store["funnel-events"] = {
+        setup_started: { recordedAt: 1000, lastAttemptAt: 1000 },
+      };
+
+      vi.spyOn(Date, "now").mockReturnValue(1000 + 60 * 1000);
+      await retryUndeliveredFunnelMilestones();
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      Date.now.mockReturnValue(1000 + 6 * 60 * 60 * 1000 + 1);
+      await retryUndeliveredFunnelMilestones();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const state = await getFunnelDeliveryState();
+      expect(state.setup_started.deliveredAt).toBeGreaterThan(0);
+    });
   });
 
   describe("hasFunnelEvent", () => {
@@ -95,6 +143,33 @@ describe("funnelAnalytics", () => {
     it("returns true after recording", async () => {
       await trackFunnel("bank_connected");
       expect(await hasFunnelEvent("bank_connected")).toBe(true);
+    });
+  });
+
+  describe("analytics consent", () => {
+    it("defaults sharing anonymous usage analytics on and persists opt-out state", async () => {
+      await expect(getTelemetryAnalyticsEnabled()).resolves.toBe(true);
+      await setTelemetryAnalyticsEnabled(false);
+      await expect(getTelemetryAnalyticsEnabled()).resolves.toBe(false);
+      await setTelemetryAnalyticsEnabled(true);
+      await expect(getTelemetryAnalyticsEnabled()).resolves.toBe(true);
+    });
+
+    it("gates funnel, support, Plaid, and interaction network dispatch while preserving local milestones", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+      await setTelemetryAnalyticsEnabled(false);
+
+      await trackFunnel("setup_started");
+      await trackSupportEvent("restore_failed", { reason: "corrupt" });
+      await trackPlaidTelemetry("plaid_link_started", { tier: "free" });
+      await trackInteraction("paywall_view", { layoutVariant: "feature_led" });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      const events = await getFunnelEvents();
+      expect(events.setup_started).toBeGreaterThan(0);
+      expect(await getSupportEvents()).toHaveLength(1);
     });
   });
 
@@ -138,6 +213,67 @@ describe("funnelAnalytics", () => {
       }
       const events = await getSupportEvents();
       expect(events.length).toBeLessThanOrEqual(100);
+    });
+  });
+
+  describe("Interaction telemetry allowlist and context sanitizer", () => {
+    it("recognizes Phase 2 interaction events", () => {
+      expect(Array.from(VALID_INTERACTION_EVENTS).sort()).toEqual([
+        "demo_exited",
+        "demo_loaded",
+        "first_best_card_lookup",
+        "freshness_badge_tapped",
+        "notification_tapped",
+        "paywall_view",
+        "savings_outcome_recorded",
+        "value_proof_breakdown_opened",
+        "value_proof_viewed",
+      ].sort());
+    });
+
+    it("keeps only allowlisted low-risk interaction context", () => {
+      const sanitized = buildInteractionTelemetryContext({
+        layoutVariant: "proof_led",
+        requestedVariant: "proof_led",
+        surface: "paywall",
+        source: "settings",
+        mode: "best-card",
+        category: "groceries",
+        matchSource: "keyword",
+        hasAmount: true,
+        healthy: true,
+        demo: false,
+        scenarioId: "payday_proof",
+        ruleId: "payday-ready",
+        outcome: "recorded",
+        status: "success",
+        badge: "stale",
+        variant: "compact",
+        reason: "tap",
+        merchantName: "Sensitive Store",
+        accountBalance: 1000,
+        cardId: "card-secret",
+        raw: { nested: true },
+      });
+
+      expect(Object.keys(sanitized).sort()).toEqual(Array.from(INTERACTION_CONTEXT_KEYS).sort());
+      expect(JSON.stringify(sanitized)).not.toContain("Sensitive Store");
+      expect(JSON.stringify(sanitized)).not.toContain("card-secret");
+    });
+
+    it("sends valid interactions in production when consent is enabled", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(trackInteraction("paywall_view", { layoutVariant: "feature_led" })).resolves.toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const request = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(request).toMatchObject({
+        event: "paywall_view",
+        type: "funnel",
+        context: { layoutVariant: "feature_led" },
+      });
     });
   });
 

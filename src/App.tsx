@@ -33,7 +33,7 @@
     withDemoPersistenceBypass,
   } from "./modules/demoReset.js";
   import { DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getDemoFeatureOutline, getDemoScenarioMeta, getNextDemoScenarioId } from "./modules/demoScenarioMeta.js";
-  import { applyManualMoveCompletion } from "./modules/manualMoveCompletion.js";
+  import { applyManualMoveCompletion, restoreManualMoveCompletion } from "./modules/manualMoveCompletion.js";
   import { getMoveAssignmentOptions } from "./modules/moveSemantics.js";
   import { useAudit } from "./modules/contexts/AuditContext.js";
   import type { AppTab } from "./modules/contexts/NavigationContext.js";
@@ -44,6 +44,7 @@
   import { useSettings } from "./modules/contexts/SettingsContext.js";
   import { ThemeProvider } from "./modules/contexts/ThemeContext.js";
   import { installGlobalHandlers } from "./modules/errorReporter.js";
+  import { trackAppOpened, trackDemoExited, trackDemoLoaded } from "./modules/funnelAnalytics.js";
   import { normalizeAppError } from "./modules/appErrors.js";
   import { haptic } from "./modules/haptics.js";
   import LockScreen from "./modules/LockScreen.js";
@@ -68,6 +69,7 @@ const NotificationPrePrompt = lazy(loadNotificationPrePrompt);
 const loadOverlayManager = () => import("./modules/overlays/OverlayManager.js");
 const OverlayManager = lazy(loadOverlayManager);
 const AppStoreRatingPrompt = lazy(() => import("./modules/AppStoreRatingPrompt.js"));
+const loadNotificationRuleScheduler = () => import("./modules/notificationRules/scheduler.js");
 const MIN_LAUNCH_SCREEN_MS = 1100;
 
 type AppToastApi = Window["toast"];
@@ -75,6 +77,7 @@ type AppToastApi = Window["toast"];
 interface AppFinancialConfigExtras {
   valuations?: Record<string, unknown>;
   isDemoConfig?: boolean;
+  _demoStage?: string;
   _preDemoSnapshot?: Record<string, unknown>;
   _preDemoPortfolioSnapshot?: {
     cards?: CardType[];
@@ -439,11 +442,26 @@ function CatalystCashShell() {
 
   const [proEnabled, setProEnabled] = useState(false);
   useBootServices(setProEnabled);
+  const demoActive = Boolean(current?.isTest || isDemoFinancialConfig(financialConfig));
   const refreshCurrentAppState = useCallback(
-    () => refreshAppState(renderedBaseTab),
-    [refreshAppState, renderedBaseTab]
+    async () => {
+      await refreshAppState(renderedBaseTab);
+      const { evaluateAndScheduleNotificationRules } = await loadNotificationRuleScheduler();
+      await evaluateAndScheduleNotificationRules({
+        renewals,
+        cards,
+        financialConfig: financialConfig as CatalystCashConfig,
+        demoActive,
+      }).catch((error) => log.warn("notification-rules", "Foreground notification rule evaluation failed", { error }));
+    },
+    [cards, demoActive, financialConfig, refreshAppState, renderedBaseTab, renewals]
   );
   useAppForegroundRefresh(ready, refreshCurrentAppState);
+
+  useEffect(() => {
+    if (!ready) return;
+    void trackAppOpened();
+  }, [ready]);
   useDeepLinkRouting(navTo);
   useNotificationDeepLinks(navTo);
 
@@ -451,7 +469,6 @@ function CatalystCashShell() {
     cards,
     extendedFinancialConfig.valuations
   );
-  const demoActive = Boolean(current?.isTest || isDemoFinancialConfig(financialConfig));
 
   useEffect(() => {
     if (!ready || !onboardingComplete || demoActive) return;
@@ -532,10 +549,42 @@ function CatalystCashShell() {
       const currentMove = Number.isInteger(moveIndex) ? current?.parsed?.moveItems?.[moveIndex] : null;
       const move = displayedMove || currentMove || null;
       const isCurrentlyChecked = getMoveCheckedState(moveChecks, moveKey, move);
-      const alreadyApplied = Boolean(current?.appliedMoveEffects?.[moveKey]);
+      const appliedEffectRecord = current?.appliedMoveEffects?.[moveKey];
+      const alreadyApplied = Boolean(appliedEffectRecord);
       const currentAssignment = current?.moveAssignments?.[moveKey] || null;
       if (isCurrentlyChecked && alreadyApplied) {
-        window.toast?.info?.("This move already updated your manual balances. Edit Portfolio or Settings if you need to change it.");
+        const restored = restoreManualMoveCompletion({
+          effect: appliedEffectRecord,
+          cards,
+          bankAccounts,
+          financialConfig,
+        });
+        if (!restored.restored) {
+          window.toast?.info?.("This move already updated your manual balances. Edit Portfolio or Settings if you need to change it.");
+          return;
+        }
+
+        if (restored.updatedCards !== cards) setCards(restored.updatedCards);
+        if (restored.updatedBankAccounts !== bankAccounts) setBankAccounts(restored.updatedBankAccounts);
+        if (restored.updatedFinancialConfig !== financialConfig) setFinancialConfig(restored.updatedFinancialConfig);
+        const nextAppliedMoveEffects = { ...(current?.appliedMoveEffects || {}) };
+        delete nextAppliedMoveEffects[moveKey];
+        const n = { ...moveChecks, [moveKey]: false };
+        setMoveChecks(n);
+        await db.set("move-states", n);
+        if (current) {
+          const updatedCurrent = normalizeAuditRecordNextAction({
+            ...current,
+            moveChecks: n,
+            appliedMoveEffects: nextAppliedMoveEffects,
+          }) as AuditRecord;
+          setCurrent(updatedCurrent);
+          await db.set("current-audit", updatedCurrent);
+          const nh = normalizeAuditHistoryNextAction(history.map(a => (a.ts === current.ts ? updatedCurrent : a))) as AuditRecord[];
+          setHistory(nh);
+          await db.set("audit-history", nh);
+        }
+        window.toast?.success?.("Balances restored");
         return;
       }
 
@@ -552,11 +601,13 @@ function CatalystCashShell() {
           assignment: currentAssignment,
         });
         if (assignmentOptions.targetOptions.length > 1 && !currentAssignment?.targetAccountId) {
-          window.toast?.info?.("Choose where this move should land before checking it off.");
+          const choices = assignmentOptions.targetOptions.map((option) => option.label).join(", ");
+          window.toast?.info?.(`Choose where this move should land before checking it off: ${choices}.`);
           return;
         }
         if (assignmentOptions.sourceOptions.length > 1 && !currentAssignment?.sourceAccountId) {
-          window.toast?.info?.("Choose the funding source before checking this move off.");
+          const choices = assignmentOptions.sourceOptions.map((option) => option.label).join(", ");
+          window.toast?.info?.(`Choose the funding source before checking this move off: ${choices}.`);
           return;
         }
         const effect = applyManualMoveCompletion({
@@ -571,8 +622,44 @@ function CatalystCashShell() {
           if (effect.updatedCards !== cards) setCards(effect.updatedCards);
           if (effect.updatedBankAccounts !== bankAccounts) setBankAccounts(effect.updatedBankAccounts);
           if (effect.updatedFinancialConfig !== financialConfig) setFinancialConfig(effect.updatedFinancialConfig);
-          nextAppliedMoveEffects = { ...nextAppliedMoveEffects, [moveKey]: true };
-          window.toast?.success?.(effect.summary || "Updated manual balances.");
+          nextAppliedMoveEffects = { ...nextAppliedMoveEffects, [moveKey]: effect.effect || true };
+          window.toast?.success?.(effect.summary || "Updated manual balances.", effect.effect ? {
+            duration: 7000,
+            action: {
+              label: "Undo",
+              fn: () => {
+                const restored = restoreManualMoveCompletion({
+                  effect: effect.effect,
+                  cards: effect.updatedCards,
+                  bankAccounts: effect.updatedBankAccounts,
+                  financialConfig: effect.updatedFinancialConfig,
+                });
+                if (!restored.restored || !current) {
+                  window.toast?.info?.("This move already updated your manual balances. Edit Portfolio or Settings if you need to change it.");
+                  return;
+                }
+                if (restored.updatedCards !== effect.updatedCards) setCards(restored.updatedCards);
+                if (restored.updatedBankAccounts !== effect.updatedBankAccounts) setBankAccounts(restored.updatedBankAccounts);
+                if (restored.updatedFinancialConfig !== effect.updatedFinancialConfig) setFinancialConfig(restored.updatedFinancialConfig);
+                const restoredAppliedMoveEffects = { ...nextAppliedMoveEffects };
+                delete restoredAppliedMoveEffects[moveKey];
+                const restoredMoveChecks = { ...moveChecks, [moveKey]: false };
+                setMoveChecks(restoredMoveChecks);
+                void db.set("move-states", restoredMoveChecks);
+                const restoredCurrent = normalizeAuditRecordNextAction({
+                  ...current,
+                  moveChecks: restoredMoveChecks,
+                  appliedMoveEffects: restoredAppliedMoveEffects,
+                }) as AuditRecord;
+                setCurrent(restoredCurrent);
+                void db.set("current-audit", restoredCurrent);
+                const restoredHistory = normalizeAuditHistoryNextAction(history.map(a => (a.ts === current.ts ? restoredCurrent : a))) as AuditRecord[];
+                setHistory(restoredHistory);
+                void db.set("audit-history", restoredHistory);
+                window.toast?.success?.("Balances restored");
+              },
+            },
+          } : undefined);
         }
       }
 
@@ -669,10 +756,12 @@ function CatalystCashShell() {
 
     toast.success(`Demo loaded: ${payload.demoScenarioMeta?.name || "Scenario"}`);
     haptic.majorSave();
+    void trackDemoLoaded(scenarioId);
   };
 
   const restorePreDemoState = useCallback(
-    async ({ preserveRealAudit = true, suppressToast = false }: { preserveRealAudit?: boolean; suppressToast?: boolean } = {}) => {
+    async ({ preserveRealAudit = true, suppressToast = false, suppressTelemetry = false }: { preserveRealAudit?: boolean; suppressToast?: boolean; suppressTelemetry?: boolean } = {}) => {
+      const demoScenarioId = current?.demoScenarioId || extendedFinancialConfig._demoStage || null;
       await withDemoPersistenceBypass(async () => {
         const cleanedHistory = normalizeAuditHistoryNextAction(history.filter(a => !a.isTest && !a.isDemoHistory)) as AuditRecord[];
         setHistory(cleanedHistory);
@@ -751,10 +840,12 @@ function CatalystCashShell() {
           await db.set("renewals", realRenewals);
         }
       });
+      if (!suppressTelemetry) void trackDemoExited(demoScenarioId);
     },
     [
       bankAccounts,
       cards,
+      current?.demoScenarioId,
       extendedFinancialConfig,
       history,
       renewals,
@@ -775,7 +866,7 @@ function CatalystCashShell() {
     if (!extendedFinancialConfig.isDemoConfig && !current?.isTest && !history.some((auditEntry) => auditEntry.isDemoHistory)) {
       return;
     }
-    void restorePreDemoState({ suppressToast: true });
+    void restorePreDemoState({ suppressToast: true, suppressTelemetry: true });
   }, [current?.isTest, extendedFinancialConfig.isDemoConfig, history, ready, restorePreDemoState]);
 
   const handleRefreshDashboard = async () => {

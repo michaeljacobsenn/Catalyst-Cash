@@ -10,6 +10,7 @@ import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
 import { Check, ChevronUp, Edit3, Gift, Plus, Target, Trash2 } from "../icons";
 import { formatPublicOfferTitle, getBrowseablePublicOffersForCards } from "../publicOffersCatalog.js";
+import CatalogFreshnessPill, { getCatalogEntryFreshnessLabel, getCatalogFreshnessDate } from "../rewards/CatalogFreshnessPill.js";
 import {
   getEffectiveRewardOfferUsedValue,
   getManualRewardOfferUsedValue,
@@ -180,6 +181,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
     .sort((left, right) => String(left.expiresAt).localeCompare(String(right.expiresAt)))[0] || null;
   const visibleOffers = showAllOffers ? actionableOffers : actionableOffers.slice(0, 3);
   const visibleRetiredOffers = showAllOffers ? retiredOffers : retiredOffers.slice(0, 2);
+  const catalogFreshnessDate = getCatalogFreshnessDate(new Date(), activeCreditCards);
   const cardGroups = useMemo(
     () => buildCardSelectionGroups(activeCreditCards, getShortCardLabel) as Array<{ label: string; cards: PortfolioCard[] }>,
     [activeCreditCards]
@@ -296,6 +298,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
   }, [activeCreditCards, trackedOfferIds]);
 
   const trackCatalogOffer = (catalogOffer: BrowseablePublicOffer) => {
+    const catalogFreshness = catalogOffer as Record<string, unknown>;
     if (activeOffers.length >= MAX_TRACKED_OFFERS) {
       haptic.warning();
       toast.warning(`You're tracking the max of ${MAX_TRACKED_OFFERS} offers. Remove one to add another.`);
@@ -316,6 +319,8 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
       expiresAt: catalogOffer.expiresAt ?? null,
       period: catalogOffer.period ?? null,
       periodLimit: catalogOffer.periodLimit ?? null,
+      verifiedAt: catalogFreshness.verifiedAt ?? null,
+      reviewedAt: catalogFreshness.reviewedAt ?? catalogFreshness.lastReviewed ?? null,
       notes: catalogOffer.notes ?? null,
     }])[0];
     if (!normalized) return;
@@ -360,6 +365,9 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
             </div>
             <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 5, maxWidth: 520 }}>
               Manual offer tracking is free. Add only activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit.
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 7 }}>
+              <CatalogFreshnessPill cards={activeCreditCards} compact />
             </div>
             {activeOfferCount === 0 && (
               <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.35, marginTop: 4, fontStyle: "italic" }}>
@@ -637,6 +645,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
                 onChange(activeOffers.filter((item) => item.id !== offer.id));
                 haptic.warning();
               }}
+              catalogFreshnessDate={catalogFreshnessDate}
             />
           ))}
           {activeOfferCount > visibleOffers.length && (
@@ -695,6 +704,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
                 onChange(activeOffers.filter((item) => item.id !== offer.id));
                 haptic.warning();
               }}
+              catalogFreshnessDate={catalogFreshnessDate}
             />
           ))}
           {!showAllOffers && retiredOfferCount > visibleRetiredOffers.length ? (
@@ -765,6 +775,7 @@ function SavedOfferCard({
   onMarkExpired,
   onArchive,
   onRemove,
+  catalogFreshnessDate,
 }: {
   offer: RewardOffer;
   activeCreditCards: PortfolioCard[];
@@ -774,6 +785,7 @@ function SavedOfferCard({
   onMarkExpired: (() => void) | null;
   onArchive: (() => void) | null;
   onRemove: () => void;
+  catalogFreshnessDate?: string | null;
 }) {
   const card = activeCreditCards.find((candidate) => String(candidate.id) === String(offer.cardId || ""));
   const cardName = card ? getShortCardLabel(activeCreditCards, card) || card.name : offer.cardName || "Any card";
@@ -794,6 +806,7 @@ function SavedOfferCard({
   const ruleParts = [formatWindowLabel(offer), minSpend !== "No minimum" ? minSpend : "", maxReward !== "No cap" ? maxReward : ""].filter(Boolean);
   const usageProgress = utilizationTarget > 0 ? Math.min(100, Math.max(0, (usedValue / utilizationTarget) * 100)) : 0;
   const metaParts = [cardName, categoryLabel, ...ruleParts].filter((part) => String(part || "").trim());
+  const freshnessLabel = getCatalogEntryFreshnessLabel(offer as unknown as Record<string, unknown>, catalogFreshnessDate);
   const showNotes = Boolean(offer.notes && !isAutoCatalogOfferNote(offer.notes));
 
   return (
@@ -819,6 +832,12 @@ function SavedOfferCard({
                 {index < metaParts.length - 1 ? <span aria-hidden="true" style={{ color: T.text.dim, marginLeft: 7 }}>·</span> : null}
               </span>
             ))}
+            {freshnessLabel ? (
+              <span style={{ minWidth: 0, overflowWrap: "anywhere", color: T.text.dim }}>
+                {metaParts.length > 0 ? <span aria-hidden="true" style={{ color: T.text.dim, marginRight: 7 }}>·</span> : null}
+                {freshnessLabel}
+              </span>
+            ) : null}
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, flexShrink: 0, flexWrap: "wrap" }}>
@@ -893,6 +912,7 @@ function CatalogOfferRow({
   const target = catalogOffer.merchantName || formatCategoryLabel(catalogOffer.category);
   const benefit = formatOfferBenefit(catalogOffer as unknown as RewardOffer);
   const cardLabel = catalogOffer.matchedCardName || catalogOffer.cardName || "Vault card";
+  const freshnessLabel = getCatalogEntryFreshnessLabel(catalogOffer as Record<string, unknown>, getCatalogFreshnessDate());
   return (
     <div data-rewards-list-row="catalog-offer" style={catalogBrowseRowStyle(T.status.green)}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
@@ -933,10 +953,10 @@ function CatalogOfferRow({
           <Plus size={13} /> Track
         </button>
       </div>
-      {catalogOffer.notes ? (
+      {catalogOffer.notes || freshnessLabel ? (
         <div style={catalogBrowseNoteStyle}>
           <Check size={11} style={{ flexShrink: 0, color: T.text.dim }} />
-          {catalogOffer.notes}
+          <span>{freshnessLabel}{freshnessLabel && catalogOffer.notes ? ". " : ""}{catalogOffer.notes || ""}</span>
         </div>
       ) : null}
     </div>

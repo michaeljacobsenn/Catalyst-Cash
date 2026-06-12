@@ -23,6 +23,8 @@ export interface RewardOffer {
   periodLimit?: number | string | null;
   usageWindowStartsAt?: string | null;
   usageWindowEndsAt?: string | null;
+  verifiedAt?: string | null;
+  reviewedAt?: string | null;
   notes?: string | null;
 }
 
@@ -301,6 +303,8 @@ export function normalizeRewardOffers(value: unknown): RewardOffer[] {
       if (!offer || typeof offer !== "object") return [];
       const raw = offer as Record<string, unknown>;
       const id = String(raw.id || `offer-${index + 1}`).trim();
+      const verifiedAt = normalizeDate(raw.verifiedAt);
+      const reviewedAt = normalizeDate(raw.reviewedAt ?? raw.lastReviewed);
       return [{
         id,
         cardId: raw.cardId == null ? null : String(raw.cardId),
@@ -317,6 +321,8 @@ export function normalizeRewardOffers(value: unknown): RewardOffer[] {
         expiresAt: normalizeDate(raw.expiresAt),
         period: normalizeRewardOfferPeriod(raw.period),
         periodLimit: raw.periodLimit == null ? null : toNumber(raw.periodLimit),
+        ...(verifiedAt ? { verifiedAt } : {}),
+        ...(reviewedAt ? { reviewedAt } : {}),
         notes: raw.notes == null ? null : String(raw.notes),
       }];
     })

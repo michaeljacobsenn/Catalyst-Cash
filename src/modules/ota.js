@@ -619,7 +619,7 @@ export async function syncOTAData() {
     if (configResult.status === "fulfilled" && configResult.value?.appConfig) {
       const appConfig = sanitizeAppConfig(configResult.value.appConfig);
       if (appConfig && cacheAppConfig(appConfig)) {
-        applyAppConfig(appConfig, { source: "ota-sync" });
+        applyAppConfig(appConfig, { source: "ota-sync", hotOnly: true });
         log.info("ota", "Cached latest App Config payload.");
       } else {
         log.warn("ota", "Remote app config failed validation. Not caching.");

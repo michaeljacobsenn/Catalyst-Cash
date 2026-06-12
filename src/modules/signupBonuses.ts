@@ -12,6 +12,8 @@ export interface SignupBonus {
   startDate?: string | null;
   endDate?: string | null;
   manualSpent?: number;
+  verifiedAt?: string | null;
+  reviewedAt?: string | null;
   notes?: string | null;
 }
 
@@ -228,6 +230,8 @@ export function normalizeSignupBonuses(value: unknown): SignupBonus[] {
     .flatMap((bonus, index) => {
       if (!bonus || typeof bonus !== "object") return [];
       const raw = bonus as Record<string, unknown>;
+      const verifiedAt = normalizeDate(raw.verifiedAt);
+      const reviewedAt = normalizeDate(raw.reviewedAt ?? raw.lastReviewed);
       return [{
         id: String(raw.id || `signup-bonus-${index + 1}`).trim(),
         cardId: String(raw.cardId || "").trim(),
@@ -238,6 +242,8 @@ export function normalizeSignupBonuses(value: unknown): SignupBonus[] {
         startDate: normalizeDate(raw.startDate),
         endDate: normalizeDate(raw.endDate),
         manualSpent: Math.max(0, toNumber(raw.manualSpent)),
+        ...(verifiedAt ? { verifiedAt } : {}),
+        ...(reviewedAt ? { reviewedAt } : {}),
         notes: raw.notes == null ? null : String(raw.notes),
       }];
     })

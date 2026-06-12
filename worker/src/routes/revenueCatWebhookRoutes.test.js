@@ -51,6 +51,31 @@ describe("RevenueCat subscription Discord webhook route", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("rejects invalid JSON payloads before posting alerts", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await handleRevenueCatWebhookRoute({
+      request: new Request("https://api.catalystcash.app/revenuecat/webhook", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer secret",
+        },
+        body: "{not-json",
+      }),
+      url: new URL("https://api.catalystcash.app/revenuecat/webhook"),
+      env: {
+        REVENUECAT_WEBHOOK_AUTH_TOKEN: "secret",
+        DISCORD_SUBSCRIPTION_WEBHOOK_URL: "https://discord.test/webhook",
+      },
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "invalid_json" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("accepts RevenueCat raw authorization header values", async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
@@ -119,6 +144,36 @@ describe("RevenueCat subscription Discord webhook route", () => {
     ]));
     expect(JSON.stringify(payload)).not.toContain("customer_rc_user_123");
     expect(JSON.stringify(payload)).toContain("hash:");
+  });
+
+  it("accepts repeated RevenueCat event deliveries without mutating entitlement state", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const requestBody = {
+      event: {
+        type: "RENEWAL",
+        id: "event-repeat-1",
+        product_id: "com.catalystcash.pro.monthly.v2",
+        app_user_id: "customer-repeat",
+        environment: "PRODUCTION",
+        store: "APP_STORE",
+      },
+    };
+
+    for (let index = 0; index < 2; index += 1) {
+      const response = await handleRevenueCatWebhookRoute({
+        request: webhookRequest(requestBody, { Authorization: "Bearer secret" }),
+        url: new URL("https://api.catalystcash.app/revenuecat/webhook"),
+        env: {
+          REVENUECAT_WEBHOOK_AUTH_TOKEN: "secret",
+          DISCORD_SUBSCRIPTION_WEBHOOK_URL: "https://discord.test/webhook",
+        },
+      });
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({ ok: true, eventType: "RENEWAL" });
+    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("posts cancellation alerts with cancellation reason", async () => {

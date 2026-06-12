@@ -1,9 +1,11 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import type { LucideIcon } from "../icons";
 import { Bot, EyeOff, Lock, MapPin, ShieldCheck, X } from "../icons";
 import { T } from "../constants.js";
 import UiGlyph from "../UiGlyph.js";
 import { GlobalStyles } from "../ui.js";
+
+const LazyTrustSummarySheet = lazy(() => import("../trust/TrustSummarySheet.js"));
 
 interface SimulatedNotification {
   title: string;
@@ -180,6 +182,12 @@ export function AiConsentModal({ open, onCancel, onConfirm }: ConsentModalProps)
                 </div>
               </div>
             ))}
+          </div>
+
+          <div style={{ marginBottom: 16 }}>
+            <Suspense fallback={null}>
+              <LazyTrustSummarySheet surface="ai-consent" compact />
+            </Suspense>
           </div>
 
           <div

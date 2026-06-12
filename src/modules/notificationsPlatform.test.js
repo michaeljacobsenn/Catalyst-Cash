@@ -48,6 +48,7 @@ describe("notifications platform gating", () => {
     await expect(mod.scheduleBillReminders([{ nextDue: "2026-03-20", name: "Rent", amount: 1000 }])).resolves.toBe(0);
     await expect(mod.schedulePlaidReconnectNotification([{ id: "item-1", institutionName: "Chase", _needsReconnect: true }])).resolves.toBe(false);
     await expect(mod.schedulePlaidSyncReadyNotification(new Date(Date.now() + 60 * 60 * 1000))).resolves.toBe(false);
+    await expect(mod.scheduleNotificationRuleNotification({ id: 6101, title: "Notice", body: "Open Catalyst Cash.", route: "cashflow" })).resolves.toBe(false);
 
     expect(LocalNotifications.checkPermissions).not.toHaveBeenCalled();
     expect(LocalNotifications.schedule).not.toHaveBeenCalled();
@@ -79,6 +80,14 @@ describe("notifications platform gating", () => {
     await expect(mod.scheduleOverrunNotification([{ name: "Dining", amount: 100, actual: 135 }])).resolves.toBe(true);
     await expect(mod.schedulePostAuditCelebration(75, 2)).resolves.toBe(true);
     await expect(mod.schedulePlaidSyncReadyNotification(new Date(Date.now() + 60 * 60 * 1000), { institutionCount: 2 })).resolves.toBe(true);
+    await expect(mod.scheduleNotificationRuleNotification({
+      id: 6101,
+      title: "Bill Change Coming Up",
+      body: "A tracked bill is coming up soon. Open Catalyst Cash to review your cash plan.",
+      route: "cashflow",
+      ruleId: "renewalPriceRise",
+      fireAt: new Date(Date.now() + 60 * 60 * 1000),
+    })).resolves.toBe(true);
 
     const notificationText = LocalNotifications.schedule.mock.calls
       .flatMap(([payload]) => payload.notifications || [])
@@ -92,6 +101,7 @@ describe("notifications platform gating", () => {
     expect(notificationText).toContain("Your Wednesday paycheck is expected today. Open Catalyst Cash to refresh your Money Snapshot before 6:00 PM.");
     expect(notificationText).toContain("Nearby Card Match");
     expect(notificationText).toContain("Plaid Sync Ready");
+    expect(notificationText).toContain("Bill Change Coming Up");
     expect(notificationText).toContain("2 linked banks are ready for another live balance refresh. Open Catalyst Cash to update your Money Snapshot.");
   });
 

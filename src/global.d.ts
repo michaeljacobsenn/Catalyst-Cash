@@ -1,10 +1,10 @@
 declare module "*.css";
 
 interface AppToastApi {
-  success?: (message: string, options?: { duration?: number }) => void;
-  error?: (message: string, options?: { duration?: number }) => void;
-  info?: (message: string, options?: { duration?: number }) => void;
-  warn?: (message: string, options?: { duration?: number }) => void;
+  success?: (message: string, options?: { duration?: number; action?: { label: string; fn: () => void } | null }) => void;
+  error?: (message: string, options?: { duration?: number; action?: { label: string; fn: () => void } | null }) => void;
+  info?: (message: string, options?: { duration?: number; action?: { label: string; fn: () => void } | null }) => void;
+  warn?: (message: string, options?: { duration?: number; action?: { label: string; fn: () => void } | null }) => void;
   clipboard?: (message: string, options?: { onClick?: () => void; actionLabel?: string; duration?: number }) => void;
 }
 

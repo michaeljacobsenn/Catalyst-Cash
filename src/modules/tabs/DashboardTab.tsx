@@ -37,6 +37,8 @@ import {
 } from "../icons";
 import { usePlaidSync } from "../usePlaidSync.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
+import ValueProofCard from "../valueProof/ValueProofCard.js";
+import { useValueProof } from "../valueProof/useValueProof.js";
 import { fmt } from "../utils.js";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import "./DashboardTab.css";
@@ -419,6 +421,7 @@ export default memo(function DashboardTab({
   const { navTo, setSetupReturnTab, setResultsBackTarget } = useNavigation();
   const { appPasscode } = useSecurity();
   const privacyMode = usePrivacyMode();
+  const valueProof = useValueProof();
   const [showPaywall, setShowPaywall] = useState(false);
   const typedFinancialConfig = financialConfig as CatalystCashConfig;
 
@@ -834,6 +837,12 @@ export default memo(function DashboardTab({
              isCompactWidth={isCompactWidth}
              privacyMode={privacyMode}
            />
+
+           {valueProof.shouldDisplay && !valueProof.loading ? (
+             <DashboardSection marginTop={4}>
+               <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
+             </DashboardSection>
+           ) : null}
 
            <DashboardOverview
              grade={grade}

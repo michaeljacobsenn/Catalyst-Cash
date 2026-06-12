@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildSnapshotMessage } from "./buildSnapshotMessage.js";
+import { buildScrubber } from "./scrubber.js";
 
 const baseParams = () => ({
   form: {
@@ -212,6 +213,41 @@ describe("buildSnapshotMessage", () => {
     expect(msg).not.toContain("Michael 360 Checking");
     expect(msg).not.toContain("Ally");
     expect(msg).not.toContain("Emergency Fund");
+  });
+
+  it("scrubs name-bearing snapshot fields before dispatch to the worker", () => {
+    const params = baseParams();
+    params.cards = [{ id: "card_1", name: "Sentinel Sapphire Reserve", institution: "Sentinel Bank", limit: 10000 }];
+    params.form.debts = [{ cardId: "card_1", name: "Sentinel Debt Label", balance: "450" }];
+    params.form.pendingCharges = [{ amount: "75.00", cardId: "card_1", description: "Groceries", confirmed: true }];
+    params.renewals = [
+      { name: "Sentinel Renewal Plan", amount: 15.99, chargedTo: "Sentinel Vault Account", category: "subs", interval: 1, intervalUnit: "month", nextDue: "2026-03-15" },
+    ];
+    params.activeConfig.budgetCategories = [{ name: "Sentinel Budget Category", monthlyTarget: 400 }];
+    params.activeConfig.savingsGoals = [{ name: "Sentinel Savings Goal", currentAmount: 500, targetAmount: 1500 }];
+    params.activeConfig.otherAssets = [{ name: "Sentinel Collectible Asset", value: 900, liquid: false }];
+    params.activeConfig.plaidInvestments = [{ name: "Sentinel Investment Account", institution: "Sentinel Brokerage", bucket: "brokerage", _plaidBalance: 1200 }];
+    params.budgetActuals = { "Sentinel Budget Category": 25 };
+
+    const raw = buildSnapshotMessage(params);
+    const scrubbed = buildScrubber(params.cards, params.renewals, params.activeConfig, params.form).scrub(raw);
+
+    expect(raw).toContain("Sentinel Sapphire Reserve");
+    expect(raw).toContain("Sentinel Savings Goal");
+    expect(raw).toContain("Sentinel Collectible Asset");
+    expect(raw).toContain("Sentinel Budget Category");
+    for (const name of [
+      "Sentinel Sapphire Reserve",
+      "Sentinel Renewal Plan",
+      "Sentinel Vault Account",
+      "Sentinel Budget Category",
+      "Sentinel Savings Goal",
+      "Sentinel Collectible Asset",
+      "Sentinel Investment Account",
+      "Sentinel Brokerage",
+    ]) {
+      expect(scrubbed).not.toContain(name);
+    }
   });
 
   it("includes habit count when tracked", () => {

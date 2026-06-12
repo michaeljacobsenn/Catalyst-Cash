@@ -64,6 +64,43 @@ export async function getNotificationPermission() {
   }
 }
 
+export async function scheduleNotificationRuleNotification({
+  id,
+  title,
+  body,
+  route,
+  iconColor = "#2ECC71",
+  fireAt = new Date(Date.now() + 5 * 60 * 1000),
+  ruleId,
+} = {}) {
+  if (!supportsLocalNotifications()) return false;
+  try {
+    const { display } = await LocalNotifications.checkPermissions();
+    if (display !== "granted") return false;
+    const numericId = Number(id);
+    if (!Number.isInteger(numericId) || numericId <= 0) return false;
+    const at = fireAt instanceof Date ? fireAt : new Date(fireAt);
+    if (!Number.isFinite(at.getTime()) || at.getTime() <= Date.now()) return false;
+    await LocalNotifications.cancel({ notifications: [{ id: numericId }] });
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: numericId,
+        title: String(title || "Catalyst Cash"),
+        body: String(body || "Open Catalyst Cash to review your plan."),
+        schedule: { at, allowWhileIdle: true },
+        sound: "default",
+        smallIcon: "ic_stat_icon_config_sample",
+        iconColor,
+        extra: { route, ruleId },
+      }],
+    });
+    return true;
+  } catch (error) {
+    void log.warn("notifications", "scheduleNotificationRuleNotification failed", { error });
+    return false;
+  }
+}
+
 // Prevents notification spam when a user lingers near or re-enters a store.
 // Per-store cooldown: 30 minutes before we re-alert for the same location.
 // Global cooldown: 5 minutes between any geo-fence alert for different stores.

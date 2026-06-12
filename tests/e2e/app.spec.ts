@@ -5,6 +5,7 @@ import {
   buildStoredAudit,
   completeOnboarding,
   completeOnboardingFast,
+  enterFullSetup,
   getSettingsRowInput,
   getWizardFieldInput,
   installMockNativeSecureStorage,
@@ -135,8 +136,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await seedStorage(page, {});
     await page.goto("/");
 
-    await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
-    await page.getByRole("button", { name: FULL_SETUP_BUTTON_NAME }).click();
+    await enterFullSetup(page);
 
     await page.locator('input[type="file"]').first().setInputFiles({
       name: "setup-backup.json",
@@ -158,8 +158,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await mockRecoveryVaultApi(page);
     await page.goto("/");
 
-    await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
-    await page.getByRole("button", { name: FULL_SETUP_BUTTON_NAME }).click();
+    await enterFullSetup(page);
 
     await page.getByLabel("Recovery Vault ID").fill("CC-ABCDE-FGHIJ");
     await page.getByRole("textbox", { name: "Recovery Key" }).fill("ABCD-EFGH-IJKL-MNOP");
@@ -495,10 +494,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     });
     await page.reload();
 
-    await expect(page.getByRole("button", { name: FULL_SETUP_BUTTON_NAME })).toBeVisible();
-    await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
-    await page.getByRole("button", { name: FULL_SETUP_BUTTON_NAME }).click();
-    await expect(page.getByText("Import Data")).toBeVisible();
+    await enterFullSetup(page);
 
     await page.locator('input[type="file"]').first().setInputFiles(downloadPath as string);
     await expect(page.getByText("This backup is encrypted. Enter your passphrase to unlock it.")).toBeVisible();

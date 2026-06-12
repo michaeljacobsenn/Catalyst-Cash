@@ -53,6 +53,9 @@ interface ProviderModel {
 
 const typedProviders = AI_PROVIDERS as ProviderModel[];
 const LazyPageImport = lazy(() => import("./setupWizard/PageImport.js"));
+const LazyPageMethod = lazy(() =>
+  import("./setupWizard/PageMethod.js").then((mod) => ({ default: mod.PageMethod }))
+);
 const LazyPageProfile = lazy(() =>
   import("./setupWizard/PageProfile.js").then((mod) => ({ default: mod.PageProfile }))
 );
@@ -69,7 +72,7 @@ const LazyPageDone = lazy(() =>
   import("./setupWizard/PageDone.js").then((mod) => ({ default: mod.PageDone }))
 );
 
-type WizardPageId = "welcome" | "import" | "profile" | "pass1" | "pass2" | "pass3" | "done";
+type WizardPageId = "welcome" | "method" | "import" | "profile" | "pass1" | "pass2" | "pass3" | "done";
 
 interface WizardPageMeta {
   id: WizardPageId;
@@ -140,6 +143,7 @@ export type SetupWizardUpdate<T extends object> = <K extends keyof T>(key: K, va
 
 const PAGES: WizardPageMeta[] = [
   { id: "welcome", title: "Welcome", subtitle: "A quick setup for cleaner audits and calmer money decisions.", effort: "30 sec" },
+  { id: "method", title: "How Catalyst Works", subtitle: "The weekly loop behind every briefing.", effort: "30 sec", optional: true },
   { id: "import", title: "Import Data", subtitle: "Restore a backup first if you already have one.", effort: "Optional", optional: true },
   { id: "profile", title: "Your Profile", subtitle: "Region and household context that shape your plan.", effort: "1 min" },
   { id: "pass1", title: "Cash Flow", subtitle: "Pay rhythm and weekly spending guardrails.", effort: "Required" },
@@ -711,6 +715,7 @@ export default function SetupWizard() {
             {pageId === "welcome" && <PageWelcome onNext={next} onStartFast={startFast} />}
             {pageId !== "welcome" && (
               <Suspense fallback={<div style={{ padding: "32px 0", textAlign: "center", color: T.text.muted }}>Loading…</div>}>
+                {pageId === "method" && <LazyPageMethod onNext={next} onBack={back} onSkip={skip} />}
                 {pageId === "import" && (
                   <LazyPageImport
                     onNext={next}

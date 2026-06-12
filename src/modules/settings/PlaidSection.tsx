@@ -6,6 +6,7 @@ import { useEffect,useMemo,useState } from "react";
   import { Building2,Plus,RefreshCw,Unplug } from "../icons";
 import { log } from "../logger.js";
 import { reviewPlaidDuplicateCandidates } from "../plaidDuplicateResolution.js";
+import TrustSummarySheet from "../trust/TrustSummarySheet.js";
   import {
     applyBalanceSync,
     connectBank,
@@ -781,6 +782,9 @@ export default function PlaidSection({
         Securely link your bank and credit card accounts to automatically fetch balances. Plaid access tokens stay on
         the Worker; this device stores metadata only.
       </p>
+      <div style={{ marginBottom: 16 }}>
+        <TrustSummarySheet surface="plaid" compact />
+      </div>
 
       {connectionStatus && (
         <NoticeBanner

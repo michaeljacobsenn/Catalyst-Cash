@@ -47,6 +47,15 @@ const ALLOWED_FUNNEL_EVENTS = new Set([
   "ledger_preview_opened",
   "ledger_preview_upgraded",
   "plaid_cost_summary_joined_to_conversion",
+  "paywall_view",
+  "demo_loaded",
+  "demo_exited",
+  "first_best_card_lookup",
+  "value_proof_viewed",
+  "value_proof_breakdown_opened",
+  "freshness_badge_tapped",
+  "savings_outcome_recorded",
+  "notification_tapped",
 ]);
 
 const ALLOWED_SUPPORT_EVENTS = new Set([

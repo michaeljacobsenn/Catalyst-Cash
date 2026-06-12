@@ -4,9 +4,10 @@
 // Only visible when shouldShowGating() returns true.
 // ═══════════════════════════════════════════════════════════════
 import type { PointerEvent, TouchEvent } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "../constants.js";
+import { getPaywallConfig } from "../appConfig.js";
 import {
   Activity,
   Calendar,
@@ -25,11 +26,14 @@ import {
 import { haptic } from "../haptics.js";
 import { IAP_PRICING } from "../subscription.js";
 import { log } from "../logger.js";
+import PaywallProofHeader, { getProofComponentCents } from "./PaywallProofHeader.js";
+import TrustSummarySheet from "../trust/TrustSummarySheet.js";
 import { Card } from "../ui.js";
 import { db } from "../utils.js";
+import { useValueProof } from "../valueProof/useValueProof.js";
 
 const loadRevenueCat = () => import("../revenuecat.js");
-import { trackFunnel, trackPlaidTelemetry } from "../funnelAnalytics.js";
+import { trackFunnel, trackPaywallView, trackPlaidTelemetry } from "../funnelAnalytics.js";
 
 const LEDGER_PREVIEW_TELEMETRY_KEY = "plaid-ledger-preview-telemetry";
 
@@ -45,6 +49,8 @@ interface LocalToastApi {
 }
 
 type PlanKey = "yearly" | "monthly" | "lifetime";
+type PaywallLayoutVariant = "feature_led" | "proof_led";
+type ProUnlockGroup = "audit" | "rewards" | "privacy" | "other";
 const PLAN_DISPLAY_ORDER: PlanKey[] = ["monthly", "yearly", "lifetime"];
 const REVIEW_ENABLED_PLAN_KEYS: PlanKey[] = PLAN_DISPLAY_ORDER;
 const FALLBACK_PLAN_KEYS: PlanKey[] = PLAN_DISPLAY_ORDER;
@@ -94,56 +100,82 @@ const PRO_VALUE_PILLARS = [
 
 const PRO_UNLOCKS = [
   {
+    id: "audit_capacity",
+    group: "audit",
     title: "20 AI audits/month",
     detail: "Rerun your briefing when real life changes instead of waiting for the next free reset.",
     icon: Activity,
   },
   {
+    id: "ask_ai_capacity",
+    group: "other",
     title: "30 Ask AI chats/day",
     detail: "Ask follow-up questions while you are still in the decision, not after momentum is gone.",
     icon: MessageCircle,
   },
   {
+    id: "advanced_ai_modes",
+    group: "audit",
     title: "Advanced AI modes",
     detail: "Use deeper reasoning for expensive, urgent, or ambiguous tradeoffs.",
     icon: Cpu,
   },
   {
+    id: "audit_archive",
+    group: "audit",
     title: "Full audit archive",
     detail: "Keep every briefing so progress, regressions, and timing decisions stay visible.",
     icon: Database,
   },
   {
+    id: "plaid_institutions",
+    group: "other",
     title: "8 Plaid institutions",
     detail: "Bring more banks, cards, loans, and cash accounts into one operating view.",
     icon: Landmark,
   },
   {
+    id: "ledger_search_export",
+    group: "other",
     title: "Full ledger search + export",
     detail: "Find, filter, and export transactions instead of stopping at a short preview.",
     icon: Search,
   },
   {
+    id: "rewards_ranking",
+    group: "rewards",
     title: "Full rewards ranking",
     detail: "Compare your card stack, signup bonuses, and value tradeoffs beyond one best pick.",
     icon: CreditCard,
   },
   {
+    id: "renewals_assist",
+    group: "other",
     title: "Renewals assist",
     detail: "Unlock subscription actions: retention flows, cancel shortcuts, and support scripts.",
     icon: RefreshCw,
   },
   {
+    id: "cash_flow_heatmap",
+    group: "other",
     title: "Cash-flow heatmap",
     detail: "See when liquidity tightens before a bill, transfer, or paycheck timing gap surprises you.",
     icon: Calendar,
   },
   {
+    id: "audit_ledger_exports",
+    group: "privacy",
     title: "Audit + ledger exports",
     detail: "Save the evidence behind decisions for review, planning, or your own records.",
     icon: Download,
   },
-] as const;
+] as const satisfies readonly {
+  id: string;
+  group: ProUnlockGroup;
+  title: string;
+  detail: string;
+  icon: typeof Activity;
+}[];
 
 const PLAN_COPY: Record<PlanKey, {
   shortName: string;
@@ -262,6 +294,34 @@ const PAYWALL_CONTEXT = {
   },
 } as const;
 
+function resolveRequestedVariant(value: unknown): PaywallLayoutVariant {
+  return value === "proof_led" ? "proof_led" : "feature_led";
+}
+
+function orderUnlocksForDisplay(featureOrder: unknown) {
+  const order = Array.isArray(featureOrder) ? featureOrder.map(item => String(item || "")) : [];
+  const groupRank = new Map(order.map((group, index) => [group, index]));
+  return [...PRO_UNLOCKS].sort((left, right) => {
+    const leftRank = groupRank.has(left.group) ? groupRank.get(left.group) || 0 : Number.MAX_SAFE_INTEGER;
+    const rightRank = groupRank.has(right.group) ? groupRank.get(right.group) || 0 : Number.MAX_SAFE_INTEGER;
+    if (leftRank !== rightRank) return leftRank - rightRank;
+    return PRO_UNLOCKS.findIndex(item => item.id === left.id) - PRO_UNLOCKS.findIndex(item => item.id === right.id);
+  });
+}
+
+function paywallProofQualifies(valueProof: ReturnType<typeof useValueProof>, proofThresholds: { minRewardsCents?: unknown; minSavingsCents?: unknown } = {}) {
+  if (valueProof.loading || !valueProof.shouldDisplay || valueProof.display.excludedDemo) return false;
+  const minDisplayCents = Math.max(0, Math.round(Number(valueProof.minDisplayCents) || 0));
+  if (valueProof.display.totalFoundCents < minDisplayCents) return false;
+
+  const rewardsCents = getProofComponentCents(valueProof.display, ["realized_rewards", "signup_bonus"]);
+  const savingsCents = getProofComponentCents(valueProof.display, ["renewal_savings", "move_savings"]);
+  const minRewardsCents = Math.max(0, Math.round(Number(proofThresholds.minRewardsCents) || 0));
+  const minSavingsCents = Math.max(0, Math.round(Number(proofThresholds.minSavingsCents) || 0));
+
+  return rewardsCents >= minRewardsCents || savingsCents >= minSavingsCents;
+}
+
 export default function ProPaywall({ onClose, source = "default" }: ProPaywallProps) {
   const [plan, setPlan] = useState<PlanKey>("yearly");
   const [availablePlans, setAvailablePlans] = useState<PlanKey[]>(FALLBACK_PLAN_KEYS);
@@ -272,16 +332,30 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const dragStartTime = useRef(0);
   const dragOffset = useRef(0);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const paywallViewTrackedRef = useRef(false);
   const appWindow = window as Window & { toast?: LocalToastApi };
   const context = PAYWALL_CONTEXT[source as keyof typeof PAYWALL_CONTEXT] || PAYWALL_CONTEXT.default;
+  const paywallConfig = getPaywallConfig();
+  const valueProof = useValueProof();
+  const requestedVariant = resolveRequestedVariant(paywallConfig.layoutVariant);
+  const proofQualifies = requestedVariant === "proof_led" && paywallProofQualifies(valueProof, paywallConfig.proofThresholds);
+  const effectiveLayoutVariant: PaywallLayoutVariant = proofQualifies ? "proof_led" : "feature_led";
+  const paywallViewReady = requestedVariant !== "proof_led" || !valueProof.loading;
+  const orderedProUnlocks = useMemo(() => orderUnlocksForDisplay(paywallConfig.featureOrder), [paywallConfig.featureOrder]);
   const selectedPlanCopy = PLAN_COPY[plan];
   const selectedPlanPrice =
     plan === "yearly" ? `${IAP_PRICING.yearly.price}/yr` : plan === "lifetime" ? IAP_PRICING.lifetime.price : `${IAP_PRICING.monthly.price}/mo`;
   const gridTemplateColumns = availablePlans.length === 1 ? "1fr" : `repeat(${availablePlans.length}, minmax(0, 1fr))`;
 
   useEffect(() => {
+    if (!paywallViewReady || paywallViewTrackedRef.current) return;
+    paywallViewTrackedRef.current = true;
     void trackFunnel("paywall_viewed");
-  }, []);
+    void trackPaywallView(
+      effectiveLayoutVariant,
+      requestedVariant === effectiveLayoutVariant ? { source } : { source, requestedVariant }
+    );
+  }, [effectiveLayoutVariant, paywallViewReady, requestedVariant, source]);
 
   useEffect(() => {
     let cancelled = false;
@@ -526,6 +600,15 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           &times;
         </button>
 
+        {effectiveLayoutVariant === "proof_led" ? (
+          <PaywallProofHeader
+            display={valueProof.display}
+            headlineTemplates={[paywallConfig.headline, valueProof.config?.copyTemplates?.paywall]}
+            subheadline={paywallConfig.subheadline}
+            annualPrice={IAP_PRICING.yearly.price}
+          />
+        ) : (
+          <>
         {/* Hero */}
         <div style={{ textAlign: "center", marginBottom: 18, padding: "0 10px" }}>
           <div
@@ -637,6 +720,8 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             </div>
           ))}
         </div>
+          </>
+        )}
 
         {/* ═══ PRICING CARDS — Psychology-driven layout ═══ */}
         <style>{`
@@ -1032,6 +1117,10 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             {selectedPlanCopy.purchaseSummary}
           </div>
 
+          <div style={{ margin: "0 0 12px" }}>
+            <TrustSummarySheet surface="paywall" compact />
+          </div>
+
           <button type="button"
             onClick={handlePurchase}
             disabled={purchasing}
@@ -1112,11 +1201,11 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             </div>
           </div>
           <div style={{ display: "grid", gap: 9 }}>
-            {PRO_UNLOCKS.map((feature, i) => {
+            {orderedProUnlocks.map((feature, i) => {
               const Icon = feature.icon;
               return (
                 <div
-                  key={feature.title}
+                  key={feature.id}
                   style={{
                     display: "grid",
                     gridTemplateColumns: "28px 1fr",

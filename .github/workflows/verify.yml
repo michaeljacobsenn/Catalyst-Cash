@@ -33,6 +33,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Quality Scorecard
+        run: npm run quality:scorecard -- --check
+
       - name: Prompt budgets
         run: npm run prompts:check
 

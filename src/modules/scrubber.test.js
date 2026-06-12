@@ -79,6 +79,28 @@ describe("PII Scrubber — buildScrubber", () => {
     expect(scrubbed).toContain("Category 1");
   });
 
+  it("handles planning and linked-account labels used by audit snapshots", () => {
+    const config = {
+      savingsGoals: [{ name: "Emergency House Fund" }],
+      otherAssets: [{ name: "Vintage Guitar" }],
+      plaidInvestments: [{ name: "Taxable Brokerage", institution: "Fidelity" }],
+    };
+    const form = {
+      cashAccounts: [{ name: "Michael 360 Checking", bank: "Capital One" }],
+    };
+    const { scrub } = buildScrubber([], [], config, form);
+
+    const text = "Emergency House Fund, Vintage Guitar, Taxable Brokerage at Fidelity, and Michael 360 Checking at Capital One.";
+    const scrubbed = scrub(text);
+
+    expect(scrubbed).not.toContain("Emergency House Fund");
+    expect(scrubbed).not.toContain("Vintage Guitar");
+    expect(scrubbed).not.toContain("Taxable Brokerage");
+    expect(scrubbed).not.toContain("Fidelity");
+    expect(scrubbed).not.toContain("Michael 360 Checking");
+    expect(scrubbed).not.toContain("Capital One");
+  });
+
   it("handles form debts", () => {
     const form = {
       debts: [{ name: "Auto Loan Wells Fargo" }],

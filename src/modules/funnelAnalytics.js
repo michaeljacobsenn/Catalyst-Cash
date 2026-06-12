@@ -1,18 +1,15 @@
 /**
  * funnelAnalytics.js — Lightweight funnel + support-risk event tracking
  *
- * Tracks key conversion milestones and operational health signals.
- * Each funnel event is idempotent: calling trackFunnel("first_audit")
- * twice only records the first occurrence.
- *
- * Events are persisted locally (db) and optionally forwarded to the
- * worker telemetry endpoint as fire-and-forget POSTs.
+ * Tracks key conversion milestones, repeatable interaction events, and
+ * operational health signals. Funnel milestones are once-ever locally and
+ * retry network delivery only after a conservative backoff if the Worker did
+ * not acknowledge them with a 204.
  *
  * Design decisions:
- *  - No PII — only event name, timestamp, device ID
- *  - Separate from error telemetry to keep the data clean
- *  - Support-risk events (restore_failed, sync_failed) are non-idempotent
- *    because each occurrence is a separate incident
+ *  - No PII — only event names, timestamps, device ID, and allowlisted context
+ *  - Client-side analytics consent gates all telemetry dispatch
+ *  - Support-risk events are non-idempotent because each occurrence matters
  */
 
 import { getBackendUrl } from "./backendUrl.js";
@@ -22,11 +19,13 @@ import { db } from "./utils.js";
 
 const FUNNEL_EVENTS_KEY = "funnel-events";
 const SUPPORT_EVENTS_KEY = "support-risk-events";
+const TELEMETRY_ANALYTICS_ENABLED_KEY = "share-anonymous-usage-analytics";
 const MAX_SUPPORT_EVENTS = 100;
 const MAX_CONTEXT_DEPTH = 3;
 const MAX_CONTEXT_KEYS = 20;
 const MAX_CONTEXT_ITEMS = 20;
 const MAX_STRING_LENGTH = 200;
+const MILESTONE_RETRY_BACKOFF_MS = 6 * 60 * 60 * 1000;
 const SAFE_PLAID_DATASETS = new Set(["balances", "transactions", "liabilities", "investments"]);
 
 export const VALID_PLAID_TELEMETRY_EVENTS = new Set([
@@ -92,8 +91,42 @@ export const PLAID_TELEMETRY_CONTEXT_KEYS = new Set([
   "activeDays",
 ]);
 
+export const VALID_INTERACTION_EVENTS = new Set([
+  "paywall_view",
+  "demo_loaded",
+  "demo_exited",
+  "first_best_card_lookup",
+  "value_proof_viewed",
+  "value_proof_breakdown_opened",
+  "freshness_badge_tapped",
+  "savings_outcome_recorded",
+  "notification_tapped",
+]);
+
+export const INTERACTION_CONTEXT_KEYS = new Set([
+  "layoutVariant",
+  "requestedVariant",
+  "surface",
+  "source",
+  "mode",
+  "category",
+  "matchSource",
+  "hasAmount",
+  "healthy",
+  "demo",
+  "scenarioId",
+  "ruleId",
+  "outcome",
+  "status",
+  "badge",
+  "variant",
+  "reason",
+]);
+
 const FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN =
   /(?:access|public|processor)_?token|item_?id|account_?id|transaction_?id|account_?(?:name|mask|number)|official_?name|routing_?number|balance|amount|merchant|metadata|raw|plaid.*(?:account|transaction|institution|metadata)|error_?object/i;
+const FORBIDDEN_INTERACTION_CONTEXT_KEY_PATTERN =
+  /(?:access|public|processor)_?token|item_?id|account_?id|transaction_?id|card_?id|card_?name|account|balance|amount|merchant|name|metadata|raw|token/i;
 
 function sanitizeTelemetryString(value) {
   return String(value ?? "")
@@ -168,8 +201,20 @@ function sanitizePlaidTelemetryValue(key, value) {
   return undefined;
 }
 
+function sanitizeInteractionTelemetryValue(value) {
+  if (value == null) return value;
+  if (typeof value === "string") return sanitizeTelemetryString(value);
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value === "boolean") return value;
+  return undefined;
+}
+
 export function isValidPlaidTelemetryEvent(eventName) {
   return VALID_PLAID_TELEMETRY_EVENTS.has(String(eventName || ""));
+}
+
+export function isValidInteractionEvent(eventName) {
+  return VALID_INTERACTION_EVENTS.has(String(eventName || ""));
 }
 
 export function buildPlaidTelemetryContext(context = {}) {
@@ -188,6 +233,39 @@ export function buildPlaidTelemetryContext(context = {}) {
   }
 
   return Object.fromEntries(safeEntries);
+}
+
+export function buildInteractionTelemetryContext(context = {}) {
+  if (!context || typeof context !== "object" || Array.isArray(context)) return {};
+
+  const safeEntries = [];
+  for (const [rawKey, rawValue] of Object.entries(context)) {
+    const key = String(rawKey || "").trim();
+    if (!INTERACTION_CONTEXT_KEYS.has(key)) continue;
+    if (key !== "hasAmount" && FORBIDDEN_INTERACTION_CONTEXT_KEY_PATTERN.test(key)) continue;
+
+    const value = sanitizeInteractionTelemetryValue(rawValue);
+    if (value === undefined) continue;
+    safeEntries.push([key, value]);
+    if (safeEntries.length >= INTERACTION_CONTEXT_KEYS.size) break;
+  }
+
+  return Object.fromEntries(safeEntries);
+}
+
+export async function getTelemetryAnalyticsEnabled() {
+  try {
+    const enabled = await db.get(TELEMETRY_ANALYTICS_ENABLED_KEY);
+    return enabled !== false;
+  } catch {
+    return true;
+  }
+}
+
+export async function setTelemetryAnalyticsEnabled(enabled) {
+  const nextEnabled = enabled !== false;
+  await db.set(TELEMETRY_ANALYTICS_ENABLED_KEY, nextEnabled);
+  return nextEnabled;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -210,25 +288,112 @@ const VALID_FUNNEL_EVENTS = new Set([
   "pro_unlocked",
 ]);
 
+function normalizeFunnelEventRecord(record) {
+  if (typeof record === "number" && Number.isFinite(record)) {
+    return { recordedAt: record };
+  }
+  if (!record || typeof record !== "object" || Array.isArray(record)) return null;
+  const recordedAt = Number(record.recordedAt || record.ts || 0);
+  if (!Number.isFinite(recordedAt) || recordedAt <= 0) return null;
+  const normalized = { recordedAt };
+  const deliveredAt = Number(record.deliveredAt || 0);
+  const lastAttemptAt = Number(record.lastAttemptAt || 0);
+  if (Number.isFinite(deliveredAt) && deliveredAt > 0) normalized.deliveredAt = deliveredAt;
+  if (Number.isFinite(lastAttemptAt) && lastAttemptAt > 0) normalized.lastAttemptAt = lastAttemptAt;
+  return normalized;
+}
+
+function normalizeFunnelEvents(rawEvents = {}) {
+  if (!rawEvents || typeof rawEvents !== "object" || Array.isArray(rawEvents)) {
+    return { events: {}, changed: Boolean(rawEvents) };
+  }
+
+  const events = {};
+  let changed = false;
+  for (const [eventName, record] of Object.entries(rawEvents)) {
+    const normalized = normalizeFunnelEventRecord(record);
+    if (!normalized) {
+      changed = true;
+      continue;
+    }
+    events[eventName] = normalized;
+    if (record !== normalized) changed = true;
+  }
+  return { events, changed };
+}
+
+function shouldAttemptMilestoneDelivery(record, now = Date.now()) {
+  if (!record?.recordedAt || record.deliveredAt) return false;
+  if (!record.lastAttemptAt) return true;
+  return now - record.lastAttemptAt >= MILESTONE_RETRY_BACKOFF_MS;
+}
+
+async function markMilestoneAttempt(eventName, events, now) {
+  events[eventName] = { ...events[eventName], lastAttemptAt: now };
+  await db.set(FUNNEL_EVENTS_KEY, events);
+}
+
+async function markMilestoneDelivered(eventName, events, now = Date.now()) {
+  events[eventName] = { ...events[eventName], deliveredAt: now };
+  await db.set(FUNNEL_EVENTS_KEY, events);
+}
+
+async function attemptMilestoneDelivery(eventName, events, now = Date.now()) {
+  if (!shouldAttemptMilestoneDelivery(events[eventName], now)) return false;
+  if (!import.meta.env.PROD || !(await getTelemetryAnalyticsEnabled())) return false;
+
+  await markMilestoneAttempt(eventName, events, now);
+  const delivered = await sendFunnelTelemetry(eventName, undefined, "funnel");
+  if (delivered) await markMilestoneDelivered(eventName, events);
+  return delivered;
+}
+
 /**
- * Record a funnel milestone. Idempotent — only the first call per event
- * is stored and forwarded.
+ * Record a funnel milestone. Idempotent locally; recorded-but-undelivered
+ * milestones may retry after the backoff until the Worker returns 204.
  * @param {string} eventName - One of VALID_FUNNEL_EVENTS
  */
 export async function trackFunnel(eventName) {
-  if (!VALID_FUNNEL_EVENTS.has(eventName)) return;
+  if (!VALID_FUNNEL_EVENTS.has(eventName)) return false;
 
   try {
-    const events = (await db.get(FUNNEL_EVENTS_KEY)) || {};
-    if (events[eventName]) return; // Already recorded — idempotent
+    const { events, changed } = normalizeFunnelEvents((await db.get(FUNNEL_EVENTS_KEY)) || {});
+    const now = Date.now();
+    let shouldPersist = changed;
+    if (!events[eventName]) {
+      events[eventName] = { recordedAt: now };
+      shouldPersist = true;
+    }
 
-    events[eventName] = Date.now();
-    await db.set(FUNNEL_EVENTS_KEY, events);
-
-    void sendFunnelTelemetry(eventName, undefined, "funnel");
+    if (shouldPersist) await db.set(FUNNEL_EVENTS_KEY, events);
+    await attemptMilestoneDelivery(eventName, events, now);
+    return true;
   } catch (err) {
     void log.warn("funnel", "Failed to track funnel event", { event: eventName, error: err?.message });
+    return false;
   }
+}
+
+export async function retryUndeliveredFunnelMilestones() {
+  try {
+    const { events, changed } = normalizeFunnelEvents((await db.get(FUNNEL_EVENTS_KEY)) || {});
+    if (changed) await db.set(FUNNEL_EVENTS_KEY, events);
+    const now = Date.now();
+    await Promise.all(
+      Object.keys(events)
+        .filter((eventName) => VALID_FUNNEL_EVENTS.has(eventName))
+        .map((eventName) => attemptMilestoneDelivery(eventName, events, now))
+    );
+    return true;
+  } catch (err) {
+    void log.warn("funnel", "Failed to retry funnel telemetry", { error: err?.message });
+    return false;
+  }
+}
+
+export async function trackAppOpened() {
+  await trackFunnel("app_opened");
+  await retryUndeliveredFunnelMilestones();
 }
 
 /**
@@ -238,8 +403,8 @@ export async function trackFunnel(eventName) {
  */
 export async function hasFunnelEvent(eventName) {
   try {
-    const events = (await db.get(FUNNEL_EVENTS_KEY)) || {};
-    return Boolean(events[eventName]);
+    const { events } = normalizeFunnelEvents((await db.get(FUNNEL_EVENTS_KEY)) || {});
+    return Boolean(events[eventName]?.recordedAt);
   } catch {
     return false;
   }
@@ -251,7 +416,17 @@ export async function hasFunnelEvent(eventName) {
  */
 export async function getFunnelEvents() {
   try {
-    return (await db.get(FUNNEL_EVENTS_KEY)) || {};
+    const { events } = normalizeFunnelEvents((await db.get(FUNNEL_EVENTS_KEY)) || {});
+    return Object.fromEntries(Object.entries(events).map(([eventName, record]) => [eventName, record.recordedAt]));
+  } catch {
+    return {};
+  }
+}
+
+export async function getFunnelDeliveryState() {
+  try {
+    const { events } = normalizeFunnelEvents((await db.get(FUNNEL_EVENTS_KEY)) || {});
+    return events;
   } catch {
     return {};
   }
@@ -276,7 +451,7 @@ const VALID_SUPPORT_EVENTS = new Set([
  * @param {Record<string, unknown>} [context] - Optional context (no PII)
  */
 export async function trackSupportEvent(eventName, context = {}) {
-  if (!VALID_SUPPORT_EVENTS.has(eventName)) return;
+  if (!VALID_SUPPORT_EVENTS.has(eventName)) return false;
 
   try {
     const safeContext = isValidPlaidTelemetryEvent(eventName)
@@ -289,13 +464,14 @@ export async function trackSupportEvent(eventName, context = {}) {
       context: safeContext,
     });
 
-    // Cap stored events to prevent unbounded growth
     const trimmed = events.length > MAX_SUPPORT_EVENTS ? events.slice(-MAX_SUPPORT_EVENTS) : events;
     await db.set(SUPPORT_EVENTS_KEY, trimmed);
 
     void sendFunnelTelemetry(eventName, safeContext, "support");
+    return true;
   } catch (err) {
     void log.warn("funnel", "Failed to track support event", { event: eventName, error: err?.message });
+    return false;
   }
 }
 
@@ -312,16 +488,69 @@ export async function getSupportEvents() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Telemetry dispatch — fire-and-forget
+// Repeatable interactions — no local milestone semantics
+// ═══════════════════════════════════════════════════════════════
+
+export async function trackInteraction(eventName, context = {}) {
+  if (!isValidInteractionEvent(eventName)) return false;
+
+  try {
+    const safeContext = buildInteractionTelemetryContext(context);
+    return await sendFunnelTelemetry(eventName, safeContext, "funnel");
+  } catch (err) {
+    void log.warn("funnel", "Failed to track interaction event", { event: eventName, error: err?.message });
+    return false;
+  }
+}
+
+export function trackPaywallView(layoutVariant = "feature_led", context = {}) {
+  return trackInteraction("paywall_view", { ...context, layoutVariant, surface: "paywall" });
+}
+
+export function trackDemoLoaded(scenarioId) {
+  return trackInteraction("demo_loaded", { demo: true, scenarioId });
+}
+
+export function trackDemoExited(scenarioId) {
+  return trackInteraction("demo_exited", { demo: true, scenarioId });
+}
+
+export function trackFirstBestCardLookup(context = {}) {
+  return trackInteraction("first_best_card_lookup", { surface: "best_card", ...context });
+}
+
+export function trackValueProofViewed(context = {}) {
+  return trackInteraction("value_proof_viewed", { surface: "value_proof", ...context });
+}
+
+export function trackValueProofBreakdownOpened(context = {}) {
+  return trackInteraction("value_proof_breakdown_opened", { surface: "value_proof", ...context });
+}
+
+export function trackFreshnessBadgeTapped(context = {}) {
+  return trackInteraction("freshness_badge_tapped", context);
+}
+
+export function trackSavingsOutcomeRecorded(context = {}) {
+  return trackInteraction("savings_outcome_recorded", context);
+}
+
+export function trackNotificationTapped(ruleId) {
+  return trackInteraction("notification_tapped", { ruleId });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Telemetry dispatch
 // ═══════════════════════════════════════════════════════════════
 
 async function sendFunnelTelemetry(eventName, context, type = "funnel") {
-  if (!import.meta.env.PROD) return;
+  if (!import.meta.env.PROD) return false;
+  if (!(await getTelemetryAnalyticsEnabled())) return false;
 
   try {
     const deviceId = await getOrCreateDeviceId();
     const safeContext = sanitizeTelemetryContext(context);
-    void fetch(`${getBackendUrl()}/api/v1/telemetry/funnel`, {
+    const response = await fetch(`${getBackendUrl()}/api/v1/telemetry/funnel`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -334,9 +563,10 @@ async function sendFunnelTelemetry(eventName, context, type = "funnel") {
         ...(safeContext && Object.keys(safeContext).length > 0 ? { context: safeContext } : {}),
       }),
       keepalive: true,
-    }).catch(() => {});
+    });
+    return response.status === 204;
   } catch {
-    // Telemetry is best-effort — never block the user flow
+    return false;
   }
 }
 
@@ -345,12 +575,11 @@ export async function trackPlaidTelemetry(eventName, context = {}, type = "funne
 
   try {
     const safeContext = buildPlaidTelemetryContext(context);
-    void sendFunnelTelemetry(eventName, safeContext, type === "support" ? "support" : "funnel");
-    return true;
+    return await sendFunnelTelemetry(eventName, safeContext, type === "support" ? "support" : "funnel");
   } catch (err) {
     void log.warn("funnel", "Failed to track Plaid telemetry event", { event: eventName, error: err?.message });
     return false;
   }
 }
 
-export { VALID_FUNNEL_EVENTS, VALID_SUPPORT_EVENTS };
+export { VALID_FUNNEL_EVENTS, VALID_SUPPORT_EVENTS, TELEMETRY_ANALYTICS_ENABLED_KEY };

@@ -18,10 +18,36 @@ const vaultFailedAuthCounts = new Map(); // recoveryId → { count, resetAt }
 const trustedVaultEncoder = new TextEncoder();
 const trustedVaultDecoder = new TextDecoder();
 const DEFAULT_APP_CONFIG = Object.freeze({
-  schemaVersion: 1,
-  configVersion: "worker-2026-06-07.1",
+  schemaVersion: 2,
+  configVersion: "worker-2026-06-11.1",
   generatedAt: "2026-06-07T00:00:00.000Z",
   applyMode: "next_app_restart",
+  flags: {
+    valueProof: { enabled: true, killSwitch: false },
+    paywallProofLed: { enabled: false, killSwitch: false },
+    notificationRules: { enabled: false, killSwitch: false },
+  },
+  paywall: {
+    applyMode: "next_app_restart",
+    layoutVariant: "feature_led",
+    headline: "Unlock your full Catalyst plan",
+    subheadline: "Keep the features that help you act faster across audits, rewards, and cash flow.",
+    featureOrder: ["audit", "rewards", "privacy"],
+    proofThresholds: {
+      minRewardsCents: 500,
+      minSavingsCents: 500,
+    },
+  },
+  valueProof: {
+    applyMode: "hot",
+    enabled: true,
+    minDisplayCents: 100,
+    copyTemplates: {
+      dashboard: "Catalyst found {amount} in potential value.",
+      paywall: "Catalyst found {amount} before checkout.",
+      results: "Potential value found: {amount}.",
+    },
+  },
   notifications: {
     plaidSyncReady: {
       enabled: true,
@@ -32,6 +58,54 @@ const DEFAULT_APP_CONFIG = Object.freeze({
       route: "portfolio",
       iconColor: "#2ECC71",
       minDelayMinutes: 5,
+    },
+    rules: {
+      plaidSyncReady: {
+        enabled: true,
+        minQuietHours: 4,
+        maxPerDay: 1,
+        maxPerWeek: 5,
+      },
+      renewalPriceRise: {
+        enabled: false,
+        id: 6101,
+        title: "Bill Change Coming Up",
+        body: "A tracked bill is coming up soon. Open Catalyst Cash to review your cash plan.",
+        route: "cashflow",
+        iconColor: "#E0A84D",
+        minDelayMinutes: 5,
+        minQuietHours: 24,
+        maxPerDay: 1,
+        maxPerWeek: 5,
+        daysBefore: 7,
+        minAmountCents: 25000,
+      },
+      rewardCapNearing: {
+        enabled: false,
+        id: 6102,
+        title: "Reward Cap Nearly Used",
+        body: "A tracked card reward cap is nearing its limit. Open Catalyst Cash to check your card plan.",
+        route: "portfolio",
+        iconColor: "#2ECC71",
+        minDelayMinutes: 5,
+        minQuietHours: 24,
+        maxPerDay: 1,
+        maxPerWeek: 5,
+        thresholdPct: 85,
+      },
+      signupBonusDeadline: {
+        enabled: false,
+        id: 6103,
+        title: "Signup Bonus Deadline",
+        body: "A tracked signup bonus deadline is coming up. Open Catalyst Cash to review progress.",
+        route: "portfolio",
+        iconColor: "#4F8DF7",
+        minDelayMinutes: 5,
+        minQuietHours: 24,
+        maxPerDay: 1,
+        maxPerWeek: 5,
+        daysBefore: 21,
+      },
     },
   },
 });
@@ -72,6 +146,9 @@ const DEFAULT_BACKEND_POLICY = Object.freeze({
   },
 });
 const APP_CONFIG_ROUTES = new Set(["dashboard", "cashflow", "audit", "portfolio", "chat", "settings", "history", "results", "input"]);
+const APP_CONFIG_APPLY_MODES = new Set(["next_app_restart", "hot"]);
+const APP_CONFIG_PAYWALL_LAYOUTS = new Set(["feature_led", "proof_led"]);
+const APP_CONFIG_PAYWALL_FEATURES = new Set(["value_proof", "audit", "rewards", "privacy"]);
 
 function cleanConfigString(value, fallback = "", maxLength = 220) {
   const text = Array.from(String(value ?? ""))
@@ -97,6 +174,11 @@ function cleanConfigInteger(value, fallback, { min = 1, max = 999999 } = {}) {
 function cleanConfigHexColor(value, fallback) {
   const text = String(value || "").trim();
   return /^#[0-9A-Fa-f]{6}$/.test(text) ? text : fallback;
+}
+
+function cleanConfigApplyMode(value, fallback = DEFAULT_APP_CONFIG.applyMode) {
+  const mode = cleanConfigString(value, fallback, 40);
+  return APP_CONFIG_APPLY_MODES.has(mode) ? mode : fallback;
 }
 
 function cleanConfigStringArray(value, fallback = [], { maxItems = 40, maxLength = 80 } = {}) {
@@ -131,6 +213,105 @@ function sanitizePlaidSyncReadyConfig(value = {}) {
     iconColor: cleanConfigHexColor(value.iconColor, fallback.iconColor),
     minDelayMinutes: cleanConfigInteger(value.minDelayMinutes, fallback.minDelayMinutes, { min: 1, max: 10080 }),
   };
+}
+
+function sanitizeAppFlagsConfig(value = {}) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return Object.fromEntries(
+    Object.entries(DEFAULT_APP_CONFIG.flags).map(([name, fallback]) => {
+      const flag = source[name] && typeof source[name] === "object" && !Array.isArray(source[name]) ? source[name] : {};
+      return [
+        name,
+        {
+          enabled: cleanConfigBoolean(flag.enabled, fallback.enabled),
+          killSwitch: cleanConfigBoolean(flag.killSwitch, fallback.killSwitch),
+        },
+      ];
+    })
+  );
+}
+
+function sanitizePaywallConfig(value = {}) {
+  const fallback = DEFAULT_APP_CONFIG.paywall;
+  const config = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const layoutVariant = cleanConfigString(config.layoutVariant, fallback.layoutVariant, 40);
+  const proofThresholds = config.proofThresholds && typeof config.proofThresholds === "object" && !Array.isArray(config.proofThresholds)
+    ? config.proofThresholds
+    : {};
+  const featureOrder = cleanConfigStringArray(config.featureOrder, fallback.featureOrder, { maxItems: 12, maxLength: 48 }).filter((id) =>
+    APP_CONFIG_PAYWALL_FEATURES.has(id)
+  );
+  return {
+    applyMode: "next_app_restart",
+    layoutVariant: APP_CONFIG_PAYWALL_LAYOUTS.has(layoutVariant) ? layoutVariant : fallback.layoutVariant,
+    headline: cleanConfigString(config.headline, fallback.headline, 96),
+    subheadline: cleanConfigString(config.subheadline, fallback.subheadline, 160),
+    featureOrder: featureOrder.length ? featureOrder : [...fallback.featureOrder],
+    proofThresholds: {
+      minRewardsCents: cleanConfigInteger(proofThresholds.minRewardsCents, fallback.proofThresholds.minRewardsCents, { min: 0, max: 1000000 }),
+      minSavingsCents: cleanConfigInteger(proofThresholds.minSavingsCents, fallback.proofThresholds.minSavingsCents, { min: 0, max: 1000000 }),
+    },
+  };
+}
+
+function sanitizeValueProofConfig(value = {}) {
+  const fallback = DEFAULT_APP_CONFIG.valueProof;
+  const config = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const copyTemplates = config.copyTemplates && typeof config.copyTemplates === "object" && !Array.isArray(config.copyTemplates)
+    ? config.copyTemplates
+    : {};
+  return {
+    applyMode: cleanConfigApplyMode(config.applyMode, fallback.applyMode),
+    enabled: cleanConfigBoolean(config.enabled, fallback.enabled),
+    minDisplayCents: cleanConfigInteger(config.minDisplayCents, fallback.minDisplayCents, { min: 0, max: 1000000 }),
+    copyTemplates: {
+      dashboard: cleanConfigString(copyTemplates.dashboard, fallback.copyTemplates.dashboard, 160),
+      paywall: cleanConfigString(copyTemplates.paywall, fallback.copyTemplates.paywall, 160),
+      results: cleanConfigString(copyTemplates.results, fallback.copyTemplates.results, 160),
+    },
+  };
+}
+
+function sanitizeNotificationRuleConfig(value = {}, fallback) {
+  const config = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const quietHours = cleanConfigInteger(config.minQuietHours, fallback.minQuietHours, { min: 0, max: 168 });
+  const maxPerDay = cleanConfigInteger(config.maxPerDay, fallback.maxPerDay, { min: 0, max: fallback.maxPerDay });
+  const maxPerWeek = cleanConfigInteger(config.maxPerWeek, fallback.maxPerWeek, { min: 0, max: fallback.maxPerWeek });
+  const route = cleanConfigString(config.route, fallback.route, 32);
+  const base = {
+    enabled: cleanConfigBoolean(config.enabled, fallback.enabled),
+    minQuietHours: Math.max(quietHours, fallback.minQuietHours),
+    maxPerDay: Math.min(maxPerDay, fallback.maxPerDay),
+    maxPerWeek: Math.min(maxPerWeek, fallback.maxPerWeek),
+  };
+  if (fallback.id != null) {
+    base.id = cleanConfigInteger(config.id, fallback.id, { min: 1, max: 999999 });
+    base.title = cleanConfigString(config.title, fallback.title, 64);
+    base.body = cleanConfigString(config.body, fallback.body, 220);
+    base.route = APP_CONFIG_ROUTES.has(route) ? route : fallback.route;
+    base.iconColor = cleanConfigHexColor(config.iconColor, fallback.iconColor);
+    base.minDelayMinutes = cleanConfigInteger(config.minDelayMinutes, fallback.minDelayMinutes, { min: fallback.minDelayMinutes, max: 10080 });
+  }
+  if (fallback.daysBefore != null) {
+    const daysBefore = cleanConfigInteger(config.daysBefore, fallback.daysBefore, { min: 0, max: fallback.daysBefore });
+    base.daysBefore = Math.min(daysBefore, fallback.daysBefore);
+  }
+  if (fallback.minAmountCents != null) {
+    const minAmountCents = cleanConfigInteger(config.minAmountCents, fallback.minAmountCents, { min: 0, max: 10000000 });
+    base.minAmountCents = Math.max(minAmountCents, fallback.minAmountCents);
+  }
+  if (fallback.thresholdPct != null) {
+    const thresholdPct = cleanConfigInteger(config.thresholdPct, fallback.thresholdPct, { min: 0, max: 100 });
+    base.thresholdPct = Math.max(thresholdPct, fallback.thresholdPct);
+  }
+  return base;
+}
+
+function sanitizeNotificationRulesConfig(value = {}) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return Object.fromEntries(
+    Object.entries(DEFAULT_APP_CONFIG.notifications.rules).map(([name, fallback]) => [name, sanitizeNotificationRuleConfig(source[name], fallback)])
+  );
 }
 
 function parseJsonEnv(value) {
@@ -207,12 +388,16 @@ function buildAppConfig(env = {}) {
   const appConfig = override?.appConfig && typeof override.appConfig === "object" ? override.appConfig : override;
   const notifications = appConfig?.notifications && typeof appConfig.notifications === "object" ? appConfig.notifications : {};
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     configVersion: cleanConfigString(appConfig?.configVersion || appConfig?.version || env.APP_CONFIG_VERSION, DEFAULT_APP_CONFIG.configVersion, 80),
     generatedAt: cleanConfigString(appConfig?.generatedAt || new Date().toISOString(), DEFAULT_APP_CONFIG.generatedAt, 40),
-    applyMode: cleanConfigString(appConfig?.applyMode, DEFAULT_APP_CONFIG.applyMode, 40),
+    applyMode: cleanConfigApplyMode(appConfig?.applyMode, DEFAULT_APP_CONFIG.applyMode),
+    flags: sanitizeAppFlagsConfig(appConfig?.flags),
+    paywall: sanitizePaywallConfig(appConfig?.paywall),
+    valueProof: sanitizeValueProofConfig(appConfig?.valueProof),
     notifications: {
       plaidSyncReady: sanitizePlaidSyncReadyConfig(notifications.plaidSyncReady),
+      rules: sanitizeNotificationRulesConfig(notifications.rules),
     },
     aiRouting: sanitizeAiRoutingConfig(appConfig?.aiRouting || aiRoutingOverride, env),
     rewardPolicy: sanitizeRewardPolicyConfig(appConfig?.rewardPolicy || rewardPolicyOverride),

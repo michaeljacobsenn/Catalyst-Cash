@@ -4,7 +4,10 @@ import worker, {
   deriveHouseholdAuthToken,
   deriveLegacyHouseholdAuthToken,
   getIsoWeekKey,
+  getModelQuotaWindow,
+  getAuditModelQuotaWindow,
   getQuotaWindow,
+  peekRateLimit,
   RateLimiter,
   isRevenueCatEntitlementActive,
   mergePlaidTransactions,
@@ -13,6 +16,18 @@ import worker, {
   sha256Hex,
 } from "./index.js";
 import { fetchAllPlaidTransactionsSync } from "./lib/plaidSync.js";
+import {
+  FREE_AUDITS_PER_WEEK,
+  FREE_CHATS_PER_DAY,
+  PRO_AUDITS_PER_MONTH,
+  PRO_BOARDROOM_MODEL_ID,
+  PRO_CHATS_PER_DAY,
+  PRO_MODEL_AUDIT_CAPS,
+  PRO_MODEL_CAPS,
+  PRO_PRIMARY_MODEL_ID,
+  PRO_VOLUME_MODEL_ID,
+  canonicalizeModelId,
+} from "./lib/quota.js";
 
 function toBase64Url(bytes) {
   return Buffer.from(bytes)
@@ -1302,13 +1317,120 @@ describe("worker quota windows", () => {
   it("uses ISO weeks for free audit windows", () => {
     const now = new Date("2026-03-05T12:00:00Z");
     expect(getIsoWeekKey(now)).toBe("2026-W10");
-    expect(getQuotaWindow("free", false, now).periodKey).toBe("2026-W10");
+    const window = getQuotaWindow("free", false, now);
+    expect(window.periodKey).toBe("2026-W10");
+    expect(window.limit).toBe(FREE_AUDITS_PER_WEEK);
   });
 
   it("uses UTC month and day windows for pro audits and chats", () => {
     const now = new Date("2026-03-05T23:30:00-05:00");
-    expect(getQuotaWindow("pro", false, now).periodKey).toBe("2026-03");
-    expect(getQuotaWindow("pro", true, now).periodKey).toBe("2026-03-06");
+    expect(getQuotaWindow("pro", false, now)).toMatchObject({
+      periodKey: "2026-03",
+      limit: PRO_AUDITS_PER_MONTH,
+    });
+    expect(getQuotaWindow("pro", true, now)).toMatchObject({
+      periodKey: "2026-03-06",
+      limit: PRO_CHATS_PER_DAY,
+    });
+    expect(getQuotaWindow("free", true, now).limit).toBe(FREE_CHATS_PER_DAY);
+  });
+
+  it("canonicalizes legacy premium model aliases before applying per-model caps", () => {
+    const now = new Date("2026-03-05T23:30:00-05:00");
+
+    expect(canonicalizeModelId("gpt-4.1")).toBe(PRO_PRIMARY_MODEL_ID);
+    expect(canonicalizeModelId("gemini-2.5-flash")).toBe(PRO_VOLUME_MODEL_ID);
+    expect(canonicalizeModelId("o3")).toBe(PRO_BOARDROOM_MODEL_ID);
+    expect(getModelQuotaWindow("pro", "o3", now)).toMatchObject({
+      modelId: PRO_BOARDROOM_MODEL_ID,
+      limit: PRO_MODEL_CAPS[PRO_BOARDROOM_MODEL_ID],
+      periodKey: `2026-03-06:${PRO_BOARDROOM_MODEL_ID}`,
+    });
+    expect(getAuditModelQuotaWindow("pro", "gpt-4.1", now)).toMatchObject({
+      modelId: PRO_PRIMARY_MODEL_ID,
+      limit: PRO_MODEL_AUDIT_CAPS[PRO_PRIMARY_MODEL_ID],
+      periodKey: `2026-03:audit:${PRO_PRIMARY_MODEL_ID}`,
+    });
+    expect(getModelQuotaWindow("free", "o3", now)).toBeNull();
+  });
+
+  it("keeps pure free and pure pro counters on their existing tier-keyed buckets", async () => {
+    vi.useFakeTimers();
+    const now = new Date("2026-04-20T13:30:00.000Z");
+    vi.setSystemTime(now);
+
+    const rateLimiter = makeRateLimiterBinding();
+    const env = makeEnv({ RATE_LIMITER: rateLimiter.binding });
+    const free = await peekRateLimit("actor:pure-free", "free", true, env);
+    const pro = await peekRateLimit("actor:pure-pro", "pro", true, env);
+
+    expect(free).toMatchObject({
+      allowed: true,
+      remaining: FREE_CHATS_PER_DAY,
+      count: 0,
+      key: "free-actor:pure-free-chat",
+    });
+    expect(pro).toMatchObject({
+      allowed: true,
+      remaining: PRO_CHATS_PER_DAY,
+      count: 0,
+      key: "pro-actor:pure-pro-chat",
+    });
+  });
+
+  it("counts same-day pro chat usage against a downgraded free actor without changing key shape", async () => {
+    vi.useFakeTimers();
+    const now = new Date("2026-04-20T13:30:00.000Z");
+    vi.setSystemTime(now);
+
+    const rateLimiter = makeRateLimiterBinding();
+    const env = makeEnv({ RATE_LIMITER: rateLimiter.binding });
+    const { periodKey } = getQuotaWindow("free", true, now);
+    const proStub = rateLimiter.binding.get("pro-actor:downshift-chat");
+    for (let index = 0; index < FREE_CHATS_PER_DAY; index += 1) {
+      await proStub.fetch(`http://internal/?periodKey=${encodeURIComponent(periodKey)}&commit=true`);
+    }
+
+    const free = await peekRateLimit("actor:downshift", "free", true, env);
+
+    expect(free).toMatchObject({
+      allowed: false,
+      remaining: 0,
+      count: FREE_CHATS_PER_DAY,
+      key: "free-actor:downshift-chat",
+      priorUsageOffset: FREE_CHATS_PER_DAY,
+    });
+    expect(rateLimiter.getCount("free-actor:downshift-chat", periodKey)).toBe(0);
+    expect(rateLimiter.getCount("pro-actor:downshift-chat", periodKey)).toBe(FREE_CHATS_PER_DAY);
+  });
+
+  it("documents current audit downgrade semantics when pro monthly totals cannot be attributed to a free week", async () => {
+    vi.useFakeTimers();
+    const now = new Date("2026-04-20T13:30:00.000Z");
+    vi.setSystemTime(now);
+
+    const rateLimiter = makeRateLimiterBinding();
+    const env = makeEnv({ RATE_LIMITER: rateLimiter.binding });
+    const proMonthlyKey = getQuotaWindow("pro", false, now).periodKey;
+    const freeWeeklyKey = getQuotaWindow("free", false, now).periodKey;
+    const proStub = rateLimiter.binding.get("pro-actor:audit-downshift-audit");
+    for (let index = 0; index < PRO_AUDITS_PER_MONTH; index += 1) {
+      await proStub.fetch(`http://internal/?periodKey=${encodeURIComponent(proMonthlyKey)}&commit=true`);
+    }
+
+    const free = await peekRateLimit("actor:audit-downshift", "free", false, env);
+
+    // Accepted limitation: RateLimiter stores opaque period totals only. Pro audits
+    // are monthly while free audits are weekly, so the current free-week attribution
+    // cannot be reconstructed without a storage redesign.
+    expect(free).toMatchObject({
+      allowed: true,
+      remaining: FREE_AUDITS_PER_WEEK,
+      count: 0,
+      key: "free-actor:audit-downshift-audit",
+      periodKey: freeWeeklyKey,
+    });
+    expect(rateLimiter.getCount("pro-actor:audit-downshift-audit", proMonthlyKey)).toBe(PRO_AUDITS_PER_MONTH);
   });
 });
 
@@ -1400,8 +1522,27 @@ describe("worker CORS config origins", () => {
       },
     });
     expect(payload.appConfig).toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       applyMode: "next_app_restart",
+      flags: {
+        valueProof: { enabled: true, killSwitch: false },
+        paywallProofLed: { enabled: false, killSwitch: false },
+        notificationRules: { enabled: false, killSwitch: false },
+      },
+      paywall: {
+        applyMode: "next_app_restart",
+        layoutVariant: "feature_led",
+        featureOrder: ["audit", "rewards", "privacy"],
+        proofThresholds: {
+          minRewardsCents: 500,
+          minSavingsCents: 500,
+        },
+      },
+      valueProof: {
+        applyMode: "hot",
+        enabled: true,
+        minDisplayCents: 100,
+      },
       aiRouting: {
         state: "backend_canonical",
         provider: "openai",
@@ -1440,6 +1581,14 @@ describe("worker CORS config origins", () => {
           route: "portfolio",
           minDelayMinutes: 5,
         },
+        rules: {
+          plaidSyncReady: {
+            enabled: true,
+            minQuietHours: 4,
+            maxPerDay: 1,
+            maxPerWeek: 5,
+          },
+        },
       },
     });
   });
@@ -1448,6 +1597,24 @@ describe("worker CORS config origins", () => {
     const env = makeEnv({
       APP_CONFIG_JSON: JSON.stringify({
         configVersion: "remote-plaid-copy-v2",
+        flags: {
+          paywallProofLed: { enabled: true, killSwitch: false },
+          notificationRules: { enabled: true, killSwitch: false },
+        },
+        paywall: {
+          applyMode: "hot",
+          layoutVariant: "proof_led",
+          headline: "Remote proof headline",
+          featureOrder: ["value_proof", "unknown", "rewards"],
+          proofThresholds: {
+            minRewardsCents: -1,
+            minSavingsCents: 1250,
+          },
+        },
+        valueProof: {
+          applyMode: "hot",
+          minDisplayCents: 250,
+        },
         aiRouting: {
           proDefaultModel: "gpt-4.1",
           structuredAuditModel: "o3",
@@ -1471,6 +1638,22 @@ describe("worker CORS config origins", () => {
             iconColor: "#43F19A",
             minDelayMinutes: 15,
           },
+          rules: {
+            plaidSyncReady: {
+              minQuietHours: 1,
+              maxPerDay: 12,
+              maxPerWeek: 12,
+            },
+            rewardCapNearing: {
+              enabled: true,
+              route: "external",
+              minDelayMinutes: 0,
+              minQuietHours: 1,
+              maxPerDay: 24,
+              maxPerWeek: 168,
+              thresholdPct: 50,
+            },
+          },
         },
       }),
     });
@@ -1485,8 +1668,26 @@ describe("worker CORS config origins", () => {
     const payload = await response.json();
 
     expect(payload.appConfig).toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       configVersion: "remote-plaid-copy-v2",
+      flags: {
+        paywallProofLed: { enabled: true, killSwitch: false },
+        notificationRules: { enabled: true, killSwitch: false },
+      },
+      paywall: {
+        applyMode: "next_app_restart",
+        layoutVariant: "proof_led",
+        headline: "Remote proof headline",
+        featureOrder: ["value_proof", "rewards"],
+        proofThresholds: {
+          minRewardsCents: 500,
+          minSavingsCents: 1250,
+        },
+      },
+      valueProof: {
+        applyMode: "hot",
+        minDisplayCents: 250,
+      },
       aiRouting: {
         proDefaultModel: "gpt-5-mini",
         structuredAuditModel: "gpt-5.1",
@@ -1509,6 +1710,22 @@ describe("worker CORS config origins", () => {
           route: "dashboard",
           iconColor: "#43F19A",
           minDelayMinutes: 15,
+        },
+        rules: {
+          plaidSyncReady: {
+            minQuietHours: 4,
+            maxPerDay: 1,
+            maxPerWeek: 5,
+          },
+          rewardCapNearing: {
+            enabled: true,
+            route: "portfolio",
+            minDelayMinutes: 5,
+            minQuietHours: 24,
+            maxPerDay: 1,
+            maxPerWeek: 5,
+            thresholdPct: 85,
+          },
         },
       },
     });
@@ -1541,6 +1758,17 @@ describe("RevenueCat entitlement verification", () => {
     ).toBe(true);
   });
 
+  it("treats the exact entitlement expiry timestamp as active and the next millisecond as expired", () => {
+    const subscriber = {
+      entitlements: {
+        "Catalyst Cash Pro": { expires_date: "2026-03-05T00:00:00.000Z" },
+      },
+    };
+
+    expect(isRevenueCatEntitlementActive(subscriber, "Catalyst Cash Pro", new Date("2026-03-05T00:00:00.000Z"))).toBe(true);
+    expect(isRevenueCatEntitlementActive(subscriber, "Catalyst Cash Pro", new Date("2026-03-05T00:00:00.001Z"))).toBe(false);
+  });
+
   it("rejects expired or missing entitlements", () => {
     expect(
       isRevenueCatEntitlementActive(
@@ -1555,6 +1783,16 @@ describe("RevenueCat entitlement verification", () => {
     ).toBe(false);
 
     expect(isRevenueCatEntitlementActive({ entitlements: {} }, "Catalyst Cash Pro")).toBe(false);
+  });
+
+  it("rejects malformed subscriber payloads and malformed expiry dates", () => {
+    expect(isRevenueCatEntitlementActive(null, "Catalyst Cash Pro")).toBe(false);
+    expect(isRevenueCatEntitlementActive({ entitlements: null }, "Catalyst Cash Pro")).toBe(false);
+    expect(isRevenueCatEntitlementActive({
+      entitlements: {
+        "Catalyst Cash Pro": { expires_date: "not-a-date" },
+      },
+    }, "Catalyst Cash Pro")).toBe(false);
   });
 });
 

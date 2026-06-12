@@ -3,6 +3,8 @@ import { Suspense,lazy,useCallback,useEffect,useMemo,useRef,useState } from "rea
 import { APP_VERSION,T } from "../constants.js";
 import { PLAN_FACTS } from "../guides/guideData.js";
 import { X } from "../icons";
+import { CATALYST_METHOD_DESCRIPTION, CATALYST_METHOD_LOOP_GLYPH, CATALYST_METHOD_STEPS, CATALYST_METHOD_TITLE } from "../methodFraming.js";
+import UiGlyph from "../UiGlyph.js";
 import { clamp } from "../mathHelpers.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
@@ -300,8 +302,73 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
             </button>
           </motion.div>
 
-          <div style={{ flex: 1, position: "relative", background: sheetBackground }}>
-            {!iframeReady && (
+          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative", background: sheetBackground }}>
+            <section
+              aria-labelledby="guide-method-title"
+              style={{
+                flexShrink: 0,
+                padding: "16px 20px 15px",
+                borderBottom: `1px solid ${headerPalette.line}`,
+                background: headerPalette.surface,
+              }}
+            >
+              <div style={{ maxWidth: 920, margin: "0 auto" }}>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 12,
+                      display: "grid",
+                      placeItems: "center",
+                      color: headerPalette.badgeColor,
+                      border: `1px solid ${headerPalette.badgeBorder}`,
+                      background: "transparent",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <UiGlyph glyph={CATALYST_METHOD_LOOP_GLYPH} size={17} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <h2 id="guide-method-title" style={{ margin: 0, fontSize: 15, lineHeight: 1.25, fontWeight: 850, color: headerPalette.textPrimary }}>
+                      {CATALYST_METHOD_TITLE}
+                    </h2>
+                    <p style={{ margin: "4px 0 0", fontSize: 12, lineHeight: 1.45, color: headerPalette.textSecondary }}>{CATALYST_METHOD_DESCRIPTION}</p>
+                  </div>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
+                  {CATALYST_METHOD_STEPS.map((step, index) => (
+                    <div key={step.id} style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr)", gap: 8, alignItems: "start" }}>
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          width: 24,
+                          height: 24,
+                          borderRadius: 8,
+                          display: "grid",
+                          placeItems: "center",
+                          color: headerPalette.badgeColor,
+                          border: `1px solid ${headerPalette.badgeBorder}`,
+                        }}
+                      >
+                        <UiGlyph glyph={step.glyph} size={13} />
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: "flex", gap: 6, alignItems: "baseline", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: 9, fontFamily: T.font.mono, fontWeight: 800, color: headerPalette.textTertiary }}>0{index + 1}</span>
+                          <strong style={{ fontSize: 12, lineHeight: 1.25, color: headerPalette.textPrimary }}>{step.title}</strong>
+                        </div>
+                        <p style={{ margin: "3px 0 0", fontSize: 11, lineHeight: 1.35, color: headerPalette.textSecondary }}>{step.body}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            <div style={{ flex: 1, minHeight: 0, position: "relative", background: sheetBackground }}>
+              {!iframeReady && (
               <div
                 style={{
                   position: "absolute",
@@ -346,28 +413,29 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                   </div>
                 </div>
               </div>
-            )}
-            <iframe
-              key={guideUrl}
-              src={guideUrl}
-              onLoad={(event) => {
-                event.currentTarget.contentWindow?.scrollTo(0, 0);
-                setIframeReady(true);
-              }}
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                border: "none",
-                display: "block",
-                backgroundColor: sheetBackground,
-                opacity: iframeReady ? 1 : 0,
-                transition: "opacity 0.22s ease",
-              }}
-              title="Catalyst Cash Guide"
-              scrolling="yes"
-            />
+              )}
+              <iframe
+                key={guideUrl}
+                src={guideUrl}
+                onLoad={(event) => {
+                  event.currentTarget.contentWindow?.scrollTo(0, 0);
+                  setIframeReady(true);
+                }}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  border: "none",
+                  display: "block",
+                  backgroundColor: sheetBackground,
+                  opacity: iframeReady ? 1 : 0,
+                  transition: "opacity 0.22s ease",
+                }}
+                title="Catalyst Cash Guide"
+                scrolling="yes"
+              />
+            </div>
           </div>
 
           <div style={{ height: "env(safe-area-inset-bottom, 0px)", background: sheetBackground }} />

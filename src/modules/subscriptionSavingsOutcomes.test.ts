@@ -1,0 +1,76 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { dbStore, dbMock } = vi.hoisted(() => {
+  const dbStore = new Map<string, unknown>();
+  return {
+    dbStore,
+    dbMock: {
+      get: vi.fn(async (key: string) => dbStore.get(key)),
+      set: vi.fn(async (key: string, value: unknown) => {
+        dbStore.set(key, value);
+      }),
+    },
+  };
+});
+
+vi.mock("./utils.js", () => ({ db: dbMock }));
+
+import {
+  SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY,
+  loadExplicitSavingsOutcomeProvider,
+  loadSubscriptionSavingsOutcomes,
+  recordSubscriptionSavingsOutcome,
+} from "./subscriptionSavingsOutcomes";
+
+describe("subscription savings outcomes", () => {
+  beforeEach(() => {
+    dbStore.clear();
+    dbMock.get.mockClear();
+    dbMock.set.mockClear();
+  });
+
+  it("round-trips confirmed outcomes through the persisted provider", async () => {
+    await recordSubscriptionSavingsOutcome({
+      kind: "cancelled",
+      renewalId: "streaming-plus",
+      beforeCents: 18000,
+      afterCents: 0,
+      ts: "2026-06-11T12:00:00Z",
+    });
+
+    expect(dbMock.set).toHaveBeenCalledWith(SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY, [
+      expect.objectContaining({
+        kind: "cancelled",
+        renewalId: "streaming-plus",
+        beforeCents: 18000,
+        afterCents: 0,
+      }),
+    ]);
+    expect(await loadSubscriptionSavingsOutcomes()).toEqual([
+      expect.objectContaining({ renewalId: "streaming-plus", beforeCents: 18000, afterCents: 0 }),
+    ]);
+    expect(await loadExplicitSavingsOutcomeProvider()).toEqual([
+      expect.objectContaining({ renewalId: "streaming-plus", kind: "cancelled" }),
+    ]);
+  });
+
+  it("updates once-ever outcomes by renewal and kind", async () => {
+    await recordSubscriptionSavingsOutcome({ kind: "negotiated", renewalId: "music", beforeCents: 12000, afterCents: 9000, ts: 1 });
+    await recordSubscriptionSavingsOutcome({ kind: "negotiated", renewalId: "music", beforeCents: 12000, afterCents: 8000, ts: 2 });
+
+    expect(await loadSubscriptionSavingsOutcomes()).toEqual([
+      expect.objectContaining({ renewalId: "music", beforeCents: 12000, afterCents: 8000, ts: 2 }),
+    ]);
+  });
+
+  it("does not persist demo outcomes", async () => {
+    const result = await recordSubscriptionSavingsOutcome(
+      { kind: "cancelled", renewalId: "demo-renewal", beforeCents: 12000, afterCents: 0, ts: 1 },
+      { isDemo: true }
+    );
+
+    expect(result).toBeNull();
+    expect(dbMock.set).not.toHaveBeenCalled();
+    expect(await loadSubscriptionSavingsOutcomes()).toEqual([]);
+  });
+});

@@ -10,6 +10,7 @@
   import { T } from "../constants.js";
   import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
   import { buildDemoRewardArtifacts, buildDemoTransactions } from "../demoScenario.js";
+  import { trackFirstBestCardLookup } from "../funnelAnalytics.js";
   import { log } from "../logger.js";
   import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -26,6 +27,8 @@
   import type { SignupBonus, SignupBonusProgress } from "../signupBonuses.js";
   import { SIGNUP_BONUS_PROGRESS_CACHE_KEY, normalizeSignupBonusProgressCache, normalizeSignupBonuses } from "../signupBonuses.js";
   import { haptic } from "../haptics.js";
+  import { maskCurrencyText } from "../privacyDisplay.js";
+  import { useValueProof } from "../valueProof/useValueProof.js";
   import CatalogFreshnessPill from "../rewards/CatalogFreshnessPill.js";
   import {
     AlertCircle,
@@ -715,7 +718,7 @@ function readRewardsRuntimeStatus() {
   };
 }
 
-export default function CardWizardTab({ proEnabled = false, embedded = false, mode = "best-card", onDemoAudit }: CardWizardTabProps) {
+export default function CardWizardTab({ proEnabled = false, embedded = false, privacyMode = false, mode = "best-card", onDemoAudit }: CardWizardTabProps) {
   const { cards } = usePortfolio();
   const { current } = useAudit();
   const { financialConfig, setFinancialConfig, aiConsent, setShowAiConsent } = useSettings();
@@ -739,6 +742,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
   const [rateReportSavedAt, setRateReportSavedAt] = useState<string | null>(null);
   const [valuationDrafts, setValuationDrafts] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const bestCardLookupTrackedRef = useRef(false);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === "undefined" ? 390 : window.innerWidth,
     height: typeof window === "undefined" ? 844 : window.innerHeight,
@@ -754,6 +758,16 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     topMissedTransactions: [],
   });
   const rewardsTrackerOnly = mode === "rewards";
+  const valueProof = useValueProof();
+  const ytdRewardsCents = valueProof.ytd.components.find((component) => component.component === "realized_rewards")?.foundCents || 0;
+  const ytdRewardsLabel = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: ytdRewardsCents % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: ytdRewardsCents % 100 === 0 ? 0 : 2,
+  }).format(ytdRewardsCents / 100);
+  const displayYtdRewardsLabel = privacyMode ? maskCurrencyText(ytdRewardsLabel) : ytdRewardsLabel;
+  const showYtdRewardsContext = !valueProof.loading && !valueProof.ytd.excludedDemo && ytdRewardsCents >= valueProof.minDisplayCents;
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -1173,6 +1187,18 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       });
   }, [activeCreditCards, customValuations, statementCycleSpend]);
 
+  const trackBestCardLookupOnce = (category: string | null, source: string) => {
+    if (rewardsTrackerOnly || bestCardLookupTrackedRef.current) return;
+    bestCardLookupTrackedRef.current = true;
+    void trackFirstBestCardLookup({
+      mode,
+      category: category || "unknown",
+      matchSource: source || "unknown",
+      hasAmount: Boolean(spendAmount.trim()),
+      demo: isDemoRewardsFinancialConfig(financialConfig),
+    });
+  };
+
   const handleSearch = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const q = query.trim();
@@ -1199,6 +1225,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       setShowValuations(false);
       setShowAllRunners(false);
       haptic.success();
+      trackBestCardLookupOnce(offlineMatch.category, "instant");
       return;
     }
 
@@ -1214,6 +1241,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       setShowValuations(false);
       setShowAllRunners(false);
       haptic.success();
+      trackBestCardLookupOnce(heuristicCategory, "keyword");
       return;
     }
 
@@ -1235,6 +1263,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
       setShowValuations(false);
       setShowAllRunners(false);
       haptic.success();
+      trackBestCardLookupOnce(category, "ai");
     } catch (err) {
       void log.warn("card-wizard", "AI categorization failed", { error: err });
       setError("Pick the closest category below.");
@@ -1255,6 +1284,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     setResolvedMerchant(merchant);
     setMatchSource(source);
     addToHistory(merchant);
+    trackBestCardLookupOnce(merchant.category, source);
   };
 
   const handleQuickSelect = (categoryId: string) => {
@@ -1268,6 +1298,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     setMatchSource("category");
     setResolvedCategory(categoryId);
     setResolvedMerchant({ name: categoryId.replace("_", " "), category: categoryId, color: null });
+    trackBestCardLookupOnce(categoryId, "category");
   };
 
   const handleManualCategory = (categoryId: string) => {
@@ -1277,6 +1308,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
     setResolvedCategory(categoryId);
     setResolvedMerchant({ name: query || categoryId.replace("_", " "), category: categoryId, color: null });
     if (query) addToHistory({ name: query, category: categoryId, color: null });
+    trackBestCardLookupOnce(categoryId, "manual");
   };
 
   const updateCPP = (currency: string, valStr: string) => {
@@ -2701,8 +2733,16 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, mo
                       <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 6 }}>
                         Matched to <span style={{ color: T.text.primary, fontWeight: 800 }}>{resolvedCategoryLabel}</span> and ranked by expected return.
                       </div>
+                      {showYtdRewardsContext ? (
+                        <div style={{ fontSize: 11, color: T.accent.emerald, lineHeight: 1.45, marginTop: 6, fontWeight: 750 }}>
+                          Catalyst has tracked {displayYtdRewardsLabel} in YTD known-card rewards.
+                        </div>
+                      ) : null}
                     </div>
-                    <Badge variant="purple">{formatMatchSourceLabel(matchSource)}</Badge>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+                      <CatalogFreshnessPill cards={cards} compact />
+                      <Badge variant="purple">{formatMatchSourceLabel(matchSource)}</Badge>
+                    </div>
                   </div>
 
                   <div style={{ display: "grid", alignItems: "center", gap: 12 }}>

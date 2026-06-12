@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 import type { Card } from "../../types/index.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
-import { AlertTriangle, X } from "../icons";
+import { trackFreshnessBadgeTapped } from "../funnelAnalytics.js";
+import { AlertTriangle, ShieldCheck, X } from "../icons";
 import { getRewardsCatalogMetadata } from "../rewardsCatalog.js";
 import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
 
@@ -12,34 +13,98 @@ interface CatalogFreshnessPillProps {
   cards?: Card[];
   enabled?: boolean;
   compact?: boolean;
+  showHealthy?: boolean;
 }
 
-function formatDate(value: string | null | undefined) {
-  if (!value) return "Not recorded";
-  return formatIsoDateMmDdYyyy(value, value);
+let catalogUpdateToastShown = false;
+
+export function getFreshnessDateValue(value: unknown) {
+  const match = String(value || "").match(/\d{4}-\d{2}-\d{2}/);
+  if (!match) return null;
+  const date = new Date(`${match[0]}T00:00:00`);
+  return Number.isFinite(date.getTime()) ? match[0] : null;
+}
+
+export function formatFreshnessDate(value: unknown) {
+  const dateValue = getFreshnessDateValue(value);
+  return dateValue ? formatIsoDateMmDdYyyy(dateValue, dateValue) : null;
+}
+
+export function getCatalogFreshnessDate(referenceDate = new Date(), cards: Card[] = []) {
+  return getFreshnessDateValue(getRewardsCatalogMetadata(referenceDate, { cards }).reviewedAt);
+}
+
+export function getCatalogEntryFreshnessLabel(entry: Record<string, unknown> | null | undefined, fallbackDate?: unknown) {
+  const verifiedAt = formatFreshnessDate(entry?.verifiedAt);
+  if (verifiedAt) return `Verified ${verifiedAt}`;
+  const reviewedAt = formatFreshnessDate(entry?.reviewedAt || entry?.lastReviewed);
+  if (reviewedAt) return `Reviewed ${reviewedAt}`;
+  const catalogDate = formatFreshnessDate(fallbackDate);
+  return catalogDate ? `Catalog verified ${catalogDate}` : null;
+}
+
+function formatSheetDate(value: string | null | undefined) {
+  return formatFreshnessDate(value) || "Not recorded";
 }
 
 function getTone(status: string) {
   if (status === "expired") return { color: T.status.red, bg: `${T.status.red}14`, border: `${T.status.red}40` };
   if (status === "offline" || status === "unknown") return { color: T.status.blue, bg: `${T.status.blue}12`, border: `${T.status.blue}35` };
+  if (status === "fresh" || status === "current") return { color: T.status.green, bg: `${T.status.green}12`, border: `${T.status.green}35` };
   return { color: T.status.amber, bg: `${T.status.amber}14`, border: `${T.status.amber}40` };
 }
 
-export default function CatalogFreshnessPill({ cards = [], enabled = true, compact = false }: CatalogFreshnessPillProps) {
+function isHealthyStatus(status: string) {
+  return status === "fresh" || status === "current";
+}
+
+function isDemoRewardsCard(card: Card) {
+  return String((card as { id?: unknown } | null | undefined)?.id || "").startsWith("demo-");
+}
+
+export default function CatalogFreshnessPill({ cards = [], enabled = true, compact = false, showHealthy = true }: CatalogFreshnessPillProps) {
   const [tick, setTick] = useState(0);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
-    const onRuntimeUpdate = () => setTick((value) => value + 1);
+    const onRuntimeUpdate = (event: Event) => {
+      setTick((value) => value + 1);
+      const detail = event instanceof CustomEvent ? event.detail : null;
+      if (!detail?.catalogHotApplied || catalogUpdateToastShown) return;
+      const verifiedAt = formatFreshnessDate(getCatalogFreshnessDate(new Date(), cards));
+      if (!verifiedAt) return;
+      catalogUpdateToastShown = true;
+      window.toast?.success?.(`Card rates updated (verified ${verifiedAt})`);
+    };
     window.addEventListener(REWARDS_RUNTIME_UPDATED_EVENT, onRuntimeUpdate);
     return () => window.removeEventListener(REWARDS_RUNTIME_UPDATED_EVENT, onRuntimeUpdate);
-  }, []);
+  }, [cards]);
 
   const metadata = useMemo(() => getRewardsCatalogMetadata(new Date(), { cards }), [cards, tick]);
-  if (!enabled || metadata.status === "fresh" || metadata.status === "current") return null;
+  const verifiedDate = formatFreshnessDate(metadata.reviewedAt);
+  const healthy = isHealthyStatus(metadata.status);
+  const demoActive = cards.some(isDemoRewardsCard);
+
+  const handleOpen = () => {
+    if (!open && !demoActive) {
+      void trackFreshnessBadgeTapped({
+        healthy,
+        status: metadata.status,
+        surface: "rewards_catalog",
+        variant: compact ? "compact" : "default",
+      });
+    }
+    setOpen(true);
+  };
+
+  if (!enabled) return null;
+  if (healthy && (!showHealthy || !verifiedDate)) return null;
+  if (!healthy && !metadata.isStale && !metadata.rotatingGaps?.length && !verifiedDate) return null;
 
   const tone = getTone(metadata.status);
+  const label = healthy && verifiedDate ? `Rates verified ${verifiedDate}` : metadata.label;
+  const Icon = healthy ? ShieldCheck : AlertTriangle;
   const shellStyle: CSSProperties = {
     minHeight: compact ? 28 : 32,
     padding: compact ? "0 9px" : "0 11px",
@@ -91,11 +156,15 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
             <div style={{ display: "flex", gap: 10, minWidth: 0 }}>
               <div style={{ width: 34, height: 34, borderRadius: 12, background: tone.bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                <AlertTriangle size={17} color={tone.color} />
+                <Icon size={17} color={tone.color} />
               </div>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 900, color: T.text.primary }}>{metadata.label}</div>
-                <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.45, color: T.text.secondary }}>{metadata.detail}</div>
+                <div style={{ fontSize: 15, fontWeight: 900, color: T.text.primary }}>{label}</div>
+                <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.45, color: T.text.secondary }}>
+                  {healthy
+                    ? "Catalyst verifies reward rates, rotating categories, point valuations, and catalog-backed offers on a recurring review cycle."
+                    : metadata.detail}
+                </div>
               </div>
             </div>
             <button
@@ -123,8 +192,8 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             {[
               ["Version", metadata.version || "Built-in"],
-              ["Reviewed", formatDate(metadata.reviewedAt)],
-              ["Synced", formatDate(metadata.syncedAt)],
+              ["Reviewed", formatSheetDate(metadata.reviewedAt)],
+              ["Synced", formatSheetDate(metadata.syncedAt)],
               ["Quarter", metadata.currentQuarter || "Unknown"],
             ].map(([label, value]) => (
               <div key={label} style={{ borderRadius: T.radius.md, border: `1px solid ${T.border.subtle}`, background: T.bg.card, padding: "9px 10px", minWidth: 0 }}>
@@ -139,6 +208,11 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
               Missing rotating data: {metadata.rotatingGaps.join(", ")}
             </div>
           ) : null}
+          <div style={{ borderRadius: T.radius.md, border: `1px solid ${T.border.subtle}`, background: T.bg.card, padding: "10px 12px", display: "grid", gap: 7, fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
+            <div><strong style={{ color: T.text.primary }}>What is verified:</strong> base rates, rotating categories, public offer terms, welcome bonus terms, and point valuations where catalog data exists.</div>
+            <div><strong style={{ color: T.text.primary }}>Review rhythm:</strong> fresh/current catalogs are inside the app's review window; stale or expired catalogs keep the warning treatment.</div>
+            <div><strong style={{ color: T.text.primary }}>Issuer terms:</strong> offer rows still ask you to verify the final terms in your card app before tracking or relying on a benefit.</div>
+          </div>
         </div>
       </div>,
       document.body
@@ -147,9 +221,9 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} style={shellStyle}>
-        <AlertTriangle size={compact ? 12 : 14} />
-        {metadata.label}
+      <button type="button" onClick={handleOpen} style={shellStyle}>
+        <Icon size={compact ? 12 : 14} />
+        {label}
       </button>
       {sheet}
     </>

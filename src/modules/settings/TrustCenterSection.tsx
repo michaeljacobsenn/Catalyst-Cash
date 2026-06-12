@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { T } from "../constants.js";
+import { getTelemetryAnalyticsEnabled, setTelemetryAnalyticsEnabled } from "../funnelAnalytics.js";
 import { ShieldCheck } from "../icons";
 import { Label, NoticeBanner } from "../ui.js";
 
@@ -39,6 +41,8 @@ export function TrustCenterSection({
   lastPortableBackupTS: number | null | undefined;
   lastPortableBackupKind: string | null | undefined;
 }) {
+  const [shareUsageAnalytics, setShareUsageAnalytics] = useState(true);
+  const [analyticsToggleReady, setAnalyticsToggleReady] = useState(false);
   const portableLabel =
     lastPortableBackupKind === "icloud"
       ? "iCloud backup"
@@ -47,6 +51,32 @@ export function TrustCenterSection({
         : lastPortableBackupKind === "encrypted-export"
           ? "Encrypted file export"
           : "Portable backup";
+
+  useEffect(() => {
+    let cancelled = false;
+    getTelemetryAnalyticsEnabled()
+      .then((enabled) => {
+        if (cancelled) return;
+        setShareUsageAnalytics(enabled);
+        setAnalyticsToggleReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setAnalyticsToggleReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleAnalyticsToggle = async () => {
+    const nextEnabled = !shareUsageAnalytics;
+    setShareUsageAnalytics(nextEnabled);
+    try {
+      await setTelemetryAnalyticsEnabled(nextEnabled);
+    } catch {
+      setShareUsageAnalytics(!nextEnabled);
+    }
+  };
 
   return (
     <section
@@ -65,6 +95,61 @@ export function TrustCenterSection({
       <p style={{ margin: "0 0 14px", fontSize: 12, color: T.text.secondary, lineHeight: 1.6, maxWidth: 620 }}>
         Catalyst keeps core planning data local by default. Optional recovery features store only encrypted payloads, and Plaid credentials stay excluded from exports and manual restores.
       </p>
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 14,
+          padding: "12px 13px",
+          borderTop: `1px solid ${T.accent.primary}22`,
+          borderBottom: `1px solid ${T.border.subtle}`,
+          marginBottom: 14,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 5 }}>
+            Share anonymous usage analytics
+          </div>
+          <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
+            Anonymous counts of feature usage. Never your balances, accounts, merchants, or names.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={shareUsageAnalytics}
+          aria-label="Share anonymous usage analytics"
+          disabled={!analyticsToggleReady}
+          onClick={handleAnalyticsToggle}
+          style={{
+            width: 48,
+            height: 28,
+            borderRadius: 999,
+            border: "none",
+            background: shareUsageAnalytics ? T.accent.primary : T.border.strong,
+            padding: 3,
+            cursor: analyticsToggleReady ? "pointer" : "default",
+            opacity: analyticsToggleReady ? 1 : 0.6,
+            transition: "background .16s ease, opacity .16s ease",
+            flexShrink: 0,
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              display: "block",
+              width: 22,
+              height: 22,
+              borderRadius: "50%",
+              background: T.text.inverse,
+              transform: shareUsageAnalytics ? "translateX(20px)" : "translateX(0)",
+              transition: "transform .16s ease",
+            }}
+          />
+        </button>
+      </div>
 
       <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
         {[

@@ -7,15 +7,18 @@ const ROOTS = ["src", "worker"];
 const CODE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx"]);
 const IGNORED_PATH_PARTS = [".wrangler/tmp", "node_modules", "dist"];
 const THRESHOLDS = {
-  maxFilesOver500: 20,
-  maxFilesOver800: 8,
-  maxFilesOver1000: 4,
-  maxFilesOver1500: 0,
-  maxExplicitAny: 5,
-  maxSuppressionComments: 2,
-  maxBannerComments: 0,
+  // Ratchet baseline captured 2026-06-11 with `npm run quality:scorecard`.
+  // These values match current reality so the check prevents regressions. When
+  // a change shrinks a category, lower the matching threshold in the same PR.
+  maxFilesOver500: 115,
+  maxFilesOver800: 58,
+  maxFilesOver1000: 39,
+  maxFilesOver1500: 20,
+  maxExplicitAny: 28,
+  maxSuppressionComments: 1,
+  maxBannerComments: 243,
   maxTodoMarkers: 0,
-  minTestToProdRatio: 0.35,
+  minTestToProdRatio: 0.5,
 };
 
 function isCodeFile(filePath) {

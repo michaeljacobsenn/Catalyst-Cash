@@ -5,6 +5,8 @@ export function buildScrubber(cards = [], renewals = [], config = {}, form = {})
     dIdx = 1,
     bIdx = 1,
     iIdx = 1,
+    sgIdx = 1,
+    aIdx = 1,
     catIdx = 1;
 
   // Helper to safely add mappings (longer names first when sorting later)
@@ -48,9 +50,28 @@ export function buildScrubber(cards = [], renewals = [], config = {}, form = {})
     addMap(cat.name, "Category", () => catIdx++);
   });
 
+  // Planning labels that can appear in audit snapshots
+  (config.savingsGoals || []).forEach(goal => {
+    addMap(goal.name, "Savings Goal", () => sgIdx++);
+  });
+
+  (config.otherAssets || []).forEach(asset => {
+    addMap(asset.name, "Other Asset", () => aIdx++);
+  });
+
+  (config.plaidInvestments || []).forEach(account => {
+    addMap(account.name, "Investment Account", () => aIdx++);
+    addMap(account.institution, "Institution", () => bIdx++);
+  });
+
   // Form Debts (ones not in config)
   (form.debts || []).forEach(d => {
     addMap(d.name, "Debt", () => dIdx++);
+  });
+
+  (form.cashAccounts || []).forEach(account => {
+    addMap(account.name, "Cash Account", () => bIdx++);
+    addMap(account.bank, "Bank", () => bIdx++);
   });
 
   // Sort by length descending to replace the longest matched strings first

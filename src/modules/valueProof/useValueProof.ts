@@ -1,0 +1,133 @@
+import { useEffect, useMemo, useState } from "react";
+
+import { getFlag, getValueProofConfig } from "../appConfig.js";
+import { useAudit } from "../contexts/AuditContext.js";
+import { usePortfolio } from "../contexts/PortfolioContext.js";
+import { useSettings } from "../contexts/SettingsContext.js";
+import { isDemoFinancialConfig } from "../demoReset.js";
+import { trackValueProofViewed } from "../funnelAnalytics.js";
+import { ACTIVE_OFFERS_KEY } from "../rewardsDecisionContext.js";
+import { SIGNUP_BONUS_ARCHIVE_KEY } from "../signupBonuses.js";
+import { db } from "../utils.js";
+import type { ValueProofPeriod, ValueProofResult } from "./model";
+
+interface ValueProofState {
+  ytd: ValueProofResult;
+  allTime: ValueProofResult;
+  loading: boolean;
+}
+
+const VALUE_PROOF_COMPONENTS: ValueProofResult["components"][number]["component"][] = [
+  "realized_rewards",
+  "signup_bonus",
+  "renewal_savings",
+  "move_savings",
+  "missed_rewards",
+];
+
+function getEmptyValueProof(period: ValueProofPeriod = "ytd", excludedDemo = false): ValueProofResult {
+  return {
+    period,
+    totalFoundCents: 0,
+    totalMissedCents: 0,
+    components: VALUE_PROOF_COMPONENTS.map((component) => ({ component, foundCents: 0, missedCents: 0, lines: [] })),
+    foundLines: [],
+    missedLines: [],
+    excludedDemo,
+  };
+}
+
+function chooseDisplayResult(ytd: ValueProofResult, allTime: ValueProofResult, minDisplayCents: number) {
+  if (ytd.excludedDemo) return ytd;
+  if (ytd.totalFoundCents >= minDisplayCents) return ytd;
+  if (allTime.totalFoundCents >= minDisplayCents) return allTime;
+  return ytd;
+}
+
+export function useValueProof() {
+  const { current } = useAudit();
+  const { cards } = usePortfolio();
+  const { financialConfig } = useSettings();
+  const config = getValueProofConfig();
+  const minDisplayCents = Math.max(0, Number(config?.minDisplayCents) || 0);
+  const enabled = config?.enabled !== false && getFlag("valueProof", true);
+  const demoExcluded = Boolean(current?.isTest || current?.demoScenarioId || isDemoFinancialConfig(financialConfig));
+  const [state, setState] = useState<ValueProofState>(() => ({
+    ytd: getEmptyValueProof("ytd", demoExcluded),
+    allTime: getEmptyValueProof("all_time", demoExcluded),
+    loading: true,
+  }));
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!enabled) {
+      setState({ ytd: getEmptyValueProof("ytd", demoExcluded), allTime: getEmptyValueProof("all_time", demoExcluded), loading: false });
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (demoExcluded) {
+      setState({ ytd: getEmptyValueProof("ytd", true), allTime: getEmptyValueProof("all_time", true), loading: false });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setState((previous) => ({ ...previous, loading: true }));
+    Promise.all([
+      import("./model.js"),
+      import("../rewardOffers.js"),
+      import("../storedTransactions.js").then((mod) => mod.getHydratedStoredTransactions().catch(() => ({ data: [] }))),
+      db.get(ACTIVE_OFFERS_KEY).catch(() => []),
+      db.get(SIGNUP_BONUS_ARCHIVE_KEY).catch(() => []),
+      import("../renewalTombstones.js").then((mod) => mod.getDeletedRenewalKeys().catch(() => new Set<string>())),
+      import("../subscriptionSavingsOutcomes.js").then((mod) => mod.loadExplicitSavingsOutcomeProvider().catch(() => [])),
+    ]).then(([model, rewardOffers, storedTransactions, rawOffers, signupBonusArchive, deletedRenewalKeys, explicitSavingsOutcomes]) => {
+      if (cancelled) return;
+      const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
+      const activeOffers = rewardOffers.hydrateRewardOffersWithTransactions(rewardOffers.normalizeRewardOffers(rawOffers), transactions as never[]);
+      const baseInput = {
+        cards,
+        transactions: transactions as never[],
+        customValuations: financialConfig?.customValuations || {},
+        activeOffers,
+        signupBonusArchive: Array.isArray(signupBonusArchive) ? signupBonusArchive : [],
+        deletedRenewalKeys,
+        explicitSavingsOutcomes,
+      };
+      setState({
+        ytd: model.buildValueProof({ ...baseInput, period: "ytd" }),
+        allTime: model.buildValueProof({ ...baseInput, period: "all_time" }),
+        loading: false,
+      });
+    }).catch(() => {
+      if (!cancelled) setState({ ytd: getEmptyValueProof("ytd"), allTime: getEmptyValueProof("all_time"), loading: false });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cards, demoExcluded, enabled, financialConfig?.customValuations]);
+
+  const display = useMemo(
+    () => chooseDisplayResult(state.ytd, state.allTime, minDisplayCents),
+    [minDisplayCents, state.allTime, state.ytd]
+  );
+  const shouldDisplay = enabled && (display.excludedDemo || display.totalFoundCents >= minDisplayCents);
+
+  useEffect(() => {
+    if (!shouldDisplay || display.excludedDemo || state.loading) return;
+    void trackValueProofViewed({ surface: "dashboard", status: display.period });
+  }, [display.excludedDemo, display.period, shouldDisplay, state.loading]);
+
+  return {
+    config,
+    enabled,
+    minDisplayCents,
+    ytd: state.ytd,
+    allTime: state.allTime,
+    display,
+    shouldDisplay,
+    loading: state.loading,
+  };
+}

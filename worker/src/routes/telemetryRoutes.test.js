@@ -152,10 +152,23 @@ describe("telemetry routes", () => {
       event_type: "funnel",
     });
 
+    const interaction = await route({
+      event: "notification_tapped",
+      type: "funnel",
+      context: { ruleId: "payday-ready" },
+    }, env);
+    expect(interaction.status).toBe(204);
+    expect(env.DB.telemetryEvents).toHaveLength(2);
+    expect(env.DB.telemetryEvents[1]).toMatchObject({
+      event_name: "notification_tapped",
+      event_type: "funnel",
+    });
+    expect(JSON.parse(env.DB.telemetryEvents[1].context_json)).toEqual({ ruleId: "payday-ready" });
+
     const rejected = await route({ event: "arbitrary_admin_event", type: "funnel" }, env);
     expect(rejected.status).toBe(400);
     expect(await rejected.json()).toEqual({ error: "invalid_telemetry_event" });
-    expect(env.DB.telemetryEvents).toHaveLength(1);
+    expect(env.DB.telemetryEvents).toHaveLength(2);
   });
 
   it("rate limits repeated funnel telemetry from one device", async () => {

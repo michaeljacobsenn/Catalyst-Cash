@@ -851,14 +851,20 @@ const nextButtonName = /Next/i;
 const saveAndFinishButtonName = /Save & Finish/i;
 const goToDashboardButtonName = /Go to Dashboard/i;
 
-export async function completeOnboarding(page: Page) {
-  await page.goto("/");
-
+export async function enterFullSetup(page: Page) {
   const fullSetupButton = page.getByRole("button", { name: fullSetupButtonName });
   await expect(fullSetupButton).toBeVisible();
   await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
   await fullSetupButton.click();
+  await expect(page.getByRole("heading", { name: "How Catalyst Works" })).toBeVisible();
+  await page.getByRole("button", { name: continueButtonName }).click();
   await expect(page.getByText("Import Data")).toBeVisible();
+}
+
+export async function completeOnboarding(page: Page) {
+  await page.goto("/");
+
+  await enterFullSetup(page);
   await page.getByRole("button", { name: skipImportButtonName }).click();
   await expect(page.getByText("Your Profile", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: continueButtonName }).click();
