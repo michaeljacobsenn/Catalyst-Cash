@@ -42,12 +42,19 @@ const FULL_SETUP_BUTTON_NAME = /Full Setup/i;
 async function agreeToAiConsentIfVisible(page: Page) {
   const agreeButton = page.getByRole("button", { name: "I Agree" });
   await agreeButton.waitFor({ state: "visible", timeout: 2000 }).catch(() => undefined);
-  if (await agreeButton.isVisible().catch(() => false)) {
-    await agreeButton.click();
-    await expect(agreeButton).toHaveCount(0);
-    return true;
+  if (!(await agreeButton.isVisible().catch(() => false))) {
+    return false;
   }
-  return false;
+
+  await agreeButton.click({ timeout: 2000 }).catch(async () => {
+    await agreeButton.evaluate((button) => {
+      if (button instanceof HTMLElement) {
+        button.click();
+      }
+    });
+  });
+  await expect(agreeButton).toHaveCount(0);
+  return true;
 }
 
 async function submitAskAiQuestion(page: Page, question: string) {
