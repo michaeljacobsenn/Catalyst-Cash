@@ -53,8 +53,6 @@
   import ScrollSnapContainer from "./modules/navigation/ScrollSnapContainer.js";
   import TabRenderer from "./modules/navigation/TabRenderer.js";
   import { useOnlineStatus } from "./modules/onlineStatus.js";
-  import { getDisconnectedPlaidItemIds } from "./modules/plaid/connectionState.js";
-  import { removeDisconnectedPlaidPortfolioRecords } from "./modules/plaid/connectionPortfolio.js";
   import { deleteSecureItem } from "./modules/secureStore.js";
   import "./modules/tabs/DashboardTab.css"; // Global animations, skeleton loaders, utility classes
   import { useToast } from "./modules/Toast.js";
@@ -306,16 +304,9 @@ function CatalystCashShell() {
 
   const handleConnectAccount = async () => {
     try {
-      const {
-        connectBank,
-        autoMatchAccounts,
-        saveConnectionLinks,
-        fetchBalancesAndLiabilities,
-        applyBalanceSync,
-        reviewPlaidDuplicateCandidates,
-      } = await import("./modules/plaid.js");
+      const plaid = await import("./modules/plaid/portfolioFlow.js");
 
-      await connectBank(
+      await plaid.connectBank(
         async connection => {
           try {
             const plaidInvestments = financialConfig?.plaidInvestments || [];
@@ -326,7 +317,7 @@ function CatalystCashShell() {
               newPlaidInvestments,
               newNonCardDebts = [],
               duplicateCandidates = [],
-            } = autoMatchAccounts(
+            } = plaid.autoMatchAccounts(
               connection,
               cards,
               bankAccounts,
@@ -334,7 +325,7 @@ function CatalystCashShell() {
               plaidInvestments,
               { nonCardDebts }
             );
-            const duplicateReview = reviewPlaidDuplicateCandidates({
+            const duplicateReview = plaid.reviewPlaidDuplicateCandidates({
               connection,
               newCards,
               newBankAccounts,
@@ -344,7 +335,7 @@ function CatalystCashShell() {
               bankAccounts,
               nonCardDebts,
             });
-            await saveConnectionLinks(connection);
+            await plaid.saveConnectionLinks(connection);
 
             const allCards = mergeUniqueById<CardType>(cards, duplicateReview.newCards);
             const allBanks = mergeUniqueById<BankAccount>(bankAccounts, duplicateReview.newBankAccounts);
@@ -367,9 +358,9 @@ function CatalystCashShell() {
 
             // Optional: try to fetch balances
             try {
-              const refreshed = await fetchBalancesAndLiabilities(connection.id);
+              const refreshed = await plaid.fetchBalancesAndLiabilities(connection.id);
               if (refreshed) {
-                const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests, allDebts) as {
+                const syncData = plaid.applyBalanceSync(refreshed, allCards, allBanks, allInvests, allDebts) as {
                   updatedCards: typeof allCards;
                   updatedBankAccounts: typeof allBanks;
                   updatedPlaidInvestments?: typeof allInvests;
@@ -391,7 +382,7 @@ function CatalystCashShell() {
                     value: syncData.updatedNonCardDebts,
                   });
                 }
-                await saveConnectionLinks(refreshed);
+                await plaid.saveConnectionLinks(refreshed);
               }
             } catch (syncErr: unknown) {
               void log.warn("plaid", "Post-link balance sync skipped", { error: syncErr instanceof Error ? syncErr.message : String(syncErr) });
@@ -799,9 +790,10 @@ function CatalystCashShell() {
             ? preDemoPortfolio.nonCardDebts
             : (Array.isArray(extendedFinancialConfig?.nonCardDebts) ? extendedFinancialConfig.nonCardDebts : []);
           let debtsCleaned = false;
-          const disconnectedPlaidItemIds = Array.from(await getDisconnectedPlaidItemIds().catch(() => new Set<string>()));
+          const plaid = await import("./modules/plaid/portfolioFlow.js");
+          const disconnectedPlaidItemIds = Array.from(await plaid.getDisconnectedPlaidItemIds().catch(() => new Set<string>()));
           if (disconnectedPlaidItemIds.length > 0) {
-            const cleanup = removeDisconnectedPlaidPortfolioRecords(
+            const cleanup = plaid.removeDisconnectedPlaidPortfolioRecords(
               restoredCards,
               restoredBankAccounts,
               [],

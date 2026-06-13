@@ -65,7 +65,7 @@ vi.mock("./plaid/connectionState.js", () => ({
   shouldEnforcePreferredFreeConnectionSwitchCooldown: vi.fn(() => false),
 }));
 
-const { openPlaidLink, reconnectBank } = await import("./plaid.js");
+const { openPlaidLink, reconnectBank } = await import("./plaid/link.js");
 
 function installPlaidWindow() {
   let config = null;
@@ -92,7 +92,7 @@ function installPlaidWindow() {
 }
 
 function installPlaidBackendFetch() {
-  vi.stubGlobal("fetch", vi.fn(async (input) => {
+  const fetchMock = vi.fn(async (input) => {
     const url = String(input);
     if (url.endsWith("/plaid/items")) {
       return new Response(JSON.stringify({ count: 0, items: [] }), { status: 200 });
@@ -101,7 +101,9 @@ function installPlaidBackendFetch() {
       return new Response(JSON.stringify({ link_token: "link-token-test" }), { status: 200 });
     }
     throw new Error(`Unexpected fetch ${url}`);
-  }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
 describe("Plaid Link telemetry", () => {
@@ -114,10 +116,15 @@ describe("Plaid Link telemetry", () => {
   });
 
   it("emits plaid_link_started when Link is initiated", async () => {
+    const fetchMock = installPlaidBackendFetch();
     const plaid = installPlaidWindow();
     const linkPromise = openPlaidLink();
 
     await vi.waitFor(() => expect(plaid.create).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/plaid\/items$/),
+      expect.objectContaining({ method: "POST" })
+    );
     expect(trackPlaidTelemetry).toHaveBeenCalledWith("plaid_link_started", {
       tier: "pro",
       surface: "plaid_link",

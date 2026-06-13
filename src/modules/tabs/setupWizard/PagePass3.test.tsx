@@ -53,7 +53,7 @@ vi.mock("../../plaidDuplicateResolution.js", () => ({
   reviewPlaidDuplicateCandidates: mock.reviewPlaidDuplicateCandidates,
 }));
 
-vi.mock("../../plaid.js", () => ({
+vi.mock("../../plaid/portfolioFlow.js", () => ({
   applyBalanceSync: mock.applyBalanceSync,
   autoMatchAccounts: mock.autoMatchAccounts,
   connectBank: mock.connectBank,

@@ -1,0 +1,198 @@
+/* @vitest-environment jsdom */
+
+import React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import AddAccountSheet from "./AddAccountSheet.js";
+import {
+  buildBankPayload,
+  canSubmitBankForm,
+  createInitialBankForm,
+  optionalNumber,
+} from "./addAccount/helpers.js";
+
+vi.mock("../haptics.js", () => ({
+  haptic: {
+    selection: vi.fn(),
+    success: vi.fn(),
+  },
+}));
+
+vi.mock("../SearchableSelect.js", () => ({
+  default: ({ value, onChange, placeholder, options = [] }) => (
+    <select aria-label={placeholder} value={value || ""} onChange={(event) => onChange(event.currentTarget.value)}>
+      <option value="">{placeholder}</option>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>{option.label}</option>
+      ))}
+    </select>
+  ),
+}));
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+function makeProps(overrides = {}) {
+  return {
+    show: true,
+    step: "bank",
+    onClose: vi.fn(),
+    onSetStep: vi.fn(),
+    onAddCard: vi.fn(),
+    onAddBank: vi.fn(),
+    onAddInvestment: vi.fn(),
+    onAddGoal: vi.fn(),
+    onAddDebt: vi.fn(),
+    onAddAsset: vi.fn(),
+    onPlaidConnect: vi.fn(),
+    plaidLoading: false,
+    plaidResult: null,
+    plaidError: null,
+    plaidImportNotice: null,
+    cardCatalog: undefined,
+    ...overrides,
+  };
+}
+
+function renderSheet(overrides = {}) {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  const props = makeProps(overrides);
+  act(() => {
+    root?.render(<AddAccountSheet {...props} />);
+  });
+  return props;
+}
+
+function selectByLabel(label: string, value: string) {
+  const select = document.body.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement | null;
+  expect(select).toBeTruthy();
+  if (!select) throw new Error(`Missing select: ${label}`);
+  act(() => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+function clickButton(label: string) {
+  const button = Array.from(document.body.querySelectorAll("button")).find((item) => item.textContent?.includes(label));
+  expect(button).toBeTruthy();
+  if (!button) throw new Error(`Missing button: ${label}`);
+  act(() => {
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  return button as HTMLButtonElement;
+}
+
+function setInput(placeholder: string, value: string, index = 0) {
+  const inputs = Array.from(document.body.querySelectorAll(`input[placeholder="${placeholder}"]`)) as HTMLInputElement[];
+  expect(inputs[index]).toBeTruthy();
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  act(() => {
+    setter?.call(inputs[index], value);
+    inputs[index].dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+afterEach(() => {
+  if (root) {
+    act(() => {
+      root?.unmount();
+    });
+  }
+  root = null;
+  container?.remove();
+  container = null;
+  document.body.innerHTML = "";
+  vi.clearAllMocks();
+});
+
+describe("add account bank helpers", () => {
+  it("preserves optional number parsing for valid and invalid amounts", () => {
+    expect(optionalNumber("1234.56")).toBe(1234.56);
+    expect(optionalNumber("")).toBeNull();
+    expect(optionalNumber("not money")).toBeNull();
+  });
+
+  it("builds the manual bank payload with existing blank and invalid amount semantics", () => {
+    const form = { ...createInitialBankForm(), bank: "Chase", productName: "Chase Total Checking", balance: "", apy: "abc" };
+
+    expect(canSubmitBankForm(form)).toBe(true);
+    expect(buildBankPayload(form)).toEqual({
+      bank: "Chase",
+      accountType: "checking",
+      name: "Chase Total Checking",
+      balance: null,
+      apy: null,
+      notes: "",
+    });
+  });
+});
+
+describe("AddAccountSheet manual bank accounts", () => {
+  it("does not submit while the manual bank product is incomplete", () => {
+    const props = renderSheet();
+
+    selectByLabel("Select Bank…", "Chase");
+    clickButton("Add Account");
+
+    expect(props.onAddBank).not.toHaveBeenCalled();
+  });
+
+  it("submits a checking account with valid balance and APY amounts", () => {
+    const props = renderSheet();
+
+    selectByLabel("Select Bank…", "Chase");
+    selectByLabel("Select Product…", "Chase Total Checking");
+    clickButton("Next");
+    setInput("0.00", "1234.56", 0);
+    setInput("0.00", "4.25", 1);
+    clickButton("Add Account");
+
+    expect(props.onAddBank).toHaveBeenCalledWith({
+      bank: "Chase",
+      accountType: "checking",
+      name: "Chase Total Checking",
+      balance: 1234.56,
+      apy: 4.25,
+      notes: "",
+    });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("coerces an invalid manual bank balance to zero on submit", () => {
+    const props = renderSheet();
+
+    selectByLabel("Select Bank…", "Chase");
+    selectByLabel("Select Product…", "Chase Secure Banking");
+    clickButton("Next");
+    setInput("0.00", "abc", 0);
+    clickButton("Add Account");
+
+    expect(props.onAddBank).toHaveBeenCalledWith(expect.objectContaining({
+      balance: 0,
+      apy: null,
+      name: "Chase Secure Banking",
+    }));
+  });
+
+  it("switches type selection and submits a savings account product", () => {
+    const props = renderSheet();
+
+    selectByLabel("Select Bank…", "Chase");
+    clickButton("savings");
+    selectByLabel("Select Product…", "Chase Savings");
+    clickButton("Add Account");
+
+    expect(props.onAddBank).toHaveBeenCalledWith(expect.objectContaining({
+      bank: "Chase",
+      accountType: "savings",
+      name: "Chase Savings",
+    }));
+  });
+});

@@ -1,108 +1,17 @@
-// Plaid link, sync, and cached connection state.
-
-import { requestImportantAutoBackup } from "./autoBackupSignals.js";
-import { log } from "./logger.js";
-import { reviewPlaidDuplicateCandidates } from "./plaidDuplicateResolution.js";
+import { requestImportantAutoBackup } from "../autoBackupSignals.js";
+import { log } from "../logger.js";
 import {
-  FREE_PLAID_CONNECTION_SWITCH_COOLDOWN_MS,
   getConnections,
-  getDisconnectedPlaidItemIds,
-  getIgnoredPlaidAccounts,
   getPreferredFreeConnectionId,
-  getPreferredFreeConnectionSwitchCooldownRemaining,
-  PLAID_MANUAL_SYNC_COOLDOWNS,
-  rememberIgnoredPlaidAccount,
   rememberDisconnectedPlaidItemId,
+  rememberIgnoredPlaidAccount,
   saveConnections,
   setPreferredFreeConnectionId,
-  shouldEnforcePreferredFreeConnectionSwitchCooldown,
-} from "./plaid/connectionState.js";
-import {
-  disconnectConnectionPortfolioRecords,
-  getConnectionPlaidAccountIds,
-  materializeManualFallbackForConnections,
-  removeDisconnectedPlaidPortfolioRecords,
-} from "./plaid/connectionPortfolio.js";
-import { getPlaidAutoFill } from "./plaid/autoFill.js";
-import { configurePlaidLinkRuntime } from "./plaid/link.js";
-import { db } from "./utils.js";
-import { TRANSACTIONS_STORAGE_KEY } from "./plaid/transactions.js";
-import { syncServerPlaidItemInventory as syncServerPlaidItemInventoryFromInventory } from "./plaid/inventory.js";
-import { API_BASE, fetchPlaidBackend } from "./plaid/syncBackend.js";
-import { scheduleInitialPlaidConnectionSync } from "./plaid/syncInitial.js";
-
-export {
-  FREE_PLAID_CONNECTION_SWITCH_COOLDOWN_MS,
-  disconnectConnectionPortfolioRecords,
-  getConnections,
-  getConnectionPlaidAccountIds,
-  getDisconnectedPlaidItemIds,
-  getIgnoredPlaidAccounts,
-  reviewPlaidDuplicateCandidates,
-  getPlaidAutoFill,
-  getPreferredFreeConnectionId,
-  getPreferredFreeConnectionSwitchCooldownRemaining,
-  materializeManualFallbackForConnections,
-  PLAID_MANUAL_SYNC_COOLDOWNS,
-  removeDisconnectedPlaidPortfolioRecords,
-  setPreferredFreeConnectionId,
-  shouldEnforcePreferredFreeConnectionSwitchCooldown,
-};
-
-export {
-  TRANSACTIONS_STORAGE_KEY,
-  fetchAllTransactions,
-  fetchTransactions,
-  filterTransactionsForConnection,
-  getStoredTransactions,
-  mapTransactionsFromSyncStatus,
-  mergeStoredTransactionHistory,
-} from "./plaid/transactions.js";
-
-export {
-  capturePlaidOAuthRedirect,
-  connectBank,
-  createLinkToken,
-  exchangeToken,
-  isPlaidLinkFlowActive,
-  normalizePlaidLinkExitError,
-  openPlaidLink,
-  reconnectBank,
-} from "./plaid/link.js";
-
-export { normalizePlaidBalanceSnapshot } from "./plaid/balanceSnapshot.js";
-export {
-  fetchAllBalances,
-  fetchAllBalancesAndLiabilities,
-  fetchBalances,
-  fetchBalancesAndLiabilities,
-  fetchLiabilities,
-  hydrateConnectionWithCachedCreditLimits,
-  collectConnectionCreditLimits,
-} from "./plaid/syncBalances.js";
-export { forceBackendSync, maintainBackendSync } from "./plaid/syncBackend.js";
-export {
-  fetchInvestmentHoldings,
-  mergeInvestmentHoldingsIntoPlaidInvestments,
-} from "./plaid/investments.js";
-export {
-  applyBalanceSync,
-  autoMatchAccounts,
-  dedupePlaidPortfolioRecords,
-  ensureConnectionAccountsPresent,
-  fuzzyMatchCardName,
-  reassignStoredPlaidLink,
-  saveConnectionLinks,
-} from "./plaid/matching.js";
-export {
-  deriveConnectionInventoryFromPortfolio,
-  filterDisconnectedPlaidServerItems,
-  fetchServerPlaidItems,
-  mergeServerPlaidItemInventory,
-  reconcileHealthyPlaidPortfolioLinks,
-  reconcilePlaidConnectionAccess,
-  syncServerPlaidItemInventory,
-} from "./plaid/inventory.js";
+} from "./connectionState.js";
+import { getConnectionPlaidAccountIds } from "./connectionPortfolio.js";
+import { API_BASE, fetchPlaidBackend } from "./syncBackend.js";
+import { TRANSACTIONS_STORAGE_KEY } from "./transactions.js";
+import { db } from "../utils.js";
 
 function normalizePlaidAccountId(value) {
   return String(value || "").trim();
@@ -235,15 +144,11 @@ export async function detachStoredPlaidAccount({
   return true;
 }
 
-/**
- * Remove a connection by id.
- */
 export async function removeConnection(connectionId) {
   const conns = await getConnections();
   const conn = conns.find(c => c.id === connectionId);
   const itemId = String(conn?.id || connectionId || "").trim();
 
-  // Revoke the item on the server side using the worker-stored access token.
   if (itemId) {
     const res = await fetchPlaidBackend(`${API_BASE}/plaid/disconnect`, {
       method: "POST",
@@ -264,39 +169,15 @@ export async function removeConnection(connectionId) {
   requestImportantAutoBackup("plaid-disconnected");
 }
 
-/**
- * Purge connections that are missing an item ID.
- * Metadata-only rows remain valid after the token-storage migration.
- * Should be called once on app startup.
- */
 export async function purgeBrokenConnections() {
   const conns = await getConnections();
   const broken = conns.filter(c => !c.id);
   if (broken.length > 0) {
-    void log.warn("plaid", 
+    void log.warn(
+      "plaid",
       `Purging ${broken.length} broken connection(s): ${broken.map(c => c.institutionName).join(", ")}`
     );
     await saveConnections(conns.filter(c => !broken.includes(c)));
   }
   return broken.length;
 }
-
-configurePlaidLinkRuntime({
-  syncServerPlaidItemInventory: syncServerPlaidItemInventoryFromInventory,
-  scheduleInitialPlaidConnectionSync,
-});
-
-// ─── Transaction Fetching ─────────────────────────────────────
-
-// ─── Auto-Matching Engine ─────────────────────────────────────
-
-// ─── InputForm Auto-Fill Engine ───────────────────────────────
-
-/**
- * Generate auto-fill suggestions for the weekly InputForm
- * based on the latest Plaid balance data.
- *
- * @param {Array} cards - Card portfolio with _plaidBalance fields
- * @param {Array} bankAccounts - Bank accounts with _plaidBalance fields
- * @returns {{ checking, vault, debts[] }}
- */

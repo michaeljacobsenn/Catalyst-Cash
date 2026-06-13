@@ -43,7 +43,7 @@ vi.mock("./crypto.js", () => ({
   isEncrypted,
 }));
 
-vi.mock("./plaid.js", () => ({
+vi.mock("./plaid/matching.js", () => ({
   ensureConnectionAccountsPresent: vi.fn((connection, cards = [], bankAccounts = [], _cardCatalog = null, plaidInvestments = []) => {
     const nextCards = [...cards];
     const nextBankAccounts = [...bankAccounts];
@@ -85,6 +85,9 @@ vi.mock("./plaid.js", () => ({
       importedPlaidInvestments: 0,
     };
   }),
+}));
+
+vi.mock("./plaid/connectionPortfolio.js", () => ({
   materializeManualFallbackForConnections: vi.fn((cards = [], bankAccounts = [], connectionIds = []) => {
     const reconnectIds = new Set(connectionIds.map((id) => String(id)));
     return {
@@ -101,7 +104,6 @@ vi.mock("./plaid.js", () => ({
       changed: true,
     };
   }),
-  getDisconnectedPlaidItemIds: vi.fn(async () => new Set(dbStore.get("plaid-disconnected-item-ids") || [])),
   removeDisconnectedPlaidPortfolioRecords: vi.fn((cards = [], bankAccounts = [], plaidInvestments = [], connectionIds = [], options = {}) => {
     const targetIds = new Set((connectionIds || []).map((id) => String(id || "").trim()).filter(Boolean));
     const shouldRemove = (record) => {
@@ -133,6 +135,14 @@ vi.mock("./plaid.js", () => ({
     };
   }),
 }));
+
+vi.mock("./plaid/connectionState.js", async () => {
+  const actual = await vi.importActual("./plaid/connectionState.js");
+  return {
+    ...actual,
+    getDisconnectedPlaidItemIds: vi.fn(async () => new Set(dbStore.get("plaid-disconnected-item-ids") || [])),
+  };
+});
 
 import {
   buildBackupPayload,

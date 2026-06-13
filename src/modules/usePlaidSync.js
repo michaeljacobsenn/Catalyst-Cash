@@ -22,7 +22,7 @@
     mergeInvestmentHoldingsIntoPlaidInvestments,
     reconcilePlaidConnectionAccess,
     saveConnectionLinks,
-  } from "./plaid.js";
+  } from "./plaid/portfolioFlow.js";
   import { fetchAllTransactions } from "./plaid/transactions.js";
   import { schedulePlaidReconnectNotification,schedulePlaidSyncReadyNotification } from "./notifications.js";
   import { getCurrentTier,getRawTier,isGatingEnforced } from "./subscription.js";

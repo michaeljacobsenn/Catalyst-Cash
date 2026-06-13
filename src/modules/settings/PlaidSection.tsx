@@ -8,10 +8,10 @@ import { log } from "../logger.js";
 import { reviewPlaidDuplicateCandidates } from "../plaidDuplicateResolution.js";
 import TrustSummarySheet from "../trust/TrustSummarySheet.js";
   import {
-    applyBalanceSync,
-    connectBank,
-    dedupePlaidPortfolioRecords,
     disconnectConnectionPortfolioRecords,
+    connectBank,
+    applyBalanceSync,
+    dedupePlaidPortfolioRecords,
     ensureConnectionAccountsPresent,
     fetchBalancesAndLiabilities,
     fetchInvestmentHoldings,
@@ -25,7 +25,7 @@ import TrustSummarySheet from "../trust/TrustSummarySheet.js";
     removeConnection,
     saveConnectionLinks,
     setPreferredFreeConnectionId,
-  } from "../plaid.js";
+  } from "../plaid/portfolioFlow.js";
   import { Label,ListRow,NoticeBanner } from "../ui.js";
 
 interface PlaidConnectionAccount {

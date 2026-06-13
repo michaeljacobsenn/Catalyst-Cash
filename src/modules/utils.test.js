@@ -48,7 +48,10 @@ import {
   cyrb53,
   fmt,
   fmtDate,
+  fmtLongDate,
+  fmtMoney,
   extractDashboardMetrics,
+  stripPaycheckParens,
 } from "./utils.js";
 import ResultsView from "./tabs/ResultsView.tsx";
 beforeEach(() => {
@@ -2381,6 +2384,18 @@ describe("fmt", () => {
   });
 });
 
+describe("fmtMoney", () => {
+  it("formats parseable currency-like values", () => {
+    expect(fmtMoney("$1,234.50")).toBe("$1,234.50");
+    expect(fmtMoney("42")).toBe("$42.00");
+  });
+
+  it("returns an em dash for invalid values", () => {
+    expect(fmtMoney("not money")).toBe("—");
+    expect(fmtMoney(null)).toBe("—");
+  });
+});
+
 // ═══════════════════════════════════════════════════════════════
 // fmtDate (date formatter)
 // ═══════════════════════════════════════════════════════════════
@@ -2393,6 +2408,34 @@ describe("fmtDate", () => {
   it("handles null/empty", () => {
     expect(fmtDate(null)).toBe("—");
     expect(fmtDate("")).toBe("—");
+  });
+});
+
+describe("fmtLongDate", () => {
+  it("formats ISO dates with month names", () => {
+    expect(fmtLongDate("2024-01-15")).toBe("January 15, 2024");
+  });
+
+  it("returns original text for unparseable non-empty values", () => {
+    expect(fmtLongDate("not-a-date")).toBe("not-a-date");
+  });
+
+  it("handles null and empty values", () => {
+    expect(fmtLongDate(null)).toBe("—");
+    expect(fmtLongDate("")).toBe("—");
+  });
+});
+
+describe("stripPaycheckParens", () => {
+  it("removes paycheck parentheticals while preserving line labels", () => {
+    expect(stripPaycheckParens("Pre-Paycheck (before deposit)\nPost-Paycheck (after deposit)")).toBe(
+      "Pre-Paycheck\nPost-Paycheck"
+    );
+  });
+
+  it("returns falsy input unchanged", () => {
+    expect(stripPaycheckParens("")).toBe("");
+    expect(stripPaycheckParens(null)).toBeNull();
   });
 });
 

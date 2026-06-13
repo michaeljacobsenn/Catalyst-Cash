@@ -31,7 +31,7 @@ import {
   purgeBrokenConnections,
   reassignStoredPlaidLink,
   saveConnectionLinks,
-} from "../plaid.js";
+} from "../plaid/portfolioFlow.js";
 import BankAccountsSection from "../portfolio/BankAccountsSection.js";
 import CreditCardsSection from "../portfolio/CreditCardsSection.js";
 import CreditUtilizationWidget from "../portfolio/CreditUtilizationWidget.js";

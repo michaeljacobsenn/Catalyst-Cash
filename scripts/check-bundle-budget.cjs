@@ -19,7 +19,7 @@ const budgets = {
   workbookWorker: 75000,
   auditExports: 15000,
   auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
-  shellBootJs: 560000,
+  shellBootJs: 504000, // Ratcheted 2026-06-12 after WS25 boot split; preserves ~492 kB ceiling.
   negotiation: 45000,
   decisionRules: 30000,
   rewardsCatalog: 80500, // +merchant identity coverage used by reward ranking (2026-06-07)

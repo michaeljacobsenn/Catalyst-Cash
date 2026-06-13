@@ -46,6 +46,17 @@ export default defineConfig({
           if (id.includes("/modules/marketData.js")) {
             return "market-data";
           }
+          // Plaid implementation stays in one lazy shared chunk. Keep the tiny
+          // state/portfolio helpers separate because App boot already imports them.
+          if (
+            id.includes("/modules/plaid/connectionState.js") ||
+            id.includes("/modules/plaid/connectionPortfolio.js")
+          ) {
+            return "plaid-state";
+          }
+          if (id.includes("/modules/plaid/")) {
+            return "plaid";
+          }
           // Export pipeline stays cold until a user actually exports
           if (id.includes("/modules/auditExports.js")) {
             return "audit-exports";

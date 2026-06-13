@@ -27,8 +27,6 @@ import { hasDemoRecords, stripDemoRecords } from "../demoReset.js";
 import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { fetchMarketPrices } from "../marketData.js";
   import { relinkRenewalPaymentMethods } from "../renewalPaymentLinking.js";
-  import { getConnections, getDisconnectedPlaidItemIds } from "../plaid/connectionState.js";
-  import { removeDisconnectedPlaidPortfolioRecords } from "../plaid/connectionPortfolio.js";
   import { pruneStoredSignupBonusReferencesForActiveCards } from "../signupBonusCleanup.js";
   import { filterDeletedRenewals,getDeletedRenewalKeys } from "../renewalTombstones.js";
   import { scheduleBillReminders, schedulePlaidReconnectNotification } from "../notifications.js";
@@ -91,12 +89,7 @@ async function rebuildPlaidLinkedPortfolio(
   plaidConnections: Array<{ id?: string; accounts?: unknown[] }>,
   cardCatalog: IssuerCardCatalog | null
 ) {
-  const {
-    applyBalanceSync,
-    autoMatchAccounts,
-    fetchBalancesAndLiabilities,
-    saveConnectionLinks,
-  } = await import("../plaid.js");
+  const plaid = await import("../plaid/portfolioFlow.js");
   let nextCards = [...cards];
   let nextBankAccounts = [...bankAccounts];
   let nextNonCardDebts = [...nonCardDebts];
@@ -105,7 +98,7 @@ async function rebuildPlaidLinkedPortfolio(
     const connectionId = String(connection?.id || "").trim();
     if (!connectionId) continue;
 
-    const seedMatch = autoMatchAccounts(
+    const seedMatch = plaid.autoMatchAccounts(
       connection,
       nextCards,
       nextBankAccounts,
@@ -122,13 +115,13 @@ async function rebuildPlaidLinkedPortfolio(
     if ((seedMatch.newNonCardDebts || []).length > 0) {
       nextNonCardDebts = mergeUniqueById(nextNonCardDebts, seedMatch.newNonCardDebts);
     }
-    await saveConnectionLinks(connection).catch(() => false);
+    await plaid.saveConnectionLinks(connection).catch(() => false);
 
     try {
-      const refreshed = await fetchBalancesAndLiabilities(connectionId);
+      const refreshed = await plaid.fetchBalancesAndLiabilities(connectionId);
       if (!refreshed) continue;
 
-      const refreshedMatch = autoMatchAccounts(
+      const refreshedMatch = plaid.autoMatchAccounts(
         refreshed,
         nextCards,
         nextBankAccounts,
@@ -146,7 +139,7 @@ async function rebuildPlaidLinkedPortfolio(
         nextNonCardDebts = mergeUniqueById(nextNonCardDebts, refreshedMatch.newNonCardDebts);
       }
 
-      const syncState = applyBalanceSync(refreshed, nextCards, nextBankAccounts, [], nextNonCardDebts) as {
+      const syncState = plaid.applyBalanceSync(refreshed, nextCards, nextBankAccounts, [], nextNonCardDebts) as {
         updatedCards: Card[];
         updatedBankAccounts: BankAccount[];
         updatedNonCardDebts?: NonCardDebt[];
@@ -154,7 +147,7 @@ async function rebuildPlaidLinkedPortfolio(
       nextCards = syncState.updatedCards;
       nextBankAccounts = syncState.updatedBankAccounts;
       nextNonCardDebts = syncState.updatedNonCardDebts || nextNonCardDebts;
-      await saveConnectionLinks(refreshed).catch(() => false);
+      await plaid.saveConnectionLinks(refreshed).catch(() => false);
     } catch (error) {
       void log.warn("portfolio", "Plaid recovery sync skipped for connection", {
         connectionId,
@@ -183,7 +176,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   const cardsRef = useRef<Card[]>([]);
   const bankAccountsRef = useRef<BankAccount[]>([]);
   const renewalsRef = useRef<Renewal[]>([]);
-  const loadPlaidHelpers = async () => import("../plaid.js");
+  const loadPlaidHelpers = async () => import("../plaid/portfolioFlow.js");
 
   useEffect(() => {
     isPortfolioReadyRef.current = isPortfolioReady;
@@ -281,13 +274,18 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
     const task = (async (): Promise<void> => {
       isRehydratingPortfolioRef.current = true;
       try {
+      let plaidHelpers: Awaited<ReturnType<typeof loadPlaidHelpers>> | null = null;
+      const getPlaidHelpers = async () => {
+        plaidHelpers ||= await loadPlaidHelpers();
+        return plaidHelpers;
+      };
       const [rn, cp, ba, renewalsSeedVersion, loadedBadges, plaidConnections, qaSeedActive, catalogResult] = (await Promise.all([
         db.get("renewals"),
         db.get("card-portfolio"),
         db.get("bank-accounts"),
         db.get("renewals-seed-version"),
         db.get("unlocked-badges"),
-        getConnections().catch(() => []),
+        getPlaidHelpers().then(plaid => plaid.getConnections().catch(() => [])),
         db.get(FULL_PROFILE_QA_ACTIVE_KEY),
         loadCardCatalog(),
       ])) as [
@@ -368,14 +366,10 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
       let activePlaidInvestments = Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
       let activeNonCardDebts = Array.isArray(financialConfig?.nonCardDebts) ? financialConfig.nonCardDebts : [];
-      let plaidHelpers: Awaited<ReturnType<typeof loadPlaidHelpers>> | null = null;
-      const getPlaidHelpers = async () => {
-        plaidHelpers ||= await loadPlaidHelpers();
-        return plaidHelpers;
-      };
-      const disconnectedPlaidItemIds = Array.from(await getDisconnectedPlaidItemIds().catch(() => new Set<string>()));
+      const plaidCleanup = await getPlaidHelpers();
+      const disconnectedPlaidItemIds = Array.from(await plaidCleanup.getDisconnectedPlaidItemIds().catch(() => new Set<string>()));
       if (disconnectedPlaidItemIds.length > 0) {
-        const disconnectedCleanup = removeDisconnectedPlaidPortfolioRecords(
+        const disconnectedCleanup = plaidCleanup.removeDisconnectedPlaidPortfolioRecords(
           activeCards,
           activeBankAccounts,
           activePlaidInvestments,
@@ -477,11 +471,11 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           (connection) => connection?._needsReconnect && Array.isArray(connection.accounts) && connection.accounts.length > 0
         );
         if (reconnectConnections.length > 0) {
-          const { ensureConnectionAccountsPresent } = await getPlaidHelpers();
+          const plaidReconnect = await getPlaidHelpers();
           const preReconnectCardCount = activeCards.length;
           const preReconnectBankCount = activeBankAccounts.length;
           for (const connection of reconnectConnections) {
-            const hydrated = ensureConnectionAccountsPresent(
+            const hydrated = plaidReconnect.ensureConnectionAccountsPresent(
               connection,
               activeCards,
               activeBankAccounts,
@@ -514,15 +508,15 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         activeBankAccounts.some((account) => account?._plaidManualFallback === true && /^plaid_/i.test(String(account?.id || ""))) ||
         (Array.isArray(financialConfig?.plaidInvestments) && financialConfig.plaidInvestments.length > 0);
       if (hasPlaidPortfolioState) {
-        const { dedupePlaidPortfolioRecords, reconcilePlaidConnectionAccess } = await getPlaidHelpers();
-        const dedupedPlaidState = dedupePlaidPortfolioRecords(activeCards, activeBankAccounts);
+        const plaidAccess = await getPlaidHelpers();
+        const dedupedPlaidState = plaidAccess.dedupePlaidPortfolioRecords(activeCards, activeBankAccounts);
         if (dedupedPlaidState.changed) {
           activeCards = dedupedPlaidState.cards;
           activeBankAccounts = dedupedPlaidState.bankAccounts;
           cardsChanged = true;
           banksChanged = true;
         }
-        const accessState = await reconcilePlaidConnectionAccess(activeCards, activeBankAccounts, {
+        const accessState = await plaidAccess.reconcilePlaidConnectionAccess(activeCards, activeBankAccounts, {
           plaidInvestments: activePlaidInvestments,
           nonCardDebts: activeNonCardDebts,
         });

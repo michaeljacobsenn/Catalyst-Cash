@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { exchangeToken } from "./plaid.js";
+import { exchangeToken } from "./plaid/linkToken.js";
 import { fetchWithRetry } from "./fetchWithRetry.js";
 
 const subscriptionMockState = vi.hoisted(() => ({

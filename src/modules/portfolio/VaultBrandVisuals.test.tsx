@@ -30,11 +30,17 @@ vi.mock("../contexts/SettingsContext.js", () => ({
   useSettings: () => mockState.settings,
 }));
 
-vi.mock("../plaid.js", () => ({
+vi.mock("../plaid/accountLifecycle.js", () => ({
   detachStoredPlaidAccount: vi.fn(async () => true),
+}));
+
+vi.mock("../plaid/investments.js", () => ({
   fetchInvestmentHoldings: vi.fn(async () => []),
-  getConnections: vi.fn(() => new Promise(() => {})),
   mergeInvestmentHoldingsIntoPlaidInvestments: vi.fn((accounts: PlaidInvestmentAccount[]) => accounts),
+}));
+
+vi.mock("../plaid/connectionState.js", () => ({
+  getConnections: vi.fn(() => new Promise(() => {})),
 }));
 
 vi.mock("../marketData.js", () => ({

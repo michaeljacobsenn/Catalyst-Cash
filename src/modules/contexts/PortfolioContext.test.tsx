@@ -64,12 +64,9 @@ vi.mock("../renewalPaymentLinking.js", () => ({
   relinkRenewalPaymentMethods: vi.fn((renewals) => ({ renewals, changed: false })),
 }));
 
-vi.mock("../plaid/connectionState.js", () => ({
+vi.mock("../plaid/portfolioFlow.js", () => ({
   getConnections: vi.fn(async () => dbStore.get("plaid-connections") || []),
   getDisconnectedPlaidItemIds,
-}));
-
-vi.mock("../plaid/connectionPortfolio.js", () => ({
   removeDisconnectedPlaidPortfolioRecords: vi.fn((cards, bankAccounts, plaidInvestments) => ({
     updatedCards: cards,
     updatedBankAccounts: bankAccounts,
@@ -78,6 +75,37 @@ vi.mock("../plaid/connectionPortfolio.js", () => ({
     bankAccountsChanged: false,
     plaidInvestmentsChanged: false,
   })),
+  applyBalanceSync: vi.fn((connection, cards, bankAccounts, plaidInvestments, nonCardDebts) => ({
+    updatedCards: cards,
+    updatedBankAccounts: bankAccounts,
+    updatedPlaidInvestments: plaidInvestments,
+    updatedNonCardDebts: nonCardDebts,
+  })),
+  autoMatchAccounts: vi.fn(() => ({
+    newCards: [],
+    newBankAccounts: [],
+    newNonCardDebts: [],
+  })),
+  dedupePlaidPortfolioRecords: vi.fn((cards, bankAccounts) => ({
+    cards,
+    bankAccounts,
+    changed: false,
+  })),
+  ensureConnectionAccountsPresent: vi.fn((connection, cards, bankAccounts, _cardCatalog, plaidInvestments, options) => ({
+    updatedCards: cards,
+    updatedBankAccounts: bankAccounts,
+    updatedPlaidInvestments: plaidInvestments,
+    updatedNonCardDebts: options?.nonCardDebts || [],
+    changed: false,
+  })),
+  fetchBalancesAndLiabilities: vi.fn(async () => null),
+  reconcilePlaidConnectionAccess: vi.fn(async (_cards, _bankAccounts, options = {}) => ({
+    updatedPlaidInvestments: options.plaidInvestments || [],
+    updatedNonCardDebts: options.nonCardDebts || [],
+    plaidInvestmentsChanged: false,
+    nonCardDebtsChanged: false,
+  })),
+  saveConnectionLinks: vi.fn(async () => false),
 }));
 
 vi.mock("../signupBonusCleanup.js", () => ({

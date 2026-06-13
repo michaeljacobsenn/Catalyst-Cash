@@ -34,7 +34,7 @@ export const TRUST_SUMMARY_CLAIMS = [
     glyph: "🏦",
     title: "Bank linking is optional",
     body: "You can use Catalyst manually. If you link a bank, Plaid handles the bank login flow and Catalyst cannot move money.",
-    implementation: "src/modules/settings/PlaidSection.tsx; src/modules/plaid.js; worker/src/index.js",
+    implementation: "src/modules/settings/PlaidSection.tsx; src/modules/plaid/link.js; worker/src/index.js",
   },
 ] as const;
 

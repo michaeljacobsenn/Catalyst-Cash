@@ -2,256 +2,34 @@
 // ADD ACCOUNT SHEET — Unified bottom sheet for adding accounts
 // Extracted from CardPortfolioTab.jsx for maintainability.
 // ═══════════════════════════════════════════════════════════════
-  import { useRef,useState,type CSSProperties } from "react";
-  import { createPortal } from "react-dom";
-  import SearchableSelect from "../SearchableSelect.js";
-  import { getBankNames,getBankProducts } from "../bankCatalog.js";
+import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import SearchableSelect from "../SearchableSelect.js";
+import { getBankNames, getBankProducts } from "../bankCatalog.js";
 import { T } from "../constants.js";
 import DatePickerField from "../DatePickerField.js";
-  import { COLLECTION_STATUS_OPTIONS, DEBT_TYPE_OPTIONS, isCollectionsDebtType } from "../debtTypes.js";
-  import { haptic } from "../haptics.js";
-  import {
-    AlertTriangle,
-    ArrowLeft,
-    CheckCircle2,
-    CreditCard,
-    Landmark,
-    Link2,
-    Target,
-    TrendingUp,
-    Wallet
-  } from "../icons";
-  import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
-  import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
-  import { getTickerOptions } from "../tickerCatalog.js";
-  import UiGlyph from "../UiGlyph.js";
-  import { FormGroup,FormRow } from "../ui.js";
-
-const INSTITUTIONS = [
-  "American Express",
-  "Bank of America",
-  "Barclays",
-  "Capital One",
-  "Chase",
-  "Citi",
-  "Discover",
-  "FNBO",
-  "Goldman Sachs",
-  "HSBC",
-  "Navy Federal",
-  "PenFed",
-  "Synchrony",
-  "TD Bank",
-  "US Bank",
-  "USAA",
-  "Wells Fargo",
-  "Citizens Bank",
-  "Elan Financial",
-  "Fifth Third Bank",
-  "PNC Bank",
-  "Truist",
-  "Alliant Credit Union",
-  "BECU",
-  "First Tech FCU",
-  "SchoolsFirst FCU",
-  "State Employees' CU",
-  "Other",
-];
-
-const ENABLE_PLAID = true;
-const SHEET_DISMISS_THRESHOLD_PX = 92;
-const SHEET_DISMISS_ANIMATION_MS = 280;
-
-// ── Shared input/control styles ──
-// IMPORTANT: These are module-scope, not defined inside the component, so
-// React keeps DollarInput / SegmentedControl / NavButtons mounted across
-// re-renders. Defining them inside the parent caused iOS to dismiss the
-// keyboard after every keystroke (the input got unmounted/remounted on
-// every parent render because the component identity changed).
-const formInputStyle: CSSProperties = {
-  flex: 1,
-  border: "none",
-  background: "transparent",
-  color: T.text.primary,
-  fontSize: 14,
-  fontWeight: 600,
-  textAlign: "right",
-  outline: "none",
-  padding: "0 0 0 6px",
-  minWidth: 50,
-  minHeight: 0,
-  borderRadius: 0,
-  boxShadow: "none",
-};
-
-function DollarInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", flex: 1, gap: 4, minWidth: 0 }}>
-      <span style={{ color: T.text.muted, fontSize: 14, fontWeight: 600, flexShrink: 0, userSelect: "none" }}>$</span>
-      <input data-align="right" {...props} style={{ ...formInputStyle, padding: 0, ...props.style }} />
-    </div>
-  );
-}
-
-interface SegmentedControlStep {
-  label: string;
-  filled?: boolean;
-}
-
-interface SegmentedControlProps {
-  steps: SegmentedControlStep[];
-  currentStep: number;
-  onStepChange: (next: number) => void;
-  color?: string;
-}
-
-function SegmentedControl({ steps, currentStep, onStepChange, color = T.accent.primary }: SegmentedControlProps) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        borderRadius: T.radius.md,
-        background: T.bg.card,
-        border: `1px solid ${T.border.default}`,
-        padding: 2,
-        position: "relative",
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          top: 2,
-          left: `calc(${currentStep * (100 / steps.length)}% + 2px)`,
-          width: `calc(${100 / steps.length}% - 4px)`,
-          height: "calc(100% - 4px)",
-          borderRadius: T.radius.sm,
-          background: `${color}20`,
-          transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-          zIndex: 0,
-        }}
-      />
-      {steps.map((step, idx) => (
-        <button
-          type="button"
-          key={idx}
-          onClick={() => {
-            haptic.selection();
-            onStepChange(idx);
-          }}
-          style={{
-            flex: 1,
-            padding: "7px 0",
-            border: "none",
-            background: "transparent",
-            color: currentStep === idx ? color : T.text.dim,
-            fontSize: 10,
-            fontWeight: currentStep === idx ? 800 : 600,
-            cursor: "pointer",
-            fontFamily: T.font.mono,
-            position: "relative",
-            zIndex: 1,
-            transition: "color 0.2s",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 4,
-          }}
-        >
-          {step.filled && currentStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
-          {step.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-interface NavButtonsProps {
-  step: number;
-  maxStep: number;
-  onPrev: () => void;
-  onNext: () => void;
-  onSubmit: () => void;
-  submitLabel: string;
-  canSubmit: boolean;
-  color?: string;
-}
-
-function NavButtons({
-  step,
-  maxStep,
-  onPrev,
-  onNext,
-  onSubmit,
-  submitLabel,
-  canSubmit,
-  color = T.accent.primary,
-}: NavButtonsProps) {
-  return (
-    <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-      {step > 0 && (
-        <button
-          type="button"
-          onClick={onPrev}
-          style={{
-            flex: 0.6,
-            padding: 12,
-            borderRadius: T.radius.sm,
-            border: `1px solid ${T.border.default}`,
-            background: "transparent",
-            color: T.text.dim,
-            fontSize: 11,
-            cursor: "pointer",
-            fontWeight: 600,
-          }}
-        >
-          ← Back
-        </button>
-      )}
-      <button
-        type="button"
-        className="hover-btn"
-        onClick={onSubmit}
-        disabled={!canSubmit}
-        style={{
-          flex: 1,
-          padding: 12,
-          borderRadius: T.radius.sm,
-          border: "none",
-          background: canSubmit ? color : T.bg.card,
-          color: canSubmit ? "#fff" : T.text.muted,
-          fontSize: 12,
-          fontWeight: 800,
-          cursor: canSubmit ? "pointer" : "not-allowed",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 6,
-        }}
-      >
-        {submitLabel}
-      </button>
-      {step < maxStep && (
-        <button
-          type="button"
-          onClick={onNext}
-          style={{
-            flex: 0.6,
-            padding: 12,
-            borderRadius: T.radius.sm,
-            border: `1px solid ${T.border.default}`,
-            background: "transparent",
-            color: T.text.primary,
-            fontSize: 11,
-            fontWeight: 700,
-            cursor: "pointer",
-          }}
-        >
-          Next →
-        </button>
-      )}
-    </div>
-  );
-}
+import { COLLECTION_STATUS_OPTIONS, DEBT_TYPE_OPTIONS, isCollectionsDebtType } from "../debtTypes.js";
+import { haptic } from "../haptics.js";
+import { ArrowLeft } from "../icons";
+import { getIssuerCards, getPinnedForIssuer } from "../issuerCards.js";
+import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
+import { getTickerOptions } from "../tickerCatalog.js";
+import UiGlyph from "../UiGlyph.js";
+import { FormGroup, FormRow } from "../ui.js";
+import { AddAccountMenu } from "./addAccount/AddAccountMenu.js";
+import { INSTITUTIONS, SHEET_DISMISS_ANIMATION_MS, SHEET_DISMISS_THRESHOLD_PX } from "./addAccount/constants.js";
+import { DollarInput, NavButtons, SegmentedControl, formInputStyle } from "./addAccount/controls.js";
+import {
+  buildBankPayload,
+  canSubmitBankForm,
+  createInitialAssetForm,
+  createInitialBankForm,
+  createInitialCardForm,
+  createInitialDebtForm,
+  createInitialGoalForm,
+  optionalInteger,
+  optionalNumber,
+} from "./addAccount/helpers.js";
 
 /**
  * @param {Object} props
@@ -292,39 +70,10 @@ export default function AddAccountSheet({
   allowedSteps = undefined as string[] | undefined,
 }) {
   // ── Card form state ──
-  const [addForm, setAddForm] = useState({
-    institution: "",
-    cardChoice: "",
-    customName: "",
-    nickname: "",
-    balance: "",
-    limit: "",
-    annualFee: "",
-    apr: "",
-    hasPromoApr: false,
-    promoAprAmount: "",
-    promoAprExp: "",
-    annualFeeDue: "",
-    annualFeeWaived: false,
-    statementCloseDay: "",
-    paymentDueDay: "",
-    minPayment: "",
-    notes: "",
-    selectedBonusCategories: [] as string[],
-    activeRotatingCategories: [] as string[],
-    activeHighestSpendCategories: [] as string[],
-  });
+  const [addForm, setAddForm] = useState(createInitialCardForm);
   const [addCardStep, setAddCardStep] = useState(0);
   // ── Bank form state ──
-  const [addBankForm, setAddBankForm] = useState({
-    bank: "",
-    accountType: "checking",
-    productName: "",
-    customName: "",
-    balance: "",
-    apy: "",
-    notes: "",
-  });
+  const [addBankForm, setAddBankForm] = useState(createInitialBankForm);
   const [addBankStep, setAddBankStep] = useState(0);
   // ── Investment form state ──
   const [investKey, setInvestKey] = useState("brokerage");
@@ -332,36 +81,15 @@ export default function AddAccountSheet({
   const [investShares, setInvestShares] = useState("");
   const [investValue, setInvestValue] = useState("");
   // ── Goal form state ──
-  const [goalForm, setGoalForm] = useState({ name: "", targetAmount: "", currentAmount: "", targetDate: "" });
+  const [goalForm, setGoalForm] = useState(createInitialGoalForm);
   // ── Debt form state ──
-  const [debtForm, setDebtForm] = useState({
-    name: "",
-    type: "personal",
-    balance: "",
-    apr: "",
-    minPayment: "",
-    originalCreditor: "",
-    collectionAgency: "",
-    collectionStatus: "active",
-  });
+  const [debtForm, setDebtForm] = useState(createInitialDebtForm);
   const [addDebtStep, setAddDebtStep] = useState(0);
   // ── Asset form state ──
-  const [assetForm, setAssetForm] = useState({ name: "", value: "", liquid: false });
+  const [assetForm, setAssetForm] = useState(createInitialAssetForm);
   const [sheetDragY, setSheetDragY] = useState(0);
   const [sheetDismissing, setSheetDismissing] = useState(false);
   const sheetDragStartYRef = useRef<number | null>(null);
-
-  const optionalNumber = (value: string) => {
-    if (value === "") return null;
-    const parsed = Number.parseFloat(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  };
-
-  const optionalInteger = (value: string) => {
-    if (value === "") return null;
-    const parsed = Number.parseInt(value, 10);
-    return Number.isFinite(parsed) ? parsed : null;
-  };
 
   if (!show) return null;
 
@@ -511,210 +239,15 @@ export default function AddAccountSheet({
         <div style={{ padding: "0 16px 16px" }}>
           {/* ── MENU STEP ── */}
           {!step && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {/* Plaid hero button */}
-              {ENABLE_PLAID && (
-                <button type="button"
-                  onClick={onPlaidConnect}
-                  disabled={plaidLoading}
-                  style={{
-                    width: "100%",
-                    padding: "14px",
-                    borderRadius: T.radius.md,
-                    border: "none",
-                    cursor: plaidLoading ? "wait" : "pointer",
-                    background: plaidLoading ? T.bg.card : "linear-gradient(135deg, #1a7cda 0%, #12b886 100%)",
-                    position: "relative",
-                    overflow: "hidden",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 14,
-                    textAlign: "left",
-                    boxShadow: plaidLoading
-                      ? "none"
-                      : "0 8px 28px rgba(26,124,218,0.35), inset 0 1px 0 rgba(255,255,255,0.15)",
-                    transition: "transform .25s, opacity .25s, background-color .25s, border-color .25s, color .25s, box-shadow .25s",
-                  }}
-                >
-                  {!plaidLoading && (
-                    <div
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        background:
-                          "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.12) 50%, transparent 100%)",
-                        backgroundSize: "200% 100%",
-                        animation: "shimmerSlide 2.4s linear infinite",
-                      }}
-                    />
-                  )}
-                  <div
-                    style={{
-                      width: 42,
-                      height: 42,
-                      borderRadius: 13,
-                      background: "rgba(255,255,255,0.15)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                      border: "1px solid rgba(255,255,255,0.2)",
-                    }}
-                  >
-                    {plaidLoading ? (
-                      <div
-                        style={{
-                          width: 20,
-                          height: 20,
-                          borderRadius: "50%",
-                          border: "2.5px solid rgba(255,255,255,0.3)",
-                          borderTopColor: "#fff",
-                          animation: "spin 0.8s linear infinite",
-                        }}
-                      />
-                    ) : (
-                      <Link2 size={20} color="#fff" strokeWidth={2.5} />
-                    )}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontSize: 15,
-                        fontWeight: 800,
-                        color: plaidLoading ? T.text.secondary : "#fff",
-                        letterSpacing: 0,
-                      }}
-                    >
-                      {plaidLoading ? "Opening Plaid..." : "Link with Plaid"}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 11,
-                        color: plaidLoading ? T.text.muted : "rgba(255,255,255,0.78)",
-                        marginTop: 2,
-                      }}
-                    >
-                      Auto-sync your bank accounts &amp; cards · 12,000+ institutions
-                    </div>
-                  </div>
-                  {!plaidLoading && (
-                    <div
-                      style={{
-                        fontSize: 10,
-                        color: "rgba(255,255,255,0.6)",
-                        fontWeight: 700,
-                        letterSpacing: "0.05em",
-                        flexShrink: 0,
-                      }}
-                    >
-                      SECURE →
-                    </div>
-                  )}
-                </button>
-              )}
-              {/* Plaid feedback */}
-              {plaidResult === "success" && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  style={{
-                    padding: "14px 16px",
-                    borderRadius: T.radius.md,
-                    background: `${T.status.green}15`,
-                    border: `1px solid ${T.status.green}30`,
-                    display: "grid",
-                    gridTemplateColumns: "auto minmax(0, 1fr)",
-                    gap: "8px 10px",
-                  }}
-                >
-                  <CheckCircle2 size={16} color={T.status.green} />
-                  <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
-                    <span style={{ fontSize: 13, color: T.status.green, fontWeight: 800 }}>
-                      {plaidImportNotice?.importedCount
-                        ? `${plaidImportNotice.importedCount} account${plaidImportNotice.importedCount === 1 ? "" : "s"} imported`
-                        : "Institution connected"}
-                    </span>
-                    <span style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
-                      Review imported names, APRs, fees, and due dates before your next audit. Plaid can use generic labels, so Catalyst kept the sheet open for edits or another add.
-                    </span>
-                    {plaidImportNotice?.ambiguousDuplicateCount ? (
-                      <span style={{ fontSize: 11, color: T.status.amber, fontWeight: 700, lineHeight: 1.4 }}>
-                        {plaidImportNotice.ambiguousDuplicateCount} possible duplicate{plaidImportNotice.ambiguousDuplicateCount === 1 ? "" : "s"} kept separate for review.
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              )}
-              {plaidResult === "error" && (
-                <div
-                  style={{
-                    padding: "12px 16px",
-                    borderRadius: T.radius.md,
-                    background: `${T.status.red}10`,
-                    border: `1px solid ${T.status.red}25`,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                  }}
-                >
-                  <AlertTriangle size={14} color={T.status.red} />
-                  <span style={{ fontSize: 12, color: T.status.red }}>{plaidError || "Connection failed"}</span>
-                </div>
-              )}
-              {/* Divider */}
-              <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "0 4px" }}>
-                <div style={{ flex: 1, height: 1, background: T.border.subtle }} />
-                <span style={{ fontSize: 11, color: T.text.muted, fontFamily: T.font.mono, fontWeight: 700 }}>
-                  OR ADD MANUALLY
-                </span>
-                <div style={{ flex: 1, height: 1, background: T.border.subtle }} />
-              </div>
-              {/* Manual option grid */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                {[
-                  { id: "card", icon: CreditCard, label: "Credit Card", color: T.accent.primary },
-                  { id: "bank", icon: Landmark, label: "Bank Account", color: T.status.blue },
-                  { id: "debt", icon: AlertTriangle, label: "Debt & Loan", color: T.status.amber },
-                  { id: "invest", icon: TrendingUp, label: "Investment", color: T.accent.emerald },
-                  { id: "goal", icon: Target, label: "Savings Goal", color: T.accent.primary },
-                  { id: "asset", icon: Wallet, label: "Other Asset", color: T.accent.copper },
-                ].filter(({ id }) => !allowedSteps?.length || allowedSteps.includes(id)).map(({ id, icon: Icon, label, color }) => (
-                  <button type="button"
-                    key={id}
-                    onClick={() => onSetStep(id)}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 12,
-                      padding: "14px 16px",
-                      borderRadius: T.radius.lg,
-                      border: `1.5px solid ${color}25`,
-                      background: `${color}08`,
-                      cursor: "pointer",
-                      textAlign: "left",
-                      transition: "transform .2s, opacity .2s, background-color .2s, border-color .2s, color .2s, box-shadow .2s",
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: 10,
-                        background: `${color}18`,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
-                        border: `1px solid ${color}30`,
-                      }}
-                    >
-                      <Icon size={16} color={color} />
-                    </div>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>{label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <AddAccountMenu
+              allowedSteps={allowedSteps}
+              plaidLoading={plaidLoading}
+              plaidResult={plaidResult}
+              plaidError={plaidError}
+              plaidImportNotice={plaidImportNotice}
+              onPlaidConnect={onPlaidConnect}
+              onSetStep={onSetStep}
+            />
           )}
 
           {/* ── CARD FORM ── */}
@@ -1053,28 +586,7 @@ export default function AddAccountSheet({
                         activeRotatingCategories: addForm.activeRotatingCategories,
                         activeHighestSpendCategories: addForm.activeHighestSpendCategories,
                       });
-                      setAddForm({
-                        institution: "",
-                        cardChoice: "",
-                        customName: "",
-                        nickname: "",
-                        balance: "",
-                        limit: "",
-                        annualFee: "",
-                        apr: "",
-                        hasPromoApr: false,
-                        promoAprAmount: "",
-                        promoAprExp: "",
-                        annualFeeDue: "",
-                        annualFeeWaived: false,
-                        statementCloseDay: "",
-                        paymentDueDay: "",
-                        minPayment: "",
-                        notes: "",
-                        selectedBonusCategories: [],
-                        activeRotatingCategories: [],
-                        activeHighestSpendCategories: [],
-                      });
+                      setAddForm(createInitialCardForm());
                       setAddCardStep(0);
                       onClose();
                     }}
@@ -1091,12 +603,7 @@ export default function AddAccountSheet({
             (() => {
               const bProds = getBankProducts(addBankForm.bank);
               const bList = addBankForm.accountType === "checking" ? bProds.checking : bProds.savings;
-              const canAdd = !!(
-                addBankForm.bank &&
-                (addBankForm.productName === "__other__"
-                  ? addBankForm.customName?.trim()
-                  : addBankForm.productName?.trim())
-              );
+              const canAdd = canSubmitBankForm(addBankForm);
               return (
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   <SegmentedControl
@@ -1219,26 +726,8 @@ export default function AddAccountSheet({
                     }}
                     onSubmit={() => {
                       if (!canAdd) return;
-                      onAddBank({
-                        bank: addBankForm.bank,
-                        accountType: addBankForm.accountType,
-                        name: (addBankForm.productName === "__other__"
-                          ? addBankForm.customName
-                          : addBankForm.productName
-                        ).trim(),
-                        balance: addBankForm.balance === "" ? null : optionalNumber(addBankForm.balance) ?? 0,
-                        apy: optionalNumber(addBankForm.apy),
-                        notes: addBankForm.notes,
-                      });
-                      setAddBankForm({
-                        bank: "",
-                        accountType: "checking",
-                        productName: "",
-                        customName: "",
-                        balance: "",
-                        apy: "",
-                        notes: "",
-                      });
+                      onAddBank(buildBankPayload(addBankForm));
+                      setAddBankForm(createInitialBankForm());
                       setAddBankStep(0);
                       onClose();
                     }}
@@ -1414,7 +903,7 @@ export default function AddAccountSheet({
                     currentAmount: parseFloat(goalForm.currentAmount) || 0,
                     targetDate: goalForm.targetDate,
                   });
-                  setGoalForm({ name: "", targetAmount: "", currentAmount: "", targetDate: "" });
+                  setGoalForm(createInitialGoalForm());
                   onClose();
                 }}
                 disabled={!goalForm.name.trim()}
@@ -1571,16 +1060,7 @@ export default function AddAccountSheet({
                       collectionStatus: debtForm.collectionStatus,
                     } : {}),
                   });
-                  setDebtForm({
-                    name: "",
-                    type: "personal",
-                    balance: "",
-                    apr: "",
-                    minPayment: "",
-                    originalCreditor: "",
-                    collectionAgency: "",
-                    collectionStatus: "active",
-                  });
+                  setDebtForm(createInitialDebtForm());
                   setAddDebtStep(0);
                   onClose();
                 }}
@@ -1648,7 +1128,7 @@ export default function AddAccountSheet({
                     value: parseFloat(assetForm.value) || 0,
                     liquid: assetForm.liquid,
                   });
-                  setAssetForm({ name: "", value: "", liquid: false });
+                  setAssetForm(createInitialAssetForm());
                   onClose();
                 }}
                 disabled={!assetForm.name.trim()}

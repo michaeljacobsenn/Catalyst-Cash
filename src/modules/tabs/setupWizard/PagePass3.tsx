@@ -13,7 +13,7 @@ import {
   fetchBalancesAndLiabilities,
   getConnections,
   saveConnectionLinks,
-} from "../../plaid.js";
+} from "../../plaid/portfolioFlow.js";
 import { reviewPlaidDuplicateCandidates } from "../../plaidDuplicateResolution.js";
 import { db, FaceId } from "../../utils.js";
 import type { ThemeMode } from "../../contexts/SettingsContext.js";

@@ -803,7 +803,7 @@ export function useDeepLinkRouting(navTo: (tab: AppTab) => void) {
             host.includes("plaid-oauth") ||
             path.includes("plaid-oauth");
           if (isPlaidOAuthReturn) {
-            void import("../plaid.js")
+            void import("../plaid/linkOAuth.js")
               .then((mod) => mod.capturePlaidOAuthRedirect?.(event.url))
               .catch(() => {});
             void log.info("deeplink", "Plaid OAuth deep link captured");

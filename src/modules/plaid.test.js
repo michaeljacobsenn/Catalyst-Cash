@@ -35,30 +35,44 @@ vi.mock("./utils.js", async () => {
 
 import {
   PLAID_MANUAL_SYNC_COOLDOWNS,
-  autoMatchAccounts,
+  getPreferredFreeConnectionSwitchCooldownRemaining,
+  shouldEnforcePreferredFreeConnectionSwitchCooldown,
+} from "./plaid/connectionState.js";
+import { dedupeConnectionAccounts } from "./plaid/connectionState.js";
+import {
   applyBalanceSync,
-  collectConnectionCreditLimits,
-  capturePlaidOAuthRedirect,
+  autoMatchAccounts,
   dedupePlaidPortfolioRecords,
   ensureConnectionAccountsPresent,
-  disconnectConnectionPortfolioRecords,
-  filterDisconnectedPlaidServerItems,
-  filterTransactionsForConnection,
-  getPreferredFreeConnectionSwitchCooldownRemaining,
+} from "./plaid/matching.js";
+import {
+  collectConnectionCreditLimits,
   hydrateConnectionWithCachedCreditLimits,
-  mapTransactionsFromSyncStatus,
-  materializeManualFallbackForConnections,
-  mergeInvestmentHoldingsIntoPlaidInvestments,
-  mergeStoredTransactionHistory,
-  mergeServerPlaidItemInventory,
-  normalizePlaidBalanceSnapshot,
+} from "./plaid/syncBalances.js";
+import {
+  capturePlaidOAuthRedirect,
   normalizePlaidLinkExitError,
-  purgeStoredTransactionsForPlaidAccountIds,
-  reconcileHealthyPlaidPortfolioLinks,
+} from "./plaid/linkOAuth.js";
+import {
+  disconnectConnectionPortfolioRecords,
+  materializeManualFallbackForConnections,
   removeDisconnectedPlaidPortfolioRecords,
-  shouldEnforcePreferredFreeConnectionSwitchCooldown,
-} from "./plaid.js";
-import { dedupeConnectionAccounts } from "./plaid/connectionState.js";
+} from "./plaid/connectionPortfolio.js";
+import {
+  filterDisconnectedPlaidServerItems,
+  mergeServerPlaidItemInventory,
+  reconcileHealthyPlaidPortfolioLinks,
+} from "./plaid/inventory.js";
+import {
+  filterTransactionsForConnection,
+  mapTransactionsFromSyncStatus,
+  mergeStoredTransactionHistory,
+} from "./plaid/transactions.js";
+import {
+  mergeInvestmentHoldingsIntoPlaidInvestments,
+} from "./plaid/investments.js";
+import { normalizePlaidBalanceSnapshot } from "./plaid/balanceSnapshot.js";
+import { purgeStoredTransactionsForPlaidAccountIds } from "./plaid/accountLifecycle.js";
 
 beforeEach(() => {
   trackPlaidTelemetry.mockClear();

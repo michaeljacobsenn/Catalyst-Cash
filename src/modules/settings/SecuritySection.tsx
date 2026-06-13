@@ -2,7 +2,7 @@
   import { haptic } from "../haptics.js";
   import { ExternalLink,Loader2,Shield } from "../icons";
   import { getConnections } from "../plaid/connectionState.js";
-  import { removeConnection } from "../plaid.js";
+  import { removeConnection } from "../plaid/accountLifecycle.js";
   import { runSecurityDataDeletion } from "../recoveryFlows.js";
   import { deleteSecureItem } from "../secureStore.js";
   import { Label,ListRow,NoticeBanner } from "../ui.js";

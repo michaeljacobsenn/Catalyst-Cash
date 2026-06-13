@@ -34,10 +34,10 @@ import {
 import {
   withPlaidTimeout,
 } from "./syncBackend.js";
+import { defaultPlaidLinkRuntime } from "./linkRuntime.js";
 
 let plaidLinkRuntime = {
-  syncServerPlaidItemInventory: async () => ({ connections: await getConnections(), serverItemCount: 0, hiddenItemCount: 0 }),
-  scheduleInitialPlaidConnectionSync: () => {},
+  ...defaultPlaidLinkRuntime,
 };
 
 export function configurePlaidLinkRuntime(overrides = {}) {
