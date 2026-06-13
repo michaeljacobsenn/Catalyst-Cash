@@ -4,9 +4,10 @@ import { T } from "../constants.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { HelpCircle } from "../icons";
+import { usePrivacyMode } from "../privacyDisplay.js";
 import { InlineTooltip } from "../ui.js";
-import { fmt } from "../utils.js";
 import { computeCreditUtilizationSummary } from "./creditUtilization.js";
+import { formatPortfolioMoney } from "./display.js";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 
 function getCreditScoreStatus(score: number | null) {
@@ -21,6 +22,7 @@ function getCreditScoreStatus(score: number | null) {
 export default function CreditUtilizationWidget() {
     const { cards } = usePortfolio();
     const { financialConfig, setFinancialConfig } = useSettings();
+  const privacyMode = usePrivacyMode();
   const storedScore = Number(financialConfig?.creditScore);
   const creditScore = Number.isFinite(storedScore) && storedScore > 0 ? Math.round(storedScore) : null;
   const [scoreDraft, setScoreDraft] = useState(creditScore ? String(creditScore) : "");
@@ -287,7 +289,7 @@ export default function CreditUtilizationWidget() {
                                 Total Balances
                             </p>
                             <Mono size={15} weight={800} color={T.text.primary}>
-                                {totalCreditBalance > 0 ? fmt(totalCreditBalance) : "$0"}
+                                {totalCreditBalance > 0 ? formatPortfolioMoney(totalCreditBalance, privacyMode) : formatPortfolioMoney("$0", privacyMode)}
                             </Mono>
                         </div>
                         <div style={{ display: "flex", alignItems: "baseline", gap: 7 }}>
@@ -295,7 +297,7 @@ export default function CreditUtilizationWidget() {
                                 Total Credit
                             </p>
                             <Mono size={15} weight={800} color={T.text.primary}>
-                                {fmt(totalCreditLimit)}
+                                {formatPortfolioMoney(totalCreditLimit, privacyMode)}
                             </Mono>
                         </div>
                     </div>

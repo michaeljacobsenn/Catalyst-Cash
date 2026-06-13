@@ -15,8 +15,9 @@
   import { getConnections } from "../plaid/connectionState.js";
   import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
   import UiGlyph from "../UiGlyph.js";
-  import { fmt } from "../utils.js";
+  import { usePrivacyMode } from "../privacyDisplay.js";
   import { SECTION_TONES } from "../sectionFrame.js";
+  import { formatPortfolioMoney } from "./display.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
@@ -118,6 +119,7 @@ export default function CreditCardsSection({
     plannedCardBalances = {},
 }: CreditCardsSectionProps) {
     const { cards, setCards, cardCatalog } = usePortfolio();
+    const privacyMode = usePrivacyMode();
 
     const [internalCollapsed, internalSetCollapsed] = useState({ creditCards: false });
     const collapsedSections = propCollapsed || internalCollapsed;
@@ -480,7 +482,7 @@ export default function CreditCardsSection({
                 icon={<CreditCard size={14} color={creditHeaderAccent} />}
                 color={creditHeaderAccent}
                 count={`${sortedCards.length} ${sortedCards.length === 1 ? "card" : "cards"}`}
-                balance={fmt(creditCardBalanceTotal)}
+                balance={formatPortfolioMoney(creditCardBalanceTotal, privacyMode)}
                 balanceTone={creditHeaderAccent}
                 expanded={!collapsedSections.creditCards}
                 onToggle={() => setCollapsedSections(p => ({ ...p, creditCards: !p.creditCards }))}
@@ -519,7 +521,7 @@ export default function CreditCardsSection({
                                         </div>
                                         <div style={{ display: "inline-flex", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
                                             <span style={{ fontFamily: T.font.mono, fontSize: 12, fontWeight: 850, color: creditHeaderAccent, whiteSpace: "nowrap" }}>
-                                                {fmt(group.total)}
+                                                {formatPortfolioMoney(group.total, privacyMode)}
                                             </span>
                                             <ChevronDown size={14} color={T.text.dim} className="chevron-animated" data-open={String(!groupCollapsed)} />
                                         </div>
@@ -605,11 +607,11 @@ export default function CreditCardsSection({
 	                                    >
 	                                        <div style={{ textAlign: "right", minWidth: 82, flexShrink: 0 }}>
 	                                            <div style={{ fontSize: 13.5, fontWeight: 850, color: balanceColor, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.05 }}>
-	                                                {fmt(visibleBalance)}
+	                                                {formatPortfolioMoney(visibleBalance, privacyMode)}
 	                                            </div>
 	                                            {limit > 0 && (
 	                                                <div style={{ fontSize: 8.25, color: T.text.muted, fontFamily: T.font.mono, marginTop: 1, lineHeight: 1.05 }}>
-	                                                    / {fmt(limit)}
+	                                                    / {formatPortfolioMoney(limit, privacyMode)}
 	                                                </div>
 	                                            )}
 	                                        </div>
@@ -701,7 +703,7 @@ export default function CreditCardsSection({
 	                                        ))}
 	                                        {plannedState?.remainingAmount && (
 	                                            <span style={{ padding: "1px 6px", borderRadius: 999, background: `${T.accent.emerald}12`, border: `1px solid ${T.accent.emerald}1f`, fontSize: 8, fontWeight: 800, fontFamily: T.font.mono, color: T.accent.emerald }}>
-	                                                Planned {fmt(plannedState.projectedBalance || 0)}
+	                                                Planned {formatPortfolioMoney(plannedState.projectedBalance || 0, privacyMode)}
 	                                            </span>
 	                                        )}
 	                                    </div>

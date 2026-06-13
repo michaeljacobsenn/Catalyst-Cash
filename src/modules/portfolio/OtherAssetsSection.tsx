@@ -19,10 +19,20 @@ import {
 } from "../savingsGoalModel.js";
 import { SECTION_TONES } from "../sectionFrame.js";
 import UiGlyph from "../UiGlyph.js";
+import { usePrivacyMode } from "../privacyDisplay.js";
 import { Badge } from "../ui.js";
-import { fmt } from "../utils.js";
 import { getDebtSourceId, getOtherAssetSourceId } from "../assetSourceIds.js";
 import { CategoryRow } from "./CategoryRow.js";
+import { formatPortfolioMoney } from "./display.js";
+import {
+    buildDebtEditPatch,
+    getCountedDebtBalanceTotal,
+    getCountedOtherAssetTotal,
+    getExcludedDebtCount,
+    getExcludedOtherAssetCount,
+    getLinkedAssetDebtEquity,
+    setAssetLiquidityExclusion,
+} from "./otherAssets/model.js";
 import type { PortfolioCollapsedSections } from "./types.js";
 import {
     vaultAssetHeaderAccent,
@@ -61,6 +71,7 @@ interface EditDebtForm {
 export default function OtherAssetsSection({ collapsedSections, setCollapsedSections }: OtherAssetsSectionProps) {
     const { financialConfig, setFinancialConfig } = useSettings();
     const { bankAccounts } = usePortfolio();
+    const privacyMode = usePrivacyMode();
     const assetHeaderAccent = vaultAssetHeaderAccent();
     const debtHeaderAccent = vaultDebtHeaderAccent();
     const editIconButtonStyle = {
@@ -82,10 +93,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
     const excludedNonCardDebtIds = financialConfig?.excludedNonCardDebtIds || [];
     const excludedNonCardDebtIdSet = useMemo(() => new Set(excludedNonCardDebtIds), [excludedNonCardDebtIds]);
     const totalDebtBalance = useMemo(
-        () => nonCardDebts.reduce((s, d, index) => excludedNonCardDebtIdSet.has(getDebtSourceId(d, index)) ? s : s + (d.balance || 0), 0),
-        [excludedNonCardDebtIdSet, nonCardDebts]
+        () => getCountedDebtBalanceTotal(nonCardDebts, excludedNonCardDebtIds),
+        [excludedNonCardDebtIds, nonCardDebts]
     );
-    const excludedNonCardDebtCount = nonCardDebts.filter((debt, index) => excludedNonCardDebtIdSet.has(getDebtSourceId(debt, index))).length;
+    const excludedNonCardDebtCount = getExcludedDebtCount(nonCardDebts, excludedNonCardDebtIds);
     const [editingDebt, setEditingDebt] = useState<number | null>(null);
     const [editDebtForm, setEditDebtForm] = useState<EditDebtForm>({
         name: "",
@@ -118,15 +129,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
             const arr = [...(prev?.nonCardDebts || [])];
             arr[i] = {
                 ...arr[i],
-                name: editDebtForm.name,
-                type: editDebtForm.type,
-                balance: parseFloat(editDebtForm.balance) || 0,
-                apr: parseFloat(editDebtForm.apr) || 0,
-                minPayment: parseFloat(editDebtForm.minPayment) || 0,
-                linkedAssetId: editDebtForm.linkedAssetId || null,
-                originalCreditor: isCollectionsDebtType(editDebtForm.type) ? editDebtForm.originalCreditor.trim() : "",
-                collectionAgency: isCollectionsDebtType(editDebtForm.type) ? editDebtForm.collectionAgency.trim() : "",
-                collectionStatus: isCollectionsDebtType(editDebtForm.type) ? editDebtForm.collectionStatus : "",
+                ...buildDebtEditPatch(editDebtForm, isCollectionsDebtType(editDebtForm.type)),
             };
             return { ...prev, nonCardDebts: arr };
         });
@@ -208,11 +211,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
     const otherAssets: OtherAsset[] = financialConfig?.otherAssets || [];
     const excludedOtherAssetIds = financialConfig?.excludedOtherAssetIds || [];
     const excludedOtherAssetIdSet = useMemo(() => new Set(excludedOtherAssetIds), [excludedOtherAssetIds]);
-    const totalCountedOtherAssets = otherAssets.reduce((s, asset, index) => {
-        if (excludedOtherAssetIdSet.has(getOtherAssetSourceId(asset, index))) return s;
-        return s + (asset.value || 0);
-    }, 0);
-    const excludedOtherAssetCount = otherAssets.filter((asset, index) => excludedOtherAssetIdSet.has(getOtherAssetSourceId(asset, index))).length;
+    const totalCountedOtherAssets = getCountedOtherAssetTotal(otherAssets, excludedOtherAssetIds);
+    const excludedOtherAssetCount = getExcludedOtherAssetCount(otherAssets, excludedOtherAssetIds);
     const [editingAssetIndex, setEditingAssetIndex] = useState<number | null>(null);
     const updateAsset = <K extends keyof OtherAsset>(i: number, k: K, v: OtherAsset[K]) => {
         setFinancialConfig((prev) => {
@@ -222,10 +222,11 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
             if (k !== "liquid") return { ...prev, otherAssets: arr };
 
             const sourceId = getOtherAssetSourceId(nextAsset, i);
-            const excludedIds = new Set(prev?.excludedOtherAssetIds || []);
-            if (!v) excludedIds.add(sourceId);
-            else excludedIds.delete(sourceId);
-            return { ...prev, otherAssets: arr, excludedOtherAssetIds: [...excludedIds] };
+            return {
+                ...prev,
+                otherAssets: arr,
+                excludedOtherAssetIds: setAssetLiquidityExclusion(prev?.excludedOtherAssetIds || [], sourceId, Boolean(v)),
+            };
         });
     };
     const removeAsset = (i: number) => {
@@ -691,7 +692,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                     </span>
                                 ) : null
                             }
-                            balance={totalCountedOtherAssets > 0 ? fmt(totalCountedOtherAssets) : "None"}
+                            balance={totalCountedOtherAssets > 0 ? formatPortfolioMoney(totalCountedOtherAssets, privacyMode) : "None"}
                             expanded={!collapsedSections.otherAssets}
                             onToggle={() => setCollapsedSections(s => ({ ...s, otherAssets: !s.otherAssets }))}
                             balanceTone={assetHeaderAccent}
@@ -707,7 +708,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                         const linkedDebt = asset.linkedDebtId
                                             ? nonCardDebts.find(d => (d.id || d.name) === asset.linkedDebtId)
                                             : null;
-                                        const equity = linkedDebt ? (asset.value || 0) - (linkedDebt.balance || 0) : null;
+                                        const equity = getLinkedAssetDebtEquity(asset, linkedDebt);
                                         if (editingAssetIndex !== i) {
                                             const assetTitle = (
                                                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -740,7 +741,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                     <div style={{ textAlign: "right" }}>
                                                         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flexWrap: "wrap" }}>
                                                             <Mono size={13} weight={700} color={T.accent.copper}>
-                                                                {fmt(asset.value || 0)}
+                                                                {formatPortfolioMoney(asset.value || 0, privacyMode)}
                                                             </Mono>
                                                             <span style={inclusionChipStyle(T.accent.copper, isExcluded)}>
                                                                 {isExcluded ? "Excluded" : "Counted"}
@@ -765,7 +766,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     : <TrendingDown size={9} color={T.status.red} />
                                                                 }
                                                                 <span style={{ fontSize: 9, fontWeight: 700, color: equity >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
-                                                                    {equity >= 0 ? "+" : ""}{fmt(equity)} equity
+                                                                    {equity >= 0 ? "+" : ""}{formatPortfolioMoney(equity, privacyMode)} equity
                                                                 </span>
                                                             </div>
                                                         )}
@@ -919,7 +920,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 >
                                                                     <option value="">No linked debt</option>
                                                                     {nonCardDebts.map(d => (
-                                                                        <option key={d.id || d.name} value={d.id || d.name}>{d.name} ({fmt(d.balance || 0)})</option>
+                                                                        <option key={d.id || d.name} value={d.id || d.name}>{d.name} ({formatPortfolioMoney(d.balance || 0, privacyMode)})</option>
                                                                     ))}
                                                                 </select>
                                                             </div>
@@ -972,7 +973,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                 </span>
                             ) : null
                         }
-                        balance={totalDebtBalance === 0 ? "0 Balance" : fmt(Math.round(totalDebtBalance))}
+                        balance={totalDebtBalance === 0 ? "0 Balance" : formatPortfolioMoney(Math.round(totalDebtBalance), privacyMode)}
                         expanded={!collapsedSections.debts}
                         onToggle={() => setCollapsedSections(p => ({ ...p, debts: !p.debts }))}
                         balanceTone={totalDebtBalance > 0 ? debtHeaderAccent : T.text.muted}
@@ -986,7 +987,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             const linkedAsset = debt.linkedAssetId
                                                 ? otherAssets.find(a => (a.id || a.name) === debt.linkedAssetId)
                                                 : null;
-                                            const equity = linkedAsset ? (linkedAsset.value || 0) - (debt.balance || 0) : null;
+                                            const equity = linkedAsset ? getLinkedAssetDebtEquity(linkedAsset, debt) : null;
                                             const isExcluded = excludedNonCardDebtIdSet.has(getDebtSourceId(debt, i));
                                             const isCollectionDebt = isCollectionsDebtType(debt.type);
                                             if (editingDebt !== i) {
@@ -1044,7 +1045,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     variant="outline"
                                                                     style={{ fontSize: 8, padding: "1px 5px", color: T.text.dim }}
                                                                 >
-                                                                    Min {fmt(debt.minPayment)}
+                                                                    Min {formatPortfolioMoney(debt.minPayment, privacyMode)}
                                                                 </Badge>
                                                             )}
                                                             {linkedAsset && (
@@ -1070,7 +1071,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                         <div style={{ textAlign: "right" }}>
                                                             <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flexWrap: "wrap" }}>
                                                                 <Mono size={13} weight={700} color={debtHeaderAccent}>
-                                                                    {fmt(debt.balance)}
+                                                                    {formatPortfolioMoney(debt.balance, privacyMode)}
                                                                 </Mono>
                                                                 <span style={inclusionChipStyle(debtHeaderAccent, isExcluded)}>
                                                                     {isExcluded ? "Excluded" : "Counted"}
@@ -1095,7 +1096,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         : <TrendingDown size={9} color={T.status.red} />
                                                                     }
                                                                     <span style={{ fontSize: 9, fontWeight: 700, color: equity >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
-                                                                        {equity >= 0 ? "+" : ""}{fmt(equity)} equity
+                                                                        {equity >= 0 ? "+" : ""}{formatPortfolioMoney(equity, privacyMode)} equity
                                                                     </span>
                                                                 </div>
                                                             )}
@@ -1367,7 +1368,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     >
                                                                         <option value="">No linked asset</option>
                                                                         {otherAssets.map(a => (
-                                                                            <option key={a.id || a.name} value={a.id || a.name}>{a.name} ({fmt(a.value || 0)})</option>
+                                                                            <option key={a.id || a.name} value={a.id || a.name}>{a.name} ({formatPortfolioMoney(a.value || 0, privacyMode)})</option>
                                                                         ))}
                                                                     </select>
                                                                 </div>

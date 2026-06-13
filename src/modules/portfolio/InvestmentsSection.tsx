@@ -1,12 +1,11 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useCallback,useEffect,useMemo,useState } from "react";
   import { Cell,Pie,PieChart,ResponsiveContainer } from "recharts";
-  import type { CatalystCashConfig,InvestmentBucket,InvestmentHolding,InvestmentHoldings,MarketPriceMap,PlaidInvestmentAccount,PlaidInvestmentHolding } from "../../types/index.js";
+  import type { CatalystCashConfig,InvestmentBucket,InvestmentHolding,InvestmentHoldings,MarketPriceMap,PlaidInvestmentAccount } from "../../types/index.js";
   import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
   import { T } from "../constants.js";
   import { Mono } from "../components.js";
-  import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
   import {
@@ -18,9 +17,23 @@
     setInvestmentSourceExcluded,
   } from "../investmentHoldings.js";
   import { Check,ChevronDown,Edit3,RefreshCw,Trash2,TrendingUp } from "../icons";
+  import { usePrivacyMode } from "../privacyDisplay.js";
   import { Badge } from "../ui.js";
-  import { fmt } from "../utils.js";
   import { SECTION_TONES } from "../sectionFrame.js";
+  import { formatPortfolioMoney } from "./display.js";
+  import {
+    buildInvestmentAllocation,
+    buildInvestmentSourceIds,
+    formatAllocationPercent,
+    formatPlaidHoldingsSyncDate,
+    getInvestmentAccountTypeLabel,
+    getInvestmentTotalValue,
+    getManualHoldingValue,
+    getPlaidHoldingValue,
+    getPlaidInvestmentAccountValue,
+    type InvestmentAllocationEntry,
+    type InvestmentSectionMeta,
+  } from "./investments/model.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
@@ -34,50 +47,6 @@
 
 const loadMarketData = () => import("../marketData.js");
 
-function getPlaidHoldingValue(holding: PlaidInvestmentHolding) {
-    const value = Number(holding?.value);
-    if (Number.isFinite(value)) return value;
-    const quantity = Number(holding?.quantity);
-    const price = Number(holding?.price);
-    if (Number.isFinite(quantity) && Number.isFinite(price)) return quantity * price;
-    return 0;
-}
-
-function getPlaidInvestmentAccountValue(account: PlaidInvestmentAccount) {
-    const accountBalance = Number(account?._plaidBalance ?? (account as { balance?: unknown })?.balance);
-    const holdingsTotal = Array.isArray(account?.holdings)
-        ? account.holdings.reduce((sum, holding) => sum + getPlaidHoldingValue(holding), 0)
-        : 0;
-    if (Number.isFinite(accountBalance) && accountBalance > 0) return accountBalance;
-    if (holdingsTotal > 0) return holdingsTotal;
-    return Number.isFinite(accountBalance) ? Math.max(0, accountBalance) : 0;
-}
-
-function formatPlaidHoldingsSyncDate(value?: string | null) {
-    if (!value) return null;
-    const normalized = String(value).includes("T") ? String(value) : `${value}Z`;
-    const date = new Date(normalized);
-    if (Number.isNaN(date.getTime())) return null;
-    return formatIsoDateMmDdYyyy(date, String(value));
-}
-
-function getInvestmentAccountTypeLabel(account: PlaidInvestmentAccount, fallbackLabel: string) {
-    const name = String(account?.name || "").toLowerCase();
-    if (name.includes("roth")) return "Roth IRA";
-    if (name.includes("401")) return "401(k)";
-    if (name.includes("hsa") || name.includes("health savings")) return "HSA";
-    if (name.includes("crypto")) return "Crypto";
-    if (name.includes("brokerage")) return fallbackLabel === "Brokerage" ? "Brokerage account" : `${fallbackLabel} brokerage`;
-    return fallbackLabel;
-}
-
-interface InvestmentAllocationEntry {
-    key: InvestmentBucket;
-    label: string;
-    color: string;
-    value: number;
-}
-
 function getAllocationPalette() {
     return [
         T.accent.primary,
@@ -89,11 +58,6 @@ function getAllocationPalette() {
     ];
 }
 
-function formatAllocationPercent(value: number) {
-    if (!Number.isFinite(value)) return "0%";
-    return value >= 10 ? `${value.toFixed(0)}%` : `${value.toFixed(1)}%`;
-}
-
 /**
  * Allocation breakdown of investments by account type. Built only from values
  * already shown in the list (manual holdings + Plaid balances), so it is
@@ -103,10 +67,12 @@ function InvestmentAllocationChart({
     allocation,
     total,
     accent,
+    privacyMode,
 }: {
     allocation: InvestmentAllocationEntry[];
     total: number;
     accent: string;
+    privacyMode: boolean;
 }) {
     const [expanded, setExpanded] = useState(false);
     const slices = useMemo(
@@ -196,7 +162,7 @@ function InvestmentAllocationChart({
                         Invested
                     </div>
                     <div style={{ fontFamily: T.font.mono, fontSize: 14, fontWeight: 950, color: accent, lineHeight: 1.05, marginTop: 2 }}>
-                        {fmt(Math.round(total))}
+                        {formatPortfolioMoney(Math.round(total), privacyMode)}
                     </div>
                 </div>
             </div>
@@ -273,7 +239,7 @@ function InvestmentAllocationChart({
                                 </span>
                                 {expanded ? (
                                     <span style={{ color: T.text.dim, fontVariantNumeric: "tabular-nums", minWidth: 62, textAlign: "right", fontFamily: T.font.mono, fontSize: 10, fontWeight: 760 }}>
-                                        {fmt(Math.round(slice.value))}
+                                        {formatPortfolioMoney(Math.round(slice.value), privacyMode)}
                                     </span>
                                 ) : null}
                             </div>
@@ -300,16 +266,10 @@ interface InvestmentsSectionProps {
     setCollapsedSections: Dispatch<SetStateAction<PortfolioCollapsedSections>>;
 }
 
-interface InvestmentSectionMeta {
-    key: InvestmentBucket;
-    label: string;
-    enabled: boolean;
-    color: string;
-}
-
 export default function InvestmentsSection({ collapsedSections, setCollapsedSections }: InvestmentsSectionProps) {
     const { financialConfig, setFinancialConfig } = useSettings();
     const { marketPrices, setMarketPrices } = usePortfolio();
+    const privacyMode = usePrivacyMode();
 
     const holdings: InvestmentHoldings = financialConfig?.holdings || { roth: [], k401: [], brokerage: [], crypto: [], hsa: [] };
     const excludedInvestmentSourceIdsList = financialConfig?.excludedInvestmentSourceIds || [];
@@ -384,18 +344,6 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
             .catch(() => {});
     }, []);
 
-    const getManualHoldingValue = useCallback((holding: InvestmentHolding) => {
-        const shares = Number(holding?.shares) || 0;
-        const refreshedPrice = Number(investPrices[holding?.symbol]?.price);
-        // Price-locked holdings (deterministic demo fixtures) ignore live quotes.
-        if (!holding?.priceLocked && Number.isFinite(refreshedPrice) && refreshedPrice > 0 && shares > 0) {
-            return refreshedPrice * shares;
-        }
-        const manualValue = Number(holding?.manualValue ?? (holding as { value?: unknown })?.value);
-        if (Number.isFinite(manualValue) && manualValue >= 0) return manualValue;
-        return 0;
-    }, [investPrices]);
-
     // Fetch fresh prices on mount or when symbols change
     useEffect(() => {
         if (allHoldingSymbols.length > 0) {
@@ -446,16 +394,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
     }, [manualRefreshStatus.allowed, manualRefreshStatus.remainingMs]);
 
     const investmentSourceIds = useMemo(() => {
-        const ids = new Set<string>();
-        enabledInvestments.forEach((section) => {
-            (holdings[section.key] || []).forEach((holding) => {
-                if (holding) ids.add(getManualHoldingSourceId(section.key, holding));
-            });
-            (financialConfig?.plaidInvestments || []).forEach((pi: PlaidInvestmentAccount) => {
-                if (normalizeInvestmentBucket(pi?.bucket) === section.key) ids.add(getPlaidInvestmentSourceId(pi));
-            });
-        });
-        return [...ids];
+        return buildInvestmentSourceIds(enabledInvestments, holdings, financialConfig?.plaidInvestments || []);
     }, [enabledInvestments, financialConfig?.plaidInvestments, holdings]);
 
     const notCountedInvestmentSourceCount = useMemo(
@@ -465,20 +404,11 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
     // Per-bucket value, reusing the exact same manual + Plaid math as the grand
     // total below so the allocation chart can never disagree with the list.
     const investmentAllocation = useMemo(() => {
-        return enabledInvestments
-            .map((section) => {
-                const items = holdings[section.key] || [];
-                const manualValue = items.reduce((bucketSum, holding) => bucketSum + getManualHoldingValue(holding), 0);
-                const plaidValue = (financialConfig?.plaidInvestments || [])
-                    .filter((pi: PlaidInvestmentAccount) => normalizeInvestmentBucket(pi.bucket) === section.key)
-                    .reduce((bucketSum, pi) => bucketSum + getPlaidInvestmentAccountValue(pi), 0);
-                return { key: section.key, label: section.label, color: section.color, value: manualValue + plaidValue };
-            })
-            .filter((entry) => entry.value > 0);
-    }, [enabledInvestments, holdings, getManualHoldingValue, financialConfig?.plaidInvestments]);
+        return buildInvestmentAllocation(enabledInvestments, holdings, financialConfig?.plaidInvestments || [], investPrices);
+    }, [enabledInvestments, holdings, financialConfig?.plaidInvestments, investPrices]);
 
     const investTotalValue = useMemo(
-        () => investmentAllocation.reduce((sum, entry) => sum + entry.value, 0),
+        () => getInvestmentTotalValue(investmentAllocation),
         [investmentAllocation]
     );
 
@@ -554,7 +484,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                 icon={<TrendingUp size={14} color={assetAccent} />}
                 color={assetAccent}
                 count={`${investmentSourceIds.length} ${investmentSourceIds.length === 1 ? "source" : "sources"}`}
-                balance={fmt(Math.round(investTotalValue))}
+                balance={formatPortfolioMoney(Math.round(investTotalValue), privacyMode)}
                 balanceTone={assetAccent}
                 expanded={!collapsedSections.investments}
                 onToggle={() => setCollapsedSections(p => ({ ...p, investments: !p.investments }))}
@@ -567,6 +497,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                             allocation={investmentAllocation}
                             total={investTotalValue}
                             accent={assetAccent}
+                            privacyMode={privacyMode}
                         />
                     )}
                     {enabledInvestments.map(({ key, label, color }, iGroup) => {
@@ -587,7 +518,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                         const excludedPlaidCount = plaidItems.filter((pi) => excludedInvestmentSourceIds.has(getPlaidInvestmentSourceId(pi))).length;
 
                         const manualValue = items.reduce((s, h) => {
-                            return s + getManualHoldingValue(h);
+                            return s + getManualHoldingValue(h, investPrices);
                         }, 0);
                         const plaidValue = plaidItems.reduce((s, pi) => {
                             return s + getPlaidInvestmentAccountValue(pi);
@@ -691,7 +622,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                                         {showSectionValue && (
                                             <Mono size={12} weight={800} color={color}>
-                                                {fmt(sectionValue)}
+                                                {formatPortfolioMoney(sectionValue, privacyMode)}
                                             </Mono>
                                         )}
                                         {isCollapsed ? (
@@ -812,7 +743,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                         >
                                                             <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
                                                                 <Mono size={12} weight={850} color={color}>
-                                                                    {fmt(accountValue)}
+                                                                    {formatPortfolioMoney(accountValue, privacyMode)}
                                                                 </Mono>
                                                                 {hasHoldings ? (
                                                                     <button
@@ -953,7 +884,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                                 </div>
                                                                             </div>
                                                                             <Mono size={10} weight={800} color={color}>
-                                                                                {fmt(value)}
+                                                                                {formatPortfolioMoney(value, privacyMode)}
                                                                             </Mono>
                                                                         </div>
                                                                     );
@@ -977,7 +908,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                             </div>
                                                                         </div>
                                                                         <Mono size={10} weight={800} color={T.text.muted}>
-                                                                            {fmt(balanceRemainder)}
+                                                                            {formatPortfolioMoney(balanceRemainder, privacyMode)}
                                                                         </Mono>
                                                                     </div>
                                                                 )}
@@ -1013,7 +944,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                             </div>
                                                             <div style={{ display: "flex", alignItems: "baseline", gap: 6, justifyContent: "flex-end" }}>
                                                                 <Mono size={11} weight={850} color={color}>
-                                                                    {fmt(manualValue)}
+                                                                    {formatPortfolioMoney(manualValue, privacyMode)}
                                                                 </Mono>
                                                                 <div style={{ fontSize: 8.5, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.04em", fontWeight: 750 }}>
                                                                     Visible
@@ -1024,7 +955,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                 )}
                                                 {sortedManualItems.map(({ holding: h, originalIndex }, i) => {
                                                         const price = investPrices[h.symbol];
-                                                        const holdingValue = getManualHoldingValue(h);
+                                                        const holdingValue = getManualHoldingValue(h, investPrices);
                                                         const hasManualValue = Number.isFinite(Number(h?.manualValue ?? (h as { value?: unknown })?.value));
                                                         const refreshedPrice = Number(price?.price);
                                                         const hasRefreshedValue = Number.isFinite(refreshedPrice) && refreshedPrice > 0 && (Number(h?.shares) || 0) > 0;
@@ -1073,7 +1004,7 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
 	                                                                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end", minWidth: 160 }}>
 	                                                                    {holdingValue > 0 ? (
 	                                                                        <Mono size={12} weight={850} color={color}>
-	                                                                            {fmt(holdingValue)}
+	                                                                            {formatPortfolioMoney(holdingValue, privacyMode)}
 	                                                                        </Mono>
 	                                                                    ) : (
 	                                                                        <Mono size={10} color={T.text.muted}>

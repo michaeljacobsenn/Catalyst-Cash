@@ -1,5 +1,5 @@
 import { Suspense,lazy,memo,useCallback,useEffect,useMemo,useRef,useState } from "react";
-import type { BankAccount,CatalystCashConfig,NonCardDebt,PlaidInvestmentAccount,Card as PortfolioCard,Renewal } from "../../types/index.js";
+import type { BankAccount,CatalystCashConfig,NonCardDebt,PlaidInvestmentAccount,Card as PortfolioCard } from "../../types/index.js";
 import { T } from "../constants.js";
 import { haptic } from "../haptics.js";
 import { clearDeletedManualHolding } from "../investmentHoldings.js";
@@ -35,6 +35,12 @@ import {
 import BankAccountsSection from "../portfolio/BankAccountsSection.js";
 import CreditCardsSection from "../portfolio/CreditCardsSection.js";
 import CreditUtilizationWidget from "../portfolio/CreditUtilizationWidget.js";
+import {
+  mergePlaidBankDuplicate,
+  mergePlaidCardDuplicate,
+  mergeUniqueById,
+  remapRenewalPaymentIds,
+} from "../portfolio/cardVault/model.js";
 import EmptyState from "../components/EmptyState.js";
 import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import {
@@ -47,8 +53,8 @@ import {
   trackPlaidStaleSnapshotSeen,
 } from "../portfolio/plaidStatus.js";
 import { formatPlaidSyncDateShort,PLAID_STALE_SYNC_THRESHOLD_MS,usePlaidSync } from "../usePlaidSync.js";
-import { fmt } from "../utils.js";
 import { appendOtherAssetToConfig, appendSavingsGoalToConfig } from "../portfolio/addTrackedEntity.js";
+import { formatPortfolioMoney } from "../portfolio/display.js";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import { shouldShowGating } from "../subscription.js";
 import ProBanner from "./ProBanner.js";
@@ -62,15 +68,6 @@ const ENABLE_PLAID = true;
 const BREAKDOWN_LABEL_STYLE = { fontSize: 10, fontWeight: 750, color: T.text.dim, letterSpacing: "0.08em", textTransform: "uppercase" as const, marginBottom: 3, fontFamily: T.font.mono };
 // One-time cleanup flag — runs once per app session
 let _purgeDone = false;
-
-function mergeUniqueById<T extends { id?: string | null }>(existing: T[] = [], incoming: T[] = []) {
-  if (!incoming.length) return existing;
-  const map = new Map(existing.map(item => [item.id, item]));
-  for (const item of incoming) {
-    if (item.id && !map.has(item.id)) map.set(item.id, item);
-  }
-  return Array.from(map.values());
-}
 
 function reviewManualCardDuplicate(cards: PortfolioCard[], draft: { institution: string; name: string; nickname?: string }) {
   const matches = findLikelyCardDuplicates(cards, draft);
@@ -92,34 +89,6 @@ function reviewManualBankDuplicate(bankAccounts: BankAccount[], draft: { bank: s
     `This looks similar to your existing account "${existing.name}".\n\nPress OK to update that account instead of adding a duplicate.\nPress Cancel to keep both.`
   );
   return replace ? existing.id : null;
-}
-
-function remapRenewalPaymentIds(
-  renewals: Renewal[] = [],
-  kind: "card" | "bank",
-  fromId: string,
-  toId: string,
-): Renewal[] {
-  return renewals.map((renewal) => {
-    if (kind === "card") {
-      const linkedCardId = String(renewal?.linkedCardId || "").trim();
-      const chargedToId = String(renewal?.chargedToId || "").trim();
-      const chargedToType = String(renewal?.chargedToType || "").trim().toLowerCase();
-      if (linkedCardId !== fromId && !(chargedToType === "card" && chargedToId === fromId)) return renewal;
-      const nextRenewal: Renewal = { ...renewal };
-      if (linkedCardId === fromId) nextRenewal.linkedCardId = toId;
-      if (chargedToType === "card" && chargedToId === fromId) nextRenewal.chargedToId = toId;
-      return nextRenewal;
-    }
-
-    const chargedToId = String(renewal?.chargedToId || "").trim();
-    const chargedToType = String(renewal?.chargedToType || "").trim().toLowerCase();
-    if (!(chargedToType === "bank" && chargedToId === fromId)) return renewal;
-    return {
-      ...renewal,
-      chargedToId: toId,
-    };
-  });
 }
 
 import { useAudit } from "../contexts/AuditContext.js";
@@ -174,7 +143,6 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   const privacyMode = usePrivacyMode();
   void _privacyModeTick;
   void _themeTick;
-  void privacyMode;
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
   const { current } = useAudit();
   const { navState, clearNavState } = useNavigation();
@@ -685,28 +653,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       const removeCard = cards.find((card) => card.id === removeId);
       if (!keepCard || !removeCard || !removeCard._plaidAccountId || !removeCard._plaidConnectionId) return;
 
-      const mergedCard: PortfolioCard = {
-        ...removeCard,
-        ...keepCard,
-        id: keepCard.id,
-        institution: keepCard.institution || removeCard.institution,
-        // A name the user explicitly set wins over a Plaid-imported one on merge.
-        name: (removeCard._nameUserSet && !keepCard._nameUserSet ? removeCard.name : keepCard.name) || removeCard.name,
-        ...(keepCard._nameUserSet || removeCard._nameUserSet ? { _nameUserSet: true } : {}),
-        nickname: keepCard.nickname || removeCard.nickname || "",
-        notes: keepCard.notes || removeCard.notes || "",
-        last4: keepCard.last4 || removeCard.last4 || removeCard.mask || null,
-        mask: keepCard.mask || removeCard.mask || null,
-        limit: keepCard.limit ?? removeCard.limit ?? removeCard._plaidLimit ?? null,
-        _plaidAccountId: removeCard._plaidAccountId,
-        _plaidConnectionId: removeCard._plaidConnectionId,
-        _plaidBalance: removeCard._plaidBalance ?? null,
-        _plaidAvailable: removeCard._plaidAvailable ?? null,
-        _plaidLimit: removeCard._plaidLimit ?? null,
-        ...(typeof removeCard._plaidManualFallback === "boolean"
-          ? { _plaidManualFallback: removeCard._plaidManualFallback }
-          : {}),
-      };
+      const mergedCard = mergePlaidCardDuplicate(keepCard, removeCard);
 
       const reassigned = await reassignStoredPlaidLink({
         connectionId: removeCard._plaidConnectionId,
@@ -731,23 +678,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     const removeBank = bankAccounts.find((account) => account.id === removeId);
     if (!keepBank || !removeBank || !removeBank._plaidAccountId || !removeBank._plaidConnectionId) return;
 
-    const mergedBank: BankAccount = {
-      ...removeBank,
-      ...keepBank,
-      id: keepBank.id,
-      bank: keepBank.bank || removeBank.bank,
-      // A name the user explicitly set wins over a Plaid-imported one on merge.
-      name: (removeBank._nameUserSet && !keepBank._nameUserSet ? removeBank.name : keepBank.name) || removeBank.name,
-      ...(keepBank._nameUserSet || removeBank._nameUserSet ? { _nameUserSet: true } : {}),
-      notes: keepBank.notes || removeBank.notes || "",
-      _plaidAccountId: removeBank._plaidAccountId,
-      _plaidConnectionId: removeBank._plaidConnectionId,
-      _plaidBalance: removeBank._plaidBalance ?? null,
-      _plaidAvailable: removeBank._plaidAvailable ?? null,
-      ...(typeof removeBank._plaidManualFallback === "boolean"
-        ? { _plaidManualFallback: removeBank._plaidManualFallback }
-        : {}),
-    };
+    const mergedBank = mergePlaidBankDuplicate(keepBank, removeBank);
 
     const reassigned = await reassignStoredPlaidLink({
       connectionId: removeBank._plaidConnectionId,
@@ -823,7 +754,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
               PORTFOLIO SNAPSHOT
             </h1>
             <div style={{ fontSize: embedded ? 30 : 36, fontWeight: 950, color: T.text.primary, letterSpacing: 0, lineHeight: 1, fontFamily: T.font.display, fontVariantNumeric: "tabular-nums", fontFeatureSettings: '"tnum" 1' }}>
-              {fmt(netWorth)}
+              {formatPortfolioMoney(netWorth, privacyMode)}
             </div>
           </div>
 
@@ -885,9 +816,9 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
         {/* Wealth Breakdown */}
         <div style={{ display: "flex", flexWrap: "wrap", gap: embedded ? "6px 16px" : "8px 20px", paddingTop: 2 }}>
           {[
-            { label: "LIQUID CASH", value: fmt(totalCash), color: T.accent.emerald },
-            { label: "INVESTMENTS", value: fmt(investTotalValue), color: T.status.blue },
-            { label: "LIABILITIES", value: fmt(Math.abs(totalDebtBalance)), color: T.status.red },
+            { label: "LIQUID CASH", value: formatPortfolioMoney(totalCash, privacyMode), color: T.accent.emerald },
+            { label: "INVESTMENTS", value: formatPortfolioMoney(investTotalValue, privacyMode), color: T.status.blue },
+            { label: "LIABILITIES", value: formatPortfolioMoney(Math.abs(totalDebtBalance), privacyMode), color: T.status.red },
           ].map((item) => (
             <div key={item.label} style={{ display: "flex", alignItems: "baseline", gap: 7, minWidth: isNarrowPhone ? "calc(50% - 12px)" : undefined }}>
               <span style={{ ...BREAKDOWN_LABEL_STYLE, marginBottom: 0 }}>{item.label}</span>
@@ -1283,7 +1214,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                     fontFamily: T.font.mono,
                   }}
                 >
-                  {highlight.label} {highlight.delta < 0 ? "" : "+"}{fmt(highlight.delta)}
+                  {highlight.label} {highlight.delta < 0 ? "" : "+"}{formatPortfolioMoney(highlight.delta, privacyMode)}
                 </div>
               ))}
             </div>

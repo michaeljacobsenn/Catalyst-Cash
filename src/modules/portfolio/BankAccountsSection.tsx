@@ -11,8 +11,9 @@
   import { getConnections } from "../plaid/connectionState.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
-  import { fmt } from "../utils.js";
+  import { usePrivacyMode } from "../privacyDisplay.js";
   import { SECTION_TONES } from "../sectionFrame.js";
+  import { formatPortfolioMoney } from "./display.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
@@ -59,6 +60,7 @@ export default function BankAccountsSection({
     plannedBankBalances = {},
 }: BankAccountsSectionProps) {
     const { bankAccounts, setBankAccounts } = usePortfolio();
+    const privacyMode = usePrivacyMode();
 
     const [internalCollapsed, internalSetCollapsed] = useState<PortfolioCollapsedSections>({});
     const collapsedSections = propCollapsed || internalCollapsed;
@@ -284,7 +286,7 @@ export default function BankAccountsSection({
         const metaTokens = [
             acct._plaidAccountId && !usesManualFallback ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
             acct._plaidAccountId && !usesManualFallback ? "Linked balance" : null,
-            plannedState?.remainingAmount ? `Planned ${fmt(plannedState.projectedBalance || 0)}` : null,
+            plannedState?.remainingAmount ? `Planned ${formatPortfolioMoney(plannedState.projectedBalance || 0, privacyMode)}` : null,
         ].filter(Boolean) as string[];
         if (editingBank !== acct.id) {
             const accountTitle = (
@@ -305,7 +307,7 @@ export default function BankAccountsSection({
                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
                     <div style={{ textAlign: "right", minWidth: 96 }}>
                         <div style={{ fontSize: 13.5, fontWeight: 850, color: !usesManualFallback && acct._plaidBalance != null ? sectionColor : isHighBalance ? T.text.primary : T.text.muted, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.08 }}>
-                            {fmt(liveBalance)}
+                            {formatPortfolioMoney(liveBalance, privacyMode)}
                         </div>
                         <div style={{ fontSize: 8.25, color: acct.apy && acct.apy > 0 ? T.accent.emerald : T.text.muted, fontFamily: T.font.mono, marginTop: 1, lineHeight: 1.05, fontWeight: acct.apy && acct.apy > 0 ? 700 : 500 }}>
                             {balanceMeta}
@@ -533,7 +535,7 @@ export default function BankAccountsSection({
                     </div>
                     <div style={{ display: "inline-flex", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
                         <span style={{ fontFamily: T.font.mono, fontSize: 12, fontWeight: 850, color: sectionColor, whiteSpace: "nowrap" }}>
-                            {fmt(group.total)}
+                            {formatPortfolioMoney(group.total, privacyMode)}
                         </span>
                         <ChevronDown size={16} color={sectionColor || T.text.secondary} className="chevron-animated" data-open={String(!groupCollapsed)} />
                     </div>
@@ -552,7 +554,7 @@ export default function BankAccountsSection({
                 {renderSectionHeader(
                     "Checking",
                     `${checkingAccounts.length} ${checkingAccounts.length === 1 ? "account" : "accounts"}`,
-                    fmt(checkingTotal),
+                    formatPortfolioMoney(checkingTotal, privacyMode),
                     assetHeaderAccent,
                     !collapsedSections.bankAccounts,
                     () => setCollapsedSections(p => ({ ...p, bankAccounts: !p.bankAccounts })),
@@ -572,7 +574,7 @@ export default function BankAccountsSection({
                 {renderSectionHeader(
                     "Savings",
                     `${savingsAccounts.length} ${savingsAccounts.length === 1 ? "account" : "accounts"}`,
-                    fmt(savingsTotal),
+                    formatPortfolioMoney(savingsTotal, privacyMode),
                     assetHeaderAccent,
                     !collapsedSections.savingsAccounts,
                     () => setCollapsedSections(p => ({ ...p, savingsAccounts: !p.savingsAccounts })),
