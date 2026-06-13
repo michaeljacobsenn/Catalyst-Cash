@@ -18,7 +18,7 @@ const THRESHOLDS = {
   maxSuppressionComments: 1,
   maxBannerComments: 243,
   maxTodoMarkers: 0,
-  minTestToProdRatio: 0.51,
+  minTestToProdRatio: 0.53,
 };
 
 function isCodeFile(filePath) {

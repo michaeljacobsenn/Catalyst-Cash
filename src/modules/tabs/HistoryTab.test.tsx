@@ -48,6 +48,19 @@ vi.mock("../haptics.js", () => ({
   },
 }));
 
+vi.mock("./AuditExportSheet.js", () => ({
+  default: ({ audit, onClose }: { audit: AuditRecord; onClose: () => void }) => (
+    <div role="dialog">
+      Export sheet {audit.date}
+      <button type="button" onClick={onClose}>Close export</button>
+    </div>
+  ),
+}));
+
+vi.mock("./ProPaywall.js", () => ({
+  default: ({ source }: { source: string }) => <div role="dialog">Paywall {source}</div>,
+}));
+
 vi.mock("../subscription.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../subscription.js")>()),
   shouldShowGating: () => true,
@@ -129,6 +142,16 @@ afterEach(() => {
 });
 
 describe("HistoryTab tier visibility limits", () => {
+  it("renders the empty archive state without export actions", () => {
+    mocks.history = [];
+    renderHistoryTab(false);
+
+    expect(container?.textContent).toContain("No Audits Yet");
+    expect(container?.textContent).toContain("Run a new audit to start the archive.");
+    expect(buttonsNamed("CSV")).toHaveLength(0);
+    expect(buttonsNamed("JSON")).toHaveLength(0);
+  });
+
   it("Free keeps the full stored archive but exposes only the most recent 12 audits", () => {
     const audits = fakeAudits(15);
     const newestVisible = audits.slice().reverse().slice(0, 12);
@@ -141,6 +164,16 @@ describe("HistoryTab tier visibility limits", () => {
 
     expect(buttonsNamed("Delete")).toHaveLength(12);
     expect(container?.textContent).toContain("12 shown · 15 stored");
+  });
+
+  it("opens the Pro paywall from the Free full-history entry", async () => {
+    mocks.history = fakeAudits(15);
+    renderHistoryTab(false);
+
+    await clickElement(Array.from(container?.querySelectorAll<HTMLButtonElement>("button") || [])
+      .find((button) => button.textContent?.includes("Upgrade to Pro for full audit history")));
+
+    expect(container?.textContent).toContain("Paywall history");
   });
 
   it("Free exports only the 12 visible audits", async () => {
@@ -174,6 +207,18 @@ describe("HistoryTab tier visibility limits", () => {
 
     expect(mocks.exportAuditCSV).toHaveBeenCalledWith(newestFirst);
     expect(mocks.exportAllAudits).toHaveBeenCalledWith(newestFirst);
+  });
+
+  it("opens and closes the per-audit export sheet", async () => {
+    const audits = fakeAudits(2);
+    mocks.history = audits;
+    renderHistoryTab(true);
+
+    await clickElement(buttonsNamed("Export")[0]);
+    expect(container?.textContent).toContain(`Export sheet ${audits[1].date}`);
+
+    await clickElement(buttonsNamed("Close export")[0]);
+    expect(container?.textContent).not.toContain("Export sheet");
   });
 
   it("deletes the selected visible Free audit from the full archive and exposes the next retained audit", async () => {
