@@ -25,6 +25,16 @@ function getRevenueCatApiKey() {
   return String(import.meta.env.VITE_REVENUECAT_KEY || "").trim() || null;
 }
 
+function getE2ERevenueCatMock() {
+  if (typeof globalThis !== "undefined" && globalThis.__E2E_REVENUECAT__) {
+    return globalThis.__E2E_REVENUECAT__;
+  }
+  if (typeof window !== "undefined" && window.__E2E_REVENUECAT__) {
+    return window.__E2E_REVENUECAT__;
+  }
+  return null;
+}
+
 function showToastError(message) {
   if (typeof window === "undefined") return;
   window.toast?.error?.(message);
@@ -260,6 +270,25 @@ async function applyCustomerInfo(customerInfo) {
   return false;
 }
 
+async function applyE2ERevenueCatResult(result) {
+  if (result === undefined) return undefined;
+  if (result === null || typeof result === "boolean") return result;
+  if (result?.customerInfo) return applyCustomerInfo(result.customerInfo);
+  if (result?.entitlements) return applyCustomerInfo(result);
+  return Boolean(result);
+}
+
+async function runE2ERevenueCatMock(action, payload = {}) {
+  const mock = getE2ERevenueCatMock();
+  const handler = mock && typeof mock[action] === "function" ? mock[action] : null;
+  if (!handler) return undefined;
+  return applyE2ERevenueCatResult(await handler({
+    entitlementId: ENTITLEMENT_ID,
+    productIds: PLAN_PRODUCT_IDS,
+    ...payload,
+  }));
+}
+
 export async function getRevenueCatAppUserId() {
   if (!isNative) return null;
   if (!getRevenueCatApiKey()) return null;
@@ -435,6 +464,10 @@ export async function presentPaywall() {
 }
 
 export async function getAvailableProPlans() {
+  const e2ePlans = getE2ERevenueCatMock()?.availablePlans;
+  if (Array.isArray(e2ePlans) && e2ePlans.length) {
+    return sortPlans(e2ePlans);
+  }
   if (!isNative) return ["monthly", "yearly", "lifetime"];
   if (!getRevenueCatApiKey()) return ["monthly", "yearly", "lifetime"];
 
@@ -485,6 +518,9 @@ async function getCurrentOfferingForPurchase() {
 }
 
 export async function purchaseProPlan(plan = "monthly") {
+  const e2eResult = await runE2ERevenueCatMock("purchaseProPlan", { plan });
+  if (e2eResult !== undefined) return e2eResult;
+
   if (!isNative) return null;
   if (!getRevenueCatApiKey()) {
     showToastError("Purchases are not configured in this build.");
@@ -563,6 +599,9 @@ export async function purchaseProPlan(plan = "monthly") {
  * Prompts RevenueCat to restore purchases and updates local state.
  */
 export async function restorePurchases() {
+  const e2eResult = await runE2ERevenueCatMock("restorePurchases");
+  if (e2eResult !== undefined) return e2eResult;
+
   if (!isNative) return null; // Web fallback — no IAP available
   if (!getRevenueCatApiKey()) return false;
 

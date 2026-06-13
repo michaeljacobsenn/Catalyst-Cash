@@ -10,6 +10,7 @@ const AUDIT_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/audit$`);
 const PLAID_LINK_TOKEN_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/plaid/link-token$`);
 const PLAID_EXCHANGE_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/plaid/exchange$`);
 const PLAID_SYNC_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/api/sync/(status|force|deep)$`);
+const PLAID_LINK_CDN_ROUTE = "https://cdn.plaid.com/link/v2/stable/link-initialize.js";
 const HOUSEHOLD_SYNC_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/api/household/sync$`);
 const RECOVERY_VAULT_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/api/recovery-vault$`);
 
@@ -523,54 +524,126 @@ export async function mockAuditApiFailure(page: Page, error = "Audit backend una
   });
 }
 
-export async function mockPlaidFlow(page: Page, mode: "success" | "exit" | "exchange-failure" = "success") {
-  await page.addInitScript((scenario: "success" | "exit" | "exchange-failure") => {
-    type PlaidInitWindow = Window & {
-      Plaid?: {
-        create: (config: {
-          onSuccess: (publicToken: string, metadata: unknown) => void;
-          onExit?: (error: unknown, metadata: unknown) => void;
-        }) => { open: () => void };
-      };
-    };
+type MockPlaidAccount = {
+  id: string;
+  name: string;
+  official_name?: string;
+  type: string;
+  subtype: string;
+  mask?: string;
+};
 
-    const plaidMetadata = {
-      institution: {
-        name: "Mock Bank",
-        institution_id: "ins_mock_bank",
-      },
-      accounts: [
-        {
-          id: "acct-checking-1",
-          name: "Plaid Checking",
-          official_name: "Plaid Checking",
-          type: "depository",
-          subtype: "checking",
-          mask: "1234",
+type MockPlaidFlowOptions = {
+  institutionName?: string;
+  institutionId?: string;
+  accounts?: MockPlaidAccount[];
+  balanceAccounts?: Array<Record<string, unknown>>;
+  creditLiabilities?: Array<Record<string, unknown>>;
+};
+
+const DEFAULT_PLAID_ACCOUNTS: MockPlaidAccount[] = [
+  {
+    id: "acct-checking-1",
+    name: "Plaid Checking",
+    official_name: "Plaid Checking",
+    type: "depository",
+    subtype: "checking",
+    mask: "1234",
+  },
+];
+
+const DEFAULT_PLAID_BALANCE_ACCOUNTS = [
+  {
+    account_id: "acct-checking-1",
+    balances: {
+      available: 1200,
+      current: 1260,
+      limit: null,
+      iso_currency_code: "USD",
+    },
+  },
+];
+
+export async function mockPlaidFlow(
+  page: Page,
+  mode: "success" | "exit" | "exchange-failure" = "success",
+  options: MockPlaidFlowOptions = {},
+) {
+  const institutionName = options.institutionName || "Mock Bank";
+  const institutionId = options.institutionId || "ins_mock_bank";
+  const accounts = options.accounts || DEFAULT_PLAID_ACCOUNTS;
+  const balanceAccounts = options.balanceAccounts || DEFAULT_PLAID_BALANCE_ACCOUNTS;
+  const creditLiabilities = options.creditLiabilities || [];
+
+  const plaidFixture = { scenario: mode, institutionName, institutionId, accounts };
+  const plaidCdnScript = `
+    (() => {
+      const fixture = ${JSON.stringify(plaidFixture)};
+      const metadata = {
+        institution: {
+          name: fixture.institutionName,
+          institution_id: fixture.institutionId,
         },
-      ],
-    };
+        accounts: fixture.accounts,
+      };
+      const plaid = {
+        create: ({ onSuccess, onExit }) => ({
+          open: () => {
+            window.setTimeout(() => {
+              if (fixture.scenario === "exit") {
+                if (onExit) onExit(null, metadata);
+                return;
+              }
+              onSuccess("public-sandbox-token", metadata);
+            }, 50);
+          },
+          exit: () => {},
+          destroy: () => {},
+        }),
+      };
+      window.Plaid = plaid;
+      globalThis.Plaid = plaid;
+    })();
+  `;
 
-    (window as PlaidInitWindow).Plaid = {
-      create: ({
-        onSuccess,
-        onExit,
-      }: {
-        onSuccess: (publicToken: string, metadata: unknown) => void;
-        onExit?: (error: unknown, metadata: unknown) => void;
-      }) => ({
+  await page.addInitScript((fixture) => {
+    const metadata = {
+      institution: {
+        name: fixture.institutionName,
+        institution_id: fixture.institutionId,
+      },
+      accounts: fixture.accounts,
+    };
+    const plaid = {
+      create: ({ onSuccess, onExit }) => ({
         open: () => {
           window.setTimeout(() => {
-            if (scenario === "exit") {
-              onExit?.(null, plaidMetadata);
+            if (fixture.scenario === "exit") {
+              onExit?.(null, metadata);
               return;
             }
-            onSuccess("public-sandbox-token", plaidMetadata);
+            onSuccess("public-sandbox-token", metadata);
           }, 50);
         },
+        exit: () => {},
+        destroy: () => {},
       }),
     };
-  }, mode);
+    window.Plaid = plaid;
+    globalThis.Plaid = plaid;
+  }, plaidFixture);
+
+  await page.route(PLAID_LINK_CDN_ROUTE, async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/javascript",
+      body: plaidCdnScript,
+      headers: {
+        "access-control-allow-origin": "*",
+        "content-type": "application/javascript",
+      },
+    });
+  });
 
   await page.route(PLAID_LINK_TOKEN_ROUTE, async route => {
     await route.fulfill({
@@ -613,41 +686,119 @@ export async function mockPlaidFlow(page: Page, mode: "success" | "exit" | "exch
   });
 
   await page.route(PLAID_SYNC_ROUTE, async route => {
+    const syncStatusPayload = {
+      ok: true,
+      success: true,
+      hasData: true,
+      last_synced_at: "2026-03-13T12:00:00.000Z",
+      balances: {
+        accounts: balanceAccounts,
+      },
+      liabilities: {
+        accounts: balanceAccounts,
+        liabilities: {
+          credit: creditLiabilities,
+        },
+      },
+      transactions: {
+        transactions: [],
+      },
+    };
+
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({
-        ok: true,
-        hasData: true,
-        last_synced_at: "2026-03-13T12:00:00.000Z",
-        balances: {
-          accounts: [
-            {
-              account_id: "acct-checking-1",
-              balances: {
-                available: 1200,
-                current: 1260,
-                limit: null,
-                iso_currency_code: "USD",
-              },
-            },
-          ],
-        },
-        liabilities: {
-          liabilities: {
-            credit: [],
-          },
-        },
-        transactions: {
-          transactions: [],
-        },
-      }),
+      body: JSON.stringify(syncStatusPayload),
       headers: {
         "access-control-allow-origin": "*",
         "content-type": "application/json",
       },
     });
   });
+}
+
+type MockRevenueCatMode = "success" | "cancel" | "restore-success" | "restore-empty" | "unavailable";
+
+export async function installMockRevenueCat(page: Page, mode: MockRevenueCatMode = "success") {
+  await page.addInitScript((initialMode: MockRevenueCatMode) => {
+    type RevenueCatMockState = {
+      mode: MockRevenueCatMode;
+      purchaseCalls: string[];
+      restoreCalls: number;
+    };
+
+    const productIds = {
+      monthly: "com.catalystcash.pro.monthly",
+      yearly: "com.catalystcash.pro.yearly",
+      lifetime: "com.catalystcash.pro.lifetime",
+    };
+    const state: RevenueCatMockState = {
+      mode: initialMode,
+      purchaseCalls: [],
+      restoreCalls: 0,
+    };
+    const buildCustomerInfo = (plan = "yearly", entitlementId = "Catalyst Cash Pro") => {
+      const productIdentifier = productIds[plan as keyof typeof productIds] || productIds.yearly;
+      const purchaseDate = "2026-03-13T12:00:00.000Z";
+      return {
+        appUserId: "cc_e2e_revenuecat",
+        entitlements: {
+          active: {
+            [entitlementId]: {
+              productIdentifier,
+              latestPurchaseDate: purchaseDate,
+              originalPurchaseDate: purchaseDate,
+              expirationDate: plan === "lifetime" ? null : "2099-01-01T00:00:00.000Z",
+            },
+          },
+        },
+      };
+    };
+
+    const runtime = window as Window & {
+      __E2E_REVENUECAT_STATE__?: RevenueCatMockState;
+      __E2E_REVENUECAT__?: {
+        availablePlans: string[];
+        purchaseProPlan: (input: { plan?: string; entitlementId?: string }) => Promise<false | null | { customerInfo: unknown }>;
+        restorePurchases: (input: { entitlementId?: string }) => Promise<false | null | { customerInfo: unknown }>;
+      };
+    };
+
+    runtime.__E2E_REVENUECAT_STATE__ = state;
+    runtime.__E2E_REVENUECAT__ = {
+      availablePlans: ["monthly", "yearly", "lifetime"],
+      purchaseProPlan: async ({ plan = "yearly", entitlementId = "Catalyst Cash Pro" }) => {
+        state.purchaseCalls.push(plan);
+        if (state.mode === "cancel") return false;
+        if (state.mode === "unavailable") return null;
+        return { customerInfo: buildCustomerInfo(plan, entitlementId) };
+      },
+      restorePurchases: async ({ entitlementId = "Catalyst Cash Pro" }) => {
+        state.restoreCalls += 1;
+        if (state.mode === "restore-empty" || state.mode === "cancel") return false;
+        if (state.mode === "unavailable") return null;
+        return { customerInfo: buildCustomerInfo("yearly", entitlementId) };
+      },
+    };
+    (globalThis as typeof globalThis & {
+      __E2E_REVENUECAT_STATE__?: RevenueCatMockState;
+      __E2E_REVENUECAT__?: typeof runtime.__E2E_REVENUECAT__;
+    }).__E2E_REVENUECAT_STATE__ = state;
+    (globalThis as typeof globalThis & {
+      __E2E_REVENUECAT__?: typeof runtime.__E2E_REVENUECAT__;
+    }).__E2E_REVENUECAT__ = runtime.__E2E_REVENUECAT__;
+  }, mode);
+}
+
+export async function setMockRevenueCatMode(page: Page, mode: MockRevenueCatMode) {
+  await page.evaluate((nextMode: MockRevenueCatMode) => {
+    const runtime = window as Window & {
+      __E2E_REVENUECAT_STATE__?: { mode: MockRevenueCatMode };
+    };
+    if (runtime.__E2E_REVENUECAT_STATE__) {
+      runtime.__E2E_REVENUECAT_STATE__.mode = nextMode;
+    }
+  }, mode);
 }
 
 export async function seedStorage(page: Page, seed: Record<string, unknown>) {
@@ -819,6 +970,28 @@ export async function openSettingsMenu(page: Page, menuName: RegExp | string) {
   if (menuName instanceof RegExp && menuName.test("Backup & Sync")) {
     await expect(page.getByText("Backup & restore").first()).toBeVisible();
   }
+}
+
+export async function factoryResetFromBackupSettings(page: Page) {
+  if (await page.getByRole("heading", { name: "Backup & Data" }).count() === 0) {
+    const backupMenu = page.getByRole("button", { name: /Backup & Sync/i }).first();
+    await expect(backupMenu).toBeVisible();
+    await backupMenu.click();
+    await expect(page.getByText("Backup & restore").first()).toBeVisible();
+  }
+
+  const factoryReset = page.getByRole("button", { name: "Factory Reset" });
+  if (await factoryReset.count() === 0) {
+    const dangerZone = page.getByText("Danger zone").first();
+    await expect(dangerZone).toBeVisible();
+    await dangerZone.click({ force: true });
+  }
+  await factoryReset.scrollIntoViewIfNeeded();
+  await expect(factoryReset).toBeVisible();
+  await factoryReset.click({ force: true });
+  await expect(page.getByText("Wipe EVERYTHING and reset to defaults?")).toBeVisible();
+  await page.getByRole("button", { name: "Wipe Data" }).click({ force: true });
+  await expect(page.getByRole("button", { name: /Full Setup/i })).toBeVisible({ timeout: 10000 });
 }
 
 function escapeRegex(value: string) {

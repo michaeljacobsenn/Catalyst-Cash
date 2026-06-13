@@ -12,5 +12,6 @@ test("bypasses onboarding, loads dashboard, and opens the new audit form", async
   await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
 
   await openAuditComposer(page);
+  await page.getByRole("button", { name: "Add week notes" }).click();
   await expect(page.getByLabel("Notes for this week")).toBeVisible();
 });
