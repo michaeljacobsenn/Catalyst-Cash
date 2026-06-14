@@ -1,7 +1,5 @@
-// ═══════════════════════════════════════════════════════════════
 // AI PROVIDER REGISTRY — Catalyst Cash
 // OpenAI-only lineup, curated for launch reliability and margin discipline.
-// ═══════════════════════════════════════════════════════════════
 
 import {
   FREE_MODEL_ID,

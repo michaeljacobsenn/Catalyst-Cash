@@ -218,7 +218,7 @@ function useInteractiveSwipe({
       if (!size) { cancel?.(); return; }
 
       if (first) {
-        // Stop any in-flight spring AND immediately reset position so a
+        // Stop in-flight springs AND immediately reset position so a
         // previously-queued rAF frame from the stopped animation cannot
         // fire after this point and override the drag value.
         animationRef.current?.stop();

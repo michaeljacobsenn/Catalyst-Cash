@@ -404,12 +404,10 @@ export function mergeSnapshotDebts(cards = [], snapshotDebts = [], defaultApr = 
   );
 }
 
-// ═══════════════════════════════════════════════════════════════
 // COMPOUND INTEREST DEBT PAYOFF PROJECTION
 // Month-by-month amortization using integer-cent arithmetic.
 // Uses avalanche ordering (highest APR first) for extra payments.
 // Handles promo APR expiration mid-timeline.
-// ═══════════════════════════════════════════════════════════════
 
 /**
  * Project debt payoff timeline with compound interest.

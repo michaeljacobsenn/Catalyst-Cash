@@ -1,6 +1,4 @@
-// ═══════════════════════════════════════════════════════════════
 // MERCHANT DATABASE - Instant Offline Auto-Suggest
-// ═══════════════════════════════════════════════════════════════
 // Popular merchants with their exact reward categories and brand
 // colors for beautiful native UI rendering. ~200+ entries.
 

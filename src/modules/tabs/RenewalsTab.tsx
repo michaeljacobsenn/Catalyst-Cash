@@ -486,7 +486,7 @@ export default memo(function RenewalsTab({
     zombieCandidates: Array.isArray(signals.zombieCandidates) ? signals.zombieCandidates : [],
     trialConversions: Array.isArray(signals.trialConversions) ? signals.trialConversions : [],
     skippedRenewals: Array.isArray(signals.skippedRenewals) ? signals.skippedRenewals : [],
-    bundleOpportunities: Array.isArray((signals as any).bundleOpportunities) ? (signals as any).bundleOpportunities : [],
+    bundleOpportunities: Array.isArray(signals.bundleOpportunities) ? signals.bundleOpportunities : [],
   };
 }, [auditSavingsSection]);
   const rowSignalsByKey = useMemo(() => {

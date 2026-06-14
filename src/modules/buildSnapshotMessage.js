@@ -1,8 +1,6 @@
-// ═══════════════════════════════════════════════════════════════
 // buildSnapshotMessage — Constructs the weekly snapshot prompt
 // sent to the AI. Extracted from InputForm.jsx for clarity.
 // Pure function: no React hooks or state.
-// ═══════════════════════════════════════════════════════════════
   import { resolveCardLabel } from "./cards.js";
   import { getOtherAssetSourceId } from "./assetSourceIds.js";
   import {

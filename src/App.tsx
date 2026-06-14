@@ -693,10 +693,8 @@ function CatalystCashShell() {
     await db.set("audit-history", nextHistory);
   };
 
-  // ═══════════════════════════════════════════════════════════════
   // GUIDED FIRST AUDIT — pre-loaded sample data so users see the full value prop
   // Upgraded: lights up ALL 15+ dashboard sections with rich synthetic data
-  // ═══════════════════════════════════════════════════════════════
   const handleDemoAudit = async (targetScenarioId?: string) => {
     const { getDemoAuditPayload } = await import("./modules/demoAudit.js");
     const scenarioId = targetScenarioId || (current?.isTest
@@ -890,7 +888,7 @@ function CatalystCashShell() {
     toast.success("App securely erased. Resetting...");
     setIsResetting(true); // Unmounts SettingsTab immediately
 
-    // Wait for any trailing debounces to flush from React to the DB before wiping
+    // Wait for trailing debounces to flush from React to the DB before wiping.
     resetTimerRef.current = setTimeout(async () => {
       try {
         const { clearHouseholdCredentials } = await import("./modules/householdSecrets.js");

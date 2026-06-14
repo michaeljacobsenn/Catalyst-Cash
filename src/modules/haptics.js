@@ -1,7 +1,5 @@
-// ═══════════════════════════════════════════════════════════════
 // HAPTIC FEEDBACK — wraps @capacitor/haptics for iOS
 // Falls back to no-op on web/unsupported
-// ═══════════════════════════════════════════════════════════════
   import { Capacitor } from "@capacitor/core";
   import { Haptics,ImpactStyle,NotificationType } from "@capacitor/haptics";
 

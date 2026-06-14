@@ -1,10 +1,7 @@
-// ═══════════════════════════════════════════════════════════════
 // CURRENCY CONFIG — Multi-currency formatting and symbol support
-// ═══════════════════════════════════════════════════════════════
 // The user's selected currency is stored as an ISO 4217 code
 // (e.g. "USD", "EUR", "GBP") in financialConfig.currencyCode.
 // Default is "USD" if not set.
-// ═══════════════════════════════════════════════════════════════
 
 const RAW_CURRENCIES = [
   { code: "USD", symbol: "$", name: "US Dollar", locale: "en-US", flag: "🇺🇸" },

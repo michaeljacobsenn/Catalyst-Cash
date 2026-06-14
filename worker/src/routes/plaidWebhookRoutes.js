@@ -54,7 +54,6 @@ export async function handlePlaidWebhookRoute(context) {
                 // Item cooldown not elapsed — skip
                 return;
               }
-              // --------------------------
               const result = await refreshPlaidItemCache({
                 db: env.DB,
                 userId: user_id,

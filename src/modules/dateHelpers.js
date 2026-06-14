@@ -1,7 +1,5 @@
-// ═══════════════════════════════════════════════════════════════
 // DATE HELPERS — Shared ISO week utilities
 // Extracted from AuditContext to eliminate duplication and enable testing.
-// ═══════════════════════════════════════════════════════════════
 
 /**
  * Get the ISO week number for a given date.

@@ -150,13 +150,11 @@ function sanitizeYears(value) {
   return value;
 }
 
-// ═══════════════════════════════════════════════════════════════
 // FEDERAL TAX BRACKET MODEL
 // Uses 2026 projected brackets (inflation-adjusted from 2024).
 // Supports single and married_filing_jointly filing statuses.
 // Returns effective (average) tax rate, NOT marginal rate.
 // All calculations in integer cents for consistency.
-// ═══════════════════════════════════════════════════════════════
 
 const FEDERAL_BRACKETS_2026 = {
   single: [
@@ -227,13 +225,11 @@ export function estimateEffectiveTaxRate(annualIncomeCents, filingStatus = "sing
   return { effectiveRateBps, totalTaxCents, taxableIncomeCents };
 }
 
-// ═══════════════════════════════════════════════════════════════
 // STATE INCOME TAX MODEL
 // Flat effective-rate approximations (bps) for all 50 states + DC.
 // Derived from each state's top marginal bracket as a conservative
 // estimate. Users with lower income will pay less; this errs toward
 // slightly overestimating tax to produce safer FIRE timelines.
-// ═══════════════════════════════════════════════════════════════
 
 const STATE_TAX_RATES = {
   // No income tax (9 states)

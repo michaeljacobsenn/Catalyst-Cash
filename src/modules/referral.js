@@ -1,4 +1,3 @@
-// ═══════════════════════════════════════════════════════════════
 // REFERRAL PROGRAM — Catalyst Cash
 //
 // Give-one-get-one: both referrer and referee earn 1 free month
@@ -14,7 +13,6 @@
 //   6. Both parties get credited
 //
 // Referral links are website-first: https://catalystcash.app/ref/{CODE}
-// ═══════════════════════════════════════════════════════════════
 
 import { Capacitor } from "@capacitor/core";
 import { log } from "./logger.js";

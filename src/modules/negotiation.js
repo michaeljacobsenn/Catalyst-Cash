@@ -5,9 +5,7 @@
  * These are mapped against user bills (case-insensitive substring match).
  */
 export const NEGOTIABLE_MERCHANTS = [
-  // ═══════════════════════════════════════════════════════════
   // ISPs & Cable (Highest success rate — 70-90%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Comcast",
     aliases: ["Xfinity", "Comcast"],
@@ -63,9 +61,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Starlink doesn't negotiate pricing, but you can pause service for up to 6 months to avoid paying during low-usage periods. Check if a lower 'Standard' tier is available in your area vs. the 'Priority' plan.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Cellular (High success rate — 60-80%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Verizon Wireless",
     aliases: ["Verizon", "Verizon Wireless", "VZW"],
@@ -85,9 +81,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Call 611 from your AT&T phone and say 'cancel service'. The retention team can offer $5-$15/line/mo loyalty credits. Mention Cricket ($30/mo on AT&T network) or T-Mobile's port-in deals.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Streaming (Medium success — retention offers are common)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Netflix",
     aliases: ["Netflix"],
@@ -167,9 +161,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Start cancellation at audible.com/account. Audible's retention is best-in-class — they offer: (1) 3 months at $7.95/mo (vs $14.95), (2) a free month, or (3) credit pause for up to 3 months while keeping your library. Always go through the full cancel flow.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Cloud & Software (Medium success)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Adobe Creative Cloud",
     aliases: ["Adobe", "Adobe Creative Cloud", "Adobe CC"],
@@ -195,9 +187,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Start cancellation at dropbox.com/account. Dropbox offers a 20-30% discount for annual billing during the cancel flow. Consider switching to iCloud+ (50GB for $0.99/mo) or Google One (100GB for $1.99/mo) if you only need basic cloud storage.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Meal Kits (Very high success — 80-95%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "HelloFresh",
     aliases: ["HelloFresh", "Hello Fresh"],
@@ -223,9 +213,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at homechef.com/account. Home Chef offers skip weeks (up to 5 consecutive) or a discount on next delivery. Cancel fully for a 'come back' offer within 2 weeks.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Fitness Apps & Gyms (Medium-High success — 60-80%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Planet Fitness",
     aliases: ["Planet Fitness", "PF"],
@@ -269,9 +257,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at headspace.com/subscriptions. Similar to Calm — check employer/insurance benefits first. Headspace offers student plans at 85% off and sometimes shows retention pricing during cancellation.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // News & Media (High success — 70-90%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Wall Street Journal",
     aliases: ["WSJ", "Wall Street Journal", "The Wall Street Journal"],
@@ -297,9 +283,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at theathletic.com/account. The Athletic (owned by NYT) frequently offers 50-70% off annual plans during cancellation. Cancel and wait — they send aggressive 'come back' offers within 1-2 weeks.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Home Security (Medium success — 50-70%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "ADT",
     aliases: ["ADT", "ADT Security"],
@@ -325,9 +309,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at ring.com/account. Ring Protect Plus ($20/mo) can be downgraded to Basic ($4.99/mo per camera). If you only use the doorbell, Basic is usually sufficient. No negotiation needed — just pick the right tier.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Car Insurance (Often negotiable via re-quoting — 50-70%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "GEICO",
     aliases: ["GEICO", "Geico"],
@@ -347,9 +329,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Call and request a rate review. Enable Snapshot telematics for up to 30% discount. Bundle with renters/homeowners for additional 5-15% multi-policy discount. Ask about 'Name Your Price' — it lets you adjust coverage to hit a target premium.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Satellite Radio (Near 100% success rate)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Sirius XM",
     aliases: ["Sirius XM", "SiriusXM", "Sirius Radio"],
@@ -357,9 +337,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Under the FTC Click-to-Cancel rule, SiriusXM must allow online cancellation (they were specifically targeted by the FTC). But calling still gets better deals: (1) DO NOT accept the first 3 offers, (2) Target the $5/mo for 12 months plan + waived royalty fees, (3) If they won't go below $8/mo, cancel fully — they'll call back within 48 hours with the lowest offer.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Box Subscriptions (Very high success — 80-95%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "BarkBox",
     aliases: ["BarkBox", "Bark Box", "BARK"],
@@ -379,9 +357,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at birchbox.com/account. Birchbox typically offers a free box or heavily discounted renewal during cancellation. If no offer appears, cancel and wait for the re-engagement email.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Gaming Subscriptions (Medium success — 40-60%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Xbox Game Pass",
     aliases: ["Xbox Game Pass", "Game Pass", "Xbox", "Microsoft Game Pass"],
@@ -413,9 +389,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel via Settings → Apple ID → Subscriptions. Apple Arcade ($6.99/mo) is included in Apple One ($19.95/mo). If you pay for 3+ Apple services, Apple One saves money. After cancellation, Apple sometimes offers a free month re-trial after 30+ days.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Dating Apps (Medium success — 50-70%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Match.com",
     aliases: ["Match.com", "Match"],
@@ -435,9 +409,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel via App Store/Play Store subscription settings. Bumble shows retention offers during the cancel flow — typically 1 week free or a discounted month. Bumble Premium Lifetime ($199.99) eliminates recurring charges entirely if you plan to use it long-term.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // VPN Services (High success — 70-85%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "NordVPN",
     aliases: ["NordVPN", "Nord VPN"],
@@ -457,9 +429,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at my.surfshark.com. Surfshark offers 80%+ off 2-year plans during retention. Their pricing strategy relies heavily on long-term commitments — if offered a discounted 2-year plan during cancellation, it's typically the best VPN value available.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Identity Protection & Credit Monitoring (Medium — 50-65%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Norton LifeLock",
     aliases: ["Norton", "LifeLock", "Norton LifeLock", "Norton 360"],
@@ -485,9 +455,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel via your account dashboard or call customer service. These services often offer 30-50% off during retention. Check if your employer, bank, or credit card already provides identity monitoring — many offer it free as a benefit.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Tax & Financial Software (Medium — 40-60%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "TurboTax",
     aliases: ["TurboTax", "Intuit TurboTax"],
@@ -501,9 +469,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel subscriptions at hrblock.com/account. H&R Block's online pricing is negotiable if you call — mention you're switching to TurboTax or FreeTaxUSA. In-person preparation is also negotiable, especially early season (January-February).",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Language Learning (High success — 65-80%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Duolingo",
     aliases: ["Duolingo", "Duolingo Plus", "Duolingo Super"],
@@ -523,9 +489,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at babbel.com/account. Babbel offers 30-50% off during the cancel flow. Their Lifetime membership ($149.99 on sale) is the best value — check for promotional pricing on deal sites.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Home Warranty (Medium success — 50-65%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "American Home Shield",
     aliases: ["American Home Shield", "AHS"],
@@ -539,9 +503,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Call 888-275-2980 to cancel. Choice Home Warranty offers retention discounts of $10-$20/mo. They also offer multi-year discounts — 3-year plans are typically 30% cheaper per year than annual billing.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Lawn & Pest Control (Medium success — 50-65%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "TruGreen",
     aliases: ["TruGreen"],
@@ -555,9 +517,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Call 877-837-6464 to cancel. Terminix's contracts are annual — check your term. Retention offers $10-$20/mo discounts on quarterly pest control plans. Mention you're switching to a local provider or DIY solutions.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Food Delivery Memberships (High success — 65-80%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "DoorDash DashPass",
     aliases: ["DoorDash", "DashPass", "DoorDash DashPass"],
@@ -577,9 +537,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at instacart.com/account. Instacart+ ($9.99/mo or $99/yr) shows retention offers 60% of the time. Instacart also partners with Chase and other banks for free membership with certain credit cards — check your card benefits before paying.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Antivirus & Digital Security (High success — 70-85%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Bitdefender",
     aliases: ["Bitdefender"],
@@ -599,9 +557,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at my.malwarebytes.com/account. Malwarebytes Premium ($44.99/yr) auto-renews at full price — cancel and rebuy at the promotional rate ($29.99-$34.99/yr for new customers). The free version still provides on-demand scanning, which is sufficient for most users.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Productivity & SaaS (Medium success — 40-60%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "LinkedIn Premium",
     aliases: ["LinkedIn", "LinkedIn Premium", "LinkedIn Sales Navigator"],
@@ -633,9 +589,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at evernote.com/settings. Evernote Personal ($14.99/mo) shows retention offers during cancellation — typically 40% off annual billing. Consider switching to Apple Notes (free), Notion (free tier), or Obsidian (free) as alternatives with comparable or better features.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Mental Health & Therapy (Medium success — 50-65%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "BetterHelp",
     aliases: ["BetterHelp"],
@@ -655,9 +609,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at care.com/account. Care.com Premium ($39.99/mo) shows retention offers of 50% off during cancellation. If you only need occasional caregiving, their one-time background check option ($58) is cheaper than maintaining a monthly subscription.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Pet Services (Medium-High success — 55-75%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Chewy Autoship",
     aliases: ["Chewy", "Chewy Autoship"],
@@ -677,9 +629,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel Wag Premium ($9.99/mo) at wagwalking.com/account. Wag Premium offers insurance/VIP support — evaluate if standard Wag (no subscription) meets your needs. Wag's retention typically offers 1-2 free months during cancellation.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // More Fitness (Verified tactics — 55-75%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Strava",
     aliases: ["Strava", "Strava Summit", "Strava Premium"],
@@ -711,9 +661,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel via App Store/Play Store subscription settings. MyFitnessPal Premium ($19.99/mo) is overpriced — cancel and use the free tier (calorie tracking, food database) or switch to Cronometer (free, better micronutrient tracking). MFP occasionally emails 50% off 'come back' offers.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Box Subscriptions (Very high success — 80-95%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Stitch Fix",
     aliases: ["Stitch Fix"],
@@ -739,9 +687,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at ipsy.com/account. Ipsy offers skip months and retention discounts (free bag or 30% off next month) during cancellation. Pause instead of canceling to keep your beauty profile and preferences.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // More Telecom & Internet (High success — 65-80%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Google Fiber",
     aliases: ["Google Fiber", "Google Fi Internet"],
@@ -761,9 +707,7 @@ export const NEGOTIABLE_MERCHANTS = [
     tactic: "Cancel at verizon.com/account. Verizon 5G Home Internet ($35-$60/mo with Verizon Wireless) is discounted when bundled with wireless. If you're a Verizon Wireless customer, the bundled discount makes this one of the cheapest home internet options. Threaten to drop the bundle for maximum leverage.",
   },
 
-  // ═══════════════════════════════════════════════════════════
   // Professional & Email (Medium success — 40-55%)
-  // ═══════════════════════════════════════════════════════════
   {
     merchant: "Slack",
     aliases: ["Slack", "Slack Pro", "Slack Business"],

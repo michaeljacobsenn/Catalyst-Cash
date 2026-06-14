@@ -69,9 +69,7 @@ function buildBackendError(message, status, provider) {
   return error;
 }
 
-// ═══════════════════════════════════════════════════════════════
 // BACKEND MODE — Cloudflare Worker Proxy
-// ═══════════════════════════════════════════════════════════════
 
 /**
  * Extract text from any provider's SSE chunk.
@@ -290,9 +288,7 @@ export async function reportAuditLogOutcome(auditLogId, parseSucceeded, hitDegra
   }).catch(() => {});
 }
 
-// ═══════════════════════════════════════════════════════════════
 // PUBLIC API — Backend-only router
-// ═══════════════════════════════════════════════════════════════
 
 /** Stream an audit or chat response through the backend proxy. */
 export async function* streamAudit(
@@ -442,12 +438,10 @@ export async function batchCategorizeTransactions(merchantNames) {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // REMOTE GATING CONFIG — Anti-downgrade protection
 // Fetches server-side gating mode + minimum app version.
 // When we flip to "live", ALL app versions get the memo instantly.
 // Old versions below minVersion are force-blocked server-side.
-// ═══════════════════════════════════════════════════════════════
 let _cachedConfig = null;
 let _configFetchedAt = 0;
 let _cachedConfigMetadata = null;

@@ -3,9 +3,7 @@
   import { T } from "./constants.js";
   import { AlertTriangle,CheckCircle,Clipboard,Info,X } from "./icons";
 
-// ═══════════════════════════════════════════════════════════════
 // TOAST CONTEXT — app-wide snackbar system
-// ═══════════════════════════════════════════════════════════════
 type ToastType = "info" | "success" | "warning" | "error" | "clipboard";
 
 interface ToastAction {

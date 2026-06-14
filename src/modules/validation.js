@@ -1,7 +1,5 @@
-// ═══════════════════════════════════════════════════════════════
 // VALIDATION — Input validation for financial data
 // Catches impossible values before they reach engine.js or the AI prompt.
-// ═══════════════════════════════════════════════════════════════
 
 /**
  * @typedef {Object} ValidationError

@@ -103,12 +103,9 @@ const PENDING_CHAT_PROMPT_KEY = "catalyst:pending-ai-prompt";
   import { useSettings } from "../contexts/SettingsContext.js";
   import { usePrivacyMode } from "../privacyDisplay.js";
 
-// ═══════════════════════════════════════════════════════════════
 // AI CHAT TAB — Conversational Financial AI
-// ═══════════════════════════════════════════════════════════════
 // Premium, iOS-native chat experience connected to the user's
 // full financial profile. Streams responses in real-time.
-// ═══════════════════════════════════════════════════════════════
 
 interface AIChatTabProps {
   proEnabled?: boolean;

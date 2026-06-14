@@ -1,7 +1,5 @@
-// ═══════════════════════════════════════════════════════════════
 // AES-256-GCM ENCRYPTION — Web Crypto API (Zero Dependencies)
 // Used for: encrypted backup exports and iCloud cloud sync
-// ═══════════════════════════════════════════════════════════════
 
   import { getSecureItem,setSecureItem } from "./secureStore.js";
 
@@ -81,11 +79,9 @@ export function isEncrypted(obj) {
   return !!(obj && typeof obj === "object" && (obj.v === 1 || obj.v === 2) && obj.iv && obj.ct);
 }
 
-// ═══════════════════════════════════════════════════════════════
 // DEVICE-BOUND AT-REST ENCRYPTION — for chat history
 // No user passphrase needed. Uses a per-install random secret
 // stored in db + secure storage as the key material.
-// ═══════════════════════════════════════════════════════════════
 
 const DEVICE_SALT_KEY = "device-encryption-salt";
 const DEVICE_KEY_KEY = "device-encryption-key";

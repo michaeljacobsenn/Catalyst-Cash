@@ -1,10 +1,7 @@
-// ═══════════════════════════════════════════════════════════════
 // MERCHANT MAP — Smart Auto-Categorization Engine
-// ═══════════════════════════════════════════════════════════════
 // Maps merchant names → categories for CSV imports and manual
 // transaction entry. Uses a curated baseline + user-learnable
 // overrides stored in IndexedDB.
-// ═══════════════════════════════════════════════════════════════
 
   import { db } from "./utils.js";
 

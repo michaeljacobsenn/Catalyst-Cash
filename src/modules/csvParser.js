@@ -1,6 +1,4 @@
-// ═══════════════════════════════════════════════════════════════
 // CSV PARSER — Frictionless Data Onboarding
-// ═══════════════════════════════════════════════════════════════
 // Heuristically parses varied CSV formats (Mint, Rocket Money, standard banks)
 // to extract dates, amounts, and descriptions.
 

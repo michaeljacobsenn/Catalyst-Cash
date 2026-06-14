@@ -1,12 +1,8 @@
-// ═══════════════════════════════════════════════════════════════
 // APP VERSION — single source of truth
-// ═══════════════════════════════════════════════════════════════
 export const APP_VERSION = "2.0.8";
 
-// ═══════════════════════════════════════════════════════════════
 // DESIGN TOKENS — Catalyst Cash Brand Palette
 // Icon: deep violet (#3D1B6B) → emerald green (#1A6B40)
-// ═══════════════════════════════════════════════════════════════
 
 export const DARK_TOKENS = {
   bg: {
@@ -249,14 +245,10 @@ export const ISSUER_COLORS = {
   "Wells Fargo": { bg: "rgba(208,18,27,0.10)", border: "rgba(208,18,27,0.20)", text: "#E05050", accent: "#D0121B" },
 };
 
-// ═══════════════════════════════════════════════════════════════
 // DEFAULT CARD PORTFOLIO — Public v1 ships empty (fresh install)
-// ═══════════════════════════════════════════════════════════════
 export const DEFAULT_CARD_PORTFOLIO = [];
 
-// ═══════════════════════════════════════════════════════════════
 // DEFAULT RENEWALS — Public v1 ships empty (fresh install)
-// ═══════════════════════════════════════════════════════════════
 export const RENEWAL_CATEGORIES = [];
 
 // Helper: format interval for display

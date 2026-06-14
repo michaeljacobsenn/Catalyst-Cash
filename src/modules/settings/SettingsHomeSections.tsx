@@ -19,6 +19,7 @@ import ProBanner from "../tabs/ProBanner.js";
 import { haptic } from "../haptics.js";
 import UiGlyph from "../UiGlyph.js";
 import { usePrivacyMode } from "../privacyDisplay.js";
+import type { Card, CatalystCashConfig, Renewal } from "../../types/index.js";
 
 const loadReferral = () => import("../referral.js");
 const DISCORD_SUPPORT_INVITE_URL = "https://discord.gg/uyKGmZj5cE";
@@ -176,7 +177,7 @@ export function ReferralCard() {
     loadReferral().then(async (mod) => {
       if (!active) return;
 
-      // Auto-redeem pending referral from deep link (if any)
+      // Auto-redeem pending referral from deep link when present.
       const pendingCode = await mod.getPendingReferral();
       if (pendingCode) {
         const result = await mod.redeemReferralCode(pendingCode);
@@ -446,9 +447,9 @@ interface RootSettingsSectionProps {
   onGuide: () => void;
   onManageSubscription: () => void;
   onUpgrade: () => void;
-  financialConfig: Record<string, any>;
-  cards: Array<any>;
-  renewals: Array<any>;
+  financialConfig: CatalystCashConfig;
+  cards: Card[];
+  renewals: Renewal[];
   navTo: (tab: "input" | "portfolio" | "cashflow") => void;
   setupDismissed: boolean;
   setSetupDismissed: (value: boolean) => void;

@@ -1,10 +1,8 @@
-// ═══════════════════════════════════════════════════════════════
 // RETIREMENT FORECASTER — Catalyst Cash
 //
 // A deterministic Monte Carlo simulation engine to project
 // retirement success probabilities. This mathematically anchors
 // the AI's advice so it doesn't hallucinate generic numbers.
-// ═══════════════════════════════════════════════════════════════
 
 /**
  * Run a basic deterministic compounding simulation for retirement.

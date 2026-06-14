@@ -1,4 +1,3 @@
-// ═══════════════════════════════════════════════════════════════
 // WIDGET BRIDGE — Catalyst Cash
 //
 // Persists the latest health score + key metrics in app storage.
@@ -6,7 +5,6 @@
 // can also notify it to refresh its timeline.
 //
 // Usage: call updateWidgetData() after every successful audit.
-// ═══════════════════════════════════════════════════════════════
 
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";

@@ -484,7 +484,7 @@ export default function PlaidSection({
       );
       let allCards = dedupedConnectionState.cards as PortfolioCard[];
       let allBanks = dedupedConnectionState.bankAccounts as BankAccount[];
-      // After dedup review, the existing manual debts (possibly now Plaid-linked) plus any
+      // After dedup review, the existing manual debts (possibly now Plaid-linked) plus new
       // non-duplicate imports. nonCardDebts already reflects in-place link mutations from review.
       let allNonCardDebts = [...nonCardDebts, ...(duplicateReview.newNonCardDebts || importedDebtRecords)] as NonCardDebt[];
       let initialSyncPending = false;

@@ -55,7 +55,7 @@ function formatShortDate(dateStr: string) {
 export default function CashFlowCalendar({ config, cards = [], renewals = [], checkingBalance, snapshotDate, proEnabled = false }: CashFlowCalendarProps) {
   const isPro = proEnabled;
 
-  // useMemo MUST come before any early returns (Rules of Hooks)
+  // useMemo MUST come before early returns (Rules of Hooks)
   const timeline = useMemo(() => {
     // Guard: config not loaded yet or tracking disabled
     if (!config || config.trackChecking === false) return null;
@@ -334,10 +334,8 @@ export default function CashFlowCalendar({ config, cards = [], renewals = [], ch
   );
 }
 
-// ═══════════════════════════════════════════════════════════════
 // GHOST BUDGET HEATMAP (Pro Tier UI Widget)
 // visually maps 30-day liquidity risks without having to read a list
-// ═══════════════════════════════════════════════════════════════
 function GhostHeatmap({ events }) {
   if (!events || events.length === 0) return null;
 

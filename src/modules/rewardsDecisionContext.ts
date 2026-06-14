@@ -18,10 +18,16 @@ import {
 import type { SignupBonusProgress } from "./signupBonuses.js";
 import { getHydratedStoredTransactions } from "./storedTransactions.js";
 import { analyzeTransactionRewards } from "./tabs/transactionFeed/derived";
+import type { TransactionRecord } from "./tabs/transactionFeed/types";
 import { db } from "./utils.js";
 
 export const ACTIVE_OFFERS_KEY = "cw-active-offers";
 export const SIGNUP_BONUSES_KEY = "cw-signup-bonuses";
+
+type RewardDecisionTransaction = TransactionRecord & {
+  merchantName?: string | null;
+  optimalCard?: TransactionRecord["optimalCard"] & { cardName?: string | null };
+};
 
 function money(value: unknown) {
   const number = Number(value) || 0;
@@ -68,9 +74,9 @@ export async function loadRewardDecisionContext({
     activeOffers,
     { lookbackDays: 90 }
   );
-  const missedTransactions = rewardAnalysis.transactions
-    .filter((transaction: any) => Number(transaction?.rewardComparison?.incrementalRewardValue) > 0)
-    .map((transaction: any) => ({
+  const missedTransactions = (rewardAnalysis.transactions as RewardDecisionTransaction[])
+    .filter((transaction) => Number(transaction?.rewardComparison?.incrementalRewardValue) > 0)
+    .map((transaction) => ({
       id: transaction.id || null,
       date: transaction.date,
       merchantName: transaction.merchantName || transaction.description || transaction.name || "Transaction",

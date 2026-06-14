@@ -3,17 +3,14 @@
   import { decrypt,encrypt,isEncrypted } from "./crypto.js";
   import { log } from "./logger.js";
 
-// ═══════════════════════════════════════════════════════════════
 // NATIVE iCLOUD SYNC PLUGIN
 // Uses the iCloud ubiquity container for true cross-device backup.
-// ═══════════════════════════════════════════════════════════════
 
 const ICloudSync = Capacitor.isNativePlatform() ? registerPlugin("ICloudSync") : null;
 
 const FILE_NAME = "CatalystCash_CloudSync.json";
 const ICLOUD_RETRY_DELAY_MS = 2000;
 
-// ═══════════════════════════════════════════════════════════════
 // iCLOUD SYNC — Native ubiquity container (cross-device)
 //
 // On iOS: Uses the native ICloudSyncPlugin which writes to the
@@ -22,7 +19,6 @@ const ICLOUD_RETRY_DELAY_MS = 2000;
 //
 // On Web: intentionally unsupported. Browser storage is not
 // presented as iCloud-equivalent backup.
-// ═══════════════════════════════════════════════════════════════
 
 export function isCloudSyncSupported() {
   return Boolean(ICloudSync);

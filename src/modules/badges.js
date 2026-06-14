@@ -1,6 +1,4 @@
-// ═══════════════════════════════════════════════════════════════
 // ACHIEVEMENT BADGES — Unlockable gamification system
-// ═══════════════════════════════════════════════════════════════
   import { db } from "./utils.js";
 
 export const BADGE_DEFINITIONS = [
@@ -77,9 +75,7 @@ const TIER_COLORS = {
 
   export { TIER_COLORS };
 
-// ═══════════════════════════════════════════════════════════════
 // BADGE EVALUATION — checks history + state and returns newly unlocked badges
-// ═══════════════════════════════════════════════════════════════
 export async function evaluateBadges({ history, streak, financialConfig, persona, current }) {
   const existing = (await db.get("unlocked-badges")) || {};
   if (current?.isTest || financialConfig?.isDemoConfig) {

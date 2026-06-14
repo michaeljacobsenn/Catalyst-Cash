@@ -97,9 +97,7 @@ const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnabled = fal
   proEnabled ? sortAuditsNewestFirst(audits) : sortAuditsNewestFirst(audits).slice(0, FREE_HISTORY_LIMIT)
 );
 
-// ═══════════════════════════════════════════════════════════════
 // AuditTab
-// ═══════════════════════════════════════════════════════════════
 export default memo(function AuditTab({ proEnabled = false, privacyMode: _privacyModeTick = false, themeTick: _themeTick = 0, toast, onDemoAudit }: AuditTabProps) {
   const privacyMode = usePrivacyMode();
   void _privacyModeTick;

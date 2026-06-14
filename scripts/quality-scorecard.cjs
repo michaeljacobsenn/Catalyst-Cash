@@ -13,10 +13,10 @@ const THRESHOLDS = {
   maxFilesOver500: 115,
   maxFilesOver800: 58,
   maxFilesOver1000: 38,
-  maxFilesOver1500: 16,
-  maxExplicitAny: 28,
+  maxFilesOver1500: 15,
+  maxExplicitAny: 8,
   maxSuppressionComments: 1,
-  maxBannerComments: 243,
+  maxBannerComments: 49,
   maxTodoMarkers: 0,
   minTestToProdRatio: 0.53,
 };

@@ -1,11 +1,9 @@
-// ═══════════════════════════════════════════════════════════════
 // MEMORY BANK — Stateful RAG Memory for Catalyst Cash AI
 //
 // This module provides persistent key-value memory for the AI.
 // When the AI observes a user preference (e.g., "I consider 
 // Starbucks to be a 'Guilty Pleasure'"), it can save it here.
 // These facts are injected into every future prompt.
-// ═══════════════════════════════════════════════════════════════
 
   import { log } from "./logger.js";
   import { db } from "./utils.js";

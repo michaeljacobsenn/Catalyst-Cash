@@ -1,11 +1,9 @@
-// ═══════════════════════════════════════════════════════════════
 // REFERRAL ROUTES — Catalyst Cash Worker
 //
 // POST /referral/redeem   — Store a pending referral redemption
 // POST /referral/confirm  — Confirm redemption after purchase verification
 // GET  /referral/stats    — Get referral stats for a device
 // POST /referral/register — Register a device's referral code
-// ═══════════════════════════════════════════════════════════════
 
 import { buildHeaders, corsHeaders } from "../lib/http.js";
 import { workerLog } from "../lib/observability.js";

@@ -21,7 +21,7 @@ export interface TransactionFeedFilterState {
   visibleCount: number;
 }
 
-type TransactionFeedFilterAction =
+export type TransactionFeedFilterAction =
   | { type: "setSearchQuery"; value: string }
   | { type: "setActiveCategory"; value: string | null }
   | { type: "setActiveAccount"; value: string | null }

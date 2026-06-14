@@ -269,9 +269,7 @@ export async function setTelemetryAnalyticsEnabled(enabled) {
   return nextEnabled;
 }
 
-// ═══════════════════════════════════════════════════════════════
 // Funnel milestones — idempotent (first occurrence only)
-// ═══════════════════════════════════════════════════════════════
 
 const VALID_FUNNEL_EVENTS = new Set([
   "app_opened",
@@ -433,9 +431,7 @@ export async function getFunnelDeliveryState() {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // Support-risk events — non-idempotent (each occurrence matters)
-// ═══════════════════════════════════════════════════════════════
 
 const VALID_SUPPORT_EVENTS = new Set([
   "restore_failed",
@@ -488,9 +484,7 @@ export async function getSupportEvents() {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // Repeatable interactions — no local milestone semantics
-// ═══════════════════════════════════════════════════════════════
 
 export async function trackInteraction(eventName, context = {}) {
   if (!isValidInteractionEvent(eventName)) return false;
@@ -540,9 +534,7 @@ export function trackNotificationTapped(ruleId) {
   return trackInteraction("notification_tapped", { ruleId });
 }
 
-// ═══════════════════════════════════════════════════════════════
 // Telemetry dispatch
-// ═══════════════════════════════════════════════════════════════
 
 async function sendFunnelTelemetry(eventName, context, type = "funnel") {
   if (!import.meta.env.PROD) return false;

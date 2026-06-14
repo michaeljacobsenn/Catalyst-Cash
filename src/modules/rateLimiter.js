@@ -68,9 +68,7 @@ class RateLimiter {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // Singleton instances for different feature areas
-// ═══════════════════════════════════════════════════════════════
 
 /** Chat rate limiter: 12 messages per 60 seconds */
 export const chatLimiter = new RateLimiter(12, 60_000);

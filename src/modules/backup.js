@@ -1,7 +1,5 @@
-// ═══════════════════════════════════════════════════════════════
 // backup.js — Export & Import backup logic
 // Extracted from SettingsTab.jsx for clarity and testability.
-// ═══════════════════════════════════════════════════════════════
 import { APP_VERSION } from "./constants.js";
 import {
   clearBackupMetadata,
@@ -533,11 +531,9 @@ export async function performCloudBackup({
   return activeCloudBackupPromise;
 }
 
-// ═══════════════════════════════════════════════════════════════
 // LOCAL BACKUP SNAPSHOT HISTORY
 // Keeps a rolling ring of the last 3 backup payloads in local
 // storage. Allows users to roll back if a restore goes wrong.
-// ═══════════════════════════════════════════════════════════════
 
 const BACKUP_HISTORY_KEY = "backup-snapshot-history";
 const MAX_BACKUP_SNAPSHOTS = 3;

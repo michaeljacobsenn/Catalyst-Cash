@@ -441,10 +441,8 @@ export async function cancelPaydayReminder() {
   return true;
 }
 
-// ═══════════════════════════════════════════════════════════════
 // BUDGET OVERRUN ALERT: fires immediately after snapshot completes
 // when one or more budget lines exceeded their per-cycle target.
-// ═══════════════════════════════════════════════════════════════
 const BUDGET_OVERRUN_ID = 4001;
 
 /**
@@ -488,9 +486,7 @@ export async function scheduleOverrunNotification(overruns) {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // POST-SNAPSHOT CELEBRATION: fires 3 hours after a snapshot
-// ═══════════════════════════════════════════════════════════════
 const POST_AUDIT_CELEBRATION_ID = 1004;
 
 /**
@@ -540,9 +536,7 @@ export async function schedulePostAuditCelebration(score, streak) {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // MID-WEEK CHECK-IN: fires Wednesday at noon
-// ═══════════════════════════════════════════════════════════════
 const MID_WEEK_CHECK_IN_ID = 1005;
 
 export async function scheduleMidWeekCheckIn(weeklyAllowance) {
@@ -585,9 +579,7 @@ export async function scheduleMidWeekCheckIn(weeklyAllowance) {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // MONTH-END SUMMARY: fires 28th of each month at 10am
-// ═══════════════════════════════════════════════════════════════
 const MONTH_END_SUMMARY_ID = 1006;
 
 export async function scheduleMonthEndSummary() {
@@ -626,9 +618,7 @@ export async function scheduleMonthEndSummary() {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // WEEKLY SNAPSHOT NUDGE: fires every Sunday at 10am, repeating
-// ═══════════════════════════════════════════════════════════════
 export async function scheduleWeeklyAuditNudge() {
   if (!supportsLocalNotifications()) return false;
   try {
@@ -679,9 +669,7 @@ export async function cancelWeeklyAuditNudge() {
   return true;
 }
 
-// ═══════════════════════════════════════════════════════════════
 // STREAK AT RISK NUDGE: fires Saturday 6pm if no snapshot this week
-// ═══════════════════════════════════════════════════════════════
 const STREAK_AT_RISK_ID = 1003;
 
 /**
@@ -745,10 +733,8 @@ export async function cancelStreakAtRiskNudge() {
   return true;
 }
 
-// ═══════════════════════════════════════════════════════════════
 // BILL DUE REMINDERS: schedule from renewals data
 // Fires at 9am the day before due date
-// ═══════════════════════════════════════════════════════════════
 export async function scheduleBillReminders(renewals = []) {
   if (!supportsLocalNotifications()) return 0;
   try {
@@ -827,9 +813,7 @@ export async function scheduleBillReminders(renewals = []) {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // NOTIFICATION DEEP-LINK LISTENER
-// ═══════════════════════════════════════════════════════════════
 let _listenerRegistered = false;
 
 /**

@@ -1,8 +1,6 @@
-// ═══════════════════════════════════════════════════════════════
 // US BANK ACCOUNT CATALOG — Catalyst Cash
 // Comprehensive list of US checking & savings products.
 // Mirrors the issuerCards.js pattern for credit cards.
-// ═══════════════════════════════════════════════════════════════
 
 export const BANK_CATALOG = {
   lastUpdated: "2026-05-27",

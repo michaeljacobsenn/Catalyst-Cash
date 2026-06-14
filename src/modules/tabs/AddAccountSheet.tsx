@@ -1,7 +1,5 @@
-// ═══════════════════════════════════════════════════════════════
 // ADD ACCOUNT SHEET — Unified bottom sheet for adding accounts
 // Extracted from CardPortfolioTab.jsx for maintainability.
-// ═══════════════════════════════════════════════════════════════
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import SearchableSelect from "../SearchableSelect.js";

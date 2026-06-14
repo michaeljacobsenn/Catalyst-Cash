@@ -1,8 +1,6 @@
-// ═══════════════════════════════════════════════════════════════
 // CREDIT SCORE SIMULATOR — Interactive utilization impact estimator
 // Shows how balance changes affect estimated credit score via
 // utilization ratio (the #1 controllable FICO factor at ~30% weight)
-// ═══════════════════════════════════════════════════════════════
   import { useMemo,useState } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { Mono } from "../components.js";

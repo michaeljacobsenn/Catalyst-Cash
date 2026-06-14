@@ -32,9 +32,7 @@ export async function shareAudit(audit) {
   else await navigator.clipboard?.writeText(t);
 }
 
-// ═══════════════════════════════════════════════════════════════
 // HASHING UTILITY — Fast string fingerprinting for diff detection
-// ═══════════════════════════════════════════════════════════════
 export const cyrb53 = (str, seed = 0) => {
   let h1 = 0xdeadbeef ^ seed,
     h2 = 0x41c6ce57 ^ seed;

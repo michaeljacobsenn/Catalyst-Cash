@@ -1,7 +1,5 @@
-// ═══════════════════════════════════════════════════════════════
 // BILL NEGOTIATION SUGGESTIONS — Identifies high-impact savings
 // opportunities derived directly from the AI Audit's negotiationTargets
-// ═══════════════════════════════════════════════════════════════
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { Mono } from "../components.js";
   import { T } from "../constants.js";

@@ -54,7 +54,22 @@ interface AuditSavingsSectionLike {
     zombieCandidates?: AuditSavingsSignal[];
     trialConversions?: AuditSavingsSignal[];
     skippedRenewals?: AuditSavingsSignal[];
+    bundleOpportunities?: AuditSavingsSignal[];
   };
+}
+
+interface AuditSavingsAuditLike {
+  parsed?: {
+    structured?: {
+      auditSavingsSection?: AuditSavingsSectionLike;
+      audit_savings_section?: AuditSavingsSectionLike;
+    };
+    auditSavingsSection?: AuditSavingsSectionLike;
+    compactState?: {
+      auditSavingsSection?: AuditSavingsSectionLike;
+    };
+  };
+  auditSavingsSection?: AuditSavingsSectionLike;
 }
 
 export interface RowSignal {
@@ -191,7 +206,7 @@ export function daysUntil(dateValue?: string | null) {
 }
 
 export function getAuditSavingsSection(currentAudit: unknown): AuditSavingsSectionLike | null {
-  const audit = currentAudit as any;
+  const audit = currentAudit as AuditSavingsAuditLike | null | undefined;
   const candidates = [
     audit?.parsed?.structured?.auditSavingsSection,
     audit?.parsed?.structured?.audit_savings_section,

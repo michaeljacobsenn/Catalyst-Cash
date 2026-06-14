@@ -241,7 +241,6 @@ export async function fetchAllTransactions(days = 30, options = {}) {
     }
   }
   
-  // ----------------------------------
 
   const stored = { data: all, fetchedAt: new Date().toISOString() };
   const previousStored = await db.get(TRANSACTIONS_STORAGE_KEY);

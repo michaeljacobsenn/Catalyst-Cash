@@ -6,6 +6,7 @@ import { ChevronDown, Layers, RefreshCw, Save } from "../icons";
 import { haptic } from "../haptics.js";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
 import { db } from "../utils.js";
+import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
 
 interface FinanceSummaryItem {
   label: string;
@@ -14,10 +15,10 @@ interface FinanceSummaryItem {
 
 interface FinanceProfileSectionProps {
   activeMenu: "finance" | "profile" | "ai" | "backup" | "dev" | "security" | "plaid" | "trust" | null;
-  financialConfig: Record<string, any>;
+  financialConfig: CatalystCashConfig;
   financeSummaryItems: FinanceSummaryItem[];
   proEnabled: boolean;
-  setFinancialConfig: (value: any) => void;
+  setFinancialConfig: SetFinancialConfig;
   setShowPaywall: (value: boolean) => void;
   highlightedTarget?: string | null;
 }
@@ -471,21 +472,21 @@ export function FinanceProfileSection({
   setShowPaywall,
   highlightedTarget,
 }: FinanceProfileSectionProps) {
-  const setNumericField = (field: string, raw: string) => {
+  const setNumericField = (field: keyof CatalystCashConfig, raw: string) => {
     const val = String(raw || "").replace(/[^0-9.]/g, "");
-    setFinancialConfig((prev: Record<string, any>) => ({ ...prev, [field]: val ? parseFloat(val) : 0 }));
+    setFinancialConfig((prev: CatalystCashConfig) => ({ ...prev, [field]: val ? parseFloat(val) : 0 }));
   };
-  const setIntegerField = (field: string, raw: string) => {
+  const setIntegerField = (field: keyof CatalystCashConfig, raw: string) => {
     const digits = String(raw || "").replace(/[^0-9]/g, "");
-    setFinancialConfig((prev: Record<string, any>) => ({ ...prev, [field]: digits ? parseInt(digits, 10) : 0 }));
+    setFinancialConfig((prev: CatalystCashConfig) => ({ ...prev, [field]: digits ? parseInt(digits, 10) : 0 }));
   };
 
-  const setDirectField = (field: string, value: any) => {
-    setFinancialConfig((prev: Record<string, any>) => ({ ...prev, [field]: value }));
+  const setDirectField = <K extends keyof CatalystCashConfig>(field: K, value: CatalystCashConfig[K]) => {
+    setFinancialConfig((prev: CatalystCashConfig) => ({ ...prev, [field]: value }));
   };
 
-  const setReducerField = (field: string, value: any) => {
-    setFinancialConfig({ type: "SET_FIELD", field, value });
+  const setReducerField = <K extends keyof CatalystCashConfig>(field: K, value: CatalystCashConfig[K]) => {
+    setFinancialConfig({ type: "SET_FIELD", field, value } as Parameters<SetFinancialConfig>[0]);
   };
 
   const incomeType = financialConfig?.incomeType || "salary";

@@ -1,6 +1,4 @@
-// ═══════════════════════════════════════════════════════════════
 // DEBT PAYOFF SIMULATOR — Interactive debt payoff planner
-// ═══════════════════════════════════════════════════════════════
   import { useMemo,useState } from "react";
   import type { CatalystCashConfig,NonCardDebt,Card as PortfolioCard } from "../../types/index.js";
   import { Mono } from "../components.js";

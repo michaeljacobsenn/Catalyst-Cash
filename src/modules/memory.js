@@ -1,10 +1,7 @@
-// ═══════════════════════════════════════════════════════════════
 // PERSISTENT AI MEMORY — Cross-session learning for the CFO
-// ═══════════════════════════════════════════════════════════════
 // Zero extra API calls — facts extracted inline from chat
 // responses via [REMEMBER: ...] tags. Audit milestones detected
 // deterministically. All data encrypted at rest.
-// ═══════════════════════════════════════════════════════════════
 
   import { decryptAtRestDetailed,encryptAtRest,isEncrypted } from "./crypto.js";
   import { getIdentitySession } from "./identitySession.js";
@@ -62,9 +59,7 @@ async function getScopedMemoryKey() {
   return cachedScopedMemoryKey;
 }
 
-// ═══════════════════════════════════════════════════════════════
 // LOAD / SAVE
-// ═══════════════════════════════════════════════════════════════
 
 /**
  * Load persistent memory from DB.
@@ -110,9 +105,7 @@ async function persistMemory(memory) {
   await db.set(scopedKey, payload);
 }
 
-// ═══════════════════════════════════════════════════════════════
 // FACT MANAGEMENT
-// ═══════════════════════════════════════════════════════════════
 
 /**
  * Add new facts, deduplicate, cap at MAX_FACTS.
@@ -212,9 +205,7 @@ export function extractUserMemoryFacts(messageText) {
   return remembered;
 }
 
-// ═══════════════════════════════════════════════════════════════
 // REMEMBER TAG EXTRACTION (from chat responses)
-// ═══════════════════════════════════════════════════════════════
 
 /**
  * Parse [REMEMBER: ...] tags from an AI response.
@@ -244,9 +235,7 @@ export function extractMemoryTags(responseText) {
   return { cleanText, newFacts };
 }
 
-// ═══════════════════════════════════════════════════════════════
 // AUDIT MILESTONE EXTRACTION (deterministic — no AI needed)
-// ═══════════════════════════════════════════════════════════════
 
 /**
  * Detect milestones from a completed audit.
@@ -350,9 +339,7 @@ export async function addMilestones(newMilestones) {
   return memory;
 }
 
-// ═══════════════════════════════════════════════════════════════
 // PROMPT BLOCK FORMATTER
-// ═══════════════════════════════════════════════════════════════
 
 /**
  * Format all persistent memory into a prompt-injectable block.
@@ -413,9 +400,7 @@ export function getMemoryBlock(memory) {
   return parts.join("\n");
 }
 
-// ═══════════════════════════════════════════════════════════════
 // CLEAR / RESET
-// ═══════════════════════════════════════════════════════════════
 
 export async function clearMemory() {
   await db.del(MEMORY_DB_KEY);

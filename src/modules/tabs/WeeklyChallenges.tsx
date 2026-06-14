@@ -1,6 +1,4 @@
-// ═══════════════════════════════════════════════════════════════
 // WEEKLY MICRO-CHALLENGES — Gamified spending challenges
-// ═══════════════════════════════════════════════════════════════
   import { useEffect,useState } from "react";
   import { unlockBadge } from "../badges.js";
   import { T } from "../constants.js";

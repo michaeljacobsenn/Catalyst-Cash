@@ -1,8 +1,6 @@
-// ═══════════════════════════════════════════════════════════════
 // TICKER CATALOGS — curated quick-add lists by asset class
 // These are static arrays used only for the quick-add picker UI.
 // No API calls happen until a ticker is added to a user's holdings.
-// ═══════════════════════════════════════════════════════════════
 
 /** Individual stocks — organized by sector (S&P 500 top components + popular names) */
 export const POPULAR_STOCKS = [

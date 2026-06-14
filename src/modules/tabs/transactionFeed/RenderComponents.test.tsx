@@ -1,0 +1,261 @@
+/* @vitest-environment jsdom */
+
+import React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Card } from "../../../types/index.js";
+import type { TransactionFeedFilterAction } from "./model";
+import type { TransactionRecord } from "./types";
+
+const mocks = vi.hoisted(() => ({
+  privacyMode: false,
+}));
+
+vi.mock("../../components/BrandMark.js", () => ({
+  default: ({ fallback, identifier }: { fallback?: string; identifier?: string }) => <span data-brand-mark>{fallback || identifier}</span>,
+}));
+
+vi.mock("../../RewardCardVisual.js", () => ({
+  default: ({ subtitle }: { subtitle?: string }) => <span data-reward-card>{subtitle}</span>,
+}));
+
+vi.mock("../../haptics.js", () => ({
+  haptic: {
+    light: vi.fn(),
+    medium: vi.fn(),
+  },
+}));
+
+vi.mock("../../privacyDisplay.js", () => ({
+  maskCurrencyNode: (node: React.ReactNode, privacyMode: boolean) => {
+    if (!privacyMode || typeof node !== "string") return node;
+    return node.replace(/\$[\d,.]+/g, "$••••••");
+  },
+  maskCurrencyText: (value: string) => String(value || "").replace(/\$[\d,.]+/g, "$••••••"),
+  usePrivacyMode: () => mocks.privacyMode,
+}));
+
+vi.mock("../ProPaywall.js", () => ({
+  default: ({ source }: { source: string }) => <div role="dialog">Paywall {source}</div>,
+}));
+
+import { CategoryBreakdownSheet } from "./CategoryBreakdownSheet";
+import { ExportMenu } from "./ExportMenu";
+import { FilterControls } from "./FilterControls";
+import { FilterPickerDrawer, type DrawerGestureHandlers } from "./FilterPickerDrawer";
+import { MissedOpportunityBanner, TransactionStatsHeader } from "./StatsHeader";
+import { TransactionResultsList } from "./TransactionResultsList";
+import { TransactionReviewDrawer } from "./TransactionReviewDrawer";
+import { createTransactionFeedFilterState } from "./model";
+
+const noopGestures: DrawerGestureHandlers = {
+  stopTouchPropagation: vi.fn(),
+  onTouchStart: vi.fn(),
+  onTouchMove: vi.fn(),
+  onDragEnd: vi.fn((_, close) => close()),
+};
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+function render(element: React.ReactNode) {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => {
+    root?.render(element);
+  });
+}
+
+function clickByText(text: string) {
+  const button = Array.from(container?.querySelectorAll<HTMLButtonElement>("button") || [])
+    .find(candidate => candidate.textContent?.includes(text));
+  expect(button).toBeTruthy();
+  act(() => button?.click());
+}
+
+beforeEach(() => {
+  mocks.privacyMode = false;
+});
+
+afterEach(() => {
+  if (root) act(() => root?.unmount());
+  root = null;
+  container?.remove();
+  container = null;
+  document.body.innerHTML = "";
+  vi.clearAllMocks();
+});
+
+describe("transaction feed render components", () => {
+  it("renders export choices and invokes export callbacks", () => {
+    const onExportCSV = vi.fn();
+    const onExportJSON = vi.fn();
+    render(<ExportMenu embedded={false} onExportCSV={onExportCSV} onExportJSON={onExportJSON} />);
+
+    clickByText("Export as CSV");
+    clickByText("Export as JSON");
+
+    expect(onExportCSV).toHaveBeenCalledTimes(1);
+    expect(onExportJSON).toHaveBeenCalledTimes(1);
+  });
+
+  it("masks stats and missed opportunity money in privacy mode", () => {
+    mocks.privacyMode = true;
+    render(
+      <>
+        <TransactionStatsHeader stats={{ totalSpent: 1234.56, totalReceived: 250, count: 2 }} />
+        <MissedOpportunityBanner summary={{ totalMissedValue: 14.25, optimalTxns: 1, badTxns: 2, totalTxns: 3 }} />
+      </>
+    );
+
+    expect(container?.textContent).toContain("$••••••");
+    expect(container?.textContent).not.toContain("$1,234.56");
+    expect(container?.textContent).not.toContain("$14.25");
+  });
+
+  it("renders category breakdown rows, masks money, and toggles expansion", () => {
+    const onToggle = vi.fn();
+    mocks.privacyMode = true;
+    render(
+      <CategoryBreakdownSheet
+        expanded
+        onToggle={onToggle}
+        breakdown={[{ category: "groceries", amount: 88.12, pct: 42, meta: { color: "#123456", bg: "#abcdef" } }]}
+      />
+    );
+
+    expect(container?.textContent).toContain("Groceries");
+    expect(container?.textContent).toContain("$••••••");
+    clickByText("SPENDING BREAKDOWN");
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("dispatches timeframe and picker actions from filter controls", () => {
+    const dispatchFilterState = vi.fn<React.Dispatch<TransactionFeedFilterAction>>();
+    const onOpenPicker = vi.fn();
+    render(
+      <FilterControls
+        filterState={createTransactionFeedFilterState({ searchQuery: "target", activeCategory: "groceries", timeframe: "3m" })}
+        dispatchFilterState={dispatchFilterState}
+        searchRef={React.createRef<HTMLInputElement>()}
+        showFilters
+        hasFilters
+        hasDateFilter
+        labels={{ category: "Groceries", account: "All Accounts", timeframe: "Last 3 Months" }}
+        counts={{ categories: 2, accounts: 1 }}
+        availableHistoryLabel="Available history: 01/01/2026 - 06/01/2026"
+        availableTimeframeOptions={[{ key: "all", label: "All Available", months: null }, { key: "3m", label: "Last 3 Months", months: 3 }]}
+        availableDateRange={{ min: "2026-01-01", max: "2026-06-01" }}
+        formatAccountLabel={value => value.replace(" - ", " · ")}
+        clampCustomDate={value => value}
+        onToggleFilters={vi.fn()}
+        onClearFilters={vi.fn()}
+        onOpenPicker={onOpenPicker}
+      />
+    );
+
+    clickByText("All Available");
+    clickByText("All Accounts");
+
+    expect(dispatchFilterState).toHaveBeenCalledWith({ type: "setTimeframe", value: "all" });
+    expect(onOpenPicker).toHaveBeenCalledWith("account");
+  });
+
+  it("dispatches category selection from the filter picker drawer", () => {
+    const dispatchFilterState = vi.fn<React.Dispatch<TransactionFeedFilterAction>>();
+    const onClose = vi.fn();
+    render(
+      <FilterPickerDrawer
+        drawerRef={React.createRef<HTMLElement>()}
+        picker="category"
+        search=""
+        activeCategory={null}
+        activeAccount={null}
+        categoryPickerOptions={["groceries"]}
+        accountPickerGroups={[]}
+        categoryIconMap={{}}
+        dispatchFilterState={dispatchFilterState}
+        setSearch={vi.fn()}
+        onClose={onClose}
+        gestureHandlers={noopGestures}
+      />
+    );
+
+    clickByText("Groceries");
+
+    expect(dispatchFilterState).toHaveBeenCalledWith({ type: "setActiveCategory", value: "groceries" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends payment override actions from the review drawer", () => {
+    const onOverrideTransactionLink = vi.fn();
+    const transaction: TransactionRecord = {
+      id: "txn_1",
+      date: "2026-06-01",
+      amount: 32,
+      description: "Coffee Shop",
+      accountName: "Checking",
+      institution: "Local Bank",
+      rewardComparison: { usedDisplayName: "Checking", actualYield: 0, optimalYield: 3, actualRewardValue: 0, optimalRewardValue: 0.96, incrementalRewardValue: 0.96, usedCardMatched: false },
+      optimalCard: { name: "Savor" },
+    };
+    const card: Card = { id: "card_1", institution: "Capital One", name: "Savor", last4: "1184" };
+    render(
+      <TransactionReviewDrawer
+        drawerRef={React.createRef<HTMLElement>()}
+        transaction={transaction}
+        cardGroups={[{ label: "Capital One", cards: [card] }]}
+        activeCreditCards={[card]}
+        paymentCardSearch=""
+        setPaymentCardSearch={vi.fn()}
+        onClose={vi.fn()}
+        onOverrideTransactionLink={onOverrideTransactionLink}
+        gestureHandlers={noopGestures}
+      />
+    );
+
+    clickByText("Savor");
+
+    expect(onOverrideTransactionLink).toHaveBeenCalledWith(transaction, { linkedCardId: "card_1", linkedBankAccountId: null });
+  });
+
+  it("renders grouped rows, masks row money, and dispatches list actions", () => {
+    const onToggleReview = vi.fn();
+    const onShowMore = vi.fn();
+    const onShowPaywall = vi.fn();
+    mocks.privacyMode = true;
+    render(
+      <TransactionResultsList
+        grouped={[{ date: "2026-06-01", total: 45.67, creditTotal: 0, txns: [{ id: "txn_1", date: "2026-06-01", amount: 45.67, description: "Bookstore", category: "shopping", rewardComparison: { usedDisplayName: "Card", actualYield: 1, optimalYield: 3, actualRewardValue: 0.45, optimalRewardValue: 1.37, incrementalRewardValue: 0.92, usedCardMatched: false }, optimalCard: { name: "Savor" } }] }]}
+        stats={{ totalSpent: 45.67, totalReceived: 0, count: 1 }}
+        fetchedAt="2026-06-01T12:00:00.000Z"
+        filteredCount={3}
+        visibleCount={1}
+        visibleTransactionCount={1}
+        embedded={false}
+        proEnabled
+        isDemoLedger={false}
+        showPaywall={false}
+        categoryIconMap={{}}
+        reviewingTransactionId={null}
+        onToggleReview={onToggleReview}
+        onRemoveTransaction={undefined}
+        onShowMore={onShowMore}
+        onShowPaywall={onShowPaywall}
+        onClosePaywall={vi.fn()}
+      />
+    );
+
+    expect(container?.textContent).toContain("Bookstore");
+    expect(container?.textContent).toContain("$••••••");
+    clickByText("Set card");
+    clickByText("Show More");
+
+    expect(onToggleReview).toHaveBeenCalledWith(expect.objectContaining({ id: "txn_1" }));
+    expect(onShowMore).toHaveBeenCalledTimes(1);
+  });
+});
