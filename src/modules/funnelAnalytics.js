@@ -12,6 +12,7 @@
  *  - Support-risk events are non-idempotent because each occurrence matters
  */
 
+import { Capacitor } from "@capacitor/core";
 import { getBackendUrl } from "./backendUrl.js";
 import { log } from "./logger.js";
 import { getOrCreateDeviceId } from "./subscription.js";
@@ -27,6 +28,80 @@ const MAX_CONTEXT_ITEMS = 20;
 const MAX_STRING_LENGTH = 200;
 const MILESTONE_RETRY_BACKOFF_MS = 6 * 60 * 60 * 1000;
 const SAFE_PLAID_DATASETS = new Set(["balances", "transactions", "liabilities", "investments"]);
+const TELEMETRY_ENVIRONMENTS = new Set(["production", "testflight", "development"]);
+const MAX_BUILD_FIELD_LENGTH = 80;
+
+let telemetryBuildContext = {};
+
+function sanitizeBuildField(value, fallback = "unknown") {
+  const text = String(value || "").trim();
+  return (text || fallback).replace(/[^a-zA-Z0-9._:+-]/g, "_").slice(0, MAX_BUILD_FIELD_LENGTH);
+}
+
+function normalizeTelemetryEnvironment(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  if (normalized === "prod" || normalized === "production" || normalized === "appstore" || normalized === "app_store") {
+    return "production";
+  }
+  if (normalized === "testflight" || normalized === "beta") return "testflight";
+  if (TELEMETRY_ENVIRONMENTS.has(normalized)) return normalized;
+  return null;
+}
+
+function resolveDefaultTelemetryEnvironment() {
+  return (
+    normalizeTelemetryEnvironment(telemetryBuildContext.environment) ||
+    normalizeTelemetryEnvironment(import.meta.env.VITE_CATALYST_BUILD_CHANNEL) ||
+    normalizeTelemetryEnvironment(import.meta.env.VITE_APP_BUILD_CHANNEL) ||
+    normalizeTelemetryEnvironment(import.meta.env.VITE_APP_ENVIRONMENT) ||
+    (import.meta.env.PROD ? "production" : "development")
+  );
+}
+
+function isInternalBuild(environment) {
+  const explicitInternal =
+    telemetryBuildContext.is_internal === true ||
+    telemetryBuildContext.internal === true ||
+    import.meta.env.VITE_CATALYST_INTERNAL_BUILD === "1" ||
+    import.meta.env.VITE_INTERNAL_BUILD === "1" ||
+    globalThis.__CATALYST_INTERNAL_BUILD === true;
+  return explicitInternal || environment !== "production" || (import.meta.env.DEV === true && import.meta.env.PROD !== true) || !Capacitor.isNativePlatform();
+}
+
+export function setTelemetryBuildContext(context = {}) {
+  if (!context || typeof context !== "object" || Array.isArray(context)) {
+    telemetryBuildContext = {};
+    return getTelemetryBuildContext();
+  }
+  telemetryBuildContext = {
+    ...telemetryBuildContext,
+    ...(context.environment ? { environment: context.environment } : {}),
+    ...(context.app_version || context.version ? { app_version: context.app_version || context.version } : {}),
+    ...(context.build || context.buildNumber ? { build: context.build || context.buildNumber } : {}),
+    ...(context.is_internal != null ? { is_internal: context.is_internal === true } : {}),
+    ...(context.internal != null ? { internal: context.internal === true } : {}),
+  };
+  return getTelemetryBuildContext();
+}
+
+export function getTelemetryBuildContext() {
+  const environment = resolveDefaultTelemetryEnvironment();
+  return {
+    environment,
+    app_version: sanitizeBuildField(
+      telemetryBuildContext.app_version ||
+      import.meta.env.VITE_CATALYST_APP_VERSION ||
+      import.meta.env.VITE_APP_VERSION
+    ),
+    build: sanitizeBuildField(
+      telemetryBuildContext.build ||
+      import.meta.env.VITE_CATALYST_BUILD_NUMBER ||
+      import.meta.env.VITE_APP_BUILD ||
+      import.meta.env.VITE_BUILD_NUMBER
+    ),
+    is_internal: isInternalBuild(environment),
+  };
+}
 
 export const VALID_PLAID_TELEMETRY_EVENTS = new Set([
   "plaid_link_started",
@@ -277,7 +352,6 @@ const VALID_FUNNEL_EVENTS = new Set([
   "setup_completed",
   "first_audit_completed",
   "backup_configured",
-  "paywall_viewed",
   "trial_started",
   "converted",
   "churned",
@@ -553,6 +627,7 @@ async function sendFunnelTelemetry(eventName, context, type = "funnel") {
         event: eventName,
         timestamp: new Date().toISOString(),
         type,
+        telemetry: getTelemetryBuildContext(),
         ...(safeContext && Object.keys(safeContext).length > 0 ? { context: safeContext } : {}),
       }),
       keepalive: true,

@@ -1,3 +1,5 @@
+  import { App as CapApp } from "@capacitor/app";
+  import { Capacitor } from "@capacitor/core";
   import { Suspense,lazy,useCallback,useEffect,useMemo,useRef,useState } from "react";
   import AppShellHeader, { SkipToContentLink } from "./modules/appShell/AppShellHeader.js";
   import {
@@ -44,7 +46,7 @@
   import { useSettings } from "./modules/contexts/SettingsContext.js";
   import { ThemeProvider } from "./modules/contexts/ThemeContext.js";
   import { installGlobalHandlers } from "./modules/errorReporter.js";
-  import { trackAppOpened, trackDemoExited, trackDemoLoaded } from "./modules/funnelAnalytics.js";
+  import { setTelemetryBuildContext, trackAppOpened, trackDemoExited, trackDemoLoaded } from "./modules/funnelAnalytics.js";
   import { normalizeAppError } from "./modules/appErrors.js";
   import { haptic } from "./modules/haptics.js";
   import LockScreen from "./modules/LockScreen.js";
@@ -108,6 +110,20 @@ function getMoveCheckedState(checks: Record<string | number, boolean | undefined
 function CatalystCashShell() {
   const toast = useToast();
   const appToast = toast as AppToastApi | undefined;
+  useEffect(() => {
+    let cancelled = false;
+    setTelemetryBuildContext();
+    if (Capacitor.isNativePlatform()) {
+      CapApp.getInfo()
+        .then((info) => {
+          if (!cancelled) setTelemetryBuildContext({ app_version: info.version, build: info.build });
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   useEffect(() => {
     if (appToast) window.toast = appToast;
   }, [appToast]);

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildAmplitudeEvent, sendAmplitudeEvent, forwardToAmplitude } from "./amplitude.js";
+import {
+  buildAmplitudeEvent,
+  forwardToAmplitude,
+  getAmplitudeTelemetryProperties,
+  sendAmplitudeEvent,
+  shouldForwardToAmplitude,
+} from "./amplitude.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -12,7 +18,7 @@ describe("buildAmplitudeEvent", () => {
       type: "funnel",
       deviceId: "device-1",
       timestamp: "2026-06-06T12:00:00.000Z",
-      context: { tier: "free" },
+      context: { tier: "free", environment: "production", app_version: "2.0.8", build: "120", is_internal: false },
     };
     const out = buildAmplitudeEvent(entry);
     expect(out).toMatchObject({
@@ -20,7 +26,14 @@ describe("buildAmplitudeEvent", () => {
       event_type: "trial_started",
       time: Date.parse("2026-06-06T12:00:00.000Z"),
       platform: "iOS",
-      event_properties: { tier: "free", event_kind: "funnel" },
+      event_properties: {
+        tier: "free",
+        environment: "production",
+        app_version: "2.0.8",
+        build: "120",
+        is_internal: false,
+        event_kind: "funnel",
+      },
     });
     expect(out.insert_id).toBe(`device-1:trial_started:${Date.parse("2026-06-06T12:00:00.000Z")}`);
   });
@@ -29,7 +42,13 @@ describe("buildAmplitudeEvent", () => {
     const out = buildAmplitudeEvent({});
     expect(out.device_id).toBe("unknown");
     expect(out.event_type).toBe("unknown");
-    expect(out.event_properties).toEqual({ event_kind: "funnel" });
+    expect(out.event_properties).toEqual({
+      environment: "development",
+      app_version: "unknown",
+      build: "unknown",
+      is_internal: true,
+      event_kind: "funnel",
+    });
     expect(Number.isFinite(out.time)).toBe(true);
   });
 
@@ -48,6 +67,25 @@ describe("buildAmplitudeEvent", () => {
     });
     expect(out.insert_id).toBe("revenuecat:event-1:subscription_renewed");
   });
+
+  it("normalizes client and server telemetry forwarding properties", () => {
+    expect(getAmplitudeTelemetryProperties({
+      event: "app_opened",
+      deviceId: "device-1",
+      context: { environment: "testflight", app_version: "2.0.8", build: "120", is_internal: false },
+    })).toEqual({
+      environment: "testflight",
+      app_version: "2.0.8",
+      build: "120",
+      is_internal: true,
+    });
+    expect(getAmplitudeTelemetryProperties({ event: "subscription_renewed", deviceId: "rc:hash:abc123" })).toEqual({
+      environment: "production",
+      app_version: "unknown",
+      build: "unknown",
+      is_internal: false,
+    });
+  });
 });
 
 describe("sendAmplitudeEvent", () => {
@@ -64,7 +102,13 @@ describe("sendAmplitudeEvent", () => {
       .mockResolvedValue(new Response(null, { status: 200 }));
     const ok = await sendAmplitudeEvent(
       { AMPLITUDE_API_KEY: "secret-key" },
-      { event: "converted", type: "funnel", deviceId: "device-9", timestamp: "2026-06-06T00:00:00.000Z" }
+      {
+        event: "converted",
+        type: "funnel",
+        deviceId: "device-9",
+        timestamp: "2026-06-06T00:00:00.000Z",
+        context: { environment: "production", app_version: "2.0.8", build: "120", is_internal: false },
+      }
     );
     expect(ok).toBe(true);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -73,6 +117,20 @@ describe("sendAmplitudeEvent", () => {
     const body = JSON.parse(init.body);
     expect(body.api_key).toBe("secret-key");
     expect(body.events[0]).toMatchObject({ event_type: "converted", device_id: "device-9" });
+  });
+
+  it("does not POST internal or non-production events to the production project", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    expect(shouldForwardToAmplitude(
+      { AMPLITUDE_API_KEY: "secret-key" },
+      { event: "app_opened", deviceId: "device-1", context: { environment: "testflight", is_internal: false } }
+    )).toBe(false);
+    const ok = await sendAmplitudeEvent(
+      { AMPLITUDE_API_KEY: "secret-key" },
+      { event: "app_opened", type: "funnel", deviceId: "device-1", context: { environment: "production", is_internal: true } }
+    );
+    expect(ok).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -89,7 +147,7 @@ describe("forwardToAmplitude", () => {
     const scheduled = forwardToAmplitude(
       { AMPLITUDE_API_KEY: "k" },
       ctx,
-      { event: "paywall_viewed", type: "funnel", deviceId: "d" }
+      { event: "paywall_view", type: "funnel", deviceId: "d", context: { environment: "production", is_internal: false } }
     );
     expect(scheduled).toBe(true);
     expect(ctx.waitUntil).toHaveBeenCalledTimes(1);
@@ -101,7 +159,12 @@ describe("forwardToAmplitude", () => {
     const ctx = { waitUntil: (p) => tasks.push(p) };
     const workerLog = vi.fn();
     expect(() =>
-      forwardToAmplitude({ AMPLITUDE_API_KEY: "k" }, ctx, { event: "app_opened", deviceId: "d" }, workerLog)
+      forwardToAmplitude(
+        { AMPLITUDE_API_KEY: "k" },
+        ctx,
+        { event: "app_opened", deviceId: "d", context: { environment: "production", is_internal: false } },
+        workerLog
+      )
     ).not.toThrow();
     await Promise.all(tasks); // resolves even though fetch rejected
     expect(workerLog).toHaveBeenCalledWith({ AMPLITUDE_API_KEY: "k" }, "warn", "amplitude", expect.stringContaining("network down"));

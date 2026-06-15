@@ -118,7 +118,11 @@ describe("telemetry routes", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
     const tasks = [];
     const ctx = { waitUntil: (p) => tasks.push(p) };
-    const response = await routeWithCtx({ event: "trial_started", type: "funnel" }, { AMPLITUDE_API_KEY: "k" }, ctx);
+    const response = await routeWithCtx({
+      event: "trial_started",
+      type: "funnel",
+      telemetry: { environment: "production", app_version: "2.0.8", build: "120", is_internal: false },
+    }, { AMPLITUDE_API_KEY: "k" }, ctx);
     expect(response.status).toBe(204);
     await Promise.all(tasks);
     expect(fetchSpy).toHaveBeenCalledWith("https://api2.amplitude.com/2/httpapi", expect.anything());
@@ -136,9 +140,35 @@ describe("telemetry routes", () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("amplitude down"));
     const tasks = [];
     const ctx = { waitUntil: (p) => tasks.push(p) };
-    const response = await routeWithCtx({ event: "converted", type: "funnel" }, { AMPLITUDE_API_KEY: "k" }, ctx);
+    const response = await routeWithCtx({
+      event: "converted",
+      type: "funnel",
+      telemetry: { environment: "production", app_version: "2.0.8", build: "120", is_internal: false },
+    }, { AMPLITUDE_API_KEY: "k" }, ctx);
     expect(response.status).toBe(204);
     await expect(Promise.all(tasks)).resolves.toBeDefined();
+  });
+
+  it("persists build metadata but does not forward internal or TestFlight events to prod Amplitude", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+    const env = { DB: new TelemetryD1(), AMPLITUDE_API_KEY: "k" };
+    const ctx = { waitUntil: vi.fn() };
+
+    const response = await routeWithCtx({
+      event: "app_opened",
+      type: "funnel",
+      telemetry: { environment: "testflight", app_version: "2.0.8", build: "120", is_internal: false },
+    }, env, ctx);
+
+    expect(response.status).toBe(204);
+    expect(ctx.waitUntil).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(JSON.parse(env.DB.telemetryEvents[0].context_json)).toMatchObject({
+      environment: "testflight",
+      app_version: "2.0.8",
+      build: "120",
+      is_internal: true,
+    });
   });
 
   it("persists only allowlisted telemetry event names", async () => {
@@ -163,7 +193,13 @@ describe("telemetry routes", () => {
       event_name: "notification_tapped",
       event_type: "funnel",
     });
-    expect(JSON.parse(env.DB.telemetryEvents[1].context_json)).toEqual({ ruleId: "payday-ready" });
+    expect(JSON.parse(env.DB.telemetryEvents[1].context_json)).toMatchObject({
+      ruleId: "payday-ready",
+      environment: "development",
+      app_version: "unknown",
+      build: "unknown",
+      is_internal: true,
+    });
 
     const rejected = await route({ event: "arbitrary_admin_event", type: "funnel" }, env);
     expect(rejected.status).toBe(400);
@@ -182,7 +218,7 @@ describe("telemetry routes", () => {
 
     expect((await route({ event: "setup_started", type: "funnel" }, env)).status).toBe(204);
     expect((await route({ event: "setup_completed", type: "funnel" }, env)).status).toBe(204);
-    const blocked = await route({ event: "paywall_viewed", type: "funnel" }, env);
+    const blocked = await route({ event: "paywall_view", type: "funnel" }, env);
 
     expect(blocked.status).toBe(429);
     expect(await blocked.json()).toEqual({ error: "rate_limited" });
@@ -200,7 +236,7 @@ describe("telemetry routes", () => {
 
     expect((await route({ event: "setup_started", type: "funnel" }, env, { "X-Device-ID": "device-a" })).status).toBe(204);
     expect((await route({ event: "setup_completed", type: "funnel" }, env, { "X-Device-ID": "device-b" })).status).toBe(204);
-    const blocked = await route({ event: "paywall_viewed", type: "funnel" }, env, { "X-Device-ID": "device-c" });
+    const blocked = await route({ event: "paywall_view", type: "funnel" }, env, { "X-Device-ID": "device-c" });
 
     expect(blocked.status).toBe(429);
     expect(env.DB.telemetryEvents).toHaveLength(2);

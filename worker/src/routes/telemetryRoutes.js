@@ -9,7 +9,7 @@ const FUNNEL_STAGE_ORDER = [
   "setup_started",
   "setup_completed",
   "first_audit_completed",
-  "paywall_viewed",
+  "paywall_view",
   "trial_started",
   "converted",
 ];
@@ -17,6 +17,7 @@ const MAX_CONTEXT_STRING_LENGTH = 200;
 const TELEMETRY_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const DEFAULT_TELEMETRY_DEVICE_LIMIT = 60;
 const DEFAULT_TELEMETRY_IP_LIMIT = 240;
+const TELEMETRY_ENVIRONMENTS = new Set(["production", "testflight", "development"]);
 
 const ALLOWED_FUNNEL_EVENTS = new Set([
   "app_opened",
@@ -24,7 +25,6 @@ const ALLOWED_FUNNEL_EVENTS = new Set([
   "setup_completed",
   "first_audit_completed",
   "backup_configured",
-  "paywall_viewed",
   "trial_started",
   "converted",
   "churned",
@@ -189,6 +189,41 @@ function sanitizeTelemetryContext(value, depth = 0) {
     );
   }
   return sanitizeTelemetryString(value);
+}
+
+function normalizeTelemetryEnvironment(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  if (normalized === "prod" || normalized === "production" || normalized === "appstore" || normalized === "app_store") {
+    return "production";
+  }
+  if (normalized === "testflight" || normalized === "beta") return "testflight";
+  if (TELEMETRY_ENVIRONMENTS.has(normalized)) return normalized;
+  return "development";
+}
+
+function sanitizeBuildMetadataField(value) {
+  const text = sanitizeTelemetryString(value || "unknown").replace(/[^a-zA-Z0-9._:+-]/g, "_");
+  return (text || "unknown").slice(0, 80);
+}
+
+function normalizeClientTelemetryMetadata(value) {
+  const input = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const environment = normalizeTelemetryEnvironment(input.environment);
+  return {
+    environment,
+    app_version: sanitizeBuildMetadataField(input.app_version || input.version),
+    build: sanitizeBuildMetadataField(input.build || input.buildNumber),
+    is_internal: input.is_internal === true || input.internal === true || environment !== "production",
+  };
+}
+
+function buildClientTelemetryContext(payload) {
+  const context =
+    payload?.context && typeof payload.context === "object" ? sanitizeTelemetryContext(payload.context) : {};
+  return {
+    ...(context && typeof context === "object" ? context : {}),
+    ...normalizeClientTelemetryMetadata(payload?.telemetry),
+  };
 }
 
 async function persistTelemetryEvent(db, entry) {
@@ -579,14 +614,13 @@ export async function handleTelemetryRoute({
         });
       }
 
-      const context =
-        payload?.context && typeof payload.context === "object" ? sanitizeTelemetryContext(payload.context) : undefined;
+      const context = buildClientTelemetryContext(payload);
       const entry = {
         event,
         timestamp: typeof payload.timestamp === "string" ? payload.timestamp.slice(0, 30) : new Date().toISOString(),
         type,
         deviceId,
-        ...(context && Object.keys(context).length > 0 ? { context } : {}),
+        context,
       };
       await persistTelemetryEvent(env.DB, entry);
       workerLog(env, "info", "funnel", `${entry.event} (${entry.type}) from ${entry.deviceId}`, entry);
@@ -606,6 +640,8 @@ export async function handleTelemetryRoute({
 export const __telemetryRouteInternals = {
   ALLOWED_FUNNEL_EVENTS,
   ALLOWED_SUPPORT_EVENTS,
+  buildClientTelemetryContext,
   enforceTelemetryRateLimit,
   isAllowedTelemetryEvent,
+  normalizeClientTelemetryMetadata,
 };

@@ -379,7 +379,6 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   useEffect(() => {
     if (!paywallViewReady || paywallViewTrackedRef.current) return;
     paywallViewTrackedRef.current = true;
-    void trackFunnel("paywall_viewed");
     const experimentArm = paywallExperimentArm === "loading" ? "off" : paywallExperimentArm;
     void trackPaywallView(
       effectiveLayoutVariant,

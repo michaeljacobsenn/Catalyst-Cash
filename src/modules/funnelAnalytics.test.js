@@ -14,6 +14,11 @@ vi.mock("./logger.js", () => ({
 }));
 vi.mock("./backendUrl.js", () => ({ getBackendUrl: () => "https://test.example.com" }));
 vi.mock("./subscription.js", () => ({ getOrCreateDeviceId: () => Promise.resolve("test-device-123") }));
+vi.mock("@capacitor/core", () => ({
+  Capacitor: {
+    isNativePlatform: () => true,
+  },
+}));
 
 const {
   trackFunnel,
@@ -21,6 +26,8 @@ const {
   getFunnelEvents,
   getFunnelDeliveryState,
   retryUndeliveredFunnelMilestones,
+  getTelemetryBuildContext,
+  setTelemetryBuildContext,
   trackSupportEvent,
   getTelemetryAnalyticsEnabled,
   setTelemetryAnalyticsEnabled,
@@ -63,6 +70,8 @@ describe("funnelAnalytics", () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
     vi.restoreAllMocks();
+    delete globalThis.__CATALYST_INTERNAL_BUILD;
+    setTelemetryBuildContext();
   });
 
   describe("trackFunnel", () => {
@@ -273,7 +282,36 @@ describe("funnelAnalytics", () => {
       expect(request).toMatchObject({
         event: "paywall_view",
         type: "funnel",
+        telemetry: {
+          environment: "production",
+          app_version: "unknown",
+          build: "unknown",
+          is_internal: false,
+        },
         context: { layoutVariant: "feature_led" },
+      });
+    });
+
+    it("attaches build metadata and marks TestFlight as internal", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+      setTelemetryBuildContext({ environment: "testflight", app_version: "2.0.8", build: "120" });
+
+      expect(getTelemetryBuildContext()).toEqual({
+        environment: "testflight",
+        app_version: "2.0.8",
+        build: "120",
+        is_internal: true,
+      });
+      await expect(trackInteraction("paywall_view", { layoutVariant: "proof_led" })).resolves.toBe(true);
+
+      const request = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(request.telemetry).toEqual({
+        environment: "testflight",
+        app_version: "2.0.8",
+        build: "120",
+        is_internal: true,
       });
     });
   });
