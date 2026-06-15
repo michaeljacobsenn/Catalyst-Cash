@@ -44,6 +44,7 @@ import { CategoryBreakdownSheet } from "./CategoryBreakdownSheet";
 import { ExportMenu } from "./ExportMenu";
 import { FilterControls } from "./FilterControls";
 import { FilterPickerDrawer, type DrawerGestureHandlers } from "./FilterPickerDrawer";
+import { MerchantCategoryRulesDrawer } from "./MerchantCategoryRulesDrawer";
 import { MissedOpportunityBanner, TransactionStatsHeader } from "./StatsHeader";
 import { TransactionResultsList } from "./TransactionResultsList";
 import { TransactionReviewDrawer } from "./TransactionReviewDrawer";
@@ -124,12 +125,23 @@ describe("transaction feed render components", () => {
       <CategoryBreakdownSheet
         expanded
         onToggle={onToggle}
-        breakdown={[{ category: "groceries", amount: 88.12, pct: 42, meta: { color: "#123456", bg: "#abcdef" } }]}
+        breakdown={[{
+          category: "groceries",
+          amount: 88.12,
+          previousAmount: 44.06,
+          deltaAmount: 44.06,
+          deltaPct: 100,
+          trend: "up",
+          pct: 42,
+          meta: { color: "#123456", bg: "#abcdef" },
+        }]}
       />
     );
 
     expect(container?.textContent).toContain("Groceries");
     expect(container?.textContent).toContain("$••••••");
+    expect(container?.textContent).toContain("Up 100% vs prior period");
+    expect(container?.textContent).not.toContain("$44.06");
     clickByText("SPENDING BREAKDOWN");
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
@@ -137,6 +149,7 @@ describe("transaction feed render components", () => {
   it("dispatches timeframe and picker actions from filter controls", () => {
     const dispatchFilterState = vi.fn<React.Dispatch<TransactionFeedFilterAction>>();
     const onOpenPicker = vi.fn();
+    const onOpenRules = vi.fn();
     render(
       <FilterControls
         filterState={createTransactionFeedFilterState({ searchQuery: "target", activeCategory: "groceries", timeframe: "3m" })}
@@ -146,7 +159,7 @@ describe("transaction feed render components", () => {
         hasFilters
         hasDateFilter
         labels={{ category: "Groceries", account: "All Accounts", timeframe: "Last 3 Months" }}
-        counts={{ categories: 2, accounts: 1 }}
+        counts={{ categories: 2, accounts: 1, rules: 1 }}
         availableHistoryLabel="Available history: 01/01/2026 - 06/01/2026"
         availableTimeframeOptions={[{ key: "all", label: "All Available", months: null }, { key: "3m", label: "Last 3 Months", months: 3 }]}
         availableDateRange={{ min: "2026-01-01", max: "2026-06-01" }}
@@ -155,14 +168,17 @@ describe("transaction feed render components", () => {
         onToggleFilters={vi.fn()}
         onClearFilters={vi.fn()}
         onOpenPicker={onOpenPicker}
+        onOpenRules={onOpenRules}
       />
     );
 
     clickByText("All Available");
     clickByText("All Accounts");
+    clickByText("Rules");
 
     expect(dispatchFilterState).toHaveBeenCalledWith({ type: "setTimeframe", value: "all" });
     expect(onOpenPicker).toHaveBeenCalledWith("account");
+    expect(onOpenRules).toHaveBeenCalledTimes(1);
   });
 
   it("dispatches category selection from the filter picker drawer", () => {
@@ -208,11 +224,13 @@ describe("transaction feed render components", () => {
       <TransactionReviewDrawer
         drawerRef={React.createRef<HTMLElement>()}
         transaction={transaction}
+        categoryOptions={["food and drink", "shopping"]}
         cardGroups={[{ label: "Capital One", cards: [card] }]}
         activeCreditCards={[card]}
         paymentCardSearch=""
         setPaymentCardSearch={vi.fn()}
         onClose={vi.fn()}
+        onSaveCategoryRule={vi.fn()}
         onOverrideTransactionLink={onOverrideTransactionLink}
         gestureHandlers={noopGestures}
       />
@@ -221,6 +239,74 @@ describe("transaction feed render components", () => {
     clickByText("Savor");
 
     expect(onOverrideTransactionLink).toHaveBeenCalledWith(transaction, { linkedCardId: "card_1", linkedBankAccountId: null });
+  });
+
+  it("creates category rules from the review drawer without requiring a reward comparison", () => {
+    const onSaveCategoryRule = vi.fn();
+    const transaction: TransactionRecord = {
+      id: "txn_rule",
+      date: "2026-06-01",
+      amount: 32,
+      description: "Target Optical",
+      merchantName: "Target Optical",
+      category: "Shopping",
+    };
+    render(
+      <TransactionReviewDrawer
+        drawerRef={React.createRef<HTMLElement>()}
+        transaction={transaction}
+        categoryOptions={["health and wellness", "shopping"]}
+        cardGroups={[]}
+        activeCreditCards={[]}
+        paymentCardSearch=""
+        setPaymentCardSearch={vi.fn()}
+        onClose={vi.fn()}
+        onSaveCategoryRule={onSaveCategoryRule}
+        onOverrideTransactionLink={vi.fn()}
+        gestureHandlers={noopGestures}
+      />
+    );
+
+    const categorySelect = container?.querySelector<HTMLSelectElement>("select");
+    expect(categorySelect).toBeTruthy();
+    act(() => {
+      if (categorySelect) {
+        categorySelect.value = "health and wellness";
+        categorySelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    clickByText("Save Merchant Rule");
+
+    expect(onSaveCategoryRule).toHaveBeenCalledWith(transaction, "health and wellness", "contains");
+    expect(container?.textContent).not.toContain("Search cards");
+  });
+
+  it("deletes category rules from the management drawer", () => {
+    const onDeleteRule = vi.fn();
+    render(
+      <MerchantCategoryRulesDrawer
+        drawerRef={React.createRef<HTMLElement>()}
+        rules={[{
+          id: "rule_1",
+          pattern: "target",
+          matchMode: "contains",
+          category: "shopping",
+          label: "Shopping",
+          createdAt: "2026-06-01T00:00:00.000Z",
+          updatedAt: "2026-06-01T00:00:00.000Z",
+          _categoryUserSet: true,
+        }]}
+        onDeleteRule={onDeleteRule}
+        onClose={vi.fn()}
+        gestureHandlers={noopGestures}
+      />
+    );
+
+    expect(container?.textContent).toContain("target");
+    const deleteButton = container?.querySelector<HTMLButtonElement>('button[aria-label="Delete target category rule"]');
+    expect(deleteButton).toBeTruthy();
+    act(() => deleteButton?.click());
+    expect(onDeleteRule).toHaveBeenCalledWith("rule_1");
   });
 
   it("renders grouped rows, masks row money, and dispatches list actions", () => {

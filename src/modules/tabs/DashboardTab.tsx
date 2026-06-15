@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useMemo, useState, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { performCloudBackup } from "../backup.js";
 import { uploadToICloud } from "../cloudSync.js";
@@ -23,10 +23,12 @@ import useDashboardData from "../dashboard/useDashboardData.js";
 import { DEMO_SCENARIO_ORDER, buildDemoScenario } from "../demoScenario.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
+import { useBudget } from "../contexts/BudgetContext.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSecurity } from "../contexts/SecurityContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
+import { useSpendingForecast } from "../forecast/useSpendingForecast.js";
 import { haptic } from "../haptics.js";
 import {
   AlertTriangle,
@@ -34,12 +36,16 @@ import {
   CalendarClock,
   Settings,
   Shield,
+  TrendingDown,
+  TrendingUp,
 } from "../icons";
 import { usePlaidSync } from "../usePlaidSync.js";
+import NetWorthSparkline from "../networth/NetWorthSparkline.js";
+import { NET_WORTH_SNAPSHOTS_KEY, type NetWorthSnapshot } from "../networth/networthSnapshots.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import ValueProofCard from "../valueProof/ValueProofCard.js";
 import { useValueProof } from "../valueProof/useValueProof.js";
-import { fmt } from "../utils.js";
+import { db, fmt } from "../utils.js";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import "./DashboardTab.css";
 
@@ -416,6 +422,7 @@ export default memo(function DashboardTab({
   void _themeTick;
   void onRefreshDashboard;
   const { current, history } = useAudit();
+  const { lines } = useBudget();
   const { financialConfig, setFinancialConfig, autoBackupInterval, personalRules } = useSettings();
   const { cards, setCards, bankAccounts, setBankAccounts, renewals, cardCatalog, isPortfolioReady } = usePortfolio();
   const { navTo, setSetupReturnTab, setResultsBackTarget } = useNavigation();
@@ -423,7 +430,42 @@ export default memo(function DashboardTab({
   const privacyMode = usePrivacyMode();
   const valueProof = useValueProof();
   const [showPaywall, setShowPaywall] = useState(false);
+  const [netWorthSnapshots, setNetWorthSnapshots] = useState<NetWorthSnapshot[]>([]);
   const typedFinancialConfig = financialConfig as CatalystCashConfig;
+  const payFrequency = typedFinancialConfig.payFrequency;
+  const activeRenewals = useMemo(
+    () =>
+      (Array.isArray(renewals) ? renewals : []).filter((renewal) => {
+        if (!renewal || renewal.isCancelled || renewal.archivedAt || renewal.isWaived) return false;
+        if (renewal.isAnnualFee || renewal.isCardAF) return false;
+        return (Number(renewal.amount) || 0) > 0;
+      }),
+    [renewals]
+  );
+  const spendingForecast = useSpendingForecast({
+    lines,
+    renewals: activeRenewals,
+    payFrequency,
+    enabled: lines.length > 0,
+  });
+  const hasForecastData =
+    spendingForecast.transactionCount > 0 ||
+    spendingForecast.historyMonthCount > 0 ||
+    spendingForecast.recurringItemCount > 0;
+  const forecastVarianceIsOver = spendingForecast.totalVariance > 0.01;
+  const ForecastTrendIcon = forecastVarianceIsOver ? TrendingUp : TrendingDown;
+  const forecastTone = !hasForecastData
+    ? T.text.primary
+    : forecastVarianceIsOver
+      ? T.status.red
+      : T.status.green;
+  const dashboardForecastValue = hasForecastData
+    ? `${fmt(spendingForecast.totalProjected)} vs ${fmt(spendingForecast.totalBudgetedMonthly)} plan`
+    : "No history";
+  const displayDashboardForecastValue = privacyMode ? maskCurrencyText(dashboardForecastValue) : dashboardForecastValue;
+  const dashboardForecastDescriptor = hasForecastData
+    ? "month-end projection"
+    : "Waiting on ledger or tracked bills";
 
   // ── Plaid Balance Sync (shared hook) ──
   const { syncing, sync: handleSyncBalances, syncState } = usePlaidSync({
@@ -483,6 +525,20 @@ export default memo(function DashboardTab({
     appPasscode,
     onNativeBackup: handleNativeBackup,
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    void db.get(NET_WORTH_SNAPSHOTS_KEY)
+      .then((value) => {
+        if (!cancelled) setNetWorthSnapshots(Array.isArray(value) ? (value as NetWorthSnapshot[]) : []);
+      })
+      .catch(() => {
+        if (!cancelled) setNetWorthSnapshots([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [current?.ts]);
 
   // ── Setup Checklist ──
   const {
@@ -755,6 +811,16 @@ export default memo(function DashboardTab({
                <div id="money-snapshot-capital-position" style={{ fontSize: 14, color: T.text.secondary, lineHeight: 1.45, marginTop: 8, fontWeight: 650 }}>
                  {freedomVerdict}
                </div>
+               <div
+                 data-dashboard-forecast-indicator="true"
+                 style={{ display: "flex", alignItems: "center", gap: "6px 9px", flexWrap: "wrap", marginTop: 10, fontSize: 10, lineHeight: 1.35, fontWeight: 850, color: forecastTone, fontFamily: T.font.mono }}
+               >
+                 <ForecastTrendIcon size={13} strokeWidth={2.6} />
+                 <span style={{ textTransform: "uppercase", letterSpacing: 0 }}>Forecast</span>
+                 <span style={{ color: privacyMode ? T.text.dim : forecastTone }}>{displayDashboardForecastValue}</span>
+                 <span style={{ color: T.text.dim, fontWeight: 800 }}>{dashboardForecastDescriptor}</span>
+               </div>
+               <NetWorthSparkline snapshots={netWorthSnapshots} privacyMode={privacyMode} color={capitalTrendColor} />
              </div>
              <div style={{ marginTop: isSmallPhone ? 12 : 16, maxWidth: "100%" }}>
                <MoneySnapshotTrendChart points={moneySnapshotTrend} journeyColor={current?.isTest ? freedomScoreColor : capitalTrendColor} privacyMode={privacyMode} />

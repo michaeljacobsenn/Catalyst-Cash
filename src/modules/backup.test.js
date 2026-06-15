@@ -289,6 +289,9 @@ describe("backup utilities", () => {
     it("exports encrypted backup metadata without sensitive keys and with sanitized plaid metadata", async () => {
       dbStore.set("financial-config", { income: 1000 });
       dbStore.set("personal-rules", "be strict");
+      dbStore.set("merchant-category-rules", [
+        { id: "rule_1", pattern: "target", matchMode: "contains", category: "shopping", _categoryUserSet: true },
+      ]);
       dbStore.set("api-key-openai", "secret");
       dbStore.set("household-id-protected", "protected");
       dbStore.set("household-last-sync-ts", 1234567890);
@@ -322,6 +325,9 @@ describe("backup utilities", () => {
       const backup = JSON.parse(exportedEnvelope.encrypted);
       expect(backup.data["financial-config"]).toEqual({ income: 1000 });
       expect(backup.data["personal-rules"]).toBe("be strict");
+      expect(backup.data["merchant-category-rules"]).toEqual([
+        expect.objectContaining({ id: "rule_1", pattern: "target", category: "shopping", _categoryUserSet: true }),
+      ]);
       expect(backup.data["api-key-openai"]).toBeUndefined();
       expect(backup.data["household-id-protected"]).toBeUndefined();
       expect(backup.data["household-last-sync-ts"]).toBeUndefined();
@@ -531,6 +537,38 @@ describe("backup utilities", () => {
       expect(dbStore.get("backup-snapshot-history")).toEqual(localHistory);
     });
 
+    it("round-trips net worth snapshots through the generic backup data sweep", async () => {
+      const snapshots = [
+        {
+          ts: "2026-06-15T10:00:00.000Z",
+          date: "2026-06-15",
+          netWorth: 42500,
+          assets: 52000,
+          debts: 9500,
+          cash: 2000,
+          investments: 50000,
+          source: "audit",
+        },
+      ];
+      dbStore.set("networth-snapshots", snapshots);
+
+      const backup = await buildBackupPayload();
+
+      expect(backup.data["networth-snapshots"]).toEqual(snapshots);
+
+      dbStore.clear();
+      await restoreBackupPayload({
+        app: "Catalyst Cash",
+        version: "2.0.0",
+        exportedAt: "2026-06-15T13:00:00.000Z",
+        data: {
+          "networth-snapshots": snapshots,
+        },
+      });
+
+      expect(dbStore.get("networth-snapshots")).toEqual(snapshots);
+    });
+
     it("hydrates legacy flattened-only records when restoring backup payloads", async () => {
       await restoreBackupPayload({
         app: "Catalyst Cash",
@@ -705,6 +743,9 @@ describe("backup utilities", () => {
         exportedAt: "2026-03-15T15:00:00.000Z",
         data: {
           "financial-config": { budget: 500 },
+          "merchant-category-rules": [
+            { id: "rule_1", pattern: "target", matchMode: "contains", category: "shopping", _categoryUserSet: true },
+          ],
           "household-id-protected": "should-not-import",
           "plaid-connections-sanitized": [
             { id: "existing", institutionName: "Existing Bank", accounts: [] },
@@ -723,13 +764,16 @@ describe("backup utilities", () => {
       );
 
       expect(result).toEqual({
-        count: 2,
+        count: 3,
         exportedAt: "2026-03-15T15:00:00.000Z",
         plaidReconnectCount: 1,
       });
       expect(dbStore.get("financial-config")).toEqual(
         expect.objectContaining({ budget: 500 })
       );
+      expect(dbStore.get("merchant-category-rules")).toEqual([
+        expect.objectContaining({ id: "rule_1", pattern: "target", category: "shopping", _categoryUserSet: true }),
+      ]);
       expect(dbStore.get("household-id-protected")).toBeUndefined();
       expect(dbStore.get("plaid-connections")).toEqual([
         { id: "existing", institutionName: "Existing Bank", accounts: [] },

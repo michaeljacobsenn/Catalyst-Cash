@@ -20,7 +20,11 @@ export interface TransactionRecord {
   amount: number;
   description?: string;
   name?: string;
+  merchantName?: string | null;
   category?: string;
+  originalCategory?: string | null;
+  categoryRuleId?: string | null;
+  _categoryUserSet?: boolean;
   subcategory?: string;
   pending?: boolean;
   institution?: string;
@@ -84,6 +88,15 @@ export interface CategoryBreakdownItem {
   amount: number;
   pct: number;
   meta: CategoryMeta;
+}
+
+export type CategoryPeriodTrend = "up" | "down" | "flat" | "new";
+
+export interface CategoryPeriodInsightItem extends CategoryBreakdownItem {
+  previousAmount: number;
+  deltaAmount: number;
+  deltaPct: number | null;
+  trend: CategoryPeriodTrend;
 }
 
 export interface MissedOpportunitySummary {

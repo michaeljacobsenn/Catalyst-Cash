@@ -20,20 +20,20 @@ const ALLOWED_NOTIFICATION_ROUTES = new Set([
 
 const DEFAULT_APP_CONFIG = Object.freeze({
   schemaVersion: 2,
-  configVersion: "bundled-2026-06-11.1",
-  generatedAt: null,
+  configVersion: "bundled-2026-06-14.1",
+  generatedAt: "2026-06-14T00:00:00.000Z",
   applyMode: "next_app_restart",
   flags: {
     valueProof: { enabled: true, killSwitch: false },
-    paywallProofLed: { enabled: false, killSwitch: false },
+    paywallProofLed: { enabled: true, killSwitch: false },
     notificationRules: { enabled: false, killSwitch: false },
   },
   experiments: {
-    paywallProofLed: { enabled: false, rolloutPct: 0, salt: "" },
+    paywallProofLed: { enabled: true, rolloutPct: 20, salt: "proof-led-2026-06-14" },
   },
   paywall: {
     applyMode: "next_app_restart",
-    layoutVariant: "feature_led",
+    layoutVariant: "proof_led",
     headline: "Unlock your full Catalyst plan",
     subheadline: "Keep the features that help you act faster across audits, rewards, and cash flow.",
     featureOrder: ["audit", "rewards", "privacy"],

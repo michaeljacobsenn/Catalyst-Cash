@@ -6,8 +6,19 @@ const { spawnSync } = require("node:child_process");
 const cwd = process.cwd();
 const extraArgs = process.argv.slice(2);
 
+function getRequestedPort() {
+  const value = Number.parseInt(process.env.PW_TEST_PORT || "", 10);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
 function getFreePort() {
   return new Promise((resolve, reject) => {
+    const requestedPort = getRequestedPort();
+    if (requestedPort) {
+      resolve(requestedPort);
+      return;
+    }
+
     const server = net.createServer();
     server.unref();
     server.on("error", reject);

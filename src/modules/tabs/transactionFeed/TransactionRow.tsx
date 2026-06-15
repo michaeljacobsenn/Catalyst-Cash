@@ -1,7 +1,7 @@
 import { T } from "../../constants.js";
 import BrandMark from "../../components/BrandMark.js";
 import FinancialRow from "../../components/FinancialRow.js";
-import { BadgePercent, Trash2 } from "../../icons";
+import { BadgePercent, Edit3, Trash2 } from "../../icons";
 import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
 import {
   formatMoney,
@@ -154,6 +154,30 @@ export function TransactionRow({
             >
               {categoryLabel}
             </span>
+            <button
+              type="button"
+              onClick={onToggleReview}
+              aria-label={`Edit category for ${title}`}
+              title="Edit category rule"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 18,
+                height: 18,
+                minWidth: 18,
+                minHeight: 18,
+                border: "none",
+                borderRadius: 999,
+                background: isReviewing ? T.accent.primaryDim : "transparent",
+                color: isReviewing ? T.accent.primary : T.text.dim,
+                cursor: "pointer",
+                padding: 0,
+                flexShrink: 0,
+              }}
+            >
+              <Edit3 size={11} />
+            </button>
           </>
         )}
       </div>

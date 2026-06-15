@@ -10,6 +10,7 @@ import { useBudget } from "../contexts/BudgetContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
 import { useSettings } from "../contexts/SettingsContext.js";
+import { useSpendingForecast } from "../forecast/useSpendingForecast.js";
 import { haptic } from "../haptics.js";
 import {
   AlertTriangle,
@@ -101,6 +102,27 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
       }),
     [renewals]
   );
+  const spendingForecast = useSpendingForecast({
+    lines,
+    renewals: activeRenewals,
+    payFrequency: financialConfig.payFrequency,
+    enabled: lines.length > 0,
+  });
+  const hasForecastData =
+    spendingForecast.transactionCount > 0 ||
+    spendingForecast.historyMonthCount > 0 ||
+    spendingForecast.recurringItemCount > 0;
+  const forecastVarianceIsOver = spendingForecast.totalVariance > 0.01;
+  const forecastTone = !hasForecastData
+    ? T.text.primary
+    : forecastVarianceIsOver
+      ? T.status.red
+      : T.status.green;
+  const forecastDescriptor = !hasForecastData
+    ? "Waiting on ledger or tracked bills"
+    : forecastVarianceIsOver
+      ? `projected above ${formatBudgetMoney(spendingForecast.totalBudgetedMonthly)} monthly plan`
+      : `projected under ${formatBudgetMoney(spendingForecast.totalBudgetedMonthly)} monthly plan`;
   const hasSeedSources = hasAudit || activeRenewals.length > 0;
   const budgetLineNameKeys = useMemo(
     () => new Set(lines.map((line) => normalizeBudgetLabelKey(line.name)).filter(Boolean)),
@@ -685,7 +707,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 />
               </div>
 
-              <div data-budget-summary="flat-metric-row" data-budget-stat-layout="horizontal" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: isNarrowPhone ? 0 : 18 }}>
+              <div data-budget-summary="flat-metric-row" data-budget-stat-layout="horizontal" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(4, minmax(0, 1fr))", gap: isNarrowPhone ? 0 : 18 }}>
                 <FlatBudgetMetricCell
                   label="Planned"
                   value={formatBudgetMoney(totalAssigned)}
@@ -708,6 +730,14 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   descriptor={`${fundedBuckets || 0} funded ${fundedBuckets === 1 ? "bucket" : "buckets"}`}
                   icon={<PiggyBank size={15} />}
                   tone={T.status.green}
+                  isNarrowPhone={isNarrowPhone}
+                />
+                <FlatBudgetMetricCell
+                  label="Forecast"
+                  value={hasForecastData ? formatBudgetMoney(Math.abs(spendingForecast.totalVariance)) : "No history"}
+                  descriptor={forecastDescriptor}
+                  icon={<TrendingUp size={15} />}
+                  tone={forecastTone}
                   isNarrowPhone={isNarrowPhone}
                 />
               </div>
@@ -1082,6 +1112,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                                 <BudgetLineRow
                                   line={entry.line}
                                   actualSpend={hasAudit ? entry.actual : 0}
+                                  forecast={spendingForecast.linesById[entry.line.id]}
                                   onUpdate={(patch) => void updateLine(entry.line.id, patch)}
                                   onDelete={() => void deleteLine(entry.line.id)}
                                   readOnly={isDemoBudget}

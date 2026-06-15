@@ -44,8 +44,61 @@ const MIN_ACCEPTABLE_GRADE = Number(process.env.AUDIT_EVAL_MIN_GRADE || 90);
 const SCENARIO_FILTER = String(process.env.AUDIT_EVAL_SCENARIO_FILTER || "").trim();
 const SKIP_CHAT = process.env.AUDIT_EVAL_SKIP_CHAT === "1";
 const PRECHANGE_LOAN_COLLECTION_VARIANT = process.env.AUDIT_EVAL_PRECHANGE === "1";
+const SKIP_IDENTITY_SESSION = process.env.AUDIT_EVAL_SKIP_IDENTITY_SESSION === "1";
+const identitySessionPromises = new Map();
 
-function buildEvalHeaders(deviceId) {
+function toBase64Url(bytes) {
+  return Buffer.from(bytes)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function requireSubtleCrypto() {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Audit eval identity bootstrap requires WebCrypto support.");
+  }
+  return globalThis.crypto.subtle;
+}
+
+async function generateEvalIdentityKeyPair() {
+  const subtle = requireSubtleCrypto();
+  const keyPair = await subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const [privateKeyJwk, publicKeyJwk] = await Promise.all([
+    subtle.exportKey("jwk", keyPair.privateKey),
+    subtle.exportKey("jwk", keyPair.publicKey),
+  ]);
+  return {
+    privateKeyJwk,
+    publicKeyJwk: { kty: publicKeyJwk.kty, crv: publicKeyJwk.crv, x: publicKeyJwk.x },
+  };
+}
+
+async function signIdentityPayload(privateKeyJwk, payload) {
+  const subtle = requireSubtleCrypto();
+  const privateKey = await subtle.importKey(
+    "jwk",
+    privateKeyJwk,
+    { name: "Ed25519" },
+    false,
+    ["sign"]
+  );
+  const signature = await subtle.sign("Ed25519", privateKey, new TextEncoder().encode(String(payload || "")));
+  return toBase64Url(new Uint8Array(signature));
+}
+
+async function readJsonResponse(response) {
+  const text = await response.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { error: text };
+  }
+}
+
+function buildBootstrapHeaders(deviceId) {
   const headers = {
     "Content-Type": "application/json",
     "X-Device-ID": deviceId,
@@ -55,6 +108,64 @@ function buildEvalHeaders(deviceId) {
   };
   if (TESTING_SECRET) {
     headers["X-Catalyst-Testing-Secret"] = TESTING_SECRET;
+  }
+  return headers;
+}
+
+async function createIdentitySession(deviceId) {
+  const keyPair = await generateEvalIdentityKeyPair();
+  const headers = buildBootstrapHeaders(deviceId);
+  const challengeResponse = await fetch(TARGET_URL + "/auth/challenge", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      intent: "bootstrap",
+      publicKeyJwk: keyPair.publicKeyJwk,
+      legacyDeviceId: deviceId,
+    }),
+  });
+  const challenge = await readJsonResponse(challengeResponse);
+  if (!challengeResponse.ok) {
+    throw new Error(challenge?.error || "Identity challenge failed: HTTP " + challengeResponse.status);
+  }
+  if (!challenge?.challengeId || !challenge?.nonce || !challenge?.signingPayload) {
+    throw new Error("Identity challenge response was incomplete");
+  }
+
+  const signature = await signIdentityPayload(keyPair.privateKeyJwk, challenge.signingPayload);
+  const sessionResponse = await fetch(TARGET_URL + "/auth/session", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      publicKeyJwk: keyPair.publicKeyJwk,
+      signature,
+      legacyDeviceId: deviceId,
+    }),
+  });
+  const session = await readJsonResponse(sessionResponse);
+  if (!sessionResponse.ok) {
+    throw new Error(session?.error || "Identity session failed: HTTP " + sessionResponse.status);
+  }
+  if (!session?.token || !session?.expiresAt) {
+    throw new Error("Identity session response was incomplete");
+  }
+  return session;
+}
+
+async function getIdentitySession(deviceId) {
+  if (!identitySessionPromises.has(deviceId)) {
+    identitySessionPromises.set(deviceId, createIdentitySession(deviceId));
+  }
+  return identitySessionPromises.get(deviceId);
+}
+
+async function buildEvalHeaders(deviceId) {
+  const headers = buildBootstrapHeaders(deviceId);
+  if (!SKIP_IDENTITY_SESSION) {
+    const session = await getIdentitySession(deviceId);
+    headers.Authorization = "Bearer " + session.token;
   }
   return headers;
 }
@@ -1008,7 +1119,7 @@ async function runAuditScenario(scenario, model) {
 
   const response = await fetch(`${TARGET_URL}/audit`, {
     method: "POST",
-    headers: buildEvalHeaders(DEVICE_ID),
+    headers: await buildEvalHeaders(DEVICE_ID),
     body: JSON.stringify(requestBody),
   });
 
@@ -1170,7 +1281,7 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
 
   const response = await fetch(`${TARGET_URL}/audit`, {
     method: "POST",
-    headers: buildEvalHeaders(`${DEVICE_ID}-chat`),
+    headers: await buildEvalHeaders(`${DEVICE_ID}-chat`),
     body: JSON.stringify({
       type: "chat",
       snapshot: scrubber.scrub(prompt.prompt),

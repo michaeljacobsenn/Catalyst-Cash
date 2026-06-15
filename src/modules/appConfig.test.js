@@ -48,13 +48,13 @@ describe("app config OTA", () => {
       schemaVersion: 1,
       configVersion: "remote-1",
       flags: {
-        paywallProofLed: { enabled: false, killSwitch: false },
+        paywallProofLed: { enabled: true, killSwitch: false },
       },
       experiments: {
-        paywallProofLed: { enabled: false, rolloutPct: 0, salt: "" },
+        paywallProofLed: { enabled: true, rolloutPct: 20, salt: "proof-led-2026-06-14" },
       },
       paywall: {
-        layoutVariant: "feature_led",
+        layoutVariant: "proof_led",
       },
       notifications: {
         plaidSyncReady: {
@@ -399,7 +399,7 @@ describe("app config OTA", () => {
   it("hot-applies only flags and valueProof while leaving paywall restart-only", async () => {
     const { applyAppConfig, getPaywallConfig, getValueProofConfig } = await import("./appConfig.js");
 
-    expect(getPaywallConfig().layoutVariant).toBe("feature_led");
+    expect(getPaywallConfig().layoutVariant).toBe("proof_led");
     expect(getValueProofConfig().minDisplayCents).toBe(100);
 
     expect(applyAppConfig({
@@ -418,7 +418,7 @@ describe("app config OTA", () => {
     }, { source: "test", hotOnly: true })).toBe(true);
 
     expect(getPaywallConfig()).toMatchObject({
-      layoutVariant: "feature_led",
+      layoutVariant: "proof_led",
       headline: "Unlock your full Catalyst plan",
     });
     expect(getValueProofConfig().minDisplayCents).toBe(777);

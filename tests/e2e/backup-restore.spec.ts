@@ -44,6 +44,15 @@ const ROUND_TRIP_SEED = {
   ],
   "audit-history": [buildStoredAudit()],
   "current-audit": buildStoredAudit(),
+  "merchant-category-rules": [
+    {
+      id: "backup-rule-target",
+      pattern: "target",
+      matchMode: "contains",
+      category: "shopping",
+      _categoryUserSet: true,
+    },
+  ],
 };
 
 test("round-trips encrypted backup data after factory reset", async ({ page }) => {
@@ -97,6 +106,14 @@ test("round-trips encrypted backup data after factory reset", async ({ page }) =
   await expect.poll(() => readAppStorage(page, "audit-history"), { timeout: 5000 }).toEqual([
     expect.objectContaining({
       date: "2026-03-13",
+    }),
+  ]);
+  await expect.poll(() => readAppStorage(page, "merchant-category-rules"), { timeout: 5000 }).toEqual([
+    expect.objectContaining({
+      id: "backup-rule-target",
+      pattern: "target",
+      category: "shopping",
+      _categoryUserSet: true,
     }),
   ]);
 });

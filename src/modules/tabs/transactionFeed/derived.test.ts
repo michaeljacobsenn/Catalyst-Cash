@@ -4,6 +4,7 @@ import { HelpCircle, ShoppingCart } from "../../icons";
 import {
   analyzeTransactionRewards,
   buildCategoryBreakdown,
+  buildCategoryPeriodInsights,
   buildTransactionAccounts,
   buildTransactionCategories,
   buildTransactionStats,
@@ -35,14 +36,16 @@ describe("transaction feed derived state", () => {
     const transactions = [
       { date: "2026-04-10", amount: 12, category: "Dining", description: "Cafe", institution: "Chase", accountName: "Freedom" },
       { date: "2026-04-10", amount: 20, category: "Groceries", name: "Whole Foods", institution: "Chase", accountName: "Freedom" },
-      { date: "2026-04-09", amount: 50, category: "Travel", description: "Uber", institution: "Amex", accountName: "Gold" },
+      { date: "2026-04-09", amount: 50, category: "Travel", merchantName: "Uber", institution: "Amex", accountName: "Gold" },
     ];
 
     expect(filterTransactions(transactions as never[], { searchQuery: "uber" })).toHaveLength(1);
     expect(filterTransactions(transactions as never[], { searchQuery: "whole foods" })).toHaveLength(1);
+    expect(filterTransactions(transactions as never[], { searchQuery: "missing merchant" })).toHaveLength(0);
     expect(filterTransactions(transactions as never[], { activeCategory: "groceries" })).toHaveLength(1);
     expect(filterTransactions(transactions as never[], { activeAccount: "Chase - Freedom" })).toHaveLength(2);
     expect(filterTransactions(transactions as never[], { searchQuery: "food & drink" })).toHaveLength(1);
+    expect(filterTransactions(transactions as never[], { searchQuery: "chase" })).toHaveLength(2);
   });
 
   it("filters transactions by explicit date range", () => {
@@ -141,6 +144,52 @@ describe("transaction feed derived state", () => {
       category: "food and drink",
       amount: 65,
       pct: 100,
+    });
+  });
+
+  it("builds category period insights from the selected period and previous period", () => {
+    const transactions = [
+      { date: "2026-04-02", amount: 100, category: "Dining", description: "Bistro" },
+      { date: "2026-04-10", amount: 50, category: "Groceries", description: "Market" },
+      { date: "2026-03-12", amount: 40, category: "Dining", description: "Cafe" },
+      { date: "2026-03-22", amount: 75, category: "Groceries", description: "Market" },
+      { date: "2026-04-11", amount: 999, category: "Income", description: "Payroll", isCredit: true },
+    ];
+
+    const insights = buildCategoryPeriodInsights(transactions as never[], { ShoppingCart, HelpCircle }, {
+      dateFrom: "2026-04-01",
+      dateTo: "2026-04-30",
+    });
+
+    expect(insights).toHaveLength(2);
+    expect(insights[0]).toMatchObject({
+      category: "food and drink",
+      amount: 100,
+      previousAmount: 40,
+      deltaAmount: 60,
+      deltaPct: 150,
+      trend: "up",
+    });
+    expect(insights[1]).toMatchObject({
+      category: "groceries",
+      amount: 50,
+      previousAmount: 75,
+      deltaAmount: -25,
+      trend: "down",
+    });
+  });
+
+  it("uses the latest transaction month for category insights when no date filter is active", () => {
+    const insights = buildCategoryPeriodInsights([
+      { date: "2026-06-02", amount: 30, category: "Travel", description: "Train" },
+      { date: "2026-05-02", amount: 15, category: "Travel", description: "Train" },
+    ] as never[], { ShoppingCart, HelpCircle });
+
+    expect(insights[0]).toMatchObject({
+      category: "travel",
+      amount: 30,
+      previousAmount: 15,
+      trend: "up",
     });
   });
 

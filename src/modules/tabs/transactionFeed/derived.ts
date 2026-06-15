@@ -13,6 +13,7 @@ import {
 } from "./helpers";
 import type {
   CategoryBreakdownItem,
+  CategoryPeriodInsightItem,
   IconComponent,
   MissedOpportunitySummary,
   TransactionGroup,
@@ -123,6 +124,78 @@ function normalizeDateKey(value: string | null | undefined) {
   return parsed.toISOString().slice(0, 10);
 }
 
+function parseDateKeyAsUtc(value: string) {
+  const normalized = normalizeDateKey(value);
+  if (!normalized) return null;
+  const [year, month, day] = normalized.split("-").map(Number);
+  if (!year || !month || !day) return null;
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+function formatUtcDateKey(value: Date) {
+  return value.toISOString().slice(0, 10);
+}
+
+function addUtcDays(value: Date, days: number) {
+  const next = new Date(value);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+}
+
+function getLatestTransactionDateKey(transactions: TransactionRecord[]) {
+  let latest = "";
+  for (const transaction of transactions) {
+    const dateKey = normalizeDateKey(transaction.date);
+    if (dateKey && (!latest || dateKey > latest)) latest = dateKey;
+  }
+  return latest;
+}
+
+function resolveCategoryComparisonPeriods(
+  transactions: TransactionRecord[],
+  options: { dateFrom?: string | null; dateTo?: string | null; referenceDate?: string | Date } = {}
+) {
+  const dateFrom = parseDateKeyAsUtc(options.dateFrom || "");
+  const dateTo = parseDateKeyAsUtc(options.dateTo || "");
+  if (dateFrom && dateTo && dateFrom <= dateTo) {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const days = Math.max(1, Math.round((dateTo.getTime() - dateFrom.getTime()) / dayMs) + 1);
+    const previousEnd = addUtcDays(dateFrom, -1);
+    const previousStart = addUtcDays(previousEnd, -(days - 1));
+    return {
+      currentStart: formatUtcDateKey(dateFrom),
+      currentEnd: formatUtcDateKey(dateTo),
+      previousStart: formatUtcDateKey(previousStart),
+      previousEnd: formatUtcDateKey(previousEnd),
+    };
+  }
+
+  const referenceKey =
+    normalizeDateKey(
+      typeof options.referenceDate === "string"
+        ? options.referenceDate
+        : options.referenceDate instanceof Date
+          ? options.referenceDate.toISOString()
+          : ""
+    ) || getLatestTransactionDateKey(transactions) || normalizeDateKey(new Date().toISOString());
+  const referenceDate = parseDateKeyAsUtc(referenceKey) || new Date();
+  const currentStart = new Date(Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), 1));
+  const currentEnd = new Date(Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth() + 1, 0));
+  const previousStart = new Date(Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth() - 1, 1));
+  const previousEnd = new Date(Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), 0));
+  return {
+    currentStart: formatUtcDateKey(currentStart),
+    currentEnd: formatUtcDateKey(currentEnd),
+    previousStart: formatUtcDateKey(previousStart),
+    previousEnd: formatUtcDateKey(previousEnd),
+  };
+}
+
+function isTransactionWithinDateKeys(transaction: TransactionRecord, dateFrom: string, dateTo: string) {
+  const transactionDate = normalizeDateKey(transaction.date);
+  return Boolean(transactionDate && transactionDate >= dateFrom && transactionDate <= dateTo);
+}
+
 export function filterTransactions(
   transactions: TransactionRecord[] = [],
   {
@@ -142,15 +215,23 @@ export function filterTransactions(
   let list = transactions;
 
   if (searchQuery.trim()) {
-    const query = searchQuery.toLowerCase();
-    list = list.filter(
-      (transaction) =>
-        (transaction.description || transaction.name || "").toLowerCase().includes(query) ||
-        getCategoryLabel(transaction.category, transaction.description).toLowerCase().includes(query) ||
-        getNormalizedCategoryKey(transaction.category, transaction.description).includes(query) ||
-        (transaction.category || "").toLowerCase().includes(query) ||
-        (transaction.institution || "").toLowerCase().includes(query) ||
-        (transaction.accountName || "").toLowerCase().includes(query)
+    const query = searchQuery.trim().toLowerCase();
+    list = list.filter((transaction) =>
+      [
+        transaction.description,
+        transaction.name,
+        transaction.merchantName,
+        transaction.merchantBrand,
+        getCategoryLabel(transaction.category, transaction.description),
+        getNormalizedCategoryKey(transaction.category, transaction.description),
+        transaction.category,
+        transaction.institution,
+        transaction.accountName,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
     );
   }
 
@@ -250,6 +331,53 @@ export function buildCategoryBreakdown(
         meta: meta.icon ? meta : { color: meta.color, bg: meta.bg },
       };
     });
+}
+
+export function buildCategoryPeriodInsights(
+  transactions: TransactionRecord[] = [],
+  iconMap: Record<string, IconComponent>,
+  options: { dateFrom?: string | null; dateTo?: string | null; referenceDate?: string | Date } = {}
+): CategoryPeriodInsightItem[] {
+  const periods = resolveCategoryComparisonPeriods(transactions, options);
+  const current = new Map<string, number>();
+  const previous = new Map<string, number>();
+
+  for (const transaction of transactions) {
+    if (!isExpenseTransaction(transaction)) continue;
+    const category = getNormalizedCategoryKey(transaction.category, transaction.description);
+    if (isTransactionWithinDateKeys(transaction, periods.currentStart, periods.currentEnd)) {
+      current.set(category, (current.get(category) || 0) + transaction.amount);
+    } else if (isTransactionWithinDateKeys(transaction, periods.previousStart, periods.previousEnd)) {
+      previous.set(category, (previous.get(category) || 0) + transaction.amount);
+    }
+  }
+
+  const categories = new Set([...current.keys(), ...previous.keys()]);
+  const total = [...current.values()].reduce((sum, value) => sum + value, 0);
+
+  return [...categories]
+    .map((category) => {
+      const amount = current.get(category) || 0;
+      const previousAmount = previous.get(category) || 0;
+      const deltaAmount = amount - previousAmount;
+      const deltaPct = previousAmount > 0 ? (deltaAmount / previousAmount) * 100 : amount > 0 ? null : 0;
+      const meta = getCategoryMeta(category, iconMap);
+      return {
+        category,
+        amount,
+        previousAmount,
+        deltaAmount,
+        deltaPct,
+        trend: previousAmount === 0 && amount > 0 ? "new" : deltaAmount > 0 ? "up" : deltaAmount < 0 ? "down" : "flat",
+        pct: total > 0 ? (amount / total) * 100 : 0,
+        meta: meta.icon ? meta : { color: meta.color, bg: meta.bg },
+      } satisfies CategoryPeriodInsightItem;
+    })
+    .sort((left, right) => {
+      if (right.amount !== left.amount) return right.amount - left.amount;
+      return right.previousAmount - left.previousAmount;
+    })
+    .slice(0, 8);
 }
 
 export function analyzeTransactionRewards(

@@ -26,6 +26,13 @@ import { generateStrategy, mergeSnapshotDebts } from "../engine.js";
 import { haptic } from "../haptics.js";
 import { log } from "../logger.js";
 import { addMilestones, extractAuditMilestones, getMemoryBlock, loadMemory } from "../memory.js";
+import {
+  appendNetWorthSnapshot,
+  buildNetWorthSnapshot,
+  NET_WORTH_SNAPSHOT_LIMIT,
+  NET_WORTH_SNAPSHOTS_KEY,
+  shouldCaptureNetWorthSnapshot,
+} from "../networth/networthSnapshots.js";
 import { isLikelyAbortError, isLikelyProviderAvailabilityError, toUserFacingRequestError } from "../networkErrors.js";
 import { readOnlineStatus } from "../onlineStatus.js";
 import { getBackendProvider, getModelDisplayName, getOperationalFallbackModels, getProvider } from "../providers.js";
@@ -862,6 +869,27 @@ export function AuditProvider({ children }: AuditProviderProps) {
             });
             return next;
           });
+
+          if (shouldCaptureNetWorthSnapshot(testMode)) {
+            try {
+              const snapshot = buildNetWorthSnapshot({
+                ts: auditSessionTs,
+                date: formData.date,
+                parsedNetWorth: parsed.netWorth,
+                checking: dashboardAnchors.checking,
+                vault: dashboardAnchors.vault,
+                investments: investmentAnchorBalance,
+                debts: dashboardAnchors.debts,
+              });
+              const existingSnapshots = await db.get(NET_WORTH_SNAPSHOTS_KEY);
+              await db.set(
+                NET_WORTH_SNAPSHOTS_KEY,
+                appendNetWorthSnapshot(existingSnapshots, snapshot, { maxPoints: NET_WORTH_SNAPSHOT_LIMIT })
+              );
+            } catch (error) {
+              log.warn("audit", "Failed to persist net-worth snapshot", { error });
+            }
+          }
 
           try {
             const newMilestones = extractAuditMilestones(parsed, history) as string[];

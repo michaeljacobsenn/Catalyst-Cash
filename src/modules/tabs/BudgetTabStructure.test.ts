@@ -445,19 +445,20 @@ describe("Budget tab structure", () => {
     expect(branchSource).toContain('? "over budget this cycle"');
   });
 
-  it("populated state command center renders a horizontal flat metric row for Planned, Spent, Month Progress", async () => {
+  it("populated state command center renders a horizontal flat metric row for Planned, Spent, Month Progress, and Forecast", async () => {
     const populatedSource = getPopulatedBranchSource(await readBudgetSource());
     const rowStart = populatedSource.indexOf('data-budget-summary="flat-metric-row"');
     const rowSource = populatedSource.slice(rowStart, populatedSource.indexOf('data-budget-allocation-row="flat"', rowStart));
 
     expect(rowStart).toBeGreaterThanOrEqual(0);
     expect(rowSource).toContain('data-budget-stat-layout="horizontal"');
-    expect(rowSource).toContain('gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))"');
-    expect(rowSource.match(/<FlatBudgetMetricCell/g)).toHaveLength(3);
+    expect(rowSource).toContain('gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(4, minmax(0, 1fr))"');
+    expect(rowSource.match(/<FlatBudgetMetricCell/g)).toHaveLength(4);
     expect(rowSource).not.toContain("<StatCard");
     expect(rowSource).toContain('label="Planned"');
     expect(rowSource).toContain('label="Spent"');
     expect(rowSource).toContain('label="Month Progress"');
+    expect(rowSource).toContain('label="Forecast"');
   });
 
   it("populated state command center does not render a bespoke DEMO PLAN inset block", async () => {

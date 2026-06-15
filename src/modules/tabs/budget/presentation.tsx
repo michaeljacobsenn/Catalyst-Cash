@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 
 import type { BudgetLine } from "../../contexts/BudgetContext.js";
+import type { ForecastLineProjection } from "../../forecast/spendingForecast.js";
 
 import { BUCKET_CONFIG } from "../../budgetEngine.js";
 import { T } from "../../constants.js";
@@ -160,12 +161,13 @@ export function AddLineForm({ bucket, onAdd, onCancel }: AddLineFormProps) {
 interface BudgetLineRowProps {
   line: BudgetLine;
   actualSpend: number;
+  forecast?: ForecastLineProjection | undefined;
   onUpdate: (patch: Partial<BudgetLine>) => void;
   onDelete: () => void;
   readOnly?: boolean;
 }
 
-export function BudgetLineRow({ line, actualSpend, onUpdate, onDelete, readOnly = false }: BudgetLineRowProps) {
+export function BudgetLineRow({ line, actualSpend, forecast, onUpdate, onDelete, readOnly = false }: BudgetLineRowProps) {
   const { isNarrowPhone } = useResponsiveLayout();
   const shouldAutoFocus = typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer:fine)").matches);
   const [editingAmount, setEditingAmount] = useState(false);
@@ -185,6 +187,15 @@ export function BudgetLineRow({ line, actualSpend, onUpdate, onDelete, readOnly 
       ? `${formatBudgetCompact(Math.abs(remaining))} over`
       : `${formatBudgetCompact(Math.max(remaining, 0))} left`
     : "Waiting";
+  const hasForecast = Boolean(forecast && (forecast.projected > 0 || forecast.upcomingRecurring > 0 || forecast.historicalAverage > 0 || forecast.currentSpend > 0));
+  const forecastTone = forecast?.status === "over" ? T.status.red : forecast?.status === "under" ? T.status.green : T.text.secondary;
+  const forecastLabel = forecast
+    ? forecast.status === "over"
+      ? `${formatBudgetCompact(Math.abs(forecast.variance))} forecast over`
+      : forecast.status === "under"
+        ? `${formatBudgetCompact(Math.abs(forecast.variance))} forecast under`
+        : "On plan forecast"
+    : "";
 
   return (
     <div
@@ -246,6 +257,16 @@ export function BudgetLineRow({ line, actualSpend, onUpdate, onDelete, readOnly 
               <span style={{ fontSize: 10, color: isOver ? T.status.red : isWarning ? T.status.amber : T.status.green, fontWeight: 850 }}>
                 {compactStatus}
               </span>
+              {hasForecast ? (
+                <span data-budget-line-forecast={forecast?.status} style={{ fontSize: 10, color: forecastTone, fontWeight: 850 }}>
+                  {forecastLabel}
+                </span>
+              ) : null}
+              {forecast && forecast.upcomingRecurring > 0 ? (
+                <span style={{ fontSize: 10, color: T.text.dim, fontWeight: 800 }}>
+                  +{formatBudgetCompact(forecast.upcomingRecurring)} scheduled
+                </span>
+              ) : null}
             </div>
           </div>
         </div>

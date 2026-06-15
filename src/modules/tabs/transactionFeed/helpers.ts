@@ -288,6 +288,10 @@ export function getCategoryLabel(category: string | null | undefined, descriptio
   return CATEGORY_LABELS[key] || key.replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+export function getKnownTransactionCategoryKeys() {
+  return Object.keys(CATEGORY_LABELS).sort();
+}
+
 function cleanPeerTransferName(value?: string | null) {
   return String(value || "")
     .replace(/\b(?:zelle|venmo|cash\s*app|cashapp|paypal)\b/gi, " ")

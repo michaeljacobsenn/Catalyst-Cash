@@ -23,6 +23,7 @@ interface FilterControlLabels {
 interface FilterControlCounts {
   categories: number;
   accounts: number;
+  rules: number;
 }
 
 interface FilterControlsProps {
@@ -42,6 +43,7 @@ interface FilterControlsProps {
   onToggleFilters: () => void;
   onClearFilters: () => void;
   onOpenPicker: (kind: FilterPickerKind) => void;
+  onOpenRules: () => void;
 }
 
 export function FilterControls({
@@ -61,6 +63,7 @@ export function FilterControls({
   onToggleFilters,
   onClearFilters,
   onOpenPicker,
+  onOpenRules,
 }: FilterControlsProps) {
   const { searchQuery, activeCategory, activeAccount, timeframe, customDateFrom, customDateTo } = filterState;
 
@@ -114,7 +117,10 @@ export function FilterControls({
                 <span className="txn-filter-kicker">Ledger Filters</span>
                 <div className="txn-filter-title">Refine Transaction History</div>
               </div>
-              {hasFilters && <button type="button" onClick={onClearFilters} className="txn-clear-filters">Clear All</button>}
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <button type="button" onClick={onOpenRules} className="txn-clear-filters">Rules {counts.rules ? `(${counts.rules})` : ""}</button>
+                {hasFilters && <button type="button" onClick={onClearFilters} className="txn-clear-filters">Clear All</button>}
+              </div>
             </div>
 
             <div className="txn-filter-section">

@@ -28,6 +28,21 @@ describe("Dashboard visual treatment", () => {
     expect(nextActionSource).not.toContain("color: T.accent.primary");
   });
 
+  it("surfaces the spending forecast as one compact Money Snapshot indicator", async () => {
+    const dashboardSource = await readText("src/modules/tabs/DashboardTab.tsx");
+    const capitalSource = sliceBetween(dashboardSource, 'aria-labelledby="money-snapshot-capital-position"', "</section>");
+
+    expect(dashboardSource).toContain("useSpendingForecast({");
+    expect(dashboardSource).toContain("renewals: activeRenewals");
+    expect(dashboardSource).toContain("payFrequency");
+    expect(dashboardSource).toContain("const ForecastTrendIcon = forecastVarianceIsOver ? TrendingUp : TrendingDown");
+    expect(dashboardSource).toContain("No history");
+    expect(dashboardSource).toContain("Waiting on ledger or tracked bills");
+    expect(capitalSource).toContain('data-dashboard-forecast-indicator="true"');
+    expect(capitalSource).toContain("ForecastTrendIcon");
+    expect(capitalSource).toContain("displayDashboardForecastValue");
+  });
+
   it("uses calm primary-risk language when the safety model is stable", async () => {
     const dashboardSource = await readText("src/modules/tabs/DashboardTab.tsx");
 

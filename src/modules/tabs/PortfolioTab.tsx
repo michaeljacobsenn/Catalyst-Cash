@@ -1,5 +1,4 @@
   import React,{ Suspense,lazy,useEffect,useState,type Dispatch,type SetStateAction } from "react";
-  import type { BankAccount,Card } from "../../types/index.js";
   import { T } from "../constants.js";
   import { BadgePercent, FileText, Gift, Vault } from "../icons";
   import { ViewToggle } from "../ui.js";
@@ -84,8 +83,6 @@ const PortfolioViewFallback = () => (
 export default function PortfolioTab({ onConnectPlaid, onDemoAudit, proEnabled = false, privacyMode = false, themeTick = 0 }: PortfolioTabProps) {
   const [activeView, setActiveView] = useState<PortfolioView>("vault");
   const [mountedViews, setMountedViews] = useState<Set<PortfolioView>>(() => new Set(["vault"]));
-  const _portfolioTypesAnchor: { cards?: Card[]; bankAccounts?: BankAccount[] } = {};
-  void _portfolioTypesAnchor;
 
   React.useEffect(() => {
     if (typeof window === "undefined") return;

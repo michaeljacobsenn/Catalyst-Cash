@@ -11,35 +11,11 @@ import { buildDemoTransactions } from "../demoScenario.js";
 import { haptic } from "../haptics.js";
 import {
   AlertCircle,
-  ArrowDownLeft,
   ArrowLeft,
-  ArrowUpRight,
-  Baby,
-  Banknote,
-  Briefcase,
-  Building2,
-  Car,
-  CreditCard,
   Download,
-  Dumbbell,
   FileText,
-  Gamepad2,
-  Gift,
-  GraduationCap,
-  Heart,
-  HelpCircle,
-  Home,
-  Landmark,
-  PiggyBank,
-  Plane,
   RefreshCw,
-  ShoppingCart,
-  Stethoscope,
   Trash2,
-  Utensils,
-  Wifi,
-  Wrench,
-  Zap,
 } from "../icons";
 import { log } from "../logger.js";
 import { getConnections } from "../plaid/connectionState.js";
@@ -61,7 +37,7 @@ import "./TransactionFeed.css";
 import ProBanner from "./ProBanner.js";
 import {
   analyzeTransactionRewards,
-  buildCategoryBreakdown,
+  buildCategoryPeriodInsights,
   buildTransactionAccounts,
   buildTransactionCategories,
   buildTransactionStats,
@@ -72,6 +48,7 @@ import {
 import {
   buildCSV,
   getCategoryLabel,
+  getKnownTransactionCategoryKeys,
 } from "./transactionFeed/helpers";
 import {
   createTransactionFeedFilterState,
@@ -81,20 +58,26 @@ import {
   transactionFeedFilterReducer,
   type TransactionFeedTimeframeKey,
 } from "./transactionFeed/model";
+import {
+  applyMerchantCategoryRules,
+} from "./transactionFeed/merchantCategoryRules";
+import { useDebouncedTransactionSearch } from "./transactionFeed/search";
+import { CATEGORY_ICON_MAP } from "./transactionFeed/categoryIcons";
 import { CategoryBreakdownSheet } from "./transactionFeed/CategoryBreakdownSheet";
 import { ExportMenu } from "./transactionFeed/ExportMenu";
 import { FilterControls, type FilterPickerKind } from "./transactionFeed/FilterControls";
 import { FilterPickerDrawer } from "./transactionFeed/FilterPickerDrawer";
+import { MerchantCategoryRulesDrawer } from "./transactionFeed/MerchantCategoryRulesDrawer";
 import { MissedOpportunityBanner, TransactionStatsHeader } from "./transactionFeed/StatsHeader";
 import { TransactionResultsList } from "./transactionFeed/TransactionResultsList";
 import { TransactionReviewDrawer } from "./transactionFeed/TransactionReviewDrawer";
 import type {
-  IconComponent,
   LegacyTransactionResult,
   PlaidConnection,
   TransactionLinkOverrideMap,
   TransactionRecord,
 } from "./transactionFeed/types";
+import { useMerchantCategoryRules } from "./transactionFeed/useMerchantCategoryRules";
 import { useTransactionFeedGestures } from "./transactionFeed/useTransactionFeedGestures";
 
 const ACTIVE_OFFERS_KEY = "cw-active-offers";
@@ -257,33 +240,6 @@ interface TransactionFeedProps {
   onDemoAudit?: () => void;
 }
 
-const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
-  AlertCircle,
-  ArrowDownLeft,
-  ArrowUpRight,
-  Baby,
-  Banknote,
-  Briefcase,
-  Building2,
-  Car,
-  CreditCard,
-  Dumbbell,
-  Gamepad2,
-  Gift,
-  GraduationCap,
-  Heart,
-  HelpCircle,
-  Home,
-  Landmark,
-  PiggyBank,
-  Plane,
-  ShoppingCart,
-  Stethoscope,
-  Utensils,
-  Wifi,
-  Wrench,
-  Zap,
-};
 export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid, embedded = false, onDemoAudit }: TransactionFeedProps) {
   const [showPaywall, setShowPaywall] = useState(false);
   const { cards, bankAccounts } = usePortfolio();
@@ -308,9 +264,11 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     timeframe,
     visibleCount,
   } = filterState;
+  const debouncedSearchQuery = useDebouncedTransactionSearch(searchQuery);
   const [showFilters, setShowFilters] = useState(false);
   const [filterPicker, setFilterPicker] = useState<FilterPickerKind | null>(null);
   const [filterPickerSearch, setFilterPickerSearch] = useState("");
+  const [showCategoryRules, setShowCategoryRules] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [reviewingTransactionId, setReviewingTransactionId] = useState<string | null>(null);
@@ -364,6 +322,14 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   useEffect(() => {
     db.get(ACTIVE_OFFERS_KEY).then(value => setActiveOffers(normalizeRewardOffers(value))).catch(() => setActiveOffers([]));
   }, []);
+  const {
+    merchantCategoryRules,
+    handleSaveMerchantCategoryRule,
+    handleDeleteMerchantCategoryRule,
+  } = useMerchantCategoryRules({
+    onRuleSaved: () => setReviewingTransactionId(null),
+    toast: appWindow.toast,
+  });
 
   // ── Refresh from Plaid ──
   const handleRefresh = useCallback(async () => {
@@ -460,19 +426,27 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     () => hydrateTransactionAccounts(visibleTransactions, cards, bankAccounts),
     [bankAccounts, cards, visibleTransactions]
   );
-  const categories = useMemo(() => buildTransactionCategories(hydratedTransactions), [hydratedTransactions]);
-  const accounts = useMemo(() => buildTransactionAccounts(hydratedTransactions), [hydratedTransactions]);
+  const categorizedTransactions = useMemo(
+    () => applyMerchantCategoryRules(hydratedTransactions, merchantCategoryRules),
+    [hydratedTransactions, merchantCategoryRules]
+  );
+  const categories = useMemo(() => buildTransactionCategories(categorizedTransactions), [categorizedTransactions]);
+  const ruleCategoryOptions = useMemo(
+    () => Array.from(new Set([...getKnownTransactionCategoryKeys(), ...categories, ...merchantCategoryRules.map(rule => rule.category)])).sort(),
+    [categories, merchantCategoryRules]
+  );
+  const accounts = useMemo(() => buildTransactionAccounts(categorizedTransactions), [categorizedTransactions]);
   const availableDateRange = useMemo(() => {
     let min = "";
     let max = "";
-    for (const transaction of hydratedTransactions) {
+    for (const transaction of categorizedTransactions) {
       const dateKey = normalizeTransactionDateKey(transaction.date);
       if (!dateKey) continue;
       if (!min || dateKey < min) min = dateKey;
       if (!max || dateKey > max) max = dateKey;
     }
     return { min, max };
-  }, [hydratedTransactions]);
+  }, [categorizedTransactions]);
   const availableTimeframeOptions = useMemo(
     () =>
       TIMEFRAME_OPTIONS.filter(option => {
@@ -507,20 +481,26 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       max: availableDateRange.max,
     });
   }, [availableDateRange.max, availableDateRange.min, timeframe]);
-  const filtered = useMemo(
+  const filteredLedgerScope = useMemo(
     () =>
-      filterTransactions(hydratedTransactions, {
-        searchQuery,
+      filterTransactions(categorizedTransactions, {
+        searchQuery: debouncedSearchQuery,
         activeCategory,
         activeAccount,
+      }),
+    [categorizedTransactions, debouncedSearchQuery, activeCategory, activeAccount]
+  );
+  const filtered = useMemo(
+    () =>
+      filterTransactions(filteredLedgerScope, {
         dateFrom: activeDateRange.dateFrom,
         dateTo: activeDateRange.dateTo,
       }),
-    [hydratedTransactions, searchQuery, activeCategory, activeAccount, activeDateRange.dateFrom, activeDateRange.dateTo]
+    [filteredLedgerScope, activeDateRange.dateFrom, activeDateRange.dateTo]
   );
   const trackedActiveOffers = useMemo(
-    () => hydrateRewardOffersWithTransactions(activeOffers, hydratedTransactions as never[]),
-    [activeOffers, hydratedTransactions]
+    () => hydrateRewardOffersWithTransactions(activeOffers, categorizedTransactions as never[]),
+    [activeOffers, categorizedTransactions]
   );
   const rewardAnalysis = useMemo(
     () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, trackedActiveOffers),
@@ -533,8 +513,12 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   );
   const stats = useMemo(() => buildTransactionStats(displayTransactions), [displayTransactions]);
   const categoryBreakdown = useMemo(
-    () => buildCategoryBreakdown(displayTransactions, categoryIconMap),
-    [categoryIconMap, displayTransactions]
+    () =>
+      buildCategoryPeriodInsights(filteredLedgerScope, categoryIconMap, {
+        dateFrom: activeDateRange.dateFrom,
+        dateTo: activeDateRange.dateTo,
+      }),
+    [activeDateRange.dateFrom, activeDateRange.dateTo, categoryIconMap, filteredLedgerScope]
   );
   const missedOpportunities = rewardAnalysis.summary;
   const reviewingTransaction = useMemo(
@@ -635,6 +619,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     setShowFilters(false);
     setFilterPicker(null);
     setFilterPickerSearch("");
+    setShowCategoryRules(false);
   }, []);
 
   const handleClearLedger = useCallback(async () => {
@@ -702,7 +687,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       delete drawerElementRef.current.dataset.dragging;
     }
   }, [clearDrawerAnimationFrame]);
-  const drawerOpen = Boolean(filterPicker || (reviewingTransaction && reviewingTransaction.rewardComparison));
+  const drawerOpen = Boolean(filterPicker || showCategoryRules || reviewingTransaction);
   useEffect(() => () => resetDrawerGesture(), [resetDrawerGesture]);
   useEffect(() => {
     if (!drawerOpen) return;
@@ -790,12 +775,26 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     haptic.light();
     resetDrawerGesture();
     setFilterPicker(kind);
+    setShowCategoryRules(false);
     setFilterPickerSearch("");
+  }, [resetDrawerGesture]);
+  const openCategoryRulesDrawer = useCallback(() => {
+    haptic.light();
+    resetDrawerGesture();
+    setFilterPicker(null);
+    setFilterPickerSearch("");
+    setShowCategoryRules(true);
   }, [resetDrawerGesture]);
   const closeFilterPicker = useCallback(() => {
     animateDrawerClosed(() => {
       setFilterPicker(null);
       setFilterPickerSearch("");
+      resetDrawerGesture(false);
+    });
+  }, [animateDrawerClosed, resetDrawerGesture]);
+  const closeCategoryRulesDrawer = useCallback(() => {
+    animateDrawerClosed(() => {
+      setShowCategoryRules(false);
       resetDrawerGesture(false);
     });
   }, [animateDrawerClosed, resetDrawerGesture]);
@@ -1287,6 +1286,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             counts={{
               categories: categories.length,
               accounts: accounts.length,
+              rules: merchantCategoryRules.length,
             }}
             availableHistoryLabel={availableHistoryLabel}
             availableTimeframeOptions={availableTimeframeOptions}
@@ -1299,6 +1299,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             }}
             onClearFilters={clearFilters}
             onOpenPicker={openFilterPicker}
+            onOpenRules={openCategoryRulesDrawer}
           />
         )}
 
@@ -1457,15 +1458,26 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           gestureHandlers={drawerGestureHandlers}
         />
       )}
-      {reviewingTransaction && reviewingTransaction.rewardComparison && (
+      {showCategoryRules && (
+        <MerchantCategoryRulesDrawer
+          drawerRef={drawerElementRef}
+          rules={merchantCategoryRules}
+          onDeleteRule={handleDeleteMerchantCategoryRule}
+          onClose={closeCategoryRulesDrawer}
+          gestureHandlers={drawerGestureHandlers}
+        />
+      )}
+      {reviewingTransaction && (
         <TransactionReviewDrawer
           drawerRef={drawerElementRef}
           transaction={reviewingTransaction}
+          categoryOptions={ruleCategoryOptions}
           cardGroups={cardGroups}
           activeCreditCards={activeCreditCards}
           paymentCardSearch={paymentCardSearch}
           setPaymentCardSearch={setPaymentCardSearch}
           onClose={closePaymentDrawer}
+          onSaveCategoryRule={handleSaveMerchantCategoryRule}
           onOverrideTransactionLink={handleOverrideTransactionLink}
           gestureHandlers={drawerGestureHandlers}
         />

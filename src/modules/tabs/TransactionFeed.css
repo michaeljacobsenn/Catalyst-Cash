@@ -361,7 +361,8 @@
   text-transform: uppercase;
 }
 
-.txn-date-field input {
+.txn-date-field input,
+.txn-date-field select {
   width: 100%;
   min-width: 0;
   min-height: 38px;

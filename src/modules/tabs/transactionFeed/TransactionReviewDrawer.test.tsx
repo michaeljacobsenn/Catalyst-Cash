@@ -66,11 +66,13 @@ describe("TransactionReviewDrawer", () => {
       <TransactionReviewDrawer
         drawerRef={React.createRef<HTMLElement>()}
         transaction={transaction}
+        categoryOptions={["groceries", "shopping"]}
         cardGroups={[]}
         activeCreditCards={[]}
         paymentCardSearch=""
         setPaymentCardSearch={vi.fn()}
         onClose={vi.fn()}
+        onSaveCategoryRule={vi.fn()}
         onOverrideTransactionLink={onOverrideTransactionLink}
         gestureHandlers={noopGestures}
       />

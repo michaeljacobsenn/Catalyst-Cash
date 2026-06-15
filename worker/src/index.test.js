@@ -1526,15 +1526,15 @@ describe("worker CORS config origins", () => {
       applyMode: "next_app_restart",
       flags: {
         valueProof: { enabled: true, killSwitch: false },
-        paywallProofLed: { enabled: false, killSwitch: false },
+        paywallProofLed: { enabled: true, killSwitch: false },
         notificationRules: { enabled: false, killSwitch: false },
       },
       experiments: {
-        paywallProofLed: { enabled: false, rolloutPct: 0, salt: "" },
+        paywallProofLed: { enabled: true, rolloutPct: 20, salt: "proof-led-2026-06-14" },
       },
       paywall: {
         applyMode: "next_app_restart",
-        layoutVariant: "feature_led",
+        layoutVariant: "proof_led",
         featureOrder: ["audit", "rewards", "privacy"],
         proofThresholds: {
           minRewardsCents: 500,
