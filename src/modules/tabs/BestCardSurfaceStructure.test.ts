@@ -209,6 +209,13 @@ describe("Best Card surface structure", () => {
     expect(source.slice(emptyWalletReturn)).not.toContain("useMemo(");
   });
 
+  it("caps visible recent Best Card searches to the last three", async () => {
+    const source = await readBestCardSource();
+
+    expect(source).toContain("searchHistory.slice(0, 3)");
+    expect(source).not.toContain("searchHistory.slice(0, 4)");
+  });
+
   it("uses the shared compact Pro banner and plain icon treatment for empty Rewards and Best Card states", async () => {
     const source = await readBestCardSource();
     const emptyWalletStart = source.indexOf("if (activeCreditCards.length === 0)");

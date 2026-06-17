@@ -115,24 +115,32 @@ describe("OtherAssetsSection row layout", () => {
 
     const assetTitleLine = container?.querySelector('[data-variant="vault-other-asset"] [data-vault-row-title-line="true"]');
     const assetChipLine = container?.querySelector('[data-variant="vault-other-asset"] [data-vault-row-chip-line="true"]');
+    const assetValueAction = container?.querySelector('[data-variant="vault-other-asset"] [data-vault-row-value-action="true"]');
     expect(assetTitleLine?.textContent).toContain("2018 Honda Civic With Extended Trim Name");
+    expect(assetTitleLine?.textContent).toContain("$8,500.00");
     expect(assetTitleLine?.textContent).not.toContain("ILLIQUID");
+    expect(assetValueAction?.textContent).toContain("$8,500.00");
     expect(assetChipLine?.textContent).toContain("ILLIQUID");
     expect(assetChipLine?.textContent).toContain("Excluded");
     expect(assetChipLine?.textContent).toContain("Include");
-    expect((assetChipLine as HTMLElement | null)?.style.marginTop).toBe("2px");
+    expect((assetChipLine as HTMLElement | null)?.style.marginTop).toBe("0px");
 
     const debtTitleLine = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-title-line="true"]');
     const debtChipLine = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-chip-line="true"]');
     const debtMetaLine = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-meta="true"]');
+    const debtValueAction = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-value-action="true"]');
     expect(debtTitleLine?.textContent).toContain("Old Utility Collection With A Long Creditor Name");
+    expect(debtTitleLine?.textContent).toContain("$760.00");
     expect(debtTitleLine?.textContent).not.toContain("COLLECTIONS");
+    expect(debtValueAction?.textContent).toContain("$760.00");
     expect(debtChipLine?.textContent).toContain("COLLECTIONS");
     expect(debtChipLine?.textContent).toContain("ACTIVE");
     expect(debtChipLine?.textContent).toContain("Excluded");
     expect(debtChipLine?.textContent).toContain("Include");
-    expect((debtChipLine as HTMLElement | null)?.style.marginTop).toBe("2px");
+    expect((debtChipLine as HTMLElement | null)?.style.marginTop).toBe("0px");
     expect(debtMetaLine?.textContent).toBe("Collector: Northstar Recovery · Original: Metro Utilities");
+    expect(debtTitleLine?.compareDocumentPosition(debtChipLine as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(debtChipLine?.compareDocumentPosition(debtMetaLine as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("places savings goal target metadata between the name and progress row", () => {

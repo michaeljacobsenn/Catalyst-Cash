@@ -64,11 +64,9 @@ export default function RecentMerchantChips({
       </div>
       <div
         style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: isNarrowPhone ? "flex-start" : "flex-start",
+          display: "grid",
+          gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(auto-fit, minmax(220px, 1fr))",
           gap: 7,
-          flexWrap: "wrap",
           minWidth: 0,
         }}
       >
@@ -78,59 +76,56 @@ export default function RecentMerchantChips({
             data-best-card-recent-chip="true"
             title={`${merchant.name} · ${formatRewardCategoryLabel(merchant.category)}`}
             style={{
-              maxWidth: isNarrowPhone ? "min(100%, 210px)" : 240,
-              minHeight: 30,
-              borderRadius: 999,
+              width: "100%",
+              maxWidth: "100%",
+              minHeight: 36,
+              borderRadius: 18,
               border: `1px solid ${T.border.subtle}`,
               background: T.bg.surface,
               color: T.text.secondary,
               display: "inline-flex",
-              alignItems: "center",
+              alignItems: "stretch",
               gap: 6,
               minWidth: 0,
-              overflow: "hidden",
+              overflow: "visible",
             }}
           >
             <button
               type="button"
               onClick={() => onSelect(merchant)}
               style={{
+                width: "100%",
                 flex: "1 1 auto",
-                minHeight: 30,
+                minHeight: 36,
                 minWidth: 0,
                 border: "none",
                 background: "transparent",
                 color: T.text.secondary,
-                padding: "0 0 0 10px",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
+                padding: "7px 0 7px 12px",
+                display: "grid",
+                alignContent: "center",
+                justifyItems: "start",
+                gap: 2,
                 cursor: "pointer",
                 font: "inherit",
+                textAlign: "left",
               }}
             >
               <span
+                data-best-card-recent-name="true"
                 style={{
                   minWidth: 0,
                   maxWidth: "100%",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
+                  overflow: "visible",
+                  overflowWrap: "anywhere",
+                  whiteSpace: "normal",
                   fontSize: 11,
                   fontWeight: 750,
+                  lineHeight: 1.15,
                 }}
               >
                 {merchant.name}
               </span>
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 1,
-                  height: 14,
-                  background: T.border.subtle,
-                  flexShrink: 0,
-                }}
-              />
               <span style={{ color: T.text.dim, fontSize: 9, fontFamily: T.font.mono, textTransform: "uppercase", flexShrink: 0 }}>
                 {formatRewardCategoryLabel(merchant.category)}
               </span>

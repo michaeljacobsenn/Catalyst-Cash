@@ -2,7 +2,6 @@ import type { Dispatch,SetStateAction } from "react";
 import { useMemo,useState } from "react";
 import type { BankAccount,NonCardDebt,OtherAsset,SavingsGoal } from "../../types/index.js";
 import AnimatedCollapse from "../components/AnimatedCollapse.js";
-import FinancialRow from "../components/FinancialRow.js";
 import { Mono } from "../components.js";
 import { T } from "../constants.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -301,11 +300,14 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
         flexWrap: "wrap" as const,
         minWidth: 0,
         width: "100%",
-        marginTop: 2,
+        marginTop: 0,
     };
+    const rowSummaryStackStyle = { display: "grid", gap: 2, minWidth: 0 };
+    const rowTitleLineStyle = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8, minWidth: 0 };
+    const rowValueActionStyle = { display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: 8, minWidth: 0, flexShrink: 0 };
     const rowMetaLineStyle = {
         minWidth: 0,
-        marginTop: 5,
+        marginTop: 1,
         color: T.text.dim,
         fontSize: 10,
         lineHeight: 1.35,
@@ -749,93 +751,86 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                         const equity = getLinkedAssetDebtEquity(asset, linkedDebt);
                                         if (editingAssetIndex !== i) {
                                             const assetTitle = (
-                                                <div data-vault-row-title-line="true" style={{ minWidth: 0 }}>
-                                                    <span data-vault-row-title="true" style={rowTitleTextStyle(13)}>
-                                                        {asset.name || "Unnamed"}
-                                                    </span>
-                                                </div>
-                                            );
-                                            const assetValue = (
-                                                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexShrink: 0 }}>
-                                                    <Mono size={13} weight={700} color={T.accent.copper}>
-                                                        {formatPortfolioMoney(asset.value || 0, privacyMode)}
-                                                    </Mono>
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.preventDefault();
-                                                            e.stopPropagation();
-                                                            setEditingAssetIndex(i);
-                                                        }}
-                                                        aria-label={`Edit ${asset.name || "other asset"}`}
-                                                        style={editIconButtonStyle}
-                                                        className="hover-btn"
-                                                    >
-                                                        <Edit3 size={11} />
-                                                    </button>
-                                                </div>
-                                            );
-                                            const assetMeta = (
-                                                <div data-vault-row-chip-line="true" style={rowChipLineStyle}>
-                                                    <Badge
-                                                        variant="outline"
-                                                        style={{
-                                                            fontSize: 8,
-                                                            padding: "1px 5px",
-                                                            color: asset.liquid ? T.accent.emerald : T.text.dim,
-                                                            borderColor: asset.liquid ? `${T.accent.emerald}40` : T.border.default,
-                                                        }}
-                                                    >
-                                                        {asset.liquid ? "LIQUID" : "ILLIQUID"}
-                                                    </Badge>
-                                                    {linkedDebt && (
+                                                <div data-vault-row="other-asset" style={rowSummaryStackStyle}>
+                                                    <div data-vault-row-title-line="true" style={rowTitleLineStyle}>
+                                                        <span data-vault-row-title="true" style={rowTitleTextStyle(13)}>
+                                                            {asset.name || "Unnamed"}
+                                                        </span>
+                                                        <div data-vault-row-value-action="true" style={rowValueActionStyle}>
+                                                            <Mono size={13} weight={700} color={T.accent.copper}>
+                                                                {formatPortfolioMoney(asset.value || 0, privacyMode)}
+                                                            </Mono>
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.preventDefault();
+                                                                    e.stopPropagation();
+                                                                    setEditingAssetIndex(i);
+                                                                }}
+                                                                aria-label={`Edit ${asset.name || "other asset"}`}
+                                                                style={editIconButtonStyle}
+                                                                className="hover-btn"
+                                                            >
+                                                                <Edit3 size={11} />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    <div data-vault-row-chip-line="true" style={rowChipLineStyle}>
                                                         <Badge
                                                             variant="outline"
-                                                            style={{ ...linkedBadgeStyle, color: T.status.amber, borderColor: `${T.status.amber}40` }}
+                                                            style={{
+                                                                fontSize: 8,
+                                                                padding: "1px 5px",
+                                                                color: asset.liquid ? T.accent.emerald : T.text.dim,
+                                                                borderColor: asset.liquid ? `${T.accent.emerald}40` : T.border.default,
+                                                            }}
                                                         >
-                                                            <Link2 size={7} /> {linkedDebt.name}
+                                                            {asset.liquid ? "LIQUID" : "ILLIQUID"}
                                                         </Badge>
-                                                    )}
-                                                    <span style={inclusionChipStyle(T.accent.copper, isExcluded)}>
-                                                        {isExcluded ? "Excluded" : "Counted"}
-                                                    </span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.preventDefault();
-                                                            e.stopPropagation();
-                                                            setOtherAssetExcluded(asset, i, !isExcluded);
-                                                        }}
-                                                        title="Controls whether this asset is included in the Portfolio Snapshot total. The value still shows here."
-                                                        style={inclusionButtonStyle(T.accent.copper, isExcluded)}
-                                                    >
-                                                        {isExcluded ? "Include" : "Exclude"}
-                                                    </button>
-                                                    {equity !== null && (
-                                                        <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 9, fontWeight: 700, color: equity >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
-                                                            {equity >= 0
-                                                                ? <TrendingUp size={9} color={T.status.green} />
-                                                                : <TrendingDown size={9} color={T.status.red} />
-                                                            }
-                                                            {equity >= 0 ? "+" : ""}{formatPortfolioMoney(equity, privacyMode)} equity
+                                                        {linkedDebt && (
+                                                            <Badge
+                                                                variant="outline"
+                                                                style={{ ...linkedBadgeStyle, color: T.status.amber, borderColor: `${T.status.amber}40` }}
+                                                            >
+                                                                <Link2 size={7} /> {linkedDebt.name}
+                                                            </Badge>
+                                                        )}
+                                                        <span style={inclusionChipStyle(T.accent.copper, isExcluded)}>
+                                                            {isExcluded ? "Excluded" : "Counted"}
                                                         </span>
-                                                    )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                                setOtherAssetExcluded(asset, i, !isExcluded);
+                                                            }}
+                                                            title="Controls whether this asset is included in the Portfolio Snapshot total. The value still shows here."
+                                                            style={inclusionButtonStyle(T.accent.copper, isExcluded)}
+                                                        >
+                                                            {isExcluded ? "Include" : "Exclude"}
+                                                        </button>
+                                                        {equity !== null && (
+                                                            <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 9, fontWeight: 700, color: equity >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
+                                                                {equity >= 0
+                                                                    ? <TrendingUp size={9} color={T.status.green} />
+                                                                    : <TrendingDown size={9} color={T.status.red} />
+                                                                }
+                                                                {equity >= 0 ? "+" : ""}{formatPortfolioMoney(equity, privacyMode)} equity
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             );
                                             return (
-                                                <FinancialRow
+                                                <div
                                                     key={i}
-                                                    variant="flat"
-                                                    title={assetTitle}
-                                                    value={assetValue}
-                                                    dataVariant="vault-other-asset"
-                                                    style={vaultLeafRowStyle(i >= otherAssets.length - 1)}
-                                                    gridStyle={{ gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start" }}
+                                                    data-financial-row="true"
+                                                    data-variant="vault-other-asset"
+                                                    style={{ ...vaultLeafRowStyle(i >= otherAssets.length - 1), paddingTop: 4, paddingBottom: 5, minWidth: 0 }}
                                                 >
-                                                    <div data-vault-row="other-asset">
-                                                        {assetMeta}
-                                                    </div>
-                                                </FinancialRow>
+                                                    {assetTitle}
+                                                </div>
                                             );
                                         }
                                         return (
@@ -1033,135 +1028,128 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             const isCollectionDebt = isCollectionsDebtType(debt.type);
                                             if (editingDebt !== i) {
                                                 const debtTitle = (
-                                                    <div data-vault-row-title-line="true" style={{ minWidth: 0 }}>
-                                                        <span data-vault-row-title="true" style={rowTitleTextStyle(13)}>
-                                                            {debt.name || "Unnamed Debt"}
-                                                        </span>
-                                                    </div>
-                                                );
-                                                const debtValue = (
-                                                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                                                        <Mono size={13} weight={700} color={debtHeaderAccent}>
-                                                            {formatPortfolioMoney(debt.balance, privacyMode)}
-                                                        </Mono>
-                                                        <button type="button"
-                                                            onClick={() => startEditDebt(debt, i)}
-                                                            aria-label={`Edit ${debt.name || "debt"}`}
-                                                            style={editIconButtonStyle}
-                                                            className="hover-btn"
-                                                        >
-                                                            <Edit3 size={11} />
-                                                        </button>
-                                                    </div>
-                                                );
-                                                const debtMeta = (
-                                                    <div data-vault-row-chip-line="true" style={rowChipLineStyle}>
-                                                        {debt.type && (
-                                                            <Badge
-                                                                variant="outline"
-                                                                style={{
-                                                                    fontSize: 8,
-                                                                    padding: "1px 5px",
-                                                                    color: debtHeaderAccent,
-                                                                    borderColor: `${debtHeaderAccent}40`,
-                                                                }}
-                                                            >
-                                                                {getDebtTypeLabel(debt.type).toUpperCase()}
-                                                            </Badge>
-                                                        )}
-                                                        {isCollectionDebt && debt.collectionStatus && (
-                                                            <Badge
-                                                                variant="outline"
-                                                                style={{
-                                                                    fontSize: 8,
-                                                                    padding: "1px 5px",
-                                                                    color: debtHeaderAccent,
-                                                                    borderColor: `${debtHeaderAccent}40`,
-                                                                    background: `${debtHeaderAccent}0C`,
-                                                                }}
-                                                            >
-                                                                {getCollectionStatusLabel(debt.collectionStatus).toUpperCase()}
-                                                            </Badge>
-                                                        )}
-                                                        {debt._plaidAccountId && (
-                                                            <Badge
-                                                                variant="outline"
-                                                                style={{ ...linkedBadgeStyle, color: T.accent.emerald, borderColor: `${T.accent.emerald}40` }}
-                                                            >
-                                                                <Link2 size={7} /> Linked
-                                                            </Badge>
-                                                        )}
-                                                        {debt.apr > 0 && (
-                                                            <Badge
-                                                                variant="outline"
-                                                                style={{ fontSize: 8, padding: "1px 5px", color: T.text.secondary }}
-                                                            >
-                                                                {debt.apr}% APR
-                                                            </Badge>
-                                                        )}
-                                                        {debt.minPayment > 0 && (
-                                                            <Badge
-                                                                variant="outline"
-                                                                style={{ fontSize: 8, padding: "1px 5px", color: T.text.dim }}
-                                                            >
-                                                                Min {formatPortfolioMoney(debt.minPayment, privacyMode)}
-                                                            </Badge>
-                                                        )}
-                                                        {linkedAsset && (
-                                                            <Badge
-                                                                variant="outline"
-                                                                style={{ ...linkedBadgeStyle, color: T.accent.emerald, borderColor: `${T.accent.emerald}40` }}
-                                                            >
-                                                                <Link2 size={7} /> {linkedAsset.name}
-                                                            </Badge>
-                                                        )}
-                                                        <span style={inclusionChipStyle(debtHeaderAccent, isExcluded)}>
-                                                            {isExcluded ? "Excluded" : "Counted"}
-                                                        </span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.preventDefault();
-                                                                e.stopPropagation();
-                                                                setDebtExcluded(debt, i, !isExcluded);
-                                                            }}
-                                                            title="Controls whether this debt is included in the Portfolio Snapshot liability total. The value still shows here."
-                                                            style={inclusionButtonStyle(debtHeaderAccent, isExcluded)}
-                                                        >
-                                                            {isExcluded ? "Include" : "Exclude"}
-                                                        </button>
-                                                        {equity !== null && (
-                                                            <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 9, fontWeight: 700, color: equity >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
-                                                                {equity >= 0
-                                                                    ? <TrendingUp size={9} color={T.status.green} />
-                                                                    : <TrendingDown size={9} color={T.status.red} />
-                                                                }
-                                                                {equity >= 0 ? "+" : ""}{formatPortfolioMoney(equity, privacyMode)} equity
+                                                    <div data-vault-row="debt" style={rowSummaryStackStyle}>
+                                                        <div data-vault-row-title-line="true" style={rowTitleLineStyle}>
+                                                            <span data-vault-row-title="true" style={rowTitleTextStyle(13)}>
+                                                                {debt.name || "Unnamed Debt"}
                                                             </span>
+                                                            <div data-vault-row-value-action="true" style={rowValueActionStyle}>
+                                                                <Mono size={13} weight={700} color={debtHeaderAccent}>
+                                                                    {formatPortfolioMoney(debt.balance, privacyMode)}
+                                                                </Mono>
+                                                                <button type="button"
+                                                                    onClick={() => startEditDebt(debt, i)}
+                                                                    aria-label={`Edit ${debt.name || "debt"}`}
+                                                                    style={editIconButtonStyle}
+                                                                    className="hover-btn"
+                                                                >
+                                                                    <Edit3 size={11} />
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                        <div data-vault-row-chip-line="true" style={rowChipLineStyle}>
+                                                            {debt.type && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{
+                                                                        fontSize: 8,
+                                                                        padding: "1px 5px",
+                                                                        color: debtHeaderAccent,
+                                                                        borderColor: `${debtHeaderAccent}40`,
+                                                                    }}
+                                                                >
+                                                                    {getDebtTypeLabel(debt.type).toUpperCase()}
+                                                                </Badge>
+                                                            )}
+                                                            {isCollectionDebt && debt.collectionStatus && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{
+                                                                        fontSize: 8,
+                                                                        padding: "1px 5px",
+                                                                        color: debtHeaderAccent,
+                                                                        borderColor: `${debtHeaderAccent}40`,
+                                                                        background: `${debtHeaderAccent}0C`,
+                                                                    }}
+                                                                >
+                                                                    {getCollectionStatusLabel(debt.collectionStatus).toUpperCase()}
+                                                                </Badge>
+                                                            )}
+                                                            {debt._plaidAccountId && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{ ...linkedBadgeStyle, color: T.accent.emerald, borderColor: `${T.accent.emerald}40` }}
+                                                                >
+                                                                    <Link2 size={7} /> Linked
+                                                                </Badge>
+                                                            )}
+                                                            {debt.apr > 0 && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{ fontSize: 8, padding: "1px 5px", color: T.text.secondary }}
+                                                                >
+                                                                    {debt.apr}% APR
+                                                                </Badge>
+                                                            )}
+                                                            {debt.minPayment > 0 && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{ fontSize: 8, padding: "1px 5px", color: T.text.dim }}
+                                                                >
+                                                                    Min {formatPortfolioMoney(debt.minPayment, privacyMode)}
+                                                                </Badge>
+                                                            )}
+                                                            {linkedAsset && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    style={{ ...linkedBadgeStyle, color: T.accent.emerald, borderColor: `${T.accent.emerald}40` }}
+                                                                >
+                                                                    <Link2 size={7} /> {linkedAsset.name}
+                                                                </Badge>
+                                                            )}
+                                                            <span style={inclusionChipStyle(debtHeaderAccent, isExcluded)}>
+                                                                {isExcluded ? "Excluded" : "Counted"}
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.preventDefault();
+                                                                    e.stopPropagation();
+                                                                    setDebtExcluded(debt, i, !isExcluded);
+                                                                }}
+                                                                title="Controls whether this debt is included in the Portfolio Snapshot liability total. The value still shows here."
+                                                                style={inclusionButtonStyle(debtHeaderAccent, isExcluded)}
+                                                            >
+                                                                {isExcluded ? "Include" : "Exclude"}
+                                                            </button>
+                                                            {equity !== null && (
+                                                                <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 9, fontWeight: 700, color: equity >= 0 ? T.status.green : T.status.red, fontFamily: T.font.mono }}>
+                                                                    {equity >= 0
+                                                                        ? <TrendingUp size={9} color={T.status.green} />
+                                                                        : <TrendingDown size={9} color={T.status.red} />
+                                                                    }
+                                                                    {equity >= 0 ? "+" : ""}{formatPortfolioMoney(equity, privacyMode)} equity
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        {isCollectionDebt && (debt.collectionAgency || debt.originalCreditor) && (
+                                                            <div data-vault-row-meta="true" style={rowMetaLineStyle}>
+                                                                {debt.collectionAgency ? `Collector: ${debt.collectionAgency}` : ""}
+                                                                {debt.collectionAgency && debt.originalCreditor ? " · " : ""}
+                                                                {debt.originalCreditor ? `Original: ${debt.originalCreditor}` : ""}
+                                                            </div>
                                                         )}
                                                     </div>
                                                 );
                                                 return (
-                                                    <FinancialRow
+                                                    <div
                                                         key={debt.id || i}
-                                                        variant="flat"
-                                                        title={debtTitle}
-                                                        value={debtValue}
-                                                        dataVariant="vault-debt"
-                                                        style={vaultLeafRowStyle(i >= nonCardDebts.length - 1)}
-                                                        gridStyle={{ gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start" }}
+                                                        data-financial-row="true"
+                                                        data-variant="vault-debt"
+                                                        style={{ ...vaultLeafRowStyle(i >= nonCardDebts.length - 1), paddingTop: 4, paddingBottom: 5, minWidth: 0 }}
                                                     >
-                                                        <div data-vault-row="debt">
-                                                            {debtMeta}
-                                                            {isCollectionDebt && (debt.collectionAgency || debt.originalCreditor) && (
-                                                                <div data-vault-row-meta="true" style={rowMetaLineStyle}>
-                                                                    {debt.collectionAgency ? `Collector: ${debt.collectionAgency}` : ""}
-                                                                    {debt.collectionAgency && debt.originalCreditor ? " · " : ""}
-                                                                    {debt.originalCreditor ? `Original: ${debt.originalCreditor}` : ""}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </FinancialRow>
+                                                        {debtTitle}
+                                                    </div>
                                                 );
                                             }
                                             return (

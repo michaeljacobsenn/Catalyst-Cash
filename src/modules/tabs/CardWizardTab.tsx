@@ -1253,7 +1253,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       }, 0);
     }
   };
-  const recentMerchantChips = useMemo(() => searchHistory.slice(0, 4), [searchHistoryRevision]);
+  const recentMerchantChips = useMemo(() => searchHistory.slice(0, 3), [searchHistoryRevision]);
 
   if (activeCreditCards.length === 0) {
     const emptyTitle = mode === "rewards" ? "No Rewards Wallet Yet" : "No Cards to Compare";

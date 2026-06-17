@@ -31,7 +31,7 @@ const merchants = [
 ];
 
 describe("RecentMerchantChips", () => {
-  it("renders a compact recents row with truncating chips and clear/remove controls", () => {
+  it("renders readable recents with full names and clear/remove controls", () => {
     const onSelect = vi.fn();
     const onRemove = vi.fn();
     const onClear = vi.fn();
@@ -49,10 +49,12 @@ describe("RecentMerchantChips", () => {
     expect(container?.querySelector('[data-best-card-recent-row="true"]')).toBeTruthy();
     expect(container?.querySelectorAll('[data-best-card-recent-chip="true"]')).toHaveLength(2);
     const firstChip = container?.querySelector('[data-best-card-recent-chip="true"]') as HTMLElement | null;
-    expect(firstChip?.style.maxWidth).toBe("min(100%, 210px)");
-    const merchantLabel = firstChip?.querySelector("button span") as HTMLElement | null;
-    expect(merchantLabel?.style.textOverflow).toBe("ellipsis");
-    expect(merchantLabel?.style.whiteSpace).toBe("nowrap");
+    expect(firstChip?.style.width).toBe("100%");
+    expect(firstChip?.style.maxWidth).toBe("100%");
+    const merchantLabel = firstChip?.querySelector('[data-best-card-recent-name="true"]') as HTMLElement | null;
+    expect(merchantLabel?.style.overflowWrap).toBe("anywhere");
+    expect(merchantLabel?.style.whiteSpace).toBe("normal");
+    expect(merchantLabel?.textContent).toBe("The Stone House Clove Road");
 
     act(() => {
       container?.querySelector<HTMLButtonElement>('[data-best-card-clear-recents="true"]')?.click();
