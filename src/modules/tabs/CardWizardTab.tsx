@@ -82,13 +82,16 @@ import { getControversialWarning, getIssuerCategoryOverride } from "./cardWizard
 import { buildRewardsOperationalSummary } from "./cardWizard/operationalSummary.js";
 import {
   addToHistory,
+  clearSearchHistory,
   loadUsedCaps,
+  removeFromHistory,
   saveUsedCaps,
   searchHistory,
   USED_CAPS_KEY,
   type MerchantOption,
   type UsedCaps,
 } from "./cardWizard/persistence.js";
+import RecentMerchantChips from "./cardWizard/RecentMerchantChips.js";
 import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
 
 export { USED_CAPS_KEY };
@@ -269,6 +272,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const [showValuations, setShowValuations] = useState(false);
   const [spendAmount, setSpendAmount] = useState("");
   const [showAllRunners, setShowAllRunners] = useState(false);
+  const [searchHistoryRevision, setSearchHistoryRevision] = useState(0);
   const [selectedInsight, setSelectedInsight] = useState<"missed" | null>(null);
   const [nearbySearchExpanded, setNearbySearchExpanded] = useState(false);
   const [rewardsStatusExpanded, setRewardsStatusExpanded] = useState(false);
@@ -730,6 +734,26 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     });
   };
 
+  const refreshSearchHistory = () => setSearchHistoryRevision((value) => value + 1);
+
+  const recordSearchHistory = (merchant: MerchantOption) => {
+    addToHistory(merchant);
+    refreshSearchHistory();
+  };
+
+  const clearRecentMerchants = () => {
+    clearSearchHistory();
+    setShowSuggestions(false);
+    refreshSearchHistory();
+    haptic.light();
+  };
+
+  const removeRecentMerchant = (merchant: MerchantOption) => {
+    removeFromHistory(merchant);
+    refreshSearchHistory();
+    haptic.light();
+  };
+
   const handleSearch = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const q = query.trim();
@@ -751,7 +775,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       setResolvedCategory(offlineMatch.category);
       setResolvedMerchant({ ...offlineMatch, name: offlineMatch.name }); // Keep original capitalization
       setMatchSource("instant");
-      addToHistory(offlineMatch);
+      recordSearchHistory(offlineMatch);
       setCategorizing(false);
       setShowValuations(false);
       setShowAllRunners(false);
@@ -767,7 +791,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       const merchant: MerchantOption = { name: query, category: heuristicCategory, color: null };
       setResolvedMerchant(merchant);
       setMatchSource("keyword");
-      addToHistory(merchant);
+      recordSearchHistory(merchant);
       setCategorizing(false);
       setShowValuations(false);
       setShowAllRunners(false);
@@ -790,7 +814,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       const merchant: MerchantOption = { name: query, category, color: null };
       setResolvedMerchant(merchant);
       setMatchSource("ai");
-      addToHistory(merchant);
+      recordSearchHistory(merchant);
       setShowValuations(false);
       setShowAllRunners(false);
       haptic.success();
@@ -814,7 +838,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     setResolvedCategory(merchant.category);
     setResolvedMerchant(merchant);
     setMatchSource(source);
-    addToHistory(merchant);
+    recordSearchHistory(merchant);
     trackBestCardLookupOnce(merchant.category, source);
   };
 
@@ -1229,6 +1253,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       }, 0);
     }
   };
+  const recentMerchantChips = useMemo(() => searchHistory.slice(0, 4), [searchHistoryRevision]);
 
   if (activeCreditCards.length === 0) {
     const emptyTitle = mode === "rewards" ? "No Rewards Wallet Yet" : "No Cards to Compare";
@@ -1330,7 +1355,6 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
 
   const runnersToShow = showAllRunners ? recommendations.slice(1) : recommendations.slice(1, 4);
-  const recentMerchantChips = searchHistory.slice(0, 4);
   const spendAmountValue = parseFloat(spendAmount) || 0;
   const winnerEdge = winner && runnerUp ? Math.max(0, winner.effectiveYield - runnerUp.effectiveYield) : 0;
   const winnerReturn = winner && spendAmountValue > 0 ? ((spendAmountValue * winner.effectiveYield) / 100).toFixed(2) : null;
@@ -1736,31 +1760,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         </form>
 
         {showRecentMerchantRow && (
-          <div className="fade-in" style={{ display: "flex", alignItems: "center", justifyContent: isNarrowPhone ? "center" : "flex-start", gap: 8, flexWrap: "wrap", marginTop: -4 }}>
-            <span style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
-              Recent
-            </span>
-            {recentMerchantChips.map((merchant) => (
-              <button
-                key={`${merchant.name}-${merchant.category}`}
-                type="button"
-                onClick={() => handleSelectMerchant(merchant)}
-                style={{
-                  minHeight: 32,
-                  padding: "0 12px",
-                  borderRadius: 999,
-                  border: `1px solid ${T.border.subtle}`,
-                  background: T.bg.surface,
-                  color: T.text.secondary,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
-                {merchant.name}
-              </button>
-            ))}
-          </div>
+          <RecentMerchantChips
+            merchants={recentMerchantChips}
+            isNarrowPhone={isNarrowPhone}
+            onSelect={handleSelectMerchant}
+            onRemove={removeRecentMerchant}
+            onClear={clearRecentMerchants}
+          />
         )}
           </>
         ) : (

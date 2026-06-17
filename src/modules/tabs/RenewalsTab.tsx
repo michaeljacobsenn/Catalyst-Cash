@@ -1100,13 +1100,34 @@ export default memo(function RenewalsTab({
   }, [activeItemCount, annualRunRate, inactiveItemCount, monthlyIncome, monthlySpendPct, monthlyTotal, nextDueItem, privacyMode, weeklyRunRate]);
   const statusActions = useMemo<StatusPanelAction[]>(() => {
     const hasPriceHikes = subscriptionSignals.priceHikes.length > 0;
-    const refreshAction: StatusPanelAction | null = proEnabled
+    const hasCardOptions = hasRenewalContent && (cards || []).length > 0;
+    const refreshLabel = subscriptionSuggestionsLoading ? "Refresh detected bills, scan in progress" : "Refresh detected bills";
+    const cardOptionsAction: StatusPanelAction | null = hasCardOptions
+      ? {
+          key: "bill-card-options",
+          label: "Card options",
+          node: (
+            <BillsCardOptions
+              showBestCardChip={showBestCardChip}
+              onToggleBestCards={toggleBestCardChip}
+              {...(proEnabled
+                ? {
+                    onRefresh: refreshSuggestions,
+                    refreshDisabled: subscriptionSuggestionsLoading,
+                    refreshLabel,
+                  }
+                : {})}
+            />
+          ),
+        }
+      : null;
+    const refreshAction: StatusPanelAction | null = proEnabled && !hasCardOptions
       ? {
           key: "refresh-detected",
           label: "Refresh",
           iconOnly: true,
           icon: <RefreshCw size={17} aria-hidden="true" />,
-          ariaLabel: subscriptionSuggestionsLoading ? "Refresh detected bills, scan in progress" : "Refresh detected bills",
+          ariaLabel: refreshLabel,
           title: subscriptionSuggestionsLoading ? "Scanning detected bills" : "Refresh detected bills",
           size: "medium",
           onClick: refreshSuggestions,
@@ -1142,7 +1163,7 @@ export default memo(function RenewalsTab({
             if (first) setExpandedSignalRows((currentValue) => ({ ...currentValue, [signalKey(first)]: true }));
           },
         },
-        ...(refreshAction ? [refreshAction] : []),
+        ...(cardOptionsAction ? [cardOptionsAction] : refreshAction ? [refreshAction] : []),
       ];
     }
     if (!hasRenewalContent || (cards || []).length === 0) return [
@@ -1151,10 +1172,9 @@ export default memo(function RenewalsTab({
     ];
     return [
       primaryAction,
-      ...(refreshAction ? [refreshAction] : []),
+      ...(cardOptionsAction ? [cardOptionsAction] : []),
     ];
-  }, [cards, hasRenewalContent, openAddSubscription, proEnabled, refreshSuggestions, showAdd, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading]);
-  const showBillsCardOptions = hasRenewalContent && (cards || []).length > 0;
+  }, [cards, hasRenewalContent, openAddSubscription, proEnabled, refreshSuggestions, showAdd, showBestCardChip, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading, toggleBestCardChip]);
   const addSubscriptionForm = showAdd ? (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {addToStackTarget ? (
@@ -1289,11 +1309,6 @@ export default memo(function RenewalsTab({
                   presentation="flat"
                   style={{ borderTop: sectionOpenStyle(SECTION_TONES.bills).borderTop }}
                 />
-              ) : null}
-              {showBillsCardOptions ? (
-                <div style={{ marginTop: -T.spacing.sm, padding: `0 ${T.spacing.md}px` }}>
-                  <BillsCardOptions showBestCardChip={showBestCardChip} onToggleBestCards={toggleBestCardChip} />
-                </div>
               ) : null}
               {addSubscriptionForm}
             </aside>

@@ -366,17 +366,24 @@ describe("RenewalsTab redesign", () => {
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 
-    const buttons = Array.from(container?.querySelectorAll("button") || []);
-    const addIndex = buttons.findIndex((button) => button.textContent?.includes("Add Bills"));
-    const refreshIndex = buttons.findIndex((button) => button.getAttribute("aria-label") === "Refresh detected bills");
+    const actionRow = container?.querySelector('[data-status-action-row="true"]');
+    const addButton = Array.from(actionRow?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Add Bills"));
+    const cardOptionsButton = actionRow?.querySelector('button[aria-label="Open bill card options"]');
+    expect(actionRow).toBeTruthy();
+    expect(addButton).toBeTruthy();
+    expect(cardOptionsButton).toBeTruthy();
+    expect(actionRow?.contains(cardOptionsButton || null)).toBe(true);
+    expect(container?.textContent).not.toContain("Show Best Cards");
+    expect(container?.textContent).not.toContain("Refresh detected");
+
+    act(() => {
+      cardOptionsButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.textContent).toContain("Show Best Cards");
     const refreshButton = container?.querySelector('button[aria-label="Refresh detected bills"]');
     expect(refreshButton).toBeTruthy();
-    expect(refreshButton?.getAttribute("data-size")).toBe("medium");
-    expect(addIndex).toBeGreaterThan(-1);
-    expect(container?.textContent).not.toContain("Show Best Cards");
-    expect(container?.querySelector('button[aria-label="Open bill card options"]')).toBeTruthy();
-    expect(refreshIndex).toBeGreaterThan(addIndex);
-    expect(container?.textContent).not.toContain("Refresh detected");
+    expect(refreshButton?.closest('[role="menu"]')).toBeTruthy();
 
     act(() => {
       refreshButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

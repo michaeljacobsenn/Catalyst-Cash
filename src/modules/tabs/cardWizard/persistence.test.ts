@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addToHistory, HISTORY_KEY, loadSearchHistory, loadUsedCaps, saveUsedCaps, searchHistory, USED_CAPS_KEY } from "./persistence.js";
+import { addToHistory, clearSearchHistory, HISTORY_KEY, loadSearchHistory, loadUsedCaps, removeFromHistory, saveUsedCaps, searchHistory, USED_CAPS_KEY } from "./persistence.js";
 
 function makeStore(initial: Record<string, unknown> = {}) {
   const values = new Map(Object.entries(initial));
@@ -32,6 +32,27 @@ describe("card wizard persistence", () => {
 
     expect(searchHistory.map((merchant) => merchant.name)).toEqual(["C", "F", "E", "D", "B"]);
     expect(store.set).toHaveBeenLastCalledWith(HISTORY_KEY, searchHistory);
+  });
+
+  it("removes one merchant from search history and persists the remaining recents", () => {
+    const store = makeStore();
+    addToHistory({ name: "Target", category: "shopping" }, store);
+    addToHistory({ name: "The Stone House Clove Road", category: "dining" }, store);
+
+    removeFromHistory({ name: "Target", category: "shopping" }, store);
+
+    expect(searchHistory.map((merchant) => merchant.name)).toEqual(["The Stone House Clove Road"]);
+    expect(store.set).toHaveBeenLastCalledWith(HISTORY_KEY, searchHistory);
+  });
+
+  it("clears search history and persists the empty recents list", () => {
+    const store = makeStore();
+    addToHistory({ name: "Target", category: "shopping" }, store);
+
+    clearSearchHistory(store);
+
+    expect(searchHistory).toEqual([]);
+    expect(store.set).toHaveBeenLastCalledWith(HISTORY_KEY, []);
   });
 
   it("loads and saves used reward caps", async () => {

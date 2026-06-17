@@ -120,6 +120,7 @@ describe("OtherAssetsSection row layout", () => {
     expect(assetChipLine?.textContent).toContain("ILLIQUID");
     expect(assetChipLine?.textContent).toContain("Excluded");
     expect(assetChipLine?.textContent).toContain("Include");
+    expect((assetChipLine as HTMLElement | null)?.style.marginTop).toBe("2px");
 
     const debtTitleLine = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-title-line="true"]');
     const debtChipLine = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-chip-line="true"]');
@@ -130,6 +131,7 @@ describe("OtherAssetsSection row layout", () => {
     expect(debtChipLine?.textContent).toContain("ACTIVE");
     expect(debtChipLine?.textContent).toContain("Excluded");
     expect(debtChipLine?.textContent).toContain("Include");
+    expect((debtChipLine as HTMLElement | null)?.style.marginTop).toBe("2px");
     expect(debtMetaLine?.textContent).toBe("Collector: Northstar Recovery · Original: Metro Utilities");
   });
 

@@ -35,6 +35,16 @@ export function addToHistory(merchant: MerchantOption, store: CardWizardStore = 
   store.set(HISTORY_KEY, searchHistory);
 }
 
+export function removeFromHistory(merchant: MerchantOption, store: CardWizardStore = db) {
+  searchHistory = searchHistory.filter((item) => item.name !== merchant.name || item.category !== merchant.category);
+  store.set(HISTORY_KEY, searchHistory);
+}
+
+export function clearSearchHistory(store: CardWizardStore = db) {
+  searchHistory = [];
+  store.set(HISTORY_KEY, searchHistory);
+}
+
 export async function loadUsedCaps(store: CardWizardStore = db): Promise<UsedCaps> {
   try {
     const val = await store.get(USED_CAPS_KEY);

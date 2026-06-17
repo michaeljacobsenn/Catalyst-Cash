@@ -15,6 +15,7 @@ export interface StatusPanelAction extends Pick<ButtonProps, "variant" | "onClic
   iconOnly?: boolean;
   key?: string;
   title?: string;
+  node?: ReactNode;
 }
 
 export interface StatusPanelPill {
@@ -372,8 +373,15 @@ export function StatusPanel({
         </div>
       ) : null}
       {visibleActions.length > 0 ? (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: actionAlignment === "center" ? "center" : "flex-start", gap: T.spacing.md, flexWrap: "wrap" }}>
+        <div data-status-action-row="true" style={{ display: "flex", alignItems: "center", justifyContent: actionAlignment === "center" ? "center" : "flex-start", gap: isFlat ? T.spacing.sm : T.spacing.md, flexWrap: "wrap" }}>
           {visibleActions.map((action) => {
+            if (action.node) {
+              return (
+                <div key={action.key || action.ariaLabel || "custom-action"} style={{ display: "inline-flex", alignItems: "center", flex: "0 0 auto" }}>
+                  {action.node}
+                </div>
+              );
+            }
             const buttonProps: ButtonProps = {
               variant: action.iconOnly ? "icon" : action.variant || "secondary",
               onClick: action.onClick,

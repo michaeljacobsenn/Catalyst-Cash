@@ -301,7 +301,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
         flexWrap: "wrap" as const,
         minWidth: 0,
         width: "100%",
-        marginTop: 6,
+        marginTop: 2,
     };
     const rowMetaLineStyle = {
         minWidth: 0,
