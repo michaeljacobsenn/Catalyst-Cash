@@ -368,14 +368,14 @@ describe("RenewalsTab redesign", () => {
 
     const buttons = Array.from(container?.querySelectorAll("button") || []);
     const addIndex = buttons.findIndex((button) => button.textContent?.includes("Add Bills"));
-    const showIndex = buttons.findIndex((button) => button.textContent?.includes("Show Best Cards"));
     const refreshIndex = buttons.findIndex((button) => button.getAttribute("aria-label") === "Refresh detected bills");
     const refreshButton = container?.querySelector('button[aria-label="Refresh detected bills"]');
     expect(refreshButton).toBeTruthy();
     expect(refreshButton?.getAttribute("data-size")).toBe("medium");
     expect(addIndex).toBeGreaterThan(-1);
-    expect(showIndex).toBeGreaterThan(addIndex);
-    expect(refreshIndex).toBeGreaterThan(showIndex);
+    expect(container?.textContent).not.toContain("Show Best Cards");
+    expect(container?.querySelector('button[aria-label="Open bill card options"]')).toBeTruthy();
+    expect(refreshIndex).toBeGreaterThan(addIndex);
     expect(container?.textContent).not.toContain("Refresh detected");
 
     act(() => {
@@ -533,16 +533,21 @@ describe("RenewalsTab redesign", () => {
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 
-    expect(container?.textContent).toContain("Show Best Cards");
+    expect(container?.textContent).toContain("Card options");
+    expect(container?.textContent).not.toContain("Show Best Cards");
     expect(container?.querySelector("[data-subscription-row-recommendation='true']")).toBeNull();
     expect(container?.textContent).not.toContain("Best card:");
 
-    const showBestCards = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show Best Cards"));
+    const cardOptions = container?.querySelector('button[aria-label="Open bill card options"]');
+    act(() => {
+      cardOptions?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const showBestCards = Array.from(container?.querySelectorAll('[role="menu"] button') || []).find((button) => button.textContent?.includes("Show Best Cards"));
     act(() => {
       showBestCards?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.textContent).toContain("Hide Best Cards");
+    expect(container?.textContent).not.toContain("Hide Best Cards");
     expect(container?.querySelector("[data-subscription-row-recommendation='true']")).toBeTruthy();
     expect(container?.textContent).not.toContain("Best card:");
     expect(container?.textContent).not.toContain("Change card");
@@ -553,7 +558,11 @@ describe("RenewalsTab redesign", () => {
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 
-    const showBestCards = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Show Best Cards"));
+    const cardOptions = container?.querySelector('button[aria-label="Open bill card options"]');
+    act(() => {
+      cardOptions?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const showBestCards = Array.from(container?.querySelectorAll('[role="menu"] button') || []).find((button) => button.textContent?.includes("Show Best Cards"));
     act(() => {
       showBestCards?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });

@@ -88,6 +88,7 @@ import {
   type RenewalSavingsOpportunity,
 } from "./renewals/savingsModel";
 import { buildSkippedRenewal, buildSkippedRenewalFromVisibleDue } from "../renewalSchedule";
+import BillsCardOptions from "./renewals/BillsCardOptions";
 import DetectedSubscriptionsCard from "./renewals/DetectedSubscriptionsCard";
 import NegotiationSheet, { type NegotiationSheetState } from "./renewals/NegotiationSheet";
 import RenewalFormWizard from "./renewals/RenewalFormWizard";
@@ -1150,14 +1151,10 @@ export default memo(function RenewalsTab({
     ];
     return [
       primaryAction,
-      {
-        label: showBestCardChip ? "Hide Best Cards" : "Show Best Cards",
-        variant: "secondary",
-        onClick: toggleBestCardChip,
-      },
       ...(refreshAction ? [refreshAction] : []),
     ];
-  }, [cards, hasRenewalContent, openAddSubscription, proEnabled, refreshSuggestions, showAdd, showBestCardChip, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading, toggleBestCardChip]);
+  }, [cards, hasRenewalContent, openAddSubscription, proEnabled, refreshSuggestions, showAdd, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading]);
+  const showBillsCardOptions = hasRenewalContent && (cards || []).length > 0;
   const addSubscriptionForm = showAdd ? (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {addToStackTarget ? (
@@ -1292,6 +1289,11 @@ export default memo(function RenewalsTab({
                   presentation="flat"
                   style={{ borderTop: sectionOpenStyle(SECTION_TONES.bills).borderTop }}
                 />
+              ) : null}
+              {showBillsCardOptions ? (
+                <div style={{ marginTop: -T.spacing.sm, padding: `0 ${T.spacing.md}px` }}>
+                  <BillsCardOptions showBestCardChip={showBestCardChip} onToggleBestCards={toggleBestCardChip} />
+                </div>
               ) : null}
               {addSubscriptionForm}
             </aside>
