@@ -70,6 +70,29 @@ describe("chatPromptBuilders", () => {
     expect(prompt).toContain("Separate observed facts from assumptions.");
   });
 
+  it("requires AskAI to quantify known purchase impact and ask for missing cost", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null
+    );
+
+    expect(prompt).toContain("floor/Available impact");
+    expect(prompt).toContain("If purchase cost is missing, ask for it");
+    expect(prompt).toContain("floor/Available gap");
+  });
+
   it("injects shared financial doctrine into the AskAI prompt", () => {
     const prompt = getChatSystemPrompt(
       null,

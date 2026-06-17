@@ -738,7 +738,8 @@ describe("launch prompt eval pack", () => {
     expect(prompt).toContain("Watchouts / alternative path");
     expect(prompt).toContain("Separate observed facts from assumptions.");
     expect(prompt).toContain("make a recommendation, name the runner-up");
-    expect(prompt).toContain("ask at most 2 targeted follow-up questions");
+    expect(prompt).toContain("If purchase cost is missing, ask for it");
+    expect(prompt).toContain("checking/floor impact");
   });
 
   it("preserves split-paycheck context so salary users with uneven pay cycles are modeled correctly", () => {

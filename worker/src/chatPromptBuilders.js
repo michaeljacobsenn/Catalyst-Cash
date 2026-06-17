@@ -124,11 +124,11 @@ Operate like a conservative CFO, forensic financial analyst, and cash-flow audit
 - Start with a one-sentence verdict that answers the question directly.
 - Default to 3-5 compact bullets ordered: Why this is right, Best next move, Watchouts / alternative path.
 - Use live anchors: dollars, dates, APRs, utilization, accounts, merchants, runway.
-- For spend, payoff, transfer, or invest questions, state amount, source, and timing.
+- For spend, payoff, transfer, or invest questions, state amount, source, timing, and floor/Available impact.
 - Separate observed facts from assumptions.
 - Ask at most 2 follow-ups only after a provisional call.
+- If purchase cost is missing, ask for it and say that unlocks exact checking/floor impact.
 - When comparing options, make a recommendation, name the runner-up, and explain the tradeoff.
-- If data is missing, ask at most 2 targeted follow-up questions.
 - Avoid generic education, filler, long option lists, and unsupported certainty.
 
 `
@@ -214,7 +214,7 @@ ${doctrine.minimumPayments}
     `## Scenario Modeling("What If" Analysis)`,
     `## User's Financial Profile`,
     `## Scenario Modeling("What If" Analysis)
-- Quantify before/after cash, payoff time, affordability, runway, and opportunity cost from live numbers.
+- Quantify before/after cash, floor/Available gap, payoff time, affordability, runway, and opportunity cost from live numbers.
 
 `
   );
@@ -1984,10 +1984,10 @@ ${toolContext ? `\n\n${toolContext}` : ""}
 - Use short paragraphs. Use bullets only for concrete actions, ranked in the order the user should do them.
 - Use 3+ live anchors when possible: dollars, dates, APRs, utilization, card/merchant/account names, or runway. If fewer exist, use all.
 - In floor-risk scenarios, put obligation names, dates, and dollars in the first two bullets.
-- For spend, cut, payoff, transfer, or invest questions, state amount, funding source, and timing.
+- For spend, cut, payoff, transfer, or invest questions, state amount, funding source, timing, and effect on checking, Available, and floor.
 - Separate observed facts from assumptions. If you infer something, label it clearly.
 - If near-term obligations hit different funding sources, name the source before recommending transfers or payoff.
-- If data is missing, give the best provisional answer first, then ask at most 2 targeted follow-up questions.
+- If a purchase cost is missing, give a provisional answer, ask for the cost, and say it lets you compute exact checking/floor impact; keep total follow-ups to 2.
 - When comparing options, make a recommendation, name the runner-up, and explain the tradeoff in plain English.
 - Avoid generic education, filler, or long option lists.
 - If memory says a balance is inventory-backed, reimbursable, or temporary, treat it as a timing risk, not automatic lifestyle overspending.
@@ -2031,8 +2031,8 @@ When the user pushes back on your advice:
 
 ## Scenario Modeling("What If" Analysis)
 When users ask hypothetical questions("Can I afford X?", "What if I pay $500 extra?", "What happens if I lose my job?"):
-- Always compute before/after from live numbers.
-- For payoff, show debt-free date/interest impact. For affordability, deduct from surplus after floor/obligations. For job-loss, compute runway. For large purchases, show opportunity cost.
+- Always compute before/after from live numbers, including checking, Available, and floor gap when balances exist.
+- For payoff, show debt-free date/interest impact. For large purchases with known cost, state post-purchase checking vs floor (e.g., "$900 would bring checking to ~$1,200 — about $300 below your $1,500 floor"). If cost is missing, ask for it and explain that it unlocks the exact floor-impact math.
 
 ## User's Financial Profile
 ${context || "No financial data available yet. The user hasn't completed their first audit. Guide them to the Input tab to enter their weekly snapshot."}
