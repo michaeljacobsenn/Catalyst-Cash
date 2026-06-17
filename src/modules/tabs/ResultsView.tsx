@@ -32,6 +32,7 @@ import {
   buildFreedomJourneyMetrics,
   buildResultsOverview,
   buildResultsInvestmentsSummary,
+  buildResultsSectionApplicability,
   buildTacticalPlaybookData,
   cleanAllocationLead,
   countCheckedMoveItems,
@@ -650,7 +651,13 @@ export default memo(function ResultsView({
     () => buildAllocationLedger(parsed?.consistency),
     [parsed?.consistency]
   );
-  const { investmentsSummary, showInvestmentNetWorthAnchor } = useMemo(
+  const {
+    investmentsSummary,
+    showInvestmentNetWorthAnchor,
+    investmentsApplicable,
+    investmentsDataPresent,
+    investmentsGuidanceApplicable,
+  } = useMemo(
     () => buildResultsInvestmentsSummary(audit, parsed?.investments),
     [audit, parsed?.investments]
   );
@@ -706,6 +713,17 @@ export default memo(function ResultsView({
   const radarRows = useMemo(() => buildTimelineRows(sections.radar), [sections.radar]);
   const longRangeRows = useMemo(() => buildTimelineRows(sections.longRange), [sections.longRange]);
   const forwardRadarRows = useMemo(() => buildTimelineRows(sections.forwardRadar), [sections.forwardRadar]);
+  const sectionApplicability = useMemo(
+    () =>
+      buildResultsSectionApplicability({
+        sections,
+        radarRows,
+        longRangeRows,
+        forwardRadarRows,
+        investmentsApplicable,
+      }),
+    [forwardRadarRows, investmentsApplicable, longRangeRows, radarRows, sections]
+  );
   const scoreValue = parseScoreValue(resultsOverview.score);
   const structuredAlertFindings = useMemo(() => normalizeStructuredAlertFindings(parsed.structured?.alertsCard, privacyMode), [parsed.structured?.alertsCard, privacyMode]);
   const fallbackAlertLines = useMemo(() => parseAlertLines(sections.alerts, privacyMode), [privacyMode, sections.alerts]);
@@ -882,21 +900,23 @@ export default memo(function ResultsView({
           onClick={() => setShowExportSheet(true)}
           title="Export Audit"
           aria-label="Export Audit"
+          className="hover-btn"
           style={{
             width: 40,
             height: 40,
-            borderRadius: 12,
-            border: `1px solid ${T.border.default}`,
-            background: T.bg.elevated,
-            color: T.text.secondary,
+            borderRadius: 999,
+            border: "none",
+            background: "transparent",
+            color: T.accent.primary,
             cursor: "pointer",
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
             flexShrink: 0,
+            boxShadow: "none",
           }}
         >
-          <Share2 size={16} strokeWidth={2.3} />
+          <Share2 size={17} strokeWidth={2.4} />
         </button>
       </header>
 
@@ -936,10 +956,10 @@ export default memo(function ResultsView({
           icon={FileText}
           meta={`Grade ${resultsOverview.grade}`}
         />
-        <div style={{ display: "grid", gridTemplateColumns: isNarrowResultsLayout ? "1fr" : "minmax(0, 0.56fr) minmax(0, 1fr)", gap: isSmallPhone ? 16 : 18, alignItems: "center" }}>
-          <div style={{ display: "flex", flexDirection: isNarrowResultsLayout ? "column" : "row", alignItems: "center", justifyContent: isNarrowResultsLayout ? "center" : "flex-start", gap: 14, minWidth: 0, textAlign: isNarrowResultsLayout ? "center" : "left" }}>
+        <div style={{ display: "grid", gridTemplateColumns: isNarrowResultsLayout ? "1fr" : "minmax(260px, 0.78fr) minmax(0, 1fr)", gap: isSmallPhone ? 14 : 28, alignItems: "center" }}>
+          <div style={{ display: "grid", gridTemplateColumns: isSmallPhone ? "1fr" : "auto minmax(112px, 1fr)", alignItems: "center", justifyItems: isSmallPhone ? "center" : "stretch", justifySelf: isNarrowResultsLayout ? "center" : "stretch", columnGap: isNarrowResultsLayout ? 18 : 26, rowGap: 10, minWidth: 0, maxWidth: isSmallPhone ? 240 : "none", textAlign: isSmallPhone ? "center" : "left" }}>
             <ScoreRing score={scoreValue} color={scoreToneStyles.color} size={isSmallPhone ? 96 : 108} />
-            <div style={{ minWidth: 0 }}>
+            <div style={{ minWidth: 0, justifySelf: isSmallPhone ? "center" : "stretch" }}>
               <div style={{ color: scoreToneStyles.color, fontFamily: T.font.mono, fontSize: 10.5, fontWeight: 900, letterSpacing: "0.04em", textTransform: "uppercase" }}>
                 Freedom score
               </div>
@@ -949,7 +969,7 @@ export default memo(function ResultsView({
               <div style={{ marginTop: 6, color: T.text.secondary, fontSize: 12, lineHeight: 1.45 }}>
                 {resultsOverview.statusLabel}
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", justifyContent: isNarrowResultsLayout ? "center" : "flex-start", marginTop: 10, color: T.text.dim, fontFamily: T.font.mono, fontSize: 10, fontWeight: 800 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", justifyContent: isSmallPhone ? "center" : "flex-start", marginTop: 10, color: T.text.dim, fontFamily: T.font.mono, fontSize: 10, fontWeight: 800 }}>
                 <span>{resultsOverview.modeLabel}</span>
                 {resultsOverview.confidenceLabel ? <span>{resultsOverview.confidenceLabel}</span> : null}
               </div>
@@ -1414,22 +1434,28 @@ export default memo(function ResultsView({
           </section>
         )}
 
-        {radarRows.length > 0 ? (
-          <TimelineSection title="RADAR: 90 DAYS" icon={Target} rows={radarRows} accentColor={T.status.amber} privacyMode={privacyMode} />
-        ) : (
-          <ReportSection title="RADAR: 90 DAYS" icon={Target} content={sections.radar} accentColor={T.status.amber} privacyMode={privacyMode} />
-        )}
-        {longRangeRows.length > 0 ? (
-          <TimelineSection title="LONG-RANGE RADAR" icon={Clock} rows={longRangeRows} accentColor={T.text.secondary} privacyMode={privacyMode} />
-        ) : (
-          <ReportSection title="LONG-RANGE RADAR" icon={Clock} content={sections.longRange} accentColor={T.text.secondary} privacyMode={privacyMode} />
-        )}
-        {forwardRadarRows.length > 0 ? (
-          <TimelineSection title="FORWARD RADAR" icon={TrendingUp} rows={forwardRadarRows} accentColor={T.status.blue} privacyMode={privacyMode} />
-        ) : (
-          <ReportSection title="FORWARD RADAR" icon={TrendingUp} content={sections.forwardRadar} accentColor={T.status.blue} privacyMode={privacyMode} />
-        )}
-        {investmentsSummary ? (
+        {sectionApplicability.radarApplicable ? (
+          radarRows.length > 0 ? (
+            <TimelineSection title="RADAR: 90 DAYS" icon={Target} rows={radarRows} accentColor={T.status.amber} privacyMode={privacyMode} />
+          ) : (
+            <ReportSection title="RADAR: 90 DAYS" icon={Target} content={sections.radar} accentColor={T.status.amber} privacyMode={privacyMode} />
+          )
+        ) : null}
+        {sectionApplicability.longRangeRadarApplicable ? (
+          longRangeRows.length > 0 ? (
+            <TimelineSection title="LONG-RANGE RADAR" icon={Clock} rows={longRangeRows} accentColor={T.text.secondary} privacyMode={privacyMode} />
+          ) : (
+            <ReportSection title="LONG-RANGE RADAR" icon={Clock} content={sections.longRange} accentColor={T.text.secondary} privacyMode={privacyMode} />
+          )
+        ) : null}
+        {sectionApplicability.forwardRadarApplicable ? (
+          forwardRadarRows.length > 0 ? (
+            <TimelineSection title="FORWARD RADAR" icon={TrendingUp} rows={forwardRadarRows} accentColor={T.status.blue} privacyMode={privacyMode} />
+          ) : (
+            <ReportSection title="FORWARD RADAR" icon={TrendingUp} content={sections.forwardRadar} accentColor={T.status.blue} privacyMode={privacyMode} />
+          )
+        ) : null}
+        {sectionApplicability.investmentsApplicable && investmentsSummary && investmentsDataPresent ? (
           <section aria-label="Investments & Roth" style={{ padding: "22px 0 0" }}>
             <PlainSectionHeading title="Investments & Roth" icon={TrendingUp} color={T.accent.primary} meta={investmentsSummary.gateStatus || undefined} />
             <div
@@ -1474,7 +1500,14 @@ export default memo(function ResultsView({
               ) : null}
             </div>
           </section>
-        ) : (
+        ) : sectionApplicability.investmentsApplicable && investmentsSummary && investmentsGuidanceApplicable ? (
+          <section aria-label="Investments & Roth" style={{ padding: "22px 0 0" }}>
+            <PlainSectionHeading title="Investments & Roth" icon={TrendingUp} color={T.accent.primary} meta={investmentsSummary.gateStatus || undefined} />
+            <div style={{ fontSize: 12, lineHeight: 1.6, color: T.text.secondary }}>
+              Investing stays on hold until debt and near-term cash obligations are protected.
+            </div>
+          </section>
+        ) : sectionApplicability.investmentsApplicable ? (
           <ReportSection
             title="INVESTMENTS & ROTH"
             icon={TrendingUp}
@@ -1483,6 +1516,8 @@ export default memo(function ResultsView({
             isLast={true}
             privacyMode={privacyMode}
           />
+        ) : (
+          null
         )}
       </section>
 

@@ -144,6 +144,7 @@ function makeAudit(overrides: Partial<AuditRecord> = {}): AuditRecord {
         radar: "",
         longRange: "",
         forwardRadar: "",
+        investments: "",
       },
       structured: {
         nextAction: {
@@ -175,6 +176,28 @@ function makeAudit(overrides: Partial<AuditRecord> = {}): AuditRecord {
       ],
     },
     ...overrides,
+  } as AuditRecord;
+}
+
+function makeAuditWithParsed(
+  parsedOverrides: Partial<AuditRecord["parsed"]> & { sections?: Partial<AuditRecord["parsed"]["sections"]> },
+  auditOverrides: Partial<AuditRecord> = {}
+): AuditRecord {
+  const base = makeAudit(auditOverrides);
+  return {
+    ...base,
+    parsed: {
+      ...base.parsed,
+      ...parsedOverrides,
+      sections: {
+        ...base.parsed.sections,
+        ...(parsedOverrides.sections || {}),
+      },
+      structured: {
+        ...base.parsed.structured,
+        ...(parsedOverrides.structured || {}),
+      },
+    },
   } as AuditRecord;
 }
 
@@ -291,5 +314,88 @@ describe("ResultsView high-stakes money rendering", () => {
     expect(text()).not.toContain("$700");
     expect(text()).not.toContain("$48,250");
     expect(text()).not.toContain("$2,400");
+  });
+
+  it("hides the investments section when holdings are empty and no hold guidance applies", async () => {
+    await renderResults(
+      makeAuditWithParsed(
+        {
+          investments: {
+            balance: "$0.00",
+            asOf: "2026-06-12",
+            gateStatus: "Open",
+            netWorth: "$0.00",
+          },
+          sections: { investments: "None" },
+        },
+        { form: { date: "2026-06-12", checking: 2400, debts: [] } }
+      )
+    );
+
+    expect(document.querySelector('section[aria-label="Investments & Roth"]')).toBeNull();
+    expect(text()).not.toContain("Investments & Roth");
+  });
+
+  it("keeps investment hold guidance without rendering a fake zero balance", async () => {
+    await renderResults(
+      makeAuditWithParsed({
+        investments: {
+          balance: "$0.00",
+          asOf: "2026-06-12",
+          gateStatus: "Guarded. Safety first.",
+          netWorth: "$0.00",
+        },
+        sections: { investments: "None" },
+      })
+    );
+
+    expect(text()).toContain("Investments & Roth");
+    expect(text()).toContain("Investing stays on hold until debt and near-term cash obligations are protected.");
+    expect(text()).not.toContain("$0.00");
+  });
+
+  it("renders submitted investment holdings when the parsed balance is zero", async () => {
+    await renderResults(
+      makeAuditWithParsed(
+        {
+          investments: {
+            balance: "$0.00",
+            asOf: "old",
+            gateStatus: "Open",
+          },
+          sections: { investments: "None" },
+        },
+        {
+          form: {
+            date: "2026-06-12",
+            checking: 2400,
+            debts: [],
+            includedInvestmentKeys: ["roth"],
+            investmentSnapshot: { roth: 5000 },
+          },
+        }
+      )
+    );
+
+    expect(text()).toContain("Investments & Roth");
+    expect(text()).toContain("$5,000.00");
+  });
+
+  it("suppresses empty radar sections but keeps dated radar rows", async () => {
+    await renderResults(
+      makeAuditWithParsed({
+        sections: {
+          radar: "None",
+          longRange: "0 items",
+          forwardRadar: "2026-08-01 Insurance $120.00",
+        },
+      })
+    );
+
+    expect(document.querySelector('section[aria-label="RADAR: 90 DAYS"]')).toBeNull();
+    expect(document.querySelector('section[aria-label="LONG-RANGE RADAR"]')).toBeNull();
+    expect(document.querySelector('section[aria-label="FORWARD RADAR"]')).not.toBeNull();
+    expect(text()).toContain("Insurance");
+    expect(text()).toContain("$120.00");
   });
 });

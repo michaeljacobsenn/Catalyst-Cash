@@ -6,14 +6,19 @@ import type {
   DegradedSafetyState,
   HeaderCard,
   HealthScore,
-  InvestmentsSummary,
   ParsedMoveItem,
   WeeklyMoveCardItem,
 } from "../../../types/index.js";
 
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
-import { normalizeInvestmentBucket } from "../../investmentHoldings.js";
 import { fmtMoney, parseCurrency } from "../../utils/formatting.js";
+
+export { buildResultsInvestmentsSummary } from "./investmentsSummary.js";
+export {
+  buildResultsSectionApplicability,
+  hasMeaningfulResultsSectionContent,
+} from "./sectionApplicability.js";
+export type { ResultsSectionApplicability } from "./sectionApplicability.js";
 
 export interface ActionPreviewRow {
   label: string;
@@ -355,81 +360,6 @@ export function buildAllocationLedger(consistency: AuditConsistencyInfo | null |
     rows.push({ label: "Protected gap", value: formatMoveItemAmount(Number(safeConsistency.protectedGapNow)) });
   }
   return rows.slice(0, 5);
-}
-
-export function buildResultsInvestmentsSummary(
-  audit: AuditRecord | null,
-  parsedInvestments: InvestmentsSummary | undefined
-) {
-  const submittedInvestmentSnapshot = audit?.form?.investmentSnapshot || {};
-  const submittedInvestmentTotals = (Array.isArray(audit?.form?.investments) ? audit.form.investments : []).reduce(
-    (totals, investment) => {
-      const bucket = normalizeInvestmentBucket(investment?.bucket);
-      if (bucket in totals) {
-        totals[bucket as keyof typeof totals] += parseCurrency(investment?.amount) || 0;
-      }
-      return totals;
-    },
-    { roth: 0, brokerage: 0, k401: 0, hsa: 0, crypto: 0 }
-  );
-  const pickSubmittedInvestmentValue = (snapshotValue: unknown, rootValue: unknown, bucket: keyof typeof submittedInvestmentTotals) => {
-    const snapshotAmount = parseCurrency(snapshotValue);
-    if (snapshotAmount != null) return snapshotAmount;
-    const rootAmount = parseCurrency(rootValue);
-    if (rootAmount != null) return rootAmount;
-    return submittedInvestmentTotals[bucket] > 0 ? submittedInvestmentTotals[bucket] : null;
-  };
-  const explicitInvestmentValues = {
-    roth: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.roth, audit?.form?.roth, "roth"),
-    brokerage: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.brokerage, audit?.form?.brokerage, "brokerage"),
-    k401: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.k401Balance, audit?.form?.k401Balance, "k401"),
-    hsa: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.hsaBalance, null, "hsa"),
-    crypto: pickSubmittedInvestmentValue(submittedInvestmentSnapshot?.cryptoValue, null, "crypto"),
-  };
-  const submittedInvestmentKeyList = Array.isArray(audit?.form?.includedInvestmentKeys)
-    ? audit.form.includedInvestmentKeys.map((key) => normalizeInvestmentBucket(key) || String(key || ""))
-    : [];
-  const visibleInvestmentKeys = new Set(
-    submittedInvestmentKeyList.length > 0
-      ? submittedInvestmentKeyList
-      : Object.entries(explicitInvestmentValues)
-          .filter(([, value]) => value != null && Math.abs(value) > 0)
-          .map(([key]) => key)
-  );
-  const hasSubmittedInvestmentSnapshot =
-    submittedInvestmentKeyList.length > 0 || Object.values(explicitInvestmentValues).some((value) => value != null);
-  const visibleInvestmentTotal =
-    (visibleInvestmentKeys.has("roth") ? explicitInvestmentValues.roth || 0 : 0) +
-    (visibleInvestmentKeys.has("brokerage") ? explicitInvestmentValues.brokerage || 0 : 0) +
-    (visibleInvestmentKeys.has("k401") ? explicitInvestmentValues.k401 || 0 : 0) +
-    (visibleInvestmentKeys.has("hsa") ? explicitInvestmentValues.hsa || 0 : 0) +
-    (visibleInvestmentKeys.has("crypto") ? explicitInvestmentValues.crypto || 0 : 0);
-  const parsedInvestmentBalance = parseCurrency(parsedInvestments?.balance) || 0;
-  const shouldUseSubmittedInvestmentTotal =
-    hasSubmittedInvestmentSnapshot &&
-    (visibleInvestmentTotal > 0 || parsedInvestmentBalance <= 0);
-
-  const investmentsSummary =
-    parsedInvestments && shouldUseSubmittedInvestmentTotal
-      ? {
-          ...parsedInvestments,
-          balance: fmtMoney(visibleInvestmentTotal),
-          asOf: audit?.form?.date || parsedInvestments?.asOf || "N/A",
-          netWorth:
-            visibleInvestmentTotal > 0 && Math.abs(parsedInvestmentBalance - visibleInvestmentTotal) > 1
-              ? undefined
-              : parsedInvestments?.netWorth,
-        }
-      : parsedInvestments || null;
-
-  const showInvestmentNetWorthAnchor =
-    Boolean(investmentsSummary?.netWorth) &&
-    !/^-?\$?0(?:\.00)?$/i.test(String(investmentsSummary?.netWorth || "").replace(/\s+/g, ""));
-
-  return {
-    investmentsSummary,
-    showInvestmentNetWorthAnchor,
-  };
 }
 
 function humanizeResultsStatus(status: string | null | undefined, safetyState: DegradedSafetyState | null | undefined) {
