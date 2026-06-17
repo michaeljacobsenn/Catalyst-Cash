@@ -5,7 +5,6 @@ import type { MerchantOption } from "./persistence.js";
 
 interface RecentMerchantChipsProps {
   merchants: MerchantOption[];
-  isNarrowPhone: boolean;
   onSelect: (merchant: MerchantOption) => void;
   onRemove: (merchant: MerchantOption) => void;
   onClear: () => void;
@@ -13,7 +12,6 @@ interface RecentMerchantChipsProps {
 
 export default function RecentMerchantChips({
   merchants,
-  isNarrowPhone,
   onSelect,
   onRemove,
   onClear,
@@ -26,8 +24,8 @@ export default function RecentMerchantChips({
       data-best-card-recent-row="true"
       style={{
         display: "grid",
-        gap: 7,
-        marginTop: -2,
+        gap: 6,
+        marginTop: -3,
         width: "100%",
       }}
     >
@@ -65,8 +63,8 @@ export default function RecentMerchantChips({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(auto-fit, minmax(220px, 1fr))",
-          gap: 7,
+          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+          gap: 6,
           minWidth: 0,
         }}
       >
@@ -78,8 +76,8 @@ export default function RecentMerchantChips({
             style={{
               width: "100%",
               maxWidth: "100%",
-              minHeight: 36,
-              borderRadius: 18,
+              minHeight: 34,
+              borderRadius: 14,
               border: `1px solid ${T.border.subtle}`,
               background: T.bg.surface,
               color: T.text.secondary,
@@ -96,16 +94,16 @@ export default function RecentMerchantChips({
               style={{
                 width: "100%",
                 flex: "1 1 auto",
-                minHeight: 36,
+                minHeight: 34,
                 minWidth: 0,
                 border: "none",
                 background: "transparent",
                 color: T.text.secondary,
-                padding: "7px 0 7px 12px",
+                padding: "6px 0 6px 9px",
                 display: "grid",
                 alignContent: "center",
                 justifyItems: "start",
-                gap: 2,
+                gap: 1,
                 cursor: "pointer",
                 font: "inherit",
                 textAlign: "left",
@@ -116,17 +114,17 @@ export default function RecentMerchantChips({
                 style={{
                   minWidth: 0,
                   maxWidth: "100%",
-                  overflow: "visible",
-                  overflowWrap: "anywhere",
-                  whiteSpace: "normal",
-                  fontSize: 11,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  fontSize: 10,
                   fontWeight: 750,
                   lineHeight: 1.15,
                 }}
               >
                 {merchant.name}
               </span>
-              <span style={{ color: T.text.dim, fontSize: 9, fontFamily: T.font.mono, textTransform: "uppercase", flexShrink: 0 }}>
+              <span style={{ maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: T.text.dim, fontSize: 8, fontFamily: T.font.mono, textTransform: "uppercase" }}>
                 {formatRewardCategoryLabel(merchant.category)}
               </span>
             </button>
@@ -136,8 +134,8 @@ export default function RecentMerchantChips({
               onClick={() => onRemove(merchant)}
               style={{
                 width: 22,
-                height: 22,
-                marginRight: 4,
+                height: 34,
+                marginRight: 3,
                 border: "none",
                 borderRadius: 999,
                 background: "transparent",

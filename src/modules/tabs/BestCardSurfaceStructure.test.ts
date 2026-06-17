@@ -209,10 +209,10 @@ describe("Best Card surface structure", () => {
     expect(source.slice(emptyWalletReturn)).not.toContain("useMemo(");
   });
 
-  it("caps visible recent Best Card searches to the last three", async () => {
+  it("caps visible recent Best Card searches to the last two", async () => {
     const source = await readBestCardSource();
 
-    expect(source).toContain("searchHistory.slice(0, 3)");
+    expect(source).toContain("searchHistory.slice(0, 2)");
     expect(source).not.toContain("searchHistory.slice(0, 4)");
   });
 

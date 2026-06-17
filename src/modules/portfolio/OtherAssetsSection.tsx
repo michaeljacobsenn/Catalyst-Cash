@@ -73,11 +73,10 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
     const privacyMode = usePrivacyMode();
     const assetHeaderAccent = vaultAssetHeaderAccent();
     const debtHeaderAccent = vaultDebtHeaderAccent();
-    const editIconButtonStyle = {
-        width: 28,
-        height: 28,
-        borderRadius: 8,
-        border: `1px solid ${T.border.subtle}`,
+    const rowEditIconButtonStyle = {
+        width: 22,
+        height: 22,
+        border: "none",
         background: "transparent",
         color: T.text.muted,
         cursor: "pointer",
@@ -85,6 +84,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
         alignItems: "center",
         justifyContent: "center",
         flexShrink: 0,
+        padding: 0,
     } as const;
 
     // ── DEBTS ──
@@ -302,8 +302,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
         width: "100%",
         marginTop: 0,
     };
-    const rowSummaryStackStyle = { display: "grid", gap: 2, minWidth: 0 };
-    const rowTitleLineStyle = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8, minWidth: 0 };
+    const rowSummaryStackStyle = { display: "grid", gap: 3, minWidth: 0 };
+    const rowTitleLineStyle = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 8, minWidth: 0 };
     const rowValueActionStyle = { display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: 8, minWidth: 0, flexShrink: 0 };
     const rowMetaLineStyle = {
         minWidth: 0,
@@ -604,18 +604,12 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                             </button>
                                                         </div>
                                                     ) : (
-                                                        <div data-vault-row="savings-goal" style={{ display: "grid", gap: 6, minWidth: 0 }}>
+                                                        <div data-vault-row="savings-goal" style={rowSummaryStackStyle}>
                                                             <div
                                                                 data-vault-row-title-line="true"
-                                                                style={{
-                                                                    display: "flex",
-                                                                    justifyContent: "space-between",
-                                                                    alignItems: "flex-start",
-                                                                    gap: 8,
-                                                                    minWidth: 0,
-                                                                }}
+                                                                style={rowTitleLineStyle}
                                                             >
-                                                                <span data-vault-row-title="true" style={{ ...rowTitleTextStyle(13), flex: "1 1 auto" }}>
+                                                                <span data-vault-row-title="true" style={rowTitleTextStyle(13)}>
                                                                     {goal.name || "Unnamed"}
                                                                 </span>
                                                                 <button type="button"
@@ -625,7 +619,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         setEditingGoalIndex(i);
                                                                     }}
                                                                     aria-label={`Edit ${goal.name || "savings goal"}`}
-                                                                    style={editIconButtonStyle}
+                                                                    style={rowEditIconButtonStyle}
                                                                     className="hover-btn"
                                                                 >
                                                                     <Edit3 size={11} />
@@ -768,7 +762,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     setEditingAssetIndex(i);
                                                                 }}
                                                                 aria-label={`Edit ${asset.name || "other asset"}`}
-                                                                style={editIconButtonStyle}
+                                                                style={rowEditIconButtonStyle}
                                                                 className="hover-btn"
                                                             >
                                                                 <Edit3 size={11} />
@@ -1040,7 +1034,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 <button type="button"
                                                                     onClick={() => startEditDebt(debt, i)}
                                                                     aria-label={`Edit ${debt.name || "debt"}`}
-                                                                    style={editIconButtonStyle}
+                                                                    style={rowEditIconButtonStyle}
                                                                     className="hover-btn"
                                                                 >
                                                                     <Edit3 size={11} />

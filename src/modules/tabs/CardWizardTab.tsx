@@ -88,10 +88,9 @@ import {
   saveUsedCaps,
   searchHistory,
   USED_CAPS_KEY,
-  type MerchantOption,
   type UsedCaps,
 } from "./cardWizard/persistence.js";
-import RecentMerchantChips from "./cardWizard/RecentMerchantChips.js";
+import type { MerchantOption } from "./cardWizard/persistence.js";
 import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
 
 export { USED_CAPS_KEY };
@@ -102,6 +101,7 @@ const LazyProBanner = lazy(() => import("./ProBanner.js"));
 const LazyRewardOffersPanel = lazy(() => import("./RewardOffersPanel.js"));
 const LazySignupBonusPanel = lazy(() => import("./SignupBonusPanel.js"));
 const LazyGeoSuggestWidget = lazy(() => import("../dashboard/GeoSuggestWidget.js"));
+const LazyRecentMerchantChips = lazy(() => import("./cardWizard/RecentMerchantChips.js"));
 
 export {
   buildDemoRewardArtifactsForConfig,
@@ -1253,7 +1253,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       }, 0);
     }
   };
-  const recentMerchantChips = useMemo(() => searchHistory.slice(0, 3), [searchHistoryRevision]);
+  const recentMerchantChips = useMemo(() => searchHistory.slice(0, 2), [searchHistoryRevision]);
 
   if (activeCreditCards.length === 0) {
     const emptyTitle = mode === "rewards" ? "No Rewards Wallet Yet" : "No Cards to Compare";
@@ -1544,7 +1544,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
         {/* Pro Banner Removed - Teaser is now in the results section */}
         {showPaywall && (
-          <Suspense fallback={null}>
+          <Suspense fallback="">
             <LazyProPaywall onClose={() => setShowPaywall(false)} source="cardwizard" />
           </Suspense>
         )}
@@ -1760,13 +1760,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         </form>
 
         {showRecentMerchantRow && (
-          <RecentMerchantChips
-            merchants={recentMerchantChips}
-            isNarrowPhone={isNarrowPhone}
-            onSelect={handleSelectMerchant}
-            onRemove={removeRecentMerchant}
-            onClear={clearRecentMerchants}
-          />
+          <Suspense fallback={null}>
+            <LazyRecentMerchantChips
+              merchants={recentMerchantChips}
+              onSelect={handleSelectMerchant}
+              onRemove={removeRecentMerchant}
+              onClear={clearRecentMerchants}
+            />
+          </Suspense>
         )}
           </>
         ) : (

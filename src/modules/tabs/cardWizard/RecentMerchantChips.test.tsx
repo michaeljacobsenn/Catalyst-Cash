@@ -39,7 +39,6 @@ describe("RecentMerchantChips", () => {
     render(
       <RecentMerchantChips
         merchants={merchants}
-        isNarrowPhone={true}
         onSelect={onSelect}
         onRemove={onRemove}
         onClear={onClear}
@@ -48,12 +47,15 @@ describe("RecentMerchantChips", () => {
 
     expect(container?.querySelector('[data-best-card-recent-row="true"]')).toBeTruthy();
     expect(container?.querySelectorAll('[data-best-card-recent-chip="true"]')).toHaveLength(2);
+    const grid = container?.querySelector('[data-best-card-recent-row="true"] > div:nth-child(2)') as HTMLElement | null;
+    expect(grid?.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
     const firstChip = container?.querySelector('[data-best-card-recent-chip="true"]') as HTMLElement | null;
     expect(firstChip?.style.width).toBe("100%");
     expect(firstChip?.style.maxWidth).toBe("100%");
+    expect(firstChip?.style.minHeight).toBe("34px");
     const merchantLabel = firstChip?.querySelector('[data-best-card-recent-name="true"]') as HTMLElement | null;
-    expect(merchantLabel?.style.overflowWrap).toBe("anywhere");
-    expect(merchantLabel?.style.whiteSpace).toBe("normal");
+    expect(merchantLabel?.style.textOverflow).toBe("ellipsis");
+    expect(merchantLabel?.style.whiteSpace).toBe("nowrap");
     expect(merchantLabel?.textContent).toBe("The Stone House Clove Road");
 
     act(() => {
