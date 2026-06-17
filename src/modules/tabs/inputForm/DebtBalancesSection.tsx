@@ -84,7 +84,7 @@ export function DebtBalancesSection({
   const rowActionSize = isTablet ? 36 : 34;
   const stackHeaderActions = isTablet || isNarrowPhone;
   const debtRowGrid = isNarrowPhone
-    ? `minmax(0, 1fr) auto ${rowActionSize}px`
+    ? `minmax(0, 1fr) minmax(96px, 168px) ${rowActionSize}px`
     : isTablet
       ? "minmax(0, 1fr) minmax(136px, 188px) 36px"
       : DEBT_ROW_GRID;
@@ -279,7 +279,7 @@ export function DebtBalancesSection({
                   ...sectionListRowStyle(),
                   display: "grid",
                   gridTemplateColumns: debtRowGrid,
-                  alignItems: isNarrowPhone ? "start" : "center",
+                  alignItems: "center",
                   gap: 10,
                   padding: childRowPadding,
                   borderRadius: 0,
@@ -379,6 +379,7 @@ export function DebtBalancesSection({
                     </button>
                     <button
                       type="button"
+                      aria-label={`Remove ${displayName} from this audit`}
                       onClick={() => onRemoveDebtRow(index)}
                       style={{
                         width: rowActionSize,
@@ -397,18 +398,9 @@ export function DebtBalancesSection({
                     </button>
                   </>
                 ) : isNarrowPhone && isCardSelected ? (
-                  <div
-                    style={{
-                      gridColumn: "1 / -1",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "flex-end",
-                      gap: 8,
-                      minWidth: 0,
-                    }}
-                  >
+                  <>
                     {isOverridden && hasLiveBalance && debt.cardId ? (
-                      <div style={{ flex: "0 1 208px", minWidth: 0, maxWidth: 208 }}>
+                      <div style={{ minWidth: 0, width: "100%", maxWidth: 168, justifySelf: "end" }}>
                         <InlineOverrideMoneyInput
                           label={`Debt balance ${index + 1}`}
                           value={debt.balance}
@@ -421,7 +413,7 @@ export function DebtBalancesSection({
                       />
                       </div>
                     ) : (
-                      <div style={{ flex: "0 1 208px", minWidth: 0, maxWidth: 208 }}>
+                      <div style={{ minWidth: 0, width: "100%", maxWidth: 168, justifySelf: "end" }}>
                         <InlineOverrideMoneyInput
                           label={`Debt balance ${index + 1}`}
                           value={debt.balance}
@@ -435,6 +427,7 @@ export function DebtBalancesSection({
                     )}
                     <button
                       type="button"
+                      aria-label={`Remove ${displayName} from this audit`}
                       onClick={() => onRemoveDebtRow(index)}
                       style={{
                         width: rowActionSize,
@@ -447,11 +440,13 @@ export function DebtBalancesSection({
                         alignItems: "center",
                         justifyContent: "center",
                         flexShrink: 0,
+                        justifySelf: "end",
+                        alignSelf: "center",
                       }}
                     >
                       <Trash2 size={11} />
                     </button>
-                  </div>
+                  </>
                 ) : (
                   <>
                     <div
@@ -522,6 +517,7 @@ export function DebtBalancesSection({
 
                     <button
                       type="button"
+                      aria-label={`Remove ${displayName} from this audit`}
                       onClick={() => onRemoveDebtRow(index)}
                       style={{
                         width: rowActionSize,

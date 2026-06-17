@@ -47,7 +47,7 @@ export function InvestmentBalancesSection({
   const rowActionSize = isTablet ? 36 : 34;
   const stackHeaderActions = isTablet || isNarrowPhone;
   const investmentRowGrid = isNarrowPhone
-    ? `minmax(0, 1fr) auto ${rowActionSize}px`
+    ? `minmax(0, 1fr) minmax(96px, 168px) ${rowActionSize}px`
     : isTablet
       ? "minmax(0, 1fr) minmax(136px, 188px) 36px"
       : INVESTMENT_ROW_GRID;
@@ -223,7 +223,7 @@ export function InvestmentBalancesSection({
                 ...sectionListRowStyle(),
                 display: "grid",
                 gridTemplateColumns: investmentRowGrid,
-                alignItems: isNarrowPhone ? "start" : "center",
+                alignItems: "center",
                 gap: 10,
               padding: childRowPadding,
                 background: "transparent",
@@ -271,6 +271,7 @@ export function InvestmentBalancesSection({
                     </Mono>
                   </div>
                   <button type="button"
+                    aria-label={`Remove ${source.label} from this audit`}
                     onClick={() => onRemoveSource(source.id)}
                     style={{
                       width: rowActionSize,
@@ -289,17 +290,8 @@ export function InvestmentBalancesSection({
                   </button>
                 </>
               ) : isNarrowPhone ? (
-                <div
-                  style={{
-                    gridColumn: "1 / -1",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "flex-end",
-                    gap: 8,
-                    minWidth: 0,
-                  }}
-                >
-                  <div style={{ flex: "0 1 208px", minWidth: 0, maxWidth: 208 }}>
+                <>
+                  <div style={{ minWidth: 0, width: "100%", maxWidth: 168, justifySelf: "end" }}>
                     <InlineOverrideMoneyInput
                       label={`${source.label} value`}
                       value={inputValue}
@@ -311,6 +303,7 @@ export function InvestmentBalancesSection({
                     />
                   </div>
                   <button type="button"
+                    aria-label={`Remove ${source.label} from this audit`}
                     onClick={() => onRemoveSource(source.id)}
                     style={{
                       width: rowActionSize,
@@ -323,11 +316,13 @@ export function InvestmentBalancesSection({
                       alignItems: "center",
                       justifyContent: "center",
                       flexShrink: 0,
+                      justifySelf: "end",
+                      alignSelf: "center",
                     }}
                   >
                     <Trash2 size={11} />
                   </button>
-                </div>
+                </>
               ) : (
                 <>
                   {showManualInput ? (
@@ -368,6 +363,7 @@ export function InvestmentBalancesSection({
                     </div>
                   )}
                   <button type="button"
+                    aria-label={`Remove ${source.label} from this audit`}
                     onClick={() => onRemoveSource(source.id)}
                     style={{
                       width: rowActionSize,

@@ -48,9 +48,9 @@ const SEEDED_CARDS = [
     network: "Visa",
     name: "Freedom Unlimited",
     limit: 12000,
-    balance: 0,
+    balance: 760,
     apr: 24.99,
-    minPayment: 0,
+    minPayment: 45,
     statementCloseDay: 21,
     paymentDueDay: 17,
     annualFee: 0,
@@ -123,7 +123,7 @@ const SEEDED_BANKS = [
     bank: "Ally",
     accountType: "savings",
     name: "Emergency Savings",
-    balance: 14500,
+    balance: 5100,
     apy: 4.2,
   },
 ];
@@ -186,10 +186,10 @@ const SEEDED_AUDIT = {
     },
     dashboardCard: [
       { category: "Checking", amount: "$6,900.00", status: "Protected" },
-      { category: "Vault", amount: "$14,500.00", status: "Over target" },
-      { category: "Pending", amount: "$225.00", status: "Upcoming" },
-      { category: "Debts", amount: "$0.00", status: "Clear" },
-      { category: "Available", amount: "$3,059.51", status: "SURPLUS" },
+      { category: "Vault", amount: "$5,100.00", status: "Building" },
+      { category: "Pending", amount: "$2,410.00", status: "Upcoming" },
+      { category: "Debts", amount: "$760.00", status: "Payoff ready" },
+      { category: "Available", amount: "$2,990.00", status: "FLOOR ROOM" },
     ],
     weeklyMoves: ["Hold checking above $1,500.", "Route true surplus toward Roth and brokerage contributions."],
     nextAction: "Keep the protected checking floor intact, then automate the next surplus transfer.",
@@ -215,36 +215,25 @@ const SEEDED_AUDIT = {
 const SEEDED_CHAT_HISTORY = [
   {
     role: "user",
-    content: "How much room do I have before payday?",
+    content: "A $3,200 bonus just hit. How do I split it across taxes, card debt, emergency cash, and investing?",
     ts: SEEDED_NOW - 5 * 60 * 1000,
   },
   {
     role: "assistant",
     content:
-      "You have about **$425** of weekly spend room before Friday if you keep checking above your $1,500 floor.",
+      "Yes, but invest last. After **$2,410** in pending bills, checking has **$2,990** above your **$1,500 floor**. Reserve **$800** for taxes, pay the **$760** card balance, and add **$500** to Emergency Savings; that leaves about **$2,430** after bills, still **$930** above floor.",
     ts: SEEDED_NOW - 4 * 60 * 1000,
   },
   {
     role: "user",
-    content: "Should I use checking or savings for the dentist bill?",
-    ts: SEEDED_NOW - 3 * 60 * 1000,
-  },
-  {
-    role: "assistant",
-    content:
-      "Pay it from checking if the bill stays inside your protected buffer. If it would push checking below **$1,500**, pull only the difference from savings instead of floating it on a card.",
+    content: "What exact move would you make before Friday if the mortgage and utilities are still pending?",
     ts: SEEDED_NOW - 2 * 60 * 1000,
   },
   {
-    role: "user",
-    content: "What if the bill comes in closer to $900?",
-    ts: SEEDED_NOW - 60 * 1000,
-  },
-  {
     role: "assistant",
     content:
-      "Treat that as a split-payment moment: keep checking above **$1,500**, use savings only for the shortfall, and pause flexible spending until Friday. That protects the floor without adding card debt.",
-    ts: SEEDED_NOW - 30 * 1000,
+      "Before Friday: move **$800** to taxes, pay **$760** to Freedom Unlimited, and send **$500** to Emergency Savings. Do **not** invest the remaining **$1,000** yet: it would pull checking to about **$1,430** after bills, **$70 below** your floor. Queue the investment after Friday's paycheck clears.",
+    ts: SEEDED_NOW - 60 * 1000,
   },
 ];
 
@@ -267,6 +256,8 @@ const SEEDED_STORAGE = {
     paycheckStandard: 3200,
     paycheckFirstOfMonth: 2800,
     weeklySpendAllowance: 425,
+    checkingBalance: 6900,
+    vaultBalance: 5100,
     emergencyFloor: 1500,
     greenStatusTarget: 4200,
     emergencyReserveTarget: 18000,
@@ -839,7 +830,7 @@ async function captureChatState(page, outputDir) {
   await page.reload({ waitUntil: "domcontentloaded" });
   await waitForAppShell(page);
   await clickMainTab(page, "Ask AI");
-  await page.getByText(/How much room do I have before payday\?|Treat that as a split-payment moment/).first().waitFor({ state: "visible", timeout: 15000 });
+  await page.getByText(/A \$3,200 bonus just hit|\$70 below/).first().waitFor({ state: "visible", timeout: 15000 });
   await page.waitForTimeout(900);
   const history = await captureSamples(page, outputDir, "chat-history", { rootSelector: MAIN_PAGE_SELECTOR });
   return { empty, history };

@@ -186,12 +186,19 @@ function AuditContextItemsSection({
     ...sectionListRowStyle(),
     display: "grid",
     gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr) 34px" : "minmax(0, 1fr) auto 34px",
-    alignItems: isNarrowPhone ? "start" : "center",
+    alignItems: "center",
     gap: T.spacing.sm,
     padding: childRowPadding,
     borderRadius: 0,
     background: "transparent",
   };
+  const itemAmountStyle = (item: AuditContextItemsSectionProps["items"][number]): CSSProperties => ({
+    fontSize: 12.5,
+    fontWeight: 850,
+    color: item.amountTone === "muted" ? T.text.secondary : accent,
+    fontFamily: T.font.mono,
+    whiteSpace: "nowrap",
+  });
   const actionClusterStyle: CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
@@ -294,7 +301,7 @@ function AuditContextItemsSection({
         <div style={{ display: "flex", flexDirection: "column" }}>
           {items.map((item, index) => (
             <div key={item.id} style={{ ...rowStyle, borderBottom: index < items.length - 1 || hiddenItems.length > 0 ? `1px solid ${T.border.subtle}` : "none" }}>
-              <div style={{ minWidth: 0 }}>
+              <div style={{ minWidth: 0, display: "grid", gap: 3 }}>
                 <div
                   style={{
                     fontSize: 12.5,
@@ -310,20 +317,17 @@ function AuditContextItemsSection({
                 <div style={{ marginTop: 3, fontSize: 10.5, color: T.text.dim, lineHeight: 1.35 }}>
                   {item.detailLabel}
                 </div>
+                {isNarrowPhone && (
+                  <div style={{ ...itemAmountStyle(item), justifySelf: "start" }}>
+                    {item.amountLabel}
+                  </div>
+                )}
               </div>
-              <div
-                style={{
-                  fontSize: 12.5,
-                  fontWeight: 850,
-                  color: item.amountTone === "muted" ? T.text.secondary : accent,
-                  fontFamily: T.font.mono,
-                  whiteSpace: "nowrap",
-                  justifySelf: isNarrowPhone ? "start" : undefined,
-                  gridColumn: isNarrowPhone ? "1 / 2" : undefined,
-                }}
-              >
-                {item.amountLabel}
-              </div>
+              {!isNarrowPhone && (
+                <div style={itemAmountStyle(item)}>
+                  {item.amountLabel}
+                </div>
+              )}
               <button
                 type="button"
                 aria-label={`Remove ${item.name} from this audit`}
@@ -332,14 +336,16 @@ function AuditContextItemsSection({
                   onRemove(item.id);
                 }}
                 style={{
-                  width: 28,
-                  height: 28,
+                  width: 34,
+                  height: 34,
                   borderRadius: 0,
                   border: "none",
                   background: "transparent",
                   color: T.status.red,
                   display: "grid",
                   placeItems: "center",
+                  justifySelf: "end",
+                  alignSelf: "center",
                 }}
               >
                 <Trash2 size={13} />

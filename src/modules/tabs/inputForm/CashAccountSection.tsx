@@ -64,7 +64,7 @@ export function CashAccountSection({
   const rowActionSize = isTablet ? 36 : 34;
   const stackHeaderActions = isTablet || isNarrowPhone;
   const accountRowGrid = isNarrowPhone
-    ? `minmax(0, 1fr) auto ${rowActionSize}px`
+    ? `minmax(0, 1fr) minmax(96px, 168px) ${rowActionSize}px`
     : isTablet
       ? "minmax(0, 1fr) minmax(136px, 188px) 36px"
       : ACCOUNT_ROW_GRID;
@@ -255,7 +255,7 @@ export function CashAccountSection({
                   ...sectionListRowStyle(),
                   display: "grid",
                   gridTemplateColumns: accountRowGrid,
-                  alignItems: isNarrowPhone ? "start" : "center",
+                  alignItems: "center",
                   gap: T.spacing.md,
                   padding: childRowPadding,
                   borderRadius: 0,
@@ -326,6 +326,7 @@ export function CashAccountSection({
                       </Mono>
                     </button>
                     <button type="button"
+                      aria-label={`Remove ${account.displayLabel} from this audit`}
                       onClick={() => onRemoveAccount(account.id)}
                       style={{
                         width: rowActionSize,
@@ -344,17 +345,8 @@ export function CashAccountSection({
                     </button>
                   </>
                 ) : isNarrowPhone ? (
-                  <div
-                    style={{
-                      gridColumn: "1 / -1",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "flex-end",
-                      gap: T.spacing.sm,
-                      minWidth: 0,
-                    }}
-                  >
-                    <div style={{ flex: "0 1 208px", minWidth: 0, maxWidth: 208 }}>
+                  <>
+                    <div style={{ minWidth: 0, width: "100%", maxWidth: 168, justifySelf: "end" }}>
                       <InlineOverrideMoneyInput
                         label={`${account.displayLabel} override`}
                         value={overrideValue ?? ("" as MoneyInput)}
@@ -366,6 +358,7 @@ export function CashAccountSection({
                       />
                     </div>
                     <button type="button"
+                      aria-label={`Remove ${account.displayLabel} from this audit`}
                       onClick={() => onRemoveAccount(account.id)}
                       style={{
                         width: rowActionSize,
@@ -378,11 +371,13 @@ export function CashAccountSection({
                         alignItems: "center",
                         justifyContent: "center",
                         flexShrink: 0,
+                        justifySelf: "end",
+                        alignSelf: "center",
                       }}
                     >
                       <Trash2 size={11} />
                     </button>
-                  </div>
+                  </>
                 ) : (
                   <>
                     {isOverridden ? (
@@ -424,6 +419,7 @@ export function CashAccountSection({
                       </button>
                     )}
                     <button type="button"
+                      aria-label={`Remove ${account.displayLabel} from this audit`}
                       onClick={() => onRemoveAccount(account.id)}
                       style={{
                         width: rowActionSize,
