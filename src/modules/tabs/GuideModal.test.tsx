@@ -1,0 +1,76 @@
+/* @vitest-environment jsdom */
+
+import React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import GuideModal from "./GuideModal.js";
+
+vi.mock("framer-motion", async () => {
+  const ReactModule = await import("react");
+  const MotionDiv = ReactModule.forwardRef<HTMLDivElement, Record<string, unknown> & { children?: React.ReactNode; style?: React.CSSProperties }>(
+    ({ children, initial, animate, transition, onPanStart, onPan, onPanEnd, style, ...props }, ref) => {
+      const cleanStyle = { ...(style || {}) } as Record<string, unknown>;
+      delete cleanStyle.y;
+      return ReactModule.createElement("div", { ...props, ref, style: cleanStyle }, children);
+    },
+  );
+
+  return {
+    motion: { div: MotionDiv },
+    animate: vi.fn(() => ({ stop: vi.fn() })),
+    useMotionValue: vi.fn(() => ({ get: () => 0, set: vi.fn() })),
+    useTransform: vi.fn(() => 1),
+  };
+});
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+afterEach(() => {
+  if (root) act(() => root?.unmount());
+  root = null;
+  container?.remove();
+  container = null;
+});
+
+async function render(element: React.ReactNode) {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    root?.render(element);
+  });
+}
+
+describe("GuideModal", () => {
+  it("keeps only the compact title bar pinned and moves guide framing into the scroll body", async () => {
+    await render(<GuideModal proEnabled={false} onClose={vi.fn()} />);
+
+    const pinnedHeader = container?.querySelector('[data-guide-pinned-header="true"]');
+    const scrollBody = container?.querySelector('[data-guide-scroll-body="true"]');
+    const methodSection = container?.querySelector('[data-guide-method-section="true"]');
+    const iframe = container?.querySelector('iframe[title="Catalyst Cash Guide"]');
+
+    expect(pinnedHeader).toBeTruthy();
+    expect(scrollBody).toBeTruthy();
+    expect(methodSection).toBeTruthy();
+    expect(iframe).toBeTruthy();
+    expect(scrollBody?.contains(methodSection || null)).toBe(true);
+
+    expect(pinnedHeader?.textContent).toContain("Catalyst Cash Guide");
+    expect(pinnedHeader?.textContent).toContain("Free");
+    expect(pinnedHeader?.textContent).not.toContain("Brief");
+    expect(pinnedHeader?.textContent).not.toContain("Act");
+    expect(pinnedHeader?.textContent).not.toContain("Repeat");
+    expect(pinnedHeader?.textContent).not.toContain("CATALYST CASH v");
+
+    expect(methodSection?.textContent).toContain("A weekly loop");
+    expect(methodSection?.textContent).toContain("Brief");
+    expect(methodSection?.textContent).toContain("Act");
+    expect(methodSection?.textContent).toContain("Repeat");
+    expect(methodSection?.textContent).toContain("CATALYST CASH v");
+  });
+});

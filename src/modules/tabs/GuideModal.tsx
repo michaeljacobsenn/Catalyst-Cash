@@ -199,18 +199,19 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
           willChange: "transform, opacity",
         }}>
           <motion.div
+            data-guide-pinned-header="true"
             onPanStart={handleHeaderPanStart}
             onPan={handleHeaderPan}
             onPanEnd={handleHeaderPanEnd}
             style={{
-              padding: `calc(env(safe-area-inset-top, 20px) + 7px) 18px 13px 18px`,
+              padding: `calc(env(safe-area-inset-top, 20px) + 6px) 14px 9px 14px`,
               background: headerPalette.surface,
               borderBottom: `1px solid ${headerPalette.line}`,
               flexShrink: 0,
               display: "grid",
               gridTemplateColumns: "40px minmax(0, 1fr) 40px",
-              alignItems: "start",
-              gap: 10,
+              alignItems: "center",
+              gap: 8,
               userSelect: "none",
               touchAction: "none",
               position: "relative",
@@ -222,7 +223,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                 minWidth: 0,
                 display: "flex",
                 flexDirection: "column",
-                gap: 10,
+                gap: 7,
                 cursor: "grab",
                 touchAction: "none",
                 gridColumn: "2",
@@ -239,8 +240,8 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                 />
               </div>
               <div style={{ minWidth: 0, textAlign: "center" }}>
-                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 9, flexWrap: "wrap", marginBottom: 6 }}>
-                  <h1 style={{ fontSize: 20, fontWeight: 820, color: headerPalette.textPrimary, margin: 0, letterSpacing: 0, lineHeight: 1.05 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 9, flexWrap: "wrap" }}>
+                  <h1 style={{ fontSize: 18, fontWeight: 820, color: headerPalette.textPrimary, margin: 0, letterSpacing: 0, lineHeight: 1.05 }}>
                     Catalyst Cash Guide
                   </h1>
                   <span
@@ -261,18 +262,6 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                     {plan.label}
                   </span>
                 </div>
-                <span
-                  style={{
-                    display: "block",
-                    fontSize: 10,
-                    color: headerPalette.textTertiary,
-                    fontFamily: T.font.mono,
-                    fontWeight: 700,
-                    letterSpacing: "0.08em",
-                  }}
-                >
-                  CATALYST CASH v{APP_VERSION} | {plan.audits} | {plan.chats}
-                </span>
               </div>
             </div>
             <button type="button"
@@ -303,72 +292,86 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
             </button>
           </motion.div>
 
-          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative", background: sheetBackground }}>
-            <section
-              aria-labelledby="guide-method-title"
-              style={{
-                flexShrink: 0,
-                padding: "16px 20px 15px",
-                borderBottom: `1px solid ${headerPalette.line}`,
-                background: headerPalette.surface,
-              }}
-            >
-              <div style={{ maxWidth: 920, margin: "0 auto" }}>
-                <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 12,
-                      display: "grid",
-                      placeItems: "center",
-                      color: headerPalette.badgeColor,
-                      border: `1px solid ${headerPalette.badgeBorder}`,
-                      background: "transparent",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <UiGlyph glyph={CATALYST_METHOD_LOOP_GLYPH} size={17} />
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <h2 id="guide-method-title" style={{ margin: 0, fontSize: 15, lineHeight: 1.25, fontWeight: 850, color: headerPalette.textPrimary }}>
-                      {educationCopy.methodTitle}
-                    </h2>
-                    <p style={{ margin: "4px 0 0", fontSize: 12, lineHeight: 1.45, color: headerPalette.textSecondary }}>{educationCopy.guideIntro}</p>
-                  </div>
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
-                  {educationCopy.methodSteps.map((step, index) => (
-                    <div key={step.id} style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr)", gap: 8, alignItems: "start" }}>
-                      <div
-                        aria-hidden="true"
+          <div data-guide-scroll-shell="true" style={{ flex: 1, minHeight: 0, position: "relative", background: sheetBackground, overflow: "hidden", touchAction: "pan-y" }}>
+            <div data-guide-scroll-body="true" style={{ height: "100%", minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", background: sheetBackground }}>
+              <section
+                data-guide-method-section="true"
+                aria-labelledby="guide-method-title"
+                style={{
+                  padding: "15px 20px 14px",
+                  borderBottom: `1px solid ${headerPalette.line}`,
+                  background: headerPalette.surface,
+                }}
+              >
+                <div style={{ maxWidth: 920, margin: "0 auto" }}>
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 10 }}>
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 12,
+                        display: "grid",
+                        placeItems: "center",
+                        color: headerPalette.badgeColor,
+                        border: `1px solid ${headerPalette.badgeBorder}`,
+                        background: "transparent",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <UiGlyph glyph={CATALYST_METHOD_LOOP_GLYPH} size={16} />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <h2 id="guide-method-title" style={{ margin: 0, fontSize: 15, lineHeight: 1.25, fontWeight: 850, color: headerPalette.textPrimary }}>
+                        {educationCopy.methodTitle}
+                      </h2>
+                      <p style={{ margin: "4px 0 0", fontSize: 12, lineHeight: 1.45, color: headerPalette.textSecondary }}>{educationCopy.guideIntro}</p>
+                      <span
                         style={{
-                          width: 24,
-                          height: 24,
-                          borderRadius: 8,
-                          display: "grid",
-                          placeItems: "center",
-                          color: headerPalette.badgeColor,
-                          border: `1px solid ${headerPalette.badgeBorder}`,
+                          display: "block",
+                          marginTop: 6,
+                          fontSize: 9.5,
+                          color: headerPalette.textTertiary,
+                          fontFamily: T.font.mono,
+                          fontWeight: 700,
+                          letterSpacing: "0.06em",
                         }}
                       >
-                        <UiGlyph glyph={step.glyph} size={13} />
-                      </div>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ display: "flex", gap: 6, alignItems: "baseline", flexWrap: "wrap" }}>
-                          <span style={{ fontSize: 9, fontFamily: T.font.mono, fontWeight: 800, color: headerPalette.textTertiary }}>0{index + 1}</span>
-                          <strong style={{ fontSize: 12, lineHeight: 1.25, color: headerPalette.textPrimary }}>{step.title}</strong>
-                        </div>
-                        <p style={{ margin: "3px 0 0", fontSize: 11, lineHeight: 1.35, color: headerPalette.textSecondary }}>{step.body}</p>
-                      </div>
+                        CATALYST CASH v{APP_VERSION} | {plan.audits} | {plan.chats}
+                      </span>
                     </div>
-                  ))}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
+                    {educationCopy.methodSteps.map((step, index) => (
+                      <div key={step.id} style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr)", gap: 8, alignItems: "start" }}>
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            width: 24,
+                            height: 24,
+                            borderRadius: 8,
+                            display: "grid",
+                            placeItems: "center",
+                            color: headerPalette.badgeColor,
+                            border: `1px solid ${headerPalette.badgeBorder}`,
+                          }}
+                        >
+                          <UiGlyph glyph={step.glyph} size={13} />
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ display: "flex", gap: 6, alignItems: "baseline", flexWrap: "wrap" }}>
+                            <span style={{ fontSize: 9, fontFamily: T.font.mono, fontWeight: 800, color: headerPalette.textTertiary }}>0{index + 1}</span>
+                            <strong style={{ fontSize: 12, lineHeight: 1.25, color: headerPalette.textPrimary }}>{step.title}</strong>
+                          </div>
+                          <p style={{ margin: "3px 0 0", fontSize: 11, lineHeight: 1.35, color: headerPalette.textSecondary }}>{step.body}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </section>
+              </section>
 
-            <div style={{ flex: 1, minHeight: 0, position: "relative", background: sheetBackground }}>
+            <div style={{ height: "100%", minHeight: 0, position: "relative", background: sheetBackground }}>
               {!iframeReady && (
               <div
                 style={{
@@ -436,6 +439,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                 title="Catalyst Cash Guide"
                 scrolling="yes"
               />
+            </div>
             </div>
           </div>
 
