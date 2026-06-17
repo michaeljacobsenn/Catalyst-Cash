@@ -1,0 +1,150 @@
+/* @vitest-environment jsdom */
+
+import React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BankAccount, CatalystCashConfig } from "../../types/index.js";
+
+const mockState = vi.hoisted(() => ({
+  portfolio: {
+    bankAccounts: [] as BankAccount[],
+  },
+  settings: {
+    financialConfig: {} as CatalystCashConfig,
+    setFinancialConfig: vi.fn(),
+  },
+}));
+
+vi.mock("../components/AnimatedCollapse.js", () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+vi.mock("../contexts/PortfolioContext.js", () => ({
+  usePortfolio: () => mockState.portfolio,
+}));
+
+vi.mock("../contexts/SettingsContext.js", () => ({
+  useSettings: () => mockState.settings,
+}));
+
+vi.mock("../privacyDisplay.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../privacyDisplay.js")>()),
+  usePrivacyMode: () => false,
+}));
+
+import OtherAssetsSection from "./OtherAssetsSection.js";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+beforeEach(() => {
+  mockState.portfolio.bankAccounts = [];
+  mockState.settings.financialConfig = {
+    savingsGoals: [
+      {
+        id: "goal-1",
+        name: "Home Down Payment With A Long Planning Name",
+        targetAmount: 12000,
+        currentAmount: 450,
+        targetDate: "2027-03-17",
+      },
+    ],
+    otherAssets: [
+      {
+        id: "asset-1",
+        name: "2018 Honda Civic With Extended Trim Name",
+        value: 8500,
+        liquid: false,
+        linkedDebtId: "debt-1",
+      },
+    ],
+    excludedOtherAssetIds: ["other-asset:asset-1"],
+    nonCardDebts: [
+      {
+        id: "debt-1",
+        name: "Old Utility Collection With A Long Creditor Name",
+        type: "collections",
+        balance: 760,
+        apr: 0,
+        minPayment: 0,
+        collectionStatus: "active",
+        collectionAgency: "Northstar Recovery",
+        originalCreditor: "Metro Utilities",
+        linkedAssetId: "asset-1",
+      },
+    ],
+    excludedNonCardDebtIds: ["non-card-debt:debt-1"],
+  } as CatalystCashConfig;
+  mockState.settings.setFinancialConfig = vi.fn();
+});
+
+afterEach(() => {
+  if (root) {
+    act(() => {
+      root?.unmount();
+    });
+  }
+  root = null;
+  container?.remove();
+  container = null;
+  document.body.innerHTML = "";
+  vi.clearAllMocks();
+});
+
+function renderSection() {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => {
+    root?.render(
+      <OtherAssetsSection
+        collapsedSections={{ savingsGoals: false, otherAssets: false, debts: false }}
+        setCollapsedSections={vi.fn()}
+        openSheet={vi.fn()}
+      />
+    );
+  });
+}
+
+describe("OtherAssetsSection row layout", () => {
+  it("keeps asset and debt names on the title line while chips and metadata use full-width rows", () => {
+    renderSection();
+
+    const assetTitleLine = container?.querySelector('[data-variant="vault-other-asset"] [data-vault-row-title-line="true"]');
+    const assetChipLine = container?.querySelector('[data-variant="vault-other-asset"] [data-vault-row-chip-line="true"]');
+    expect(assetTitleLine?.textContent).toContain("2018 Honda Civic With Extended Trim Name");
+    expect(assetTitleLine?.textContent).not.toContain("ILLIQUID");
+    expect(assetChipLine?.textContent).toContain("ILLIQUID");
+    expect(assetChipLine?.textContent).toContain("Excluded");
+    expect(assetChipLine?.textContent).toContain("Include");
+
+    const debtTitleLine = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-title-line="true"]');
+    const debtChipLine = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-chip-line="true"]');
+    const debtMetaLine = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-meta="true"]');
+    expect(debtTitleLine?.textContent).toContain("Old Utility Collection With A Long Creditor Name");
+    expect(debtTitleLine?.textContent).not.toContain("COLLECTIONS");
+    expect(debtChipLine?.textContent).toContain("COLLECTIONS");
+    expect(debtChipLine?.textContent).toContain("ACTIVE");
+    expect(debtChipLine?.textContent).toContain("Excluded");
+    expect(debtChipLine?.textContent).toContain("Include");
+    expect(debtMetaLine?.textContent).toBe("Collector: Northstar Recovery · Original: Metro Utilities");
+  });
+
+  it("places savings goal target metadata between the name and progress row", () => {
+    renderSection();
+
+    const goalRow = container?.querySelector('[data-vault-row="savings-goal"]');
+    const goalTitle = goalRow?.querySelector('[data-vault-row-title="true"]');
+    const goalMeta = goalRow?.querySelector('[data-vault-row-meta="true"]');
+    const goalProgress = goalRow?.querySelector('[data-vault-row-progress="true"]');
+    expect(goalTitle?.textContent).toContain("Home Down Payment With A Long Planning Name");
+    expect(goalMeta?.textContent).toContain("Target: 2027-03-17");
+    expect(goalProgress?.textContent).toContain("$450 / $12,000");
+    expect(goalProgress?.textContent).toContain("4%");
+    expect(goalTitle?.compareDocumentPosition(goalMeta as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(goalMeta?.compareDocumentPosition(goalProgress as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
