@@ -335,7 +335,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                         const color = overAllocated ? T.status.red : pct >= 100 ? T.status.green : pct >= 50 ? T.accent.primary : T.status.amber;
                                         return (
                                             <div key={i}>
-                                                <div style={vaultLeafRowStyle(i >= savingsGoals.length - 1)}>
+                                                <div style={editingGoalIndex === i ? vaultLeafRowStyle(i >= savingsGoals.length - 1) : { ...vaultLeafRowStyle(i >= savingsGoals.length - 1), paddingTop: 4, paddingBottom: 4 }}>
                                                     {editingGoalIndex === i ? (
                                                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                                                             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -568,40 +568,21 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 style={{
                                                                     display: "flex",
                                                                     justifyContent: "space-between",
-                                                                    alignItems: "flex-start",
+                                                                    alignItems: "center",
                                                                     gap: 8,
-                                                                    flexWrap: "wrap",
-                                                                    marginBottom: 6,
+                                                                    minWidth: 0,
+                                                                    marginBottom: targetAmount > 0 || goal.targetDate || goalMode !== "manual" ? 1 : 0,
                                                                 }}
                                                             >
-                                                                <span style={{ flex: "1 1 140px", minWidth: 0, fontSize: 13, fontWeight: 700, color: T.text.primary, overflowWrap: "anywhere" }}>
+                                                                <span style={{ flex: "1 1 auto", minWidth: 0, fontSize: 13, fontWeight: 700, color: T.text.primary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                                                     {goal.name || "Unnamed"}
                                                                 </span>
-                                                                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flex: "1 1 160px", minWidth: 0, flexWrap: "wrap", marginLeft: "auto" }}>
+                                                                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flex: "0 0 auto", minWidth: 0 }}>
                                                                     <span style={{ whiteSpace: "nowrap" }}>
                                                                         <Mono size={11} weight={700} color={color}>
-                                                                            ${currentAmount.toLocaleString()} / $
-                                                                            {targetAmount.toLocaleString()}
+                                                                            ${currentAmount.toLocaleString()} / ${targetAmount.toLocaleString()}
                                                                         </Mono>
                                                                     </span>
-                                                                    {goalMode !== "manual" && (
-                                                                        <span
-                                                                            title={linkedGoalAccount ? getGoalAccountLabel(linkedGoalAccount) : "No source account selected"}
-                                                                            style={{
-                                                                                maxWidth: 74,
-                                                                                overflow: "hidden",
-                                                                                textOverflow: "ellipsis",
-                                                                                whiteSpace: "nowrap",
-                                                                                color: overAllocated ? T.status.red : T.text.dim,
-                                                                                fontSize: 8,
-                                                                                fontWeight: 850,
-                                                                                letterSpacing: "0.04em",
-                                                                                textTransform: "uppercase",
-                                                                            }}
-                                                                        >
-                                                                            {goalMode === "linked" ? "Linked" : "Allocated"}
-                                                                        </span>
-                                                                    )}
                                                                     <button type="button"
                                                                         onClick={(e) => {
                                                                             e.preventDefault();
@@ -616,47 +597,67 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     </button>
                                                                 </div>
                                                             </div>
-                                                            {targetAmount > 0 && (
-                                                                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                                                                    <div
-                                                                        style={{
-                                                                            flex: 1,
-                                                                            height: 6,
-                                                                            borderRadius: 3,
-                                                                            background: T.bg.surface,
-                                                                            overflow: "hidden",
-                                                                        }}
-                                                                    >
-                                                                        <div
+                                                            {(targetAmount > 0 || goal.targetDate || goalMode !== "manual") && (
+                                                                <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flexWrap: "wrap", lineHeight: 1.2 }}>
+                                                                    {targetAmount > 0 && (
+                                                                        <>
+                                                                            <div
+                                                                                style={{
+                                                                                    width: 104,
+                                                                                    height: 5,
+                                                                                    borderRadius: 3,
+                                                                                    background: T.bg.surface,
+                                                                                    overflow: "hidden",
+                                                                                }}
+                                                                            >
+                                                                                <div
+                                                                                    style={{
+                                                                                        height: "100%",
+                                                                                        borderRadius: 3,
+                                                                                        background:
+                                                                                            pct === 100
+                                                                                                ? T.status.green
+                                                                                                : `linear-gradient(90deg, ${color}, ${T.accent.primary})`,
+                                                                                        width: `${pct}%`,
+                                                                                        transition: "width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1)",
+                                                                                    }}
+                                                                                />
+                                                                            </div>
+                                                                            <Mono size={10} weight={700} color={color}>
+                                                                                {pct}%
+                                                                            </Mono>
+                                                                        </>
+                                                                    )}
+                                                                    {goal.targetDate && (
+                                                                        <span
                                                                             style={{
-                                                                                height: "100%",
-                                                                                borderRadius: 3,
-                                                                                background:
-                                                                                    pct === 100
-                                                                                        ? T.status.green
-                                                                                        : `linear-gradient(90deg, ${color}, ${T.accent.primary})`,
-                                                                                width: `${pct}%`,
-                                                                                transition: "width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1)",
+                                                                                fontSize: 9,
+                                                                                color: T.text.muted,
+                                                                                fontFamily: T.font.mono,
+                                                                                whiteSpace: "nowrap",
                                                                             }}
-                                                                        />
-                                                                    </div>
-                                                                    <Mono size={10} weight={700} color={color}>
-                                                                        {pct}%
-                                                                    </Mono>
+                                                                        >
+                                                                            Target: {goal.targetDate}
+                                                                        </span>
+                                                                    )}
+                                                                    {goalMode !== "manual" && (
+                                                                        <span
+                                                                            title={linkedGoalAccount ? getGoalAccountLabel(linkedGoalAccount) : "No source account selected"}
+                                                                            style={{
+                                                                                maxWidth: 74,
+                                                                                overflow: "hidden",
+                                                                                textOverflow: "ellipsis",
+                                                                                color: overAllocated ? T.status.red : T.text.dim,
+                                                                                fontSize: 8,
+                                                                                fontWeight: 850,
+                                                                                letterSpacing: "0.04em",
+                                                                                textTransform: "uppercase",
+                                                                            }}
+                                                                        >
+                                                                            {goalMode === "linked" ? "Linked" : "Allocated"}
+                                                                        </span>
+                                                                    )}
                                                                 </div>
-                                                            )}
-                                                            {goal.targetDate && (
-                                                                <span
-                                                                    style={{
-                                                                        fontSize: 9,
-                                                                        color: T.text.muted,
-                                                                        fontFamily: T.font.mono,
-                                                                        marginTop: 4,
-                                                                        display: "block",
-                                                                    }}
-                                                                >
-                                                                    Target: {goal.targetDate}
-                                                                </span>
                                                             )}
                                                         </>
                                                     )}

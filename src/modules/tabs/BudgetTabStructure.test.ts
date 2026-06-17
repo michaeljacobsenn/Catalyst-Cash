@@ -397,20 +397,23 @@ describe("Budget tab structure", () => {
     expect(commandSource.indexOf("Monthly budget status")).toBeLessThan(commandSource.indexOf('data-budget-hero-metric="remaining-cycle"'));
   });
 
-  it("keeps the clear budget action inline with the monthly status label", async () => {
-    const commandSource = getBudgetCommandCenterSource(await readBudgetSource());
-    const statusIndex = commandSource.indexOf("Monthly budget status");
-    const clearIndex = commandSource.indexOf('aria-label="Clear budget plan"');
-    const titleIndex = commandSource.indexOf('dataRole="budget-monthly-status"');
-    const headerRowStart = commandSource.lastIndexOf('<div style={{ display: "flex"', statusIndex);
-    const headerSource = commandSource.slice(headerRowStart, titleIndex);
+  it("keeps the reset budget action inline with Sync and Add line", async () => {
+    const populatedSource = getPopulatedBranchSource(await readBudgetSource());
+    const toolbarStart = populatedSource.indexOf('data-budget-populated-toolbar="compact"');
+    const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
+    const toolbarSource = populatedSource.slice(toolbarStart, commandStart);
+    const syncIndex = toolbarSource.indexOf('{seedPending ? "Syncing" : "Sync"}');
+    const addLineIndex = toolbarSource.indexOf("Add line");
+    const resetIndex = toolbarSource.indexOf('aria-label="Reset budget plan"');
 
-    expect(statusIndex).toBeGreaterThanOrEqual(0);
-    expect(headerRowStart).toBeGreaterThanOrEqual(0);
-    expect(clearIndex).toBeGreaterThan(statusIndex);
-    expect(clearIndex).toBeLessThan(titleIndex);
-    expect(headerSource).toContain('justifyContent: "space-between"');
-    expect(headerSource).not.toContain('gridTemplateColumns');
+    expect(toolbarStart).toBeGreaterThanOrEqual(0);
+    expect(commandStart).toBeGreaterThan(toolbarStart);
+    expect(syncIndex).toBeGreaterThanOrEqual(0);
+    expect(addLineIndex).toBeGreaterThan(syncIndex);
+    expect(resetIndex).toBeGreaterThan(addLineIndex);
+    expect(toolbarSource).toContain("Reset");
+    expect(toolbarSource).toContain("onClick={handleClearBudget}");
+    expect(toolbarSource).toContain("disabled={!lines.length || isDemoBudget}");
   });
 
   it("command center HeroMetric leads with Ready to Assign when hasAudit is false", async () => {

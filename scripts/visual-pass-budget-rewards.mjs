@@ -240,6 +240,12 @@ const SEEDED_CHAT_HISTORY = [
     content: "What if the bill comes in closer to $900?",
     ts: SEEDED_NOW - 60 * 1000,
   },
+  {
+    role: "assistant",
+    content:
+      "Treat that as a split-payment moment: keep checking above **$1,500**, use savings only for the shortfall, and pause flexible spending until Friday. That protects the floor without adding card debt.",
+    ts: SEEDED_NOW - 30 * 1000,
+  },
 ];
 
 const SEEDED_CHAT_FEEDBACK = {
@@ -805,7 +811,13 @@ async function captureRewardsState(page, outputDir) {
   if (!ledgerState.hasDemoCopy || !ledgerState.hasSweetgreen) {
     console.warn("Ledger capture state", JSON.stringify(ledgerState));
   }
-  await page.waitForTimeout(350);
+  await page.getByPlaceholder("Search merchant, category, account").fill("Sweetgreen").catch(() => {});
+  await page.waitForTimeout(550);
+  await page.waitForFunction(
+    () => /Sweetgreen|Category trends|Dining/i.test(document.body.innerText || ""),
+    {},
+    { timeout: 15000 }
+  ).catch(() => {});
   const ledger = await captureSamples(page, outputDir, "ledger", { rootSelector: MAIN_PAGE_SELECTOR });
 
   return { home, result, tracker, ledger };
@@ -827,7 +839,7 @@ async function captureChatState(page, outputDir) {
   await page.reload({ waitUntil: "domcontentloaded" });
   await waitForAppShell(page);
   await clickMainTab(page, "Ask AI");
-  await page.getByText(/How much room do I have before payday\?|What if the bill comes in closer to \$900\?/).first().waitFor({ state: "visible", timeout: 15000 });
+  await page.getByText(/How much room do I have before payday\?|Treat that as a split-payment moment/).first().waitFor({ state: "visible", timeout: 15000 });
   await page.waitForTimeout(900);
   const history = await captureSamples(page, outputDir, "chat-history", { rootSelector: MAIN_PAGE_SELECTOR });
   return { empty, history };

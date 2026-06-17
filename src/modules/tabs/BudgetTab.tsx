@@ -175,7 +175,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
 
   const handleClearBudget = useCallback(async () => {
     if (!lines.length) return;
-    const shouldClear = typeof window === "undefined" || window.confirm("Clear this budget plan? You can rebuild it from current expenses afterward.");
+    const shouldClear = typeof window === "undefined" || window.confirm("Reset this budget plan? This removes all budget lines. You can rebuild it from current expenses afterward.");
     if (!shouldClear) return;
     await clearBudget();
     setDismissed(false);
@@ -618,6 +618,35 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   <Plus size={14} />
                   Add line
                 </button>
+                <button
+                  type="button"
+                  onClick={handleClearBudget}
+                  aria-label="Reset budget plan"
+                  title="Reset budget plan"
+                  disabled={!lines.length || isDemoBudget}
+                  className="hover-btn"
+                  style={{
+                    minHeight: 32,
+                    height: 32,
+                    padding: 0,
+                    borderRadius: 999,
+                    border: "none",
+                    background: "transparent",
+                    color: lines.length && !isDemoBudget ? T.status.red : T.text.dim,
+                    fontSize: 11.5,
+                    fontWeight: 900,
+                    cursor: lines.length && !isDemoBudget ? "pointer" : "not-allowed",
+                    opacity: lines.length && !isDemoBudget ? 0.9 : 0.5,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
+                  }}
+                >
+                  <Trash2 size={14} />
+                  Reset
+                </button>
               </div>
             </div>
 
@@ -638,34 +667,6 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   <div style={{ minWidth: 0, fontSize: 11, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
                     Monthly budget status
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleClearBudget}
-                    aria-label="Clear budget plan"
-                    title="Clear plan"
-                    disabled={!lines.length || isDemoBudget}
-                    style={{
-                      minHeight: 30,
-                      width: 30,
-                      minWidth: 30,
-                      padding: 0,
-                      borderRadius: 999,
-                      border: "none",
-                      background: "transparent",
-                      color: lines.length && !isDemoBudget ? T.status.red : T.text.muted,
-                      fontSize: 10.5,
-                      fontWeight: 850,
-                      cursor: lines.length && !isDemoBudget ? "pointer" : "default",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 6,
-                      flex: "0 0 auto",
-                      opacity: lines.length && !isDemoBudget ? 1 : 0.5,
-                    }}
-                  >
-                    <Trash2 size={15} />
-                  </button>
                 </div>
                   <DynamicFitText
                     dataRole="budget-monthly-status"

@@ -67,9 +67,9 @@ SCENES = [
         "02-safe-to-spend",
         "dashboard-top.png",
         "SAFE-TO-SPEND",
-        "Know what's safe to spend",
-        "Catalyst turns cash, bills, buffers, and timing into one calm weekly money signal.",
-        "A+ SNAPSHOT",
+        "Track net worth and month-end runway",
+        "See net-worth trend, bills, buffers, and forecast pressure in one calm snapshot.",
+        "LIVE SNAPSHOT",
         "Clear next move",
         ("#050812", "#10233f", "#43f19a", "#9b6cff"),
         -3.0,
@@ -115,10 +115,10 @@ SCENES = [
         "06-budget-buckets",
         "budget-top.png",
         "STARTER BUDGET",
-        "Build a plan that adapts to real life",
-        "Use tracked bills and audit context to seed editable buckets without spreadsheet work.",
-        "4 BUCKETS",
-        "Editable plan",
+        "Forecast the month before it surprises you",
+        "Compare plan, actual spend, and forecast chips across every budget row.",
+        "FORECAST",
+        "Month-end view",
         ("#070b15", "#122a4b", "#72d7ff", "#9b6cff"),
         2.4,
         820,
@@ -127,10 +127,10 @@ SCENES = [
         "07-ledger",
         "ledger-top.png",
         "REWARDS LEDGER",
-        "Keep every reward and purchase honest",
-        "Review recent transactions, missed rewards, and card choices from one portfolio hub.",
-        "LIVE LEDGER",
-        "Spend record",
+        "Search spending and spot category trends",
+        "Filter merchants, categories, accounts, and trend insights from the live ledger.",
+        "SEARCH LEDGER",
+        "Category trends",
         ("#050812", "#211736", "#9b6cff", "#43f19a"),
         3.1,
         825,
@@ -139,10 +139,10 @@ SCENES = [
         "08-vault",
         "vault-middle.png",
         "CONNECTED VAULT",
-        "See every account in one clean view",
-        "Track cash, cards, investments, and holdings without losing the calm, flat app feel.",
-        "FULL VAULT",
-        "Accounts visible",
+        "Your rebuilt Vault, finally organized",
+        "See cash, cards, investments, holdings, and backup status in the rebuilt portfolio view.",
+        "NEW VAULT",
+        "Portfolio clarity",
         ("#050812", "#10241b", "#43f19a", "#72d7ff"),
         2.6,
         825,
@@ -479,7 +479,7 @@ def main() -> None:
         elif arg.startswith("--size="):
             requested.append(arg.split("=", 1)[1].strip())
 
-    sizes = requested or ["6.5"]
+    sizes = requested or ["6.9"]
     unknown = [size for size in sizes if size not in SIZE_PROFILES]
     if unknown:
         raise SystemExit(f"Unsupported App Store screenshot size(s): {', '.join(unknown)}")
