@@ -16,6 +16,7 @@ vi.mock("./constants.js", () => ({
 vi.mock("./subscription.js", () => ({
   isPro: vi.fn(async () => false),
   isGatingEnforced: vi.fn(() => false),
+  getOrCreateDeviceId: vi.fn(async () => "device-test"),
 }));
 
 vi.mock("./revenuecat.js", () => ({
@@ -59,6 +60,7 @@ function makeStreamingResponse(reader) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.clearAllMocks();
   vi.mocked(db.get).mockResolvedValue(true);
   vi.mocked(db.set).mockResolvedValue(undefined);
 });
@@ -397,6 +399,25 @@ describe("callAudit", () => {
     expect(result).toBe('{"ok":true}');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(fetchWithRetry).not.toHaveBeenCalled();
+  });
+});
+
+describe("merchant classification", () => {
+  it("parses a dining result for a specific merchant through the AI fallback", async () => {
+    vi.mocked(fetchWithRetry).mockResolvedValue({
+      ok: true,
+      headers: { get: () => null },
+      json: async () => ({ result: '{"category":"dining"}' }),
+    });
+
+    await expect(classifyMerchant("Skolnik's Route 22")).resolves.toBe("dining");
+    expect(fetchWithRetry).toHaveBeenCalledTimes(1);
+    const [, requestInit] = vi.mocked(fetchWithRetry).mock.calls[0];
+    expect(JSON.parse(requestInit.body)).toMatchObject({
+      type: "chat",
+      context: { variant: "location-categorization" },
+      responseFormat: "json",
+    });
   });
 });
 

@@ -2359,6 +2359,56 @@ describe("Plaid actor identity", () => {
 });
 
 describe("AI provider routing and gating", () => {
+  it("routes Best Card merchant fallback through the category contract", async () => {
+    const fetchMock = vi.fn(async (input, init) => {
+      expect(String(input)).toBe("https://api.openai.com/v1/chat/completions");
+      const providerBody = JSON.parse(init.body);
+      expect(providerBody.response_format?.json_schema?.name).toBe("catalyst_merchant_category");
+      expect(providerBody.response_format?.json_schema?.schema?.required).toEqual(["category"]);
+
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"category":"dining"}' } }],
+          usage: { prompt_tokens: 20, completion_tokens: 5 },
+        }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Catalyst-Testing": "1",
+          "X-Subscription-Tier": "pro",
+          "X-Device-ID": "best-card-category-device",
+        },
+        body: JSON.stringify({
+          snapshot: "Skolnik's Route 22",
+          context: { variant: "location-categorization" },
+          type: "chat",
+          model: "gpt-5-nano",
+          provider: "openai",
+          stream: false,
+          responseFormat: "json",
+        }),
+      }),
+      makeEnv({
+        OPENAI_API_KEY: "openai-test-key",
+        DB: new FakeD1(),
+      }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      result: '{"category":"dining"}',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("logs successful audit metadata and exposes it through the admin endpoint", async () => {
     const env = makeEnv({
       ADMIN_TOKEN: "admin-secret",

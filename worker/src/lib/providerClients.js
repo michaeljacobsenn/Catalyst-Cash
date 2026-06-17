@@ -1,5 +1,6 @@
 import { fetchWithTimeout } from "./http.js";
 import { getAuditJsonSchema } from "../prompts/auditOutputContract.js";
+import { getUtilityOutputContract } from "../prompts/utilityOutputContracts.js";
 
 const ANTHROPIC_VERSION = "2023-06-01";
 
@@ -44,6 +45,13 @@ function resolveOutputBudget(provider, model, responseFormat) {
   return 1200;
 }
 
+function getStructuredOutputContract(variant) {
+  return getUtilityOutputContract(variant) || {
+    name: "catalyst_audit",
+    schema: getAuditJsonSchema(),
+  };
+}
+
 function buildUsage(promptTokens = 0, completionTokens = 0) {
   return {
     promptTokens: Number.isFinite(promptTokens) ? promptTokens : 0,
@@ -73,7 +81,7 @@ function normalizeOpenAIHistory(history = []) {
     .filter(Boolean);
 }
 
-export async function callGemini(apiKey, { snapshot, systemPrompt, history, model, stream, responseFormat, timeoutMs = 240_000 }) {
+export async function callGemini(apiKey, { snapshot, systemPrompt, history, model, stream, responseFormat, structuredOutputVariant, timeoutMs = 240_000 }) {
   const m = model || DEFAULTS.gemini;
   const endpoint = stream
     ? `https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse&key=${apiKey}`
@@ -85,8 +93,9 @@ export async function callGemini(apiKey, { snapshot, systemPrompt, history, mode
     topP: 0.95,
   };
   if (responseFormat !== "text") {
+    const outputContract = getStructuredOutputContract(structuredOutputVariant);
     genConfig.responseMimeType = "application/json";
-    genConfig.responseJsonSchema = getAuditJsonSchema();
+    genConfig.responseJsonSchema = outputContract.schema;
   }
 
   const body = {
@@ -130,7 +139,7 @@ export async function callGemini(apiKey, { snapshot, systemPrompt, history, mode
   };
 }
 
-export async function callOpenAI(apiKey, { snapshot, systemPrompt, history, model, stream, responseFormat, timeoutMs = 240_000 }) {
+export async function callOpenAI(apiKey, { snapshot, systemPrompt, history, model, stream, responseFormat, structuredOutputVariant, timeoutMs = 240_000 }) {
   const m = model || DEFAULTS.openai;
   const isReasoning = isReasoningModel(m);
   const maxOutputTokens = resolveOutputBudget("openai", m, responseFormat);
@@ -155,12 +164,13 @@ export async function callOpenAI(apiKey, { snapshot, systemPrompt, history, mode
   }
 
   if (responseFormat !== "text") {
+    const outputContract = getStructuredOutputContract(structuredOutputVariant);
     body.response_format = {
       type: "json_schema",
       json_schema: {
-        name: "catalyst_audit",
+        name: outputContract.name,
         strict: true,
-        schema: getAuditJsonSchema(),
+        schema: outputContract.schema,
       },
     };
   }

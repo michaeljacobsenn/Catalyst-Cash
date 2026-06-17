@@ -102,7 +102,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       });
     }
 
-    const isChat = body.responseFormat === "text";
+    const isChat = body.type === "chat" || body.responseFormat === "text";
     const requestActor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
     if (isProductionRuntime(env) && !requestActor?.actorId) {
       return new Response(
@@ -516,6 +516,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         model: resolvedModel,
         stream: providerShouldStream,
         responseFormat: responseFormat || "json",
+        structuredOutputVariant: effectiveContext?.variant,
         timeoutMs: providerTimeoutMs,
       });
       const committedRateResult = testingBypass
