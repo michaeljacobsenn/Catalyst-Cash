@@ -174,10 +174,7 @@ function CatalystCashShell() {
 
   const {
     appPasscode,
-    setAppPasscode,
-    setRequireAuth,
     isLocked,
-    setIsLocked,
     privacyMode,
     setPrivacyMode,
     isSecurityReady,
@@ -985,9 +982,6 @@ function CatalystCashShell() {
         <GlobalStyles />
         <FirstRunRestoreGate
           onRestoreComplete={handleFirstRunRestoreComplete}
-          setAppPasscode={setAppPasscode}
-          setRequireAuth={setRequireAuth}
-          setIsLocked={setIsLocked}
         >
           <Suspense fallback={<TabFallback />}>
             <SetupWizard />

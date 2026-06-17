@@ -2,9 +2,8 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { T } from "../constants.js";
-import { inspectICloudBackup } from "../cloudSync.js";
+import { inspectICloudBackup, isICloudAvailable } from "../cloudSync.js";
 import {
-  canUsePasscodeForAppLock,
   hasMeaningfulLocalData,
   restoreFirstRunICloudBackup,
 } from "../firstRunRestore.js";
@@ -24,17 +23,11 @@ interface RestoreMetadata {
 interface FirstRunRestoreGateProps {
   children: ReactNode;
   onRestoreComplete: () => Promise<void> | void;
-  setAppPasscode?: (value: string) => void;
-  setRequireAuth?: (value: boolean) => void;
-  setIsLocked?: (value: boolean) => void;
 }
 
 export default function FirstRunRestoreGate({
   children,
   onRestoreComplete,
-  setAppPasscode,
-  setRequireAuth,
-  setIsLocked,
 }: FirstRunRestoreGateProps) {
   const [status, setStatus] = useState<RestoreStatus>("checking");
   const [passcode, setPasscode] = useState("");
@@ -54,6 +47,13 @@ export default function FirstRunRestoreGate({
         const hasLocalData = await hasMeaningfulLocalData();
         if (cancelled) return;
         if (hasLocalData) {
+          setStatus("none");
+          return;
+        }
+
+        const availability = await isICloudAvailable();
+        if (cancelled) return;
+        if (!availability.available) {
           setStatus("none");
           return;
         }
@@ -91,7 +91,7 @@ export default function FirstRunRestoreGate({
     return () => {
       cancelled = true;
     };
-  }, [onRestoreComplete, setIsLocked]);
+  }, []);
 
   const restoreSelectedBackup = async () => {
     const isEncryptedRestore = status === "encrypted-found";
@@ -104,10 +104,8 @@ export default function FirstRunRestoreGate({
     setStatus("restoring");
     setMessage("");
     try {
-      const enableNativeAutoBackup = isEncryptedRestore && canUsePasscodeForAppLock(trimmed);
       const result = await restoreFirstRunICloudBackup({
         passphrase: isEncryptedRestore ? trimmed : null,
-        enableNativeAutoBackup,
       });
       if (!result.restored) {
         setMessage(
@@ -118,11 +116,6 @@ export default function FirstRunRestoreGate({
         setStatus(isEncryptedRestore ? "encrypted-found" : "backup-found");
         return;
       }
-      if (enableNativeAutoBackup) {
-        setAppPasscode?.(trimmed);
-        setRequireAuth?.(true);
-      }
-      setIsLocked?.(false);
       await onRestoreComplete();
       haptic.success();
     } catch (error) {
@@ -196,10 +189,10 @@ export default function FirstRunRestoreGate({
         )}
         {message && <div style={{ fontSize: 12, color: T.status.red, lineHeight: 1.45, marginBottom: 10 }}>{message}</div>}
         <button type="button" onClick={() => void restoreSelectedBackup()} style={primaryButtonStyle}>
-          Restore Backup
+          Restore my data
         </button>
         <button type="button" onClick={skipRestore} style={secondaryButtonStyle}>
-          Set Up as New
+          Start fresh
         </button>
       </div>
     </div>

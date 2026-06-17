@@ -1,6 +1,5 @@
 import { restoreBackupPayload } from "./backup.js";
 import { inspectICloudBackup } from "./cloudSync.js";
-import { setSecureItem } from "./secureStore.js";
 import { db } from "./utils.js";
 
 const MEANINGFUL_LOCAL_DATA_KEYS = [
@@ -38,30 +37,15 @@ export async function hasMeaningfulLocalData(storage = db) {
   });
 }
 
-export function canUsePasscodeForAppLock(passcode) {
-  return /^[0-9]{4,8}$/.test(String(passcode || ""));
-}
-
 /**
- * @param {{ passphrase?: string | null, enableNativeAutoBackup?: boolean }} [options]
+ * @param {{ passphrase?: string | null }} [options]
  */
-export async function restoreFirstRunICloudBackup({ passphrase = null, enableNativeAutoBackup = false } = {}) {
+export async function restoreFirstRunICloudBackup({ passphrase = null } = {}) {
   const result = await inspectICloudBackup(passphrase);
   if (!result.backup) return { restored: false, reason: result.reason, encrypted: result.encrypted };
 
   const restore = await restoreBackupPayload(result.backup);
   await db.set("onboarding-complete", true);
-
-  if (enableNativeAutoBackup && canUsePasscodeForAppLock(passphrase)) {
-    const saved = await setSecureItem("app-passcode", passphrase);
-    if (saved) {
-      await Promise.all([
-        db.set("require-auth", true),
-        db.set("lock-timeout", 0),
-        db.set("auto-backup-interval", "weekly"),
-      ]);
-    }
-  }
 
   return {
     restored: true,
