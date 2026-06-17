@@ -153,6 +153,13 @@ UPGRADE_BACKLOG.md
 .tmp-*
 _gen-cards.cjs
 extract_frames.swift
+
+# Approved local cleanup scratch
+.claude/
+.clinerules/
+.opencode/
+.wrangler-tmp/
+.tmp-tsconfig-*.json
 test_backup.cjs
 test_swipe.cjs
 
