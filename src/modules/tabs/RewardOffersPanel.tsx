@@ -346,13 +346,13 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
       data-rewards-panel-card="activated-offers"
       style={rewardsOpenSectionStyle(T.status.green, { gap: 12 })}
     >
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
-        <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 10 }}>
-          <span style={flatSectionIconStyle(T.status.green)}>
-            <Target size={16} />
-          </span>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 5 }}>
+      <div data-rewards-tracker-section-header="activated-offers" style={{ display: "grid", gap: 8, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, minWidth: 0 }}>
+          <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span style={flatSectionIconStyle(T.status.green)}>
+              <Target size={16} />
+            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
               <div style={rewardsEyebrowStyle()}>
                 Activated offers
               </div>
@@ -360,65 +360,67 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
                 Included
               </span>
             </div>
-            <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
-              {activeOfferCount > 0 ? `${activeOfferCount} active ${activeOfferCount === 1 ? "offer" : "offers"}` : "Track activated offers"}
-            </div>
-            <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 5, maxWidth: 520 }}>
-              Manual offer tracking is free. Add only activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit.
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 7 }}>
-              <CatalogFreshnessPill cards={activeCreditCards} compact />
-            </div>
-            {activeOfferCount === 0 && (
-              <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.35, marginTop: 4, fontStyle: "italic" }}>
-                Activate in your card app first, then add the terms here.
-              </div>
-            )}
           </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-          {browseableOffers.length > 0 && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flexShrink: 0 }}>
+            {browseableOffers.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextShowBrowse = !showBrowse;
+                  setShowBrowse(nextShowBrowse);
+                  if (nextShowBrowse) {
+                    if (showOfferForm) resetForm();
+                    setShowOfferForm(false);
+                  }
+                  haptic.selection();
+                }}
+                aria-expanded={showBrowse}
+                style={{
+                  ...flatHeaderButtonStyle,
+                  color: T.status.green,
+                  borderBottomColor: `${T.status.green}50`,
+                }}
+              >
+                {showBrowse ? <ChevronUp size={13} /> : <Gift size={13} />}
+                {showBrowse ? "Close" : "Browse"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
-                const nextShowBrowse = !showBrowse;
-                setShowBrowse(nextShowBrowse);
-                if (nextShowBrowse) {
-                  if (showOfferForm) resetForm();
-                  setShowOfferForm(false);
+                if (showOfferForm) resetForm();
+                else {
+                  setOfferStep(0);
+                  setShowBrowse(false);
                 }
+                setShowOfferForm(!showOfferForm);
                 haptic.selection();
               }}
-              aria-expanded={showBrowse}
               style={{
                 ...flatHeaderButtonStyle,
-                color: T.status.green,
-                borderBottomColor: `${T.status.green}50`,
+                color: T.accent.primary,
+                borderBottomColor: `${T.accent.primary}50`,
               }}
             >
-              {showBrowse ? <ChevronUp size={13} /> : <Gift size={13} />}
-              {showBrowse ? "Close" : "Browse"}
+              {showOfferForm ? "Close" : "Add"}
             </button>
+          </div>
+        </div>
+        <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
+          <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
+            {activeOfferCount > 0 ? `${activeOfferCount} active ${activeOfferCount === 1 ? "offer" : "offers"}` : "Track activated offers"}
+          </div>
+          <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45 }}>
+            Manual offer tracking is free. Add only activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit.
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 1 }}>
+            <CatalogFreshnessPill cards={activeCreditCards} compact />
+          </div>
+          {activeOfferCount === 0 && (
+            <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.35, fontStyle: "italic" }}>
+              Activate in your card app first, then add the terms here.
+            </div>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              if (showOfferForm) resetForm();
-              else {
-                setOfferStep(0);
-                setShowBrowse(false);
-              }
-              setShowOfferForm(!showOfferForm);
-              haptic.selection();
-            }}
-            style={{
-              ...flatHeaderButtonStyle,
-              color: T.accent.primary,
-              borderBottomColor: `${T.accent.primary}50`,
-            }}
-          >
-            {showOfferForm ? "Close" : "Add"}
-          </button>
         </div>
       </div>
 

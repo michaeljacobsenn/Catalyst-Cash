@@ -132,6 +132,9 @@ describe("Rewards surface structure", () => {
     expect(container?.textContent).toContain("Active bonuses");
     expect(container?.textContent).toContain("Active offers");
     expect(container?.textContent).toContain("Next deadline");
+    const description = Array.from(container?.querySelectorAll("p") || []).find((node) => node.textContent?.includes("Track welcome bonuses"));
+    expect(description?.style.width).toBe("100%");
+    expect(description?.style.maxWidth).toBe("760px");
   });
 
   it("builds compact operational summary values from bonus and offer state", () => {
@@ -162,6 +165,11 @@ describe("Rewards surface structure", () => {
 
     expect(container?.querySelector("[data-rewards-panel-card='welcome-bonuses']")).toBeTruthy();
     expect(container?.querySelector("[data-rewards-open-section='welcome-bonuses']")).toBeTruthy();
+    const header = container?.querySelector('[data-rewards-tracker-section-header="welcome-bonuses"]');
+    const body = header?.querySelector('[data-rewards-tracker-body="true"]');
+    expect(body?.textContent).toContain("Track welcome bonuses");
+    expect(body?.textContent).toContain("Track issuer welcome offers");
+    expect(Array.from(body?.querySelectorAll("button") || []).some((button) => /^(Browse|Add|Close)$/.test(button.textContent || ""))).toBe(false);
     expect(container?.querySelector("[data-rewards-metric-grid='welcome-bonuses']")).toBeTruthy();
     expect(container?.querySelectorAll("[data-rewards-metric-cell='welcome-bonuses']")).toHaveLength(3);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
@@ -261,6 +269,11 @@ describe("Rewards surface structure", () => {
 
     expect(container?.querySelector("[data-rewards-panel-card='activated-offers']")).toBeTruthy();
     expect(container?.querySelector("[data-rewards-open-section='activated-offers']")).toBeTruthy();
+    const header = container?.querySelector('[data-rewards-tracker-section-header="activated-offers"]');
+    const body = header?.querySelector('[data-rewards-tracker-body="true"]');
+    expect(body?.textContent).toContain("1 active offer");
+    expect(body?.textContent).toContain("Manual offer tracking is free");
+    expect(Array.from(body?.querySelectorAll("button") || []).some((button) => /^(Browse|Add|Close)$/.test(button.textContent || ""))).toBe(false);
     expect(container?.querySelector("[data-rewards-metric-grid='activated-offers']")).toBeTruthy();
     expect(container?.querySelectorAll("[data-rewards-metric-cell='activated-offers']")).toHaveLength(3);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);

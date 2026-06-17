@@ -29,7 +29,7 @@ export function RewardsTrackerHeader({
       <h1 style={{ fontSize: rewardsTrackerTitleSize, fontWeight: 900, color: T.text.primary, margin: 0, letterSpacing: 0, lineHeight: 1.08 }}>
         Bonuses and activated offers
       </h1>
-      <p style={{ fontSize: denseEmbedded ? 11.5 : 12.5, color: T.text.secondary, maxWidth: 520, lineHeight: 1.45, margin: 0 }}>
+      <p style={{ fontSize: denseEmbedded ? 11.5 : 12.5, color: T.text.secondary, width: "100%", maxWidth: isNarrowPhone ? "100%" : 760, lineHeight: 1.45, margin: 0 }}>
         Track welcome bonuses and the few issuer offers worth remembering. Best-card search lives in the Best Card tab.
       </p>
       {hasSummaryActivity && (

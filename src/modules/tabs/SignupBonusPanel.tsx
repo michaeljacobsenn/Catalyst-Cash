@@ -504,13 +504,13 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       data-rewards-panel-card="welcome-bonuses"
       style={rewardsOpenSectionStyle(T.status.purple, { gap: 12 })}
     >
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
-        <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 10 }}>
-          <span style={flatSectionIconStyle(T.status.purple)}>
-            <CreditCard size={16} />
-          </span>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 5 }}>
+      <div data-rewards-tracker-section-header="welcome-bonuses" style={{ display: "grid", gap: 8, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, minWidth: 0 }}>
+          <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span style={flatSectionIconStyle(T.status.purple)}>
+              <CreditCard size={16} />
+            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
               <div style={rewardsEyebrowStyle()}>
                 Welcome bonuses
               </div>
@@ -518,85 +518,87 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                 {activeCount} active
               </span>
             </div>
-            <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
-              Track welcome bonuses
-            </div>
-            <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 5, maxWidth: 520 }}>
-              Track issuer welcome offers and let synced card transactions monitor spend windows, deadlines, and completion.
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 7 }}>
-              <CatalogFreshnessPill cards={activeCreditCards} compact />
-            </div>
-            {(linkedTrackingLocked || missingProgressCount > 0 || cachedProgressCount > 0) && (
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 7 }}>
-                {linkedTrackingLocked ? (
-                  <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.purple}24`, background: `${T.status.purple}10`, color: T.status.purple, fontSize: 9.5, fontWeight: 900 }}>
-                    Manual tracking
-                  </span>
-                ) : null}
-                {missingProgressCount > 0 ? (
-                  <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.amber}24`, background: `${T.status.amber}10`, color: T.status.amber, fontSize: 9.5, fontWeight: 900 }}>
-                    Awaiting transactions
-                  </span>
-                ) : null}
-                {cachedProgressCount > 0 ? (
-                  <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.accent.primary}24`, background: `${T.accent.primary}10`, color: T.accent.primary, fontSize: 9.5, fontWeight: 900 }}>
-                    Last known progress
-                  </span>
-                ) : null}
-              </div>
-            )}
           </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-          {browseableBonuses.length > 0 && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flexShrink: 0 }}>
+            {browseableBonuses.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (linkedTrackingLocked) {
+                    haptic.selection();
+                    toast.info("Pro unlocks known bonus browsing and linked-card progress.");
+                    onUpgrade?.();
+                    return;
+                  }
+                  const nextShowBrowse = !showBrowseBonuses;
+                  setShowBrowseBonuses(nextShowBrowse);
+                  if (nextShowBrowse) {
+                    if (showForm) resetForm();
+                    setShowForm(false);
+                  }
+                  haptic.selection();
+                }}
+                aria-expanded={!linkedTrackingLocked && showBrowseBonuses}
+                style={{
+                  ...flatHeaderButtonStyle,
+                  color: T.status.purple,
+                  borderBottomColor: `${T.status.purple}50`,
+                }}
+              >
+                {!linkedTrackingLocked && showBrowseBonuses ? <ChevronUp size={13} /> : <Gift size={13} />}
+                {linkedTrackingLocked ? "Browse Pro" : showBrowseBonuses ? "Close" : "Browse"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
-                if (linkedTrackingLocked) {
-                  haptic.selection();
-                  toast.info("Pro unlocks known bonus browsing and linked-card progress.");
-                  onUpgrade?.();
-                  return;
+                if (showForm) resetForm();
+                else {
+                  setFormStep(0);
+                  setShowBrowseBonuses(false);
                 }
-                const nextShowBrowse = !showBrowseBonuses;
-                setShowBrowseBonuses(nextShowBrowse);
-                if (nextShowBrowse) {
-                  if (showForm) resetForm();
-                  setShowForm(false);
-                }
+                setShowForm(!showForm);
                 haptic.selection();
               }}
-              aria-expanded={!linkedTrackingLocked && showBrowseBonuses}
               style={{
                 ...flatHeaderButtonStyle,
-                color: T.status.purple,
-                borderBottomColor: `${T.status.purple}50`,
+                color: T.accent.primary,
+                borderBottomColor: `${T.accent.primary}50`,
               }}
             >
-              {!linkedTrackingLocked && showBrowseBonuses ? <ChevronUp size={13} /> : <Gift size={13} />}
-              {linkedTrackingLocked ? "Browse Pro" : showBrowseBonuses ? "Close" : "Browse"}
+              {showForm ? "Close" : "Add"}
             </button>
+          </div>
+        </div>
+        <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
+          <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
+            Track welcome bonuses
+          </div>
+          <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45 }}>
+            Track issuer welcome offers and let synced card transactions monitor spend windows, deadlines, and completion.
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 1 }}>
+            <CatalogFreshnessPill cards={activeCreditCards} compact />
+          </div>
+          {(linkedTrackingLocked || missingProgressCount > 0 || cachedProgressCount > 0) && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              {linkedTrackingLocked ? (
+                <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.purple}24`, background: `${T.status.purple}10`, color: T.status.purple, fontSize: 9.5, fontWeight: 900 }}>
+                  Manual tracking
+                </span>
+              ) : null}
+              {missingProgressCount > 0 ? (
+                <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.amber}24`, background: `${T.status.amber}10`, color: T.status.amber, fontSize: 9.5, fontWeight: 900 }}>
+                  Awaiting transactions
+                </span>
+              ) : null}
+              {cachedProgressCount > 0 ? (
+                <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.accent.primary}24`, background: `${T.accent.primary}10`, color: T.accent.primary, fontSize: 9.5, fontWeight: 900 }}>
+                  Last known progress
+                </span>
+              ) : null}
+            </div>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              if (showForm) resetForm();
-              else {
-                setFormStep(0);
-                setShowBrowseBonuses(false);
-              }
-              setShowForm(!showForm);
-              haptic.selection();
-            }}
-            style={{
-              ...flatHeaderButtonStyle,
-              color: T.accent.primary,
-              borderBottomColor: `${T.accent.primary}50`,
-            }}
-          >
-            {showForm ? "Close" : "Add"}
-          </button>
         </div>
       </div>
 
