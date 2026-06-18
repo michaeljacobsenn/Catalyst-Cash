@@ -149,7 +149,7 @@ function FlatStatusCompactMetricCell({
       >
         <span>{renderedValue}</span>
         {renderedDescriptor != null ? (
-          <span style={{ color: T.text.secondary, fontWeight: 800, marginLeft: 4 }}>
+          <span style={{ color: tone, fontWeight: 800, marginLeft: 4 }}>
             {renderedDescriptor}
           </span>
         ) : null}

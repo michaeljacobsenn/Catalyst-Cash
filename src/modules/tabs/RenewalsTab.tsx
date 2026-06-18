@@ -8,6 +8,7 @@ import React, {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 import type { Renewal } from "../../types/index.js";
 
@@ -129,6 +130,8 @@ interface RenewalsTabProps {
   privacyMode?: boolean;
   themeTick?: number;
   onDemoAudit?: () => void;
+  /** When provided, contextual actions render here (the Cash Flow tab row) instead of inside the summary card. */
+  toolbarSlot?: HTMLElement | null;
 }
 
 interface AddToStackTarget {
@@ -196,6 +199,7 @@ export default memo(function RenewalsTab({
   privacyMode: _privacyModeTick = false,
   themeTick = 0,
   onDemoAudit,
+  toolbarSlot = null,
 }: RenewalsTabProps) {
   const privacyMode = usePrivacyMode();
   void _privacyModeTick;
@@ -1234,7 +1238,7 @@ export default memo(function RenewalsTab({
       compactStats: true,
       stats: [
         { label: "Weekly", value: fmt(weeklyRunRate), descriptor: "/wk", tone: "primary" as const },
-        { label: "Annual", value: fmt(annualRunRate), descriptor: "/yr", tone: "neutral" as const },
+        { label: "Annual", value: fmt(annualRunRate), descriptor: "/yr", tone: "success" as const },
       ],
       nextDue,
     };
@@ -1349,6 +1353,41 @@ export default memo(function RenewalsTab({
       ...(cardOptionsAction ? [cardOptionsAction] : []),
     ];
   }, [cards, hasRenewalContent, openAddSubscription, openBulkCardEdit, proEnabled, refreshSuggestions, showAdd, showBestCardChip, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading, toggleBestCardChip]);
+  // When hosted in the Cash Flow tab row, contextual actions render in that
+  // toolbar (right of the Bills/Budget toggle) instead of inside the summary
+  // card, keeping the card a clean insight block.
+  const useToolbarActions = Boolean(toolbarSlot);
+  const toolbarActionsNode = (
+    <div
+      data-cashflow-toolbar-actions="true"
+      style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: 0, minWidth: 0 }}
+    >
+      {statusActions.map((action) => {
+        if (action.node) {
+          return (
+            <span key={action.key || action.ariaLabel || "custom-action"} style={{ display: "inline-flex", alignItems: "center", flex: "0 0 auto" }}>
+              {action.node}
+            </span>
+          );
+        }
+        return (
+          <Button
+            key={action.key || (typeof action.label === "string" ? action.label : action.ariaLabel || "action")}
+            variant={action.iconOnly ? "icon" : action.variant || "secondary"}
+            size={action.size || "small"}
+            onClick={action.onClick}
+            disabled={Boolean(action.disabled)}
+            {...(action.icon ? { icon: action.icon } : {})}
+            {...(action.ariaLabel ? { "aria-label": action.ariaLabel } : {})}
+            {...(action.title ? { title: action.title } : {})}
+            {...(action.style ? { style: action.style } : {})}
+          >
+            {action.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
   const addSubscriptionForm = showAdd ? (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {addToStackTarget ? (
@@ -1460,6 +1499,7 @@ export default memo(function RenewalsTab({
 
   return (
     <>
+      {useToolbarActions && toolbarSlot && hasRenewalContent ? createPortal(toolbarActionsNode, toolbarSlot) : null}
       <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1, minHeight: 0 }}>
         <div style={{ width: "100%", maxWidth: hasRenewalContent || showAdd ? 1120 : EMPTY_STATE_STAGE_MAX_WIDTH, display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
           <div style={{ height: hasRenewalContent || showAdd ? (embedded ? 10 : 16) : 0 }} />
@@ -1492,7 +1532,7 @@ export default memo(function RenewalsTab({
                   summary={statusSummary}
                   fallbackStatus="No recurring subscription load yet"
                   signals={topRenewalSignals}
-                  actions={statusActions}
+                  actions={useToolbarActions ? [] : statusActions}
                   actionAlignment="center"
                   presentation="flat"
                   style={{ borderTop: sectionOpenStyle(SECTION_TONES.bills).borderTop }}

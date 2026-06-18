@@ -51,6 +51,7 @@ interface RenewalsTabProps {
   privacyMode?: boolean;
   themeTick?: number;
   onDemoAudit?: (() => void) | undefined;
+  toolbarSlot?: HTMLElement | null;
 }
 
 const TypedViewToggle = ViewToggle as unknown as (props: ViewToggleProps) => React.ReactNode;
@@ -60,6 +61,9 @@ const TypedRenewalsTab = RenewalsTab as unknown as (props: RenewalsTabProps) => 
 export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled = false, privacyMode = false, themeTick = 0 }: CashflowTabProps) {
   const [activeView, setActiveView] = useState<CashflowView>("renewals");
   const [highlightedView, setHighlightedView] = useState<string | null>(null);
+  // Right-aligned slot in the tab row that the active view fills with its own
+  // contextual actions (Bills view portals its Add / Card Options cluster here).
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
   const { navState, clearNavState } = useNavigation();
   const _cashflowTypesAnchor: {
     cards?: Card[];
@@ -114,7 +118,9 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
           padding: "4px 16px 0 16px",
           background: "transparent",
           display: "flex",
-          justifyContent: "flex-start",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 12,
           flexShrink: 0,
         }}
       >
@@ -127,6 +133,11 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
           onChange={setActiveView}
           variant="underline"
         />
+        <div
+          ref={setToolbarSlot}
+          data-cashflow-toolbar-slot="true"
+          style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", minWidth: 0, flexShrink: 0 }}
+        />
       </div>
 
       <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
@@ -134,7 +145,7 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
           <TypedBudgetTab onRunAudit={onRunAudit} onDemoAudit={onDemoAudit} toast={toast} embedded proEnabled={proEnabled} privacyMode={privacyMode} />
         </div>
         <div style={{ display: activeView === "renewals" ? "block" : "none", height: "100%", minHeight: 0, animation: highlightedView === "cashflow-renewals" ? "setupSurfaceGlow 2.1s ease-out 1" : undefined }}>
-          <TypedRenewalsTab proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} onDemoAudit={onDemoAudit} />
+          <TypedRenewalsTab proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} onDemoAudit={onDemoAudit} toolbarSlot={activeView === "renewals" ? toolbarSlot : null} />
         </div>
       </div>
     </div>
