@@ -12,7 +12,7 @@ const budgets = {
   cardPortfolio: 92000, // +merchant BrandMark/domain coverage (2026-06-07)
   cardWizard: 94500, // +value-proof rewards context and freshness trust UI (2026-06-12)
   inputForm: 134000,
-  settingsTab: 64500, // +trust/consent settings controls from finalization pass (2026-06-12)
+  settingsTab: 67236, // +referral offer-code split residual after lazy claim UI extraction (2026-06-18)
   setupWizard: 45000,
   marketData: 45000,
   spreadsheet: 7000,
