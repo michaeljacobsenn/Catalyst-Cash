@@ -1284,6 +1284,14 @@ export default memo(function RenewalsTab({
     const primaryAction: StatusPanelAction = {
       label: showAdd ? "Close Add Form" : "Add Bills",
       variant: "primary",
+      // Flat solid fill instead of the glossy gradient so Add Bills reads as a
+      // clean primary that pairs with the flat secondary Card Options button.
+      style: {
+        background: T.accent.primary,
+        borderColor: T.accent.primary,
+        color: T.text.prominent,
+        boxShadow: "none",
+      },
       onClick: () => {
         if (showAdd) {
           setAddToStackTarget(null);
