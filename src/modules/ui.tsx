@@ -479,7 +479,6 @@ export const GlobalStyles = () => {
     :focus-visible:not(input):not(textarea):not(select){
       outline:${T.focusRing.width}px solid ${T.accent.primary};
       outline-offset:${T.focusRing.offset}px;
-      border-radius:4px;
     }
     input:focus-visible,textarea:focus-visible,select:focus-visible{
       outline:none;
@@ -720,7 +719,6 @@ export const ListSection = ({ children, style }: ListSectionProps) => (
 export const ListRow = ({ icon, title, description, value, action, onClick, style, isLast = false }: ListRowProps) => {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
-  const [focused, setFocused] = useState(false);
   const content = (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: T.spacing.md + 2, minWidth: 0, flex: 1 }}>
@@ -759,8 +757,7 @@ export const ListRow = ({ icon, title, description, value, action, onClick, styl
     transform: pressed ? "translateY(1px)" : hovered && onClick ? "translateY(-1px)" : "translateY(0)",
     boxShadow: hovered && onClick ? T.shadow.sm : "none",
     transition: `transform ${T.motion.baseMs}ms ${T.motion.easeOut}, background ${T.motion.baseMs}ms ${T.motion.easeOut}, box-shadow ${T.motion.baseMs}ms ${T.motion.easeOut}`,
-    outline: focused ? `${T.focusRing.width}px solid ${T.border.focus}` : "none",
-    outlineOffset: T.focusRing.offset,
+    // Keyboard-only focus ring via global :focus-visible (no mouse-click outline).
     ...style,
   };
 
@@ -777,9 +774,7 @@ export const ListRow = ({ icon, title, description, value, action, onClick, styl
         }}
         onMouseDown={() => setPressed(true)}
         onMouseUp={() => setPressed(false)}
-        onFocus={() => setFocused(true)}
         onBlur={() => {
-          setFocused(false);
           setPressed(false);
         }}
         data-row-interaction="true"

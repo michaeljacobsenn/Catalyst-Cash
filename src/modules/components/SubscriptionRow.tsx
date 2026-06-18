@@ -103,7 +103,7 @@ function actionPillStyle(active = false): CSSProperties {
     minHeight: 28,
     borderRadius: 999,
     border: `1px solid ${active ? T.accent.primarySoft : T.border.subtle}`,
-    background: active ? T.accent.primaryDim : T.bg.elevated,
+    background: active ? T.accent.primaryDim : T.bg.surface,
     color: active ? T.accent.primary : T.text.secondary,
     display: "inline-flex",
     alignItems: "center",
@@ -118,6 +118,53 @@ function actionPillStyle(active = false): CSSProperties {
     cursor: "pointer",
     boxSizing: "border-box",
   };
+}
+
+// Borderless ghost icon button (overflow "..." and stack chevron). Replaces the
+// old bordered "glass" pill: transparent at rest, soft surface on hover, brand
+// tint when active/open — closer to Copilot/Linear-style controls.
+function IconActionButton({
+  active = false,
+  ariaLabel,
+  ariaExpanded,
+  onClick,
+  children,
+}: {
+  active?: boolean;
+  ariaLabel: string;
+  ariaExpanded?: boolean;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  children: ReactNode;
+}) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      aria-expanded={ariaExpanded}
+      onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        width: 32,
+        height: 32,
+        minHeight: 32,
+        padding: 0,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        border: "none",
+        borderRadius: 999,
+        cursor: "pointer",
+        background: active ? T.accent.primaryDim : hovered ? T.bg.surface : "transparent",
+        color: active ? T.accent.primary : hovered ? T.text.primary : T.text.dim,
+        transition: "background 140ms ease, color 140ms ease",
+        boxSizing: "border-box",
+      }}
+    >
+      {children}
+    </button>
+  );
 }
 
 export function SubscriptionRow({
@@ -157,6 +204,7 @@ export function SubscriptionRow({
 }: SubscriptionRowProps) {
   const privacyMode = usePrivacyMode();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuHoverIndex, setMenuHoverIndex] = useState<number | null>(null);
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -172,11 +220,11 @@ export function SubscriptionRow({
     : style;
   const hasRecommendation = Boolean(recommendationReasoning || bestCardCallout);
   const labels: Record<SubscriptionRowOverflowKey, string> = {
-    skip: overflowLabels?.skip || "Skip renewal",
+    skip: overflowLabels?.skip || "Skip Renewal",
     manage: overflowLabels?.manage || "Manage",
-    addToStack: overflowLabels?.addToStack || "Add subscription",
-    editCard: overflowLabels?.editCard || "Edit associated card",
-    changeStack: overflowLabels?.changeStack || "Change stack",
+    addToStack: overflowLabels?.addToStack || "Add Subscription",
+    editCard: overflowLabels?.editCard || "Edit Associated Card",
+    changeStack: overflowLabels?.changeStack || "Change Stack",
     cancel: overflowLabels?.cancel || "Cancel",
     delete: overflowLabels?.delete || "Delete",
   };
@@ -196,6 +244,12 @@ export function SubscriptionRow({
   useEffect(() => {
     setMenuOpen(false);
   }, [expanded]);
+
+  // Clear any hovered menu item once the menu closes so it does not flash a
+  // stale highlight the next time it opens.
+  useEffect(() => {
+    if (!menuOpen) setMenuHoverIndex(null);
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -369,6 +423,76 @@ export function SubscriptionRow({
     </div>
   );
 
+  // Menu is anchored directly beneath the "..." trigger (top: 100%) so it stays
+  // next to the button whether the stack is collapsed or expanded — instead of
+  // floating to the bottom of a tall expanded card. Width is clamped to the
+  // viewport so it never overflows on small phones.
+  const overflowMenu = menuOpen && overflowActions.length > 0 ? (
+    <div
+      role="menu"
+      onMouseLeave={() => setMenuHoverIndex(null)}
+      style={{
+        position: "absolute",
+        top: "calc(100% + 6px)",
+        right: 0,
+        zIndex: T.zIndex.dropdown,
+        display: "grid",
+        gap: 2,
+        minWidth: 184,
+        maxWidth: "min(248px, calc(100vw - 32px))",
+        width: "max-content",
+        padding: T.spacing.xs,
+        borderRadius: T.radius.md,
+        border: `1px solid ${T.border.default}`,
+        background: T.bg.elevated,
+        boxShadow: T.shadow.elevated,
+      }}
+    >
+      {overflowActions.map((action, index) => {
+        const firstDestructive =
+          action.destructive && !overflowActions.slice(0, index).some((prior) => prior.destructive);
+        const isHovered = menuHoverIndex === index;
+        return (
+          <button
+            key={action.label}
+            type="button"
+            role="menuitem"
+            onMouseEnter={() => setMenuHoverIndex(index)}
+            onClick={() => {
+              setMenuOpen(false);
+              action.onClick?.();
+            }}
+            style={{
+              border: 0,
+              borderRadius: T.radius.sm,
+              background: isHovered ? (action.destructive ? T.status.redDim : T.accent.primaryDim) : "transparent",
+              color: action.destructive ? T.status.red : isHovered ? T.accent.primary : T.text.primary,
+              cursor: "pointer",
+              fontFamily: T.font.sans,
+              fontSize: T.type.sm.fontSize,
+              lineHeight: T.type.sm.lineHeight,
+              fontWeight: 700,
+              minHeight: 34,
+              padding: `${T.spacing.xs}px ${T.spacing.sm}px`,
+              textAlign: "left",
+              whiteSpace: "nowrap",
+              transition: "background 130ms ease, color 130ms ease",
+              ...(firstDestructive && index > 0
+                ? {
+                    marginTop: T.spacing.xs,
+                    paddingTop: T.spacing.sm,
+                    borderTop: `1px solid ${T.border.subtle}`,
+                  }
+                : {}),
+            }}
+          >
+            {action.label}
+          </button>
+        );
+      })}
+    </div>
+  ) : null;
+
   const actions = (
     <div style={{ display: "inline-flex", alignItems: "center", gap: T.spacing.xs }}>
       {onSwitchCard ? (
@@ -377,23 +501,30 @@ export function SubscriptionRow({
         </button>
       ) : null}
       {overflowActions.length > 0 ? (
-        <button type="button" aria-label={`Subscription options for ${displayName}`} onClick={() => setMenuOpen((open) => !open)} aria-expanded={menuOpen} style={{ ...actionPillStyle(false), width: 34, padding: 0 }}>
-          <MoreHorizontal size={13} />
-        </button>
+        <div style={{ position: "relative", display: "inline-flex" }}>
+          <IconActionButton
+            ariaLabel={`Subscription options for ${displayName}`}
+            ariaExpanded={menuOpen}
+            active={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <MoreHorizontal size={15} />
+          </IconActionButton>
+          {overflowMenu}
+        </div>
       ) : null}
       {collapsible ? (
-        <button
-          type="button"
-          aria-label={toggleLabel || `${expanded ? "Collapse" : "Expand"} ${displayName} stack`}
-          aria-expanded={expanded}
+        <IconActionButton
+          ariaLabel={toggleLabel || `${expanded ? "Collapse" : "Expand"} ${displayName} stack`}
+          ariaExpanded={expanded}
+          active={expanded}
           onClick={(event) => {
             event.stopPropagation();
             onToggleExpanded?.();
           }}
-          style={{ ...actionPillStyle(expanded), width: 34, padding: 0 }}
         >
-          <ChevronDown size={14} className="chevron-animated" data-open={String(expanded)} />
-        </button>
+          <ChevronDown size={15} className="chevron-animated" data-open={String(expanded)} />
+        </IconActionButton>
       ) : null}
     </div>
   );
@@ -440,67 +571,6 @@ export function SubscriptionRow({
     >
       {recommendationBlock || (signal ? <SignalCard compact {...signal} /> : null)}
       {children}
-      {menuOpen && overflowActions.length > 0 ? (
-        <div
-          role="menu"
-          style={{
-            position: "absolute",
-            right: T.spacing.md,
-            bottom: T.spacing.md,
-            zIndex: T.zIndex.dropdown,
-            display: "grid",
-            gap: 1,
-            minWidth: 168,
-            maxWidth: 232,
-            width: "max-content",
-            padding: T.spacing.xs,
-            borderRadius: T.radius.md,
-            border: `1px solid ${T.border.default}`,
-            background: T.bg.elevated,
-            boxShadow: T.shadow.elevated,
-          }}
-        >
-          {overflowActions.map((action, index) => {
-            const firstDestructive =
-              action.destructive && !overflowActions.slice(0, index).some((prior) => prior.destructive);
-            return (
-              <button
-                key={action.label}
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  action.onClick?.();
-                }}
-                style={{
-                  border: 0,
-                  borderRadius: T.radius.sm,
-                  background: "transparent",
-                  color: action.destructive ? T.status.red : T.text.primary,
-                  cursor: "pointer",
-                  fontFamily: T.font.sans,
-                  fontSize: T.type.sm.fontSize,
-                  lineHeight: T.type.sm.lineHeight,
-                  fontWeight: 700,
-                  minHeight: 32,
-                  padding: `${T.spacing.xs}px ${T.spacing.sm}px`,
-                  textAlign: "left",
-                  whiteSpace: "nowrap",
-                  ...(firstDestructive && index > 0
-                    ? {
-                        borderTop: `1px solid ${T.border.subtle}`,
-                        marginTop: T.spacing.xs,
-                        paddingTop: T.spacing.sm,
-                      }
-                    : {}),
-                }}
-              >
-                {action.label}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
     </FinancialRow>
   );
 }

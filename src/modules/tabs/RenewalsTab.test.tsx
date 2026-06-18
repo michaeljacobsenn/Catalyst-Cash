@@ -368,7 +368,7 @@ describe("RenewalsTab redesign", () => {
 
     const actionRow = container?.querySelector('[data-status-action-row="true"]');
     const addButton = Array.from(actionRow?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Add Bills"));
-    const cardOptionsButton = actionRow?.querySelector('button[aria-label="Open bill card options"]');
+    const cardOptionsButton = actionRow?.querySelector('button[aria-label="Open card options"]');
     expect(actionRow).toBeTruthy();
     expect(addButton).toBeTruthy();
     expect(cardOptionsButton).toBeTruthy();
@@ -533,19 +533,19 @@ describe("RenewalsTab redesign", () => {
     act(() => {
       more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    expect(container?.textContent).toContain("Resume now");
+    expect(container?.textContent).toContain("Resume Now");
   });
 
   it("toggles visible best-card callouts from the status action", async () => {
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 
-    expect(container?.textContent).toContain("Card options");
+    expect(container?.textContent).toContain("Card Options");
     expect(container?.textContent).not.toContain("Show Best Cards");
     expect(container?.querySelector("[data-subscription-row-recommendation='true']")).toBeNull();
     expect(container?.textContent).not.toContain("Best card:");
 
-    const cardOptions = container?.querySelector('button[aria-label="Open bill card options"]');
+    const cardOptions = container?.querySelector('button[aria-label="Open card options"]');
     act(() => {
       cardOptions?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -565,7 +565,7 @@ describe("RenewalsTab redesign", () => {
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 
-    const cardOptions = container?.querySelector('button[aria-label="Open bill card options"]');
+    const cardOptions = container?.querySelector('button[aria-label="Open card options"]');
     act(() => {
       cardOptions?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -590,10 +590,10 @@ describe("RenewalsTab redesign", () => {
       more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.textContent).toContain("Skip this renewal");
-    expect(container?.textContent).toContain("Change stack");
-    expect(container?.textContent).toContain("Cancel subscription");
-    expect(container?.textContent).toContain("Delete subscription");
+    expect(container?.textContent).toContain("Skip This Renewal");
+    expect(container?.textContent).toContain("Change Stack");
+    expect(container?.textContent).toContain("Cancel Subscription");
+    expect(container?.textContent).toContain("Delete Subscription");
     expect(container?.querySelector('[role="menu"]')).toBeTruthy();
 
     act(() => {
@@ -609,20 +609,20 @@ describe("RenewalsTab redesign", () => {
     act(() => {
       more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    const changeStack = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((button) => button.textContent?.includes("Change stack"));
+    const changeStack = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((button) => button.textContent?.includes("Change Stack"));
     act(() => {
       changeStack?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
     expect(document.body.querySelector("[data-stack-assignment-sheet='true']")).toBeTruthy();
-    expect(document.body.textContent).toContain("Stack assignment");
+    expect(document.body.textContent).toContain("Stack Assignment");
 
     const select = document.body.querySelector("[data-stack-assignment-sheet='true'] button[aria-haspopup='listbox']");
     act(() => {
       select?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    expect(document.body.textContent).toContain("Create new stack...");
-    const createOption = Array.from(document.body.querySelectorAll("[role='option']")).find((button) => button.textContent?.includes("Create new stack"));
+    expect(document.body.textContent).toContain("Create New Stack");
+    const createOption = Array.from(document.body.querySelectorAll("[role='option']")).find((button) => button.textContent?.includes("Create New Stack"));
     act(() => {
       createOption?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -636,14 +636,14 @@ describe("RenewalsTab redesign", () => {
       input.value = "Household streaming";
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }
-    expect(document.body.textContent).toContain("Create stack");
+    expect(document.body.textContent).toContain("Create Stack");
   });
 
   it("bulk-updates the payment method for every subscription in a stack", async () => {
     await renderRenewals();
 
     clickSubscriptionOptions("Apple");
-    clickMenuItem("Edit associated card");
+    clickMenuItem("Edit Associated Card");
 
     const sheet = document.body.querySelector("[data-stack-card-edit-sheet='true']");
     expect(sheet).toBeTruthy();
@@ -660,7 +660,7 @@ describe("RenewalsTab redesign", () => {
       primeOption?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    const apply = Array.from(sheet?.querySelectorAll("button") || []).find((button) => button.textContent === "Apply to all");
+    const apply = Array.from(sheet?.querySelectorAll("button") || []).find((button) => button.textContent === "Apply To All");
     act(() => {
       apply?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -689,7 +689,7 @@ describe("RenewalsTab redesign", () => {
       container?.querySelector('button[aria-label="Subscription options for Apple Music"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     const removeFromStack = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((button) =>
-      button.textContent?.includes("Remove from stack")
+      button.textContent?.includes("Remove From Stack")
     );
     act(() => {
       removeFromStack?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -794,7 +794,7 @@ describe("RenewalsTab redesign", () => {
       expect(container?.textContent).toContain("May 27, 2026");
 
       clickSubscriptionOptions("Monthly Service");
-      clickMenuItem("Skip this renewal");
+      clickMenuItem("Skip This Renewal");
       expect(window.confirm).toHaveBeenLastCalledWith(
         'Skip "Monthly Service" on 05-17-2026? It resumes on 06-17-2026.'
       );
@@ -802,7 +802,7 @@ describe("RenewalsTab redesign", () => {
       expect(container?.textContent).toContain("June 17, 2026");
 
       clickSubscriptionOptions("Weekly Service");
-      clickMenuItem("Skip this renewal");
+      clickMenuItem("Skip This Renewal");
       expect(window.confirm).toHaveBeenLastCalledWith(
         'Skip "Weekly Service" on 05-27-2026? It resumes on 06-03-2026.'
       );

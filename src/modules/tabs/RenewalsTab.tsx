@@ -94,7 +94,7 @@ import BillsCardOptions from "./renewals/BillsCardOptions";
 import DetectedSubscriptionsCard from "./renewals/DetectedSubscriptionsCard";
 import NegotiationSheet, { type NegotiationSheetState } from "./renewals/NegotiationSheet";
 import RenewalFormWizard from "./renewals/RenewalFormWizard";
-import StackOverlays, { type NewStackState, type StackAssignmentState, type StackCardEditState } from "./renewals/StackOverlays";
+import StackOverlays, { type BulkCardEditState, type NewStackState, type StackAssignmentState, type StackCardEditState } from "./renewals/StackOverlays";
 import {
   buildSkippedLabel,
   cleanRenewalPaymentLabel,
@@ -286,19 +286,21 @@ export default memo(function RenewalsTab({
   const [stackAssignment, setStackAssignment] = useState<StackAssignmentState | null>(null);
   const [newStack, setNewStack] = useState<NewStackState | null>(null);
   const [stackCardEdit, setStackCardEdit] = useState<StackCardEditState | null>(null);
+  const [bulkCardEdit, setBulkCardEdit] = useState<BulkCardEditState | null>(null);
   const [addToStackTarget, setAddToStackTarget] = useState<AddToStackTarget | null>(null);
 
   useEffect(() => {
-    if (!stackAssignment && !newStack && !stackCardEdit) return;
+    if (!stackAssignment && !newStack && !stackCardEdit && !bulkCardEdit) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       setStackAssignment(null);
       setNewStack(null);
       setStackCardEdit(null);
+      setBulkCardEdit(null);
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [newStack, stackAssignment, stackCardEdit]);
+  }, [newStack, stackAssignment, stackCardEdit, bulkCardEdit]);
 
   // Best-card chip visibility on each cash-flow row.
   // Default OFF — the chip is dense, and most users only want it when
@@ -464,7 +466,7 @@ export default memo(function RenewalsTab({
       { value: "", label: "No stack (standalone)", group: "Assignment" },
       ...known,
       ...existingCustom,
-      { value: "__create_stack__", label: "Create new stack...", group: "Custom stacks" },
+      { value: "__create_stack__", label: "Create New Stack…", group: "Custom stacks" },
     ];
   }, [stackGroups]);
   const monthlyTotal = useMemo(() => calculateMonthlyRenewalTotal(allItems), [allItems]);
@@ -817,6 +819,76 @@ export default memo(function RenewalsTab({
     setStackCardEdit(null);
     haptic.success();
   }, [bankAccounts, cards, getStackCardEditableIndexes, setRenewals, stackCardEdit]);
+
+  // Every active bill whose payment method can be reassigned (excludes card
+  // annual-fee, cancelled, and expired entries) — backs the Card Options bulk
+  // "Edit All / Edit Selected" flows.
+  const buildCardEditableBills = useCallback(() => {
+    return allItems
+      .filter((item) =>
+        item.originalIndex != null &&
+        item.originalIndex >= 0 &&
+        !item.isCardAF &&
+        !item.isCancelled &&
+        !item.isExpired
+      )
+      .map((item) => {
+        const paymentState = resolveRenewalPaymentState(item, cards || [], bankAccounts || []);
+        const currentValue = getRenewalPaymentOptionValue(paymentState);
+        const currentLabel = cleanRenewalPaymentLabel(
+          paymentOptions.find((option) => option.value === currentValue)?.label || paymentState.chargedTo || ""
+        );
+        return { index: item.originalIndex as number, name: item.name, currentValue, currentLabel };
+      });
+  }, [allItems, bankAccounts, cards, paymentOptions]);
+
+  const openBulkCardEdit = useCallback((mode: "all" | "select") => {
+    const bills = buildCardEditableBills();
+    if (!bills.length) return;
+    const selected: Record<number, boolean> = {};
+    for (const bill of bills) selected[bill.index] = mode === "all";
+    const values = bills.map((bill) => bill.currentValue);
+    const firstValue = values[0] || "";
+    const allShareValue = Boolean(firstValue) && values.every((value) => value === firstValue);
+    setBulkCardEdit({
+      mode,
+      bills,
+      selected,
+      stagedValue: mode === "all" && allShareValue ? firstValue : "",
+    });
+    haptic.selection();
+  }, [buildCardEditableBills]);
+
+  const toggleBulkCardBill = useCallback((index: number) => {
+    setBulkCardEdit((current) =>
+      current ? { ...current, selected: { ...current.selected, [index]: !current.selected[index] } } : current
+    );
+  }, []);
+
+  const saveBulkCardEdit = useCallback(() => {
+    if (!bulkCardEdit || !bulkCardEdit.stagedValue) return;
+    const indexes = new Set(
+      bulkCardEdit.mode === "all"
+        ? bulkCardEdit.bills.map((bill) => bill.index)
+        : bulkCardEdit.bills.filter((bill) => bulkCardEdit.selected[bill.index]).map((bill) => bill.index)
+    );
+    if (!indexes.size) {
+      setBulkCardEdit(null);
+      return;
+    }
+    const payment = parseRenewalPaymentOptionValue(bulkCardEdit.stagedValue, cards || [], bankAccounts || []);
+    setRenewals((prev) =>
+      (prev || []).map((renewal, idx) => {
+        if (!indexes.has(idx)) return renewal;
+        let next = setRenewalOptional(renewal, "chargedTo", payment.chargedTo, { allowClear: true });
+        next = setRenewalOptional(next, "chargedToId", payment.chargedToId, { allowClear: true });
+        next = setRenewalOptional(next, "chargedToType", payment.chargedToType, { allowClear: true });
+        return next;
+      })
+    );
+    setBulkCardEdit(null);
+    haptic.success();
+  }, [bankAccounts, bulkCardEdit, cards, setRenewals]);
 
   const saveStackAssignment = useCallback(() => {
     if (!stackAssignment) return;
@@ -1178,6 +1250,8 @@ export default memo(function RenewalsTab({
             <BillsCardOptions
               showBestCardChip={showBestCardChip}
               onToggleBestCards={toggleBestCardChip}
+              onEditAllCards={() => openBulkCardEdit("all")}
+              onEditSelectedCards={() => openBulkCardEdit("select")}
               {...(proEnabled
                 ? {
                     onRefresh: refreshSuggestions,
@@ -1242,7 +1316,7 @@ export default memo(function RenewalsTab({
       primaryAction,
       ...(cardOptionsAction ? [cardOptionsAction] : []),
     ];
-  }, [cards, hasRenewalContent, openAddSubscription, proEnabled, refreshSuggestions, showAdd, showBestCardChip, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading, toggleBestCardChip]);
+  }, [cards, hasRenewalContent, openAddSubscription, openBulkCardEdit, proEnabled, refreshSuggestions, showAdd, showBestCardChip, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading, toggleBestCardChip]);
   const addSubscriptionForm = showAdd ? (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {addToStackTarget ? (
@@ -1294,7 +1368,7 @@ export default memo(function RenewalsTab({
         formInputStyle={formInputStyle}
         categorySelectOptions={categorySelectOptions}
         variant="add"
-        submitLabel={addToStackTarget ? "Add to Stack" : "Add Bill"}
+        submitLabel={addToStackTarget ? "Add To Stack" : "Add Bill"}
         submitDisabled={addStep === 2 && (!addForm.name.trim() || !addForm.amount)}
         onSubmit={addItem}
         onCancel={() => {
@@ -1312,6 +1386,7 @@ export default memo(function RenewalsTab({
       stackAssignment={stackAssignment}
       newStack={newStack}
       stackCardEdit={stackCardEdit}
+      bulkCardEdit={bulkCardEdit}
       stackOptions={stackOptions}
       paymentOptions={paymentSelectOptions}
       onCloseStackAssignment={() => setStackAssignment(null)}
@@ -1332,6 +1407,12 @@ export default memo(function RenewalsTab({
         setStackCardEdit((currentValue) => currentValue ? { ...currentValue, stagedValue: value } : currentValue)
       }
       onSaveStackCardEdit={saveStackCardEdit}
+      onCloseBulkCardEdit={() => setBulkCardEdit(null)}
+      onStageBulkCardEdit={(value) =>
+        setBulkCardEdit((currentValue) => currentValue ? { ...currentValue, stagedValue: value } : currentValue)
+      }
+      onToggleBulkCardBill={toggleBulkCardBill}
+      onSaveBulkCardEdit={saveBulkCardEdit}
     />
   );
 
@@ -1542,7 +1623,7 @@ export default memo(function RenewalsTab({
                   onEdit={() => {}}
                   onAddToStack={() => openAddSubscription(stackAddTarget)}
                   {...(stackCardEditable ? { onEditCard: () => openStackCardEdit(stack.id, stack.parentName) } : {})}
-	                  overflowLabels={{ addToStack: "Add bill", editCard: "Edit associated card" }}
+	                  overflowLabels={{ addToStack: "Add Bill", editCard: "Edit Associated Card" }}
 	                  stackName={stack.parentType === "custom" ? "Stack" : null}
 	                >
                   <div style={{ paddingTop: expanded ? T.spacing.xs : 0, display: "grid", gap: T.spacing.xs }}>
@@ -1610,10 +1691,10 @@ export default memo(function RenewalsTab({
                             {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onCancel: () => cancelRenewal(child, childIndex) } : {})}
                             {...(childIsUserRenewal && !child.isCardAF ? { onDelete: () => { void removeItem(child, childIndex); } } : {})}
                             overflowLabels={{
-                              skip: childSkipped ? "Resume now" : "Skip this renewal",
-                              changeStack: "Remove from stack",
-                              cancel: "Cancel subscription",
-                              delete: "Delete subscription",
+                              skip: childSkipped ? "Resume Now" : "Skip This Renewal",
+                              changeStack: "Remove From Stack",
+                              cancel: "Cancel Subscription",
+                              delete: "Delete Subscription",
                             }}
 	                          />
                           )}
@@ -1831,11 +1912,11 @@ export default memo(function RenewalsTab({
 	                          inset="flush"
                           onEdit={() => startEdit(item, renewalIndex)}
                           overflowLabels={{
-                            skip: skipped ? "Resume now" : "Skip this renewal",
+                            skip: skipped ? "Resume Now" : "Skip This Renewal",
                             manage: "Manage subscription",
-                            changeStack: "Change stack",
-                            cancel: "Cancel subscription",
-                            delete: "Delete subscription",
+                            changeStack: "Change Stack",
+                            cancel: "Cancel Subscription",
+                            delete: "Delete Subscription",
                           }}
                           {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired ? { onSkip: () => {
                             if (skipped) {

@@ -122,14 +122,14 @@ describe("SubscriptionRow", () => {
     expect(container?.querySelector('[role="menu"]')).toBeTruthy();
     expect(Array.from(container?.querySelectorAll('[role="menuitem"]') || []).map((item) => item.textContent)).toEqual([
       "Edit",
-      "Skip renewal",
+      "Skip Renewal",
       "Manage",
-      "Change stack",
+      "Change Stack",
       "Cancel",
       "Delete",
     ]);
 
-    const skip = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((item) => item.textContent === "Skip renewal");
+    const skip = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((item) => item.textContent === "Skip Renewal");
     act(() => {
       skip?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -411,7 +411,7 @@ describe("SubscriptionRow", () => {
     }
   });
 
-  it("applies row hover, active, and focus micro-interactions", () => {
+  it("applies row hover and active micro-interactions", () => {
     render(<SubscriptionRow merchantName="Netflix Inc" amount={19} cadence="Monthly" nextRenewalDate="June 14" collapsible expanded={false} onToggleExpanded={vi.fn()} onEdit={vi.fn()} />);
     const row = container?.querySelector("[data-variant='default']") as HTMLElement | null;
 
@@ -422,8 +422,15 @@ describe("SubscriptionRow", () => {
     act(() => row?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
     expect(row?.getAttribute("data-pressed")).toBe("true");
     expect(row?.style.transform).toBe("translateY(1px)");
+  });
+
+  it("does not paint an inline focus outline on click/programmatic focus (keyboard-only ring)", () => {
+    render(<SubscriptionRow merchantName="Netflix Inc" amount={19} cadence="Monthly" nextRenewalDate="June 14" collapsible expanded={false} onToggleExpanded={vi.fn()} onEdit={vi.fn()} />);
+    const row = container?.querySelector("[data-variant='default']") as HTMLElement | null;
 
     act(() => row?.focus());
-    expect(row?.style.outline).toContain(`${T.focusRing.width}px`);
+    // The focus ring is delegated to the global :focus-visible rule so a mouse
+    // click / programmatic focus no longer sets a browser-style inline outline.
+    expect(row?.style.outline === "" || row?.style.outline === "none").toBe(true);
   });
 });

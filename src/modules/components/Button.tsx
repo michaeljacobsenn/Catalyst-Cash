@@ -111,7 +111,6 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 ) {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
-  const [focused, setFocused] = useState(false);
   const isDisabled = Boolean(disabled || loading);
   const sizeStyle = SIZE_STYLES[size];
 
@@ -139,8 +138,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     cursor: isDisabled ? "not-allowed" : "pointer",
     opacity: isDisabled ? 0.58 : 1,
     transition: motionTransition(["transform", "box-shadow", "background", "border-color", "opacity"], T.motion.fastMs),
-    outline: focused ? `${T.focusRing.width}px solid ${T.border.focus}` : "none",
-    outlineOffset: T.focusRing.offset,
+    // Keyboard-only focus ring via global :focus-visible (no mouse-click outline).
     whiteSpace: "nowrap",
     userSelect: "none",
     WebkitTapHighlightColor: "transparent",
@@ -180,11 +178,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         onMouseUp?.(event);
       }}
       onFocus={(event) => {
-        setFocused(true);
         onFocus?.(event);
       }}
       onBlur={(event) => {
-        setFocused(false);
         setPressed(false);
         onBlur?.(event);
       }}

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Button } from "../../components/Button.js";
 import SearchableSelect from "../../SearchableSelect.js";
 import { T } from "../../constants.js";
-import { X } from "../../icons";
+import { Check, X } from "../../icons";
 
 export interface StackAssignmentState {
   renewalIndex: number;
@@ -26,6 +26,20 @@ export interface StackCardEditState {
   stagedValue: string;
 }
 
+export interface BulkCardEditBill {
+  index: number;
+  name: string;
+  currentValue: string;
+  currentLabel: string;
+}
+
+export interface BulkCardEditState {
+  mode: "all" | "select";
+  bills: BulkCardEditBill[];
+  selected: Record<number, boolean>;
+  stagedValue: string;
+}
+
 interface StackOption {
   value: string;
   label: string;
@@ -36,6 +50,7 @@ interface StackOverlaysProps {
   stackAssignment: StackAssignmentState | null;
   newStack: NewStackState | null;
   stackCardEdit: StackCardEditState | null;
+  bulkCardEdit: BulkCardEditState | null;
   stackOptions: StackOption[];
   paymentOptions: StackOption[];
   onCloseStackAssignment: () => void;
@@ -48,12 +63,17 @@ interface StackOverlaysProps {
   onCloseStackCardEdit: () => void;
   onStageStackCardEdit: (value: string) => void;
   onSaveStackCardEdit: () => void;
+  onCloseBulkCardEdit: () => void;
+  onStageBulkCardEdit: (value: string) => void;
+  onToggleBulkCardBill: (index: number) => void;
+  onSaveBulkCardEdit: () => void;
 }
 
 export default function StackOverlays({
   stackAssignment,
   newStack,
   stackCardEdit,
+  bulkCardEdit,
   stackOptions,
   paymentOptions,
   onCloseStackAssignment,
@@ -66,6 +86,10 @@ export default function StackOverlays({
   onCloseStackCardEdit,
   onStageStackCardEdit,
   onSaveStackCardEdit,
+  onCloseBulkCardEdit,
+  onStageBulkCardEdit,
+  onToggleBulkCardBill,
+  onSaveBulkCardEdit,
 }: StackOverlaysProps) {
   if (typeof document === "undefined") return null;
 
@@ -107,7 +131,7 @@ export default function StackOverlays({
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.md }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize, fontFamily: T.font.sans, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>
-                  Stack assignment
+                  Stack Assignment
                 </div>
                 <div style={{ color: T.text.primary, fontSize: T.type.lg.fontSize, fontWeight: 900, marginTop: T.spacing.xs }}>
                   {stackAssignment.itemName}
@@ -136,7 +160,7 @@ export default function StackOverlays({
             />
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.spacing.sm }}>
               <Button variant="secondary" onClick={onCloseStackAssignment}>Cancel</Button>
-              <Button variant="primary" onClick={onSaveStackAssignment}>Save stack</Button>
+              <Button variant="primary" onClick={onSaveStackAssignment}>Save Stack</Button>
             </div>
           </div>
         </div>,
@@ -171,16 +195,16 @@ export default function StackOverlays({
             <div style={{ display: "flex", justifyContent: "space-between", gap: T.spacing.md, alignItems: "center" }}>
               <div>
                 <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize, fontFamily: T.font.sans, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>
-                  Custom stack
+                  Custom Stack
                 </div>
                 <div style={{ color: T.text.primary, fontSize: T.type.lg.fontSize, fontWeight: 900, marginTop: T.spacing.xs }}>
-                  Create new stack
+                  Create New Stack
                 </div>
               </div>
               <Button variant="icon" aria-label="Close create stack" icon={<X size={16} />} onClick={onCloseNewStack} />
             </div>
             <label style={{ display: "grid", gap: T.spacing.xs, color: T.text.secondary, fontSize: T.type.sm.fontSize, fontWeight: 800 }}>
-              Stack name
+              Stack Name
               <input
                 value={newStack.name}
                 onChange={(event) => onRenameNewStack(event.target.value)}
@@ -199,7 +223,7 @@ export default function StackOverlays({
             </label>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.spacing.sm }}>
               <Button variant="secondary" onClick={onCloseNewStack}>Cancel</Button>
-              <Button variant="primary" disabled={!newStack.name.trim()} onClick={onCreateCustomStack}>Create stack</Button>
+              <Button variant="primary" disabled={!newStack.name.trim()} onClick={onCreateCustomStack}>Create Stack</Button>
             </div>
           </div>
         </div>,
@@ -245,7 +269,7 @@ export default function StackOverlays({
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.md }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize, fontFamily: T.font.sans, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>
-                  Payment method
+                  Payment Method
                 </div>
                 <div style={{ color: T.text.primary, fontSize: T.type.lg.fontSize, fontWeight: 900, marginTop: T.spacing.xs }}>
                   {stackCardEdit.stackName}
@@ -275,7 +299,154 @@ export default function StackOverlays({
             />
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.spacing.sm }}>
               <Button variant="secondary" onClick={onCloseStackCardEdit}>Cancel</Button>
-              <Button variant="primary" disabled={!stackCardEdit.stagedValue} onClick={onSaveStackCardEdit}>Apply to all</Button>
+              <Button variant="primary" disabled={!stackCardEdit.stagedValue} onClick={onSaveStackCardEdit}>Apply To All</Button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )
+    : null;
+
+  const bulkSelectedCount = bulkCardEdit
+    ? bulkCardEdit.mode === "all"
+      ? bulkCardEdit.bills.length
+      : bulkCardEdit.bills.filter((bill) => bulkCardEdit.selected[bill.index]).length
+    : 0;
+  const bulkCanApply = Boolean(bulkCardEdit?.stagedValue) && bulkSelectedCount > 0;
+
+  const bulkCardEditOverlay = bulkCardEdit
+    ? createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={bulkCardEdit.mode === "all" ? "Edit payment method for all bills" : "Edit payment method for selected bills"}
+          data-bulk-card-edit-sheet="true"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) onCloseBulkCardEdit();
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 99998,
+            background: "rgba(0,0,0,0.46)",
+            backdropFilter: "blur(8px)",
+            WebkitBackdropFilter: "blur(8px)",
+            display: "flex",
+            alignItems: "flex-end",
+            justifyContent: "center",
+            padding: T.spacing.md,
+          }}
+        >
+          <div
+            style={{
+              width: "min(100%, 520px)",
+              maxHeight: "calc(100vh - 32px)",
+              borderRadius: T.radius.xl,
+              border: `1px solid ${T.border.default}`,
+              background: T.bg.card,
+              boxShadow: T.shadow.elevated,
+              padding: T.spacing.lg,
+              display: "grid",
+              gap: T.spacing.md,
+              gridTemplateRows: bulkCardEdit.mode === "select" ? "auto auto minmax(0, 1fr) auto" : "auto auto auto",
+              minHeight: 0,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.md }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize, fontFamily: T.font.sans, fontWeight: 800 }}>
+                  Payment Method
+                </div>
+                <div style={{ color: T.text.primary, fontSize: T.type.lg.fontSize, fontWeight: 900, marginTop: T.spacing.xs }}>
+                  {bulkCardEdit.mode === "all" ? "All Bills" : "Selected Bills"}
+                </div>
+                <div style={{ color: T.text.secondary, fontSize: T.type.sm.fontSize, marginTop: T.spacing.xs }}>
+                  {bulkCardEdit.mode === "all"
+                    ? `Updates ${bulkSelectedCount} ${bulkSelectedCount === 1 ? "bill" : "bills"}`
+                    : `${bulkSelectedCount} of ${bulkCardEdit.bills.length} selected`}
+                </div>
+              </div>
+              <Button variant="icon" aria-label="Close payment method editor" icon={<X size={16} />} onClick={onCloseBulkCardEdit} />
+            </div>
+            <SearchableSelect
+              value={bulkCardEdit.stagedValue}
+              displayValue={paymentOptions.find((option) => option.value === bulkCardEdit.stagedValue)?.label || "Choose payment method"}
+              options={paymentOptions}
+              placeholder="Choose payment method"
+              searchPlaceholder="Search cards & accounts"
+              onChange={onStageBulkCardEdit}
+            />
+            {bulkCardEdit.mode === "select" ? (
+              <div
+                style={{
+                  overflowY: "auto",
+                  minHeight: 0,
+                  display: "grid",
+                  gap: T.spacing.xs,
+                  border: `1px solid ${T.border.subtle}`,
+                  borderRadius: T.radius.md,
+                  padding: T.spacing.xs,
+                }}
+              >
+                {bulkCardEdit.bills.map((bill) => {
+                  const checked = Boolean(bulkCardEdit.selected[bill.index]);
+                  return (
+                    <button
+                      key={bill.index}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={checked}
+                      onClick={() => onToggleBulkCardBill(bill.index)}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: T.spacing.sm,
+                        textAlign: "left",
+                        width: "100%",
+                        border: "none",
+                        borderRadius: T.radius.sm,
+                        background: checked ? T.accent.primaryDim : "transparent",
+                        color: T.text.primary,
+                        cursor: "pointer",
+                        padding: `${T.spacing.sm}px ${T.spacing.sm}px`,
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          flex: "0 0 auto",
+                          width: 18,
+                          height: 18,
+                          borderRadius: 6,
+                          border: `1.5px solid ${checked ? T.accent.primary : T.border.default}`,
+                          background: checked ? T.accent.primary : "transparent",
+                          color: T.bg.base,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          lineHeight: 1,
+                        }}
+                      >
+                        {checked ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : null}
+                      </span>
+                      <span style={{ minWidth: 0, display: "grid", gap: 1 }}>
+                        <span style={{ fontSize: T.type.sm.fontSize, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {bill.name}
+                        </span>
+                        <span style={{ fontSize: T.type.xs.fontSize, color: T.text.dim, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {bill.currentLabel || "No payment method"}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.spacing.sm }}>
+              <Button variant="secondary" onClick={onCloseBulkCardEdit}>Cancel</Button>
+              <Button variant="primary" disabled={!bulkCanApply} onClick={onSaveBulkCardEdit}>
+                {bulkCardEdit.mode === "all" ? "Apply To All" : `Apply To ${bulkSelectedCount}`}
+              </Button>
             </div>
           </div>
         </div>,
@@ -288,6 +459,7 @@ export default function StackOverlays({
       {stackAssignmentOverlay}
       {newStackOverlay}
       {stackCardEditOverlay}
+      {bulkCardEditOverlay}
     </>
   );
 }

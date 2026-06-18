@@ -66,7 +66,6 @@ export const FinancialRow = forwardRef<HTMLDivElement, FinancialRowProps>(functi
   accent,
   indent = false,
   interactive = false,
-  focused = false,
   hovered = false,
   pressed = false,
   menuOpen = false,
@@ -142,8 +141,9 @@ export const FinancialRow = forwardRef<HTMLDivElement, FinancialRowProps>(functi
         boxShadow: isFlat ? "none" : hovered ? T.shadow.card : variant === "expanded" ? T.shadow.card : T.shadow.sm,
         transform: isFlat ? "none" : pressed ? "translateY(1px)" : hovered ? "translateY(-1px)" : "translateY(0)",
         transition: motionTransition(["transform", "box-shadow", "background", "border-color"], T.motion.baseMs),
-        outline: focused ? `${T.focusRing.width}px solid ${T.border.focus}` : "none",
-        outlineOffset: T.focusRing.offset,
+        // Focus ring is keyboard-only: handled globally via :focus-visible so a
+        // mouse click no longer paints the browser-style outline. (focused state
+        // is retained for non-outline affordances/back-compat.)
         zIndex: menuOpen ? T.zIndex.dropdown : "auto",
         minWidth: 0,
         marginLeft: isIndented ? T.spacing.lg : undefined,
