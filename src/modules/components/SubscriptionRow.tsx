@@ -13,13 +13,14 @@ import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 
 export type SubscriptionRowVariant = "default" | "expanded" | "edit-mode" | "child" | "flat" | "flat-child";
 export type SubscriptionRowInset = "default" | "flush";
-type SubscriptionRowOverflowKey = "skip" | "manage" | "addToStack" | "changeStack" | "cancel" | "delete";
+type SubscriptionRowOverflowKey = "skip" | "manage" | "addToStack" | "editCard" | "changeStack" | "cancel" | "delete";
 export type SubscriptionRowOverflowLabels = Partial<Record<SubscriptionRowOverflowKey, string>>;
 
 export interface SubscriptionRowOverflowActions {
   onSkip?: () => void;
   onManage?: () => void;
   onAddToStack?: () => void;
+  onEditCard?: () => void;
   onChangeStack?: () => void;
   onCancel?: () => void;
   onDelete?: () => void;
@@ -147,6 +148,7 @@ export function SubscriptionRow({
   onSkip,
   onManage,
   onAddToStack,
+  onEditCard,
   onChangeStack,
   onCancel,
   onDelete,
@@ -173,6 +175,7 @@ export function SubscriptionRow({
     skip: overflowLabels?.skip || "Skip renewal",
     manage: overflowLabels?.manage || "Manage",
     addToStack: overflowLabels?.addToStack || "Add subscription",
+    editCard: overflowLabels?.editCard || "Edit associated card",
     changeStack: overflowLabels?.changeStack || "Change stack",
     cancel: overflowLabels?.cancel || "Cancel",
     delete: overflowLabels?.delete || "Delete",
@@ -182,10 +185,17 @@ export function SubscriptionRow({
     { label: labels.skip, onClick: onSkip },
     { label: labels.manage, onClick: onManage },
     { label: labels.addToStack, onClick: onAddToStack },
+    { label: labels.editCard, onClick: onEditCard },
     { label: labels.changeStack, onClick: onChangeStack },
     { label: labels.cancel, onClick: onCancel, destructive: true },
     { label: labels.delete, onClick: onDelete, destructive: true },
   ].filter((action) => Boolean(action.onClick));
+
+  // Dismiss the overflow menu whenever the row's expanded state changes so a
+  // menu opened while collapsed does not silently reappear after toggling.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [expanded]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -439,42 +449,56 @@ export function SubscriptionRow({
             bottom: T.spacing.md,
             zIndex: T.zIndex.dropdown,
             display: "grid",
-            gap: T.spacing.xs,
-            minWidth: T.spacing["2xl"] * 5,
-            padding: T.spacing.sm,
+            gap: 1,
+            minWidth: 168,
+            maxWidth: 232,
+            width: "max-content",
+            padding: T.spacing.xs,
             borderRadius: T.radius.md,
             border: `1px solid ${T.border.default}`,
             background: T.bg.elevated,
             boxShadow: T.shadow.elevated,
           }}
         >
-          {overflowActions.map((action) => (
-            <button
-              key={action.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                action.onClick?.();
-              }}
-              style={{
-                border: 0,
-                borderRadius: T.radius.sm,
-                background: "transparent",
-                color: action.destructive ? T.status.red : T.text.primary,
-                cursor: "pointer",
-                fontFamily: T.font.sans,
-                fontSize: T.type.sm.fontSize,
-                lineHeight: T.type.sm.lineHeight,
-                fontWeight: 800,
-                minHeight: T.buttonHeight.sm,
-                padding: `${T.spacing.sm}px ${T.spacing.md}`,
-                textAlign: "left",
-              }}
-            >
-              {action.label}
-            </button>
-          ))}
+          {overflowActions.map((action, index) => {
+            const firstDestructive =
+              action.destructive && !overflowActions.slice(0, index).some((prior) => prior.destructive);
+            return (
+              <button
+                key={action.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  action.onClick?.();
+                }}
+                style={{
+                  border: 0,
+                  borderRadius: T.radius.sm,
+                  background: "transparent",
+                  color: action.destructive ? T.status.red : T.text.primary,
+                  cursor: "pointer",
+                  fontFamily: T.font.sans,
+                  fontSize: T.type.sm.fontSize,
+                  lineHeight: T.type.sm.lineHeight,
+                  fontWeight: 700,
+                  minHeight: 32,
+                  padding: `${T.spacing.xs}px ${T.spacing.sm}px`,
+                  textAlign: "left",
+                  whiteSpace: "nowrap",
+                  ...(firstDestructive && index > 0
+                    ? {
+                        borderTop: `1px solid ${T.border.subtle}`,
+                        marginTop: T.spacing.xs,
+                        paddingTop: T.spacing.sm,
+                      }
+                    : {}),
+                }}
+              >
+                {action.label}
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </FinancialRow>

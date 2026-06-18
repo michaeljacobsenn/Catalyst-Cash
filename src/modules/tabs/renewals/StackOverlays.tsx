@@ -18,6 +18,14 @@ export interface NewStackState {
   color: string;
 }
 
+export interface StackCardEditState {
+  stackId: string;
+  stackName: string;
+  affectedCount: number;
+  currentValue: string;
+  stagedValue: string;
+}
+
 interface StackOption {
   value: string;
   label: string;
@@ -27,7 +35,9 @@ interface StackOption {
 interface StackOverlaysProps {
   stackAssignment: StackAssignmentState | null;
   newStack: NewStackState | null;
+  stackCardEdit: StackCardEditState | null;
   stackOptions: StackOption[];
+  paymentOptions: StackOption[];
   onCloseStackAssignment: () => void;
   onStageStackAssignment: (value: string) => void;
   onCreateStackFromAssignment: () => void;
@@ -35,12 +45,17 @@ interface StackOverlaysProps {
   onCloseNewStack: () => void;
   onRenameNewStack: (name: string) => void;
   onCreateCustomStack: () => void;
+  onCloseStackCardEdit: () => void;
+  onStageStackCardEdit: (value: string) => void;
+  onSaveStackCardEdit: () => void;
 }
 
 export default function StackOverlays({
   stackAssignment,
   newStack,
+  stackCardEdit,
   stackOptions,
+  paymentOptions,
   onCloseStackAssignment,
   onStageStackAssignment,
   onCreateStackFromAssignment,
@@ -48,6 +63,9 @@ export default function StackOverlays({
   onCloseNewStack,
   onRenameNewStack,
   onCreateCustomStack,
+  onCloseStackCardEdit,
+  onStageStackCardEdit,
+  onSaveStackCardEdit,
 }: StackOverlaysProps) {
   if (typeof document === "undefined") return null;
 
@@ -189,10 +207,87 @@ export default function StackOverlays({
       )
     : null;
 
+  const stackCardEditOverlay = stackCardEdit
+    ? createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Edit payment method for ${stackCardEdit.stackName}`}
+          data-stack-card-edit-sheet="true"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) onCloseStackCardEdit();
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 99998,
+            background: "rgba(0,0,0,0.46)",
+            backdropFilter: "blur(8px)",
+            WebkitBackdropFilter: "blur(8px)",
+            display: "flex",
+            alignItems: "flex-end",
+            justifyContent: "center",
+            padding: T.spacing.md,
+          }}
+        >
+          <div
+            style={{
+              width: "min(100%, 520px)",
+              borderRadius: T.radius.xl,
+              border: `1px solid ${T.border.default}`,
+              background: T.bg.card,
+              boxShadow: T.shadow.elevated,
+              padding: T.spacing.lg,
+              display: "grid",
+              gap: T.spacing.md,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.md }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize, fontFamily: T.font.sans, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>
+                  Payment method
+                </div>
+                <div style={{ color: T.text.primary, fontSize: T.type.lg.fontSize, fontWeight: 900, marginTop: T.spacing.xs }}>
+                  {stackCardEdit.stackName}
+                </div>
+                <div style={{ color: T.text.secondary, fontSize: T.type.sm.fontSize, marginTop: T.spacing.xs }}>
+                  Updates {stackCardEdit.affectedCount} {stackCardEdit.affectedCount === 1 ? "subscription" : "subscriptions"} in this stack
+                </div>
+                {stackCardEdit.currentValue ? (
+                  <div style={{ color: T.text.secondary, fontSize: T.type.sm.fontSize, marginTop: T.spacing.xs }}>
+                    Current: {paymentOptions.find((option) => option.value === stackCardEdit.currentValue)?.label || stackCardEdit.currentValue}
+                  </div>
+                ) : (
+                  <div style={{ color: T.text.dim, fontSize: T.type.sm.fontSize, marginTop: T.spacing.xs }}>
+                    Mixed payment methods
+                  </div>
+                )}
+              </div>
+              <Button variant="icon" aria-label="Close payment method editor" icon={<X size={16} />} onClick={onCloseStackCardEdit} />
+            </div>
+            <SearchableSelect
+              value={stackCardEdit.stagedValue}
+              displayValue={paymentOptions.find((option) => option.value === stackCardEdit.stagedValue)?.label || "Choose payment method"}
+              options={paymentOptions}
+              placeholder="Choose payment method"
+              searchPlaceholder="Search cards & accounts"
+              onChange={onStageStackCardEdit}
+            />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: T.spacing.sm }}>
+              <Button variant="secondary" onClick={onCloseStackCardEdit}>Cancel</Button>
+              <Button variant="primary" disabled={!stackCardEdit.stagedValue} onClick={onSaveStackCardEdit}>Apply to all</Button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )
+    : null;
+
   return (
     <>
       {stackAssignmentOverlay}
       {newStackOverlay}
+      {stackCardEditOverlay}
     </>
   );
 }

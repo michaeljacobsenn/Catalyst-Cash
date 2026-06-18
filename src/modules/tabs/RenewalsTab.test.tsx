@@ -639,6 +639,44 @@ describe("RenewalsTab redesign", () => {
     expect(document.body.textContent).toContain("Create stack");
   });
 
+  it("bulk-updates the payment method for every subscription in a stack", async () => {
+    await renderRenewals();
+
+    clickSubscriptionOptions("Apple");
+    clickMenuItem("Edit associated card");
+
+    const sheet = document.body.querySelector("[data-stack-card-edit-sheet='true']");
+    expect(sheet).toBeTruthy();
+    expect(sheet?.textContent).toContain("Updates 2 subscriptions");
+
+    const select = sheet?.querySelector("button[aria-haspopup='listbox']");
+    act(() => {
+      select?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const primeOption = Array.from(document.body.querySelectorAll("[role='option']")).find((option) =>
+      option.textContent?.includes("Prime Visa")
+    );
+    act(() => {
+      primeOption?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const apply = Array.from(sheet?.querySelectorAll("button") || []).find((button) => button.textContent === "Apply to all");
+    act(() => {
+      apply?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(document.body.querySelector("[data-stack-card-edit-sheet='true']")).toBeNull();
+
+    act(() => {
+      container?.querySelector('button[aria-label="Expand Apple stack"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const childRows = Array.from(container?.querySelectorAll("[data-variant='flat-child']") || []);
+    expect(childRows.length).toBe(2);
+    for (const childRow of childRows) {
+      expect(childRow.textContent).toContain("Prime Visa");
+    }
+  });
+
   it("removes a single stacked child directly without changing sibling membership", async () => {
     await renderRenewals();
 

@@ -212,6 +212,74 @@ describe("SubscriptionRow", () => {
     expect(container?.querySelector('[role="menu"]')).toBeNull();
   });
 
+  it("exposes the editCard action in the overflow menu when onEditCard is provided", () => {
+    const onEditCard = vi.fn();
+    render(
+      <SubscriptionRow
+        merchantName="Apple"
+        amount={46.07}
+        cadence="3 subscriptions"
+        nextRenewalDate="June 22"
+        showEditAction={false}
+        onEdit={vi.fn()}
+        onAddToStack={vi.fn()}
+        onEditCard={onEditCard}
+        overflowLabels={{ addToStack: "Add bill", editCard: "Edit associated card" }}
+      />
+    );
+
+    const more = container?.querySelector('button[aria-label="Subscription options for Apple"]');
+    act(() => {
+      more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(Array.from(container?.querySelectorAll('[role="menuitem"]') || []).map((item) => item.textContent)).toEqual([
+      "Add bill",
+      "Edit associated card",
+    ]);
+
+    const editCard = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((item) => item.textContent === "Edit associated card");
+    act(() => {
+      editCard?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onEditCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("dismisses an open overflow menu when the expanded state changes", () => {
+    const element = (expanded: boolean) => (
+      <SubscriptionRow
+        merchantName="Apple"
+        amount={46.07}
+        cadence="3 subscriptions"
+        nextRenewalDate="June 22"
+        collapsible
+        expanded={expanded}
+        onToggleExpanded={vi.fn()}
+        showEditAction={false}
+        onEdit={vi.fn()}
+        onAddToStack={vi.fn()}
+        overflowLabels={{ addToStack: "Add bill" }}
+      />
+    );
+    render(element(false));
+
+    const more = container?.querySelector('button[aria-label="Subscription options for Apple"]');
+    act(() => {
+      more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container?.querySelector('[role="menu"]')).toBeTruthy();
+
+    // Expanding the stack must close the menu, and it must stay closed on collapse.
+    act(() => {
+      root?.render(element(true));
+    });
+    expect(container?.querySelector('[role="menu"]')).toBeNull();
+
+    act(() => {
+      root?.render(element(false));
+    });
+    expect(container?.querySelector('[role="menu"]')).toBeNull();
+  });
+
   it("renders a visible collapse toggle and lets the row body toggle stack expansion", () => {
     const onToggleExpanded = vi.fn();
     render(
