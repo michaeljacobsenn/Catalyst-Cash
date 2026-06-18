@@ -8,8 +8,8 @@
  */
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-06-11.1";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-06-11T12:33:33.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-06-18.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-06-18T15:14:50.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
@@ -61,32 +61,32 @@ const TITLE_CASE_OVERRIDES = new Map([
 /** @type {PublicWelcomeBonus[]} */
 const BUNDLED_PUBLIC_WELCOME_BONUSES = [
   {
-    id: "bonus:chase-sapphire-reserve-150000-6000-90",
+    id: "bonus:chase-sapphire-reserve-100000-6000-90",
     issuer: "Chase",
     cardName: "Chase Sapphire Reserve",
     title: "Sapphire Reserve welcome bonus",
-    rewardAmount: 150000,
+    rewardAmount: 100000,
     rewardCurrency: "CHASE_UR",
     spendRequired: 6000,
     spendWindowDays: 90,
-    verifiedAt: "2026-06-01",
+    verifiedAt: "2026-06-18",
     source: "https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve",
     cardMatchers: [{ issuer: "Chase", names: ["Sapphire Reserve", "Chase Sapphire Reserve"] }],
-    notes: "Current elevated public offer: 150,000 points after $6,000 in 3 months (highest-ever; may end soon). Verify before applying or tracking.",
+    notes: "Public Chase page showed 100,000 points after $6,000 in purchases in the first 3 months. Sapphire-family restrictions apply.",
   },
   {
-    id: "bonus:chase-sapphire-preferred-75000-5000-90",
+    id: "bonus:chase-sapphire-preferred-100000-5000-90",
     issuer: "Chase",
     cardName: "Chase Sapphire Preferred",
     title: "Sapphire Preferred welcome bonus",
-    rewardAmount: 75000,
+    rewardAmount: 100000,
     rewardCurrency: "CHASE_UR",
     spendRequired: 5000,
     spendWindowDays: 90,
-    verifiedAt: "2026-05-27",
+    verifiedAt: "2026-06-18",
     source: "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred",
     cardMatchers: [{ issuer: "Chase", names: ["Sapphire Preferred", "Chase Sapphire Preferred"] }],
-    notes: "Public Chase page showed 75,000 points after $5,000 in 3 months. Sapphire-family restrictions apply.",
+    notes: "Public Chase page showed 100,000 points after $5,000 in purchases in the first 3 months. Sapphire-family restrictions apply.",
   },
   {
     id: "bonus:chase-freedom-unlimited-200-500-90",
@@ -173,18 +173,18 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     notes: "Public Chase page showed $1,000 cash back after $10,000 in 3 months. Business-card eligibility applies.",
   },
   {
-    id: "bonus:chase-sapphire-reserve-business-150000-20000-90",
+    id: "bonus:chase-sapphire-reserve-business-200000-30000-180",
     issuer: "Chase",
     cardName: "Chase Sapphire Reserve for Business",
     title: "Sapphire Reserve Business welcome bonus",
-    rewardAmount: 150000,
+    rewardAmount: 200000,
     rewardCurrency: "CHASE_UR",
-    spendRequired: 20000,
-    spendWindowDays: 90,
-    verifiedAt: "2026-06-01",
+    spendRequired: 30000,
+    spendWindowDays: 180,
+    verifiedAt: "2026-06-18",
     source: "https://creditcards.chase.com/business-credit-cards/sapphire/reserve",
     cardMatchers: [{ issuer: "Chase", names: ["Sapphire Reserve for Business", "Chase Sapphire Reserve Business"] }],
-    notes: "Public Chase page showed 150,000 points after $20,000 in 3 months. Business-card eligibility applies.",
+    notes: "Public Chase page showed 200,000 points after $30,000 in purchases in the first 6 months. Business-card eligibility applies.",
   },
   {
     id: "bonus:capital-one-venture-x-75000-4000-90",

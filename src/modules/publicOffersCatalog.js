@@ -40,8 +40,8 @@
  */
 
 export const PUBLIC_OFFERS_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_OFFERS_PAYLOAD_VERSION = "2026-06-11.1";
-export const PUBLIC_OFFERS_PAYLOAD_GENERATED_AT = "2026-06-11T12:33:33.000Z";
+export const PUBLIC_OFFERS_PAYLOAD_VERSION = "2026-06-18.1";
+export const PUBLIC_OFFERS_PAYLOAD_GENERATED_AT = "2026-06-18T15:14:50.000Z";
 
 // Accept the same category ids the RewardOffersPanel form uses.
 const ALLOWED_CATEGORIES = new Set([
@@ -130,9 +130,19 @@ const BUNDLED_PUBLIC_OFFERS = [
     merchantName: "Chase Travel",
     category: "travel",
     cardName: "Chase Sapphire Preferred",
-    fixedValue: 50,
+    fixedValue: 100,
     cardMatchers: [{ issuer: "Chase", names: ["Sapphire Preferred", "Chase Sapphire Preferred"] }],
-    notes: "Sapphire Preferred: annual hotel statement credit for hotels booked through Chase Travel. Verify current terms before tracking.",
+    notes: "Sapphire Preferred: up to $100 in annual statement credits for hotel stays purchased through Chase Travel. Eligible credited purchases do not earn points.",
+  },
+  {
+    id: "pub:chase-sapphire-preferred-trusted-traveler-credit",
+    title: "Global Entry, TSA PreCheck, or NEXUS Credit",
+    merchantName: "Global Entry",
+    category: "travel",
+    cardName: "Chase Sapphire Preferred",
+    fixedValue: 120,
+    cardMatchers: [{ issuer: "Chase", names: ["Sapphire Preferred", "Chase Sapphire Preferred"] }],
+    notes: "Sapphire Preferred: one trusted traveler application fee statement credit of up to $120 every four years. Pay an eligible provider directly with the card.",
   },
   {
     id: "pub:chase-sapphire-reserve-annual-travel-credit",
@@ -330,8 +340,9 @@ const BUNDLED_PUBLIC_OFFERS = [
     maxReward: 200,
     period: "annual",
     periodLimit: 200,
+    expiresAt: "2027-12-31",
     cardMatchers: [{ issuer: "Chase", names: ["Sapphire Reserve for Business", "Chase Sapphire Reserve Business"] }],
-    notes: "Sapphire Reserve for Business: annual statement credits for purchases made directly with Google Workspace. Verify current terms.",
+    notes: "Sapphire Reserve for Business: up to $200 in annual statement credits for purchases made directly with Google Workspace through Dec 31, 2027.",
   },
   {
     id: "pub:chase-sapphire-reserve-business-ziprecruiter-credit",
@@ -343,8 +354,9 @@ const BUNDLED_PUBLIC_OFFERS = [
     maxReward: 400,
     period: "semiannual",
     periodLimit: 200,
+    expiresAt: "2027-12-31",
     cardMatchers: [{ issuer: "Chase", names: ["Sapphire Reserve for Business", "Chase Sapphire Reserve Business"] }],
-    notes: "Sapphire Reserve for Business: semiannual statement credits for purchases made directly with ZipRecruiter. Verify current terms.",
+    notes: "Sapphire Reserve for Business: up to $200 in statement credits from Jan-Jun and again from Jul-Dec for direct ZipRecruiter purchases, up to $400 annually through Dec 31, 2027.",
   },
   {
     id: "pub:chase-sapphire-reserve-business-giftcards-credit",
@@ -356,8 +368,9 @@ const BUNDLED_PUBLIC_OFFERS = [
     maxReward: 100,
     period: "semiannual",
     periodLimit: 50,
+    expiresAt: "2028-10-31",
     cardMatchers: [{ issuer: "Chase", names: ["Sapphire Reserve for Business", "Chase Sapphire Reserve Business"] }],
-    notes: "Sapphire Reserve for Business: semiannual statement credits for gift cards from the eligible Reserve Business collection. Verify current terms.",
+    notes: "Sapphire Reserve for Business: up to $50 in statement credits from Jan-Jun and again from Jul-Dec for the eligible giftcards.com Reserve Business collection, up to $100 annually through Oct 31, 2028.",
   },
   {
     id: "pub:chase-doordash-nonrestaurant-credit",

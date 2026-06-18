@@ -95,7 +95,6 @@ scratch/
 test-results/
 playwright-report/
 coverage/
-.playwright-mcp/
 appstoreconnect-*.png
 AuthKey_*.p8
 *.p8
@@ -147,30 +146,16 @@ DerivedData/
 *.db
 
 # Internal docs, plans, strategy (keep local, not public)
-# ...except the catalog-refresh approval queue + handoffs, which must stay
-# tracked so automation findings are never stranded (see AUTOMATIONS.md).
-docs/*
-!docs/ai/
-docs/ai/*
-!docs/ai/proposals/
-!docs/ai/handoff/
+docs/
 PLAID_ROI_PHASE*_STATE.md
 UPGRADE_BACKLOG.md
 .tmp-*
 _gen-cards.cjs
 extract_frames.swift
 
-# Approved local cleanup scratch
-.claude/
-.clinerules/
-.opencode/
+# Local build/test scratch
 .wrangler-tmp/
 .tmp-tsconfig-*.json
 test_backup.cjs
 test_swipe.cjs
-
-# Local agent / webhook scratch
-.codex/
-.mcp.json
-AGENTS.md
 webhook-v*.json
