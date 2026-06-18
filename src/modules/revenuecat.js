@@ -7,6 +7,7 @@
 const ENTITLEMENT_ID = "Catalyst Cash Pro";
 const APPLE_SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";
 const APPLE_SUBSCRIPTIONS_NATIVE_URL = "itms-apps://apps.apple.com/account/subscriptions";
+const REFERRAL_OFFER_REDEEM_URL_PREFIX = "https://apps.apple.com/redeem?ctx=offercodes&id=6759579655&code=";
 const RC_ENTITLEMENT_VERIFICATION_MODE = "INFORMATIONAL";
 const RC_VERIFICATION_FAILED = "FAILED";
 const REVENUECAT_TIMEOUT_MS = 1500;
@@ -151,6 +152,68 @@ function fallbackToAppleSubscriptionsUrl() {
 
   try {
     window.location.href = APPLE_SUBSCRIPTIONS_NATIVE_URL;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function copyTextToClipboard(text) {
+  const normalizedText = String(text || "").trim();
+  if (!normalizedText) return false;
+
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(normalizedText);
+    return true;
+  }
+
+  if (typeof document === "undefined" || !document.body) return false;
+
+  const textarea = document.createElement("textarea");
+  textarea.value = normalizedText;
+  textarea.setAttribute("readonly", "true");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  textarea.style.pointerEvents = "none";
+  textarea.style.top = "0";
+  textarea.style.left = "0";
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } finally {
+    textarea.remove();
+  }
+
+  return copied;
+}
+
+function buildReferralOfferRedeemUrl(code, redeemUrl = "") {
+  const normalizedUrl = String(redeemUrl || "").trim();
+  if (normalizedUrl) return normalizedUrl;
+  return `${REFERRAL_OFFER_REDEEM_URL_PREFIX}${encodeURIComponent(String(code || "").trim())}`;
+}
+
+async function openReferralOfferRedeemUrl(url) {
+  const normalizedUrl = String(url || "").trim();
+  if (!normalizedUrl) return false;
+
+  try {
+    await Browser.open({ url: normalizedUrl, presentationStyle: "fullscreen" });
+    return true;
+  } catch (error) {
+    log.warn("revenuecat", "Referral offer-code browser fallback failed", {
+      error: error instanceof Error ? error.message : "unknown",
+    });
+  }
+
+  if (typeof window === "undefined") return false;
+
+  try {
+    window.location.href = normalizedUrl;
     return true;
   } catch {
     return false;
@@ -593,6 +656,51 @@ export async function purchaseProPlan(plan = "monthly") {
     showToastError("Purchase could not start. Check that this build was synced with the RevenueCat iOS key and App Store products.");
     return false;
   }
+}
+
+export async function presentReferralOfferCode({ code, redeemUrl } = {}) {
+  const normalizedCode = String(code || "").trim();
+  if (!normalizedCode) return { ok: false, method: "none" };
+
+  const e2eResult = await runE2ERevenueCatMock("presentReferralOfferCode", {
+    code: normalizedCode,
+    redeemUrl,
+  });
+  if (e2eResult !== undefined) return { ok: Boolean(e2eResult), method: "mock" };
+
+  const finalRedeemUrl = buildReferralOfferRedeemUrl(normalizedCode, redeemUrl);
+  const copied = await copyTextToClipboard(normalizedCode).catch(() => false);
+  if (copied && typeof window !== "undefined") {
+    window.toast?.info?.("Offer code copied. Paste it if Apple asks.");
+  }
+
+  if (isNative && getRevenueCatApiKey() && typeof Purchases.presentCodeRedemptionSheet === "function") {
+    if (!revenueCatConfigured) {
+      await initRevenueCat();
+    }
+    if (revenueCatConfigured) {
+      try {
+        await withRevenueCatTimeout(
+          () => Purchases.presentCodeRedemptionSheet(),
+          "RevenueCat code redemption"
+        );
+        await new Promise(r => setTimeout(r, 400));
+        void syncProStatus().catch(() => false);
+        return { ok: true, method: "sheet" };
+      } catch (error) {
+        log.warn("revenuecat", "RevenueCat code redemption sheet unavailable", {
+          error: error instanceof Error ? error.message : "unknown",
+        });
+      }
+    }
+  }
+
+  if (await openReferralOfferRedeemUrl(finalRedeemUrl)) {
+    return { ok: true, method: "url" };
+  }
+
+  showToastError("Could not open Apple's code redemption screen.");
+  return { ok: false, method: "none" };
 }
 
 /**

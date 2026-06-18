@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from "react";
 import {
   Bot,
   ChevronRight,
@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   UserCircle,
 } from "../icons";
+import { getFlag } from "../appConfig.js";
 import { buildPromoLine } from "../planCatalog.js";
 import { T } from "../constants.js";
 import { ListRow, NoticeBanner } from "../ui.js";
@@ -22,6 +23,7 @@ import { usePrivacyMode } from "../privacyDisplay.js";
 import type { Card, CatalystCashConfig, Renewal } from "../../types/index.js";
 
 const loadReferral = () => import("../referral.js");
+const ReferralOfferCodeClaim = lazy(() => import("./ReferralOfferCodeClaim"));
 const DISCORD_SUPPORT_INVITE_URL = "https://discord.gg/uyKGmZj5cE";
 const DISCORD_BLURPLE = "#5865F2";
 const DISCORD_LIGHT_BLURPLE = "#E0E3FF";
@@ -43,6 +45,50 @@ const flatListSectionStyle = (accent: string): CSSProperties => ({
   borderBottom: `1px solid ${T.border.subtle}`,
   overflow: "hidden",
 });
+
+export type ReferralStatsState = {
+  totalReferred: number;
+  pendingReferred: number;
+  bonusMonthsEarned: number;
+  bankedRewardMonths: number;
+  issuedRewardMonths: number;
+  grantedRewardMonths: number;
+  rewardStatus: string | null;
+  offerCodeStatus: string | null;
+  offerCodePlan: string | null;
+  offerCode: string | null;
+  offerCodeRedeemUrl: string | null;
+};
+
+const EMPTY_REFERRAL_STATS: ReferralStatsState = {
+  totalReferred: 0,
+  pendingReferred: 0,
+  bonusMonthsEarned: 0,
+  bankedRewardMonths: 0,
+  issuedRewardMonths: 0,
+  grantedRewardMonths: 0,
+  rewardStatus: null,
+  offerCodeStatus: null,
+  offerCodePlan: null,
+  offerCode: null,
+  offerCodeRedeemUrl: null,
+};
+
+function toReferralCardStats(stats: Partial<ReferralStatsState> | null | undefined): ReferralStatsState {
+  return {
+    totalReferred: stats?.totalReferred || 0,
+    pendingReferred: stats?.pendingReferred || 0,
+    bonusMonthsEarned: stats?.bonusMonthsEarned || 0,
+    bankedRewardMonths: stats?.bankedRewardMonths || 0,
+    issuedRewardMonths: stats?.issuedRewardMonths || 0,
+    grantedRewardMonths: stats?.grantedRewardMonths || 0,
+    rewardStatus: stats?.rewardStatus || null,
+    offerCodeStatus: stats?.offerCodeStatus || null,
+    offerCodePlan: stats?.offerCodePlan || null,
+    offerCode: stats?.offerCode || null,
+    offerCodeRedeemUrl: stats?.offerCodeRedeemUrl || null,
+  };
+}
 
 function DiscordSymbol({ width = 22, height = 17 }: { width?: number; height?: number }) {
   return (
@@ -165,12 +211,16 @@ export function SupportCommunityCard() {
 
 export function ReferralCard() {
   const [code, setCode] = useState<string | null>(null);
-  const [stats, setStats] = useState({ totalReferred: 0, pendingReferred: 0, bonusMonthsEarned: 0 });
+  const [stats, setStats] = useState<ReferralStatsState>(EMPTY_REFERRAL_STATS);
   const [copied, setCopied] = useState(false);
+  const [redeemCode, setRedeemCode] = useState("");
+  const [redeeming, setRedeeming] = useState(false);
+  const [redemptionStatus, setRedemptionStatus] = useState<string | null>(null);
   const privacyMode = usePrivacyMode();
   const settingsRowAccent = T.accent.settingsRow || T.status.blue;
   const referralGold = "#F6C86A";
   const referralGreen = T.accent.emerald;
+  const referralOfferCodesEnabled = getFlag("referralOfferCodes", false);
 
   useEffect(() => {
     let active = true;
@@ -182,7 +232,8 @@ export function ReferralCard() {
       if (pendingCode) {
         const result = await mod.redeemReferralCode(pendingCode);
         if (result.ok) {
-          window.toast?.success?.(result.message || "Referral saved! Your bonus will activate when your friend subscribes.");
+          setRedemptionStatus(result.status || "pending");
+          window.toast?.success?.(result.message || "Referral saved. It will qualify after your first eligible Pro purchase.");
         } else if (result.error) {
           window.toast?.error?.(result.error);
         }
@@ -190,19 +241,13 @@ export function ReferralCard() {
 
       const stats = await mod.getReferralStats();
       setCode(stats.code);
-      setStats({
-        totalReferred: stats.totalReferred,
-        pendingReferred: stats.pendingReferred || 0,
-        bonusMonthsEarned: stats.bonusMonthsEarned,
-      });
+      setRedemptionStatus(stats.ownRedemptionStatus || null);
+      setStats(toReferralCardStats(stats));
       // Sync from server in background for fresh counts
       mod.syncReferralStats().then((serverStats) => {
         if (!active || !serverStats) return;
-        setStats({
-          totalReferred: serverStats.totalReferred,
-          pendingReferred: serverStats.pendingReferred || 0,
-          bonusMonthsEarned: serverStats.bonusMonthsEarned,
-        });
+        setRedemptionStatus(serverStats.ownRedemptionStatus || null);
+        setStats(toReferralCardStats(serverStats));
       }).catch(() => {});
     }).catch(() => {});
     return () => { active = false; };
@@ -229,6 +274,29 @@ export function ReferralCard() {
       setTimeout(() => setCopied(false), 2000);
     } catch { /* clipboard not available */ }
   }, [code, privacyMode]);
+
+  const handleRedeem = useCallback(async () => {
+    if (redeeming) return;
+    setRedeeming(true);
+    try {
+      const mod = await loadReferral();
+      const result = await mod.redeemReferralCode(redeemCode);
+      if (!result.ok) {
+        window.toast?.error?.(result.error || "Could not redeem that code.");
+        return;
+      }
+      setRedemptionStatus(result.status || "pending");
+      setRedeemCode("");
+      window.toast?.success?.(result.message || "Referral saved. It will qualify after your first eligible Pro purchase.");
+    } finally {
+      setRedeeming(false);
+    }
+  }, [redeemCode, redeeming]);
+
+  const handleReferralStatsResolved = useCallback((nextStats: Partial<ReferralStatsState> & { code?: string | null }) => {
+    setCode(nextStats.code || null);
+    setStats(toReferralCardStats(nextStats));
+  }, []);
 
   const hasActivity = stats.totalReferred > 0 || stats.pendingReferred > 0;
 
@@ -316,7 +384,7 @@ export function ReferralCard() {
               Give a month, get a month
             </div>
             <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.4, marginTop: 2 }}>
-              Share your code. You both earn a free month of Pro.
+              Share your code. After their first eligible purchase, you both bank a month of Pro.
             </div>
           </div>
         </div>
@@ -378,6 +446,75 @@ export function ReferralCard() {
             <Share2 size={18} />
           </button>
         </div>
+
+        {!redemptionStatus && (
+          <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+            <input
+              aria-label="Referral code"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              inputMode="text"
+              maxLength={9}
+              placeholder="CC-XXXXXX"
+              value={redeemCode}
+              onChange={(event) => setRedeemCode(event.target.value.toUpperCase())}
+              style={{
+                minWidth: 0,
+                flex: 1,
+                minHeight: 44,
+                borderRadius: 12,
+                border: `1px solid ${settingsColorAlpha(referralGold, "36")}`,
+                background: "transparent",
+                color: T.text.primary,
+                padding: "0 12px",
+                fontFamily: T.font.mono,
+                fontWeight: 800,
+                letterSpacing: "0.08em",
+              }}
+            />
+            <button
+              type="button"
+              aria-label="Redeem referral code"
+              disabled={redeeming || !/^CC-[A-Z0-9]{6}$/.test(redeemCode.trim())}
+              onClick={handleRedeem}
+              style={{
+                minHeight: 44,
+                border: `1px solid ${settingsColorAlpha(referralGold, "36")}`,
+                borderRadius: 12,
+                padding: "0 14px",
+                background: redeeming || !/^CC-[A-Z0-9]{6}$/.test(redeemCode.trim()) ? settingsColorAlpha(referralGold, "08") : settingsColorAlpha(referralGold, "12"),
+                color: referralGold,
+                fontWeight: 900,
+                cursor: "pointer",
+                opacity: redeeming || !/^CC-[A-Z0-9]{6}$/.test(redeemCode.trim()) ? 0.55 : 1,
+              }}
+            >
+              {redeeming ? "Saving…" : "Redeem"}
+            </button>
+          </div>
+        )}
+        {redemptionStatus && (
+          <div style={{ color: T.text.secondary, fontSize: 11, marginBottom: 12 }}>
+            Your referral is {redemptionStatus === "confirmed" ? "confirmed" : "saved and pending an eligible Pro purchase"}.
+          </div>
+        )}
+
+        {referralOfferCodesEnabled && (
+          <Suspense fallback={null}>
+            <ReferralOfferCodeClaim
+              stats={stats}
+              privacyMode={privacyMode}
+              referralGold={referralGold}
+              onStatsResolved={handleReferralStatsResolved}
+            />
+          </Suspense>
+        )}
+
+        {!referralOfferCodesEnabled && stats.bankedRewardMonths > 0 && (
+          <div style={{ color: T.status.amber, fontSize: 11, marginBottom: 12 }}>
+            {stats.bankedRewardMonths} reward month{stats.bankedRewardMonths === 1 ? "" : "s"} banked. It activates after paid Pro is no longer active.
+          </div>
+        )}
 
         {/* Stats */}
         {hasActivity && (

@@ -48,11 +48,13 @@
       <div class="glass-card" style="max-width:420px;margin:0 auto 24px;padding:20px;border-radius:24px;">
         <div class="micro-label">Referral Code</div>
         <strong id="ref-code" style="display:block;margin-top:8px;font-size:clamp(2rem,7vw,3.8rem);letter-spacing:.08em;">CC-------</strong>
-        <p style="margin:10px 0 0;color:var(--muted);">Open Settings in Catalyst Cash and redeem this code after joining.</p>
+        <p style="margin:10px 0 0;color:var(--muted);">Already installed? Open the app and we’ll carry the code in. New here? Copy it before downloading.</p>
       </div>
       <div class="button-stack" style="justify-content:center;">
         <a id="open-app-link" href="catalystcash://ref" class="button-primary">Open App with Code</a>
-        <a href="https://apps.apple.com/us/app/catalyst-cash/id6759579655" class="button-secondary">Download on the App Store</a>
+        <button id="copy-code-button" type="button" class="button-secondary">Copy Referral Code</button>
+        <a id="app-store-link" href="https://apps.apple.com/us/app/catalyst-cash/id6759579655" class="button-secondary">Copy Code &amp; Download</a>
+        <p id="ref-status" role="status" aria-live="polite" style="margin:0;color:var(--muted);min-height:1.5em;"></p>
         <a href="/privacy.html" class="button-secondary">Read Privacy</a>
         <a href="/guide.html" class="button-secondary">See How It Works</a>
       </div>
@@ -73,6 +75,37 @@
         if (banner) banner.setAttribute("content", "app-id=6759579655, app-argument=" + appLink);
       }
       document.getElementById("open-app-link").setAttribute("href", appLink);
+
+      function copyReferralCode() {
+        if (!/^CC-[A-Z0-9]{6}$/.test(code)) return Promise.resolve(false);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(code).then(function () { return true; }).catch(function () { return false; });
+        }
+        var field = document.createElement("textarea");
+        field.value = code;
+        field.setAttribute("readonly", "true");
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.appendChild(field);
+        field.select();
+        var copied = document.execCommand("copy");
+        field.remove();
+        return Promise.resolve(copied);
+      }
+
+      document.getElementById("copy-code-button").addEventListener("click", function () {
+        copyReferralCode().then(function (copied) {
+          document.getElementById("ref-status").textContent = copied
+            ? "Code copied. Paste it in Settings → Refer a Friend."
+            : "Copy the code shown above, then enter it in the app.";
+        });
+      });
+
+      document.getElementById("app-store-link").addEventListener("click", function (event) {
+        event.preventDefault();
+        var destination = event.currentTarget.href;
+        copyReferralCode().finally(function () { window.location.href = destination; });
+      });
     }());
   </script>
 </body>

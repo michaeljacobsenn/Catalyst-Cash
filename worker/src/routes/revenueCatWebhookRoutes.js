@@ -17,6 +17,10 @@ const REVENUECAT_ALERT_EVENTS = new Set(Object.keys(REVENUECAT_EVENT_LABELS));
 const SUBSCRIBE_EVENTS = new Set(["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE", "RENEWAL", "PRODUCT_CHANGE", "UNCANCELLATION"]);
 const CANCEL_EVENTS = new Set(["CANCELLATION", "EXPIRATION", "BILLING_ISSUE", "REFUND"]);
 const REVENUECAT_CHURN_TELEMETRY_EVENTS = new Set(["EXPIRATION", "CANCELLATION", "RENEWAL", "BILLING_ISSUE", "UNCANCELLATION"]);
+const REFERRAL_PRODUCTS_BY_PLAN = new Map([
+  ["com.catalystcash.pro.monthly.v2", "monthly"],
+  ["com.catalystcash.pro.annual.v2", "annual"],
+]);
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -76,6 +80,36 @@ function inferPlan(productId = "", event = {}) {
   if (/annual|yearly|year/.test(`${normalizedProduct} ${rawPlan}`)) return "annual";
   if (/monthly|month/.test(`${normalizedProduct} ${rawPlan}`)) return "monthly";
   return "unknown";
+}
+
+function getRevenueCatAppUserId(event = {}) {
+  return cleanText(event.app_user_id || event.appUserId || event.original_app_user_id || "", "", 180);
+}
+
+function getRevenueCatProductId(event = {}) {
+  return cleanText(event.product_id || event.product_identifier || event.productId || "", "", 180);
+}
+
+function getReferralPlan(event = {}) {
+  const productId = getRevenueCatProductId(event);
+  return REFERRAL_PRODUCTS_BY_PLAN.get(productId) || inferPlan(productId, event);
+}
+
+function getReferralOfferCodeFromEvent(event = {}) {
+  const candidates = [
+    event.offer_code,
+    event.offerCode,
+    event.offer_identifier,
+    event.offerIdentifier,
+    event.promotional_offer_id,
+    event.promotionalOfferId,
+    event.presented_offering_identifier,
+  ];
+  for (const candidate of candidates) {
+    const normalized = cleanText(candidate, "", 180);
+    if (normalized) return normalized;
+  }
+  return "";
 }
 
 function formatTimestamp(value) {
@@ -301,6 +335,59 @@ async function persistRevenueCatTelemetry(db, entry) {
   ).run();
 }
 
+async function markIssuedReferralOfferCodeRedeemed(db, row) {
+  if (!db || !row?.id) return false;
+  const result = await db.prepare(
+    "UPDATE referral_offer_codes SET status = 'redeemed', redeemed_at = datetime('now') WHERE id = ? AND status = 'issued'"
+  ).bind(row.id).run();
+  const changes = Number(result?.meta?.changes ?? result?.changes ?? 1);
+  if (changes === 0) return false;
+
+  await db.prepare(
+    `UPDATE referral_rewards
+        SET status = 'granted',
+            granted_at = COALESCE(granted_at, datetime('now'))
+      WHERE redemption_id = ?
+        AND beneficiary_revenuecat_app_user_id = ?
+        AND status = 'code_issued'`
+  ).bind(row.redemption_id, row.issued_to_rc_app_user_id).run();
+  return true;
+}
+
+async function markReferralOfferCodeRedeemed(db, eventType, event) {
+  if (!db || !SUBSCRIBE_EVENTS.has(eventType)) return false;
+  const appUserId = getRevenueCatAppUserId(event);
+  const plan = getReferralPlan(event);
+  if (!appUserId || !["monthly", "annual"].includes(plan)) return false;
+
+  const offerCode = getReferralOfferCodeFromEvent(event);
+  let row = null;
+  if (offerCode) {
+    row = await db.prepare(
+      `SELECT id, redemption_id, issued_to_rc_app_user_id
+        FROM referral_offer_codes
+        WHERE status = 'issued'
+          AND plan = ?
+          AND UPPER(code) = UPPER(?)
+          AND issued_to_rc_app_user_id = ?
+        LIMIT 1`
+    ).bind(plan, offerCode, appUserId).first();
+    return markIssuedReferralOfferCodeRedeemed(db, row);
+  }
+
+  row = await db.prepare(
+    `SELECT id, redemption_id, issued_to_rc_app_user_id
+      FROM referral_offer_codes
+      WHERE status = 'issued'
+        AND plan = ?
+        AND issued_to_rc_app_user_id = ?
+      ORDER BY issued_at ASC, id ASC
+      LIMIT 1`
+  ).bind(plan, appUserId).first();
+
+  return markIssuedReferralOfferCodeRedeemed(db, row);
+}
+
 async function postSubscriptionDiscordWebhook(env, event) {
   const webhook = cleanText(env.DISCORD_SUBSCRIPTION_WEBHOOK_URL, "", 600);
   if (!webhook) {
@@ -362,6 +449,15 @@ export async function handleRevenueCatWebhookRoute({ request, url, env, ctx, wor
       });
       return jsonResponse({ error: "telemetry_persist_failed" }, 500);
     }
+  }
+
+  try {
+    await markReferralOfferCodeRedeemed(env.DB, eventType, event);
+  } catch (error) {
+    workerLog?.(env, "warn", "revenuecat-webhook", "Referral offer-code redemption update failed.", {
+      eventType,
+      error: String(error?.message || error),
+    });
   }
 
   const result = await postSubscriptionDiscordWebhook(env, event);

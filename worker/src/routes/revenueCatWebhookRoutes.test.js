@@ -16,6 +16,8 @@ class RevenueCatWebhookD1 {
   constructor() {
     this.webhookEvents = new Map();
     this.telemetryEvents = [];
+    this.offerCodes = [];
+    this.rewards = [];
   }
 
   prepare(sql) {
@@ -23,6 +25,28 @@ class RevenueCatWebhookD1 {
     return {
       bind(...params) {
         return {
+          async first() {
+            if (sql.includes("FROM referral_offer_codes")) {
+              if (sql.includes("UPPER(code) = UPPER(?)")) {
+                const [plan, code, appUserId] = params;
+                return db.offerCodes.find((entry) =>
+                  entry.status === "issued" &&
+                  entry.plan === plan &&
+                  entry.code.toUpperCase() === String(code).toUpperCase() &&
+                  entry.issued_to_rc_app_user_id === appUserId
+                ) || null;
+              }
+              const [plan, appUserId] = params;
+              return db.offerCodes
+                .filter((entry) =>
+                  entry.status === "issued" &&
+                  entry.plan === plan &&
+                  entry.issued_to_rc_app_user_id === appUserId
+                )
+                .sort((a, b) => a.id - b.id)[0] || null;
+            }
+            throw new Error(`Unhandled RevenueCat webhook test SELECT: ${sql}`);
+          },
           async run() {
             if (sql.includes("INSERT OR IGNORE INTO revenuecat_webhook_events")) {
               const [eventId, eventType, telemetryEventName, telemetryEventType] = params;
@@ -48,6 +72,30 @@ class RevenueCatWebhookD1 {
                 context_json: params[4] ?? null,
               });
               return { success: true };
+            }
+            if (sql.includes("UPDATE referral_offer_codes SET status = 'redeemed'")) {
+              const [id] = params;
+              const offerCode = db.offerCodes.find((entry) => entry.id === id && entry.status === "issued");
+              if (!offerCode) return { success: true, meta: { changes: 0 } };
+              offerCode.status = "redeemed";
+              offerCode.redeemed_at = new Date().toISOString();
+              return { success: true, meta: { changes: 1 } };
+            }
+            if (sql.includes("UPDATE referral_rewards")) {
+              const [redemptionId, appUserId] = params;
+              let changes = 0;
+              db.rewards = db.rewards.map((entry) => {
+                if (
+                  entry.redemption_id === redemptionId &&
+                  entry.beneficiary_revenuecat_app_user_id === appUserId &&
+                  entry.status === "code_issued"
+                ) {
+                  changes += 1;
+                  return { ...entry, status: "granted", granted_at: entry.granted_at || new Date().toISOString() };
+                }
+                return entry;
+              });
+              return { success: true, meta: { changes } };
             }
             throw new Error(`Unhandled RevenueCat webhook test SQL: ${sql}`);
           },
@@ -475,6 +523,137 @@ describe("RevenueCat subscription Discord webhook route", () => {
       { name: "Plan", value: "monthly", inline: true },
       { name: "Reason", value: "UNSUBSCRIBE", inline: false },
     ]));
+  });
+
+  it("marks the exact issued referral offer code redeemed from the RevenueCat offer identifier", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const db = new RevenueCatWebhookD1();
+    db.offerCodes.push({
+      id: 1,
+      code: "MONTHLY-RC-CODE",
+      plan: "monthly",
+      status: "issued",
+      issued_to_rc_app_user_id: "cc_referrer",
+      redemption_id: 11,
+    });
+    db.rewards.push({
+      id: 2,
+      redemption_id: 11,
+      beneficiary_revenuecat_app_user_id: "cc_referrer",
+      status: "code_issued",
+    });
+
+    const response = await handleRevenueCatWebhookRoute({
+      request: webhookRequest(
+        {
+          event: {
+            type: "INITIAL_PURCHASE",
+            product_id: "com.catalystcash.pro.monthly.v2",
+            app_user_id: "cc_referrer",
+            offer_identifier: "monthly-rc-code",
+          },
+        },
+        { Authorization: "Bearer secret" }
+      ),
+      url: new URL("https://api.catalystcash.app/revenuecat/webhook"),
+      env: {
+        DB: db,
+        REVENUECAT_WEBHOOK_AUTH_TOKEN: "secret",
+        DISCORD_SUBSCRIPTION_WEBHOOK_URL: "https://discord.test/webhook",
+      },
+    });
+
+    expect(response.status).toBe(200);
+    expect(db.offerCodes[0].status).toBe("redeemed");
+    expect(db.rewards[0].status).toBe("granted");
+  });
+
+  it("falls back to beneficiary and plan when RevenueCat sends no offer identifier", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const db = new RevenueCatWebhookD1();
+    db.offerCodes.push({
+      id: 1,
+      code: "ANNUAL-RC-CODE",
+      plan: "annual",
+      status: "issued",
+      issued_to_rc_app_user_id: "cc_referrer",
+      redemption_id: 12,
+    });
+    db.rewards.push({
+      id: 2,
+      redemption_id: 12,
+      beneficiary_revenuecat_app_user_id: "cc_referrer",
+      status: "code_issued",
+    });
+
+    const response = await handleRevenueCatWebhookRoute({
+      request: webhookRequest(
+        {
+          event: {
+            type: "INITIAL_PURCHASE",
+            product_id: "com.catalystcash.pro.annual.v2",
+            app_user_id: "cc_referrer",
+          },
+        },
+        { Authorization: "Bearer secret" }
+      ),
+      url: new URL("https://api.catalystcash.app/revenuecat/webhook"),
+      env: {
+        DB: db,
+        REVENUECAT_WEBHOOK_AUTH_TOKEN: "secret",
+        DISCORD_SUBSCRIPTION_WEBHOOK_URL: "https://discord.test/webhook",
+      },
+    });
+
+    expect(response.status).toBe(200);
+    expect(db.offerCodes[0].status).toBe("redeemed");
+    expect(db.rewards[0].status).toBe("granted");
+  });
+
+  it("does not fall back to beneficiary and plan when RevenueCat sends a different offer identifier", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const db = new RevenueCatWebhookD1();
+    db.offerCodes.push({
+      id: 1,
+      code: "MONTHLY-RC-CODE",
+      plan: "monthly",
+      status: "issued",
+      issued_to_rc_app_user_id: "cc_referrer",
+      redemption_id: 13,
+    });
+    db.rewards.push({
+      id: 2,
+      redemption_id: 13,
+      beneficiary_revenuecat_app_user_id: "cc_referrer",
+      status: "code_issued",
+    });
+
+    const response = await handleRevenueCatWebhookRoute({
+      request: webhookRequest(
+        {
+          event: {
+            type: "INITIAL_PURCHASE",
+            product_id: "com.catalystcash.pro.monthly.v2",
+            app_user_id: "cc_referrer",
+            offer_code: "SOME-OTHER-CODE",
+          },
+        },
+        { Authorization: "Bearer secret" }
+      ),
+      url: new URL("https://api.catalystcash.app/revenuecat/webhook"),
+      env: {
+        DB: db,
+        REVENUECAT_WEBHOOK_AUTH_TOKEN: "secret",
+        DISCORD_SUBSCRIPTION_WEBHOOK_URL: "https://discord.test/webhook",
+      },
+    });
+
+    expect(response.status).toBe(200);
+    expect(db.offerCodes[0].status).toBe("issued");
+    expect(db.rewards[0].status).toBe("code_issued");
   });
 
   it("classifies lifetime product ids", () => {

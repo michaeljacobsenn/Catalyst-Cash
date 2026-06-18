@@ -27,9 +27,23 @@ const REFERRAL_REDEEMED_KEY = "referral-redeemed"; // has this device redeemed a
 const REFERRAL_CONFIRMED_KEY = "referral-confirmed"; // has the referral been purchase-confirmed?
 const CODE_PREFIX = "CC";
 const CODE_LENGTH = 6; // CC-XXXXXX (8 total chars with prefix + dash)
-const MAX_REFERRAL_BONUS_MONTHS = 12; // Cap: 12 free months (1 year)
+const MAX_REFERRAL_BONUS_MONTHS = Number.MAX_SAFE_INTEGER; // Legacy export; referral reward economics are uncapped.
 const REFERRAL_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
 const TRANSIENT_REFERRAL_ERROR_RE = /load failed|failed to fetch|network|timed out|timeout|offline|abort/i;
+const REFERRAL_STATS_DEFAULTS = Object.freeze({
+  totalReferred: 0,
+  pendingReferred: 0,
+  bonusMonthsEarned: 0,
+  ownRedemptionStatus: null,
+  bankedRewardMonths: 0,
+  issuedRewardMonths: 0,
+  grantedRewardMonths: 0,
+  rewardStatus: null,
+  offerCodeStatus: null,
+  offerCodePlan: null,
+  offerCode: null,
+  offerCodeRedeemUrl: null,
+});
 
 let referralStatsSyncPromise = null;
 let lastReferralStatsSyncAt = 0;
@@ -127,6 +141,31 @@ async function getReferralIdentity() {
   } catch { /* Protected identity may be unavailable on web or early boot */ }
 
   return { deviceId, revenueCatAppUserId, actorId };
+}
+
+function normalizeRewardPlan(plan) {
+  const normalized = String(plan || "").trim().toLowerCase();
+  if (normalized === "annual" || normalized === "yearly") return "annual";
+  return "monthly";
+}
+
+function normalizeReferralStatsPayload(stats = {}, code = null) {
+  const source = stats && typeof stats === "object" ? stats : {};
+  return {
+    code: source.code || code || null,
+    totalReferred: source.totalReferred || 0,
+    pendingReferred: source.pendingReferred || 0,
+    bonusMonthsEarned: source.bonusMonthsEarned || 0,
+    ownRedemptionStatus: source.ownRedemptionStatus || null,
+    bankedRewardMonths: source.bankedRewardMonths || 0,
+    issuedRewardMonths: source.issuedRewardMonths || 0,
+    grantedRewardMonths: source.grantedRewardMonths || 0,
+    rewardStatus: source.rewardStatus || null,
+    offerCodeStatus: source.offerCodeStatus || null,
+    offerCodePlan: source.offerCodePlan || null,
+    offerCode: source.offerCode || null,
+    offerCodeRedeemUrl: source.offerCodeRedeemUrl || source.redeemUrl || null,
+  };
 }
 
 async function registerReferralCode(code, { force = false } = {}) {
@@ -230,26 +269,15 @@ export async function getReferralCode() {
 
 /**
  * Get referral statistics for the current user.
- * @returns {{ code: string|null, totalReferred: number, pendingReferred: number, bonusMonthsEarned: number, ownRedemptionStatus: string|null }}
+ * @returns {{ code: string|null, totalReferred: number, pendingReferred: number, bonusMonthsEarned: number, ownRedemptionStatus: string|null, bankedRewardMonths: number, issuedRewardMonths: number, grantedRewardMonths: number, rewardStatus: string|null, offerCodeStatus: string|null, offerCodePlan: string|null, offerCode: string|null, offerCodeRedeemUrl: string|null }}
  */
 export async function getReferralStats() {
   try {
     const code = await getReferralCode();
-    const stats = (await db.get(REFERRAL_STATS_KEY)) || {
-      totalReferred: 0,
-      pendingReferred: 0,
-      bonusMonthsEarned: 0,
-      ownRedemptionStatus: null,
-    };
-    return {
-      code,
-      totalReferred: stats.totalReferred || 0,
-      pendingReferred: stats.pendingReferred || 0,
-      bonusMonthsEarned: stats.bonusMonthsEarned || 0,
-      ownRedemptionStatus: stats.ownRedemptionStatus || null,
-    };
+    const stats = (await db.get(REFERRAL_STATS_KEY)) || REFERRAL_STATS_DEFAULTS;
+    return normalizeReferralStatsPayload(stats, code);
   } catch {
-    return { code: null, totalReferred: 0, pendingReferred: 0, bonusMonthsEarned: 0, ownRedemptionStatus: null };
+    return normalizeReferralStatsPayload(REFERRAL_STATS_DEFAULTS, null);
   }
 }
 
@@ -257,12 +285,12 @@ export async function getReferralStats() {
  * Sync referral stats from the server.
  * Updates local cache with the latest confirmed/pending counts.
  */
-export async function syncReferralStats() {
+export async function syncReferralStats({ force = false } = {}) {
   const now = Date.now();
   if (referralStatsSyncPromise) {
     return referralStatsSyncPromise;
   }
-  if (now - lastReferralStatsSyncAt < REFERRAL_SYNC_COOLDOWN_MS) {
+  if (!force && now - lastReferralStatsSyncAt < REFERRAL_SYNC_COOLDOWN_MS) {
     return null;
   }
 
@@ -278,13 +306,11 @@ export async function syncReferralStats() {
 
     if (result?.ok) {
       lastReferralStatsSyncError = "";
-      const stats = {
-        totalReferred: result.totalReferred || 0,
-        pendingReferred: result.pendingReferred || 0,
-        bonusMonthsEarned: result.bonusMonthsEarned || 0,
-        ownRedemptionStatus: result.ownRedemptionStatus || null,
-      };
+      const stats = normalizeReferralStatsPayload(result, result.code || null);
       await db.set(REFERRAL_STATS_KEY, stats);
+      if (result.rewardStatus === "granted") {
+        void import("./revenuecat.js").then((mod) => mod.syncProStatus()).catch(() => {});
+      }
       return stats;
     }
   } catch (err) {
@@ -315,15 +341,59 @@ export async function recordReferralCredit() {
       bonusMonthsEarned: 0,
     };
     stats.totalReferred = (stats.totalReferred || 0) + 1;
-    stats.bonusMonthsEarned = Math.min(
-      (stats.bonusMonthsEarned || 0) + 1,
-      MAX_REFERRAL_BONUS_MONTHS,
-    );
+    stats.bonusMonthsEarned = (stats.bonusMonthsEarned || 0) + 1;
     await db.set(REFERRAL_STATS_KEY, stats);
     return stats;
   } catch (err) {
     void log.warn("referral", "Failed to record referral credit", { error: err?.message });
     return null;
+  }
+}
+
+export async function claimReferralReward(plan = "monthly") {
+  const selectedPlan = normalizeRewardPlan(plan);
+  try {
+    const identity = await getReferralIdentity();
+    const { fetchJson } = await import("./api.js");
+    const result = await fetchJson("/referral/reward/claim", {
+      method: "POST",
+      body: JSON.stringify({
+        deviceId: identity.deviceId,
+        actorId: identity.actorId,
+        revenueCatAppUserId: identity.revenueCatAppUserId,
+        plan: selectedPlan,
+      }),
+    });
+
+    if (result?.ok) {
+      lastReferralStatsSyncAt = 0;
+      const freshStats = await syncReferralStats({ force: true }).catch(() => null);
+      if (!freshStats) {
+        const cachedStats = normalizeReferralStatsPayload(await db.get(REFERRAL_STATS_KEY));
+        const nextStats = normalizeReferralStatsPayload({
+          ...cachedStats,
+          rewardStatus: result.rewardStatus || result.status || cachedStats.rewardStatus,
+          offerCodeStatus: result.offerCode ? "issued" : cachedStats.offerCodeStatus,
+          offerCodePlan: result.plan || cachedStats.offerCodePlan,
+          offerCode: result.offerCode || cachedStats.offerCode,
+          offerCodeRedeemUrl: result.redeemUrl || cachedStats.offerCodeRedeemUrl,
+        }, cachedStats.code || null);
+        await db.set(REFERRAL_STATS_KEY, nextStats);
+      }
+    }
+
+    return {
+      ok: result?.ok === true,
+      status: result?.status || result?.rewardStatus || "unknown",
+      rewardStatus: result?.rewardStatus || result?.status || "unknown",
+      plan: result?.plan || selectedPlan,
+      offerCode: result?.offerCode || null,
+      redeemUrl: result?.redeemUrl || null,
+      error: result?.error || null,
+    };
+  } catch (err) {
+    void log.warn("referral", "Referral reward claim failed", { error: err?.message });
+    return { ok: false, status: "error", rewardStatus: "error", plan: selectedPlan, error: "Network error. Try again later." };
   }
 }
 
@@ -336,7 +406,7 @@ export async function shareReferralLink() {
   if (!code) return false;
 
   const url = `https://catalystcash.app/ref/${code}`;
-  const text = `I use Catalyst Cash to track my financial health every week. Use my referral link and we both get a free month of Pro: ${url}`;
+  const text = `I use Catalyst Cash to track my financial health every week. Use my referral link and we both bank a month of Pro after your first eligible purchase: ${url}`;
 
   try {
     if (Capacitor.isNativePlatform()) {
@@ -344,7 +414,7 @@ export async function shareReferralLink() {
       const capability = await Share.canShare().catch(() => ({ value: true }));
       if (capability?.value) {
         await Share.share({
-          title: "Get a free month of Catalyst Cash Pro",
+          title: "Give a month, get a month of Catalyst Cash Pro",
           text,
           url,
           dialogTitle: "Share your referral link",
@@ -474,7 +544,7 @@ export async function redeemReferralCode(code) {
       return {
         ok: true,
         status: result.status || "pending",
-        message: result.message || "Referral saved! Your bonus will activate when your friend subscribes.",
+        message: result.message || "Referral saved. It will qualify after your first eligible Pro purchase.",
       };
     }
 
@@ -515,7 +585,7 @@ export async function confirmReferral() {
 
       if (result?.status === "confirmed" || result?.status === "already_confirmed") {
         await markReferralConfirmed();
-        await recordReferralCredit();
+        await syncReferralStats().catch(() => null);
         void log.info("referral", "Referral confirmed after purchase", { status: result.status, attempt });
         return { ok: true, status: "confirmed", message: result.message };
       }

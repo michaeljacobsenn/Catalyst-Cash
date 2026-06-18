@@ -4,6 +4,7 @@ import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyAppConfig, getDefaultAppConfig } from "../appConfig.js";
 import { ReferralCard, SupportCommunityCard } from "./SettingsHomeSections";
 
 const referralMock = vi.hoisted(() => ({
@@ -17,9 +18,15 @@ const referralMock = vi.hoisted(() => ({
   })),
   syncReferralStats: vi.fn(async () => null),
   shareReferralLink: vi.fn(async () => undefined),
+  claimReferralReward: vi.fn(async () => ({ ok: true, status: "code_issued", rewardStatus: "code_issued", plan: "monthly", offerCode: "APPLE-CODE-1", redeemUrl: "https://apps.apple.com/redeem?ctx=offercodes&id=6759579655&code=APPLE-CODE-1" })),
+}));
+
+const revenueCatMock = vi.hoisted(() => ({
+  presentReferralOfferCode: vi.fn(async () => ({ ok: true, method: "mock" })),
 }));
 
 vi.mock("../referral.js", () => referralMock);
+vi.mock("../revenuecat.js", () => revenueCatMock);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,6 +44,7 @@ afterEach(() => {
   container = null;
   document.body.innerHTML = "";
   (window as Window & { __privacyMode?: boolean }).__privacyMode = false;
+  applyAppConfig(getDefaultAppConfig(), { source: "test" });
   vi.clearAllMocks();
 });
 
@@ -50,6 +58,8 @@ async function renderReferralCard(privacyMode: boolean) {
   });
   await act(async () => {
     await Promise.resolve();
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
 
@@ -60,6 +70,17 @@ async function renderSupportCommunityCard() {
   await act(async () => {
     root?.render(<SupportCommunityCard />);
   });
+}
+
+async function findButton(selector: string): Promise<HTMLButtonElement | null> {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const button = container?.querySelector(selector) as HTMLButtonElement | null;
+    if (button) return button;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+  return null;
 }
 
 describe("SupportCommunityCard", () => {
@@ -89,6 +110,28 @@ describe("ReferralCard", () => {
     expect(container?.querySelector('button[aria-label="Copy referral link"]')).toBeTruthy();
   });
 
+  it("lets a new user manually redeem a copied referral code", async () => {
+    await renderReferralCard(false);
+
+    const input = container?.querySelector('input[aria-label="Referral code"]') as HTMLInputElement | null;
+    const button = container?.querySelector('button[aria-label="Redeem referral code"]') as HTMLButtonElement | null;
+    expect(input).toBeTruthy();
+    expect(button).toBeTruthy();
+
+    await act(async () => {
+      if (!input) return;
+      const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      valueSetter?.call(input, "cc-ab12z9");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      button?.click();
+      await Promise.resolve();
+    });
+
+    expect(referralMock.redeemReferralCode).toHaveBeenCalledWith("CC-AB12Z9");
+  });
+
   it("hides the referral code and share action while Privacy Mode is on", async () => {
     await renderReferralCard(true);
 
@@ -96,5 +139,54 @@ describe("ReferralCard", () => {
     expect(container?.textContent).toContain("CC-••••••");
     expect(container?.querySelector('button[aria-label="Referral code hidden in Privacy Mode"]')).toHaveProperty("disabled", true);
     expect(container?.querySelector('button[aria-label="Referral link hidden in Privacy Mode"]')).toHaveProperty("disabled", true);
+  });
+
+  it("keeps reward claiming hidden until the referral offer-code flag is enabled", async () => {
+    referralMock.getReferralStats.mockResolvedValue({
+      code: "CC-SK2N98",
+      totalReferred: 1,
+      pendingReferred: 0,
+      bonusMonthsEarned: 1,
+      bankedRewardMonths: 1,
+      issuedRewardMonths: 0,
+      grantedRewardMonths: 0,
+    });
+
+    await renderReferralCard(false);
+
+    expect(container?.querySelector('button[aria-label="Claim referral reward offer code"]')).toBeNull();
+  });
+
+  it("claims an enabled referral reward and opens the issued Apple offer code", async () => {
+    applyAppConfig({
+      schemaVersion: 2,
+      flags: {
+        referralOfferCodes: { enabled: true },
+      },
+    }, { source: "test" });
+    referralMock.getReferralStats.mockResolvedValue({
+      code: "CC-SK2N98",
+      totalReferred: 1,
+      pendingReferred: 0,
+      bonusMonthsEarned: 1,
+      bankedRewardMonths: 1,
+      issuedRewardMonths: 0,
+      grantedRewardMonths: 0,
+    });
+
+    await renderReferralCard(false);
+    const button = await findButton('button[aria-label="Claim referral reward offer code"]');
+    expect(button).toBeTruthy();
+
+    await act(async () => {
+      button?.click();
+      await Promise.resolve();
+    });
+
+    expect(referralMock.claimReferralReward).toHaveBeenCalledWith("monthly");
+    expect(revenueCatMock.presentReferralOfferCode).toHaveBeenCalledWith({
+      code: "APPLE-CODE-1",
+      redeemUrl: "https://apps.apple.com/redeem?ctx=offercodes&id=6759579655&code=APPLE-CODE-1",
+    });
   });
 });

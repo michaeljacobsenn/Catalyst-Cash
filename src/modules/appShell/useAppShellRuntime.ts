@@ -6,6 +6,7 @@ import { AUTO_BACKUP_IMPORTANT_CHANGE_EVENT } from "../autoBackupSignals.js";
 import { normalizeAppError } from "../appErrors.js";
 import { isBiometricInteractionActive } from "../biometricSession.js";
 import { haptic } from "../haptics.js";
+import { getReferralCodeFromUrl } from "../deepLinks/referralLink.js";
 import { log } from "../logger.js";
 import { registerNotificationDeepLinks, triggerStoreArrivalNotification } from "../notifications.js";
 import { getGatingMode, isPro, SUBSCRIPTION_STATE_CHANGED_EVENT, syncRemoteGatingMode } from "../subscription.js";
@@ -114,6 +115,11 @@ export function useBootServices(setProEnabled: (value: boolean) => void) {
         if (cancelled) return;
         void import("../identitySession.js")
           .then(({ getIdentitySession }) => getIdentitySession())
+          .then(async () => {
+            const referral = await import("../referral.js");
+            await referral.getReferralCode();
+            await referral.syncReferralStats();
+          })
           .catch(() => {});
       }, 500);
     };
@@ -780,67 +786,79 @@ export function useDeepLinkRouting(navTo: (tab: AppTab) => void) {
     if (!Capacitor.isNativePlatform()) return;
 
     let handle: { remove: () => Promise<void> } | null = null;
+    const handledUrls = new Set<string>();
+
+    const routeAppUrl = (rawUrl: string) => {
+      if (!rawUrl || handledUrls.has(rawUrl)) return;
+      handledUrls.add(rawUrl);
+
+      const referralCode = getReferralCodeFromUrl(rawUrl);
+      if (referralCode) {
+        void import("../referral.js")
+          .then((mod) => mod.storePendingReferral(referralCode))
+          .catch(() => {});
+        navToRef.current("settings");
+        void log.info("deeplink", "Referral deep link captured", { code: referralCode });
+        return;
+      }
+
+      try {
+        const url = new URL(rawUrl);
+        const protocol = url.protocol.replace(/:$/, "").toLowerCase();
+        const host = url.hostname.toLowerCase();
+        const pathFromUrl = url.pathname.replace(/^\//, "").toLowerCase();
+        const isCatalystWebsiteUrl =
+          (protocol === "http" || protocol === "https") &&
+          (host === "catalystcash.app" || host === "www.catalystcash.app");
+
+        const isWebProtocol = protocol === "http" || protocol === "https";
+        let path = pathFromUrl;
+        if (!isWebProtocol && host && pathFromUrl) {
+          path = `${host}/${pathFromUrl}`;
+        } else if (!isWebProtocol && !pathFromUrl) {
+          path = host;
+        }
+
+        const isPlaidOAuthReturn =
+          url.searchParams.has("oauth_state_id") ||
+          host.includes("plaid-oauth") ||
+          path.includes("plaid-oauth");
+        if (isPlaidOAuthReturn) {
+          void import("../plaid/linkOAuth.js")
+            .then((mod) => mod.capturePlaidOAuthRedirect?.(rawUrl))
+            .catch(() => {});
+          void log.info("deeplink", "Plaid OAuth deep link captured");
+          return;
+        }
+
+        if (isCatalystWebsiteUrl) {
+          void log.info("deeplink", "Ignored unsupported website URL", {
+            path: pathFromUrl || "/",
+          });
+          return;
+        }
+
+        const TAB_MAP: Record<string, AppTab> = {
+          audit: "input",
+          history: "history",
+          settings: "settings",
+          cards: "portfolio",
+          portfolio: "portfolio",
+          chat: "chat",
+        };
+        navToRef.current(TAB_MAP[path] ?? "dashboard");
+        void log.info("deeplink", "Routed deep link", { url: rawUrl, path });
+      } catch {
+        navToRef.current("dashboard");
+      }
+    };
 
     const register = async () => {
       handle = await CapApp.addListener("appUrlOpen", (event: { url: string }) => {
-        try {
-          const url = new URL(event.url);
-          const protocol = url.protocol.replace(/:$/, "").toLowerCase();
-          const host = url.hostname.toLowerCase();
-          const pathFromUrl = url.pathname.replace(/^\//, "").toLowerCase();
-          const isCatalystWebsiteUrl = (protocol === "http" || protocol === "https") && host === "catalystcash.app";
-
-          const isWebProtocol = protocol === "http" || protocol === "https";
-          let path = pathFromUrl;
-          if (!isWebProtocol && host && pathFromUrl) {
-            path = `${host}/${pathFromUrl}`;
-          } else if (!isWebProtocol && !pathFromUrl) {
-            path = host;
-          }
-
-          const isPlaidOAuthReturn =
-            url.searchParams.has("oauth_state_id") ||
-            host.includes("plaid-oauth") ||
-            path.includes("plaid-oauth");
-          if (isPlaidOAuthReturn) {
-            void import("../plaid/linkOAuth.js")
-              .then((mod) => mod.capturePlaidOAuthRedirect?.(event.url))
-              .catch(() => {});
-            void log.info("deeplink", "Plaid OAuth deep link captured");
-            return;
-          }
-
-          // ── Referral deep link: /ref/{CODE} ──
-          const refMatch = path.match(/^ref\/([a-z0-9-]+)$/i);
-          if (refMatch?.[1]) {
-            const code = refMatch[1].toUpperCase();
-            void import("../referral.js").then((mod) => mod.storePendingReferral(code)).catch(() => {});
-            navToRef.current("settings");
-            void log.info("deeplink", "Referral deep link captured", { code });
-            return;
-          }
-
-          if (isCatalystWebsiteUrl) {
-            void log.info("deeplink", "Ignored website URL; catalystcash.app is web-first", {
-              path: pathFromUrl || "/",
-            });
-            return;
-          }
-
-          const TAB_MAP: Record<string, AppTab> = {
-            audit: "input",
-            history: "history",
-            settings: "settings",
-            cards: "portfolio",
-            portfolio: "portfolio",
-            chat: "chat",
-          };
-          navToRef.current(TAB_MAP[path] ?? "dashboard");
-          void log.info("deeplink", "Routed deep link", { url: event.url, path });
-        } catch {
-          navToRef.current("dashboard");
-        }
+        routeAppUrl(event.url);
       });
+      const launch = await CapApp.getLaunchUrl().catch(() => null);
+      if (launch?.url) routeAppUrl(launch.url);
     };
 
     register().catch(() => {});

@@ -5,13 +5,20 @@
 // GET  /referral/stats    — Get referral stats for a device
 // POST /referral/register — Register a device's referral code
 
-import { buildHeaders, corsHeaders } from "../lib/http.js";
+import { buildHeaders, corsHeaders, fetchWithTimeout } from "../lib/http.js";
+import { resolveAuthenticatedActor } from "../lib/identitySession.js";
 import { workerLog } from "../lib/observability.js";
 import { fetchRevenueCatSubscriber, getConfiguredEntitlementId } from "../lib/revenueCat.js";
 import { getRevenueCatAppUserId } from "../lib/requestIdentity.js";
 import { isRevenueCatEntitlementActive } from "../lib/quota.js";
 
 const REFERRAL_CONFIRMATION_WINDOW_DAYS = 30;
+const REFERRAL_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+const DEFAULT_REFERRAL_IDENTITY_LIMIT = 10;
+const DEFAULT_REFERRAL_IP_LIMIT = 50;
+const REFERRAL_APP_STORE_APP_ID = "6759579655";
+const REFERRAL_REDEEM_URL_BASE = `https://apps.apple.com/redeem?ctx=offercodes&id=${REFERRAL_APP_STORE_APP_ID}&code=`;
+const REFERRAL_OFFER_PLANS = new Set(["monthly", "annual"]);
 
 const REFERRAL_TABLE_INIT = `
   CREATE TABLE IF NOT EXISTS referrals (
@@ -33,6 +40,28 @@ const REFERRAL_TABLE_INIT = `
     confirmed_at TEXT,
     confirmed_revenuecat_app_user_id TEXT,
     UNIQUE(referee_device_id)
+  );
+  CREATE TABLE IF NOT EXISTS referral_rewards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    redemption_id INTEGER NOT NULL,
+    beneficiary_role TEXT NOT NULL,
+    beneficiary_actor_id TEXT,
+    beneficiary_revenuecat_app_user_id TEXT,
+    status TEXT NOT NULL DEFAULT 'earned',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    granted_at TEXT,
+    UNIQUE(redemption_id, beneficiary_role)
+  );
+  CREATE TABLE IF NOT EXISTS referral_offer_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    plan TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'available',
+    issued_to_actor_id TEXT,
+    issued_to_rc_app_user_id TEXT,
+    redemption_id INTEGER,
+    issued_at TEXT,
+    redeemed_at TEXT
   );
 `;
 
@@ -57,6 +86,11 @@ async function ensureTables(db) {
     "CREATE INDEX IF NOT EXISTS idx_referral_redemptions_code_status ON referral_redemptions(code, status)",
     "CREATE INDEX IF NOT EXISTS idx_referrals_owner_actor ON referrals(owner_actor_id)",
     "CREATE INDEX IF NOT EXISTS idx_referrals_owner_rc ON referrals(owner_revenuecat_app_user_id)",
+    "CREATE INDEX IF NOT EXISTS idx_referral_rewards_actor_status ON referral_rewards(beneficiary_actor_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_referral_rewards_rc_status ON referral_rewards(beneficiary_revenuecat_app_user_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_referral_offer_codes_plan_status ON referral_offer_codes(plan, status, id)",
+    "CREATE INDEX IF NOT EXISTS idx_referral_offer_codes_issued_rc ON referral_offer_codes(issued_to_rc_app_user_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_referral_offer_codes_redemption ON referral_offer_codes(redemption_id, status)",
   ];
 
   for (const migration of migrations) {
@@ -74,6 +108,17 @@ function json(data, status = 200, cors = "*") {
   });
 }
 
+function rateLimitedJson(rateLimit, cors = "*") {
+  return new Response(JSON.stringify({ error: "rate_limited" }), {
+    status: 429,
+    headers: buildHeaders(cors, {
+      "Content-Type": "application/json",
+      "Retry-After": String(rateLimit.retryAfter),
+      "X-RateLimit-Limit": String(rateLimit.limit),
+    }),
+  });
+}
+
 /**
  * Verify a device has an active Pro entitlement via RevenueCat.
  * Returns true if the user has made a real purchase.
@@ -87,18 +132,176 @@ function normalizeCode(value) {
   return String(value || "").trim().toUpperCase();
 }
 
-function getReferralIdentityFromRequest(request, body = {}) {
+function normalizeRewardPlan(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  if (normalized === "yearly") return "annual";
+  return REFERRAL_OFFER_PLANS.has(normalized) ? normalized : "monthly";
+}
+
+function buildOfferCodePayload(row) {
+  if (!row?.code) return null;
+  const code = String(row.code).trim();
   return {
-    deviceId: normalizeId(body?.deviceId),
-    actorId: normalizeId(body?.actorId),
-    revenueCatAppUserId: normalizeId(body?.revenueCatAppUserId) || normalizeId(getRevenueCatAppUserId(request)),
+    offerCode: code,
+    plan: normalizeRewardPlan(row.plan),
+    redeemUrl: `${REFERRAL_REDEEM_URL_BASE}${encodeURIComponent(code)}`,
   };
+}
+
+function parsePositiveInteger(value, fallback) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+function sanitizeRateLimitKeyPart(value, fallback = "unknown") {
+  const normalized = String(value || "").trim();
+  if (!normalized) return fallback;
+  return normalized.replace(/[^a-zA-Z0-9_.:@-]/g, "_").slice(0, 160);
+}
+
+function readClientIp(request) {
+  const cfIp = request.headers.get("CF-Connecting-IP");
+  if (cfIp) return cfIp.trim();
+  const forwarded = request.headers.get("X-Forwarded-For");
+  if (forwarded) return forwarded.split(",")[0].trim();
+  return "";
+}
+
+function getReferralIdentityFromRequest(request, body = {}, authenticatedActor = null) {
+  const allowLegacyBodyIdentity = !authenticatedActor && String(body?.allowLegacyBodyIdentity || "") === "test";
+  return {
+    deviceId: normalizeId(body?.deviceId) || normalizeId(request.headers.get("X-Device-ID")),
+    actorId: normalizeId(authenticatedActor?.actorId) || (allowLegacyBodyIdentity ? normalizeId(body?.actorId) : null),
+    revenueCatAppUserId:
+      normalizeId(authenticatedActor?.revenueCatAppUserId) ||
+      (allowLegacyBodyIdentity
+        ? normalizeId(body?.revenueCatAppUserId) || normalizeId(getRevenueCatAppUserId(request))
+        : null),
+  };
+}
+
+function getReferralRateIdentity(identity) {
+  return identity.actorId || identity.revenueCatAppUserId || identity.deviceId || "unknown-identity";
+}
+
+async function getIssuedReferralOfferCode(db, identity) {
+  return db.prepare(
+    `SELECT code, plan, status, redemption_id
+      FROM referral_offer_codes
+      WHERE status = 'issued'
+        AND (issued_to_actor_id = ? OR issued_to_rc_app_user_id = ?)
+      ORDER BY issued_at ASC, id ASC
+      LIMIT 1`
+  ).bind(identity.actorId, identity.revenueCatAppUserId).first();
+}
+
+async function getLatestReferralOfferCode(db, identity) {
+  return db.prepare(
+    `SELECT code, plan, status, redemption_id
+      FROM referral_offer_codes
+      WHERE status IN ('issued', 'redeemed')
+        AND (issued_to_actor_id = ? OR issued_to_rc_app_user_id = ?)
+      ORDER BY issued_at DESC, id DESC
+      LIMIT 1`
+  ).bind(identity.actorId, identity.revenueCatAppUserId).first();
+}
+
+async function updateRewardStatus(db, id, nextStatus, currentStatus) {
+  const result = await db.prepare(
+    "UPDATE referral_rewards SET status = ? WHERE id = ? AND status = ?"
+  ).bind(nextStatus, id, currentStatus).run();
+  return Number(result?.meta?.changes ?? result?.changes ?? 1);
+}
+
+async function allocateReferralOfferCode(db, reward, identity, plan) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const code = await db.prepare(
+      `SELECT id, code, plan
+        FROM referral_offer_codes
+        WHERE plan = ? AND status = 'available'
+        ORDER BY id ASC
+        LIMIT 1`
+    ).bind(plan).first();
+    if (!code) return null;
+
+    const claimed = await db.prepare(
+      `UPDATE referral_offer_codes
+          SET status = 'issued',
+              issued_to_actor_id = ?,
+              issued_to_rc_app_user_id = ?,
+              redemption_id = ?,
+              issued_at = datetime('now')
+        WHERE id = ? AND status = 'available'`
+    ).bind(identity.actorId, identity.revenueCatAppUserId, reward.redemption_id, code.id).run();
+    if (Number(claimed?.meta?.changes ?? claimed?.changes ?? 1) > 0) {
+      return code;
+    }
+  }
+  return null;
+}
+
+async function readReferralRateCount(env, key, periodKey) {
+  if (!env?.RATE_LIMITER) return 0;
+  const id = env.RATE_LIMITER.idFromName(key);
+  const stub = env.RATE_LIMITER.get(id);
+  const response = await stub.fetch(`http://internal/?periodKey=${encodeURIComponent(periodKey)}&commit=false`);
+  const payload = await response.json();
+  return Number(payload?.count || 0);
+}
+
+async function commitReferralRateCount(env, key, periodKey) {
+  if (!env?.RATE_LIMITER) return 0;
+  const id = env.RATE_LIMITER.idFromName(key);
+  const stub = env.RATE_LIMITER.get(id);
+  const response = await stub.fetch(`http://internal/?periodKey=${encodeURIComponent(periodKey)}&commit=true`);
+  const payload = await response.json();
+  return Number(payload?.count || 0);
+}
+
+async function enforceReferralRateLimit(request, env, action, identity) {
+  if (!env?.RATE_LIMITER) return { allowed: true };
+
+  const windowMs = parsePositiveInteger(env?.REFERRAL_RATE_LIMIT_WINDOW_MS, REFERRAL_RATE_LIMIT_WINDOW_MS);
+  const now = Date.now();
+  const periodKey = `referral:${action}:${Math.floor(now / windowMs)}`;
+  const resetAt = (Math.floor(now / windowMs) + 1) * windowMs;
+  const retryAfter = Math.max(1, Math.ceil((resetAt - now) / 1000));
+  const defaultLimit = DEFAULT_REFERRAL_IDENTITY_LIMIT;
+  const identityLimit = parsePositiveInteger(
+    env?.[`REFERRAL_${action.toUpperCase()}_IDENTITY_LIMIT`] || env?.REFERRAL_IDENTITY_LIMIT,
+    defaultLimit
+  );
+  const ipLimit = parsePositiveInteger(
+    env?.[`REFERRAL_${action.toUpperCase()}_IP_LIMIT`] || env?.REFERRAL_IP_LIMIT,
+    DEFAULT_REFERRAL_IP_LIMIT
+  );
+  const identityKey = sanitizeRateLimitKeyPart(getReferralRateIdentity(identity), "unknown-identity");
+  const ipKey = sanitizeRateLimitKeyPart(readClientIp(request), "unknown-ip");
+  const checks = [
+    { key: `referral-${action}-identity-${identityKey}`, limit: identityLimit },
+    { key: `referral-${action}-ip-${ipKey}`, limit: ipLimit },
+  ];
+
+  for (const check of checks) {
+    const count = await readReferralRateCount(env, check.key, periodKey);
+    if (count >= check.limit) {
+      return {
+        allowed: false,
+        limit: check.limit,
+        retryAfter,
+      };
+    }
+  }
+
+  await Promise.all(checks.map((check) => commitReferralRateCount(env, check.key, periodKey)));
+  return { allowed: true };
 }
 
 function buildIdentityLookup(identity, columns) {
   const clauses = [];
   const values = [];
-  if (identity.deviceId && columns.deviceId) {
+  const hasProtectedIdentity = Boolean(identity.actorId || identity.revenueCatAppUserId);
+  if (!hasProtectedIdentity && identity.deviceId && columns.deviceId) {
     clauses.push(`${columns.deviceId} = ?`);
     values.push(identity.deviceId);
   }
@@ -114,11 +317,16 @@ function buildIdentityLookup(identity, columns) {
 }
 
 function identitiesOverlap(a, b) {
-  return Boolean(
-    (a.deviceId && b.deviceId && a.deviceId === b.deviceId) ||
+  const hasComparableProtectedIdentity = Boolean(
+    (a.actorId && b.actorId) ||
+    (a.revenueCatAppUserId && b.revenueCatAppUserId)
+  );
+  const protectedIdentityMatches = Boolean(
     (a.actorId && b.actorId && a.actorId === b.actorId) ||
     (a.revenueCatAppUserId && b.revenueCatAppUserId && a.revenueCatAppUserId === b.revenueCatAppUserId)
   );
+  if (hasComparableProtectedIdentity) return protectedIdentityMatches;
+  return Boolean(a.deviceId && b.deviceId && a.deviceId === b.deviceId);
 }
 
 function getEntitlement(subscriber, entitlementId) {
@@ -161,6 +369,37 @@ function isWithinConfirmationWindow(redeemedAt, now = new Date()) {
   return now.getTime() - redeemedAtMs <= REFERRAL_CONFIRMATION_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 }
 
+function isRealPurchaseProduct(productId, purchase = null) {
+  const normalizedProductId = normalizeId(productId) || "";
+  const isPromotional = purchase?.store === "promotional" || normalizedProductId.startsWith("rc_promo_");
+  return Boolean(normalizedProductId && !isPromotional && (
+    normalizedProductId.includes("monthly") ||
+    normalizedProductId.includes("yearly") ||
+    normalizedProductId.includes("annual") ||
+    normalizedProductId.includes("lifetime")
+  ));
+}
+
+function hasRealPurchaseHistory(subscriber) {
+  const subscriptions = subscriber?.subscriptions || {};
+  for (const [productId, subscription] of Object.entries(subscriptions)) {
+    if (isRealPurchaseProduct(productId, subscription)) return true;
+  }
+
+  const nonSubscriptions = subscriber?.non_subscriptions || {};
+  for (const [productId, purchases] of Object.entries(nonSubscriptions)) {
+    const purchaseList = Array.isArray(purchases) ? purchases : [purchases];
+    if (purchaseList.some((purchase) => isRealPurchaseProduct(productId, purchase))) return true;
+  }
+
+  const entitlements = subscriber?.entitlements || {};
+  return Object.values(entitlements).some((entitlement) => {
+    const productId = entitlement?.product_identifier || entitlement?.product_id;
+    const subscription = subscriptions[productId] || null;
+    return isRealPurchaseProduct(productId, subscription);
+  });
+}
+
 /**
  * Verify a RevenueCat subscriber has an active Pro entitlement.
  * Returns true only for app-user ids RevenueCat knows about.
@@ -185,31 +424,137 @@ async function verifyPurchase(identity, env, redeemedAt) {
 
     // Must be attached to a real subscription product, not a manual local flag.
     const productId = pro.product_identifier || "";
-    const isRealPurchase =
-      productId.includes("monthly") ||
-      productId.includes("yearly") ||
-      productId.includes("annual") ||
-      productId.includes("lifetime");
-
-    return isRealPurchase ? { verified: true, productId } : { verified: false };
+    const subscription = data?.subscriber?.subscriptions?.[productId] || null;
+    return isRealPurchaseProduct(productId, subscription) ? { verified: true, productId } : { verified: false };
   } catch (err) {
     workerLog(env, "error", "referral", `RevenueCat verification failed: ${err.message}`);
     return { verified: false };
   }
 }
 
+async function grantPromotionalMonth(appUserId, env) {
+  const entitlementId = getConfiguredEntitlementId(env);
+  const response = await fetchWithTimeout(
+    `https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(appUserId)}/entitlements/${encodeURIComponent(entitlementId)}/promotional`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${env.REVENUECAT_SECRET_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ duration: "monthly" }),
+    },
+    8_000
+  );
+  if (!response.ok) {
+    throw new Error(`RevenueCat promotional grant failed (${response.status})`);
+  }
+}
+
+async function processEarnedReward(identity, env, options = {}) {
+  if (!env.DB || !identity.revenueCatAppUserId) {
+    return { status: "unavailable" };
+  }
+
+  const plan = normalizeRewardPlan(options.plan);
+  const planExplicit = options.planExplicit === true;
+  const issuedCode = await getIssuedReferralOfferCode(env.DB, identity);
+  if (issuedCode) {
+    return { status: "code_issued", ...buildOfferCodePayload(issuedCode) };
+  }
+
+  const reward = await env.DB.prepare(
+    `SELECT id, redemption_id FROM referral_rewards
+      WHERE status = 'earned'
+        AND (beneficiary_actor_id = ? OR beneficiary_revenuecat_app_user_id = ?)
+      ORDER BY created_at ASC
+      LIMIT 1`
+  ).bind(identity.actorId, identity.revenueCatAppUserId).first();
+  if (!reward) return { status: "none" };
+
+  const rewardClaimed = await updateRewardStatus(env.DB, reward.id, "granting", "earned");
+  if (rewardClaimed === 0) {
+    const issuedAfterRace = await getIssuedReferralOfferCode(env.DB, identity);
+    if (issuedAfterRace) return { status: "code_issued", ...buildOfferCodePayload(issuedAfterRace) };
+    return { status: "already_processing" };
+  }
+
+  try {
+    const code = await allocateReferralOfferCode(env.DB, reward, identity, plan);
+    if (code) {
+      const moved = await updateRewardStatus(env.DB, reward.id, "code_issued", "granting");
+      if (moved === 0) {
+        await env.DB.prepare(
+          "UPDATE referral_offer_codes SET status = 'void' WHERE id = ? AND status = 'issued'"
+        ).bind(code.id).run();
+        return { status: "already_processing" };
+      }
+      return { status: "code_issued", ...buildOfferCodePayload(code) };
+    }
+
+    if (planExplicit) {
+      await updateRewardStatus(env.DB, reward.id, "earned", "granting");
+      return { status: "unavailable", plan };
+    }
+
+    if (!env.REVENUECAT_SECRET_KEY) {
+      await updateRewardStatus(env.DB, reward.id, "earned", "granting");
+      return { status: "unavailable" };
+    }
+
+    const subscriber = await fetchRevenueCatSubscriber(identity.revenueCatAppUserId, env, { cacheTtlSeconds: 60 });
+    const entitlementId = getConfiguredEntitlementId(env);
+    const revenueCatSubscriber = subscriber?.subscriber;
+    if (!hasRealPurchaseHistory(revenueCatSubscriber)) {
+      await updateRewardStatus(env.DB, reward.id, "earned", "granting");
+      return { status: "awaiting_conversion" };
+    }
+
+    if (isRevenueCatEntitlementActive(revenueCatSubscriber, entitlementId)) {
+      await updateRewardStatus(env.DB, reward.id, "earned", "granting");
+      return { status: "banked" };
+    }
+
+    await grantPromotionalMonth(identity.revenueCatAppUserId, env);
+    await env.DB.prepare(
+      "UPDATE referral_rewards SET status = 'granted', granted_at = datetime('now') WHERE id = ? AND status = 'granting'"
+    ).bind(reward.id).run();
+    return { status: "granted" };
+  } catch (error) {
+    await updateRewardStatus(env.DB, reward.id, "earned", "granting");
+    throw error;
+  }
+}
+
+async function queueReferralRewards(db, redemption, referrer) {
+  await db.prepare(
+    "INSERT OR IGNORE INTO referral_rewards (redemption_id, beneficiary_role, beneficiary_actor_id, beneficiary_revenuecat_app_user_id) VALUES (?, 'referrer', ?, ?)"
+  ).bind(redemption.id, referrer?.owner_actor_id || null, referrer?.owner_revenuecat_app_user_id || null).run();
+  await db.prepare(
+    "INSERT OR IGNORE INTO referral_rewards (redemption_id, beneficiary_role, beneficiary_actor_id, beneficiary_revenuecat_app_user_id) VALUES (?, 'referee', ?, ?)"
+  ).bind(redemption.id, redemption.referee_actor_id || null, redemption.referee_revenuecat_app_user_id || null).run();
+}
+
 /**
  * POST /referral/register
  * Register a referral code for a device. Called on first app boot.
  */
-async function handleRegister(request, env, cors) {
+async function handleRegister(request, env, cors, authenticatedActor) {
   const body = await request.json().catch(() => null);
   const code = normalizeCode(body?.code);
-  const identity = getReferralIdentityFromRequest(request, body);
+  const identity = getReferralIdentityFromRequest(
+    request,
+    { ...body, allowLegacyBodyIdentity: env.NODE_ENV === "test" ? "test" : "" },
+    authenticatedActor
+  );
   const { deviceId, actorId, revenueCatAppUserId } = identity;
 
   if (!code || !deviceId) return json({ error: "Missing code or deviceId" }, 400, cors);
   if (!/^CC-[A-Z0-9]{6}$/.test(code)) return json({ error: "Invalid code format" }, 400, cors);
+
+  const rateLimit = await enforceReferralRateLimit(request, env, "register", identity);
+  if (!rateLimit.allowed) return rateLimitedJson(rateLimit, cors);
 
   const db = env.DB;
   if (!db) return json({ error: "Service unavailable" }, 503, cors);
@@ -230,6 +575,13 @@ async function handleRegister(request, env, cors) {
       await db.prepare(
         "UPDATE referrals SET owner_actor_id = COALESCE(owner_actor_id, ?), owner_revenuecat_app_user_id = COALESCE(owner_revenuecat_app_user_id, ?) WHERE code = ?"
       ).bind(actorId, revenueCatAppUserId, code).run();
+      await db.prepare(
+        `UPDATE referral_rewards
+            SET beneficiary_actor_id = COALESCE(beneficiary_actor_id, ?),
+                beneficiary_revenuecat_app_user_id = COALESCE(beneficiary_revenuecat_app_user_id, ?)
+          WHERE beneficiary_role = 'referrer'
+            AND redemption_id IN (SELECT id FROM referral_redemptions WHERE code = ?)`
+      ).bind(actorId, revenueCatAppUserId, code).run();
       return json({ ok: true, status: "already_registered" }, 200, cors);
     }
     // Code collision (extremely unlikely) — ask client to regenerate
@@ -247,15 +599,22 @@ async function handleRegister(request, env, cors) {
  * POST /referral/redeem
  * Store a PENDING referral redemption. Benefits are not granted until confirmed.
  */
-async function handleRedeem(request, env, cors) {
+async function handleRedeem(request, env, cors, authenticatedActor) {
   const body = await request.json().catch(() => null);
   const code = normalizeCode(body?.code);
-  const identity = getReferralIdentityFromRequest(request, body);
+  const identity = getReferralIdentityFromRequest(
+    request,
+    { ...body, allowLegacyBodyIdentity: env.NODE_ENV === "test" ? "test" : "" },
+    authenticatedActor
+  );
   const { deviceId, actorId, revenueCatAppUserId } = identity;
   const refereeCode = normalizeCode(body?.refereeCode);
 
   if (!code || !deviceId) return json({ error: "Missing code or deviceId" }, 400, cors);
   if (!/^CC-[A-Z0-9]{6}$/.test(code)) return json({ error: "Invalid referral code format" }, 400, cors);
+
+  const rateLimit = await enforceReferralRateLimit(request, env, "redeem", identity);
+  if (!rateLimit.allowed) return rateLimitedJson(rateLimit, cors);
 
   const db = env.DB;
   if (!db) return json({ error: "Service unavailable" }, 503, cors);
@@ -292,7 +651,7 @@ async function handleRedeem(request, env, cors) {
       status: existing.status,
       alreadyRedeemed: true,
       message: existing.status === "pending"
-        ? "Referral saved! Your bonus will activate when your friend subscribes."
+        ? "Referral saved. It will qualify after your first eligible Pro purchase."
         : "Referral already confirmed.",
     }, 200, cors);
   }
@@ -307,7 +666,7 @@ async function handleRedeem(request, env, cors) {
   return json({
     ok: true,
     status: "pending",
-    message: "Referral saved! Your bonus month will activate when your friend joins Pro.",
+    message: "Referral saved. It will qualify after your first eligible Pro purchase.",
     referrerDeviceId: referral.owner_device_id,
   }, 200, cors);
 }
@@ -317,9 +676,13 @@ async function handleRedeem(request, env, cors) {
  * Called after a purchase is detected. Verifies the purchase via RevenueCat
  * and promotes the redemption from pending → confirmed.
  */
-async function handleConfirm(request, env, cors) {
+async function handleConfirm(request, env, cors, authenticatedActor) {
   const body = await request.json().catch(() => null);
-  const identity = getReferralIdentityFromRequest(request, body);
+  const identity = getReferralIdentityFromRequest(
+    request,
+    { ...body, allowLegacyBodyIdentity: env.NODE_ENV === "test" ? "test" : "" },
+    authenticatedActor
+  );
   const { deviceId, actorId, revenueCatAppUserId } = identity;
 
   if (!deviceId) return json({ error: "Missing deviceId" }, 400, cors);
@@ -336,7 +699,7 @@ async function handleConfirm(request, env, cors) {
     revenueCatAppUserId: "referee_revenuecat_app_user_id",
   });
   const redemption = await db.prepare(
-    `SELECT id, code, status, redeemed_at FROM referral_redemptions WHERE status = 'pending' AND (${lookup.where}) LIMIT 1`
+    `SELECT id, code, status, redeemed_at, referee_actor_id, referee_revenuecat_app_user_id FROM referral_redemptions WHERE status = 'pending' AND (${lookup.where}) LIMIT 1`
   ).bind(...lookup.values).first();
 
   if (!redemption) {
@@ -376,8 +739,12 @@ async function handleConfirm(request, env, cors) {
     "UPDATE referral_redemptions SET status = 'confirmed', confirmed_at = datetime('now'), referee_actor_id = COALESCE(referee_actor_id, ?), referee_revenuecat_app_user_id = COALESCE(referee_revenuecat_app_user_id, ?), confirmed_revenuecat_app_user_id = ? WHERE id = ?"
   ).bind(actorId, revenueCatAppUserId, revenueCatAppUserId, redemption.id).run();
 
-  // Look up the referrer for logging
-  const referral = await db.prepare("SELECT owner_device_id FROM referrals WHERE code = ?").bind(redemption.code).first();
+  // Queue one durable reward for each side. Rewards remain banked while paid Pro is active,
+  // so the promotional month never overlaps (and wastes) an App Store billing term.
+  const referral = await db.prepare(
+    "SELECT owner_device_id, owner_actor_id, owner_revenuecat_app_user_id FROM referrals WHERE code = ?"
+  ).bind(redemption.code).first();
+  await queueReferralRewards(db, redemption, referral);
   const referrerId = referral?.owner_device_id || "unknown";
 
   // Build product-aware confirmation message
@@ -392,23 +759,24 @@ async function handleConfirm(request, env, cors) {
     bonusType: planLabel === "Lifetime" ? "lifetime_referral" : "free_month",
     plan: planLabel.toLowerCase(),
     referrerDeviceId: referrerId,
+    rewardStatus: "earned",
     message: planLabel === "Lifetime"
       ? "Referral confirmed! Your Lifetime purchase qualified this referral reward."
-      : `Referral confirmed! You and your friend both earned a free month of Pro (${planLabel} plan).`,
+      : `Referral confirmed! You and your friend each banked a month of Pro (${planLabel} plan).`,
   }, 200, cors);
 }
 
 /**
- * GET /referral/stats?deviceId=...
- * Get referral stats for a device. Only counts CONFIRMED redemptions.
+ * POST /referral/reward/claim
+ * Explicitly claim the next earned reward. Stats polling is read-only.
  */
-async function handleStats(request, env, cors) {
-  const url = new URL(request.url);
-  const identity = {
-    deviceId: normalizeId(url.searchParams.get("deviceId")),
-    actorId: normalizeId(url.searchParams.get("actorId")),
-    revenueCatAppUserId: normalizeId(url.searchParams.get("revenueCatAppUserId")) || normalizeId(getRevenueCatAppUserId(request)),
-  };
+async function handleClaimReward(request, env, cors, authenticatedActor) {
+  const body = await request.json().catch(() => ({}));
+  const identity = getReferralIdentityFromRequest(
+    request,
+    { ...body, allowLegacyBodyIdentity: env.NODE_ENV === "test" ? "test" : "" },
+    authenticatedActor
+  );
   const { deviceId } = identity;
 
   if (!deviceId) return json({ error: "Missing deviceId" }, 400, cors);
@@ -417,6 +785,75 @@ async function handleStats(request, env, cors) {
   if (!db) return json({ error: "Service unavailable" }, 503, cors);
 
   await ensureTables(db);
+
+  const rawPlan = String(body?.plan || "").trim();
+  const planExplicit = rawPlan.length > 0;
+  const plan = normalizeRewardPlan(rawPlan);
+  const reward = await processEarnedReward(identity, env, { plan, planExplicit }).catch((error) => {
+    workerLog(env, "error", "referral", `Reward claim failed: ${error.message}`);
+    return { status: "earned" };
+  });
+
+  return json({
+    ok: true,
+    rewardStatus: reward.status,
+    status: reward.status,
+    plan: reward.plan || plan,
+    offerCode: reward.offerCode || null,
+    redeemUrl: reward.redeemUrl || null,
+  }, 200, cors);
+}
+
+/**
+ * GET /referral/stats?deviceId=...
+ * Get referral stats for a device. Only counts CONFIRMED redemptions.
+ */
+async function handleStats(request, env, cors, authenticatedActor) {
+  const url = new URL(request.url);
+  const identity = getReferralIdentityFromRequest(request, {
+    deviceId: normalizeId(url.searchParams.get("deviceId")),
+    actorId: normalizeId(url.searchParams.get("actorId")),
+    revenueCatAppUserId: normalizeId(url.searchParams.get("revenueCatAppUserId")),
+    allowLegacyBodyIdentity: env.NODE_ENV === "test" ? "test" : "",
+  }, authenticatedActor);
+  const { deviceId } = identity;
+
+  if (!deviceId) return json({ error: "Missing deviceId" }, 400, cors);
+
+  const db = env.DB;
+  if (!db) return json({ error: "Service unavailable" }, 503, cors);
+
+  await ensureTables(db);
+
+  const bankedRewardRow = await db.prepare(
+    `SELECT COUNT(*) as cnt FROM referral_rewards
+      WHERE status = 'earned'
+        AND (beneficiary_actor_id = ? OR beneficiary_revenuecat_app_user_id = ?)`
+  ).bind(identity.actorId, identity.revenueCatAppUserId).first();
+  const issuedRewardRow = await db.prepare(
+    `SELECT COUNT(*) as cnt FROM referral_rewards
+      WHERE status = 'code_issued'
+        AND (beneficiary_actor_id = ? OR beneficiary_revenuecat_app_user_id = ?)`
+  ).bind(identity.actorId, identity.revenueCatAppUserId).first();
+  const grantedRewardRow = await db.prepare(
+    `SELECT COUNT(*) as cnt FROM referral_rewards
+      WHERE status = 'granted'
+        AND (beneficiary_actor_id = ? OR beneficiary_revenuecat_app_user_id = ?)`
+  ).bind(identity.actorId, identity.revenueCatAppUserId).first();
+  const latestOfferCode = await getLatestReferralOfferCode(db, identity);
+  const offerCodePayload = buildOfferCodePayload(latestOfferCode);
+  const bankedRewardMonths = Number(bankedRewardRow?.cnt || 0);
+  const issuedRewardMonths = Number(issuedRewardRow?.cnt || 0);
+  const grantedRewardMonths = Number(grantedRewardRow?.cnt || 0);
+  const rewardStatus = latestOfferCode?.status === "issued"
+    ? "code_issued"
+    : latestOfferCode?.status === "redeemed"
+      ? "granted"
+      : bankedRewardMonths > 0
+        ? "earned"
+        : grantedRewardMonths > 0
+          ? "granted"
+          : "none";
 
   // Get the device's referral code
   const ownerLookup = buildIdentityLookup(identity, {
@@ -456,8 +893,16 @@ async function handleStats(request, env, cors) {
     code: codeRow?.code || null,
     totalReferred,
     pendingReferred: pendingCount,
-    bonusMonthsEarned: Math.min(totalReferred, 12), // Capped at 12
+    bonusMonthsEarned: bankedRewardMonths + issuedRewardMonths + grantedRewardMonths,
     ownRedemptionStatus: ownRedemption?.status || null,
+    rewardStatus,
+    bankedRewardMonths,
+    issuedRewardMonths,
+    grantedRewardMonths,
+    offerCodeStatus: latestOfferCode?.status || null,
+    offerCodePlan: offerCodePayload?.plan || null,
+    offerCode: latestOfferCode?.status === "issued" ? offerCodePayload?.offerCode || null : null,
+    offerCodeRedeemUrl: latestOfferCode?.status === "issued" ? offerCodePayload?.redeemUrl || null : null,
   }, 200, cors);
 }
 
@@ -469,17 +914,25 @@ export async function handleReferralRoute(request, env, path, cors) {
     return new Response(null, { status: 204, headers: corsHeaders(cors) });
   }
 
+  const authenticatedActor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
+  if (!authenticatedActor && env.NODE_ENV !== "test") {
+    return json({ error: "Invalid or missing identity session" }, 401, cors);
+  }
+
   if (path === "/referral/register" && request.method === "POST") {
-    return handleRegister(request, env, cors);
+    return handleRegister(request, env, cors, authenticatedActor);
   }
   if (path === "/referral/redeem" && request.method === "POST") {
-    return handleRedeem(request, env, cors);
+    return handleRedeem(request, env, cors, authenticatedActor);
   }
   if (path === "/referral/confirm" && request.method === "POST") {
-    return handleConfirm(request, env, cors);
+    return handleConfirm(request, env, cors, authenticatedActor);
+  }
+  if (path === "/referral/reward/claim" && request.method === "POST") {
+    return handleClaimReward(request, env, cors, authenticatedActor);
   }
   if (path === "/referral/stats" && request.method === "GET") {
-    return handleStats(request, env, cors);
+    return handleStats(request, env, cors, authenticatedActor);
   }
 
   return json({ error: "Not found" }, 404, cors);
