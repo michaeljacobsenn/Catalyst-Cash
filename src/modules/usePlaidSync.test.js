@@ -7,6 +7,7 @@ import {
   hasCachedPlaidSnapshot,
   parsePlaidSyncTimestamp,
   refreshTransactionsAfterSync,
+  selectReconnectPromptableConnections,
   shouldRunBackgroundPlaidMaintenance,
   shouldEnforcePlaidSyncCooldown,
   shouldFetchTransactionsForSync,
@@ -14,6 +15,30 @@ import {
 } from "./usePlaidSync.js";
 
 describe("usePlaidSync helpers", () => {
+  describe("selectReconnectPromptableConnections", () => {
+    it("does not prompt a reconnect for paused (not-kept-live) Free institutions", () => {
+      const connections = [
+        { id: "item_active", _needsReconnect: true, _freeTierPaused: false },
+        { id: "item_paused", _needsReconnect: true, _freeTierPaused: true },
+      ];
+      const promptable = selectReconnectPromptableConnections(connections);
+      expect(promptable.map(c => c.id)).toEqual(["item_active"]);
+    });
+
+    it("still prompts the active/kept-live institution when it needs reconnect", () => {
+      const connections = [{ id: "item_active", _needsReconnect: true, _freeTierPaused: false }];
+      expect(selectReconnectPromptableConnections(connections)).toHaveLength(1);
+    });
+
+    it("ignores healthy connections and tolerates bad input", () => {
+      expect(
+        selectReconnectPromptableConnections([{ id: "ok", _needsReconnect: false }])
+      ).toEqual([]);
+      expect(selectReconnectPromptableConnections(null)).toEqual([]);
+      expect(selectReconnectPromptableConnections(undefined)).toEqual([]);
+    });
+  });
+
   it("calculates cooldowns from the active plaid connections only", () => {
     const cards = [
       { _plaidConnectionId: "item_active", _plaidLastSync: "2026-03-17T12:00:00.000Z" },

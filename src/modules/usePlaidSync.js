@@ -306,6 +306,21 @@ export function hasCachedPlaidSnapshot(cards = [], bankAccounts = [], connection
   return [...cards, ...bankAccounts].some(hasCachedData);
 }
 
+/**
+ * Which connections may trigger a reconnect prompt. Mirrors the live-sync and
+ * portfolio-repair paths (connectionState.js / inventoryRepair.js): a
+ * _freeTierPaused connection is intentionally not synced or repaired, so it must
+ * not nag a reconnect either. On Free only the active/kept-live institution is
+ * unpaused; on Pro nothing is paused, so this is a no-op there.
+ * @param {Array<{_needsReconnect?: boolean, _freeTierPaused?: boolean}>} connections
+ */
+export function selectReconnectPromptableConnections(connections = []) {
+  if (!Array.isArray(connections)) return [];
+  return connections.filter(
+    connection => connection?._needsReconnect && !connection?._freeTierPaused
+  );
+}
+
 export function summarizeSyncOutcome({
   requestedCount = 0,
   successCount = 0,
@@ -548,7 +563,10 @@ export function usePlaidSync({
       const connection = accessState.connections.find(conn => conn?.id === connectionId);
       return connection && !connection._needsReconnect;
     });
-    const accessReconnectRequired = (accessState.connections || []).filter(connection => connection?._needsReconnect);
+    // Only prompt a reconnect for institutions the app actually live-syncs.
+    // _freeTierPaused (non-kept-live on Free) connections are excluded — see
+    // selectReconnectPromptableConnections.
+    const accessReconnectRequired = selectReconnectPromptableConnections(accessState.connections || []);
     if (accessReconnectRequired.length > 0) {
       void schedulePlaidReconnectNotification(accessReconnectRequired).catch(() => {});
     }

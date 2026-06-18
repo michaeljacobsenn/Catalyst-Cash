@@ -193,6 +193,48 @@ function getRevenueCatTelemetryMapping(eventType, event) {
   return null;
 }
 
+// Read a RevenueCat reserved subscriber attribute. RC sends these as
+// { "$mediaSource": { value, updated_at_ms }, ... } on the webhook payload.
+function readSubscriberAttribute(event, key) {
+  const attrs = event?.subscriber_attributes;
+  if (!attrs || typeof attrs !== "object") return "";
+  const raw = attrs[key];
+  const value = raw && typeof raw === "object" ? raw.value : raw;
+  return cleanText(value, "", 120);
+}
+
+// Normalize RC's media-source string to the loop's `channel` taxonomy
+// (apple_search_ads | meta | tiktok | organic). Returns "" if unknown so we
+// never invent a channel.
+function normalizeChannel(mediaSource) {
+  const s = String(mediaSource || "").toLowerCase();
+  if (!s) return "";
+  if (/apple|asa|search\s*ads/.test(s)) return "apple_search_ads";
+  if (/facebook|instagram|\bmeta\b|\bfb\b|\big\b/.test(s)) return "meta";
+  if (/tiktok|\btt\b/.test(s)) return "tiktok";
+  if (/organic|unattributed|app\s*store|aso/.test(s)) return "organic";
+  return "";
+}
+
+// Phase 1 attribution passthrough (proposal 2026-06-17-channel-attribution.md).
+// Read-through only — surfaces RC's ASA/AdServices attribution onto the
+// forwarded telemetry so the ad-optimizer loop can split by channel. No-op
+// (returns {}) until RC AdServices attribution is enabled in the dashboard.
+function buildAttributionContext(event) {
+  const mediaSource = readSubscriberAttribute(event, "$mediaSource");
+  const campaign = readSubscriberAttribute(event, "$campaign");
+  const adGroup = readSubscriberAttribute(event, "$adGroup");
+  const keyword = readSubscriberAttribute(event, "$keyword");
+  const out = {};
+  if (mediaSource) out.media_source = mediaSource;
+  const channel = normalizeChannel(mediaSource);
+  if (channel) out.channel = channel;
+  if (campaign) out.campaign = campaign;
+  if (adGroup) out.ad_group = adGroup;
+  if (keyword) out.keyword = keyword;
+  return out;
+}
+
 function buildRevenueCatTelemetryContext(eventType, event) {
   const context = {
     revenuecatEventType: eventType,
@@ -200,6 +242,7 @@ function buildRevenueCatTelemetryContext(eventType, event) {
     store: cleanText(event.store, "unknown", 40),
     environment: cleanText(event.environment, "unknown", 40),
     expirationState: getExpirationState(event),
+    ...buildAttributionContext(event),
   };
   const periodType = cleanText(event.period_type || event.product_plan_identifier || "", "", 60);
   if (periodType) context.periodType = periodType;
