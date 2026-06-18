@@ -58,7 +58,7 @@ export default function BillsCardOptions({
           border: "none",
           borderLeft: `1px solid ${T.border.subtle}`,
           background: "transparent",
-          color: T.text.secondary,
+          color: T.accent.emerald,
           cursor: "pointer",
           display: "inline-flex",
           alignItems: "center",
