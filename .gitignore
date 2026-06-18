@@ -147,7 +147,13 @@ DerivedData/
 *.db
 
 # Internal docs, plans, strategy (keep local, not public)
-docs/
+# ...except the catalog-refresh approval queue + handoffs, which must stay
+# tracked so automation findings are never stranded (see AUTOMATIONS.md).
+docs/*
+!docs/ai/
+docs/ai/*
+!docs/ai/proposals/
+!docs/ai/handoff/
 PLAID_ROI_PHASE*_STATE.md
 UPGRADE_BACKLOG.md
 .tmp-*
