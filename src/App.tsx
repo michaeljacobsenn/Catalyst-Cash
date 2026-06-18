@@ -179,6 +179,7 @@ function CatalystCashShell() {
     setPrivacyMode,
     isSecurityReady,
     rehydrateSecurity,
+    biometricPreflightPending,
   } = useSecurity();
   const {
     aiProvider,
@@ -974,7 +975,7 @@ function CatalystCashShell() {
   });
   useLoadReadyHaptic(ready);
 
-  if (!ready || !launchAnimationComplete) return <LoadingScreen themeMode={themeMode} />;
+  if (!ready || !launchAnimationComplete || biometricPreflightPending) return <LoadingScreen themeMode={themeMode} />;
 
   if (!onboardingComplete)
     return (

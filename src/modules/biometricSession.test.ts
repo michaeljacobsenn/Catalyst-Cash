@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { beginBiometricInteraction, endBiometricInteraction, isBiometricInteractionActive, withBiometricPromptTimeout } from "./biometricSession.js";
+import { beginBiometricInteraction, endBiometricInteraction, isBiometricInteractionActive, shouldRunBiometricPreflight, withBiometricPromptTimeout } from "./biometricSession.js";
 
 describe("biometricSession", () => {
   beforeEach(() => {
@@ -70,5 +70,29 @@ describe("biometricSession", () => {
 
     await expect(pending).resolves.toBe("ok");
     await vi.advanceTimersByTimeAsync(900);
+  });
+});
+
+describe("shouldRunBiometricPreflight", () => {
+  const base = { isNative: true, requireAuth: true, useFaceId: true, isLocked: true };
+
+  it("runs only when native, lock + Face ID are enabled, and the app booted locked", () => {
+    expect(shouldRunBiometricPreflight(base)).toBe(true);
+  });
+
+  it("skips on web", () => {
+    expect(shouldRunBiometricPreflight({ ...base, isNative: false })).toBe(false);
+  });
+
+  it("skips when app lock is off", () => {
+    expect(shouldRunBiometricPreflight({ ...base, requireAuth: false })).toBe(false);
+  });
+
+  it("skips when Face ID is disabled (passcode-only)", () => {
+    expect(shouldRunBiometricPreflight({ ...base, useFaceId: false })).toBe(false);
+  });
+
+  it("skips when the app did not boot into a locked state", () => {
+    expect(shouldRunBiometricPreflight({ ...base, isLocked: false })).toBe(false);
   });
 });

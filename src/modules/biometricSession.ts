@@ -60,6 +60,26 @@ export function canAttemptDeviceAuthentication(availability: DeviceAuthAvailabil
   return Boolean(availability?.isAvailable || availability?.canAuthenticate);
 }
 
+/**
+ * Decide whether to attempt a Face ID "preflight" during the launch loading
+ * screen, so a successful scan opens the app without ever flashing the passcode
+ * pad. Only runs on native when app lock + Face ID are both enabled and the app
+ * booted into a locked state.
+ */
+export function shouldRunBiometricPreflight({
+  isNative,
+  requireAuth,
+  useFaceId,
+  isLocked,
+}: {
+  isNative: boolean;
+  requireAuth: boolean;
+  useFaceId: boolean;
+  isLocked: boolean;
+}): boolean {
+  return Boolean(isNative && requireAuth && useFaceId && isLocked);
+}
+
 export async function withBiometricPromptTimeout<T>(
   task: () => Promise<T>,
   {

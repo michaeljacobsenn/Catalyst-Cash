@@ -59,13 +59,18 @@ function FaceIdGlyph({ size = 24, color = "currentColor" }: { size?: number; col
 }
 
 export default function LockScreen() {
-  const { appPasscode, useFaceId, setIsLocked } = useSecurity();
+  const { appPasscode, useFaceId, setIsLocked, biometricPreflightResolved, acknowledgeBiometricPreflight } = useSecurity();
   const onUnlock = () => setIsLocked(false);
 
   const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState("locked"); // locked | authenticating | bypassing | unlocked | error
   const [errorMsg, setErrorMsg] = useState("");
-  const [showPinPad, setShowPinPad] = useState(true);
+  // When Face ID will be auto-attempted (native + enabled, and not already tried
+  // by the launch preflight), keep the passcode pad hidden so it's only the
+  // fallback after Face ID fails — never shown alongside the Face ID prompt.
+  const willAutoAttemptFaceId =
+    Capacitor.getPlatform() !== "web" && useFaceId && !biometricPreflightResolved;
+  const [showPinPad, setShowPinPad] = useState(!willAutoAttemptFaceId);
   const [pinEntry, setPinEntry] = useState("");
   const [pinAttempts, setPinAttempts] = useState(0);
   const [lockoutUntil, setLockoutUntil] = useState(0);
@@ -179,6 +184,13 @@ export default function LockScreen() {
     if (Capacitor.getPlatform() !== "web" && useFaceId) {
       if (hasAutoTriggeredRef.current) return;
       hasAutoTriggeredRef.current = true;
+      // The launch preflight already attempted Face ID during the loading screen
+      // and fell through to the pad — show it directly instead of re-prompting.
+      if (biometricPreflightResolved) {
+        setShowPinPad(true);
+        acknowledgeBiometricPreflight();
+        return;
+      }
       const timer = setTimeout(() => {
         void tryDeviceAuth();
       }, 600);
@@ -459,6 +471,7 @@ export default function LockScreen() {
           )}
         </div>
 
+        {showPinPad && (
         <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
             <div
               style={{
@@ -529,6 +542,7 @@ export default function LockScreen() {
               </button>
             </div>
         </div>
+        )}
       </section>
     </div>
   );

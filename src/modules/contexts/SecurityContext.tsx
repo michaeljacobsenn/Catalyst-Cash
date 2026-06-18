@@ -2,7 +2,8 @@ import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import type { Dispatch,ReactNode,SetStateAction } from "react";
 import { createContext,useContext,useEffect,useRef,useState } from "react";
-import { isBiometricInteractionActive } from "../biometricSession.js";
+import { isBiometricInteractionActive, shouldRunBiometricPreflight } from "../biometricSession.js";
+import { attemptBiometricUnlock } from "../biometricUnlock.js";
 import { log } from "../logger.js";
 import { deleteSecureItem,getSecretStorageStatus,migrateToSecureItem,setSecureItem } from "../secureStore.js";
 import { db } from "../utils.js";
@@ -28,6 +29,12 @@ interface SecurityContextValue {
   setAppleLinkedId: Dispatch<SetStateAction<string | null>>;
   isSecurityReady: boolean;
   rehydrateSecurity: () => Promise<void>;
+  /** True while the launch Face ID preflight is running — keep the loading screen up. */
+  biometricPreflightPending: boolean;
+  /** True when a launch preflight attempted Face ID and fell through to the passcode pad. */
+  biometricPreflightResolved: boolean;
+  /** Clears the resolved flag so later relocks auto-trigger Face ID normally. */
+  acknowledgeBiometricPreflight: () => void;
   secretStorageStatus: {
     platform: "native" | "web";
     available: boolean;
@@ -184,6 +191,10 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
   const [lockTimeout, setLockTimeout] = useState(0);
   const [appleLinkedId, setAppleLinkedId] = useState<string | null>(null);
   const [isSecurityReady, setIsSecurityReady] = useState(false);
+  const [biometricPreflightPending, setBiometricPreflightPending] = useState(false);
+  const [biometricPreflightResolved, setBiometricPreflightResolved] = useState(false);
+  const lastBootstrapRef = useRef<NormalizedSecurityBootstrapState | null>(null);
+  const didRunLaunchPreflightRef = useRef(false);
   const [secretStorageStatus, setSecretStorageStatus] = useState<SecretStorageStatus>({
     platform: "web",
     available: false,
@@ -272,6 +283,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
         lockTimeout: resolvedLockTimeout,
         appPasscode: resolvedPasscode,
       });
+      lastBootstrapRef.current = normalizedBootstrap;
 
       if (normalizedBootstrap.shouldResetPersistedAuth) {
         await Promise.all([
@@ -297,12 +309,50 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
   };
 
   useEffect(() => {
+    const runLaunchBiometricPreflight = async () => {
+      if (didRunLaunchPreflightRef.current) return;
+      didRunLaunchPreflightRef.current = true;
+      const bootstrap = lastBootstrapRef.current;
+      if (
+        !bootstrap ||
+        !shouldRunBiometricPreflight({
+          isNative: Capacitor.isNativePlatform(),
+          requireAuth: bootstrap.requireAuth,
+          useFaceId: bootstrap.useFaceId,
+          isLocked: bootstrap.isLocked,
+        })
+      ) {
+        return;
+      }
+
+      // Attempt Face ID while the loading screen is still up. On success the app
+      // opens straight through; on failure we surface the passcode pad directly
+      // (LockScreen reads `biometricPreflightResolved` to skip a second prompt).
+      setBiometricPreflightPending(true);
+      try {
+        const unlocked = await attemptBiometricUnlock("Unlock Catalyst Cash");
+        if (unlocked) {
+          setIsLocked(false);
+        } else {
+          setBiometricPreflightResolved(true);
+        }
+      } catch (error) {
+        void log.warn("security", "Launch biometric preflight errored", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        setBiometricPreflightResolved(true);
+      } finally {
+        setBiometricPreflightPending(false);
+      }
+    };
+
     const initSecurity = async () => {
       try {
         await rehydrateSecurity();
       } finally {
         setIsSecurityReady(true);
       }
+      await runLaunchBiometricPreflight();
     };
 
     initSecurity();
@@ -429,6 +479,9 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     setAppleLinkedId,
     isSecurityReady,
     rehydrateSecurity,
+    biometricPreflightPending,
+    biometricPreflightResolved,
+    acknowledgeBiometricPreflight: () => setBiometricPreflightResolved(false),
     secretStorageStatus,
   };
 
