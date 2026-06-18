@@ -30,6 +30,7 @@ import { usePrivacyMode } from "../privacyDisplay.js";
 import { trackSavingsOutcomeRecorded } from "../funnelAnalytics.js";
 import {
   Check,
+  Plus,
   ReceiptText,
   RefreshCw,
 } from "../icons";
@@ -1281,25 +1282,48 @@ export default memo(function RenewalsTab({
           },
         }
       : null;
+    const handlePrimaryAction = () => {
+      if (showAdd) {
+        setAddToStackTarget(null);
+        setShowAdd(false);
+        return;
+      }
+      openAddSubscription();
+    };
     const primaryAction: StatusPanelAction = {
+      key: "add-bills",
       label: showAdd ? "Close Add Form" : "Add Bills",
-      variant: "primary",
-      // Flat solid fill instead of the glossy gradient so Add Bills reads as a
-      // clean primary that pairs with the flat secondary Card Options button.
-      style: {
-        background: T.accent.primary,
-        borderColor: T.accent.primary,
-        color: T.text.prominent,
-        boxShadow: "none",
-      },
-      onClick: () => {
-        if (showAdd) {
-          setAddToStackTarget(null);
-          setShowAdd(false);
-          return;
-        }
-        openAddSubscription();
-      },
+      // Minimal ghost control matching Card Options: uppercase, icon + label,
+      // letter-spaced, transparent. Accent color (vs Card Options' neutral grey)
+      // keeps it the primary affordance without a heavy filled/gradient pill.
+      node: (
+        <button
+          type="button"
+          aria-label={showAdd ? "Close add form" : "Add bills"}
+          onClick={handlePrimaryAction}
+          style={{
+            minHeight: 28,
+            borderRadius: 0,
+            border: "none",
+            background: "transparent",
+            color: T.accent.primary,
+            cursor: "pointer",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+            padding: "0 9px 0 0",
+            fontSize: 10,
+            fontWeight: 850,
+            fontFamily: T.font.sans,
+            letterSpacing: "0.04em",
+            textTransform: "uppercase",
+          }}
+        >
+          <Plus size={13} aria-hidden="true" />
+          {showAdd ? "Close Add Form" : "Add Bills"}
+        </button>
+      ),
     };
     if (!hasRenewalContent) return [];
     if (hasPriceHikes) {

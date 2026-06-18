@@ -47,15 +47,34 @@ export default function BillsCardOptions({
 
   return (
     <div ref={rootRef} data-bills-card-options="true" style={{ display: "inline-flex", justifyContent: "flex-end", position: "relative", minWidth: 0 }}>
-      <Button
-        variant="secondary"
+      <button
+        type="button"
         aria-expanded={open}
         aria-label={open ? "Close card options" : "Open card options"}
-        icon={<MoreHorizontal size={16} aria-hidden="true" />}
         onClick={() => setOpen((value) => !value)}
+        style={{
+          minHeight: 28,
+          borderRadius: 0,
+          border: "none",
+          borderLeft: `1px solid ${T.border.subtle}`,
+          background: "transparent",
+          color: T.text.secondary,
+          cursor: "pointer",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+          padding: "0 0 0 9px",
+          fontSize: 10,
+          fontWeight: 850,
+          fontFamily: T.font.sans,
+          letterSpacing: "0.04em",
+          textTransform: "uppercase",
+        }}
       >
+        <MoreHorizontal size={13} aria-hidden="true" />
         Card Options
-      </Button>
+      </button>
       {open ? (
         <div
           role="menu"
