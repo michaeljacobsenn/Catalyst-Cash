@@ -73,11 +73,12 @@ async function renderSupportCommunityCard() {
 }
 
 async function findButton(selector: string): Promise<HTMLButtonElement | null> {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
     const button = container?.querySelector(selector) as HTMLButtonElement | null;
     if (button) return button;
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 10));
     });
   }
   return null;
