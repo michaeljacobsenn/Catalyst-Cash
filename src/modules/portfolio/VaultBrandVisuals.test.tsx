@@ -156,6 +156,8 @@ describe("Vault brand visuals", () => {
     expect(titleMeta?.textContent).toContain("Checking");
     expect(titleMeta?.textContent).toContain("Sync 06/19");
     expect(titleMeta?.textContent).toContain("Linked balance");
+    expect((titleMeta as HTMLElement | null)?.style.whiteSpace).toBe("nowrap");
+    expect((titleMeta as HTMLElement | null)?.style.flexWrap).toBe("nowrap");
     expect(container?.querySelector("[data-financial-row-grid='true']")?.children).toHaveLength(2);
   });
 
@@ -180,6 +182,8 @@ describe("Vault brand visuals", () => {
 
     const chip = container?.querySelector("[data-card-last4='true']");
     expect(chip?.textContent).toContain("1184");
+    expect(chip?.parentElement?.getAttribute("data-card-last4-line")).toBe("true");
+    expect(chip?.closest("[data-card-title-stack='true']")).toBeTruthy();
     expect(container?.querySelector("[data-card-brand-visual='true'] [data-card-last4='true']")).toBeNull();
   });
 

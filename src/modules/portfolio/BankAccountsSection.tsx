@@ -311,12 +311,15 @@ export default function BankAccountsSection({
                             style={{
                                 display: "flex",
                                 alignItems: "center",
-                                columnGap: 5,
-                                rowGap: 3,
-                                flexWrap: "wrap",
+                                gap: 0,
+                                flexWrap: "nowrap",
                                 minWidth: 0,
+                                maxWidth: "100%",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
                                 fontFamily: T.font.mono,
-                                fontSize: 8.25,
+                                fontSize: 8,
                                 lineHeight: 1.08,
                             }}
                         >

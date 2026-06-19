@@ -559,11 +559,10 @@ export default function CreditCardsSection({
 	                                const last4 = getCardLastFour(card);
 	                                const cardTitle = (
 	                                    <div
+                                            data-card-title-stack="true"
 	                                        style={{
-	                                            display: "flex",
-	                                            alignItems: "center",
-	                                            gap: 7,
-	                                            flexWrap: "wrap",
+	                                            display: "grid",
+	                                            gap: 5,
 	                                            minWidth: 0,
 	                                        }}
 	                                    >
@@ -581,23 +580,28 @@ export default function CreditCardsSection({
 	                                            {getCardDisplayName(card)}
 	                                        </span>
 	                                        {last4 ? (
-	                                            <span
-	                                                data-card-last4="true"
-	                                                style={{
-	                                                    padding: "2px 6px",
-	                                                    borderRadius: 999,
-	                                                    background: T.bg.surface,
-	                                                    border: `1px solid ${T.border.subtle}`,
-	                                                    color: T.text.muted,
-	                                                    fontFamily: T.font.mono,
-	                                                    fontSize: 8,
-	                                                    fontWeight: 800,
-	                                                    lineHeight: 1.1,
-	                                                    letterSpacing: 0,
-	                                                }}
-	                                            >
-	                                                &bull;&bull; {last4}
-	                                            </span>
+                                                <div data-card-last4-line="true" style={{ minWidth: 0, lineHeight: 1 }}>
+	                                                <span
+	                                                    data-card-last4="true"
+	                                                    style={{
+	                                                        display: "inline-flex",
+	                                                        alignItems: "center",
+	                                                        width: "fit-content",
+	                                                        padding: "2px 6px",
+	                                                        borderRadius: 999,
+	                                                        background: T.bg.surface,
+	                                                        border: `1px solid ${T.border.subtle}`,
+	                                                        color: T.text.muted,
+	                                                        fontFamily: T.font.mono,
+	                                                        fontSize: 8,
+	                                                        fontWeight: 800,
+	                                                        lineHeight: 1.1,
+	                                                        letterSpacing: 0,
+	                                                    }}
+	                                                >
+	                                                    &bull;&bull; {last4}
+	                                                </span>
+                                                </div>
 	                                        ) : null}
 	                                    </div>
 	                                );
