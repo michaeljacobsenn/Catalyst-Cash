@@ -158,6 +158,10 @@ describe("Vault brand visuals", () => {
     expect(titleMeta?.textContent).toContain("Linked balance");
     expect((titleMeta as HTMLElement | null)?.style.whiteSpace).toBe("nowrap");
     expect((titleMeta as HTMLElement | null)?.style.flexWrap).toBe("nowrap");
+    const editButton = container?.querySelector<HTMLButtonElement>("button.hover-btn");
+    expect(editButton?.style.width).toBe("28px");
+    expect(editButton?.style.minHeight).toBe("28px");
+    expect(editButton?.style.maxHeight).toBe("28px");
     expect(container?.querySelector("[data-financial-row-grid='true']")?.children).toHaveLength(2);
   });
 
@@ -173,16 +177,36 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelector("[data-card-brand-visual='true']")).toBeNull();
   });
 
-  it("renders credit card last-four in row metadata instead of inside the logo tile", () => {
+  it("renders linked credit card metadata inline under the card name", () => {
     mockState.portfolio.cards = [
-      { id: "card-1", institution: "Capital One", issuer: "Capital One", name: "SavorOne", balance: 120, limit: 5000, last4: "1184" },
+      {
+        id: "card-1",
+        institution: "Capital One",
+        issuer: "Capital One",
+        name: "SavorOne",
+        balance: 120,
+        limit: 5000,
+        last4: "1184",
+        _plaidAccountId: "plaid-card-1",
+        _plaidBalance: 120,
+        _plaidLastSync: "2026-06-19T10:00:00.000Z",
+      },
     ];
 
     renderCreditCards();
 
     const chip = container?.querySelector("[data-card-last4='true']");
     expect(chip?.textContent).toContain("1184");
-    expect(chip?.parentElement?.getAttribute("data-card-last4-line")).toBe("true");
+    const titleMeta = container?.querySelector("[data-card-title-meta='true']") as HTMLElement | null;
+    expect(titleMeta?.textContent).toContain("Sync 06/19");
+    expect(titleMeta?.textContent).toContain("Linked balance");
+    expect(titleMeta?.getAttribute("data-card-last4-line")).toBe("true");
+    expect(titleMeta?.style.whiteSpace).toBe("nowrap");
+    expect(titleMeta?.style.flexWrap).toBe("nowrap");
+    const editButton = container?.querySelector<HTMLButtonElement>("button[aria-label^='Edit']");
+    expect(editButton?.style.width).toBe("28px");
+    expect(editButton?.style.minHeight).toBe("28px");
+    expect(editButton?.style.maxHeight).toBe("28px");
     expect(chip?.closest("[data-card-title-stack='true']")).toBeTruthy();
     expect(container?.querySelector("[data-card-brand-visual='true'] [data-card-last4='true']")).toBeNull();
   });

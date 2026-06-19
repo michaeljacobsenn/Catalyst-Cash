@@ -370,7 +370,7 @@ export default function BankAccountsSection({
                             {formatPortfolioMoney(liveBalance, privacyMode)}
                         </div>
                     </div>
-                    <button type="button" onClick={() => startEditBank(acct)} style={{ width: 28, height: 28, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }} className="hover-btn"><Edit3 size={11} /></button>
+                    <button type="button" onClick={() => startEditBank(acct)} style={{ width: 28, minWidth: 28, maxWidth: 28, height: 28, minHeight: 28, maxHeight: 28, aspectRatio: "1 / 1", padding: 0, boxSizing: "border-box", borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 0, flexShrink: 0 }} className="hover-btn"><Edit3 size={11} /></button>
                 </div>
             );
 

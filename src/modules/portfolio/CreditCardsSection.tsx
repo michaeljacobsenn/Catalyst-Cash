@@ -15,6 +15,7 @@
   import { detachStoredPlaidAccount } from "../plaid/accountLifecycle.js";
   import { getConnections } from "../plaid/connectionState.js";
   import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
+  import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import UiGlyph from "../UiGlyph.js";
   import { usePrivacyMode } from "../privacyDisplay.js";
   import { SECTION_TONES } from "../sectionFrame.js";
@@ -557,6 +558,13 @@ export default function CreditCardsSection({
                             const valueRailMinWidth = showUtilizationMeter ? 150 : 108;
                             if (editingCard !== card.id) {
 	                                const last4 = getCardLastFour(card);
+                                    const plaidSyncDate = formatPlaidSyncDateShort((card as CardRecord & { _plaidLastSync?: string | number | null })._plaidLastSync);
+                                    const hasLinkedPlaidBalance = !!card._plaidAccountId && !usesManualFallback;
+                                    const titleMetaTokens = [
+                                        last4 ? `•• ${last4}` : null,
+                                        hasLinkedPlaidBalance ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
+                                        hasLinkedPlaidBalance ? "Linked balance" : null,
+                                    ].filter(Boolean) as string[];
 	                                const cardTitle = (
 	                                    <div
                                             data-card-title-stack="true"
@@ -579,28 +587,39 @@ export default function CreditCardsSection({
 	                                        >
 	                                            {getCardDisplayName(card)}
 	                                        </span>
-	                                        {last4 ? (
-                                                <div data-card-last4-line="true" style={{ minWidth: 0, lineHeight: 1 }}>
-	                                                <span
-	                                                    data-card-last4="true"
-	                                                    style={{
-	                                                        display: "inline-flex",
-	                                                        alignItems: "center",
-	                                                        width: "fit-content",
-	                                                        padding: "2px 6px",
-	                                                        borderRadius: 999,
-	                                                        background: T.bg.surface,
-	                                                        border: `1px solid ${T.border.subtle}`,
-	                                                        color: T.text.muted,
-	                                                        fontFamily: T.font.mono,
-	                                                        fontSize: 8,
-	                                                        fontWeight: 800,
-	                                                        lineHeight: 1.1,
-	                                                        letterSpacing: 0,
-	                                                    }}
-	                                                >
-	                                                    &bull;&bull; {last4}
-	                                                </span>
+	                                        {titleMetaTokens.length ? (
+                                                <div
+                                                    data-card-title-meta="true"
+                                                    data-card-last4-line={last4 ? "true" : undefined}
+                                                    style={{
+                                                        display: "flex",
+                                                        alignItems: "center",
+                                                        gap: 0,
+                                                        flexWrap: "nowrap",
+                                                        minWidth: 0,
+                                                        maxWidth: "100%",
+                                                        overflow: "hidden",
+                                                        textOverflow: "ellipsis",
+                                                        whiteSpace: "nowrap",
+                                                        fontFamily: T.font.mono,
+                                                        fontSize: 8,
+                                                        lineHeight: 1.08,
+                                                    }}
+                                                >
+                                                    {titleMetaTokens.map((token, index) => (
+                                                        <span
+                                                            key={`${card.id}-title-${token}`}
+                                                            data-card-last4={index === 0 && last4 ? "true" : undefined}
+                                                            style={{
+                                                                color: token.startsWith("Sync ") || token === "Synced" ? T.status.red : index === 0 ? T.text.secondary : T.text.muted,
+                                                                opacity: token.startsWith("Sync ") || token === "Synced" ? 0.95 : index === 0 ? 0.9 : 0.82,
+                                                                whiteSpace: "nowrap",
+                                                            }}
+                                                        >
+                                                            {index > 0 ? "· " : ""}
+                                                            {token}
+                                                        </span>
+                                                    ))}
                                                 </div>
 	                                        ) : null}
 	                                    </div>
@@ -678,7 +697,7 @@ export default function CreditCardsSection({
 	                                            onClick={() => startEdit(card)}
 	                                            aria-label={`Edit ${getCardDisplayName(card)}`}
 	                                            title="Edit"
-	                                            style={{ width: 28, minWidth: 28, height: 28, padding: 0, borderRadius: 9, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+	                                            style={{ width: 28, minWidth: 28, maxWidth: 28, height: 28, minHeight: 28, maxHeight: 28, aspectRatio: "1 / 1", padding: 0, boxSizing: "border-box", borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 0, flexShrink: 0 }}
 	                                        >
 	                                            <Edit3 size={10} />
 	                                        </button>
