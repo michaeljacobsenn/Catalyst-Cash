@@ -106,6 +106,28 @@ export function getPlaidDailyExchangeCap(env, tierId) {
 
 
 
+export function parsePlaidUnlimitedExchangeActorIds(value) {
+  return String(value || "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+
+
+
+
+export function isPlaidUnlimitedExchangeActor(env, actorId) {
+  const normalizedActorId = String(actorId || "").trim();
+  if (!normalizedActorId) return false;
+  return parsePlaidUnlimitedExchangeActorIds(env?.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS)
+    .includes(normalizedActorId);
+}
+
+
+
+
+
 export async function loadPlaidConnectionChurnDaily(db, userId, action, at = new Date()) {
   if (!db || !userId || !action) return { attemptCount: 0, successCount: 0, errorCount: 0 };
   const row = await db.prepare(
@@ -202,7 +224,6 @@ export function getAlignedCooldownRetryAfterMs(lastSyncAt = 0, cooldownMs = 0, n
   if (lastSyncAt < windowStart) return 0;
   return Math.max(0, windowEnd - now);
 }
-
 
 
 

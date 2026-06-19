@@ -9,6 +9,7 @@ import {
 import {
   buildPlaidCooldownResponse,
   getPlaidDailyExchangeCap,
+  isPlaidUnlimitedExchangeActor,
   loadPlaidConnectionChurnDaily,
   markPlaidAction,
   recordPlaidConnectionChurnDaily,
@@ -177,27 +178,38 @@ async function handlePlaidExchangeRoute(context) {
             exchangeAction
           );
           if (dailyExchangeUsage.attemptCount >= dailyExchangeCap) {
-            workerLog(env, "warn", "plaid-connection-churn", "Daily Plaid connection exchange cap reached.", {
-              tier: tierId,
-              action: exchangeAction,
-              attempts: dailyExchangeUsage.attemptCount,
-              limit: dailyExchangeCap,
-            });
-            return new Response(
-              JSON.stringify({
-                error: "connection_churn_limit",
-                message: "Too many bank connection attempts today. Please try again tomorrow or use the existing cached balances.",
-                limit: dailyExchangeCap,
+            const allowlistedExchangeActor = isPlaidUnlimitedExchangeActor(env, plaidActor.actorId);
+            if (allowlistedExchangeActor) {
+              workerLog(env, "warn", "plaid-founder-bypass", "Allowlisted actor bypassed Plaid daily exchange anti-churn cap.", {
+                actorId: plaidActor.actorId,
+                tier: tierId,
+                action: exchangeAction,
                 attempts: dailyExchangeUsage.attemptCount,
-              }),
-              {
-                status: 429,
-                headers: buildHeaders(cors, {
-                  "Content-Type": "application/json",
-                  "Retry-After": String(24 * 60 * 60),
+                limit: dailyExchangeCap,
+              });
+            } else {
+              workerLog(env, "warn", "plaid-connection-churn", "Daily Plaid connection exchange cap reached.", {
+                tier: tierId,
+                action: exchangeAction,
+                attempts: dailyExchangeUsage.attemptCount,
+                limit: dailyExchangeCap,
+              });
+              return new Response(
+                JSON.stringify({
+                  error: "connection_churn_limit",
+                  message: "Too many bank connection attempts today. Please try again tomorrow or use the existing cached balances.",
+                  limit: dailyExchangeCap,
+                  attempts: dailyExchangeUsage.attemptCount,
                 }),
-              }
-            );
+                {
+                  status: 429,
+                  headers: buildHeaders(cors, {
+                    "Content-Type": "application/json",
+                    "Retry-After": String(24 * 60 * 60),
+                  }),
+                }
+              );
+            }
           }
 
           plaidEndpoint = "/item/public_token/exchange";

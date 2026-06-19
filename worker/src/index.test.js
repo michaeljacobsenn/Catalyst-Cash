@@ -6555,6 +6555,352 @@ describe("Plaid transaction sync migration", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("lets an allowlisted verified actor exchange past the daily Plaid connection churn cap", async () => {
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const env = makeEnv({
+      GATING_MODE: "live",
+      PLAID_DAILY_EXCHANGE_CAP_FREE: "2",
+      PLAID_DAILY_EXCHANGE_CAP_PRO: "2",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "founder-plaid-device" });
+    env.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS = session.payload.actorId;
+    env.DB.plaidConnectionChurnDaily = [
+      {
+        day_key: dayKey,
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 2,
+        success_count: 2,
+        error_count: 0,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/item/public_token/exchange")) {
+        return new Response(
+          JSON.stringify({
+            item_id: "item-founder",
+            access_token: "access-founder",
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Subscription-Tier": "pro",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "public-token" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ item_id: "item-founder" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/item/public_token/exchange"),
+      expect.any(Object)
+    );
+    expect(env.DB.plaidConnectionChurnDaily).toEqual([
+      expect.objectContaining({
+        day_key: dayKey,
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 3,
+        success_count: 3,
+      }),
+    ]);
+  });
+
+  it("keeps non-allowlisted actors capped at the daily Plaid connection churn limit", async () => {
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const env = makeEnv({
+      GATING_MODE: "live",
+      PLAID_DAILY_EXCHANGE_CAP_FREE: "2",
+      PLAID_DAILY_EXCHANGE_CAP_PRO: "2",
+      PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS: "actor_founder",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "non-founder-plaid-device" });
+    env.DB.plaidConnectionChurnDaily = [
+      {
+        day_key: dayKey,
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 2,
+        success_count: 2,
+        error_count: 0,
+      },
+    ];
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Subscription-Tier": "pro",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "public-token" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(429);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "connection_churn_limit",
+      limit: 2,
+      attempts: 2,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not bypass the Plaid exchange cap for unauthenticated requests or blank allowlist entries", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS: ",,,",
+      DB: new FakeD1(),
+    });
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ publicToken: "public-token" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "Invalid or missing identity session",
+    });
+  });
+
+  it("requires exact actor id matches for Plaid exchange churn bypass", async () => {
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const env = makeEnv({
+      GATING_MODE: "live",
+      PLAID_DAILY_EXCHANGE_CAP_FREE: "1",
+      PLAID_DAILY_EXCHANGE_CAP_PRO: "1",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "partial-founder-device" });
+    env.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS = `${session.payload.actorId}-suffix`;
+    env.DB.plaidConnectionChurnDaily = [
+      {
+        day_key: dayKey,
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 1,
+        success_count: 1,
+        error_count: 0,
+      },
+    ];
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Subscription-Tier": "pro",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "public-token" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(429);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps Plaid item ownership enforced for allowlisted exchange actors", async () => {
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const env = makeEnv({
+      GATING_MODE: "live",
+      PLAID_DAILY_EXCHANGE_CAP_FREE: "1",
+      PLAID_DAILY_EXCHANGE_CAP_PRO: "1",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "founder-owner-device" });
+    env.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS = session.payload.actorId;
+    env.DB.plaidConnectionChurnDaily = [
+      {
+        day_key: dayKey,
+        user_id: session.payload.actorId,
+        action: "reconnect-exchange",
+        attempt_count: 1,
+        success_count: 1,
+        error_count: 0,
+      },
+    ];
+    env.DB.plaidItems = [
+      {
+        item_id: "item-other-owner",
+        user_id: "actor_other",
+        access_token: "access-other-owner",
+        transactions_cursor: null,
+      },
+    ];
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Subscription-Tier": "pro",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "public-token", replaceItemId: "item-other-owner" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({ error: "plaid_item_not_found" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps Plaid institution limits enforced for allowlisted exchange actors", async () => {
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const env = makeEnv({
+      GATING_MODE: "live",
+      PLAID_DAILY_EXCHANGE_CAP_FREE: "1",
+      PLAID_DAILY_EXCHANGE_CAP_PRO: "1",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "founder-institution-limit-device" });
+    env.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS = session.payload.actorId;
+    env.DB.plaidConnectionChurnDaily = [
+      {
+        day_key: dayKey,
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 1,
+        success_count: 1,
+        error_count: 0,
+      },
+    ];
+    env.DB.plaidItems = [
+      {
+        item_id: "item-existing-free",
+        user_id: session.payload.actorId,
+        access_token: "access-existing-free",
+        transactions_cursor: null,
+      },
+    ];
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "public-token" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "institution_limit",
+      message: "Your Free plan allows up to 1 Plaid institution.",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps Plaid token validity enforced for allowlisted exchange actors", async () => {
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const env = makeEnv({
+      GATING_MODE: "live",
+      PLAID_DAILY_EXCHANGE_CAP_FREE: "1",
+      PLAID_DAILY_EXCHANGE_CAP_PRO: "1",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "founder-invalid-token-device" });
+    env.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS = session.payload.actorId;
+    env.DB.plaidConnectionChurnDaily = [
+      {
+        day_key: dayKey,
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 1,
+        success_count: 1,
+        error_count: 0,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/item/public_token/exchange")) {
+        return new Response(JSON.stringify({ error_code: "INVALID_PUBLIC_TOKEN" }), { status: 400 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Subscription-Tier": "pro",
+          ...session.authorization,
+        },
+        body: JSON.stringify({ publicToken: "expired-public-token" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toMatchObject({ error: "Plaid proxy error" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/item/public_token/exchange"),
+      expect.any(Object)
+    );
+    expect(env.DB.plaidConnectionChurnDaily).toEqual([
+      expect.objectContaining({
+        day_key: dayKey,
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 2,
+        error_count: 1,
+      }),
+    ]);
+  });
+
   it("treats reconnect exchange as a replacement and revokes the old plaid item", async () => {
     const env = makeEnv({
       GATING_MODE: "live",

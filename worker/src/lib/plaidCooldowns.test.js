@@ -4,6 +4,8 @@ import {
   getAlignedCooldownRetryAfterMs,
   getLatestTimestampMillis,
   getPlaidDailyExchangeCap,
+  isPlaidUnlimitedExchangeActor,
+  parsePlaidUnlimitedExchangeActorIds,
 } from "./plaidCooldowns.js";
 
 describe("Plaid cooldown helpers", () => {
@@ -31,5 +33,28 @@ describe("Plaid cooldown helpers", () => {
   it("uses environment exchange caps before defaults", () => {
     expect(getPlaidDailyExchangeCap({ PLAID_DAILY_EXCHANGE_CAP_FREE: "5" }, "free")).toBe(5);
     expect(getPlaidDailyExchangeCap({}, "pro")).toBe(8);
+  });
+
+  it("parses unlimited exchange actor allowlist entries safely", () => {
+    expect(parsePlaidUnlimitedExchangeActorIds(" actor_one, ,actor_two ,, actor_three ")).toEqual([
+      "actor_one",
+      "actor_two",
+      "actor_three",
+    ]);
+    expect(parsePlaidUnlimitedExchangeActorIds("")).toEqual([]);
+    expect(parsePlaidUnlimitedExchangeActorIds(null)).toEqual([]);
+  });
+
+  it("matches unlimited exchange actors exactly and never matches blanks", () => {
+    const env = {
+      PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS: "actor_founder, actor_other",
+    };
+
+    expect(isPlaidUnlimitedExchangeActor(env, "actor_founder")).toBe(true);
+    expect(isPlaidUnlimitedExchangeActor(env, "actor")).toBe(false);
+    expect(isPlaidUnlimitedExchangeActor(env, "actor_founder_extra")).toBe(false);
+    expect(isPlaidUnlimitedExchangeActor(env, "")).toBe(false);
+    expect(isPlaidUnlimitedExchangeActor({ PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS: ",,," }, "")).toBe(false);
+    expect(isPlaidUnlimitedExchangeActor({}, "actor_founder")).toBe(false);
   });
 });
