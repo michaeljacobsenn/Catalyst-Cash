@@ -183,6 +183,18 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelector("[data-card-brand-visual='true'] [data-card-last4='true']")).toBeNull();
   });
 
+  it("uses compact value rails for credit card rows without utilization meters", () => {
+    mockState.portfolio.cards = [
+      { id: "card-1", institution: "Capital One", issuer: "Capital One", name: "Quicksilver Cash Rewards", balance: 0, last4: "2742" },
+      { id: "card-2", institution: "Chase", issuer: "Chase", name: "Amazon Visa", balance: 83.93, limit: 1000, last4: "9578" },
+    ];
+
+    renderCreditCards();
+
+    expect(container?.querySelector("[data-card-value-rail='compact']")).toBeTruthy();
+    expect(container?.querySelector("[data-card-value-rail='metered']")).toBeTruthy();
+  });
+
   it("keeps credit card issuer visuals when no last-four is available", () => {
     mockState.portfolio.cards = [
       { id: "card-1", institution: "Chase", issuer: "Chase", name: "Freedom", balance: 0, limit: 7000 },

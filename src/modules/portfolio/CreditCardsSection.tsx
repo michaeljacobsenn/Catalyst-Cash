@@ -553,6 +553,8 @@ export default function CreditCardsSection({
                                         : utilization >= 30
                                             ? T.status.amber
                                             : T.accent.emerald;
+                            const showUtilizationMeter = utilization != null && limit > 0;
+                            const valueRailMinWidth = showUtilizationMeter ? 150 : 108;
                             if (editingCard !== card.id) {
 	                                const last4 = getCardLastFour(card);
 	                                const cardTitle = (
@@ -601,16 +603,17 @@ export default function CreditCardsSection({
 	                                );
 	                                const cardValue = (
 	                                    <div
+                                            data-card-value-rail={showUtilizationMeter ? "metered" : "compact"}
 	                                        style={{
 	                                            display: "flex",
 	                                            alignItems: "center",
 	                                            justifyContent: "flex-end",
 	                                            gap: 6,
-	                                            minWidth: 172,
+	                                            minWidth: valueRailMinWidth,
 	                                            flexWrap: "nowrap",
 	                                        }}
 	                                    >
-	                                        <div style={{ textAlign: "right", minWidth: 72, flexShrink: 0 }}>
+	                                        <div style={{ textAlign: "right", minWidth: 64, flexShrink: 0 }}>
 	                                            <div style={{ fontSize: 13, fontWeight: 850, color: balanceColor, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.05 }}>
 	                                                {formatPortfolioMoney(visibleBalance, privacyMode)}
 	                                            </div>
@@ -620,14 +623,14 @@ export default function CreditCardsSection({
 	                                                </div>
 	                                            )}
 	                                        </div>
-	                                        {utilization != null && limit > 0 && (
+	                                        {showUtilizationMeter && (
 	                                            <div
 	                                                style={{
 	                                                    display: "grid",
-	                                                    gridTemplateColumns: "46px auto",
+	                                                    gridTemplateColumns: "38px auto",
 	                                                    gap: 4,
 	                                                    alignItems: "center",
-	                                                    minWidth: 60,
+	                                                    minWidth: 52,
 	                                                    flexShrink: 0,
 	                                                }}
 	                                            >
@@ -729,7 +732,7 @@ export default function CreditCardsSection({
                                             transition: "opacity 0.2s",
                                         }}
                                         gridStyle={{
-	                                            gridTemplateColumns: "minmax(0, 1fr) minmax(172px, auto)",
+	                                            gridTemplateColumns: `minmax(0, 1fr) minmax(${valueRailMinWidth}px, auto)`,
                                             columnGap: 6,
                                             rowGap: 2,
                                             alignItems: "center",
