@@ -1,5 +1,12 @@
+// Fatal health dependencies only: /health returns 503 when any listed binding is
+// absent, so confirm production secrets before widening this set.
 const REQUIRED_WORKER_SECRETS = Object.freeze([
   "IDENTITY_SESSION_SECRET",
+  "OPENAI_API_KEY",
+  "REVENUECAT_SECRET_KEY",
+  "REVENUECAT_WEBHOOK_AUTH_TOKEN",
+  "PLAID_CLIENT_ID",
+  "PLAID_SECRET",
 ]);
 
 const FALSE_LIKE_VALUES = new Set(["false", "0", "off", "disabled", "no"]);
@@ -25,7 +32,7 @@ export function validateRequiredWorkerSecrets(env = {}, workerLog) {
       env,
       "error",
       "worker-config",
-      `Missing required Worker secrets: ${missing.join(", ")}. Identity sessions and trusted Recovery Vault continuity will fail.`,
+      `Missing required Worker secrets: ${missing.join(", ")}. One or more core Worker flows are unavailable.`,
       { missingBindings: missing }
     );
   }
@@ -36,7 +43,23 @@ export function validateRequiredWorkerSecrets(env = {}, workerLog) {
   };
 }
 
-export function isAuditIdentityRequired(env = {}) {
-  const value = String(env?.REQUIRE_AUDIT_IDENTITY || "").trim().toLowerCase();
+function isIdentityGateRequired(env, bindingName) {
+  const value = String(env?.[bindingName] || "").trim().toLowerCase();
   return !FALSE_LIKE_VALUES.has(value);
+}
+
+export function isAuditIdentityRequired(env = {}) {
+  return isIdentityGateRequired(env, "REQUIRE_AUDIT_IDENTITY");
+}
+
+export function isPlaidIdentityRequired(env = {}) {
+  return isIdentityGateRequired(env, "REQUIRE_PLAID_IDENTITY");
+}
+
+export function isHouseholdIdentityRequired(env = {}) {
+  return isIdentityGateRequired(env, "REQUIRE_HOUSEHOLD_IDENTITY");
+}
+
+export function isReferralIdentityRequired(env = {}) {
+  return isIdentityGateRequired(env, "REQUIRE_REFERRAL_IDENTITY");
 }

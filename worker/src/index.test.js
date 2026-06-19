@@ -1182,6 +1182,10 @@ function makeEnv(overrides = {}) {
     ALLOWED_ORIGIN: "https://catalystcash.app",
     NODE_ENV: "test",
     IDENTITY_SESSION_SECRET: "identity-session-secret",
+    OPENAI_API_KEY: "openai-test-key",
+    CATALOG_SIGNING_SECRET: "catalog-signing-secret",
+    REVENUECAT_SECRET_KEY: "revenuecat-secret-key",
+    REVENUECAT_WEBHOOK_AUTH_TOKEN: "revenuecat-webhook-token",
     PLAID_CLIENT_ID: "plaid-client-id",
     PLAID_SECRET: "plaid-secret",
     DB: new FakeD1(),
@@ -2231,6 +2235,50 @@ describe("Plaid actor identity", () => {
     await expect(response.json()).resolves.toMatchObject({
       error: "Invalid or missing identity session",
     });
+  });
+
+  it("uses the legacy device namespace only when the Plaid identity gate is disabled", async () => {
+    const env = makeEnv({
+      NODE_ENV: "production",
+      REQUIRE_PLAID_IDENTITY: "false",
+      DB: new FakeD1({
+        syncData: [{
+          user_id: "device:outage-device",
+          item_id: "item-outage",
+          balances_json: '{"accounts":[{"account_id":"acct-outage"}]}',
+          liabilities_json: "{}",
+          transactions_json: "{}",
+          last_synced_at: "2026-06-19 12:00:00",
+        }],
+      }),
+    });
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/sync/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-ID": "outage-device" },
+        body: JSON.stringify({}),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      hasData: true,
+      balances: { accounts: [{ account_id: "acct-outage" }] },
+    });
+
+    const missingDeviceResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/sync/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+      env,
+      makeCtx()
+    );
+    expect(missingDeviceResponse.status).toBe(401);
   });
 
   it("migrates legacy RevenueCat-linked rows into the signed actor", async () => {
@@ -7776,6 +7824,41 @@ describe("Household sync hardening", () => {
       integrityTag,
     };
   }
+
+  it("relaxes only the household identity gate during an emergency", async () => {
+    const requestBody = await buildHouseholdRequest();
+    const enforcedResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/household/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "push", ...requestBody }),
+      }),
+      makeEnv({ NODE_ENV: "production" }),
+      makeCtx()
+    );
+    expect(enforcedResponse.status).toBe(401);
+
+    const relaxedEnv = makeEnv({
+      NODE_ENV: "production",
+      REQUIRE_HOUSEHOLD_IDENTITY: "false",
+      DB: new FakeD1(),
+    });
+    const relaxedResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/household/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "push", ...requestBody }),
+      }),
+      relaxedEnv,
+      makeCtx()
+    );
+
+    expect(relaxedResponse.status).toBe(200);
+    await expect(relaxedResponse.json()).resolves.toMatchObject({
+      success: true,
+      actorId: null,
+    });
+  });
 
   it("supports authenticated push then fetch for a shared household", async () => {
     const env = makeEnv({ DB: new FakeD1() });

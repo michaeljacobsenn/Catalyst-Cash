@@ -250,7 +250,6 @@ describe("streamAudit identity 401 self-heal", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     await expect((async () => {
-      // eslint-disable-next-line no-unused-vars
       for await (const _chunk of streamAudit("", "snapshot", "backend", "gpt-4.1", "sys", [], "device-1")) {
         // no-op
       }

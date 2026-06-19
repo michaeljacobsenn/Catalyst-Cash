@@ -186,6 +186,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  window.localStorage.clear();
   auditSavingsSignals = {
     priceHikes: [
       {
@@ -449,6 +450,7 @@ describe("RenewalsTab redesign", () => {
   });
 
   it("orders top signals by severity before recency and missed rewards", async () => {
+    window.localStorage.setItem("cashflow:showBestCardChip", "1");
     vi.mocked(loadRewardDecisionContext).mockResolvedValueOnce({
       activeOffers: [],
       signupBonusProgress: [],
@@ -470,6 +472,35 @@ describe("RenewalsTab redesign", () => {
     expect(priceIndex).toBeGreaterThan(trialIndex);
     expect(zombieIndex).toBeGreaterThan(priceIndex);
     expect(missedIndex).toBeGreaterThan(zombieIndex);
+  });
+
+  it("hides missed rewards while Best Card callouts are hidden", async () => {
+    auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
+    vi.mocked(loadRewardDecisionContext).mockResolvedValueOnce({
+      activeOffers: [],
+      signupBonusProgress: [],
+      missedRewards: {
+        totalMissedValue: 8,
+        monthlyTotals: [{ month: "2026-05", missedValue: 8 }],
+        details: [{ date: "2026-05-14", merchantName: "Netflix", optimalCard: "Prime Visa", delta: 8 }],
+      },
+    } as never);
+    await renderRenewals({ waitForRewards: true });
+
+    expect(container?.textContent).not.toContain("missed rewards this month");
+    expect(container?.textContent).not.toContain("Top opportunity: use Prime Visa");
+
+    const cardOptions = container?.querySelector('button[aria-label="Open card options"]');
+    act(() => {
+      cardOptions?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const showBestCards = Array.from(container?.querySelectorAll('[role="menu"] button') || []).find((button) => button.textContent?.includes("Show Best Cards"));
+    act(() => {
+      showBestCards?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.textContent).toContain("$8.00 missed rewards this month");
+    expect(container?.textContent).toContain("Top opportunity: use Prime Visa");
   });
 
   it("keeps non-renewal missed rewards out of the Bills signal layer", async () => {

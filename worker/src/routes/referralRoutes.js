@@ -8,6 +8,7 @@
 import { buildHeaders, corsHeaders, fetchWithTimeout } from "../lib/http.js";
 import { resolveAuthenticatedActor } from "../lib/identitySession.js";
 import { workerLog } from "../lib/observability.js";
+import { isReferralIdentityRequired } from "../lib/runtimeConfig.js";
 import { fetchRevenueCatSubscriber, getConfiguredEntitlementId } from "../lib/revenueCat.js";
 import { getRevenueCatAppUserId } from "../lib/requestIdentity.js";
 import { isRevenueCatEntitlementActive } from "../lib/quota.js";
@@ -915,7 +916,10 @@ export async function handleReferralRoute(request, env, path, cors) {
   }
 
   const authenticatedActor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
-  if (!authenticatedActor && env.NODE_ENV !== "test") {
+  // Emergency-only: disabling REQUIRE_REFERRAL_IDENTITY falls back to the
+  // caller-controlled device id. Rate limits and RevenueCat verification remain,
+  // but spoofed ownership/redemption is possible until enforcement is restored.
+  if (!authenticatedActor && env.NODE_ENV !== "test" && isReferralIdentityRequired(env)) {
     return json({ error: "Invalid or missing identity session" }, 401, cors);
   }
 

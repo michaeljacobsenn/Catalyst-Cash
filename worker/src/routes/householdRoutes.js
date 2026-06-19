@@ -1,3 +1,5 @@
+import { isHouseholdIdentityRequired } from "../lib/runtimeConfig.js";
+
 export async function handleHouseholdRoute({
   request,
   url,
@@ -21,8 +23,11 @@ export async function handleHouseholdRoute({
 
   try {
     if (url.pathname === "/api/household/sync" && request.method === "POST") {
-      const actor = await resolveAuthenticatedActor(request, env.DB, env);
-      if (!actor) {
+      const actor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
+      // Emergency-only: disabling REQUIRE_HOUSEHOLD_IDENTITY skips the signed
+      // session check, so possession of the household credential becomes sufficient.
+      // Credential matching, integrity, replay, and the overwrite 403 stay enforced.
+      if (!actor && isHouseholdIdentityRequired(env)) {
         return new Response(JSON.stringify({ error: "Invalid or missing identity session" }), {
           status: 401,
           headers: buildHeaders(cors, { "Content-Type": "application/json" }),
@@ -200,7 +205,7 @@ export async function handleHouseholdRoute({
              last_updated_at = CURRENT_TIMESTAMP`
         ).bind(householdId, encryptedBlob, authTokenHash, integrityTag, version, requestId).run();
 
-        return new Response(JSON.stringify({ success: true, version, actorId: actor.actorId }), {
+        return new Response(JSON.stringify({ success: true, version, actorId: actor?.actorId || null }), {
           status: 200,
           headers: buildHeaders(cors, { "Content-Type": "application/json" }),
         });

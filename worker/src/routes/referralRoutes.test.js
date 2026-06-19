@@ -371,6 +371,22 @@ describe("referral routes", () => {
     await expect(response.json()).resolves.toMatchObject({ error: "Invalid or missing identity session" });
   });
 
+  it("uses the legacy device identity only when the referral gate is disabled", async () => {
+    const response = await handleReferralRoute(
+      new Request("https://api.test/referral/stats?deviceId=outage-device"),
+      {
+        DB: new ReferralD1(),
+        NODE_ENV: "production",
+        REQUIRE_REFERRAL_IDENTITY: "false",
+      },
+      "/referral/stats",
+      "*"
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ ok: true, code: null });
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });

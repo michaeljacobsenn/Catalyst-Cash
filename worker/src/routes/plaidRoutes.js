@@ -1,5 +1,6 @@
 import { PLAID_ENV } from "../lib/plaidConfig.js";
 import { buildPlaidProxyErrorResponse } from "../lib/plaidLink.js";
+import { isPlaidIdentityRequired } from "../lib/runtimeConfig.js";
 import { handlePlaidConnectionRoute } from "./plaidConnectionRoutes.js";
 import { handlePlaidDataRoute } from "./plaidDataRoutes.js";
 import { handlePlaidSyncRoute } from "./plaidSyncRoutes.js";
@@ -35,8 +36,28 @@ export async function handlePlaidRoute({
     });
   }
 
-  const plaidActor = url.pathname === "/plaid/webhook" ? null : await resolveAuthenticatedActor(request, env.DB, env);
-  if (url.pathname !== "/plaid/webhook" && !plaidActor) {
+  const isWebhook = url.pathname === "/plaid/webhook";
+  const authenticatedActor = isWebhook
+    ? null
+    : await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
+  const emergencyDeviceId = String(request.headers.get("X-Device-ID") || "").trim();
+  // Emergency-only: disabling REQUIRE_PLAID_IDENTITY trusts the caller-controlled
+  // device id as the legacy Plaid owner. This can expose/mutate financial data or
+  // trigger paid Plaid calls if spoofed; restore enforcement immediately.
+  const plaidActor = authenticatedActor || (
+    !isWebhook &&
+    !isPlaidIdentityRequired(env) &&
+    emergencyDeviceId &&
+    emergencyDeviceId.length <= 180
+      ? {
+          actorId: null,
+          userId: `device:${emergencyDeviceId}`,
+          revenueCatAppUserId: null,
+          source: "emergency-device",
+        }
+      : null
+  );
+  if (!isWebhook && !plaidActor) {
     return new Response(JSON.stringify({ error: "Invalid or missing identity session" }), {
       status: 401,
       headers: buildHeaders(cors, { "Content-Type": "application/json" }),

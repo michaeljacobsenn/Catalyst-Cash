@@ -1068,7 +1068,7 @@ export default memo(function RenewalsTab({
         },
       });
     }
-    if (missedRewardsMonthlyTotal > 1) {
+    if (showBestCardChip && missedRewardsMonthlyTotal > 1) {
       cards.push({
         id: "missed-rewards",
         sort: 4,
@@ -1086,7 +1086,7 @@ export default memo(function RenewalsTab({
     return cards
       .sort((left, right) => left.sort - right.sort || right.date.localeCompare(left.date))
       .map(({ sort: _sort, date: _date, id: _id, ...props }) => props);
-  }, [dismissedSignalIds, missedRewardsMonthlyTotal, privacyMode, subscriptionSignals, topMissedRewardDetail]);
+  }, [dismissedSignalIds, missedRewardsMonthlyTotal, privacyMode, showBestCardChip, subscriptionSignals, topMissedRewardDetail]);
   const savingsOpportunities = useMemo(
     () =>
       detectRenewalSavingsOpportunities({
