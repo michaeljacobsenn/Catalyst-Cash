@@ -296,12 +296,12 @@ describe("funnelAnalytics", () => {
       vi.stubEnv("PROD", true);
       const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
       vi.stubGlobal("fetch", fetchMock);
-      setTelemetryBuildContext({ environment: "testflight", app_version: "2.0.8", build: "120" });
+      setTelemetryBuildContext({ environment: "testflight", app_version: "9.9.9-test", build: "999" });
 
       expect(getTelemetryBuildContext()).toEqual({
         environment: "testflight",
-        app_version: "2.0.8",
-        build: "120",
+        app_version: "9.9.9-test",
+        build: "999",
         is_internal: true,
       });
       await expect(trackInteraction("paywall_view", { layoutVariant: "proof_led" })).resolves.toBe(true);
@@ -309,8 +309,8 @@ describe("funnelAnalytics", () => {
       const request = JSON.parse(fetchMock.mock.calls[0][1].body);
       expect(request.telemetry).toEqual({
         environment: "testflight",
-        app_version: "2.0.8",
-        build: "120",
+        app_version: "9.9.9-test",
+        build: "999",
         is_internal: true,
       });
     });

@@ -18,7 +18,7 @@ describe("buildAmplitudeEvent", () => {
       type: "funnel",
       deviceId: "device-1",
       timestamp: "2026-06-06T12:00:00.000Z",
-      context: { tier: "free", environment: "production", app_version: "2.0.8", build: "120", is_internal: false },
+      context: { tier: "free", environment: "production", app_version: "9.9.9-test", build: "999", is_internal: false },
     };
     const out = buildAmplitudeEvent(entry);
     expect(out).toMatchObject({
@@ -29,8 +29,8 @@ describe("buildAmplitudeEvent", () => {
       event_properties: {
         tier: "free",
         environment: "production",
-        app_version: "2.0.8",
-        build: "120",
+        app_version: "9.9.9-test",
+        build: "999",
         is_internal: false,
         event_kind: "funnel",
       },
@@ -72,11 +72,11 @@ describe("buildAmplitudeEvent", () => {
     expect(getAmplitudeTelemetryProperties({
       event: "app_opened",
       deviceId: "device-1",
-      context: { environment: "testflight", app_version: "2.0.8", build: "120", is_internal: false },
+      context: { environment: "testflight", app_version: "9.9.9-test", build: "999", is_internal: false },
     })).toEqual({
       environment: "testflight",
-      app_version: "2.0.8",
-      build: "120",
+      app_version: "9.9.9-test",
+      build: "999",
       is_internal: true,
     });
     expect(getAmplitudeTelemetryProperties({ event: "subscription_renewed", deviceId: "rc:hash:abc123" })).toEqual({
@@ -107,7 +107,7 @@ describe("sendAmplitudeEvent", () => {
         type: "funnel",
         deviceId: "device-9",
         timestamp: "2026-06-06T00:00:00.000Z",
-        context: { environment: "production", app_version: "2.0.8", build: "120", is_internal: false },
+        context: { environment: "production", app_version: "9.9.9-test", build: "999", is_internal: false },
       }
     );
     expect(ok).toBe(true);

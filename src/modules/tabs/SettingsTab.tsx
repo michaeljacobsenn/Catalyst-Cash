@@ -5,7 +5,7 @@
   import { exportBackup,importBackup,inspectBackupReadinessPayload,isSupportedBackupFile,performCloudBackup } from "../backup.js";
   import { inspectICloudBackup,uploadToICloud } from "../cloudSync.js";
   import { beginBiometricInteraction,endBiometricInteraction,withBiometricPromptTimeout } from "../biometricSession.js";
-  import { APP_VERSION,T } from "../constants.js";
+  import { APP_BUILD,APP_VERSION,T } from "../constants.js";
   import { CURRENCIES } from "../currency.js";
   import {
     ArrowLeft,
@@ -1269,7 +1269,7 @@ export default function SettingsTab({
         </h1>
         {!menu && (
           <p style={{ fontSize: 10, color: T.text.dim, marginTop: 3, fontFamily: T.font.mono, margin: 0, lineHeight: 1.1 }}>
-            VERSION {APP_VERSION}
+            VERSION {APP_VERSION} ({APP_BUILD})
           </p>
         )}
       </div>

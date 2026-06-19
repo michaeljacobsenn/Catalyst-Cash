@@ -121,7 +121,7 @@ describe("telemetry routes", () => {
     const response = await routeWithCtx({
       event: "trial_started",
       type: "funnel",
-      telemetry: { environment: "production", app_version: "2.0.8", build: "120", is_internal: false },
+      telemetry: { environment: "production", app_version: "9.9.9-test", build: "999", is_internal: false },
     }, { AMPLITUDE_API_KEY: "k" }, ctx);
     expect(response.status).toBe(204);
     await Promise.all(tasks);
@@ -143,7 +143,7 @@ describe("telemetry routes", () => {
     const response = await routeWithCtx({
       event: "converted",
       type: "funnel",
-      telemetry: { environment: "production", app_version: "2.0.8", build: "120", is_internal: false },
+      telemetry: { environment: "production", app_version: "9.9.9-test", build: "999", is_internal: false },
     }, { AMPLITUDE_API_KEY: "k" }, ctx);
     expect(response.status).toBe(204);
     await expect(Promise.all(tasks)).resolves.toBeDefined();
@@ -157,7 +157,7 @@ describe("telemetry routes", () => {
     const response = await routeWithCtx({
       event: "app_opened",
       type: "funnel",
-      telemetry: { environment: "testflight", app_version: "2.0.8", build: "120", is_internal: false },
+      telemetry: { environment: "testflight", app_version: "9.9.9-test", build: "999", is_internal: false },
     }, env, ctx);
 
     expect(response.status).toBe(204);
@@ -165,8 +165,8 @@ describe("telemetry routes", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(JSON.parse(env.DB.telemetryEvents[0].context_json)).toMatchObject({
       environment: "testflight",
-      app_version: "2.0.8",
-      build: "120",
+      app_version: "9.9.9-test",
+      build: "999",
       is_internal: true,
     });
   });
