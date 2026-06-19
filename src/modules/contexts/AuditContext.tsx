@@ -86,6 +86,16 @@ interface NavigationHistoryState {
   viewingTs?: string | null;
 }
 
+const AUDIT_STORAGE_KEYS_TO_CLEAR = [
+  "audit-history",
+  "current-audit",
+  "move-states",
+  "trend-context",
+  "audit-draft",
+  "instruction-hash",
+  NET_WORTH_SNAPSHOTS_KEY,
+] as const;
+
 interface AuditContextValue {
   current: AuditRecord | null;
   setCurrent: Dispatch<SetStateAction<AuditRecord | null>>;
@@ -178,6 +188,16 @@ export function AuditProvider({ children }: AuditProviderProps) {
   const activeAuditSessionTsRef = useRef<string | null>(null);
   const auditRawRef = useRef<string>("");
   const auditAbortReasonRef = useRef<string | null>(null);
+  const currentRef = useRef<AuditRecord | null>(current);
+  const historyRef = useRef<AuditRecord[]>(history);
+
+  useEffect(() => {
+    currentRef.current = current;
+  }, [current]);
+
+  useEffect(() => {
+    historyRef.current = history;
+  }, [history]);
 
   useEffect(() => {
     getHistoryLimit()
@@ -1244,35 +1264,64 @@ export function AuditProvider({ children }: AuditProviderProps) {
   }, [history, navTo]);
 
   const clearAll = useCallback(async (): Promise<void> => {
-    await db.clear();
     setHistory([]);
     setCurrent(null);
     setViewing(null);
     setMoveChecks({});
+    setTrendContext([]);
+    setInstructionHash(null);
+    setIsTest(false);
     setRecoverableAuditDraft(null);
     setActiveAuditDraftView(null);
+    currentRef.current = null;
+    historyRef.current = [];
+    void Promise.all(AUDIT_STORAGE_KEYS_TO_CLEAR.map((key) => db.del(key))).catch((storageError) => {
+      log.warn("audit", "Failed to clear audit history storage", { error: storageError });
+    });
   }, []);
 
   const factoryReset = useCallback(async (): Promise<void> => {
-    await clearAll();
-  }, [clearAll]);
+    setHistory([]);
+    setCurrent(null);
+    setViewing(null);
+    setMoveChecks({});
+    setTrendContext([]);
+    setInstructionHash(null);
+    setIsTest(false);
+    setRecoverableAuditDraft(null);
+    setActiveAuditDraftView(null);
+    currentRef.current = null;
+    historyRef.current = [];
+    void db.clear().catch((storageError) => {
+      log.warn("audit", "Failed to clear app storage during factory reset", { error: storageError });
+    });
+  }, []);
 
   const deleteHistoryItem = useCallback((auditToDelete: AuditRecord): void => {
-    setHistory((prev) => {
-      const next = normalizeAuditHistoryNextAction(removeAuditRecord(prev, auditToDelete)) as AuditRecord[];
-      db.set("audit-history", next);
+    const previousHistory = historyRef.current;
+    const nextHistory = normalizeAuditHistoryNextAction(removeAuditRecord(previousHistory, auditToDelete)) as AuditRecord[];
+    const currentMatchesDeletedAudit = Boolean(currentRef.current && matchesAuditRecord(currentRef.current, auditToDelete));
+    const nextCurrent = currentMatchesDeletedAudit
+      ? (normalizeAuditRecordNextAction(nextHistory[0] || null) as AuditRecord | null)
+      : currentRef.current;
 
-      if (current && matchesAuditRecord(current, auditToDelete)) {
-        const nextCurrent = normalizeAuditRecordNextAction(next.length > 0 ? next[0] || null : null) as AuditRecord | null;
-        setCurrent(nextCurrent);
-        db.set("current-audit", nextCurrent);
-      }
-      return next;
+    historyRef.current = nextHistory;
+    currentRef.current = nextCurrent;
+    setHistory(nextHistory);
+    if (currentMatchesDeletedAudit) setCurrent(nextCurrent);
+    setViewing((previousViewing) => (
+      previousViewing && matchesAuditRecord(previousViewing, auditToDelete) ? null : previousViewing
+    ));
+    navTo(nextHistory.length > 0 ? "history" : "audit");
+
+    const persistJobs: Promise<unknown>[] = [db.set("audit-history", nextHistory)];
+    if (currentMatchesDeletedAudit) {
+      persistJobs.push(nextCurrent ? db.set("current-audit", nextCurrent) : db.del("current-audit"));
+    }
+    void Promise.all(persistJobs).catch((storageError) => {
+      log.warn("audit", "Failed to persist deleted audit history item", { error: storageError });
     });
-    setViewing(null);
-    const remainingHistory = removeAuditRecord(history, auditToDelete);
-    navTo(remainingHistory.length > 0 ? "history" : "audit");
-  }, [current, history, navTo]);
+  }, [navTo]);
 
   const value: AuditContextValue = {
     current,

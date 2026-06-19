@@ -47,13 +47,11 @@ describe("EmptyState", () => {
   it("renders accent glow without GPU blur filters", () => {
     render(<EmptyState icon={Search} title="No audits yet" description="Run an audit to see results." />);
 
-    const glowLayers = Array.from(container?.querySelectorAll("[data-empty-state-glow]") || []) as HTMLElement[];
-    expect(glowLayers.length).toBe(2);
-    for (const layer of glowLayers) {
-      expect(layer.style.background).toContain("radial-gradient");
-      expect(layer.style.filter).toBe("");
-      expect(layer.style.backfaceVisibility).toBe("hidden");
-    }
+    const emptyState = container?.querySelector("[data-empty-state-variant]") as HTMLElement | null;
+    expect(container?.querySelector("[data-empty-state-glow]")).toBeNull();
+    expect(emptyState?.style.background).toContain("radial-gradient");
+    expect(emptyState?.style.filter).toBe("");
+    expect(emptyState?.style.backfaceVisibility).toBe("hidden");
   });
 
   it("fires primary and secondary actions and exposes illustration alt text", () => {

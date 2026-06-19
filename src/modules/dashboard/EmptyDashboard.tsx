@@ -139,7 +139,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
           onRunAudit();
         }}
         style={{
-          animationDelay: "200ms",
+          animationDelay: "40ms",
           padding: isCompactMobileHeight ? "6px 2px 4px" : isSmallPhone ? "16px 2px 18px" : "18px 2px 20px",
           marginBottom: isCompactMobileHeight ? 0 : 12,
           cursor: "pointer",
@@ -294,7 +294,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
           <section
             className="fade-in slide-up"
             style={{
-              animationDelay: "250ms",
+              animationDelay: "80ms",
               marginBottom: 14,
               padding: isSmallPhone ? "16px 2px" : "18px 2px",
               background: "transparent",
@@ -392,7 +392,7 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
         <section
           className="fade-in slide-up"
           style={{
-            animationDelay: "350ms",
+            animationDelay: "120ms",
             marginBottom: 14,
             padding: isSmallPhone ? "16px 2px" : "18px 2px",
             background: "transparent",

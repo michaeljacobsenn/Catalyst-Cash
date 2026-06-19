@@ -63,11 +63,11 @@ export default function EmptyState({
   const softTone = accent ? tone : T.text.muted;
   const isPurpleGlow = glowTone === "purple";
   const resolvedIconSize = iconSize ?? (iconFrame ? T.spacing["2xl"] + T.spacing.xs : T.ringSize.md - T.spacing.lg);
-  const glowAccentDim = isPurpleGlow ? "rgba(155,108,255,0.16)" : T.accent.emeraldDim;
-  const glowAccentSoft = isPurpleGlow ? "rgba(155,108,255,0.075)" : "rgba(67,241,154,0.075)";
-  const glowAccentFeather = isPurpleGlow ? "rgba(155,108,255,0.028)" : "rgba(67,241,154,0.028)";
-  const glowTop = `radial-gradient(ellipse 86% 68% at 38% 16%, ${tone}18 0%, ${tone}0D 34%, ${tone}05 60%, transparent 88%)`;
-  const glowBottom = `radial-gradient(ellipse 92% 74% at 62% 72%, ${glowAccentDim} 0%, ${glowAccentSoft} 36%, ${glowAccentFeather} 62%, transparent 90%)`;
+  const glowAccentDim = isPurpleGlow ? "rgba(155,108,255,0.14)" : T.accent.emeraldDim;
+  const glowAccentSoft = isPurpleGlow ? "rgba(155,108,255,0.06)" : "rgba(67,241,154,0.06)";
+  const glowAccentFeather = isPurpleGlow ? "rgba(155,108,255,0.018)" : "rgba(67,241,154,0.018)";
+  const glowTop = `radial-gradient(ellipse 54% 40% at 38% 18%, ${tone}14 0%, ${tone}0A 42%, ${tone}03 68%, transparent 100%)`;
+  const glowBottom = `radial-gradient(ellipse 58% 46% at 62% 72%, ${glowAccentDim} 0%, ${glowAccentSoft} 38%, ${glowAccentFeather} 68%, transparent 100%)`;
   const resolvedTopPadding = topPadding ?? (T.spacing["2xl"] + T.spacing.xl);
   const iconDisplayName = Icon ? String((Icon as { displayName?: string }).displayName || "") : "";
   const isCatalystIcon = iconDisplayName.startsWith("Catalyst");
@@ -91,50 +91,13 @@ export default function EmptyState({
         isolation: "isolate",
         width: "100%",
         boxSizing: "border-box",
+        background: accent ? `${glowTop}, ${glowBottom}` : "transparent",
+        backgroundRepeat: "no-repeat",
+        transform: "translate3d(0,0,0)",
+        backfaceVisibility: "hidden",
+        WebkitBackfaceVisibility: "hidden",
       }}
     >
-      {accent ? (
-        <>
-          <div
-            aria-hidden="true"
-            data-empty-state-glow="top"
-            style={{
-              position: "absolute",
-              top: "-2%",
-              left: "0%",
-              right: "4%",
-              height: "48%",
-              background: glowTop,
-              opacity: isPurpleGlow ? 0.82 : 0.78,
-              pointerEvents: "none",
-              transform: "translate3d(0,0,0)",
-              backfaceVisibility: "hidden",
-              WebkitBackfaceVisibility: "hidden",
-              willChange: "opacity",
-              zIndex: 0,
-            }}
-          />
-          <div
-            aria-hidden="true"
-            data-empty-state-glow="bottom"
-            style={{
-              position: "absolute",
-              left: "4%",
-              right: "0%",
-              bottom: "-10%",
-              height: "62%",
-              background: glowBottom,
-              opacity: isPurpleGlow ? 0.86 : 0.84,
-              pointerEvents: "none",
-              transform: "translate3d(0,0,0)",
-              backfaceVisibility: "hidden",
-              WebkitBackfaceVisibility: "hidden",
-              willChange: "opacity",
-              zIndex: 0,
-            }}
-          />
-        </>
-      ) : null}
       <div
         role={illustrationAlt ? "img" : undefined}
         aria-label={illustrationAlt}

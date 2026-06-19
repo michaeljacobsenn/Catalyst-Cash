@@ -70,7 +70,7 @@ const loadOverlayManager = () => import("./modules/overlays/OverlayManager.js");
 const OverlayManager = lazy(loadOverlayManager);
 const AppStoreRatingPrompt = lazy(() => import("./modules/AppStoreRatingPrompt.js"));
 const loadNotificationRuleScheduler = () => import("./modules/notificationRules/scheduler.js");
-const MIN_LAUNCH_SCREEN_MS = 1100;
+const MIN_LAUNCH_SCREEN_MS = 220;
 
 type AppToastApi = Window["toast"];
 
