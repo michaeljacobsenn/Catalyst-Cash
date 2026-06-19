@@ -181,6 +181,84 @@ describe("streamAudit stream cleanup", () => {
   });
 });
 
+describe("streamAudit identity 401 self-heal", () => {
+  function makeReader(chunks) {
+    let i = 0;
+    return {
+      read: vi.fn(async () => {
+        if (i >= chunks.length) return { done: true, value: undefined };
+        return { done: false, value: chunks[i++] };
+      }),
+      cancel: vi.fn(async () => undefined),
+    };
+  }
+
+  it("clears the session and retries once after a 401, then streams", async () => {
+    const encoder = new TextEncoder();
+    const reader = makeReader([
+      encoder.encode('data: {"choices":[{"delta":{"content":"ok"}}]}\n'),
+    ]);
+    const unauthorized = {
+      status: 401,
+      ok: false,
+      headers: { get: () => null },
+      json: async () => ({ error: "identity_session_required" }),
+    };
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce(unauthorized)
+      .mockResolvedValueOnce(makeStreamingResponse(reader));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const chunks = [];
+    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-4.1", "sys", [], "device-1")) {
+      chunks.push(chunk);
+    }
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(chunks.join("")).toBe("ok");
+  });
+
+  it("does not retry when the first attempt succeeds", async () => {
+    const encoder = new TextEncoder();
+    const reader = makeReader([
+      encoder.encode('data: {"choices":[{"delta":{"content":"hi"}}]}\n'),
+    ]);
+    const fetchSpy = vi.fn().mockResolvedValue(makeStreamingResponse(reader));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const chunks = [];
+    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-4.1", "sys", [], "device-1")) {
+      chunks.push(chunk);
+    }
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(chunks.join("")).toBe("hi");
+  });
+
+  it("surfaces the backend error when the retry also returns 401", async () => {
+    const unauthorized = () => ({
+      status: 401,
+      ok: false,
+      headers: { get: () => null },
+      json: async () => ({ error: "identity_session_required" }),
+    });
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce(unauthorized())
+      .mockResolvedValueOnce(unauthorized());
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await expect((async () => {
+      // eslint-disable-next-line no-unused-vars
+      for await (const _chunk of streamAudit("", "snapshot", "backend", "gpt-4.1", "sys", [], "device-1")) {
+        // no-op
+      }
+    })()).rejects.toThrow(/identity_session_required/i);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("backend URL selection", () => {
   it("uses the loopback-safe worker URL for /config on localhost and 127.0.0.1", async () => {
     vi.stubGlobal("window", {

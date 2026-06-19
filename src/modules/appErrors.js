@@ -37,7 +37,11 @@ function isAuth(error) {
     message.includes("wrong passphrase") ||
     message.includes("missing credentials") ||
     message.includes("missing passphrase") ||
-    message.includes("secure storage is unavailable")
+    message.includes("secure storage is unavailable") ||
+    // The audit/chat worker rejects requests with no verifiable identity
+    // session using this code (see worker resolveAuthenticatedActor → 401).
+    message.includes("identity_session_required") ||
+    message.includes("identity session")
   );
 }
 
@@ -52,9 +56,15 @@ function isValidation(error) {
   );
 }
 
+function getBackendStatus(error) {
+  const status = Number(error?.backendStatus);
+  return Number.isFinite(status) ? status : null;
+}
+
 export function normalizeAppError(error, options = {}) {
   const { context = "generic" } = options;
   const rawMessage = getMessage(error);
+  const backendStatus = getBackendStatus(error);
 
   if (isAbort(error)) {
     return {
@@ -86,13 +96,20 @@ export function normalizeAppError(error, options = {}) {
     };
   }
 
-  if (isAuth(error)) {
+  // A 401/403 from the backend is an authentication failure, not a generic
+  // request rejection — surface it as auth so the user isn't told to "update
+  // the app" when the real issue is a missing/expired identity session.
+  if (isAuth(error) || backendStatus === 401 || backendStatus === 403) {
     const userMessage =
       context === "security"
         ? "Secure device storage is unavailable, so this security action couldn't be completed."
         : context === "restore"
           ? "Catalyst couldn't verify that backup or shared data. Check your passphrase and try again."
-          : "Catalyst couldn't verify this request. Please try again.";
+          : context === "audit"
+            ? "Catalyst couldn't verify a secure session for this device, so the audit couldn't run. Reopen the app to sign back in, then try again."
+            : context === "chat"
+              ? "Catalyst couldn't verify a secure session for this device, so Ask AI couldn't run. Reopen the app to sign back in, then try again."
+              : "Catalyst couldn't verify this request. Please try again.";
     return {
       kind: "auth",
       recoverable: true,

@@ -4,7 +4,7 @@
   import { log } from "./logger.js";
   import { getBackendProvider } from "./providers.js";
   import { getRevenueCatAppUserId } from "./revenuecat.js";
-  import { buildIdentityHeaders } from "./identitySession.js";
+  import { buildIdentityHeaders, clearIdentitySession } from "./identitySession.js";
   import { getOrCreateDeviceId,isGatingEnforced,isPro } from "./subscription.js";
   import { db } from "./utils.js";
 
@@ -98,7 +98,7 @@ function extractSSEText(parsed) {
   return "";
 }
 
-async function buildBackendHeaders(deviceId) {
+async function buildBackendHeaders(deviceId, { forceIdentityRefresh = false } = {}) {
   const tier = !isGatingEnforced() || (await isPro()) ? "pro" : "free";
   const baseHeaders = {
     "Content-Type": "application/json",
@@ -115,13 +115,30 @@ async function buildBackendHeaders(deviceId) {
   }
 
   try {
-    return await buildIdentityHeaders(baseHeaders);
+    return await buildIdentityHeaders(baseHeaders, { forceRefresh: forceIdentityRefresh });
   } catch (error) {
     log.warn("api", "Protected identity session unavailable for backend request", {
       message: error?.message || String(error),
     });
     return baseHeaders;
   }
+}
+
+// A 401 from /audit means the worker rejected our identity session — most often
+// a token minted before a worker SESSION_VERSION bump, which the client keeps
+// reusing because it hasn't expired locally. Clear it, force a fresh bootstrap,
+// and retry the request once before surfacing the failure. `doFetch` receives a
+// freshly-built RequestInit each attempt so headers (and Authorization) are current.
+async function fetchAuditWithIdentityRetry(deviceId, buildRequestInit, doFetch) {
+  let res = await doFetch(buildRequestInit(await buildBackendHeaders(deviceId)));
+  if (res.status === 401) {
+    log.warn("audit", "Identity session rejected (401) — refreshing and retrying once");
+    await clearIdentitySession().catch(() => {});
+    res = await doFetch(
+      buildRequestInit(await buildBackendHeaders(deviceId, { forceIdentityRefresh: true }))
+    );
+  }
+  return res;
 }
 
 function resolveProvider(model, fallbackProvider) {
@@ -145,21 +162,21 @@ function resolveProvider(model, fallbackProvider) {
 async function* streamBackend(snapshot, model, context, history, deviceId, backendProvider, signal, responseFormat, requestType = "audit") {
   const resolvedProvider = resolveProvider(model, backendProvider);
 
-  const res = await fetch(`${getBackendUrl()}/audit`, {
-    method: "POST",
-    headers: await buildBackendHeaders(deviceId),
-    body: JSON.stringify({
-      type: requestType,
-      context,
-      snapshot,
-      history: history || [],
-      model,
-      stream: true,
-      provider: resolvedProvider,
-      responseFormat: responseFormat || "json",
-    }),
-    signal,
+  const requestBody = JSON.stringify({
+    type: requestType,
+    context,
+    snapshot,
+    history: history || [],
+    model,
+    stream: true,
+    provider: resolvedProvider,
+    responseFormat: responseFormat || "json",
   });
+  const res = await fetchAuditWithIdentityRetry(
+    deviceId,
+    headers => ({ method: "POST", headers, body: requestBody, signal }),
+    init => fetch(`${getBackendUrl()}/audit`, init)
+  );
 
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));
@@ -232,24 +249,24 @@ async function callBackend(
   retryOptions = {}
 ) {
   const resolvedProvider = resolveProvider(model, backendProvider);
-  const requestInit = {
-    method: "POST",
-    headers: await buildBackendHeaders(deviceId),
-    body: JSON.stringify({
-      type: requestType,
-      context,
-      snapshot,
-      history: history || [],
-      model,
-      stream: false,
-      provider: resolvedProvider,
-      responseFormat: responseFormat || "json",
-    }),
-    signal,
-  };
-  const res = retryOptions?.maxRetries === 0
-    ? await fetch(`${getBackendUrl()}/audit`, requestInit)
-    : await fetchWithRetry(`${getBackendUrl()}/audit`, requestInit, retryOptions);
+  const requestBody = JSON.stringify({
+    type: requestType,
+    context,
+    snapshot,
+    history: history || [],
+    model,
+    stream: false,
+    provider: resolvedProvider,
+    responseFormat: responseFormat || "json",
+  });
+  const res = await fetchAuditWithIdentityRetry(
+    deviceId,
+    headers => ({ method: "POST", headers, body: requestBody, signal }),
+    init =>
+      retryOptions?.maxRetries === 0
+        ? fetch(`${getBackendUrl()}/audit`, init)
+        : fetchWithRetry(`${getBackendUrl()}/audit`, init, retryOptions)
+  );
 
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));

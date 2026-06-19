@@ -35,4 +35,36 @@ describe("normalizeAppError", () => {
     expect(failure.kind).toBe("validation");
     expect(failure.userMessage).toContain("backup file");
   });
+
+  it("still treats backend 5xx as a recoverable network error, not a rejection", () => {
+    const error = new Error("Backend error: HTTP 503");
+    error.backendStatus = 503;
+    const failure = normalizeAppError(error, { context: "audit" });
+    expect(failure.kind).toBe("network");
+  });
+
+  it("maps a 401 identity_session_required audit failure to auth, not a stale-client or generic rejection", () => {
+    const error = new Error("identity_session_required");
+    error.backendStatus = 401;
+    const failure = normalizeAppError(error, { context: "audit" });
+    expect(failure.kind).toBe("auth");
+    expect(failure.recoverable).toBe(true);
+    expect(failure.userMessage).toContain("secure session");
+    expect(failure.userMessage).not.toContain("Update Catalyst Cash");
+    expect(failure.userMessage).not.toContain("Updating the app");
+  });
+
+  it("treats a bare 401 status as auth even when the message has no auth keyword", () => {
+    const error = new Error("Backend error: HTTP 401");
+    error.backendStatus = 401;
+    const failure = normalizeAppError(error, { context: "chat" });
+    expect(failure.kind).toBe("auth");
+  });
+
+  it("treats a 403 status as auth", () => {
+    const error = new Error("Backend error: HTTP 403");
+    error.backendStatus = 403;
+    const failure = normalizeAppError(error, { context: "audit" });
+    expect(failure.kind).toBe("auth");
+  });
 });

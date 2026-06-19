@@ -339,8 +339,8 @@ export async function getIdentitySession(forceRefresh = false, options = {}) {
   return inflightSessionPromise;
 }
 
-export async function buildIdentityHeaders(extra = {}) {
-  const session = await getIdentitySession();
+export async function buildIdentityHeaders(extra = {}, { forceRefresh = false } = {}) {
+  const session = await getIdentitySession(forceRefresh);
   return {
     Authorization: `Bearer ${session.token}`,
     "X-App-Version": APP_VERSION,
