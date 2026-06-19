@@ -65,8 +65,9 @@ export default function EmptyState({
   const resolvedIconSize = iconSize ?? (iconFrame ? T.spacing["2xl"] + T.spacing.xs : T.ringSize.md - T.spacing.lg);
   const glowAccentDim = isPurpleGlow ? "rgba(155,108,255,0.16)" : T.accent.emeraldDim;
   const glowAccentSoft = isPurpleGlow ? "rgba(155,108,255,0.075)" : "rgba(67,241,154,0.075)";
-  const glowTop = `radial-gradient(ellipse 62% 46% at 38% 16%, ${tone}1A 0%, ${tone}0C 46%, transparent 82%)`;
-  const glowBottom = `radial-gradient(ellipse 72% 56% at 62% 72%, ${glowAccentDim} 0%, ${glowAccentSoft} 46%, transparent 82%)`;
+  const glowAccentFeather = isPurpleGlow ? "rgba(155,108,255,0.028)" : "rgba(67,241,154,0.028)";
+  const glowTop = `radial-gradient(ellipse 86% 68% at 38% 16%, ${tone}18 0%, ${tone}0D 34%, ${tone}05 60%, transparent 88%)`;
+  const glowBottom = `radial-gradient(ellipse 92% 74% at 62% 72%, ${glowAccentDim} 0%, ${glowAccentSoft} 36%, ${glowAccentFeather} 62%, transparent 90%)`;
   const resolvedTopPadding = topPadding ?? (T.spacing["2xl"] + T.spacing.xl);
   const iconDisplayName = Icon ? String((Icon as { displayName?: string }).displayName || "") : "";
   const isCatalystIcon = iconDisplayName.startsWith("Catalyst");
@@ -96,33 +97,39 @@ export default function EmptyState({
         <>
           <div
             aria-hidden="true"
+            data-empty-state-glow="top"
             style={{
               position: "absolute",
-              top: "0%",
-              left: "10%",
-              right: "14%",
-              height: "38%",
+              top: "-2%",
+              left: "0%",
+              right: "4%",
+              height: "48%",
               background: glowTop,
-              filter: "blur(34px)",
               opacity: isPurpleGlow ? 0.82 : 0.78,
               pointerEvents: "none",
-              transform: "translateZ(0)",
+              transform: "translate3d(0,0,0)",
+              backfaceVisibility: "hidden",
+              WebkitBackfaceVisibility: "hidden",
+              willChange: "opacity",
               zIndex: 0,
             }}
           />
           <div
             aria-hidden="true"
+            data-empty-state-glow="bottom"
             style={{
               position: "absolute",
-              left: "12%",
-              right: "6%",
-              bottom: "-6%",
-              height: "52%",
+              left: "4%",
+              right: "0%",
+              bottom: "-10%",
+              height: "62%",
               background: glowBottom,
-              filter: "blur(42px)",
               opacity: isPurpleGlow ? 0.86 : 0.84,
               pointerEvents: "none",
-              transform: "translateZ(0)",
+              transform: "translate3d(0,0,0)",
+              backfaceVisibility: "hidden",
+              WebkitBackfaceVisibility: "hidden",
+              willChange: "opacity",
               zIndex: 0,
             }}
           />

@@ -1198,9 +1198,10 @@ export default function SettingsTab({
         paddingLeft: 16,
         paddingRight: 16,
         paddingBottom: 10,
+        // Both the root Settings pane and nested detail pane can edge-swipe.
+        // Avoid WebKit backdrop-filter compositing under their transformed,
+        // paint-contained ancestors; navGlass remains visually opaque at rest.
         background: T.bg.navGlass,
-        backdropFilter: "blur(20px)",
-        WebkitBackdropFilter: "blur(20px)",
         borderBottom: `1px solid ${T.border.subtle}`,
         flexShrink: 0,
         display: "flex",

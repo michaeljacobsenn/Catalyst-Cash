@@ -1162,9 +1162,13 @@ export default function InputForm({
           paddingLeft: 16,
           paddingRight: 16,
           paddingBottom: 10,
+          // Opaque, no backdrop-filter: this header sits inside the
+          // InteractiveStackPane swipe-back surface, which applies a transform +
+          // `contain: paint` during the dismiss gesture. WebKit can't composite a
+          // backdrop-filter under a transformed/contained ancestor, which caused a
+          // visible smear/flicker while swiping the audit page out. navGlass is
+          // already ~94% opaque, so dropping the blur is indistinguishable at rest.
           background: T.bg.navGlass,
-          backdropFilter: "blur(20px) saturate(1.3)",
-          WebkitBackdropFilter: "blur(20px) saturate(1.3)",
           borderBottom: `1px solid ${T.border.subtle}`,
           display: "flex",
           alignItems: "center",

@@ -1,6 +1,6 @@
 import { useDrag } from "@use-gesture/react";
 import { animate,useMotionValue,useMotionValueEvent,useTransform,type MotionValue } from "framer-motion";
-import { useCallback,useEffect,useMemo,useRef } from "react";
+import { useCallback,useEffect,useLayoutEffect,useMemo,useRef } from "react";
 import { haptic } from "../haptics.js";
 import { clamp } from "../mathHelpers.js";
 
@@ -273,14 +273,17 @@ function useInteractiveSwipe({
 
   // When becoming ACTIVE: ensure clean starting state (motion at 0, refs clear).
   // When becoming INACTIVE: only stop the animation — do NOT call motion.set(0).
-  // Calling motion.set(0) on enabled→false races with CSS visibility:hidden on the
-  // keep-alive pane, causing a 1-frame snap-back flash during dismiss.
-  useEffect(() => {
+  // Calling motion.set(0) on enabled→false races with hiding the keep-alive pane,
+  // causing a 1-frame snap-back flash during dismiss.
+  useLayoutEffect(() => {
     if (!enabled) {
       animationRef.current?.stop();
       clearGestureRuntimeState();
       return;
     }
+    // Keep-alive panes preserve their dismissed off-screen motion value while
+    // hidden. Reset before paint when they become active again so a second
+    // consecutive back-swipe cannot begin with a one-frame stale transform.
     dismissingRef.current = false;
     animationRef.current?.stop();
     resetGestureState();

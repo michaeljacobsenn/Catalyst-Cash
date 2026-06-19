@@ -821,9 +821,10 @@ export default memo(function ResultsView({
           paddingLeft: 16,
           paddingRight: 16,
           paddingBottom: 10,
+          // This sticky header moves inside InteractiveStackPane during edge-swipe.
+          // Keep it opaque: WebKit can smear backdrop filters under transformed,
+          // paint-contained ancestors, while navGlass is visually unchanged at rest.
           background: T.bg.navGlass,
-          backdropFilter: "blur(20px) saturate(1.3)",
-          WebkitBackdropFilter: "blur(20px) saturate(1.3)",
           borderBottom: `1px solid ${T.border.subtle}`,
           display: "flex",
           alignItems: "center",

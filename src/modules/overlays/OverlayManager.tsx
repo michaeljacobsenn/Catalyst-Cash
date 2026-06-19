@@ -39,6 +39,16 @@ const TabFallback = () => (
   </div>
 );
 
+/**
+ * Input and History stay mounted to preserve local UI state, but inactive panes
+ * must leave the paint/compositor tree entirely. visibility:hidden can retain a
+ * transformed WebKit layer and flash it during an adjacent edge-swipe.
+ */
+const HIDDEN_KEEP_ALIVE_PANE_STYLE = {
+  display: "none",
+  pointerEvents: "none",
+} as const;
+
 interface OverlayManagerProps {
   handleConnectAccount: () => Promise<void>;
   handleCancelAudit: () => void;
@@ -245,7 +255,7 @@ export default function OverlayManager({
           swipe={overlaySwipeInput}
           scrollable
           gestureEnabled={tab === "input"}
-          {...(tab !== "input" ? { containerStyle: { zIndex: -1, pointerEvents: "none" as const, visibility: "hidden" as const } } : {})}
+          {...(tab !== "input" ? { containerStyle: HIDDEN_KEEP_ALIVE_PANE_STYLE } : {})}
         >
           <ErrorBoundary name="InputForm">
             <Suspense fallback={<TabFallback />}>
@@ -340,7 +350,7 @@ export default function OverlayManager({
           swipe={overlaySwipeHistory}
           scrollable
           gestureEnabled={tab === "history"}
-          {...(tab !== "history" ? { containerStyle: { zIndex: -1, pointerEvents: "none" as const, visibility: "hidden" as const } } : {})}
+          {...(tab !== "history" ? { containerStyle: HIDDEN_KEEP_ALIVE_PANE_STYLE } : {})}
         >
           <ErrorBoundary name="History">
             <Suspense fallback={<TabFallback />}>
