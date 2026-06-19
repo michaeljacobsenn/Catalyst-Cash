@@ -19,6 +19,7 @@ interface BottomNavBarProps {
   loading: boolean;
   showGuide: boolean;
   hidden?: boolean;
+  covered?: boolean;
   transactionFeedTab: AppTab | null;
   setTransactionFeedTab: (tab: AppTab | null) => void;
 }
@@ -29,12 +30,14 @@ export default function BottomNavBar({
   loading,
   showGuide,
   hidden = false,
+  covered = false,
   transactionFeedTab,
   setTransactionFeedTab,
 }: BottomNavBarProps) {
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showQuickMenu, setShowQuickMenu] = useState(false);
-  const navHidden = showGuide || hidden;
+  const navHidden = hidden;
+  const navCovered = showGuide || covered;
 
   const navItems: Array<{ id: AppTab; label: string; icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>; isCenter?: boolean }> = useMemo(
     () => [
@@ -53,8 +56,8 @@ export default function BottomNavBar({
   };
 
   useEffect(() => {
-    if (navHidden) setShowQuickMenu(false);
-  }, [navHidden]);
+    if (navHidden || navCovered) setShowQuickMenu(false);
+  }, [navCovered, navHidden]);
 
   return (
     <>
@@ -68,6 +71,8 @@ export default function BottomNavBar({
       />
       <nav
         aria-label="Main navigation"
+        aria-hidden={navCovered ? true : undefined}
+        data-nav-layer={navCovered ? "underlay" : "active"}
         style={{
           position: "fixed",
           left: "50%",
@@ -79,9 +84,9 @@ export default function BottomNavBar({
           boxSizing: "border-box",
           flexShrink: 0,
           padding: "8px 16px calc(env(safe-area-inset-bottom, 16px) + 8px)",
-          zIndex: 200,
+          zIndex: navCovered ? 20 : 200,
           display: navHidden ? "none" : undefined,
-          pointerEvents: loading ? "none" : "auto",
+          pointerEvents: loading || navCovered ? "none" : "auto",
           opacity: loading ? 0.45 : 1,
           transition: "opacity .3s ease",
         }}

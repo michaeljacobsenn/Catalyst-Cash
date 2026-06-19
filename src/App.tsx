@@ -1125,11 +1125,12 @@ function CatalystCashShell() {
 
       <BottomNavBar
         key={`bottom-nav-${themeTick}`}
-        tab={tab}
+        tab={renderedBaseTab}
         navTo={navTo}
         loading={loading}
         showGuide={showGuide}
-        hidden={!SWIPE_TAB_ORDER.includes(tab) || !!transactionFeedTab}
+        covered={!SWIPE_TAB_ORDER.includes(tab)}
+        hidden={!!transactionFeedTab}
         transactionFeedTab={transactionFeedTab}
         setTransactionFeedTab={setTransactionFeedTab}
       />

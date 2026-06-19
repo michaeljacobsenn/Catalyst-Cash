@@ -19,7 +19,12 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
   const [isDismissing, setIsDismissing] = useState(false);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [iframeReady, setIframeReady] = useState(false);
-  const [viewportHeight, setViewportHeight] = useState(() => (typeof window === "undefined" ? 900 : window.innerHeight || 900));
+  const [viewportSize, setViewportSize] = useState(() => ({
+    height: typeof window === "undefined" ? 900 : window.innerHeight || 900,
+    width: typeof window === "undefined" ? 390 : window.innerWidth || 390,
+  }));
+  const viewportHeight = viewportSize.height;
+  const compactGuideHeader = viewportSize.width <= 640;
   const paneY = useMotionValue(0);
   const panStartOffsetRef = useRef(0);
   const animationRef = useRef<ReturnType<typeof animate> | null>(null);
@@ -107,7 +112,10 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
   }, [animateClose]);
 
   useEffect(() => {
-    const handleResize = () => setViewportHeight(window.innerHeight || 900);
+    const handleResize = () => setViewportSize({
+      height: window.innerHeight || 900,
+      width: window.innerWidth || 390,
+    });
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
@@ -204,14 +212,16 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
             onPan={handleHeaderPan}
             onPanEnd={handleHeaderPanEnd}
             style={{
-              padding: `calc(env(safe-area-inset-top, 20px) + 6px) 14px 9px 14px`,
+              padding: compactGuideHeader
+                ? `calc(env(safe-area-inset-top, 20px) + 3px) 10px 6px`
+                : `calc(env(safe-area-inset-top, 20px) + 6px) 14px 9px`,
               background: headerPalette.surface,
               borderBottom: `1px solid ${headerPalette.line}`,
               flexShrink: 0,
               display: "grid",
-              gridTemplateColumns: "40px minmax(0, 1fr) 40px",
+              gridTemplateColumns: compactGuideHeader ? "36px minmax(0, 1fr) 36px" : "40px minmax(0, 1fr) 40px",
               alignItems: "center",
-              gap: 8,
+              gap: compactGuideHeader ? 4 : 8,
               userSelect: "none",
               touchAction: "none",
               position: "relative",
@@ -223,7 +233,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                 minWidth: 0,
                 display: "flex",
                 flexDirection: "column",
-                gap: 7,
+                gap: compactGuideHeader ? 4 : 7,
                 cursor: "grab",
                 touchAction: "none",
                 gridColumn: "2",
@@ -232,8 +242,8 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
               <div style={{ display: "flex", justifyContent: "center" }}>
                 <div
                   style={{
-                    width: 38,
-                    height: 5,
+                    width: compactGuideHeader ? 32 : 38,
+                    height: compactGuideHeader ? 4 : 5,
                     borderRadius: 999,
                     background: guideTheme === "light" ? "rgba(23,32,44,0.16)" : "rgba(255,255,255,0.16)",
                   }}
@@ -241,7 +251,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
               </div>
               <div style={{ minWidth: 0, textAlign: "center" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 9, flexWrap: "wrap" }}>
-                  <h1 style={{ fontSize: 18, fontWeight: 820, color: headerPalette.textPrimary, margin: 0, letterSpacing: 0, lineHeight: 1.05 }}>
+                  <h1 style={{ fontSize: compactGuideHeader ? 17 : 18, fontWeight: 820, color: headerPalette.textPrimary, margin: 0, letterSpacing: 0, lineHeight: 1.05 }}>
                     Catalyst Cash Guide
                   </h1>
                   <span
@@ -270,8 +280,8 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
               onTouchStart={(event) => event.stopPropagation()}
               onMouseDown={(event) => event.stopPropagation()}
               style={{
-                width: 40,
-                height: 40,
+                width: compactGuideHeader ? 36 : 40,
+                height: compactGuideHeader ? 36 : 40,
                 borderRadius: 999,
                 border: "none",
                 background: "transparent",
@@ -298,19 +308,19 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                 data-guide-method-section="true"
                 aria-labelledby="guide-method-title"
                 style={{
-                  padding: "15px 20px 14px",
+                  padding: compactGuideHeader ? "10px 12px 9px" : "15px 20px 14px",
                   borderBottom: `1px solid ${headerPalette.line}`,
                   background: headerPalette.surface,
                 }}
               >
                 <div style={{ maxWidth: 920, margin: "0 auto" }}>
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 10 }}>
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: compactGuideHeader ? 8 : 12, marginBottom: compactGuideHeader ? 7 : 10 }}>
                     <div
                       aria-hidden="true"
                       style={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: 12,
+                        width: compactGuideHeader ? 28 : 34,
+                        height: compactGuideHeader ? 28 : 34,
+                        borderRadius: compactGuideHeader ? 10 : 12,
                         display: "grid",
                         placeItems: "center",
                         color: headerPalette.badgeColor,
@@ -319,18 +329,18 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                         flexShrink: 0,
                       }}
                     >
-                      <UiGlyph glyph={CATALYST_METHOD_LOOP_GLYPH} size={16} />
+                      <UiGlyph glyph={CATALYST_METHOD_LOOP_GLYPH} size={compactGuideHeader ? 14 : 16} />
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <h2 id="guide-method-title" style={{ margin: 0, fontSize: 15, lineHeight: 1.25, fontWeight: 850, color: headerPalette.textPrimary }}>
+                      <h2 id="guide-method-title" style={{ margin: 0, fontSize: compactGuideHeader ? 13 : 15, lineHeight: 1.25, fontWeight: 850, color: headerPalette.textPrimary }}>
                         {educationCopy.methodTitle}
                       </h2>
-                      <p style={{ margin: "4px 0 0", fontSize: 12, lineHeight: 1.45, color: headerPalette.textSecondary }}>{educationCopy.guideIntro}</p>
+                      <p style={{ margin: compactGuideHeader ? "3px 0 0" : "4px 0 0", fontSize: compactGuideHeader ? 10.75 : 12, lineHeight: compactGuideHeader ? 1.35 : 1.45, color: headerPalette.textSecondary }}>{educationCopy.guideIntro}</p>
                       <span
                         style={{
                           display: "block",
-                          marginTop: 6,
-                          fontSize: 9.5,
+                          marginTop: compactGuideHeader ? 4 : 6,
+                          fontSize: compactGuideHeader ? 8 : 9.5,
                           color: headerPalette.textTertiary,
                           fontFamily: T.font.mono,
                           fontWeight: 700,
@@ -341,14 +351,31 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                       </span>
                     </div>
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
+                  <div
+                    data-guide-method-steps="true"
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: compactGuideHeader ? "repeat(3, minmax(0, 1fr))" : "repeat(auto-fit, minmax(180px, 1fr))",
+                      gap: compactGuideHeader ? 6 : 10,
+                    }}
+                  >
                     {educationCopy.methodSteps.map((step, index) => (
-                      <div key={step.id} style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr)", gap: 8, alignItems: "start" }}>
+                      <div
+                        key={step.id}
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: compactGuideHeader ? "1fr" : "28px minmax(0, 1fr)",
+                          gap: compactGuideHeader ? 4 : 8,
+                          alignItems: "start",
+                          justifyItems: compactGuideHeader ? "center" : undefined,
+                          textAlign: compactGuideHeader ? "center" : "left",
+                        }}
+                      >
                         <div
                           aria-hidden="true"
                           style={{
-                            width: 24,
-                            height: 24,
+                            width: compactGuideHeader ? 22 : 24,
+                            height: compactGuideHeader ? 22 : 24,
                             borderRadius: 8,
                             display: "grid",
                             placeItems: "center",
@@ -356,14 +383,25 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
                             border: `1px solid ${headerPalette.badgeBorder}`,
                           }}
                         >
-                          <UiGlyph glyph={step.glyph} size={13} />
+                          <UiGlyph glyph={step.glyph} size={compactGuideHeader ? 12 : 13} />
                         </div>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ display: "flex", gap: 6, alignItems: "baseline", flexWrap: "wrap" }}>
-                            <span style={{ fontSize: 9, fontFamily: T.font.mono, fontWeight: 800, color: headerPalette.textTertiary }}>0{index + 1}</span>
-                            <strong style={{ fontSize: 12, lineHeight: 1.25, color: headerPalette.textPrimary }}>{step.title}</strong>
+                          <div style={{ display: "flex", gap: compactGuideHeader ? 3 : 6, alignItems: "baseline", justifyContent: compactGuideHeader ? "center" : "flex-start", flexWrap: "wrap" }}>
+                            <span style={{ fontSize: compactGuideHeader ? 8 : 9, fontFamily: T.font.mono, fontWeight: 800, color: headerPalette.textTertiary }}>0{index + 1}</span>
+                            <strong style={{ fontSize: compactGuideHeader ? 10.5 : 12, lineHeight: 1.25, color: headerPalette.textPrimary }}>{step.title}</strong>
                           </div>
-                          <p style={{ margin: "3px 0 0", fontSize: 11, lineHeight: 1.35, color: headerPalette.textSecondary }}>{step.body}</p>
+                          <p
+                            data-guide-method-step-body="true"
+                            style={{
+                              display: compactGuideHeader ? "none" : "block",
+                              margin: "3px 0 0",
+                              fontSize: 11,
+                              lineHeight: 1.35,
+                              color: headerPalette.textSecondary,
+                            }}
+                          >
+                            {step.body}
+                          </p>
                         </div>
                       </div>
                     ))}

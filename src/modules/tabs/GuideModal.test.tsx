@@ -34,6 +34,7 @@ afterEach(() => {
   root = null;
   container?.remove();
   container = null;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
 });
 
 async function render(element: React.ReactNode) {
@@ -46,6 +47,18 @@ async function render(element: React.ReactNode) {
 }
 
 describe("GuideModal", () => {
+  it("compacts the method primer into a three-step strip on phones", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    await render(<GuideModal proEnabled onClose={vi.fn()} />);
+
+    const methodSteps = container?.querySelector('[data-guide-method-steps="true"]') as HTMLElement | null;
+    const stepBodies = Array.from(container?.querySelectorAll('[data-guide-method-step-body="true"]') || []) as HTMLElement[];
+
+    expect(methodSteps?.style.gridTemplateColumns).toContain("repeat(3");
+    expect(stepBodies).toHaveLength(3);
+    expect(stepBodies.every((body) => body.style.display === "none")).toBe(true);
+  });
+
   it("keeps only the compact title bar pinned and moves guide framing into the scroll body", async () => {
     await render(<GuideModal proEnabled={false} onClose={vi.fn()} />);
 

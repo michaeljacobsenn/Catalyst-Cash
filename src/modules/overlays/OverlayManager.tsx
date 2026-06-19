@@ -7,20 +7,20 @@
   import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
 import { useSwipeBack } from "../hooks/useSwipeGesture.js";
+import { preloadInputForm } from "../navigation/deferredNavigation.js";
   import { getModel } from "../providers.js";
 import InteractiveStackPane from "../navigation/InteractiveStackPane.js";
 
   import type { ToastApi } from "../Toast.js";
   import { ErrorBoundary } from "../ui.js";
 
-const loadInputForm = () => import("../tabs/InputForm.js");
 const loadResultsView = () => import("../tabs/ResultsView.js");
 const loadHistoryTab = () => import("../tabs/HistoryTab.js");
 const loadTransactionFeed = () => import("../tabs/TransactionFeed.js");
 const loadGuideModal = () => import("../tabs/GuideModal.js");
 const loadSettingsTab = () => import("../tabs/SettingsTab.js");
 
-const InputForm = lazy(loadInputForm);
+const InputForm = lazy(preloadInputForm);
 const ResultsView = lazy(loadResultsView);
 const HistoryTab = lazy(loadHistoryTab);
 const TransactionFeed = lazy(loadTransactionFeed);
@@ -141,16 +141,24 @@ export default function OverlayManager({
 
     const warmup = () => {
       void Promise.allSettled([
+        preloadInputForm(),
         loadResultsView(),
         loadTransactionFeed(),
         loadGuideModal(),
-      ]);
+      ]).then(() => {
+        setMountedOverlayTabs((prev) => {
+          if (prev.has("input")) return prev;
+          const next = new Set(prev);
+          next.add("input");
+          return next;
+        });
+      });
     };
 
     const idleId =
       typeof window.requestIdleCallback === "function"
-        ? window.requestIdleCallback(warmup, { timeout: 1600 })
-        : window.setTimeout(warmup, 260);
+        ? window.requestIdleCallback(warmup, { timeout: 900 })
+        : window.setTimeout(warmup, 500);
 
     return () => {
       if (typeof idleId !== "number" && typeof window.cancelIdleCallback === "function") {

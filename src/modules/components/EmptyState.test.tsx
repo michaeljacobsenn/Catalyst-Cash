@@ -48,10 +48,14 @@ describe("EmptyState", () => {
     render(<EmptyState icon={Search} title="No audits yet" description="Run an audit to see results." />);
 
     const emptyState = container?.querySelector("[data-empty-state-variant]") as HTMLElement | null;
-    expect(container?.querySelector("[data-empty-state-glow]")).toBeNull();
-    expect(emptyState?.style.background).toContain("radial-gradient");
+    const glowLayer = container?.querySelector("[data-empty-state-glow='ambient']") as HTMLElement | null;
+    expect(emptyState?.style.background).toBe("transparent");
     expect(emptyState?.style.filter).toBe("");
     expect(emptyState?.style.backfaceVisibility).toBe("hidden");
+    expect(glowLayer?.style.background).toContain("radial-gradient");
+    expect(glowLayer?.style.inset).toContain("-");
+    expect(glowLayer?.style.filter).toBe("");
+    expect(glowLayer?.style.backfaceVisibility).toBe("hidden");
   });
 
   it("fires primary and secondary actions and exposes illustration alt text", () => {
