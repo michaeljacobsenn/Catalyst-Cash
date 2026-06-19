@@ -131,11 +131,15 @@ export default function OverlayManager({
   const { setAiModel } = useSettings() as { setAiModel: (m: string) => void };
   const onShowGuide = useCallback(() => setShowGuide(true), [setShowGuide]);
   const [settingsCanDismiss, setSettingsCanDismiss] = useState(true);
+  const [guideMounted, setGuideMounted] = useState(showGuide);
   const [mountedOverlayTabs, setMountedOverlayTabs] = useState<Set<AppTab>>(() => {
     const next = new Set<AppTab>();
     if (tab === "input" || tab === "history") next.add(tab);
     return next;
   });
+  useEffect(() => {
+    if (showGuide) setGuideMounted(true);
+  }, [showGuide]);
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
 
@@ -246,9 +250,16 @@ export default function OverlayManager({
 
   return (
     <>
-      {showGuide && (
+      {guideMounted && (
         <Suspense fallback={null}>
-          <GuideModal onClose={() => setShowGuide(false)} proEnabled={proEnabled} />
+          <GuideModal
+            onDismissStart={() => setShowGuide(false)}
+            onClose={() => {
+              setGuideMounted(false);
+              setShowGuide(false);
+            }}
+            proEnabled={proEnabled}
+          />
         </Suspense>
       )}
 

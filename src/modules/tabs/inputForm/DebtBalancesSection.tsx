@@ -54,11 +54,12 @@ interface DebtBalancesSectionProps {
   onResetDebtOverride: (index: number, cardId: string, liveBalance: number) => void;
   onChangeDebtBalance: (index: number, value: MoneyInput) => void;
   onAddCardAccount?: () => void;
+  cardDisplayNames?: Record<string, string>;
 }
 
 const Mono = UIMono as unknown as (props: MonoProps) => ReactNode;
 const CustomSelect = UICustomSelect as unknown as (props: CustomSelectProps) => ReactNode;
-const DEBT_ROW_GRID = "minmax(0, 1fr) minmax(112px, 168px) 34px";
+const DEBT_ROW_GRID = "minmax(0, 1fr) minmax(76px, 112px) 34px";
 const AUDIT_SECTION_HEADER_PADDING = `${T.spacing.sm}px ${T.spacing.md}px`;
 const AUDIT_ACTION_HEIGHT = 24;
 const AUDIT_ADD_BUTTON_WIDTH = 96;
@@ -78,15 +79,16 @@ export function DebtBalancesSection({
   onResetDebtOverride,
   onChangeDebtBalance,
   onAddCardAccount,
+  cardDisplayNames = {},
 }: DebtBalancesSectionProps) {
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
   const privacyMode = usePrivacyMode();
   const rowActionSize = isTablet ? 36 : 34;
   const stackHeaderActions = isTablet || isNarrowPhone;
   const debtRowGrid = isNarrowPhone
-    ? `minmax(0, 1fr) minmax(96px, 168px) ${rowActionSize}px`
+    ? `minmax(0, 1fr) minmax(72px, 104px) ${rowActionSize}px`
     : isTablet
-      ? "minmax(0, 1fr) minmax(136px, 188px) 36px"
+      ? "minmax(0, 1fr) minmax(104px, 136px) 36px"
       : DEBT_ROW_GRID;
   const addableOptions = useMemo(
     () =>
@@ -105,7 +107,7 @@ export function DebtBalancesSection({
   const summaryMonoSize = isNarrowPhone ? 11.5 : 12.5;
   const childRowPadding = isNarrowPhone
     ? `${T.spacing.md}px 0 ${T.spacing.md}px 36px`
-    : `${T.spacing.md}px 0 ${T.spacing.md}px 46px`;
+    : `${T.spacing.md}px 0 ${T.spacing.md}px 38px`;
   const sectionTitle = isNarrowPhone ? "Credit Cards" : "Credit Card Balances";
   const sectionAccent = T.accent.portfolioDebt || T.status.amber;
   const displayMoney = (value: number) => {
@@ -268,7 +270,8 @@ export function DebtBalancesSection({
             const liveBalance = debt.cardId ? liveDebtBalanceByCardId.get(debt.cardId) : undefined;
             const hasLiveBalance = liveBalance !== undefined;
             const isOverridden = Boolean(debt.cardId && debtOverrides[debt.cardId]);
-            const displayName = debt.name || (debt.cardId ? debt.cardId : `Card ${index + 1}`);
+            const fullName = debt.name || (debt.cardId ? debt.cardId : `Card ${index + 1}`);
+            const displayName = debt.cardId ? cardDisplayNames[debt.cardId] || fullName : fullName;
             const isCardSelected = Boolean(debt.cardId);
 
             return (
@@ -379,7 +382,7 @@ export function DebtBalancesSection({
                     </button>
                     <button
                       type="button"
-                      aria-label={`Remove ${displayName} from this audit`}
+                      aria-label={`Remove ${fullName} from this audit`}
                       onClick={() => onRemoveDebtRow(index)}
                       style={{
                         width: rowActionSize,
@@ -427,7 +430,7 @@ export function DebtBalancesSection({
                     )}
                     <button
                       type="button"
-                      aria-label={`Remove ${displayName} from this audit`}
+                      aria-label={`Remove ${fullName} from this audit`}
                       onClick={() => onRemoveDebtRow(index)}
                       style={{
                         width: rowActionSize,
@@ -517,7 +520,7 @@ export function DebtBalancesSection({
 
                     <button
                       type="button"
-                      aria-label={`Remove ${displayName} from this audit`}
+                    aria-label={`Remove ${fullName} from this audit`}
                       onClick={() => onRemoveDebtRow(index)}
                       style={{
                         width: rowActionSize,

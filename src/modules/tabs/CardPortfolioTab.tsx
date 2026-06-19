@@ -41,8 +41,8 @@ import {
   mergeUniqueById,
   remapRenewalPaymentIds,
 } from "../portfolio/cardVault/model.js";
-import EmptyState from "../components/EmptyState.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
+import EmptyState, { EmptyStateActionButton, EmptyStateActionRail } from "../components/EmptyState.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import {
   formatPlaidSyncDateTimeLabel,
   getLatestPlaidSyncDate,
@@ -1383,60 +1383,14 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
               action={(
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9 }}>
                   {ENABLE_PLAID ? (
-                    <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
-                      <button
-                        type="button"
-                        onClick={() => openSheet()}
-                        className="hover-lift"
-                        style={{
-                          minHeight: 44,
-                          height: 44,
-                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                          padding: "0 18px",
-                          borderRadius: 20,
-                          border: `1px solid ${T.accent.emerald}30`,
-                          background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
-                          color: "#fff",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: 13,
-                          fontWeight: 900,
-                          lineHeight: 1,
-                          cursor: "pointer",
-                          boxShadow: "none",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
+                    <EmptyStateActionRail>
+                      <EmptyStateActionButton onClick={() => openSheet()}>
                         Add an account
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { void handlePlaidConnect(); }}
-                        className="hover-lift"
-                        style={{
-                          minHeight: 44,
-                          height: 44,
-                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                          padding: "0 18px",
-                          borderRadius: 20,
-                          border: `1px solid ${T.border.default}`,
-                          background: T.bg.surface,
-                          color: T.text.primary,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: 13,
-                          fontWeight: 900,
-                          lineHeight: 1,
-                          cursor: "pointer",
-                          boxShadow: "none",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
+                      </EmptyStateActionButton>
+                      <EmptyStateActionButton variant="secondary" withDivider onClick={() => { void handlePlaidConnect(); }}>
                         Link with Plaid
-                      </button>
-                    </div>
+                      </EmptyStateActionButton>
+                    </EmptyStateActionRail>
                   ) : null}
                   <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={Boolean(isTest)} />
                 </div>

@@ -11,10 +11,11 @@ const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 
 interface GuideModalProps {
   onClose?: () => void;
+  onDismissStart?: () => void;
   proEnabled?: boolean;
 }
 
-export default function GuideModal({ onClose: onExplicitClose, proEnabled = false }: GuideModalProps) {
+export default function GuideModal({ onClose: onExplicitClose, onDismissStart, proEnabled = false }: GuideModalProps) {
   const educationCopy = getEducationCopy();
   const [isDismissing, setIsDismissing] = useState(false);
   const [showUpgrade, setShowUpgrade] = useState(false);
@@ -54,6 +55,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
   const animateClose = useCallback((velocity = 0) => {
     if (isDismissing) return;
     setIsDismissing(true);
+    onDismissStart?.();
     stopSheetAnimation();
     animationRef.current = animate(paneY, dismissTarget, {
       type: "spring",
@@ -63,7 +65,7 @@ export default function GuideModal({ onClose: onExplicitClose, proEnabled = fals
       velocity,
       onComplete: finalizeClose,
     });
-  }, [dismissTarget, finalizeClose, isDismissing, paneY, stopSheetAnimation]);
+  }, [dismissTarget, finalizeClose, isDismissing, onDismissStart, paneY, stopSheetAnimation]);
 
   const handleHeaderPanStart = useCallback(() => {
     if (isDismissing) return;

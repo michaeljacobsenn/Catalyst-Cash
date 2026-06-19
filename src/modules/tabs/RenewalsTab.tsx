@@ -13,7 +13,7 @@ import { createPortal } from "react-dom";
 import type { Renewal } from "../../types/index.js";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
-import { EmptyState as UIEmptyState } from "../components.js";
+import { EmptyState as UIEmptyState, EmptyStateActionButton, EmptyStateActionRail } from "../components.js";
 import { Button } from "../components/Button.js";
 import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import { SignalCard, type SignalCardProps, type SignalSeverity } from "../components/SignalCard.js";
@@ -1580,16 +1580,17 @@ export default memo(function RenewalsTab({
               description="Add your recurring bills and subscriptions to see a clear monthly forecast across all accounts."
               action={
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9 }}>
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      setAddStep(0);
-                      setShowAdd(true);
-                    }}
-                    style={{ minHeight: 44, height: 44, minWidth: 176, borderRadius: 20, fontSize: 13 }}
-                  >
-                    Add an Expense
-                  </Button>
+                  <EmptyStateActionRail>
+                    <EmptyStateActionButton
+                      icon={<Plus size={14} strokeWidth={2.4} />}
+                      onClick={() => {
+                        setAddStep(0);
+                        setShowAdd(true);
+                      }}
+                    >
+                      Add an Expense
+                    </EmptyStateActionButton>
+                  </EmptyStateActionRail>
                   <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={isDemo} />
                 </div>
               }

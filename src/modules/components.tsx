@@ -11,7 +11,7 @@ export {
   TabSkeleton,
 } from "./components/primitives.js";
 export { default as CustomSelect } from "./components/CustomSelect.js";
-export { default as EmptyState } from "./components/EmptyState.js";
+export { default as EmptyState, EmptyStateActionButton, EmptyStateActionRail } from "./components/EmptyState.js";
 export { default as HeroMetric } from "./components/HeroMetric.js";
 export { default as ScoreRing } from "./components/ScoreRing.js";
 export { default as StatCard } from "./components/StatCard.js";

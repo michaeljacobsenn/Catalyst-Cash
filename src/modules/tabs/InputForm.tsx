@@ -730,6 +730,14 @@ export default function InputForm({
 
 
   const cardOptions = useMemo<SelectGroup[]>(() => buildCardSelectGroups(cards || [], getShortCardLabel), [cards]);
+  const cardDisplayNamesById = useMemo(() => {
+    const sourceCards = cards || [];
+    return sourceCards.reduce<Record<string, string>>((labels, card) => {
+      if (!card?.id) return labels;
+      labels[String(card.id)] = getShortCardLabel(sourceCards, card) || resolveCardLabel(sourceCards, String(card.id), card.name || "");
+      return labels;
+    }, {});
+  }, [cards]);
   const lastAuditSeedKey = useMemo(() => {
     if (!hasReusableAuditSeed(lastAudit)) return null;
     return `${String(lastAudit?.ts || lastAudit?.date || "seed")}:${lastAudit?.isTest ? "test" : "live"}`;
@@ -1474,6 +1482,7 @@ export default function InputForm({
           onResetDebtOverride={resetDebtOverride}
           onChangeDebtBalance={(index, value) => sD(index, "balance", value)}
           onAddCardAccount={openAuditAccountSheet}
+          cardDisplayNames={cardDisplayNamesById}
         />
 
         {showInvestmentSection && (

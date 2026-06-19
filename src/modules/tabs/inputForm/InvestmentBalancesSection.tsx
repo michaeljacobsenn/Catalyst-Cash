@@ -8,7 +8,7 @@ import { fmt } from "../../utils.js";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout.js";
 import { InlineOverrideMoneyInput } from "./InlineOverrideMoneyInput";
 import { SectionAddControl } from "./SectionAddControl";
-import type { InputFormState, InvestmentAuditSource } from "./model.js";
+import { getInvestmentAuditSourceDisplayLabel, type InputFormState, type InvestmentAuditSource } from "./model.js";
 import { sanitizeDollar, toNumber, type MoneyInput } from "./utils.js";
 
 interface MonoProps {
@@ -30,7 +30,7 @@ interface InvestmentBalancesSectionProps {
 }
 
 const Mono = UIMono as unknown as (props: MonoProps) => ReactNode;
-const INVESTMENT_ROW_GRID = "minmax(0, 1fr) minmax(112px, 168px) 34px";
+const INVESTMENT_ROW_GRID = "minmax(0, 1fr) minmax(76px, 112px) 34px";
 const AUDIT_ACTION_HEIGHT = 24;
 const AUDIT_ACTION_WIDTH = 96;
 
@@ -47,9 +47,9 @@ export function InvestmentBalancesSection({
   const rowActionSize = isTablet ? 36 : 34;
   const stackHeaderActions = isTablet || isNarrowPhone;
   const investmentRowGrid = isNarrowPhone
-    ? `minmax(0, 1fr) minmax(96px, 168px) ${rowActionSize}px`
+    ? `minmax(0, 1fr) minmax(72px, 104px) ${rowActionSize}px`
     : isTablet
-      ? "minmax(0, 1fr) minmax(136px, 188px) 36px"
+      ? "minmax(0, 1fr) minmax(104px, 136px) 36px"
       : INVESTMENT_ROW_GRID;
   const addableFields = useMemo(
     () =>
@@ -69,7 +69,7 @@ export function InvestmentBalancesSection({
   const summaryMonoSize = isNarrowPhone ? 11.5 : 12.5;
   const childRowPadding = isNarrowPhone
     ? `${T.spacing.md}px 0 ${T.spacing.md}px 36px`
-    : `${T.spacing.md}px 0 ${T.spacing.md}px 46px`;
+    : `${T.spacing.md}px 0 ${T.spacing.md}px 38px`;
   const sectionTitle = isNarrowPhone ? "Investments" : "Investment Balances";
   const sectionAccent = T.accent.portfolioAsset || T.status.green;
   const actionClusterStyle: CSSProperties = {
@@ -209,6 +209,7 @@ export function InvestmentBalancesSection({
           </div>
         )}
         {visibleSources.map((source, index) => {
+          const displayLabel = getInvestmentAuditSourceDisplayLabel(source);
           const showManualInput = Boolean(source.editable && source.formKey);
           const resolvedDisplayValue = showManualInput
             ? toNumber(formValues[source.formKey as "roth" | "brokerage" | "k401Balance"])
@@ -237,8 +238,11 @@ export function InvestmentBalancesSection({
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 7, minWidth: 0 }}>
                   <div style={{ width: 6, height: 6, borderRadius: 3, background: sectionAccent, flexShrink: 0, marginTop: 4 }} />
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: T.text.primary, lineHeight: 1.3 }}>
-                      {source.label}
+                    <div
+                      title={source.label}
+                      style={{ fontSize: 12, fontWeight: 700, color: T.text.primary, lineHeight: 1.3 }}
+                    >
+                      {displayLabel}
                     </div>
                     <div style={{ fontSize: 10, color: T.text.dim, marginTop: 2 }}>
                       {source.detail}

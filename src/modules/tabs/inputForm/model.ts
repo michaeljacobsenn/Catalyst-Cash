@@ -124,10 +124,27 @@ const INVESTMENT_BUCKET_META = {
 type InvestmentAuditBucket = keyof typeof INVESTMENT_BUCKET_META;
 type EditableInvestmentAuditBucket = Extract<InvestmentAuditBucket, "roth" | "brokerage" | "k401">;
 
+const INVESTMENT_MASK_RE = /(?:\*{2,}|•{2,}|x{2,}|ending\s+in\s+|last\s*4\s*)?(\d{4})(?!\d)/i;
+
 function hasEditableInvestmentFormKey(
   meta: (typeof INVESTMENT_BUCKET_META)[InvestmentAuditBucket]
 ): meta is (typeof INVESTMENT_BUCKET_META)[EditableInvestmentAuditBucket] {
   return "formKey" in meta;
+}
+
+export function getInvestmentAuditSourceDisplayLabel(source: InvestmentAuditSource): string {
+  const rawLabel = String(source?.label || "").trim();
+  if (!source || source.sourceType !== "plaid-account") return rawLabel;
+  const bucketLabel = INVESTMENT_BUCKET_META[source.bucket]?.label || rawLabel || "Investment";
+  const mask = rawLabel.match(INVESTMENT_MASK_RE)?.[1];
+  if (mask) return `${bucketLabel} ••••${mask}`;
+  if (!rawLabel) return bucketLabel;
+  const normalizedLabel = rawLabel.toLowerCase();
+  const normalizedBucket = bucketLabel.toLowerCase();
+  if (rawLabel.length > 24 || normalizedLabel.includes(normalizedBucket)) {
+    return bucketLabel;
+  }
+  return rawLabel;
 }
 
 function getPlaidInvestmentAmount(account: Partial<PlaidInvestmentAccount> | null | undefined) {

@@ -1,7 +1,7 @@
   import { lazy,memo,Suspense,useState } from "react";
   import type { AuditRecord } from "../../types/index.js";
-  import { EmptyState } from "../components.js";
-  import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
+  import { EmptyState, EmptyStateActionButton, EmptyStateActionRail } from "../components.js";
+  import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { T } from "../constants.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { useNavigation } from "../contexts/NavigationContext.js";
@@ -169,34 +169,11 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                   description="Your first briefing becomes the baseline for future trend reads."
                   action={(
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9 }}>
-                      <button type="button"
-                        onClick={onRunAudit}
-                        className="hover-btn"
-                        style={{
-                          minHeight: 44,
-                          height: 44,
-                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                          padding: "0 18px",
-                          borderRadius: 20,
-                          border: `1px solid ${SECTION_TONES.primary}46`,
-                          background: T.accent.gradient,
-                          color: "#fff",
-                          fontSize: 13,
-                          fontWeight: 900,
-                          cursor: "pointer",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: 10,
-                          width: "auto",
-                          maxWidth: "100%",
-                          boxShadow: `0 12px 28px ${T.accent.primary}24`,
-                          transition: "transform .2s cubic-bezier(.16,1,.3,1), opacity .2s cubic-bezier(.16,1,.3,1), background-color .2s cubic-bezier(.16,1,.3,1), border-color .2s cubic-bezier(.16,1,.3,1), color .2s cubic-bezier(.16,1,.3,1), box-shadow .2s cubic-bezier(.16,1,.3,1)",
-                        }}
-                      >
-                        <Plus size={17} strokeWidth={2.5} />
-                        {online ? "Run New Audit" : "Prepare Next Audit"}
-                      </button>
+                      <EmptyStateActionRail>
+                        <EmptyStateActionButton onClick={onRunAudit} icon={<Plus size={15} strokeWidth={2.5} />}>
+                          {online ? "Run New Audit" : "Prepare Next Audit"}
+                        </EmptyStateActionButton>
+                      </EmptyStateActionRail>
 
                       {current?.isTest ? null : <EmptyStateDemoAction onDemoAudit={onDemoAudit} />}
 
@@ -221,31 +198,17 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
           </div>
         ) : (
           <>
-            {/* ═══ 1. PRIMARY CTA ═══ */}
-            <button type="button"
-              onClick={onRunAudit}
-              className="hover-btn"
-              style={{
-                width: "100%",
-                padding: "14px 16px",
-                borderRadius: T.radius.lg,
-                border: `1px solid ${SECTION_TONES.primary}42`,
-                background: T.accent.gradient,
-                color: "#fff",
-                fontSize: 14,
-                fontWeight: 900,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 10,
-                boxShadow: `0 12px 28px ${T.accent.primary}24`,
-                transition: "transform .2s cubic-bezier(.16,1,.3,1), opacity .2s cubic-bezier(.16,1,.3,1), background-color .2s cubic-bezier(.16,1,.3,1), border-color .2s cubic-bezier(.16,1,.3,1), color .2s cubic-bezier(.16,1,.3,1), box-shadow .2s cubic-bezier(.16,1,.3,1)",
-              }}
-            >
-              <Plus size={18} strokeWidth={2.5} />
-              {online ? "Run New Audit" : "Prepare Next Audit"}
-            </button>
+            {/* ═══ 1. PRIMARY ACTIONS ═══ */}
+            <div style={{ display: "flex", justifyContent: "center", width: "100%" }}>
+              <EmptyStateActionRail style={{ width: "min(100%, 420px)" }}>
+                <EmptyStateActionButton onClick={onRunAudit} icon={<Plus size={15} strokeWidth={2.5} />}>
+                  {online ? "Run New Audit" : "Prepare Next Audit"}
+                </EmptyStateActionButton>
+                <EmptyStateActionButton variant="secondary" withDivider onClick={onOpenHistory} icon={<Activity size={15} strokeWidth={2.2} />}>
+                  Audit History
+                </EmptyStateActionButton>
+              </EmptyStateActionRail>
+            </div>
 
             {!online && (
               <div style={{ marginTop: 8, textAlign: "center", fontSize: 11, color: T.text.secondary, lineHeight: 1.5 }}>
@@ -283,30 +246,6 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                 )}
               </div>
             ) : null}
-
-            <button type="button"
-              onClick={onOpenHistory}
-              style={{
-                width: "100%",
-                marginTop: 10,
-                padding: "12px 14px",
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.default}`,
-                background: T.bg.surface,
-                color: T.text.primary,
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                boxShadow: "none",
-              }}
-            >
-              <Activity size={15} strokeWidth={2.2} />
-              Audit History
-            </button>
 
             {/* ═══ 5. HISTORY ARCHIVE ═══ */}
             <div style={{ marginTop: 26, ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 12, padding: "14px 0 0" }) }}>

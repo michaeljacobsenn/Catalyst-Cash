@@ -190,10 +190,10 @@ describe("audit setup narrow item rows", () => {
           onRestoreAccount={vi.fn()}
         />
         <DebtBalancesSection
-          debts={[{ cardId: "card-1", name: "Chase Freedom", balance: 1250 }]}
+          debts={[{ cardId: "card-1", name: "American Express Blue Business Plus Card", balance: 1250 }]}
           hasAvailableCards={true}
           addableDebtCards={[]}
-          cardOptions={[{ label: "Chase", options: [{ value: "card-1", label: "Freedom" }] }]}
+          cardOptions={[{ label: "American Express", options: [{ value: "card-1", label: "Blue Biz Plus" }] }]}
           liveDebtBalanceByCardId={new Map([["card-1", 1250]])}
           debtOverrides={{}}
           totalBalance={1250}
@@ -203,6 +203,7 @@ describe("audit setup narrow item rows", () => {
           onEnableDebtOverride={vi.fn()}
           onResetDebtOverride={vi.fn()}
           onChangeDebtBalance={vi.fn()}
+          cardDisplayNames={{ "card-1": "Blue Biz Plus" }}
         />
         <InvestmentBalancesSection
           visibleSources={[
@@ -228,7 +229,8 @@ describe("audit setup narrow item rows", () => {
     );
 
     expectInlineNarrowDeleteRow("Remove Primary Checking from this audit", 3);
-    expectInlineNarrowDeleteRow("Remove Chase Freedom from this audit", 3);
+    expectInlineNarrowDeleteRow("Remove American Express Blue Business Plus Card from this audit", 3);
+    expect(document.body.textContent).toContain("Blue Biz Plus");
     expectInlineNarrowDeleteRow("Remove Brokerage from this audit", 3);
   });
 });

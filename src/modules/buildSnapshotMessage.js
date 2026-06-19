@@ -92,6 +92,8 @@ export function buildSnapshotMessage({
   const hasSelectedInvestmentSources = selectedInvestments.some((investment) =>
     ["roth", "brokerage", "k401", "hsa", "crypto"].includes(normalizeInvestmentBucket(investment?.bucket))
   );
+  const hasExplicitInvestmentSelection = form?.investmentSelectionMode === "audit-setup";
+  const useSelectedInvestmentSources = hasExplicitInvestmentSelection || hasSelectedInvestmentSources;
   const toNum = v => {
     const n = parseFloat((v || "").toString().replace(/,/g, ""));
     return isNaN(n) ? 0 : n;
@@ -322,28 +324,28 @@ export function buildSnapshotMessage({
   const selectedBrokerage = selectedInvestmentTotal("brokerage");
   const selectedK401 = selectedInvestmentTotal("k401");
   const selectedCrypto = selectedInvestmentTotal("crypto");
-  const effectiveRoth = hasSelectedInvestmentSources
+  const effectiveRoth = useSelectedInvestmentSources
     ? (selectedRoth > 0 ? selectedRoth.toFixed(2) : "")
     : !activeConfig.overrideRothValue && preferredRoth.value > 0
       ? preferredRoth.value.toFixed(2)
       : form.roth;
-  const effectiveBrokerage = hasSelectedInvestmentSources
+  const effectiveBrokerage = useSelectedInvestmentSources
     ? (selectedBrokerage > 0 ? selectedBrokerage.toFixed(2) : "")
     : !activeConfig.overrideBrokerageValue && preferredBrokerage.value > 0
       ? preferredBrokerage.value.toFixed(2)
       : form.brokerage;
-  const effectiveK401 = hasSelectedInvestmentSources
+  const effectiveK401 = useSelectedInvestmentSources
     ? (selectedK401 > 0 ? selectedK401.toFixed(2) : "")
     : !activeConfig.override401kValue && preferredK401.value > 0
       ? preferredK401.value.toFixed(2)
       : form.k401Balance || activeConfig.k401Balance || 0;
-  const effectiveCrypto = hasSelectedInvestmentSources
+  const effectiveCrypto = useSelectedInvestmentSources
     ? (selectedCrypto > 0 ? selectedCrypto.toFixed(2) : "")
     : preferredCrypto.value > 0
       ? preferredCrypto.value.toFixed(2)
       : "";
   if (effectiveRoth) {
-    const rothIsSelected = hasSelectedInvestmentSources;
+    const rothIsSelected = useSelectedInvestmentSources;
     const rothIsLive = !rothIsSelected && !activeConfig.overrideRothValue && preferredRoth.value > 0;
     const rothFormVal = Number(form.roth) || 0;
     const rothEffVal = Number(effectiveRoth) || 0;
@@ -355,7 +357,7 @@ export function buildSnapshotMessage({
     );
   }
   if (activeConfig.trackBrokerage && effectiveBrokerage) {
-    const brokIsSelected = hasSelectedInvestmentSources;
+    const brokIsSelected = useSelectedInvestmentSources;
     const brokIsLive = !brokIsSelected && !activeConfig.overrideBrokerageValue && preferredBrokerage.value > 0;
     const brokFormVal = Number(form.brokerage) || 0;
     const brokEffVal = Number(effectiveBrokerage) || 0;
@@ -366,34 +368,34 @@ export function buildSnapshotMessage({
       `Brokerage: $${effectiveBrokerage}${brokIsSelected ? " (selected)" : brokIsLive ? " (live)" : ""}${brokDivergence}`
     );
   }
-  if (activeConfig.trackRothContributions) {
+  if (activeConfig.trackRothContributions && (!useSelectedInvestmentSources || selectedRoth > 0)) {
     headerLines.push(`Roth YTD Contributed: $${activeConfig.rothContributedYTD || 0}`);
     headerLines.push(`Roth Annual Limit: $${activeConfig.rothAnnualLimit || 0}`);
   }
-  if (activeConfig.track401k) {
+  if (activeConfig.track401k && (!useSelectedInvestmentSources || selectedK401 > 0)) {
     headerLines.push(
-      `401k Balance: $${effectiveK401}${hasSelectedInvestmentSources ? " (selected)" : (!activeConfig.override401kValue && preferredK401.value > 0) ? " (live)" : ""}`
+      `401k Balance: $${effectiveK401}${useSelectedInvestmentSources ? " (selected)" : (!activeConfig.override401kValue && preferredK401.value > 0) ? " (live)" : ""}`
     );
     headerLines.push(`401k YTD Contributed: $${activeConfig.k401ContributedYTD || 0}`);
     headerLines.push(`401k Annual Limit: $${activeConfig.k401AnnualLimit || 0}`);
   }
   if (effectiveCrypto) {
     headerLines.push(
-      `Crypto Portfolio: $${effectiveCrypto}${hasSelectedInvestmentSources ? " (selected)" : preferredCrypto.value > 0 ? " (live)" : ""}`
+      `Crypto Portfolio: $${effectiveCrypto}${useSelectedInvestmentSources ? " (selected)" : preferredCrypto.value > 0 ? " (live)" : ""}`
     );
   }
-  if (activeConfig.trackHSA || selectedInvestmentTotal("hsa") > 0) {
+  if ((!useSelectedInvestmentSources && activeConfig.trackHSA) || selectedInvestmentTotal("hsa") > 0) {
     const preferredHsa = getPreferredInvestmentBucketValue({ manualValue: manualBucketValue("hsa"), plaidValue: plaidBucketTotal("hsa") });
     const selectedHsa = selectedInvestmentTotal("hsa");
     const effectiveHSA =
-      hasSelectedInvestmentSources
+      useSelectedInvestmentSources
         ? (selectedHsa > 0 ? selectedHsa.toFixed(2) : "")
         : !activeConfig.overrideHSAValue && preferredHsa.value > 0
         ? preferredHsa.value.toFixed(2)
         : activeConfig.hsaBalance || 0;
     if (effectiveHSA) {
       headerLines.push(
-        `HSA Balance: $${effectiveHSA}${hasSelectedInvestmentSources ? " (selected)" : (!activeConfig.overrideHSAValue && preferredHsa.value > 0) ? " (live)" : ""}`
+        `HSA Balance: $${effectiveHSA}${useSelectedInvestmentSources ? " (selected)" : (!activeConfig.overrideHSAValue && preferredHsa.value > 0) ? " (live)" : ""}`
       );
     }
     if (activeConfig.trackHSA) {

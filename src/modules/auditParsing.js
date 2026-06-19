@@ -1757,6 +1757,14 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
     });
   }
 
+  const repairedInvestmentNetWorth = parseCurrency(parsed?.investments?.netWorth) ?? parseCurrency(parsed?.investments?.balance);
+  if (repairedInvestmentNetWorth != null && parsed.netWorth == null) {
+    parsed.netWorth = repairedInvestmentNetWorth;
+    if (parsed.structured && typeof parsed.structured === "object" && parsed.structured.netWorth == null) {
+      parsed.structured.netWorth = repairedInvestmentNetWorth;
+    }
+  }
+
   const existingCanonicalGateStatus = canonicalizeInvestmentGateStatusLabel(parsed?.investments?.gateStatus);
   const repairedCanonicalGateStatus = canonicalizeInvestmentGateStatusLabel(repairedGateStatus);
   if (

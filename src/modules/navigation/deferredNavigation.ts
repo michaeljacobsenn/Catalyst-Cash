@@ -11,9 +11,5 @@ export function deferInputNavigation(
     navigate();
     return;
   }
-  if (typeof window.requestAnimationFrame === "function") {
-    window.requestAnimationFrame(() => window.setTimeout(navigate, 0));
-    return;
-  }
-  window.setTimeout(navigate, 0);
+  navigate();
 }

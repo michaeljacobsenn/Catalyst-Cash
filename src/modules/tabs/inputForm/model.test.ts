@@ -13,6 +13,7 @@ import {
   buildInvestmentAuditFields,
   buildInvestmentAuditSources,
   buildResolvedInvestmentSnapshot,
+  getInvestmentAuditSourceDisplayLabel,
   filterCashAccountMeta,
   getEffectiveDebtTotal,
   getEffectiveCashAccountTotal,
@@ -257,6 +258,34 @@ describe("input form model helpers", () => {
       expect.objectContaining({ key: "brokerage", enabled: false, override: true }),
       expect.objectContaining({ key: "k401", enabled: true, autoValue: 7800, override: false }),
     ]);
+  });
+
+  it("getInvestmentAuditSourceDisplayLabel compacts verbose linked investment account names", () => {
+    expect(
+      getInvestmentAuditSourceDisplayLabel({
+        id: "plaid-investment:vanguard-roth",
+        bucket: "roth",
+        label: "MICHAEL LEE JACOBSEN - Roth IRA Brokerage Account - ****3032",
+        detail: "Vanguard · linked account",
+        accent: "#43F19A",
+        amount: 7077.21,
+        sourceType: "plaid-account",
+        editable: false,
+      })
+    ).toBe("Roth IRA ••••3032");
+
+    expect(
+      getInvestmentAuditSourceDisplayLabel({
+        id: "plaid-investment:vanguard-brokerage",
+        bucket: "brokerage",
+        label: "Vanguard Brokerage Account",
+        detail: "Vanguard · linked account",
+        accent: "#43F19A",
+        amount: 0,
+        sourceType: "plaid-account",
+        editable: false,
+      })
+    ).toBe("Brokerage");
   });
 
   it("splitInvestmentAuditFields keeps overridden or non-empty rows visible and hides deleted rows", () => {

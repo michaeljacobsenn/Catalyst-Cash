@@ -30,6 +30,20 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../components/EmptyState.js", () => ({
+  EmptyStateActionButton: ({
+    children,
+    icon,
+    tone,
+    variant,
+    withDivider,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon?: React.ReactNode; tone?: string; variant?: string; withDivider?: boolean }) => (
+    <button type="button" {...props}>
+      {icon}
+      {children}
+    </button>
+  ),
+  EmptyStateActionRail: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   default: ({ title, description, action, teachingHint }: { title: string; description: string; action?: React.ReactNode; teachingHint?: React.ReactNode }) => (
     <section>
       <h2>{title}</h2>

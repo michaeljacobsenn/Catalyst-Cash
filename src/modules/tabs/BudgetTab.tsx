@@ -1,8 +1,8 @@
 import { Suspense, lazy, useCallback, useMemo, useState } from "react";
 
 import { DynamicFitText } from "../components/DynamicFitText.js";
-import EmptyState from "../components/EmptyState.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
+import EmptyState, { EmptyStateActionButton, EmptyStateActionRail } from "../components/EmptyState.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import { HeroMetric } from "../components/HeroMetric.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
@@ -390,68 +390,44 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                     action={
                       <div
                         style={{
-                          display: "grid",
-                          gridTemplateColumns: isNarrowPhone || !hasSeedSources ? "1fr" : "minmax(0, 1fr) auto",
-                          gap: 10,
-                          width: hasSeedSources ? (isNarrowPhone ? "min(100%, calc(100vw - 48px))" : "min(620px, calc(100vw - 96px))") : "min(100%, 360px)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 9,
+                          width: isNarrowPhone ? "min(100%, calc(100vw - 48px))" : "auto",
                           alignItems: "center",
-                          justifyItems: "center",
                           justifyContent: "center",
                         }}
                       >
-                      <button
-                        type="button"
-                        data-budget-empty-primary="true"
-                        onClick={() => {
-                          if (hasSeedSources) {
-                            void handleSeed();
-                            return;
-                          }
-                          setManualRevealed(true);
-                          haptic.selection();
-                        }}
-                        disabled={hasSeedSources && seedPending}
-                        style={{
-                          minHeight: hasSeedSources ? 48 : 44,
-                          height: hasSeedSources ? undefined : 44,
-                          minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                          padding: "0 18px",
-                          borderRadius: 20,
-                          border: `1px solid ${T.accent.primary}28`,
-                          background: T.accent.gradient,
-                          color: "#fff",
-                          fontSize: 13,
-                          fontWeight: 900,
-                          cursor: hasSeedSources && seedPending ? "not-allowed" : "pointer",
-                          opacity: hasSeedSources && seedPending ? 0.72 : 1,
-                        }}
-                      >
-                        {hasSeedSources ? (seedPending ? "Building Starter Budget..." : "Build Starter Budget") : "Add First Budget Line"}
-                      </button>
-                      {hasSeedSources ? (
-                        <button
-                          type="button"
-                          data-budget-empty-manual="true"
+                      <EmptyStateActionRail>
+                        <EmptyStateActionButton
+                          data-budget-empty-primary="true"
                           onClick={() => {
+                            if (hasSeedSources) {
+                              void handleSeed();
+                              return;
+                            }
                             setManualRevealed(true);
-                            haptic.light();
+                            haptic.selection();
                           }}
-                          style={{
-                            minHeight: 48,
-                            padding: "0 18px",
-                            borderRadius: 15,
-                            border: `1px solid ${T.border.default}`,
-                            background: "transparent",
-                            color: T.text.secondary,
-                            fontSize: 13,
-                            fontWeight: 800,
-                            cursor: "pointer",
-                          }}
+                          disabled={hasSeedSources && seedPending}
                         >
-                          Add Manually
-                        </button>
-                      ) : null}
-                      <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "center" }}>
+                          {hasSeedSources ? (seedPending ? "Building Starter Budget..." : "Build Starter Budget") : "Add First Budget Line"}
+                        </EmptyStateActionButton>
+                        {hasSeedSources ? (
+                          <EmptyStateActionButton
+                            variant="secondary"
+                            withDivider
+                            data-budget-empty-manual="true"
+                            onClick={() => {
+                              setManualRevealed(true);
+                              haptic.light();
+                            }}
+                          >
+                            Add Manually
+                          </EmptyStateActionButton>
+                        ) : null}
+                      </EmptyStateActionRail>
+                      <div style={{ display: "flex", justifyContent: "center" }}>
                         <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={isDemoBudget} />
                       </div>
                     </div>

@@ -10,6 +10,7 @@
   import DatePickerField from "../DatePickerField.js";
   import { haptic } from "../haptics.js";
   import { Check,CheckCircle2,ChevronDown,CreditCard,Edit3 } from "../icons";
+  import { getShortCardLabel } from "../cards.js";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
   import { detachStoredPlaidAccount } from "../plaid/accountLifecycle.js";
   import { getConnections } from "../plaid/connectionState.js";
@@ -367,7 +368,10 @@ export default function CreditCardsSection({
 
         const isGeneric = !stripped || /^(credit card|card)$/i.test(stripped);
         if (!isGeneric) {
-            return stripped.replace(/\s+/g, " ").replace(/credit card/gi, "Credit Card").trim();
+            return (getShortCardLabel(sortedCards, card) || stripped)
+                .replace(/\s+/g, " ")
+                .replace(/credit card/gi, "Credit Card")
+                .trim();
         }
 
         const last4 = getCardLastFour(card);
@@ -564,11 +568,12 @@ export default function CreditCardsSection({
 	                                        <span
 	                                            style={{
 	                                                fontSize: 13,
-	                                                fontWeight: 750,
+	                                                fontWeight: 800,
 	                                                color: isZeroBalance ? T.text.secondary : T.text.primary,
-	                                                letterSpacing: "-0.01em",
-	                                                lineHeight: 1.12,
-	                                                overflowWrap: "break-word",
+	                                                letterSpacing: "-0.015em",
+	                                                lineHeight: 1.08,
+	                                                overflowWrap: "normal",
+	                                                wordBreak: "normal",
 	                                            }}
 	                                        >
 	                                            {getCardDisplayName(card)}
@@ -600,13 +605,13 @@ export default function CreditCardsSection({
 	                                            display: "flex",
 	                                            alignItems: "center",
 	                                            justifyContent: "flex-end",
-	                                            gap: 10,
-	                                            minWidth: 232,
+	                                            gap: 6,
+	                                            minWidth: 172,
 	                                            flexWrap: "nowrap",
 	                                        }}
 	                                    >
-	                                        <div style={{ textAlign: "right", minWidth: 82, flexShrink: 0 }}>
-	                                            <div style={{ fontSize: 13.5, fontWeight: 850, color: balanceColor, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.05 }}>
+	                                        <div style={{ textAlign: "right", minWidth: 72, flexShrink: 0 }}>
+	                                            <div style={{ fontSize: 13, fontWeight: 850, color: balanceColor, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.05 }}>
 	                                                {formatPortfolioMoney(visibleBalance, privacyMode)}
 	                                            </div>
 	                                            {limit > 0 && (
@@ -619,10 +624,10 @@ export default function CreditCardsSection({
 	                                            <div
 	                                                style={{
 	                                                    display: "grid",
-	                                                    gridTemplateColumns: "70px auto",
-	                                                    gap: 5,
+	                                                    gridTemplateColumns: "46px auto",
+	                                                    gap: 4,
 	                                                    alignItems: "center",
-	                                                    minWidth: 94,
+	                                                    minWidth: 60,
 	                                                    flexShrink: 0,
 	                                                }}
 	                                            >
@@ -664,9 +669,11 @@ export default function CreditCardsSection({
 	                                        )}
 	                                        <button type="button"
 	                                            onClick={() => startEdit(card)}
-	                                            style={{ minHeight: 28, padding: "5px 8px", borderRadius: 9, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, flexShrink: 0, fontSize: 9, fontWeight: 750 }}
+	                                            aria-label={`Edit ${getCardDisplayName(card)}`}
+	                                            title="Edit"
+	                                            style={{ width: 28, minWidth: 28, height: 28, padding: 0, borderRadius: 9, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
 	                                        >
-	                                            <Edit3 size={10} /> Edit
+	                                            <Edit3 size={10} />
 	                                        </button>
 	                                    </div>
 	                                );
@@ -722,8 +729,8 @@ export default function CreditCardsSection({
                                             transition: "opacity 0.2s",
                                         }}
                                         gridStyle={{
-	                                            gridTemplateColumns: "minmax(0, 1fr) minmax(232px, auto)",
-                                            columnGap: 8,
+	                                            gridTemplateColumns: "minmax(0, 1fr) minmax(172px, auto)",
+                                            columnGap: 6,
                                             rowGap: 2,
                                             alignItems: "center",
                                         }}

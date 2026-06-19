@@ -663,6 +663,33 @@ describe("parseAudit", () => {
     ]);
   });
 
+  it("backfills net worth from repaired investment anchors when the model omits the summary", () => {
+    const raw = JSON.stringify({
+      headerCard: { status: "GREEN", title: "Stable", subtitle: "Good", confidence: "medium" },
+      healthScore: { score: 82, grade: "B", trend: "flat", summary: "Solid." },
+      dashboardCard: [{ category: "Checking", amount: "$236.81", status: "ok" }],
+      weeklyMoves: ["Keep the plan."],
+      alertsCard: [],
+      nextAction: "Keep the plan.",
+      radar: [],
+      longRangeRadar: [],
+      milestones: [],
+      investments: {},
+    });
+
+    const parsed = validateParsedAuditConsistency(parseAudit(raw), {
+      investmentAnchors: { balance: 7077.21, asOf: "2026-06-19", gateStatus: null },
+      formData: { date: "2026-06-19" },
+      renewals: [],
+      cards: [],
+      computedStrategy: {},
+    });
+
+    expect(parseCurrency(parsed.investments.balance)).toBe(7077.21);
+    expect(parsed.netWorth).toBe(7077.21);
+    expect(parsed.structured.netWorth).toBe(7077.21);
+  });
+
   it("returns null for invalid JSON", () => {
     expect(parseAudit("not json at all")).toBeNull();
     expect(parseAudit("{}")).toBeNull();

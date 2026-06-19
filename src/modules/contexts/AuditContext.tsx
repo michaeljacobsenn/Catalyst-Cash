@@ -652,6 +652,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
             ? formData.includedInvestmentKeys.map((key) => normalizeInvestmentBucket(key) || String(key || ""))
             : []
         );
+        const hasExplicitInvestmentSelection = formData?.investmentSelectionMode === "audit-setup";
         try {
           parsed = parseAudit(raw) as ParsedAudit | null;
 
@@ -746,6 +747,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
             .reduce((sum, investment) => sum + (parseCurrency(investment?.amount) || 0), 0);
         const hasExplicitMoneyValue = (value: unknown) => String(value ?? "").trim() !== "";
         const pickInvestmentAnchor = (fieldKey: string, formValue: unknown, plaidBucket: string, configValue: unknown) => {
+          if (hasExplicitInvestmentSelection && !includedInvestmentKeys.has(fieldKey)) return 0;
           if (includedInvestmentKeys.size > 0 && !includedInvestmentKeys.has(fieldKey)) return 0;
           if (hasExplicitMoneyValue(formValue)) return parseCurrency(formValue) || 0;
           const submittedInvestmentTotal = submittedInvestmentBucketTotal(plaidBucket);
@@ -1104,8 +1106,10 @@ export function AuditProvider({ children }: AuditProviderProps) {
                   ? formData.includedInvestmentKeys.map((key) => normalizeInvestmentBucket(key) || String(key))
                   : []
               );
+              const hasExplicitInvestmentSelection = formData?.investmentSelectionMode === "audit-setup";
               const hasExplicitMoneyValue = (value: unknown) => String(value ?? "").trim() !== "";
               const pickInvestmentAnchor = (fieldKey: string, formValue: unknown, plaidBucket: string, configValue: unknown) => {
+                if (hasExplicitInvestmentSelection && !includedInvestmentKeys.has(fieldKey)) return 0;
                 if (includedInvestmentKeys.size > 0 && !includedInvestmentKeys.has(fieldKey)) return 0;
                 if (hasExplicitMoneyValue(formValue)) return parseCurrency(formValue) || 0;
                 const submittedInvestmentTotal = submittedInvestmentBucketTotal(plaidBucket);

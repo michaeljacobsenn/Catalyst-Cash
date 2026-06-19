@@ -209,7 +209,7 @@ describe("Vault brand visuals", () => {
       issuerButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    const editButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Edit"));
+    const editButton = container?.querySelector<HTMLButtonElement>("button[aria-label^='Edit']");
     expect(editButton).toBeTruthy();
     await act(async () => {
       editButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

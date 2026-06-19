@@ -117,6 +117,36 @@ describe("buildSnapshotMessage", () => {
     expect(msg).toContain("HSA Annual Limit: $4300");
   });
 
+  it("does not fall back to live investment balances when audit setup explicitly excludes all investments", () => {
+    const params = baseParams();
+    params.form.investmentSelectionMode = "audit-setup";
+    params.form.investments = [];
+    params.form.roth = "15000";
+    params.form.brokerage = "7000";
+    params.form.k401Balance = "22000";
+    params.activeConfig.trackBrokerage = true;
+    params.activeConfig.trackRothContributions = true;
+    params.activeConfig.track401k = true;
+    params.activeConfig.trackHSA = true;
+    params.activeConfig.enableHoldings = true;
+    params.activeConfig.overrideRothValue = false;
+    params.activeConfig.overrideBrokerageValue = false;
+    params.activeConfig.override401kValue = false;
+    params.activeConfig.plaidInvestments = [
+      { id: "pi_roth", bucket: "roth", institution: "Vanguard", name: "Roth IRA", _plaidBalance: 7077.21 },
+      { id: "pi_brokerage", bucket: "brokerage", institution: "Vanguard", name: "Brokerage", _plaidBalance: 2400 },
+    ];
+    params.holdingValues = { roth: 7077.21, k401: 22000, brokerage: 2400, crypto: 900, hsa: 1200 };
+
+    const msg = buildSnapshotMessage(params);
+
+    expect(msg).not.toContain("Roth IRA:");
+    expect(msg).not.toContain("Brokerage:");
+    expect(msg).not.toContain("401k Balance:");
+    expect(msg).not.toContain("HSA Balance:");
+    expect(msg).not.toContain("Crypto Portfolio:");
+  });
+
   it("includes pending charges", () => {
     const msg = buildSnapshotMessage(baseParams());
     expect(msg).toContain("Pending Charges:");

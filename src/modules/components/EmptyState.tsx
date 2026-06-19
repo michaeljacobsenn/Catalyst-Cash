@@ -1,6 +1,5 @@
-import type { CSSProperties, FC, ReactNode } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, FC, ReactNode } from "react";
 import { T } from "../constants.js";
-import { Button } from "./Button.js";
 
 export type EmptyStateVariant = "firstUse" | "noResults" | "completedTask" | "error";
 export type EmptyStateGlowTone = "green" | "purple";
@@ -30,12 +29,95 @@ interface EmptyStateProps {
   delay?: number;
 }
 
+export interface EmptyStateActionRailProps {
+  children?: ReactNode;
+  style?: CSSProperties;
+}
+
+export interface EmptyStateActionButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  icon?: ReactNode;
+  tone?: string;
+  variant?: "primary" | "secondary";
+  withDivider?: boolean;
+}
+
 const VARIANT_TONE: Record<EmptyStateVariant, string> = {
   firstUse: T.accent.primary,
   noResults: T.status.blue,
   completedTask: T.status.green,
   error: T.status.red,
 };
+
+export function EmptyStateActionRail({ children, style }: EmptyStateActionRailProps) {
+  return (
+    <div
+      data-empty-state-action-rail="true"
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexWrap: "wrap",
+        gap: 0,
+        maxWidth: "100%",
+        minHeight: 40,
+        borderTop: `1px solid ${T.accent.primary}4A`,
+        borderBottom: `1px solid ${T.accent.primary}4A`,
+        background: "transparent",
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function EmptyStateActionButton({
+  children,
+  icon,
+  tone = T.accent.primary,
+  variant = "primary",
+  withDivider = false,
+  disabled,
+  style,
+  type = "button",
+  ...props
+}: EmptyStateActionButtonProps) {
+  const resolvedTone = variant === "primary" ? tone : T.text.secondary;
+  return (
+    <button
+      {...props}
+      type={type}
+      disabled={disabled}
+      className={`hover-btn ${props.className || ""}`.trim()}
+      data-empty-state-action-button={variant}
+      style={{
+        minHeight: 40,
+        padding: "0 15px",
+        border: "none",
+        borderLeft: withDivider ? `1px solid ${T.border.subtle}` : "none",
+        borderRadius: 0,
+        background: "transparent",
+        color: disabled ? T.text.dim : resolvedTone,
+        fontSize: 12,
+        fontWeight: 850,
+        letterSpacing: "0.02em",
+        cursor: disabled ? "not-allowed" : "pointer",
+        opacity: disabled ? 0.62 : 1,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 7,
+        whiteSpace: "nowrap",
+        boxShadow: "none",
+        transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
+        ...style,
+      }}
+    >
+      {icon ? <span aria-hidden="true" style={{ display: "inline-flex", lineHeight: 0 }}>{icon}</span> : null}
+      {children}
+    </button>
+  );
+}
 
 export default function EmptyState({
   icon: Icon,
@@ -63,11 +145,11 @@ export default function EmptyState({
   const softTone = accent ? tone : T.text.muted;
   const isPurpleGlow = glowTone === "purple";
   const resolvedIconSize = iconSize ?? (iconFrame ? T.spacing["2xl"] + T.spacing.xs : T.ringSize.md - T.spacing.lg);
-  const glowAccentDim = isPurpleGlow ? "rgba(155,108,255,0.13)" : "rgba(67,241,154,0.13)";
-  const glowAccentSoft = isPurpleGlow ? "rgba(155,108,255,0.052)" : "rgba(67,241,154,0.052)";
-  const glowAccentFeather = isPurpleGlow ? "rgba(155,108,255,0.012)" : "rgba(67,241,154,0.012)";
-  const glowTop = `radial-gradient(ellipse 46% 38% at 40% 30%, ${tone}12 0%, ${tone}08 38%, ${tone}02 60%, transparent 76%)`;
-  const glowBottom = `radial-gradient(ellipse 50% 42% at 62% 68%, ${glowAccentDim} 0%, ${glowAccentSoft} 38%, ${glowAccentFeather} 60%, transparent 78%)`;
+  const glowAccentDim = isPurpleGlow ? "rgba(155,108,255,0.095)" : "rgba(67,241,154,0.095)";
+  const glowAccentSoft = isPurpleGlow ? "rgba(155,108,255,0.036)" : "rgba(67,241,154,0.036)";
+  const glowAccentFeather = isPurpleGlow ? "rgba(155,108,255,0.004)" : "rgba(67,241,154,0.004)";
+  const glowTop = `radial-gradient(ellipse 52% 42% at 38% 28%, ${tone}0F 0%, ${tone}08 34%, ${tone}02 58%, transparent 78%)`;
+  const glowBottom = `radial-gradient(ellipse 58% 48% at 64% 72%, ${glowAccentDim} 0%, ${glowAccentSoft} 38%, ${glowAccentFeather} 64%, transparent 82%)`;
   const resolvedTopPadding = topPadding ?? (T.spacing["2xl"] + T.spacing.xl);
   const iconDisplayName = Icon ? String((Icon as { displayName?: string }).displayName || "") : "";
   const isCatalystIcon = iconDisplayName.startsWith("Catalyst");
@@ -103,13 +185,18 @@ export default function EmptyState({
           data-empty-state-glow="ambient"
           style={{
             position: "absolute",
-            inset: "-28% -32% -34%",
+            inset: "-42% -46% -46%",
             background: `${glowTop}, ${glowBottom}`,
             backgroundRepeat: "no-repeat",
+            backgroundSize: "132% 116%, 138% 128%",
+            backgroundPosition: "center top, center bottom",
+            opacity: 0.92,
             pointerEvents: "none",
             transform: "translate3d(0,0,0)",
             backfaceVisibility: "hidden",
             WebkitBackfaceVisibility: "hidden",
+            WebkitMaskImage: "radial-gradient(ellipse at center, #000 0%, #000 44%, transparent 80%)",
+            maskImage: "radial-gradient(ellipse at center, #000 0%, #000 44%, transparent 80%)",
             zIndex: 0,
           }}
         />
@@ -156,8 +243,12 @@ export default function EmptyState({
 
       {primaryAction || secondaryAction || action ? (
         <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: T.spacing.sm, flexWrap: "wrap", marginTop: T.spacing.xl, position: "relative", zIndex: 1 }}>
-          {primaryAction ? <Button variant="primary" onClick={primaryAction.onClick}>{primaryAction.label}</Button> : null}
-          {secondaryAction ? <Button variant="secondary" onClick={secondaryAction.onClick}>{secondaryAction.label}</Button> : null}
+          {primaryAction || secondaryAction ? (
+            <EmptyStateActionRail>
+              {primaryAction ? <EmptyStateActionButton onClick={primaryAction.onClick}>{primaryAction.label}</EmptyStateActionButton> : null}
+              {secondaryAction ? <EmptyStateActionButton variant="secondary" withDivider={Boolean(primaryAction)} onClick={secondaryAction.onClick}>{secondaryAction.label}</EmptyStateActionButton> : null}
+            </EmptyStateActionRail>
+          ) : null}
           {action}
         </div>
       ) : null}

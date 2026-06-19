@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type TouchEvent } from "react";
 
-import { EmptyState } from "../components.js";
+import { EmptyState, EmptyStateActionButton, EmptyStateActionRail } from "../components.js";
 import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
-import EmptyStateTopAnchor, { EMPTY_STATE_ACTION_MIN_WIDTH, EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
+import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -1332,27 +1332,9 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                 topPadding={EMPTY_STATE_FLUSH_TOP_PADDING}
                 action={
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9 }}>
-                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
-                      {hasPlaidConnections && !needsReconnectOnly && (
-                        <button type="button"
-                          onClick={handleRefresh}
-                          disabled={refreshing}
-                          className="hover-lift btn-secondary"
-                          style={{
-                            padding: "12px 20px",
-                            minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                            minHeight: 44,
-                            borderRadius: T.radius.md,
-                            fontSize: 13,
-                            fontWeight: 800,
-                            opacity: refreshing ? 0.7 : 1,
-                          }}
-                        >
-                          {refreshing ? "Syncing..." : "Sync Transactions"}
-                        </button>
-                      )}
+                    <EmptyStateActionRail>
                       {onConnectPlaid && (
-                        <button type="button"
+                        <EmptyStateActionButton
                           onClick={async () => {
                             haptic.light();
                             await onConnectPlaid();
@@ -1362,24 +1344,21 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                               void handleRefresh();
                             }
                           }}
-                          className="hover-lift btn-secondary"
-                          style={{
-                            padding: "12px 20px",
-                            minWidth: EMPTY_STATE_ACTION_MIN_WIDTH,
-                            minHeight: 44,
-                            borderRadius: T.radius.md,
-                            fontSize: 13,
-                            fontWeight: 800,
-                            border: "none",
-                            background: T.accent.gradient,
-                            color: "#fff",
-                            boxShadow: T.shadow.card,
-                          }}
                         >
                           {hasPlaidConnections ? "Connect Another Plaid Account" : "Connect with Plaid"}
-                        </button>
+                        </EmptyStateActionButton>
                       )}
-                    </div>
+                      {hasPlaidConnections && !needsReconnectOnly && (
+                        <EmptyStateActionButton
+                          variant="secondary"
+                          withDivider={Boolean(onConnectPlaid)}
+                          onClick={handleRefresh}
+                          disabled={refreshing}
+                        >
+                          {refreshing ? "Syncing..." : "Sync Transactions"}
+                        </EmptyStateActionButton>
+                      )}
+                    </EmptyStateActionRail>
                     <EmptyStateDemoAction onDemoAudit={onDemoAudit} demoActive={Boolean((financialConfig as { isDemoConfig?: boolean } | null | undefined)?.isDemoConfig)} />
                   </div>
                 }
