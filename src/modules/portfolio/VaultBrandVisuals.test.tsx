@@ -136,7 +136,7 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelectorAll("[data-brand-kind='institution'][data-brand-identifier='capitalone']")).toHaveLength(2);
   });
 
-  it("keeps linked-bank sync metadata inline under the balance", () => {
+  it("keeps linked-bank sync metadata inline under the account name", () => {
     mockState.portfolio.bankAccounts = [
       {
         id: "chk-1",
@@ -152,10 +152,10 @@ describe("Vault brand visuals", () => {
 
     renderBankAccounts();
 
-    const valueMeta = container?.querySelector("[data-bank-account-value-meta='true']");
-    expect(valueMeta?.textContent).toContain("Checking");
-    expect(valueMeta?.textContent).toContain("Sync 06/19");
-    expect(valueMeta?.textContent).toContain("Linked balance");
+    const titleMeta = container?.querySelector("[data-bank-account-title-meta='true']");
+    expect(titleMeta?.textContent).toContain("Checking");
+    expect(titleMeta?.textContent).toContain("Sync 06/19");
+    expect(titleMeta?.textContent).toContain("Linked balance");
     expect(container?.querySelector("[data-financial-row-grid='true']")?.children).toHaveLength(2);
   });
 

@@ -282,9 +282,10 @@ export default function BankAccountsSection({
         ].filter(Boolean) as Array<{ label: string; tone: "warning" | "muted" | "good" | "info" }>;
         const accentColor = assetHeaderAccent;
         const isHighBalance = liveBalance > 0;
-        const balanceMeta = acct.apy && acct.apy > 0 ? `${acct.apy}% APY` : acct.accountType === "checking" ? "Checking" : "Savings";
-        const valueMetaTokens = [
-            balanceMeta,
+        const accountTypeMeta = acct.accountType === "checking" ? "Checking" : "Savings";
+        const titleMetaTokens = [
+            accountTypeMeta,
+            acct.apy && acct.apy > 0 ? `${acct.apy}% APY` : null,
             acct._plaidAccountId && !usesManualFallback ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
             acct._plaidAccountId && !usesManualFallback ? "Linked balance" : null,
             plannedState?.remainingAmount ? `Planned ${formatPortfolioMoney(plannedState.projectedBalance || 0, privacyMode)}` : null,
@@ -304,16 +305,34 @@ export default function BankAccountsSection({
                     >
                         {getAccountDisplayName(acct)}
                     </div>
-                    {metaChips.length || (acct.notes && !acct._plaidAccountId) ? (
+                    {titleMetaTokens.length || metaChips.length || (acct.notes && !acct._plaidAccountId) ? (
                         <div
+                            data-bank-account-title-meta="true"
                             style={{
                                 display: "flex",
                                 alignItems: "center",
-                                gap: 4,
+                                columnGap: 5,
+                                rowGap: 3,
                                 flexWrap: "wrap",
                                 minWidth: 0,
+                                fontFamily: T.font.mono,
+                                fontSize: 8.25,
+                                lineHeight: 1.08,
                             }}
                         >
+                            {titleMetaTokens.map((token, index) => (
+                                <span
+                                    key={`${acct.id}-title-${token}`}
+                                    style={{
+                                        color: token.startsWith("Planned") ? T.accent.emerald : token.startsWith("Sync ") ? accentColor : index === 0 ? T.text.secondary : T.text.muted,
+                                        opacity: token.startsWith("Planned") || token.startsWith("Sync ") ? 0.95 : index === 0 ? 0.9 : 0.82,
+                                        whiteSpace: "nowrap",
+                                    }}
+                                >
+                                    {index > 0 ? "· " : ""}
+                                    {token}
+                                </span>
+                            ))}
                             {metaChips.map((chip) => (
                                 <span
                                     key={`${acct.id}-${chip.label}`}
@@ -343,39 +362,9 @@ export default function BankAccountsSection({
             );
             const accountValue = (
                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                    <div style={{ textAlign: "right", minWidth: 112, maxWidth: 176 }}>
+                    <div style={{ textAlign: "right", minWidth: 96 }}>
                         <div style={{ fontSize: 13.5, fontWeight: 850, color: !usesManualFallback && acct._plaidBalance != null ? sectionColor : isHighBalance ? T.text.primary : T.text.muted, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.08 }}>
                             {formatPortfolioMoney(liveBalance, privacyMode)}
-                        </div>
-                        <div
-                            data-bank-account-value-meta="true"
-                            style={{
-                                display: "flex",
-                                justifyContent: "flex-end",
-                                alignItems: "center",
-                                gap: 4,
-                                flexWrap: "wrap",
-                                fontSize: 8.25,
-                                color: acct.apy && acct.apy > 0 ? T.accent.emerald : T.text.muted,
-                                fontFamily: T.font.mono,
-                                marginTop: 1,
-                                lineHeight: 1.05,
-                                fontWeight: acct.apy && acct.apy > 0 ? 700 : 500,
-                            }}
-                        >
-                            {valueMetaTokens.map((token, index) => (
-                                <span
-                                    key={`${acct.id}-value-${token}`}
-                                    style={{
-                                        color: token.startsWith("Planned") ? T.accent.emerald : token.startsWith("Sync ") ? accentColor : index === 0 ? "inherit" : T.text.muted,
-                                        opacity: token.startsWith("Planned") || token.startsWith("Sync ") ? 0.95 : index === 0 ? 1 : 0.82,
-                                        whiteSpace: "nowrap",
-                                    }}
-                                >
-                                    {index > 0 ? "· " : ""}
-                                    {token}
-                                </span>
-                            ))}
                         </div>
                     </div>
                     <button type="button" onClick={() => startEditBank(acct)} style={{ width: 28, height: 28, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }} className="hover-btn"><Edit3 size={11} /></button>
