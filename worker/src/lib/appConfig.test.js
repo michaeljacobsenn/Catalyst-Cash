@@ -3,6 +3,27 @@ import { describe, expect, it } from "vitest";
 import { buildAppConfig } from "./appConfig.js";
 
 describe("Worker app config builder", () => {
+  it("includes referralOfferCodes (default off) in the baked flags", () => {
+    expect(buildAppConfig({}).flags).toMatchObject({
+      valueProof: { enabled: true, killSwitch: false },
+      paywallProofLed: { enabled: true, killSwitch: false },
+      notificationRules: { enabled: false, killSwitch: false },
+      referralOfferCodes: { enabled: false, killSwitch: false },
+    });
+  });
+
+  it("lets a remote referralOfferCodes enable survive sanitization", () => {
+    const config = buildAppConfig({
+      APP_CONFIG_JSON: JSON.stringify({
+        flags: {
+          referralOfferCodes: { enabled: true, killSwitch: false },
+        },
+      }),
+    });
+
+    expect(config.flags.referralOfferCodes).toEqual({ enabled: true, killSwitch: false });
+  });
+
   it("publishes baked education defaults with restart apply mode", () => {
     expect(buildAppConfig({}).education).toMatchObject({
       applyMode: "next_app_restart",

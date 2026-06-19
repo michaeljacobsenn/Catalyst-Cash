@@ -15,6 +15,7 @@ const DEFAULT_APP_CONFIG = Object.freeze({
     valueProof: { enabled: true, killSwitch: false },
     paywallProofLed: { enabled: true, killSwitch: false },
     notificationRules: { enabled: false, killSwitch: false },
+    referralOfferCodes: { enabled: false, killSwitch: false },
   },
   experiments: {
     paywallProofLed: { enabled: true, rolloutPct: 20, salt: "proof-led-2026-06-14" },
