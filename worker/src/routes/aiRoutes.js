@@ -59,6 +59,7 @@ import {
 } from "../lib/auditLogStore.js";
 import { resolveAuthenticatedActor } from "../lib/identitySession.js";
 import { buildStructuredAuditFallback } from "../lib/auditFallbacks.js";
+import { isAuditIdentityRequired } from "../lib/runtimeConfig.js";
 import {
   MAX_BODY_SIZE,
   buildBlockedChatResponse,
@@ -104,7 +105,10 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
 
     const isChat = body.type === "chat" || body.responseFormat === "text";
     const requestActor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
-    if (isProductionRuntime(env) && !requestActor?.actorId) {
+    // Emergency-only escape hatch: disabling REQUIRE_AUDIT_IDENTITY lets
+    // unauthenticated callers run audits/chats with device/IP quotas and free-tier
+    // resolution. Keep enforced by default and restore immediately after identity recovery.
+    if (isProductionRuntime(env) && isAuditIdentityRequired(env) && !requestActor?.actorId) {
       return new Response(
         JSON.stringify({
           error: "identity_session_required",

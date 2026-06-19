@@ -6,6 +6,9 @@ compatibility_date = "2024-12-01"
 ALLOWED_ORIGIN = "https://catalystcash.app,https://www.catalystcash.app,https://catalystcash.pages.dev"
 # Launch default: enforce live gating in production unless an environment overrides it.
 GATING_MODE = "live"
+# Emergency-only: set false to allow unauthenticated audits during an identity outage.
+# Restore true immediately after identity bootstrap recovers.
+REQUIRE_AUDIT_IDENTITY = "true"
 AUDIT_LOG_RETENTION_DAYS = "30"
 PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json"
 # CATALOG_SIGNING_SECRET is a Cloudflare secret, not a committed var.

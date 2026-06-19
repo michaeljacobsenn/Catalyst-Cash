@@ -2,6 +2,7 @@ import { verifyAppleIdentityToken } from "../lib/appleIdentity.js";
 import { buildAppConfig } from "../lib/appConfig.js";
 import { buildSubscriptionSavingsConfig } from "../lib/subscriptionSavingsFoundation.js";
 import { buildSubscriptionSavingsGoldenReviewReport } from "../lib/subscriptionSavingsGoldenReviewer.js";
+import { getMissingRequiredWorkerSecrets } from "../lib/runtimeConfig.js";
 
 // ── Recovery Vault rate limiting ────────────────────────────────
 const VAULT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
@@ -156,17 +157,19 @@ export async function handleSystemRoute({
   const jsonHeaders = buildHeaders(cors, { "Content-Type": "application/json" });
 
   if (url.pathname === "/health") {
+    const requiredSecretsConfigured = getMissingRequiredWorkerSecrets(env).length === 0;
     return new Response(
       JSON.stringify({
-        status: "ok",
+        status: requiredSecretsConfigured ? "ok" : "degraded",
         version: "1.1",
         providers: ["openai"],
         defaultProvider: "openai",
         defaultModel: DEFAULTS.openai,
         plaid: Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET),
+        requiredSecretsConfigured,
       }),
       {
-        status: 200,
+        status: requiredSecretsConfigured ? 200 : 503,
         headers: jsonHeaders,
       }
     );

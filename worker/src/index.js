@@ -37,6 +37,7 @@ import {
   loadAiUsageRoiSummary,
 } from "./lib/usageRoi.js";
 import { redactForWorkerLogs, workerLog } from "./lib/observability.js";
+import { validateRequiredWorkerSecrets } from "./lib/runtimeConfig.js";
 
 
 
@@ -102,6 +103,8 @@ function getPlaidCooldownMs(env, cooldowns, tierId) {
 // ─── Main Handler ────────────────────────────────────────────
 export default {
   async fetch(request, env, ctx) {
+    validateRequiredWorkerSecrets(env, workerLog);
+
     const origin = request.headers.get("Origin") || "";
     const cors = corsHeaders(origin, env);
 

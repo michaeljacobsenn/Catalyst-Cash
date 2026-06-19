@@ -1470,6 +1470,40 @@ describe("worker CORS config origins", () => {
     expect(foreignResponse.headers.get("Access-Control-Allow-Origin")).toBe("https://catalystcash.app");
   });
 
+  it("reports healthy required-secret configuration", async () => {
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/health"),
+      makeEnv(),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      status: "ok",
+      requiredSecretsConfigured: true,
+    });
+  });
+
+  it("fails health loudly when a required Worker secret is missing", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/health"),
+      makeEnv({ IDENTITY_SESSION_SECRET: "" }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      status: "degraded",
+      requiredSecretsConfigured: false,
+    });
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining("[worker-config] Missing required Worker secrets: IDENTITY_SESSION_SECRET"),
+      expect.objectContaining({ missingBindings: ["IDENTITY_SESSION_SECRET"] })
+    );
+    errorSpy.mockRestore();
+  });
+
   it("publishes explicit web platform limits in /config", async () => {
     const env = makeEnv();
     const ctx = makeCtx();
@@ -3949,6 +3983,39 @@ describe("AI provider routing and gating", () => {
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toMatchObject({
       error: "identity_session_required",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("allows emergency unauthenticated audits past the identity gate when explicitly disabled", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-ID": "emergency-device" },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          context: {},
+          systemPrompt: "client prompt remains forbidden",
+          history: [],
+          model: "gpt-5-nano",
+          provider: "openai",
+          stream: false,
+        }),
+      }),
+      makeEnv({
+        NODE_ENV: "production",
+        OPENAI_API_KEY: "openai-test-key",
+        REQUIRE_AUDIT_IDENTITY: "false",
+      }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "client_system_prompt_not_allowed",
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
