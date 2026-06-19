@@ -4903,7 +4903,6 @@ describe("AI provider routing and gating", () => {
             },
           },
           type: "audit",
-          model: "gpt-5-nano",
           provider: "openai",
           stream: false,
           responseFormat: "json",
@@ -4912,6 +4911,58 @@ describe("AI provider routing and gating", () => {
       makeEnv({
         OPENAI_API_KEY: "openai-test-key",
         AUDIT_MODEL: "gpt-5-mini",
+      }),
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("honors an allowed requested structured audit model over the safe default", async () => {
+    const fetchMock = vi.fn(async (input, init) => {
+      expect(String(input)).toBe("https://api.openai.com/v1/chat/completions");
+      const parsedBody = JSON.parse(init.body);
+      expect(parsedBody.model).toBe(PRO_BOARDROOM_MODEL_ID);
+      expect(parsedBody.response_format?.type).toBe("json_schema");
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "" } }],
+          usage: { prompt_tokens: 20, completion_tokens: 0 },
+        }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Catalyst-Testing": "1",
+          "X-Subscription-Tier": "pro",
+          "X-Device-ID": "requested-boardroom-audit-device",
+        },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          context: {
+            inputIdentifier: "requested-boardroom-audit-model",
+            financialConfig: { emergencyFloor: 1000 },
+            computedStrategy: {
+              operationalSurplus: 0,
+              auditSignals: { nativeScore: { score: 54, grade: "D" }, riskFlags: [], debt: { total: 0 } },
+            },
+          },
+          type: "audit",
+          model: PRO_BOARDROOM_MODEL_ID,
+          provider: "openai",
+          stream: false,
+          responseFormat: "json",
+        }),
+      }),
+      makeEnv({
+        OPENAI_API_KEY: "openai-test-key",
       }),
       makeCtx()
     );
