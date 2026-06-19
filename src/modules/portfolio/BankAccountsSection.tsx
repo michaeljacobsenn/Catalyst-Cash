@@ -283,89 +283,102 @@ export default function BankAccountsSection({
         const accentColor = assetHeaderAccent;
         const isHighBalance = liveBalance > 0;
         const balanceMeta = acct.apy && acct.apy > 0 ? `${acct.apy}% APY` : acct.accountType === "checking" ? "Checking" : "Savings";
-        const metaTokens = [
+        const valueMetaTokens = [
+            balanceMeta,
             acct._plaidAccountId && !usesManualFallback ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
             acct._plaidAccountId && !usesManualFallback ? "Linked balance" : null,
             plannedState?.remainingAmount ? `Planned ${formatPortfolioMoney(plannedState.projectedBalance || 0, privacyMode)}` : null,
         ].filter(Boolean) as string[];
         if (editingBank !== acct.id) {
             const accountTitle = (
-                <div
-                    style={{
-                        fontSize: 12.25,
-                        fontWeight: 750,
-                        color: isHighBalance ? T.text.primary : T.text.secondary,
-                        letterSpacing: "-0.01em",
-                        lineHeight: 1.12,
-                        overflowWrap: "anywhere",
-                    }}
-                >
-                    {getAccountDisplayName(acct)}
+                <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
+                    <div
+                        style={{
+                            fontSize: 12.25,
+                            fontWeight: 750,
+                            color: isHighBalance ? T.text.primary : T.text.secondary,
+                            letterSpacing: "-0.01em",
+                            lineHeight: 1.12,
+                            overflowWrap: "anywhere",
+                        }}
+                    >
+                        {getAccountDisplayName(acct)}
+                    </div>
+                    {metaChips.length || (acct.notes && !acct._plaidAccountId) ? (
+                        <div
+                            style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 4,
+                                flexWrap: "wrap",
+                                minWidth: 0,
+                            }}
+                        >
+                            {metaChips.map((chip) => (
+                                <span
+                                    key={`${acct.id}-${chip.label}`}
+                                    style={{
+                                        padding: "1px 6px",
+                                        borderRadius: 999,
+                                        fontSize: 8,
+                                        fontWeight: 800,
+                                        fontFamily: T.font.mono,
+                                        letterSpacing: "0.02em",
+                                        border: chip.tone === "warning" ? `1px solid ${T.status.amber}28` : chip.tone === "good" ? `1px solid ${T.accent.emerald}24` : chip.tone === "info" ? `1px solid ${sectionColor}26` : `1px solid ${T.border.subtle}`,
+                                        background: chip.tone === "warning" ? `${T.status.amber}12` : chip.tone === "good" ? `${T.accent.emerald}12` : chip.tone === "info" ? `${sectionColor}12` : T.bg.surface,
+                                        color: chip.tone === "warning" ? T.status.amber : chip.tone === "good" ? T.accent.emerald : chip.tone === "info" ? sectionColor : T.text.dim,
+                                    }}
+                                >
+                                    {chip.label}
+                                </span>
+                            ))}
+                            {acct.notes && !acct._plaidAccountId && (
+                                <span style={{ fontSize: 9, color: T.text.muted, fontFamily: T.font.mono, opacity: 0.8, overflowWrap: "anywhere" }}>
+                                    {acct.notes}
+                                </span>
+                            )}
+                        </div>
+                    ) : null}
                 </div>
             );
             const accountValue = (
                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                    <div style={{ textAlign: "right", minWidth: 96 }}>
+                    <div style={{ textAlign: "right", minWidth: 112, maxWidth: 176 }}>
                         <div style={{ fontSize: 13.5, fontWeight: 850, color: !usesManualFallback && acct._plaidBalance != null ? sectionColor : isHighBalance ? T.text.primary : T.text.muted, fontFamily: T.font.mono, letterSpacing: "-0.01em", lineHeight: 1.08 }}>
                             {formatPortfolioMoney(liveBalance, privacyMode)}
                         </div>
-                        <div style={{ fontSize: 8.25, color: acct.apy && acct.apy > 0 ? T.accent.emerald : T.text.muted, fontFamily: T.font.mono, marginTop: 1, lineHeight: 1.05, fontWeight: acct.apy && acct.apy > 0 ? 700 : 500 }}>
-                            {balanceMeta}
+                        <div
+                            data-bank-account-value-meta="true"
+                            style={{
+                                display: "flex",
+                                justifyContent: "flex-end",
+                                alignItems: "center",
+                                gap: 4,
+                                flexWrap: "wrap",
+                                fontSize: 8.25,
+                                color: acct.apy && acct.apy > 0 ? T.accent.emerald : T.text.muted,
+                                fontFamily: T.font.mono,
+                                marginTop: 1,
+                                lineHeight: 1.05,
+                                fontWeight: acct.apy && acct.apy > 0 ? 700 : 500,
+                            }}
+                        >
+                            {valueMetaTokens.map((token, index) => (
+                                <span
+                                    key={`${acct.id}-value-${token}`}
+                                    style={{
+                                        color: token.startsWith("Planned") ? T.accent.emerald : token.startsWith("Sync ") ? accentColor : index === 0 ? "inherit" : T.text.muted,
+                                        opacity: token.startsWith("Planned") || token.startsWith("Sync ") ? 0.95 : index === 0 ? 1 : 0.82,
+                                        whiteSpace: "nowrap",
+                                    }}
+                                >
+                                    {index > 0 ? "· " : ""}
+                                    {token}
+                                </span>
+                            ))}
                         </div>
                     </div>
                     <button type="button" onClick={() => startEditBank(acct)} style={{ width: 28, height: 28, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }} className="hover-btn"><Edit3 size={11} /></button>
-                </div>
-            );
-            const accountMeta = (
-                <div
-                    style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        flexWrap: "wrap",
-                        minWidth: 0,
-                        marginTop: 1,
-                    }}
-                >
-                    {metaChips.map((chip) => (
-                        <span
-                            key={`${acct.id}-${chip.label}`}
-                            style={{
-                                padding: "1px 6px",
-                                borderRadius: 999,
-                                fontSize: 8,
-                                fontWeight: 800,
-                                fontFamily: T.font.mono,
-                                letterSpacing: "0.02em",
-                                border: chip.tone === "warning" ? `1px solid ${T.status.amber}28` : chip.tone === "good" ? `1px solid ${T.accent.emerald}24` : chip.tone === "info" ? `1px solid ${sectionColor}26` : `1px solid ${T.border.subtle}`,
-                                background: chip.tone === "warning" ? `${T.status.amber}12` : chip.tone === "good" ? `${T.accent.emerald}12` : chip.tone === "info" ? `${sectionColor}12` : T.bg.surface,
-                                color: chip.tone === "warning" ? T.status.amber : chip.tone === "good" ? T.accent.emerald : chip.tone === "info" ? sectionColor : T.text.dim,
-                            }}
-                        >
-                            {chip.label}
-                        </span>
-                    ))}
-                    {metaTokens.map((token) => (
-                        <span
-                            key={`${acct.id}-${token}`}
-                            style={{
-                                fontSize: 8.25,
-                                color: token.startsWith("Planned") ? T.accent.emerald : token.startsWith("Sync ") ? accentColor : T.text.muted,
-                                fontFamily: T.font.mono,
-                                opacity: token.startsWith("Planned") || token.startsWith("Sync ") ? 0.95 : 0.82,
-                                whiteSpace: "normal",
-                                overflowWrap: "anywhere",
-                                lineHeight: 1,
-                            }}
-                        >
-                            {token}
-                        </span>
-                    ))}
-                    {acct.notes && !acct._plaidAccountId && (
-                        <span style={{ fontSize: 9, color: T.text.muted, fontFamily: T.font.mono, opacity: 0.8, overflowWrap: "anywhere" }}>
-                            {acct.notes}
-                        </span>
-                    )}
                 </div>
             );
 
@@ -375,7 +388,6 @@ export default function BankAccountsSection({
                     variant="flat"
                     density="compact"
                     title={accountTitle}
-                    meta={accountMeta}
                     value={accountValue}
                     style={{
                         ...vaultLeafRowStyle(i === total - 1),
@@ -386,7 +398,6 @@ export default function BankAccountsSection({
                         rowGap: 2,
                         alignItems: "center",
                     }}
-                    metaStyle={{ gridColumn: "1 / 3" }}
                 />
             );
         }

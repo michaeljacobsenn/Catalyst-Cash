@@ -136,6 +136,29 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelectorAll("[data-brand-kind='institution'][data-brand-identifier='capitalone']")).toHaveLength(2);
   });
 
+  it("keeps linked-bank sync metadata inline under the balance", () => {
+    mockState.portfolio.bankAccounts = [
+      {
+        id: "chk-1",
+        bank: "Capital One",
+        accountType: "checking",
+        name: "depository Account 8744",
+        balance: 665.92,
+        _plaidAccountId: "plaid-checking-1",
+        _plaidBalance: 665.92,
+        _plaidLastSync: "2026-06-19T10:00:00.000Z",
+      },
+    ];
+
+    renderBankAccounts();
+
+    const valueMeta = container?.querySelector("[data-bank-account-value-meta='true']");
+    expect(valueMeta?.textContent).toContain("Checking");
+    expect(valueMeta?.textContent).toContain("Sync 06/19");
+    expect(valueMeta?.textContent).toContain("Linked balance");
+    expect(container?.querySelector("[data-financial-row-grid='true']")?.children).toHaveLength(2);
+  });
+
   it("renders credit card issuer groups with one issuer BrandMark", () => {
     mockState.portfolio.cards = [
       { id: "card-1", institution: "Capital One", issuer: "Capital One", name: "SavorOne", balance: 120, limit: 5000, last4: "1184" },
