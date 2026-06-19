@@ -94,6 +94,18 @@ describe("SecurityContext bootstrap normalization", () => {
     ).toBe(false);
   });
 
+  it("suppresses relock while an external bank-linking flow is active", () => {
+    expect(
+      shouldRelockOnForeground({
+        requireAuth: true,
+        lockTimeout: 0,
+        lastBackgroundedAt: Date.now() - 5000,
+        biometricInteractionActive: false,
+        externalFlowActive: true,
+      }),
+    ).toBe(false);
+  });
+
   it("does not relock for transient native overlays", () => {
     const now = Date.now();
     expect(

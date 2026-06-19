@@ -66,6 +66,7 @@ vi.mock("./plaid/connectionState.js", () => ({
 }));
 
 const { openPlaidLink, reconnectBank } = await import("./plaid/link.js");
+const { isExternalFlowActive, resetExternalFlowGuardsForTest } = await import("./externalFlowGuard.js");
 
 function installPlaidWindow() {
   let config = null;
@@ -108,6 +109,7 @@ function installPlaidBackendFetch() {
 
 describe("Plaid Link telemetry", () => {
   beforeEach(() => {
+    resetExternalFlowGuardsForTest();
     vi.clearAllMocks();
     getSubscriptionState.mockResolvedValue({ tier: "pro" });
     isGatingEnforced.mockReturnValue(false);
@@ -121,6 +123,7 @@ describe("Plaid Link telemetry", () => {
     const linkPromise = openPlaidLink();
 
     await vi.waitFor(() => expect(plaid.create).toHaveBeenCalled());
+    expect(isExternalFlowActive()).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringMatching(/\/plaid\/items$/),
       expect.objectContaining({ method: "POST" })
@@ -137,6 +140,7 @@ describe("Plaid Link telemetry", () => {
       accounts: [],
     });
     await linkPromise;
+    expect(isExternalFlowActive(Date.now() + 4_001)).toBe(false);
   });
 
   it("emits plaid_link_succeeded with safe success fields only", async () => {

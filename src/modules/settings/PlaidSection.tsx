@@ -1,32 +1,33 @@
-  import type { Dispatch,SetStateAction } from "react";
+import type { Dispatch,SetStateAction } from "react";
 import { useEffect,useMemo,useState } from "react";
-  import type { BankAccount,CatalystCashConfig,NonCardDebt,PlaidInvestmentAccount,Card as PortfolioCard } from "../../types/index.js";
-  import { T } from "../constants.js";
-  import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
-  import { Building2,Plus,RefreshCw,Unplug } from "../icons";
+import { BrandMark } from "../components/BrandMark.js";
+import type { BankAccount,CatalystCashConfig,NonCardDebt,PlaidInvestmentAccount,Card as PortfolioCard } from "../../types/index.js";
+import { T } from "../constants.js";
+import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
+import { Plus,RefreshCw,Unplug } from "../icons";
 import { log } from "../logger.js";
 import { reviewPlaidDuplicateCandidates } from "../plaidDuplicateResolution.js";
 import TrustSummarySheet from "../trust/TrustSummarySheet.js";
-  import {
-    disconnectConnectionPortfolioRecords,
-    connectBank,
-    applyBalanceSync,
-    dedupePlaidPortfolioRecords,
-    ensureConnectionAccountsPresent,
-    fetchBalancesAndLiabilities,
-    fetchInvestmentHoldings,
-    forceBackendSync,
-    getConnections,
-    getPreferredFreeConnectionId,
-    mergeInvestmentHoldingsIntoPlaidInvestments,
-    purgeStoredTransactionsForConnection,
-    reconcilePlaidConnectionAccess,
-    reconnectBank,
-    removeConnection,
-    saveConnectionLinks,
-    setPreferredFreeConnectionId,
-  } from "../plaid/portfolioFlow.js";
-  import { Label,ListRow,NoticeBanner } from "../ui.js";
+import {
+  disconnectConnectionPortfolioRecords,
+  connectBank,
+  applyBalanceSync,
+  dedupePlaidPortfolioRecords,
+  ensureConnectionAccountsPresent,
+  fetchBalancesAndLiabilities,
+  fetchInvestmentHoldings,
+  forceBackendSync,
+  getConnections,
+  getPreferredFreeConnectionId,
+  mergeInvestmentHoldingsIntoPlaidInvestments,
+  purgeStoredTransactionsForConnection,
+  reconcilePlaidConnectionAccess,
+  reconnectBank,
+  removeConnection,
+  saveConnectionLinks,
+  setPreferredFreeConnectionId,
+} from "../plaid/portfolioFlow.js";
+import { Label,ListRow,NoticeBanner } from "../ui.js";
 
 interface PlaidConnectionAccount {
   id?: string;
@@ -874,28 +875,21 @@ export default function PlaidSection({
                     <ListRow
                       isLast
                       icon={
-                        <div
+                        <BrandMark
+                          identifier={conn.institutionName || "Linked bank"}
+                          kind="institution"
+                          size="md"
+                          fallback={conn.institutionName || "Linked bank"}
+                          imageFit="contain"
+                          imagePadding={4}
                           style={{
                             width: 36,
                             height: 36,
+                            minWidth: 36,
+                            minHeight: 36,
                             borderRadius: 12,
-                            background: "#fff",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            overflow: "hidden",
                           }}
-                        >
-                          {conn.institutionLogo ? (
-                            <img
-                              src={`data:image/png;base64,${conn.institutionLogo}`}
-                              alt=""
-                              style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                            />
-                          ) : (
-                            <Building2 size={16} color="#000" />
-                          )}
-                        </div>
+                        />
                       }
                       title={conn.institutionName || "Unknown Bank"}
                       description={

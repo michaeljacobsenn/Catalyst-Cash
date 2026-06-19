@@ -4,6 +4,7 @@ import type { Dispatch,ReactNode,SetStateAction } from "react";
 import { createContext,useContext,useEffect,useRef,useState } from "react";
 import { isBiometricInteractionActive, shouldRunBiometricPreflight } from "../biometricSession.js";
 import { attemptBiometricUnlock } from "../biometricUnlock.js";
+import { isExternalFlowActive } from "../externalFlowGuard.js";
 import { log } from "../logger.js";
 import { deleteSecureItem,getSecretStorageStatus,migrateToSecureItem,setSecureItem } from "../secureStore.js";
 import { db } from "../utils.js";
@@ -131,6 +132,7 @@ export function shouldRelockOnForeground({
   lockTimeout,
   lastBackgroundedAt,
   biometricInteractionActive,
+  externalFlowActive = false,
   now = Date.now(),
   relockGraceMs = FOREGROUND_RELOCK_GRACE_MS,
 }: {
@@ -138,10 +140,11 @@ export function shouldRelockOnForeground({
   lockTimeout: number;
   lastBackgroundedAt: number | null;
   biometricInteractionActive: boolean;
+  externalFlowActive?: boolean;
   now?: number;
   relockGraceMs?: number;
 }): boolean {
-  if (biometricInteractionActive || !requireAuth || !lastBackgroundedAt) return false;
+  if (biometricInteractionActive || externalFlowActive || !requireAuth || !lastBackgroundedAt) return false;
   const timeout = Number.isFinite(Number(lockTimeout)) ? Number(lockTimeout) : 0;
   const elapsedMs = now - lastBackgroundedAt;
   if (elapsedMs < Math.max(0, relockGraceMs)) return false;
@@ -361,7 +364,8 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
   useEffect(() => {
     const handleVisibilityChange = async () => {
       const biometricActive = isBiometricInteractionActive();
-      if (biometricActive) {
+      const externalFlowActive = isExternalFlowActive();
+      if (biometricActive || externalFlowActive) {
         lastBackgrounded.current = null;
         return;
       }
@@ -375,6 +379,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
             lockTimeout,
             lastBackgroundedAt: lastBackgrounded.current,
             biometricInteractionActive: biometricActive,
+            externalFlowActive,
           })
         ) {
           setIsLocked(true);
@@ -398,7 +403,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
 
     const register = async () => {
       pauseHandle = await CapApp.addListener("pause", () => {
-        if (isBiometricInteractionActive()) {
+        if (isBiometricInteractionActive() || isExternalFlowActive()) {
           lastBackgrounded.current = null;
           return;
         }
@@ -407,18 +412,20 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
 
       resumeHandle = await CapApp.addListener("resume", () => {
         const biometricActive = isBiometricInteractionActive();
+        const externalFlowActive = isExternalFlowActive();
         if (
           shouldRelockOnForeground({
             requireAuth,
             lockTimeout,
             lastBackgroundedAt: lastBackgrounded.current,
             biometricInteractionActive: biometricActive,
+            externalFlowActive,
             relockGraceMs: 0,
           })
         ) {
           setIsLocked(true);
         }
-        if (!biometricActive) lastBackgrounded.current = null;
+        if (!biometricActive && !externalFlowActive) lastBackgrounded.current = null;
       });
 
       if (cancelled) {

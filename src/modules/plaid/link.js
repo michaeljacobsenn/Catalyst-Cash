@@ -3,6 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { trackSupportEvent } from "../funnelAnalytics.js";
 import { log } from "../logger.js";
 import { getSubscriptionState, INSTITUTION_LIMITS, isGatingEnforced } from "../subscription.js";
+import { beginExternalFlow } from "../externalFlowGuard.js";
 import { persistConnection } from "./linkPersistence.js";
 import { createLinkToken, exchangeToken } from "./linkToken.js";
 import { getPlaidAccountType } from "./linkAccountTypes.js";
@@ -65,6 +66,7 @@ export async function openPlaidLink(options = {}) {
     return activePlaidLinkPromise;
   }
 
+  const endPlaidExternalFlow = beginExternalFlow();
   activePlaidLinkPromise = withPlaidTimeout(async () => {
     const { skipLimit = false, replaceItemId = null } = options;
 
@@ -352,6 +354,7 @@ export async function openPlaidLink(options = {}) {
       openHandler(initialRedirectUri);
     });
   }, PLAID_LINK_UI_TIMEOUT_MS + 10000, "Plaid Link flow").finally(() => {
+    endPlaidExternalFlow();
     activePlaidLinkPromise = null;
   });
 
