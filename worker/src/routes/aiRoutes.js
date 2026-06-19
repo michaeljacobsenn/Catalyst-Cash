@@ -153,11 +153,13 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     };
 
     // ─── Rate Limit Check ─────────────────────────────────
-    const clientDeviceId = request.headers.get("X-Device-ID") || request.headers.get("CF-Connecting-IP") || "unknown";
+    const rawClientDeviceId = request.headers.get("X-Device-ID") || request.headers.get("CF-Connecting-IP");
+    const clientDeviceId = rawClientDeviceId || "unknown";
     const quotaIdentity = requestActor?.actorId
       ? `actor:${requestActor.actorId}`
       : clientDeviceId;
     const auditUserId = requestActor?.actorId || clientDeviceId;
+    const auditModelUsageUserId = requestActor?.actorId || rawClientDeviceId || null;
 
     const rateResult = testingBypass
       ? {
@@ -271,9 +273,33 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     const auditModelQuota = !testingBypass && !isChat ? getAuditModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
     if (auditModelQuota) {
       const auditModelCount = await countUsefulAuditModelUsage(env, {
-        userId: auditUserId,
+        userId: auditModelUsageUserId,
         model: auditModelQuota.modelId,
       });
+      if (!Number.isFinite(auditModelCount)) {
+        const auditModelRetryAfter = 60;
+        workerLog(env, "warn", "audit-model-quota", "Blocking capped audit model because usage could not be determined.", {
+          model: auditModelQuota.modelId,
+          hasAuditUsageUserId: Boolean(auditModelUsageUserId),
+          hasDb: Boolean(env.DB),
+        });
+        return new Response(
+          JSON.stringify({
+            error: "audit_model_quota_unavailable",
+            message: "Audit model usage could not be verified. Please retry shortly.",
+            auditModelQuotaUnavailable: auditModelQuota.modelId,
+            retryAfter: auditModelRetryAfter,
+          }),
+          {
+            status: 503,
+            headers: buildHeaders(cors, {
+              "Content-Type": "application/json",
+              "Retry-After": String(auditModelRetryAfter),
+              ...tierHeaders,
+            }),
+          }
+        );
+      }
       if (auditModelCount >= auditModelQuota.limit) {
         const auditModelRetryAfter = Math.max(1, Math.ceil((auditModelQuota.resetAt.getTime() - Date.now()) / 1000));
         return new Response(

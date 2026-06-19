@@ -5098,6 +5098,162 @@ describe("AI provider routing and gating", () => {
     });
   });
 
+  it("fails closed for capped structured audit models when D1 usage reads fail", async () => {
+    const env = makeEnv({
+      OPENAI_API_KEY: "openai-test-key",
+      REVENUECAT_SECRET_KEY: "revenuecat-test-key",
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "boardroom-d1-read-failure-device" });
+    bindRevenueCatToSessionActor(env, session, "rc_user_123");
+    const originalPrepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql) => {
+      if (sql.includes("COALESCE(COUNT(*), 0) AS count") && sql.includes("FROM audit_log")) {
+        return {
+          bind() {
+            return {
+              async first() {
+                throw new Error("D1 read unavailable");
+              },
+            };
+          },
+        };
+      }
+      return originalPrepare(sql);
+    };
+
+    vi.stubGlobal("caches", {
+      default: {
+        match: vi.fn(async () => null),
+        put: vi.fn(async () => undefined),
+      },
+    });
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url === "https://api.revenuecat.com/v1/subscribers/rc_user_123") {
+        return new Response(
+          JSON.stringify({
+            subscriber: {
+              entitlements: {
+                "Catalyst Cash Pro": { expires_date: "2030-01-01T00:00:00Z" },
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected provider call: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-ID": "boardroom-d1-read-failure-device",
+          "X-RC-App-User-ID": "rc_user_123",
+          ...session.authorization,
+        },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          context: {
+            inputIdentifier: "boardroom-d1-read-failure",
+            financialConfig: { emergencyFloor: 1000 },
+            computedStrategy: {
+              operationalSurplus: 0,
+              auditSignals: { nativeScore: { score: 54, grade: "D" }, riskFlags: [], debt: { total: 0 } },
+            },
+          },
+          type: "audit",
+          model: PRO_BOARDROOM_MODEL_ID,
+          provider: "openai",
+          stream: false,
+          responseFormat: "json",
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "audit_model_quota_unavailable",
+      auditModelQuotaUnavailable: PRO_BOARDROOM_MODEL_ID,
+      retryAfter: 60,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails closed for capped structured audit models without a usage identity", async () => {
+    const env = makeEnv({
+      DB: null,
+      OPENAI_API_KEY: "openai-test-key",
+      REVENUECAT_SECRET_KEY: "revenuecat-test-key",
+    });
+
+    vi.stubGlobal("caches", {
+      default: {
+        match: vi.fn(async () => null),
+        put: vi.fn(async () => undefined),
+      },
+    });
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url === "https://api.revenuecat.com/v1/subscribers/rc_user_123") {
+        return new Response(
+          JSON.stringify({
+            subscriber: {
+              entitlements: {
+                "Catalyst Cash Pro": { expires_date: "2030-01-01T00:00:00Z" },
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected provider call: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-RC-App-User-ID": "rc_user_123",
+        },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          context: {
+            inputIdentifier: "boardroom-missing-usage-identity",
+            financialConfig: { emergencyFloor: 1000 },
+            computedStrategy: {
+              operationalSurplus: 0,
+              auditSignals: { nativeScore: { score: 54, grade: "D" }, riskFlags: [], debt: { total: 0 } },
+            },
+          },
+          type: "audit",
+          model: PRO_BOARDROOM_MODEL_ID,
+          provider: "openai",
+          stream: false,
+          responseFormat: "json",
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "audit_model_quota_unavailable",
+      auditModelQuotaUnavailable: PRO_BOARDROOM_MODEL_ID,
+      retryAfter: 60,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("blocks structured audit model usage only after useful monthly audit logs reach the model cap", async () => {
     vi.useFakeTimers();
     const now = new Date("2026-06-19T13:30:00.000Z");
