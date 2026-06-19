@@ -36,8 +36,8 @@ describe("AI routing helpers", () => {
 
   it("falls back to safe models when routing config is malformed or disallowed", () => {
     expect(getDefaultModelForTier("openai", "pro", { AI_ROUTING_JSON: "{" })).toBe(PRO_PRIMARY_MODEL_ID);
-    expect(getAuditStructuredModel({ AI_ROUTING_JSON: "{" }, "pro")).toBe(PRO_BOARDROOM_MODEL_ID);
-    expect(getAuditStructuredModel({ AUDIT_MODEL: "not-allowed" }, "pro")).toBe(FREE_MODEL_ID);
+    expect(getAuditStructuredModel({ AI_ROUTING_JSON: "{" }, "pro")).toBe(PRO_PRIMARY_MODEL_ID);
+    expect(getAuditStructuredModel({ AUDIT_MODEL: "not-allowed" }, "pro")).toBe(PRO_PRIMARY_MODEL_ID);
     expect(getDefaultModelForTier("anthropic", "free", {})).toBe(FREE_MODEL_ID);
   });
 

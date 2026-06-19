@@ -73,6 +73,16 @@ import {
 } from "../lib/auditPrompting.js";
 import { coerceStructuredJsonResult } from "../lib/auditStructuredJson.js";
 
+function getRequestedStructuredAuditFallbackModel(model, tier, configuredModel) {
+  const requestedModel = canonicalizeModelId(model || "");
+  if (!requestedModel || requestedModel === configuredModel) return null;
+  // All currently tier-allowlisted audit models use the OpenAI provider path,
+  // which supports strict json_schema structured output. Keep this tied to the
+  // central tier allowlist so a capped configured model can only fall back to a
+  // model already approved for billing and quality.
+  return isModelAllowedForTier(requestedModel, tier) ? requestedModel : null;
+}
+
 export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     // Only accept POST for /audit
     if (request.method !== "POST") {
@@ -196,10 +206,15 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
 
     const requestedProviderForQuota = body.provider || "openai";
     const isStructuredAuditForQuota = !isChat && (body.responseFormat || "json") !== "text";
-    const requestedModelForQuota =
+    const configuredStructuredAuditModel =
+      subscriptionTier === "pro" && isStructuredAuditForQuota
+        ? getAuditStructuredModel(env, subscriptionTier)
+        : null;
+    let structuredAuditCapFallbackModel = null;
+    let requestedModelForQuota =
       subscriptionTier === "pro"
         ? (isStructuredAuditForQuota
-            ? getAuditStructuredModel(env, subscriptionTier)
+            ? configuredStructuredAuditModel
             : canonicalizeModelId(body.model || getDefaultModelForTier(requestedProviderForQuota, subscriptionTier, env)))
         : FREE_MODEL_ID;
 
@@ -234,7 +249,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     }
 
     // ─── Per-Model Audit Rate Limit (Pro only) ───────────────
-    const auditModelQuota = !testingBypass && !isChat ? getAuditModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
+    let auditModelQuota = !testingBypass && !isChat ? getAuditModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
     if (auditModelQuota && env.RATE_LIMITER) {
       const auditModelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-audit-${auditModelQuota.modelId}`;
       const amId = env.RATE_LIMITER.idFromName(auditModelLimitName);
@@ -242,22 +257,48 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       const amRes = await amStub.fetch(`http://internal/?periodKey=${encodeURIComponent(auditModelQuota.periodKey)}&commit=false`);
       const { count: auditModelCount } = await amRes.json();
       if (auditModelCount >= auditModelQuota.limit) {
-        const amRetryAfter = Math.max(1, Math.ceil((auditModelQuota.resetAt.getTime() - Date.now()) / 1000));
-        return new Response(
-          JSON.stringify({
-            error: `Monthly ${auditModelQuota.modelId} audit limit reached (${auditModelQuota.limit}/mo). Switch AI model or wait until next month.`,
-            auditModelCapReached: auditModelQuota.modelId,
-            retryAfter: amRetryAfter,
-          }),
-          {
-            status: 429,
-            headers: buildHeaders(cors, {
-              "Content-Type": "application/json",
-              "Retry-After": String(amRetryAfter),
-              ...tierHeaders,
-            }),
+        let cappedAuditModelQuota = auditModelQuota;
+        let cappedAuditModelRetryAfter = Math.max(1, Math.ceil((auditModelQuota.resetAt.getTime() - Date.now()) / 1000));
+        const requestedFallbackModel = isStructuredAuditForQuota
+          ? getRequestedStructuredAuditFallbackModel(body.model, subscriptionTier, auditModelQuota.modelId)
+          : null;
+
+        if (requestedFallbackModel) {
+          const fallbackQuota = getAuditModelQuotaWindow(subscriptionTier, requestedFallbackModel);
+          if (fallbackQuota) {
+            const fallbackLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-audit-${fallbackQuota.modelId}`;
+            const fallbackId = env.RATE_LIMITER.idFromName(fallbackLimitName);
+            const fallbackStub = env.RATE_LIMITER.get(fallbackId);
+            const fallbackRes = await fallbackStub.fetch(`http://internal/?periodKey=${encodeURIComponent(fallbackQuota.periodKey)}&commit=false`);
+            const { count: fallbackCount } = await fallbackRes.json();
+            if (fallbackCount < fallbackQuota.limit) {
+              structuredAuditCapFallbackModel = fallbackQuota.modelId;
+              requestedModelForQuota = fallbackQuota.modelId;
+              auditModelQuota = fallbackQuota;
+            } else {
+              cappedAuditModelQuota = fallbackQuota;
+              cappedAuditModelRetryAfter = Math.max(1, Math.ceil((fallbackQuota.resetAt.getTime() - Date.now()) / 1000));
+            }
           }
-        );
+        }
+
+        if (!structuredAuditCapFallbackModel) {
+          return new Response(
+            JSON.stringify({
+              error: `Monthly ${cappedAuditModelQuota.modelId} audit limit reached (${cappedAuditModelQuota.limit}/mo). Switch AI model or wait until next month.`,
+              auditModelCapReached: cappedAuditModelQuota.modelId,
+              retryAfter: cappedAuditModelRetryAfter,
+            }),
+            {
+              status: 429,
+              headers: buildHeaders(cors, {
+                "Content-Type": "application/json",
+                "Retry-After": String(cappedAuditModelRetryAfter),
+                ...tierHeaders,
+              }),
+            }
+          );
+        }
       }
     }
 
@@ -322,7 +363,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       );
     }
     let resolvedModel = isStructuredAuditRequest
-      ? getAuditStructuredModel(env, subscriptionTier)
+      ? (structuredAuditCapFallbackModel || configuredStructuredAuditModel || getAuditStructuredModel(env, subscriptionTier))
       : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier, env));
     if (resolvedModel.startsWith("gpt") || resolvedModel.startsWith("o")) {
       selectedProvider = "openai";

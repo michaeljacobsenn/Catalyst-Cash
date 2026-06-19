@@ -143,7 +143,7 @@ export function getAuditStructuredModel(env, tier) {
   return getAllowedConfiguredModel({
     env,
     keys: ["structuredAuditModel", "auditModel", "AUDIT_MODEL"],
-    fallback: env?.AUDIT_MODEL || PRO_BOARDROOM_MODEL_ID,
+    fallback: PRO_PRIMARY_MODEL_ID,
     tier,
   });
 }
