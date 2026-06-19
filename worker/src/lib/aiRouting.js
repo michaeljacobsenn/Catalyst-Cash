@@ -70,7 +70,7 @@ function getPositiveIntegerEnv(env, key) {
 export function getProviderTimeoutMs(env, resolvedType, responseFormat) {
   if (resolvedType === "chat") return 30_000;
   if ((responseFormat || "json") === "text") return 45_000;
-  return getPositiveIntegerEnv(env, "AUDIT_STRUCTURED_PROVIDER_TIMEOUT_MS") || 50_000;
+  return getPositiveIntegerEnv(env, "AUDIT_STRUCTURED_PROVIDER_TIMEOUT_MS") || 90_000;
 }
 
 function clampSnapshot(snapshot, maxChars) {

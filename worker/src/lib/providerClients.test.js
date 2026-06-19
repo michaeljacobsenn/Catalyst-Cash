@@ -10,6 +10,8 @@ describe("provider structured output contracts", () => {
   it("uses the merchant category schema for Best Card AI fallback requests", async () => {
     const fetchMock = vi.fn(async (_input, init) => {
       const body = JSON.parse(init.body);
+      expect(body.max_completion_tokens).toBe(6500);
+      expect(body.reasoning_effort).toBe("low");
       expect(body.response_format).toMatchObject({
         type: "json_schema",
         json_schema: {
@@ -53,6 +55,8 @@ describe("provider structured output contracts", () => {
   it("keeps the financial audit schema as the default JSON contract", async () => {
     const fetchMock = vi.fn(async (_input, init) => {
       const body = JSON.parse(init.body);
+      expect(body.max_completion_tokens).toBe(9000);
+      expect(body.reasoning_effort).toBe("low");
       expect(body.response_format?.json_schema?.name).toBe("catalyst_audit");
       expect(body.response_format?.json_schema?.schema?.properties).toHaveProperty("headerCard");
 

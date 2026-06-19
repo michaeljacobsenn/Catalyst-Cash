@@ -401,6 +401,18 @@ class FakeD1 {
       return row ? [{ user_id: row.user_id }] : [];
     }
 
+    if (sql.includes("COALESCE(COUNT(*), 0) AS count") && sql.includes("FROM audit_log")) {
+      const [userId, model, start, end] = params;
+      const count = this.auditLog.filter(entry =>
+        entry.user_id === userId &&
+        entry.model === model &&
+        String(entry.created_at || "") >= String(start || "") &&
+        String(entry.created_at || "") < String(end || "") &&
+        Number(entry.hit_degraded_fallback || 0) === 0
+      ).length;
+      return [{ count }];
+    }
+
     if (sql.includes("FROM audit_log") && sql.includes("ORDER BY created_at DESC")) {
       return [...this.auditLog].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 50);
     }
@@ -4971,20 +4983,37 @@ describe("AI provider routing and gating", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("falls back to an allowed requested structured audit model when the configured model is capped", async () => {
+  it("uses audit logs instead of stale DO counters for structured audit model caps", async () => {
     vi.useFakeTimers();
     const now = new Date("2026-06-19T13:30:00.000Z");
     vi.setSystemTime(now);
 
     const rateLimiter = makeRateLimiterBinding();
     const env = makeEnv({
-      AI_ROUTING_JSON: JSON.stringify({ structuredAuditModel: "gpt-5.1" }),
       OPENAI_API_KEY: "openai-test-key",
       RATE_LIMITER: rateLimiter.binding,
       REVENUECAT_SECRET_KEY: "revenuecat-test-key",
     });
     const session = await issueSessionFor(env, { "X-Device-ID": "structured-cap-fallback-device" });
     bindRevenueCatToSessionActor(env, session, "rc_user_123");
+    env.DB.auditLog.push(
+      {
+        id: "degraded-boardroom-1",
+        created_at: "2026-06-07 22:08:39",
+        provider: "openai",
+        model: PRO_BOARDROOM_MODEL_ID,
+        user_id: session.payload.actorId,
+        hit_degraded_fallback: 1,
+      },
+      {
+        id: "degraded-boardroom-2",
+        created_at: "2026-06-18 22:08:39",
+        provider: "openai",
+        model: PRO_BOARDROOM_MODEL_ID,
+        user_id: session.payload.actorId,
+        hit_degraded_fallback: 1,
+      }
+    );
 
     const cappedQuota = getAuditModelQuotaWindow("pro", PRO_BOARDROOM_MODEL_ID, now);
     const cappedId = rateLimiter.binding.idFromName(`pro-actor:${session.payload.actorId}-audit-${PRO_BOARDROOM_MODEL_ID}`);
@@ -5041,7 +5070,7 @@ describe("AI provider routing and gating", () => {
         body: JSON.stringify({
           snapshot: "financial snapshot",
           context: {
-            inputIdentifier: "structured-cap-fallback",
+            inputIdentifier: "stale-do-counter-boardroom",
             financialConfig: { emergencyFloor: 1000 },
             computedStrategy: {
               operationalSurplus: 0,
@@ -5049,7 +5078,7 @@ describe("AI provider routing and gating", () => {
             },
           },
           type: "audit",
-          model: PRO_PRIMARY_MODEL_ID,
+          model: PRO_BOARDROOM_MODEL_ID,
           provider: "openai",
           stream: false,
           responseFormat: "json",
@@ -5060,10 +5089,105 @@ describe("AI provider routing and gating", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(openAiModels).toEqual([PRO_PRIMARY_MODEL_ID, PRO_PRIMARY_MODEL_ID]);
-    const fallbackQuota = getAuditModelQuotaWindow("pro", PRO_PRIMARY_MODEL_ID, now);
+    expect(openAiModels).toEqual([PRO_BOARDROOM_MODEL_ID, PRO_BOARDROOM_MODEL_ID]);
     expect(rateLimiter.getCount(`pro-actor:${session.payload.actorId}-audit-${PRO_BOARDROOM_MODEL_ID}`, cappedQuota.periodKey)).toBe(cappedQuota.limit);
-    expect(rateLimiter.getCount(`pro-actor:${session.payload.actorId}-audit-${PRO_PRIMARY_MODEL_ID}`, fallbackQuota.periodKey)).toBe(1);
+    expect(env.DB.auditLog.at(-1)).toMatchObject({
+      model: PRO_BOARDROOM_MODEL_ID,
+      user_id: session.payload.actorId,
+      hit_degraded_fallback: 1,
+    });
+  });
+
+  it("blocks structured audit model usage only after useful monthly audit logs reach the model cap", async () => {
+    vi.useFakeTimers();
+    const now = new Date("2026-06-19T13:30:00.000Z");
+    vi.setSystemTime(now);
+
+    const env = makeEnv({
+      OPENAI_API_KEY: "openai-test-key",
+      REVENUECAT_SECRET_KEY: "revenuecat-test-key",
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "useful-boardroom-cap-device" });
+    bindRevenueCatToSessionActor(env, session, "rc_user_123");
+    env.DB.auditLog.push(
+      {
+        id: "useful-boardroom-1",
+        created_at: "2026-06-07 22:08:39",
+        provider: "openai",
+        model: PRO_BOARDROOM_MODEL_ID,
+        user_id: session.payload.actorId,
+        hit_degraded_fallback: 0,
+      },
+      {
+        id: "useful-boardroom-2",
+        created_at: "2026-06-18 22:08:39",
+        provider: "openai",
+        model: PRO_BOARDROOM_MODEL_ID,
+        user_id: session.payload.actorId,
+        hit_degraded_fallback: 0,
+      }
+    );
+
+    vi.stubGlobal("caches", {
+      default: {
+        match: vi.fn(async () => null),
+        put: vi.fn(async () => undefined),
+      },
+    });
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url === "https://api.revenuecat.com/v1/subscribers/rc_user_123") {
+        return new Response(
+          JSON.stringify({
+            subscriber: {
+              entitlements: {
+                "Catalyst Cash Pro": { expires_date: "2030-01-01T00:00:00Z" },
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected provider call: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-ID": "useful-boardroom-cap-device",
+          "X-RC-App-User-ID": "rc_user_123",
+          ...session.authorization,
+        },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          context: {
+            inputIdentifier: "useful-boardroom-cap",
+            financialConfig: { emergencyFloor: 1000 },
+            computedStrategy: {
+              operationalSurplus: 0,
+              auditSignals: { nativeScore: { score: 54, grade: "D" }, riskFlags: [], debt: { total: 0 } },
+            },
+          },
+          type: "audit",
+          model: PRO_BOARDROOM_MODEL_ID,
+          provider: "openai",
+          stream: false,
+          responseFormat: "json",
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(429);
+    await expect(response.json()).resolves.toMatchObject({
+      auditModelCapReached: PRO_BOARDROOM_MODEL_ID,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("uses AI_ROUTING_JSON for approved pro chat defaults", async () => {

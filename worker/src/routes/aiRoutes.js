@@ -52,6 +52,7 @@ import {
 import {
   buildUsage,
   captureStreamAuditLog,
+  countUsefulMonthlyAuditLogsByModel,
   generateAuditLogId,
   insertAuditLogRow,
   stripThoughtProcess,
@@ -81,6 +82,19 @@ function getRequestedStructuredAuditModel(model, tier) {
   // central tier allowlist so a requested structured audit can only use a
   // model already approved for billing and quality.
   return isModelAllowedForTier(requestedModel, tier) ? requestedModel : null;
+}
+
+async function countUsefulAuditModelUsage(env, { userId, model }) {
+  try {
+    const count = await countUsefulMonthlyAuditLogsByModel(env.DB, { userId, model });
+    return Number.isFinite(count) ? count : null;
+  } catch (error) {
+    workerLog(env, "warn", "audit-model-quota", "Failed to read useful audit model usage from audit log.", {
+      model,
+      error: redactForWorkerLogs(error),
+    });
+    return null;
+  }
 }
 
 export async function handleAuditRoute({ request, url, env, ctx, cors }) {
@@ -143,6 +157,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     const quotaIdentity = requestActor?.actorId
       ? `actor:${requestActor.actorId}`
       : clientDeviceId;
+    const auditUserId = requestActor?.actorId || clientDeviceId;
 
     const rateResult = testingBypass
       ? {
@@ -253,13 +268,12 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     }
 
     // ─── Per-Model Audit Rate Limit (Pro only) ───────────────
-    let auditModelQuota = !testingBypass && !isChat ? getAuditModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
-    if (auditModelQuota && env.RATE_LIMITER) {
-      const auditModelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-audit-${auditModelQuota.modelId}`;
-      const amId = env.RATE_LIMITER.idFromName(auditModelLimitName);
-      const amStub = env.RATE_LIMITER.get(amId);
-      const amRes = await amStub.fetch(`http://internal/?periodKey=${encodeURIComponent(auditModelQuota.periodKey)}&commit=false`);
-      const { count: auditModelCount } = await amRes.json();
+    const auditModelQuota = !testingBypass && !isChat ? getAuditModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
+    if (auditModelQuota) {
+      const auditModelCount = await countUsefulAuditModelUsage(env, {
+        userId: auditUserId,
+        model: auditModelQuota.modelId,
+      });
       if (auditModelCount >= auditModelQuota.limit) {
         const auditModelRetryAfter = Math.max(1, Math.ceil((auditModelQuota.resetAt.getTime() - Date.now()) / 1000));
         return new Response(
@@ -484,7 +498,6 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     const effectiveHistory = budgetedRequest.history;
 
     const auditLogId = generateAuditLogId();
-    const auditUserId = requestActor?.actorId || clientDeviceId;
     try {
       const usageGuard = await checkAiUsageAbuseGuard(env, {
         userId: auditUserId,
@@ -552,14 +565,6 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         const mId = env.RATE_LIMITER.idFromName(modelLimitName);
         const mStub = env.RATE_LIMITER.get(mId);
         await mStub.fetch(`http://internal/?periodKey=${encodeURIComponent(modelQuota.periodKey)}&commit=true`);
-      }
-
-      // Commit per-model audit quota (Pro only — audit model, monthly)
-      if (auditModelQuota && env.RATE_LIMITER) {
-        const auditModelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-audit-${auditModelQuota.modelId}`;
-        const amId = env.RATE_LIMITER.idFromName(auditModelLimitName);
-        const amStub = env.RATE_LIMITER.get(amId);
-        await amStub.fetch(`http://internal/?periodKey=${encodeURIComponent(auditModelQuota.periodKey)}&commit=true`);
       }
 
       // Streaming: pipe raw response through
@@ -645,7 +650,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
             model: resolvedModel,
             rawLength: resultText.length,
           });
-          const structuredRepairBudgetMs = Math.max(55_000, providerTimeoutMs + 5_000);
+          const structuredRepairBudgetMs = Math.max(providerTimeoutMs * 2, providerTimeoutMs + 45_000);
           const retryBudgetMs = Math.max(0, structuredRepairBudgetMs - (Date.now() - requestStartedAt));
           if (retryBudgetMs < 6_000) {
             workerLog(env, "warn", "structured-json", "Skipping critical retry because request budget is nearly exhausted. Emitting deterministic structured fallback.", {
@@ -667,8 +672,9 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
               model: resolvedModel,
               stream: false,
               responseFormat: "json",
-              timeoutMs: Math.min(retryBudgetMs, 10_000),
+              timeoutMs: Math.min(retryBudgetMs, providerTimeoutMs),
             });
+            result = retryResult;
             const retryText = stripThoughtProcess(typeof retryResult === "string" ? retryResult : retryResult?.text || "");
             if (firstStructuredOutputEmpty && !retryText.trim()) {
               workerLog(env, "warn", "structured-json-empty", "Structured audit provider response was empty twice. Emitting deterministic fallback.", {
@@ -743,7 +749,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         model: resolvedModel,
         promptTokens: usage.promptTokens,
         completionTokens: usage.completionTokens,
-        success: true,
+        success: !hitDegradedFallback,
       });
       await insertAuditLogRow(env.DB, {
         id: auditLogId,

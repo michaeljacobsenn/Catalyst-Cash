@@ -29,7 +29,13 @@ function resolveOutputBudget(provider, model, responseFormat) {
   const normalizedModel = String(model || "").toLowerCase();
 
   if (structured) {
-    if (provider === "openai") return reasoning ? 3400 : 3000;
+    if (provider === "openai") {
+      if (!reasoning) return 3000;
+      if (normalizedModel === "gpt-5-nano") return 6500;
+      if (normalizedModel === "gpt-5-mini") return 9000;
+      if (normalizedModel.startsWith("gpt-5.1")) return 9000;
+      return 9000;
+    }
     if (provider === "gemini") return 2800;
     return 3000;
   }
@@ -153,7 +159,7 @@ export async function callOpenAI(apiKey, { snapshot, systemPrompt, history, mode
   if (isReasoning) {
     body.max_completion_tokens = maxOutputTokens;
     if (isPre51Gpt5Model(m)) {
-      body.reasoning_effort = responseFormat === "text" ? "low" : "medium";
+      body.reasoning_effort = "low";
     }
     if (stream) body.stream_options = { include_usage: true };
   } else {

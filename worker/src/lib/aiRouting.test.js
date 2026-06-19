@@ -55,6 +55,6 @@ describe("AI routing helpers", () => {
     expect(getProviderTimeoutMs({}, "chat", "text")).toBe(30_000);
     expect(getProviderTimeoutMs({}, "audit", "text")).toBe(45_000);
     expect(getProviderTimeoutMs({ AUDIT_STRUCTURED_PROVIDER_TIMEOUT_MS: "61000" }, "audit", "json")).toBe(61_000);
-    expect(getProviderTimeoutMs({ AUDIT_STRUCTURED_PROVIDER_TIMEOUT_MS: "bad" }, "audit", "json")).toBe(50_000);
+    expect(getProviderTimeoutMs({ AUDIT_STRUCTURED_PROVIDER_TIMEOUT_MS: "bad" }, "audit", "json")).toBe(90_000);
   });
 });

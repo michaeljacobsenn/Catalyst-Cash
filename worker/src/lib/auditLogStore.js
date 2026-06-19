@@ -44,6 +44,38 @@ export function buildUsage(promptTokens = 0, completionTokens = 0) {
 
 
 
+function getMonthWindow(at = new Date()) {
+  const source = at instanceof Date ? at : new Date(at);
+  const year = source.getUTCFullYear();
+  const month = source.getUTCMonth();
+  const start = new Date(Date.UTC(year, month, 1, 0, 0, 0, 0));
+  const end = new Date(Date.UTC(year, month + 1, 1, 0, 0, 0, 0));
+  const toSqlTimestamp = (value) => value.toISOString().slice(0, 19).replace("T", " ");
+  return {
+    start: toSqlTimestamp(start),
+    end: toSqlTimestamp(end),
+  };
+}
+
+
+
+export async function countUsefulMonthlyAuditLogsByModel(db, { userId, model, at = new Date() } = {}) {
+  if (!db || !userId || !model) return null;
+  const { start, end } = getMonthWindow(at);
+  const row = await db.prepare(
+    `SELECT COALESCE(COUNT(*), 0) AS count
+       FROM audit_log
+      WHERE user_id = ?
+        AND model = ?
+        AND created_at >= ?
+        AND created_at < ?
+        AND COALESCE(hit_degraded_fallback, 0) = 0`
+  ).bind(userId, model, start, end).first();
+  return Math.max(0, Number(row?.count || 0));
+}
+
+
+
 export function trackAiUsage(ctx, env, payload) {
   if (!env?.DB) return;
   const task = recordAiUsageDaily(env.DB, payload).catch((error) => {
@@ -223,5 +255,4 @@ export async function purgeExpiredAuditLogs(db, retentionDays) {
   if (!db) return;
   await db.prepare("DELETE FROM audit_log WHERE created_at < datetime('now', ?)").bind(`-${retentionDays} days`).run();
 }
-
 
