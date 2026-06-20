@@ -51,7 +51,7 @@ describe("app config OTA", () => {
         paywallProofLed: { enabled: true, killSwitch: false },
       },
       experiments: {
-        paywallProofLed: { enabled: true, rolloutPct: 20, salt: "proof-led-2026-06-14" },
+        paywallProofLed: { enabled: true, rolloutPct: 100, salt: "proof-led-2026-06-14" },
       },
       paywall: {
         layoutVariant: "proof_led",

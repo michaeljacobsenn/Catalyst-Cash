@@ -20,8 +20,8 @@ const ALLOWED_NOTIFICATION_ROUTES = new Set([
 
 const DEFAULT_APP_CONFIG = Object.freeze({
   schemaVersion: 2,
-  configVersion: "bundled-2026-06-14.1",
-  generatedAt: "2026-06-14T00:00:00.000Z",
+  configVersion: "bundled-2026-06-20.1",
+  generatedAt: "2026-06-20T00:00:00.000Z",
   applyMode: "next_app_restart",
   flags: {
     valueProof: { enabled: true, killSwitch: false },
@@ -30,7 +30,7 @@ const DEFAULT_APP_CONFIG = Object.freeze({
     referralOfferCodes: { enabled: false, killSwitch: false },
   },
   experiments: {
-    paywallProofLed: { enabled: true, rolloutPct: 20, salt: "proof-led-2026-06-14" },
+    paywallProofLed: { enabled: true, rolloutPct: 100, salt: "proof-led-2026-06-14" },
   },
   paywall: {
     applyMode: "next_app_restart",

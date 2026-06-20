@@ -1580,7 +1580,7 @@ describe("worker CORS config origins", () => {
         notificationRules: { enabled: false, killSwitch: false },
       },
       experiments: {
-        paywallProofLed: { enabled: true, rolloutPct: 20, salt: "proof-led-2026-06-14" },
+        paywallProofLed: { enabled: true, rolloutPct: 100, salt: "proof-led-2026-06-14" },
       },
       paywall: {
         applyMode: "next_app_restart",
