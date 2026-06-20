@@ -880,8 +880,8 @@ export default function PlaidSection({
                           kind="institution"
                           size="md"
                           fallback={conn.institutionName || "Linked bank"}
-                          imageFit="contain"
-                          imagePadding={4}
+                          imageFit="cover"
+                          imagePadding={0}
                           style={{
                             width: 36,
                             height: 36,

@@ -659,11 +659,14 @@ export function BrandMark({
               width: "100%",
               height: "100%",
               display: "block",
+              borderRadius: "inherit",
               objectFit: resolvedImageFit,
               objectPosition: "center",
               opacity: imageLoaded ? 1 : 0,
               padding: imagePadding,
               boxSizing: "border-box",
+              transform: "translateZ(0)",
+              backfaceVisibility: "hidden",
               zIndex: 2,
             }}
           />

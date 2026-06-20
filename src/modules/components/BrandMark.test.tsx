@@ -277,6 +277,15 @@ describe("BrandMark", () => {
     expect(image?.style.objectFit).toBe("contain");
   });
 
+  it("clips remote images to the rounded mark frame", () => {
+    render(<BrandMark identifier="Chase" kind="institution" size="md" fallback="Chase" imageFit="cover" />);
+
+    const image = container?.querySelector("img") as HTMLImageElement | null;
+    expect(image?.style.objectFit).toBe("cover");
+    expect(image?.style.borderRadius).toBe("inherit");
+    expect(image?.style.transform).toBe("translateZ(0)");
+  });
+
   it("uses contain as the default image fit for institution and issuer marks", () => {
     render(<BrandMark identifier="Chase" kind="institution" size="md" fallback="Chase" />);
 
