@@ -8,10 +8,10 @@ const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
-  portfolioShell: 5740, // WS27 Portfolio/Vault growth confirmed by perf check; flagged, not silently ratcheted (2026-06-15)
+  portfolioShell: 5900, // +compact vault/action shell polish, confirmed by perf check (2026-06-19)
   cardPortfolio: 92000, // +merchant BrandMark/domain coverage (2026-06-07)
   cardWizard: 94500, // +value-proof rewards context and freshness trust UI (2026-06-12)
-  inputForm: 134000,
+  inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
   settingsTab: 67236, // +referral offer-code split residual after lazy claim UI extraction (2026-06-18)
   setupWizard: 45000,
   marketData: 45000,

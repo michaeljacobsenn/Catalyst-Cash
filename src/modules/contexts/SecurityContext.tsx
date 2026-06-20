@@ -173,11 +173,7 @@ async function withSecurityBootFallback<T>(step: string, task: () => Promise<T>,
 }
 
 function getSecurityTestOverride(): {
-  storageStatus?: SecretStorageStatus;
-  appPasscode?: string;
-  requireAuth?: boolean;
-  useFaceId?: boolean;
-  lockTimeout?: number;
+  storageStatus?: SecretStorageStatus; appPasscode?: string; requireAuth?: boolean; useFaceId?: boolean; lockTimeout?: number;
 } | null {
   const override =
     (typeof globalThis !== "undefined" && globalThis.__E2E_SECURITY_STATE__) ||
@@ -236,12 +232,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
 
       const testOverride = getSecurityTestOverride();
       const storageStatus = ((testOverride?.storageStatus as SecretStorageStatus | undefined) ??
-        (await withSecurityBootFallback(
-          "secret-storage-status",
-          () => getSecretStorageStatus(),
-          getFallbackStorageStatus(),
-          SECURITY_STORAGE_BOOT_TIMEOUT_MS
-        )));
+        (await withSecurityBootFallback("secret-storage-status", () => getSecretStorageStatus(), getFallbackStorageStatus(), SECURITY_STORAGE_BOOT_TIMEOUT_MS)));
       setSecretStorageStatus(storageStatus);
       const [ra, uf, lt, legacyPin, legacyAppleLinkedId, pm] = await withSecurityBootFallback(
         "security-db-load",
@@ -328,9 +319,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
         return;
       }
 
-      // Attempt Face ID while the loading screen is still up. On success the app
-      // opens straight through; on failure we surface the passcode pad directly
-      // (LockScreen reads `biometricPreflightResolved` to skip a second prompt).
+      // Attempt Face ID behind launch loading; passcode pad skips a second prompt on fallback.
       setBiometricPreflightPending(true);
       try {
         const unlocked = await attemptBiometricUnlock("Unlock Catalyst Cash");

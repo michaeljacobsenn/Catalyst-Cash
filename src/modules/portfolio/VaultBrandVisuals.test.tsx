@@ -159,9 +159,7 @@ describe("Vault brand visuals", () => {
     expect((titleMeta as HTMLElement | null)?.style.whiteSpace).toBe("nowrap");
     expect((titleMeta as HTMLElement | null)?.style.flexWrap).toBe("nowrap");
     const editButton = container?.querySelector<HTMLButtonElement>("button.hover-btn");
-    expect(editButton?.style.width).toBe("28px");
-    expect(editButton?.style.minHeight).toBe("28px");
-    expect(editButton?.style.maxHeight).toBe("28px");
+    expect([editButton?.style.width, editButton?.style.minHeight, editButton?.style.maxHeight]).toEqual(["28px", "28px", "28px"]);
     expect(container?.querySelector("[data-financial-row-grid='true']")?.children).toHaveLength(2);
   });
 
@@ -204,9 +202,7 @@ describe("Vault brand visuals", () => {
     expect(titleMeta?.style.whiteSpace).toBe("nowrap");
     expect(titleMeta?.style.flexWrap).toBe("nowrap");
     const editButton = container?.querySelector<HTMLButtonElement>("button[aria-label^='Edit']");
-    expect(editButton?.style.width).toBe("28px");
-    expect(editButton?.style.minHeight).toBe("28px");
-    expect(editButton?.style.maxHeight).toBe("28px");
+    expect([editButton?.style.width, editButton?.style.minHeight, editButton?.style.maxHeight]).toEqual(["28px", "28px", "28px"]);
     expect(chip?.closest("[data-card-title-stack='true']")).toBeTruthy();
     expect(container?.querySelector("[data-card-brand-visual='true'] [data-card-last4='true']")).toBeNull();
   });
@@ -266,7 +262,8 @@ describe("Vault brand visuals", () => {
 
     renderCreditCards();
 
-    const issuerButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Chase"));
+    const issuerButton = Array.from(container?.querySelectorAll("button") || [])
+      .find((button) => button.textContent?.includes("Chase"));
     expect(issuerButton).toBeTruthy();
     await act(async () => {
       issuerButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
