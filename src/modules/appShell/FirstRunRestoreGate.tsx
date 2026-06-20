@@ -11,6 +11,7 @@ import { haptic } from "../haptics.js";
 import { Loader2, ShieldCheck } from "../icons.js";
 
 const RESTORE_SKIP_SESSION_KEY = "catalyst:first-run-icloud-restore-skipped";
+const FIRST_RUN_ICLOUD_CHECK_TIMEOUT_MS = 2500;
 
 type RestoreStatus = "checking" | "none" | "backup-found" | "encrypted-found" | "restoring" | "error" | "skipped";
 
@@ -23,6 +24,42 @@ interface RestoreMetadata {
 interface FirstRunRestoreGateProps {
   children: ReactNode;
   onRestoreComplete: () => Promise<void> | void;
+}
+
+function hasSkippedRestoreThisSession() {
+  try {
+    return sessionStorage.getItem(RESTORE_SKIP_SESSION_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markRestoreSkippedThisSession() {
+  try {
+    sessionStorage.setItem(RESTORE_SKIP_SESSION_KEY, "1");
+  } catch {
+    // Session storage is best-effort; a storage failure must not block setup.
+  }
+}
+
+async function withFirstRunTimeout<T>(
+  task: () => Promise<T>,
+  fallback: T,
+  timeoutMs = FIRST_RUN_ICLOUD_CHECK_TIMEOUT_MS
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      task(),
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), timeoutMs);
+      }),
+    ]);
+  } catch {
+    return fallback;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export default function FirstRunRestoreGate({
@@ -38,27 +75,33 @@ export default function FirstRunRestoreGate({
     let cancelled = false;
 
     const checkForBackup = async () => {
-      if (Capacitor.getPlatform() === "web" || sessionStorage.getItem(RESTORE_SKIP_SESSION_KEY)) {
+      if (Capacitor.getPlatform() === "web" || hasSkippedRestoreThisSession()) {
         setStatus("none");
         return;
       }
 
       try {
-        const hasLocalData = await hasMeaningfulLocalData();
+        const hasLocalData = await withFirstRunTimeout(() => hasMeaningfulLocalData(), true);
         if (cancelled) return;
         if (hasLocalData) {
           setStatus("none");
           return;
         }
 
-        const availability = await isICloudAvailable();
+        const availability = await withFirstRunTimeout(
+          () => isICloudAvailable(),
+          { available: false, reason: "timeout" }
+        );
         if (cancelled) return;
         if (!availability.available) {
           setStatus("none");
           return;
         }
 
-        const result = await inspectICloudBackup(null);
+        const result = await withFirstRunTimeout(
+          () => inspectICloudBackup(null),
+          { available: false, encrypted: false, backup: null, reason: "timeout" }
+        );
         if (cancelled) return;
         if (!result.available) {
           setStatus("none");
@@ -125,7 +168,7 @@ export default function FirstRunRestoreGate({
   };
 
   const skipRestore = () => {
-    sessionStorage.setItem(RESTORE_SKIP_SESSION_KEY, "1");
+    markRestoreSkippedThisSession();
     setStatus("skipped");
   };
 

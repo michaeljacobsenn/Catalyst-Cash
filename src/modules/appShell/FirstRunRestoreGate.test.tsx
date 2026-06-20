@@ -49,7 +49,7 @@ async function flushEffects() {
   });
 }
 
-async function renderGate() {
+async function renderGate({ flush = true } = {}) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -60,7 +60,7 @@ async function renderGate() {
       </FirstRunRestoreGate>
     );
   });
-  await flushEffects();
+  if (flush) await flushEffects();
 }
 
 function buttonByText(label: string) {
@@ -139,5 +139,25 @@ describe("FirstRunRestoreGate", () => {
     expect(container?.textContent).toContain("Setup wizard");
     expect(mocks.isICloudAvailable).toHaveBeenCalledTimes(1);
     expect(mocks.inspectICloudBackup).not.toHaveBeenCalled();
+  });
+
+  it("falls through to setup when the native first-run iCloud probe hangs", async () => {
+    vi.useFakeTimers();
+    mocks.hasMeaningfulLocalData.mockResolvedValue(false);
+    mocks.isICloudAvailable.mockImplementation(() => new Promise(() => {}));
+
+    await renderGate({ flush: false });
+
+    expect(container?.textContent).toContain("Checking iCloud for an existing backup");
+
+    await act(async () => {
+      vi.advanceTimersByTime(2600);
+      await Promise.resolve();
+    });
+
+    expect(container?.textContent).toContain("Setup wizard");
+    expect(mocks.inspectICloudBackup).not.toHaveBeenCalled();
+
+    vi.useRealTimers();
   });
 });

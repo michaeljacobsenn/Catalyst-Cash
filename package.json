@@ -2,7 +2,7 @@
   "name": "catalyst-cash",
   "version": "2.1.0",
   "catalyst": {
-    "build": "69"
+    "build": "70"
   },
   "private": true,
   "type": "module",
