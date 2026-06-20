@@ -1,6 +1,11 @@
 import { buildHeaders } from "./http.js";
 import { getStoredSyncRow, writeSyncRow } from "./plaidSync.js";
 import { PLAID_DAILY_EXCHANGE_CAPS } from "./plaidConfig.js";
+import {
+  isUnlimitedActor,
+  logUnlimitedActorBypass,
+  parseUnlimitedActorIds,
+} from "./unlimitedActor.js";
 
 export function getLatestTimestampMillis(rows = [], allowedItemIds = null) {
   const allowed = allowedItemIds instanceof Set ? allowedItemIds : null;
@@ -62,18 +67,35 @@ export async function markPlaidAction(db, userId, action, scope = "global") {
 
 
 export async function buildPlaidCooldownResponse({
+  env,
   db,
   userId,
+  actorId,
   action,
   scope = "global",
   cooldownMs,
   message,
   cors,
+  workerLog,
+  bypassSubsystem = "plaid-connection",
+  bypassLimit,
   extra = {},
 }) {
   const lastActionAt = await getPlaidActionTimestamp(db, userId, action, scope);
   if (!lastActionAt || (Date.now() - lastActionAt) >= cooldownMs) return null;
   const retryAfterMs = Math.max(0, cooldownMs - (Date.now() - lastActionAt));
+  if (isPlaidUnlimitedExchangeActor(env, actorId)) {
+    logUnlimitedActorBypass(workerLog, env, {
+      actorId,
+      subsystem: bypassSubsystem,
+      limit: bypassLimit || `${action}-cooldown`,
+      action,
+      scope,
+      retryAfterMs,
+      cooldownMs,
+    });
+    return null;
+  }
   return new Response(
     JSON.stringify({
       error: "cooldown",
@@ -107,10 +129,7 @@ export function getPlaidDailyExchangeCap(env, tierId) {
 
 
 export function parsePlaidUnlimitedExchangeActorIds(value) {
-  return String(value || "")
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter(Boolean);
+  return parseUnlimitedActorIds(value);
 }
 
 
@@ -118,10 +137,7 @@ export function parsePlaidUnlimitedExchangeActorIds(value) {
 
 
 export function isPlaidUnlimitedExchangeActor(env, actorId) {
-  const normalizedActorId = String(actorId || "").trim();
-  if (!normalizedActorId) return false;
-  return parsePlaidUnlimitedExchangeActorIds(env?.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS)
-    .includes(normalizedActorId);
+  return isUnlimitedActor(env, actorId, { includeLegacyPlaid: true });
 }
 
 
@@ -224,6 +240,5 @@ export function getAlignedCooldownRetryAfterMs(lastSyncAt = 0, cooldownMs = 0, n
   if (lastSyncAt < windowStart) return 0;
   return Math.max(0, windowEnd - now);
 }
-
 
 

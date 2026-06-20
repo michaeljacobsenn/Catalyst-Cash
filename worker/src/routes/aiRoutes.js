@@ -61,6 +61,7 @@ import {
 import { resolveAuthenticatedActor } from "../lib/identitySession.js";
 import { buildStructuredAuditFallback } from "../lib/auditFallbacks.js";
 import { isAuditIdentityRequired } from "../lib/runtimeConfig.js";
+import { isUnlimitedActor, logUnlimitedActorBypass } from "../lib/unlimitedActor.js";
 import {
   MAX_BODY_SIZE,
   buildBlockedChatResponse,
@@ -147,6 +148,8 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     const tierResolution = await resolveEffectiveTier(request, env, requestActor);
     const subscriptionTier = tierResolution.tier;
     const testingBypass = tierResolution.source === "testing";
+    const unlimitedActorBypass = isUnlimitedActor(env, requestActor?.actorId);
+    const quotaBypass = testingBypass || unlimitedActorBypass;
     const tierHeaders = {
       "X-Entitlement-Verified": String(tierResolution.verified),
       "X-Subscription-Source": tierResolution.source,
@@ -160,19 +163,36 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       : clientDeviceId;
     const auditUserId = requestActor?.actorId || clientDeviceId;
     const auditModelUsageUserId = requestActor?.actorId || rawClientDeviceId || null;
+    if (unlimitedActorBypass) {
+      logUnlimitedActorBypass(workerLog, env, {
+        actorId: requestActor.actorId,
+        subsystem: "ai",
+        limit: "ai-route-quota-stack",
+        requestType: isChat ? "chat" : "audit",
+        tier: subscriptionTier,
+        quotaIdentity,
+        bypassedLimits: [
+          "primary-audit-chat-quota",
+          "secondary-device-ip-rate-limits",
+          "per-model-chat-cap",
+          "per-model-audit-cap",
+          "daily-ai-token-cap",
+        ],
+      });
+    }
 
-    const rateResult = testingBypass
+    const rateResult = quotaBypass
       ? {
           allowed: true,
           remaining: Number.MAX_SAFE_INTEGER,
           limit: Number.MAX_SAFE_INTEGER,
           retryAfter: 0,
           count: 0,
-          key: `testing-${sanitizeRateLimitKeyPart(quotaIdentity)}-${isChat ? "chat" : "audit"}`,
-          periodKey: "testing",
+          key: `${testingBypass ? "testing" : "unlimited"}-${sanitizeRateLimitKeyPart(quotaIdentity)}-${isChat ? "chat" : "audit"}`,
+          periodKey: testingBypass ? "testing" : "unlimited",
         }
       : await peekRateLimit(quotaIdentity, subscriptionTier, isChat, env);
-    if (!testingBypass && !rateResult.allowed) {
+    if (!quotaBypass && !rateResult.allowed) {
       const limitName = isChat ? "chats" : "audits";
       return new Response(
         JSON.stringify({
@@ -191,7 +211,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         }
       );
     }
-    const secondaryRateResults = testingBypass
+    const secondaryRateResults = quotaBypass
       ? []
       : await peekSecondaryAuditRateLimits({
           request,
@@ -201,7 +221,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           env,
         });
     const blockedSecondaryRate = secondaryRateResults.find((result) => !result.allowed);
-    if (!testingBypass && blockedSecondaryRate) {
+    if (!quotaBypass && blockedSecondaryRate) {
       const limitName = isChat ? "chat requests" : "audit requests";
       return new Response(
         JSON.stringify({
@@ -240,7 +260,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         : FREE_MODEL_ID;
 
     // ─── Per-Model Rate Limit (Pro only) ──────────────────
-    const modelQuota = !testingBypass && isChat ? getModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
+    const modelQuota = !quotaBypass && isChat ? getModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
     if (modelQuota) {
       const modelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-chat-${modelQuota.modelId}`;
       const modelId = env.RATE_LIMITER?.idFromName(modelLimitName);
@@ -270,7 +290,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     }
 
     // ─── Per-Model Audit Rate Limit (Pro only) ───────────────
-    const auditModelQuota = !testingBypass && !isChat ? getAuditModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
+    const auditModelQuota = !quotaBypass && !isChat ? getAuditModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
     if (auditModelQuota) {
       const auditModelCount = await countUsefulAuditModelUsage(env, {
         userId: auditModelUsageUserId,
@@ -451,7 +471,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       const chatSafetyReviewText = buildChatSafetyReviewText(snapshot, effectiveContext);
       const serverInputRisk = analyzeServerChatInputRisk(chatSafetyReviewText);
       if (serverInputRisk.blocked) {
-        const blockedRateResult = testingBypass
+        const blockedRateResult = quotaBypass
           ? rateResult
           : await commitRateLimitSet(rateResult, secondaryRateResults, env);
         return buildBlockedChatResponse({
@@ -466,7 +486,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
 
       const serverTopicRisk = analyzeServerChatTopicRisk(chatSafetyReviewText);
       if (serverTopicRisk.blocked) {
-        const blockedRateResult = testingBypass
+        const blockedRateResult = quotaBypass
           ? rateResult
           : await commitRateLimitSet(rateResult, secondaryRateResults, env);
         return buildBlockedChatResponse({
@@ -530,7 +550,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         tier: subscriptionTier,
         projectedPromptTokens: budgetedRequest.estimatedTokens,
       });
-      if (!testingBypass && !usageGuard.allowed) {
+      if (!quotaBypass && !usageGuard.allowed) {
         workerLog(env, "warn", "ai-usage-abuse-guard", "Daily AI token safety cap reached.", {
           tier: subscriptionTier,
           usedTokens: usageGuard.usedTokens,
@@ -581,7 +601,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         structuredOutputVariant: effectiveContext?.variant,
         timeoutMs: providerTimeoutMs,
       });
-      const committedRateResult = testingBypass
+      const committedRateResult = quotaBypass
         ? rateResult
         : await commitRateLimitSet(rateResult, secondaryRateResults, env);
 

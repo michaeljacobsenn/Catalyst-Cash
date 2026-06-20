@@ -5394,6 +5394,226 @@ describe("AI provider routing and gating", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("lets an allowlisted verified actor bypass the full audit quota stack while preserving usage logs", async () => {
+    vi.useFakeTimers();
+    const now = new Date("2026-06-20T13:30:00.000Z");
+    vi.setSystemTime(now);
+
+    const rateLimiter = makeRateLimiterBinding();
+    const env = makeEnv({
+      NODE_ENV: "production",
+      OPENAI_API_KEY: "openai-test-key",
+      RATE_LIMITER: rateLimiter.binding,
+      REVENUECAT_SECRET_KEY: "revenuecat-test-key",
+      AI_DAILY_TOKEN_CAP_PRO: "100",
+      AUDIT_SECONDARY_DEVICE_LIMIT: "1",
+      AUDIT_SECONDARY_IP_LIMIT: "1",
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "unlimited-audit-device" });
+    bindRevenueCatToSessionActor(env, session, "rc_user_123");
+    env.UNLIMITED_ACTOR_IDS = session.payload.actorId;
+    env.DB.auditLog.push(
+      {
+        id: "unlimited-boardroom-1",
+        created_at: "2026-06-07 22:08:39",
+        provider: "openai",
+        model: PRO_BOARDROOM_MODEL_ID,
+        user_id: session.payload.actorId,
+        hit_degraded_fallback: 0,
+      },
+      {
+        id: "unlimited-boardroom-2",
+        created_at: "2026-06-18 22:08:39",
+        provider: "openai",
+        model: PRO_BOARDROOM_MODEL_ID,
+        user_id: session.payload.actorId,
+        hit_degraded_fallback: 0,
+      }
+    );
+    env.DB.aiUsageDaily.push({
+      day_key: now.toISOString().slice(0, 10),
+      user_id: session.payload.actorId,
+      feature: "audit",
+      provider: "openai",
+      model: PRO_BOARDROOM_MODEL_ID,
+      request_count: 10,
+      prompt_tokens: 90,
+      completion_tokens: 20,
+      success_count: 10,
+      error_count: 0,
+    });
+
+    const primaryQuota = getQuotaWindow("pro", false, now);
+    const primaryStub = rateLimiter.binding.get(`pro-actor:${session.payload.actorId}-audit`);
+    for (let index = 0; index < primaryQuota.limit; index += 1) {
+      await primaryStub.fetch(`http://internal/?periodKey=${encodeURIComponent(primaryQuota.periodKey)}&commit=true`);
+    }
+    for (const id of [
+      "secondary-device-pro-unlimited-audit-device-audit",
+      "secondary-ip-pro-203.0.113.201-audit",
+    ]) {
+      await rateLimiter.binding.get(id).fetch(
+        `http://internal/?periodKey=${encodeURIComponent(primaryQuota.periodKey)}&commit=true`
+      );
+    }
+
+    vi.stubGlobal("caches", {
+      default: {
+        match: vi.fn(async () => null),
+        put: vi.fn(async () => undefined),
+      },
+    });
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url === "https://api.revenuecat.com/v1/subscribers/rc_user_123") {
+        return new Response(
+          JSON.stringify({
+            subscriber: {
+              entitlements: {
+                "Catalyst Cash Pro": { expires_date: "2030-01-01T00:00:00Z" },
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url === "https://api.openai.com/v1/chat/completions") {
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "" } }],
+            usage: { prompt_tokens: 20, completion_tokens: 0 },
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected provider call: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-ID": "unlimited-audit-device",
+          "CF-Connecting-IP": "203.0.113.201",
+          "X-RC-App-User-ID": "rc_user_123",
+          ...session.authorization,
+        },
+        body: JSON.stringify({
+          snapshot: "financial snapshot",
+          context: {
+            inputIdentifier: "unlimited-boardroom",
+            financialConfig: { emergencyFloor: 1000 },
+            computedStrategy: {
+              operationalSurplus: 0,
+              auditSignals: { nativeScore: { score: 54, grade: "D" }, riskFlags: [], debt: { total: 0 } },
+            },
+          },
+          type: "audit",
+          model: PRO_BOARDROOM_MODEL_ID,
+          provider: "openai",
+          stream: false,
+          responseFormat: "json",
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalled();
+    expect(env.DB.auditLog.at(-1)).toMatchObject({
+      model: PRO_BOARDROOM_MODEL_ID,
+      user_id: session.payload.actorId,
+    });
+    expect(rateLimiter.getCount(`pro-actor:${session.payload.actorId}-audit`, primaryQuota.periodKey)).toBe(primaryQuota.limit);
+  });
+
+  it("lets an allowlisted verified actor bypass a capped pro chat model", async () => {
+    vi.useFakeTimers();
+    const now = new Date("2026-06-20T13:30:00.000Z");
+    vi.setSystemTime(now);
+
+    const rateLimiter = makeRateLimiterBinding();
+    const env = makeEnv({
+      NODE_ENV: "production",
+      OPENAI_API_KEY: "openai-test-key",
+      RATE_LIMITER: rateLimiter.binding,
+      REVENUECAT_SECRET_KEY: "revenuecat-test-key",
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "unlimited-chat-device" });
+    bindRevenueCatToSessionActor(env, session, "rc_user_123");
+    env.UNLIMITED_ACTOR_IDS = session.payload.actorId;
+
+    const modelQuota = getModelQuotaWindow("pro", PRO_BOARDROOM_MODEL_ID, now);
+    const modelKey = `pro-actor:${session.payload.actorId}-chat-${PRO_BOARDROOM_MODEL_ID}`;
+    const modelStub = rateLimiter.binding.get(modelKey);
+    for (let index = 0; index < modelQuota.limit; index += 1) {
+      await modelStub.fetch(`http://internal/?periodKey=${encodeURIComponent(modelQuota.periodKey)}&commit=true`);
+    }
+
+    vi.stubGlobal("caches", {
+      default: {
+        match: vi.fn(async () => null),
+        put: vi.fn(async () => undefined),
+      },
+    });
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url === "https://api.revenuecat.com/v1/subscribers/rc_user_123") {
+        return new Response(
+          JSON.stringify({
+            subscriber: {
+              entitlements: {
+                "Catalyst Cash Pro": { expires_date: "2030-01-01T00:00:00Z" },
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url === "https://api.openai.com/v1/chat/completions") {
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "Boardroom response" } }],
+            usage: { prompt_tokens: 10, completion_tokens: 4 },
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected provider call: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-ID": "unlimited-chat-device",
+          "X-RC-App-User-ID": "rc_user_123",
+          ...session.authorization,
+        },
+        body: JSON.stringify({
+          snapshot: "What should I do?",
+          context: { persona: "nerd" },
+          type: "chat",
+          model: PRO_BOARDROOM_MODEL_ID,
+          provider: "openai",
+          stream: false,
+          responseFormat: "text",
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ result: "Boardroom response" });
+    expect(rateLimiter.getCount(modelKey, modelQuota.periodKey)).toBe(modelQuota.limit);
+  });
+
   it("uses AI_ROUTING_JSON for approved pro chat defaults", async () => {
     const fetchMock = vi.fn(async (input, init) => {
       expect(String(input)).toBe("https://api.openai.com/v1/chat/completions");
@@ -6564,7 +6784,7 @@ describe("Plaid transaction sync migration", () => {
       DB: new FakeD1(),
     });
     const session = await issueSessionFor(env, { "X-Device-ID": "founder-plaid-device" });
-    env.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS = session.payload.actorId;
+    env.UNLIMITED_ACTOR_IDS = session.payload.actorId;
     env.DB.plaidConnectionChurnDaily = [
       {
         day_key: dayKey,
@@ -6628,7 +6848,7 @@ describe("Plaid transaction sync migration", () => {
       GATING_MODE: "live",
       PLAID_DAILY_EXCHANGE_CAP_FREE: "2",
       PLAID_DAILY_EXCHANGE_CAP_PRO: "2",
-      PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS: "actor_founder",
+      UNLIMITED_ACTOR_IDS: "actor_founder",
       DB: new FakeD1(),
     });
     const session = await issueSessionFor(env, { "X-Device-ID": "non-founder-plaid-device" });
@@ -6672,7 +6892,7 @@ describe("Plaid transaction sync migration", () => {
   it("does not bypass the Plaid exchange cap for unauthenticated requests or blank allowlist entries", async () => {
     const env = makeEnv({
       GATING_MODE: "live",
-      PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS: ",,,",
+      UNLIMITED_ACTOR_IDS: ",,,",
       DB: new FakeD1(),
     });
 
@@ -6703,7 +6923,7 @@ describe("Plaid transaction sync migration", () => {
       DB: new FakeD1(),
     });
     const session = await issueSessionFor(env, { "X-Device-ID": "partial-founder-device" });
-    env.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS = `${session.payload.actorId}-suffix`;
+    env.UNLIMITED_ACTOR_IDS = `${session.payload.actorId}-suffix`;
     env.DB.plaidConnectionChurnDaily = [
       {
         day_key: dayKey,
@@ -6745,7 +6965,7 @@ describe("Plaid transaction sync migration", () => {
       DB: new FakeD1(),
     });
     const session = await issueSessionFor(env, { "X-Device-ID": "founder-owner-device" });
-    env.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS = session.payload.actorId;
+    env.UNLIMITED_ACTOR_IDS = session.payload.actorId;
     env.DB.plaidConnectionChurnDaily = [
       {
         day_key: dayKey,
@@ -6796,7 +7016,7 @@ describe("Plaid transaction sync migration", () => {
       DB: new FakeD1(),
     });
     const session = await issueSessionFor(env, { "X-Device-ID": "founder-institution-limit-device" });
-    env.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS = session.payload.actorId;
+    env.UNLIMITED_ACTOR_IDS = session.payload.actorId;
     env.DB.plaidConnectionChurnDaily = [
       {
         day_key: dayKey,
@@ -6849,7 +7069,7 @@ describe("Plaid transaction sync migration", () => {
       DB: new FakeD1(),
     });
     const session = await issueSessionFor(env, { "X-Device-ID": "founder-invalid-token-device" });
-    env.PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS = session.payload.actorId;
+    env.UNLIMITED_ACTOR_IDS = session.payload.actorId;
     env.DB.plaidConnectionChurnDaily = [
       {
         day_key: dayKey,
@@ -7551,6 +7771,75 @@ describe("Plaid transaction sync migration", () => {
     expect(fetchMock).toHaveBeenCalled();
   });
 
+  it("lets an allowlisted verified actor bypass the manual Plaid sync cooldown", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-20T14:00:00.000Z"));
+
+    const env = makeEnv({
+      GATING_MODE: "live",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "unlimited-sync-device" });
+    env.UNLIMITED_ACTOR_IDS = session.payload.actorId;
+    env.DB.plaidItems = [
+      {
+        item_id: "item-recent",
+        user_id: session.payload.actorId,
+        access_token: "access-recent",
+        transactions_cursor: null,
+      },
+    ];
+    env.DB.syncData = [
+      {
+        user_id: session.payload.actorId,
+        item_id: "item-recent",
+        balances_json: JSON.stringify({ accounts: [{ account_id: "acct-recent" }] }),
+        liabilities_json: "{}",
+        transactions_json: "{}",
+        last_synced_at: "2026-06-20 13:50:00",
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.includes("/accounts/get")) {
+        return new Response(JSON.stringify({ accounts: [{ account_id: "acct-recent" }] }), { status: 200 });
+      }
+      if (url.includes("/transactions/sync")) {
+        return new Response(
+          JSON.stringify({
+            added: [],
+            modified: [],
+            removed: [],
+            has_more: false,
+            next_cursor: "cursor-recent",
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/sync/force", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({ connectionId: "item-recent" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      syncedItemIds: ["item-recent"],
+      limitedToItemId: "item-recent",
+    });
+    expect(fetchMock).toHaveBeenCalled();
+  });
+
   it("bypasses manual sync cooldowns when gating mode is soft", async () => {
     const env = makeEnv({
       GATING_MODE: "soft",
@@ -7677,6 +7966,71 @@ describe("Plaid transaction sync migration", () => {
       total_transactions: 1,
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("lets an allowlisted verified actor bypass the direct balance refresh cooldown", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-20T14:00:00.000Z"));
+
+    const env = makeEnv({
+      GATING_MODE: "live",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "unlimited-balances-device" });
+    env.UNLIMITED_ACTOR_IDS = session.payload.actorId;
+    env.DB.plaidItems = [
+      {
+        item_id: "item-balance",
+        user_id: session.payload.actorId,
+        access_token: "access-balance",
+        transactions_cursor: null,
+      },
+    ];
+    env.DB.syncData = [
+      {
+        user_id: session.payload.actorId,
+        item_id: "item-balance",
+        balances_json: JSON.stringify({
+          accounts: [{ account_id: "acct-balance", balances: { current: 10 } }],
+        }),
+        liabilities_json: "{}",
+        transactions_json: "{}",
+        last_synced_at: "2026-06-20 13:55:00",
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.includes("/accounts/get")) {
+        return new Response(
+          JSON.stringify({
+            accounts: [{ account_id: "acct-balance", balances: { current: 25 } }],
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/balances", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({ itemId: "item-balance" }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      accounts: [expect.objectContaining({ balances: { current: 25 } })],
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/accounts/get"),
+      expect.any(Object)
+    );
   });
 
   it("refuses a valid session from another actor", async () => {

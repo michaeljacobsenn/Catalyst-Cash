@@ -15,6 +15,7 @@ import {
   recordPlaidConnectionChurnDaily,
 } from "../lib/plaidCooldowns.js";
 import { createPlaidLinkTokenWithFallback, describePlaidItemForClient } from "../lib/plaidLink.js";
+import { logUnlimitedActorBypass } from "../lib/unlimitedActor.js";
 
 async function handlePlaidItemsRoute(context) {
   if (context.url.pathname !== "/plaid/items") return null;
@@ -44,19 +45,23 @@ async function handlePlaidItemsRoute(context) {
 
 async function handlePlaidLinkTokenRoute(context) {
   if (context.url.pathname !== "/plaid/link-token") return null;
-  const { request: _request, url, env, ctx: _ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor, plaidDomain, reqBody, workerLog: _workerLog, getPlaidCostTierId: _getPlaidCostTierId, getPlaidCooldownMs: _getPlaidCooldownMs, isPlaidCostTierEnforced: _isPlaidCostTierEnforced } = context;
+  const { request: _request, url, env, ctx: _ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor, plaidDomain, reqBody, workerLog, getPlaidCostTierId: _getPlaidCostTierId, getPlaidCooldownMs: _getPlaidCooldownMs, isPlaidCostTierEnforced: _isPlaidCostTierEnforced } = context;
   let plaidEndpoint = "";
   let plaidBody = {};
 
           const replaceItemId = String(reqBody.replaceItemId || "").trim();
           const linkTokenCooldownResponse = await buildPlaidCooldownResponse({
+            env,
             db: env.DB,
             userId: plaidActor.userId,
+            actorId: plaidActor.actorId,
             action: "link-token",
             scope: replaceItemId || "global",
             cooldownMs: PLAID_LINK_TOKEN_COOLDOWN_MS,
             message: "Please wait a moment before starting another Plaid connection flow.",
             cors,
+            workerLog,
+            bypassLimit: "plaid-link-token-cooldown",
           });
           if (linkTokenCooldownResponse) return linkTokenCooldownResponse;
 
@@ -122,13 +127,17 @@ async function handlePlaidExchangeRoute(context) {
           const replaceItemId = String(reqBody.replaceItemId || "").trim();
           const exchangeAction = replaceItemId ? "reconnect-exchange" : "new-exchange";
           const exchangeCooldownResponse = await buildPlaidCooldownResponse({
+            env,
             db: env.DB,
             userId: plaidActor.userId,
+            actorId: plaidActor.actorId,
             action: "exchange",
             scope: replaceItemId || "global",
             cooldownMs: PLAID_EXCHANGE_COOLDOWN_MS,
             message: "Please wait a moment before trying to connect or reconnect this bank again.",
             cors,
+            workerLog,
+            bypassLimit: "plaid-exchange-cooldown",
           });
           if (exchangeCooldownResponse) return exchangeCooldownResponse;
 
@@ -180,12 +189,14 @@ async function handlePlaidExchangeRoute(context) {
           if (dailyExchangeUsage.attemptCount >= dailyExchangeCap) {
             const allowlistedExchangeActor = isPlaidUnlimitedExchangeActor(env, plaidActor.actorId);
             if (allowlistedExchangeActor) {
-              workerLog(env, "warn", "plaid-founder-bypass", "Allowlisted actor bypassed Plaid daily exchange anti-churn cap.", {
+              logUnlimitedActorBypass(workerLog, env, {
                 actorId: plaidActor.actorId,
+                subsystem: "plaid-connection",
+                limit: "plaid-daily-exchange-cap",
                 tier: tierId,
                 action: exchangeAction,
                 attempts: dailyExchangeUsage.attemptCount,
-                limit: dailyExchangeCap,
+                configuredLimit: dailyExchangeCap,
               });
             } else {
               workerLog(env, "warn", "plaid-connection-churn", "Daily Plaid connection exchange cap reached.", {

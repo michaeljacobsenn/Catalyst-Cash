@@ -9,15 +9,17 @@ import {
   markPlaidDatasetTimestamp,
   recordPlaidUsageAttributionBestEffort,
 } from "../lib/plaidCache.js";
+import { isUnlimitedActor, logUnlimitedActorBypass } from "../lib/unlimitedActor.js";
 
 async function handlePlaidBalancesRoute(context) {
   if (context.url.pathname !== "/plaid/balances") return null;
-  const { request, url: _url, env, ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor, plaidDomain, reqBody, workerLog: _workerLog, getPlaidCostTierId, getPlaidCooldownMs, isPlaidCostTierEnforced: _isPlaidCostTierEnforced } = context;
+  const { request, url: _url, env, ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor, plaidDomain, reqBody, workerLog, getPlaidCostTierId, getPlaidCooldownMs, isPlaidCostTierEnforced: _isPlaidCostTierEnforced } = context;
   let plaidEndpoint = "";
   let plaidBody = {};
 
           const tierResolution = await resolveEffectiveTier(request, env, plaidActor);
           const tierId = getPlaidCostTierId(tierResolution, env);
+          const unlimitedPlaidBypass = isUnlimitedActor(env, plaidActor.actorId, { includeLegacyPlaid: true });
           let accessToken = reqBody.accessToken || "";
           let itemId = String(reqBody.itemId || "").trim();
           if (accessToken && env.DB) {
@@ -58,10 +60,21 @@ async function handlePlaidBalancesRoute(context) {
             ? await getPlaidDatasetTimestamp(env.DB, plaidActor.userId, itemId, "balances", cachedBalancesRow)
             : 0;
           if (cachedBalancesPayload?.accounts?.length && directBalancesTimestamp > 0 && (Date.now() - directBalancesTimestamp) < directFetchCooldownMs) {
+            if (unlimitedPlaidBypass) {
+              logUnlimitedActorBypass(workerLog, env, {
+                actorId: plaidActor.actorId,
+                subsystem: "plaid-data",
+                limit: "plaid-direct-balances-cooldown",
+                tier: tierId,
+                itemId,
+                retryAfterMs: Math.max(0, directFetchCooldownMs - (Date.now() - directBalancesTimestamp)),
+              });
+            } else {
             return new Response(JSON.stringify(cachedBalancesPayload), {
               status: 200,
               headers: buildHeaders(cors, { "Content-Type": "application/json" }),
             });
+            }
           }
           plaidEndpoint = "/accounts/get";
           plaidBody = {
@@ -191,12 +204,13 @@ async function handlePlaidInvestmentsHoldingsRoute(context) {
 
 async function handlePlaidLiabilitiesRoute(context) {
   if (context.url.pathname !== "/plaid/liabilities") return null;
-  const { request, url: _url, env, ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor, plaidDomain, reqBody, workerLog: _workerLog, getPlaidCostTierId, getPlaidCooldownMs, isPlaidCostTierEnforced: _isPlaidCostTierEnforced } = context;
+  const { request, url: _url, env, ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor, plaidDomain, reqBody, workerLog, getPlaidCostTierId, getPlaidCooldownMs, isPlaidCostTierEnforced: _isPlaidCostTierEnforced } = context;
   let plaidEndpoint = "";
   let plaidBody = {};
 
           const tierResolution = await resolveEffectiveTier(request, env, plaidActor);
           const tierId = getPlaidCostTierId(tierResolution, env);
+          const unlimitedPlaidBypass = isUnlimitedActor(env, plaidActor.actorId, { includeLegacyPlaid: true });
           let accessToken = reqBody.accessToken || "";
           let itemId = String(reqBody.itemId || "").trim();
           if (accessToken && env.DB) {
@@ -237,10 +251,21 @@ async function handlePlaidLiabilitiesRoute(context) {
             ? await getPlaidDatasetTimestamp(env.DB, plaidActor.userId, itemId, "liabilities", cachedLiabilitiesRow)
             : 0;
           if (cachedLiabilitiesPayload?.liabilities && directLiabilitiesTimestamp > 0 && (Date.now() - directLiabilitiesTimestamp) < directFetchCooldownMs) {
+            if (unlimitedPlaidBypass) {
+              logUnlimitedActorBypass(workerLog, env, {
+                actorId: plaidActor.actorId,
+                subsystem: "plaid-data",
+                limit: "plaid-direct-liabilities-cooldown",
+                tier: tierId,
+                itemId,
+                retryAfterMs: Math.max(0, directFetchCooldownMs - (Date.now() - directLiabilitiesTimestamp)),
+              });
+            } else {
             return new Response(JSON.stringify(cachedLiabilitiesPayload), {
               status: 200,
               headers: buildHeaders(cors, { "Content-Type": "application/json" }),
             });
+            }
           }
           plaidEndpoint = "/liabilities/get";
           plaidBody = {
@@ -277,12 +302,13 @@ async function handlePlaidLiabilitiesRoute(context) {
 
 async function handlePlaidTransactionsRoute(context) {
   if (context.url.pathname !== "/plaid/transactions") return null;
-  const { request, url: _url, env, ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor, plaidDomain, reqBody, workerLog: _workerLog, getPlaidCostTierId, getPlaidCooldownMs, isPlaidCostTierEnforced: _isPlaidCostTierEnforced } = context;
+  const { request, url: _url, env, ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor, plaidDomain, reqBody, workerLog, getPlaidCostTierId, getPlaidCooldownMs, isPlaidCostTierEnforced: _isPlaidCostTierEnforced } = context;
   let _plaidEndpoint = "";
   let _plaidBody = {};
 
           const tierResolution = await resolveEffectiveTier(request, env, plaidActor);
           const tierId = getPlaidCostTierId(tierResolution, env);
+          const unlimitedPlaidBypass = isUnlimitedActor(env, plaidActor.actorId, { includeLegacyPlaid: true });
           const itemId =
             reqBody.itemId ||
             (
@@ -317,10 +343,21 @@ async function handlePlaidTransactionsRoute(context) {
               });
             }
             if (directTransactionsTimestamp > 0 && (Date.now() - directTransactionsTimestamp) < directFetchCooldownMs) {
+              if (unlimitedPlaidBypass) {
+                logUnlimitedActorBypass(workerLog, env, {
+                  actorId: plaidActor.actorId,
+                  subsystem: "plaid-data",
+                  limit: "plaid-direct-transactions-cooldown",
+                  tier: tierId,
+                  itemId,
+                  retryAfterMs: Math.max(0, directFetchCooldownMs - (Date.now() - directTransactionsTimestamp)),
+                });
+              } else {
               return new Response(JSON.stringify(cachedTransactionsPayload), {
                 status: 200,
                 headers: buildHeaders(cors, { "Content-Type": "application/json" }),
               });
+              }
             }
           }
           if (tierId === "free") {

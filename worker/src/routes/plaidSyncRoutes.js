@@ -13,6 +13,7 @@ import {
   getAlignedCooldownRetryAfterMs,
   getLatestTimestampMillis,
 } from "../lib/plaidCooldowns.js";
+import { isUnlimitedActor, logUnlimitedActorBypass } from "../lib/unlimitedActor.js";
 import {
   extractPlaidProviderError,
   getPlaidDatasetTimestamp,
@@ -34,6 +35,7 @@ async function handlePlaidMaintainRoute(context) {
 
           const tierResolution = await resolveEffectiveTier(request, env, plaidActor);
           const tierId = getPlaidCostTierId(tierResolution, env);
+          const unlimitedPlaidBypass = isUnlimitedActor(env, plaidActor.actorId, { includeLegacyPlaid: true });
           if (tierId === "free") {
             return new Response(JSON.stringify({
               success: true,
@@ -70,19 +72,34 @@ async function handlePlaidMaintainRoute(context) {
               !hasPlaidBalancesPayload(cachedBalances) ||
               balanceCooldownMs <= 0 ||
               balancesTimestamp <= 0 ||
-              (now - balancesTimestamp) >= balanceCooldownMs;
+              (now - balancesTimestamp) >= balanceCooldownMs ||
+              unlimitedPlaidBypass;
             const refreshTransactions =
               !hasPlaidTransactionsPayload(cachedTransactions) ||
               transactionCooldownMs <= 0 ||
               transactionsTimestamp <= 0 ||
-              (now - transactionsTimestamp) >= transactionCooldownMs;
+              (now - transactionsTimestamp) >= transactionCooldownMs ||
+              unlimitedPlaidBypass;
             const refreshLiabilities =
               !hasPlaidLiabilitiesPayload(cachedLiabilities) ||
               liabilityCooldownMs <= 0 ||
               liabilitiesTimestamp <= 0 ||
-              (now - liabilitiesTimestamp) >= liabilityCooldownMs;
+              (now - liabilitiesTimestamp) >= liabilityCooldownMs ||
+              unlimitedPlaidBypass;
 
             if (!refreshBalances && !refreshTransactions && !refreshLiabilities) continue;
+            if (unlimitedPlaidBypass) {
+              logUnlimitedActorBypass(workerLog, env, {
+                actorId: plaidActor.actorId,
+                subsystem: "plaid-sync",
+                limit: "plaid-maintain-dataset-cooldowns",
+                tier: tierId,
+                itemId: syncItemId,
+                balancesWasFresh: hasPlaidBalancesPayload(cachedBalances) && balancesTimestamp > 0 && (now - balancesTimestamp) < balanceCooldownMs,
+                transactionsWasFresh: hasPlaidTransactionsPayload(cachedTransactions) && transactionsTimestamp > 0 && (now - transactionsTimestamp) < transactionCooldownMs,
+                liabilitiesWasFresh: hasPlaidLiabilitiesPayload(cachedLiabilities) && liabilitiesTimestamp > 0 && (now - liabilitiesTimestamp) < liabilityCooldownMs,
+              });
+            }
 
             try {
               const result = await refreshPlaidItemCache({
@@ -144,6 +161,7 @@ async function handlePlaidForceSyncRoute(context) {
           const requestBody = reqBody && typeof reqBody === "object" ? reqBody : {};
           const tierResolution = await resolveEffectiveTier(request, env, plaidActor);
           const tierId = getPlaidCostTierId(tierResolution, env);
+          const unlimitedPlaidBypass = isUnlimitedActor(env, plaidActor.actorId, { includeLegacyPlaid: true });
 
           const { results: syncResults } = await env.DB.prepare("SELECT * FROM sync_data WHERE user_id = ?").bind(plaidActor.userId).all();
           let lastSyncTime = 0;
@@ -185,6 +203,16 @@ async function handlePlaidForceSyncRoute(context) {
           const now = Date.now();
           const retryAfterMs = getAlignedCooldownRetryAfterMs(lastSyncTime, cooldownMs, now);
           if (retryAfterMs > 0) {
+            if (unlimitedPlaidBypass) {
+              logUnlimitedActorBypass(workerLog, env, {
+                actorId: plaidActor.actorId,
+                subsystem: "plaid-sync",
+                limit: "plaid-manual-sync-cooldown",
+                tier: tierId,
+                retryAfterMs,
+                limitedToItemId,
+              });
+            } else {
             return new Response(JSON.stringify({
               error: "cooldown",
               message: tierId === "pro" ? "Daily live sync already used for the current window." : "Weekly live sync already used for the current window.",
@@ -193,6 +221,7 @@ async function handlePlaidForceSyncRoute(context) {
               tier: tierId,
               limitedToItemId,
             }), { status: 429, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
+            }
           }
 
           let anySuccess = false;
@@ -282,6 +311,7 @@ async function handlePlaidDeepSyncRoute(context) {
           if (!env.DB) return new Response(JSON.stringify({ error: "DB not configured" }), { status: 500, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
           const tierResolution = await resolveEffectiveTier(request, env, plaidActor);
           const deepTierId = getPlaidCostTierId(tierResolution, env);
+          const unlimitedPlaidBypass = isUnlimitedActor(env, plaidActor.actorId, { includeLegacyPlaid: true });
 
           if (deepTierId === "free") {
             return new Response(JSON.stringify({ error: "upgrade_required", message: "Deep sync is a Pro feature." }), { status: 403, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
@@ -294,7 +324,17 @@ async function handlePlaidDeepSyncRoute(context) {
           }
           const deepCooldown = getPlaidCooldownMs(env, PLAID_DEEP_SYNC_COOLDOWNS, deepTierId);
           if (deepCooldown > 0 && lastDeepSync > 0 && (Date.now() - lastDeepSync) < deepCooldown) {
-            return new Response(JSON.stringify({ error: "cooldown", message: "Deep sync on cooldown (7 days)" }), { status: 429, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
+            if (unlimitedPlaidBypass) {
+              logUnlimitedActorBypass(workerLog, env, {
+                actorId: plaidActor.actorId,
+                subsystem: "plaid-sync",
+                limit: "plaid-deep-sync-cooldown",
+                tier: deepTierId,
+                retryAfterMs: Math.max(0, deepCooldown - (Date.now() - lastDeepSync)),
+              });
+            } else {
+              return new Response(JSON.stringify({ error: "cooldown", message: "Deep sync on cooldown (7 days)" }), { status: 429, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
+            }
           }
 
           const { results: deepItems } = await env.DB.prepare("SELECT access_token, item_id FROM plaid_items WHERE user_id = ?").bind(plaidActor.userId).all();

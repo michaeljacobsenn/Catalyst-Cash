@@ -47,14 +47,20 @@ describe("Plaid cooldown helpers", () => {
 
   it("matches unlimited exchange actors exactly and never matches blanks", () => {
     const env = {
-      PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS: "actor_founder, actor_other",
+      UNLIMITED_ACTOR_IDS: "actor_founder, actor_other",
     };
 
     expect(isPlaidUnlimitedExchangeActor(env, "actor_founder")).toBe(true);
     expect(isPlaidUnlimitedExchangeActor(env, "actor")).toBe(false);
     expect(isPlaidUnlimitedExchangeActor(env, "actor_founder_extra")).toBe(false);
     expect(isPlaidUnlimitedExchangeActor(env, "")).toBe(false);
-    expect(isPlaidUnlimitedExchangeActor({ PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS: ",,," }, "")).toBe(false);
+    expect(isPlaidUnlimitedExchangeActor({ UNLIMITED_ACTOR_IDS: ",,," }, "")).toBe(false);
     expect(isPlaidUnlimitedExchangeActor({}, "actor_founder")).toBe(false);
+  });
+
+  it("honors the legacy Plaid exchange allowlist during migration", () => {
+    expect(isPlaidUnlimitedExchangeActor({
+      PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS: "actor_legacy",
+    }, "actor_legacy")).toBe(true);
   });
 });
