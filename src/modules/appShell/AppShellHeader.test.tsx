@@ -182,7 +182,7 @@ describe("AppShellHeader", () => {
     );
 
     expect(container?.querySelector('select[aria-label="Select demo phase"]')).toBeNull();
-    expect(container?.textContent).not.toContain("Sample finances are active");
+    expect(container?.textContent).not.toContain("Demo data — not your money");
   });
 
   it("stage picker advances to a later curated demo stage", () => {
@@ -215,6 +215,8 @@ describe("AppShellHeader", () => {
     ]);
     expect(picker?.style.textAlign).toBe("center");
     expect(picker?.style.textAlignLast).toBe("center");
+    expect(container?.textContent).toContain("Sample scenario");
+    expect(container?.textContent).toContain("Demo data — not your money");
 
     act(() => {
       if (!picker) return;
@@ -244,7 +246,7 @@ describe("AppShellHeader", () => {
       />
     );
 
-    const demoBadge = Array.from(container?.querySelectorAll("span") || []).find((span) => span.textContent === "Demo") as HTMLSpanElement | undefined;
+    const demoBadge = Array.from(container?.querySelectorAll("span") || []).find((span) => span.textContent === "Sample scenario") as HTMLSpanElement | undefined;
     const picker = container?.querySelector('select[aria-label="Select demo phase"]') as HTMLSelectElement | null;
     const resetButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent === "Reset") as HTMLButtonElement | undefined;
 

@@ -47,6 +47,7 @@ import { useNavigation } from "./NavigationContext.js";
 import { usePortfolio } from "./PortfolioContext.js";
 import { useBudget } from "./BudgetContext.js";
 import { useSettings } from "./SettingsContext.js";
+import { usePendingAuditConsent } from "./usePendingAuditConsent.js";
 import {
   buildContributionAutoUpdates,
   hasCompletedAuditForSession,
@@ -121,6 +122,8 @@ interface AuditContextValue {
   instructionHash: string | null;
   setInstructionHash: Dispatch<SetStateAction<string | null>>;
   handleSubmit: (msg: string, formData: AuditFormData, testMode?: boolean) => Promise<void>;
+  resumePendingAuditAfterConsent: () => Promise<boolean>;
+  cancelPendingAuditAfterConsent: () => void;
   handleCancelAudit: () => void;
   abortActiveAudit: (reason?: string) => void;
   clearAll: () => Promise<void>;
@@ -182,6 +185,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
   const [activeAuditDraftView, setActiveAuditDraftView] = useState<AuditDraftRecord | null>(null);
   const toast = useToast() as ToastApi;
   const [isAuditReady, setIsAuditReady] = useState<boolean>(false);
+  const pendingConsent = usePendingAuditConsent<AuditFormData>();
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -389,8 +393,8 @@ export function AuditProvider({ children }: AuditProviderProps) {
     });
   }, [toast]);
 
-  const handleSubmit = useCallback<AuditContextValue["handleSubmit"]>(
-    async (msg, formData, testMode = false) => {
+  const executeSubmit = useCallback(
+    async (msg: string, formData: AuditFormData, testMode = false, consentGranted = false) => {
       const trimmedApiKey = typeof apiKey === "string" ? apiKey.trim() : "";
       const provider = getProvider(aiProvider) as { isBackend?: boolean; supportsStreaming?: boolean };
       const isBackendMode = !!provider.isBackend;
@@ -399,7 +403,8 @@ export function AuditProvider({ children }: AuditProviderProps) {
         navTo("settings");
         return;
       }
-      if (!aiConsent) {
+      if (!aiConsent && !consentGranted) {
+        pendingConsent.queuePendingSubmission({ message: msg, formData, testMode });
         setShowAiConsent(true);
         return;
       }
@@ -1230,6 +1235,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
       history,
       moveChecks,
       navTo,
+      pendingConsent.queuePendingSubmission,
       persona,
       personalRules,
       persistAuditDraft,
@@ -1243,6 +1249,20 @@ export function AuditProvider({ children }: AuditProviderProps) {
       useStreaming,
     ]
   );
+
+  const handleSubmit = useCallback<AuditContextValue["handleSubmit"]>(
+    async (msg, formData, testMode = false) => executeSubmit(msg, formData, testMode, false),
+    [executeSubmit]
+  );
+
+  const resumePendingAuditAfterConsent = useCallback(
+    () => pendingConsent.resumePendingSubmission((submission) =>
+      executeSubmit(submission.message, submission.formData, submission.testMode, true)
+    ),
+    [executeSubmit, pendingConsent.resumePendingSubmission]
+  );
+
+  const cancelPendingAuditAfterConsent = pendingConsent.clearPendingSubmission;
 
   const abortActiveAudit = useCallback((reason = "interrupted"): void => {
     auditAbortReasonRef.current = reason;
@@ -1352,6 +1372,8 @@ export function AuditProvider({ children }: AuditProviderProps) {
     instructionHash,
     setInstructionHash,
     handleSubmit,
+    resumePendingAuditAfterConsent,
+    cancelPendingAuditAfterConsent,
     handleCancelAudit,
     abortActiveAudit,
     clearAll,

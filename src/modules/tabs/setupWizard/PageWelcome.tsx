@@ -24,7 +24,14 @@ const iconTileStyle: CSSProperties = {
   fontFamily: T.font.mono,
 };
 
-export function PageWelcome({ onNext, onStartFast }: { onNext: () => void; onStartFast: () => void }) {
+interface PageWelcomeProps {
+  onNext: () => void;
+  onStartFast: () => void;
+  onPreviewSample: () => void;
+  previewingSample?: boolean;
+}
+
+export function PageWelcome({ onNext, onStartFast, onPreviewSample, previewingSample = false }: PageWelcomeProps) {
   const [accepted, setAccepted] = useState(false);
   return (
     <div>
@@ -144,6 +151,17 @@ export function PageWelcome({ onNext, onStartFast }: { onNext: () => void; onSta
         <WizBtn onClick={onStartFast} disabled={!accepted} variant="ghost" style={{ width: "100%", fontSize: 14 }}>
           I’ll add detail later
         </WizBtn>
+        <WizBtn
+          onClick={onPreviewSample}
+          disabled={!accepted || previewingSample}
+          variant="ghost"
+          style={{ width: "100%", fontSize: 13 }}
+        >
+          {previewingSample ? "Opening sample…" : "Preview a sample finding"}
+        </WizBtn>
+        <div style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.4, textAlign: "center" }}>
+          Sample scenario · Demo data — not your money
+        </div>
       </WizardActionRow>
     </div>
   );

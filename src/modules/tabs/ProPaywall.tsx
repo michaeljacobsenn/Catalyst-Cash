@@ -27,7 +27,8 @@ import {
 import { haptic } from "../haptics.js";
 import { IAP_PRICING } from "../subscription.js";
 import { log } from "../logger.js";
-import PaywallProofHeader, { getProofComponentCents } from "./PaywallProofHeader.js";
+import PaywallProofHeader from "./PaywallProofHeader.js";
+import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
 import TrustSummarySheet from "../trust/TrustSummarySheet.js";
 import { Card } from "../ui.js";
 import { db } from "../utils.js";
@@ -310,19 +311,6 @@ function orderUnlocksForDisplay(featureOrder: unknown) {
   });
 }
 
-function paywallProofQualifies(valueProof: ReturnType<typeof useValueProof>, proofThresholds: { minRewardsCents?: unknown; minSavingsCents?: unknown } = {}) {
-  if (valueProof.loading || !valueProof.shouldDisplay || valueProof.display.excludedDemo) return false;
-  const minDisplayCents = Math.max(0, Math.round(Number(valueProof.minDisplayCents) || 0));
-  if (valueProof.display.totalFoundCents < minDisplayCents) return false;
-
-  const rewardsCents = getProofComponentCents(valueProof.display, ["realized_rewards", "signup_bonus"]);
-  const savingsCents = getProofComponentCents(valueProof.display, ["renewal_savings", "move_savings"]);
-  const minRewardsCents = Math.max(0, Math.round(Number(proofThresholds.minRewardsCents) || 0));
-  const minSavingsCents = Math.max(0, Math.round(Number(proofThresholds.minSavingsCents) || 0));
-
-  return rewardsCents >= minRewardsCents || savingsCents >= minSavingsCents;
-}
-
 export default function ProPaywall({ onClose, source = "default" }: ProPaywallProps) {
   const [plan, setPlan] = useState<PlanKey>("yearly");
   const [availablePlans, setAvailablePlans] = useState<PlanKey[]>(FALLBACK_PLAN_KEYS);
@@ -346,7 +334,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const requestedVariant = resolveRequestedVariant(
     paywallConfig.layoutVariant === "proof_led" && paywallExperimentArm !== "control" && !experimentResolving ? "proof_led" : "feature_led"
   );
-  const proofQualifies = requestedVariant === "proof_led" && paywallProofQualifies(valueProof, paywallConfig.proofThresholds);
+  const proofQualifies = requestedVariant === "proof_led" && qualifiesFoundMoneyProof(valueProof, paywallConfig.proofThresholds);
   const effectiveLayoutVariant: PaywallLayoutVariant = proofQualifies ? "proof_led" : "feature_led";
   const paywallViewReady = !experimentResolving && (requestedVariant !== "proof_led" || !valueProof.loading);
   const orderedProUnlocks = useMemo(() => orderUnlocksForDisplay(paywallConfig.featureOrder), [paywallConfig.featureOrder]);

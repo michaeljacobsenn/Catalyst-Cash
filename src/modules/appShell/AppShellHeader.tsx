@@ -496,7 +496,7 @@ export default function AppShellHeader({
                 whiteSpace: "nowrap",
               }}
             >
-              Demo
+              Sample scenario
             </span>
             <span
               style={{
@@ -510,7 +510,7 @@ export default function AppShellHeader({
                 whiteSpace: "nowrap",
               }}
             >
-              {currentDemoStage?.focus ? `${currentDemoStage.stageLabel}: ${currentDemoStage.focus}` : "Sample finances are active"}
+              {currentDemoStage?.focus ? `${currentDemoStage.stageLabel}: ${currentDemoStage.focus} · Demo data — not your money` : "Demo data — not your money"}
             </span>
             <div
               style={{

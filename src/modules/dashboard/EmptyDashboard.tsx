@@ -1,5 +1,6 @@
 import type { ChangeEvent, ComponentType } from "react";
 import { useRef } from "react";
+import { getPaywallConfig } from "../appConfig.js";
 import { T } from "../constants.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -11,12 +12,16 @@ import { Activity, CreditCard, Repeat, Shield, Target, Wallet } from "../icons";
 import { deferInputNavigation } from "../navigation/deferredNavigation.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import { Label } from "../ui.js";
+import ValueProofCard from "../valueProof/ValueProofCard.js";
+import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
+import type { useValueProof } from "../valueProof/useValueProof.js";
 
 interface EmptyDashboardProps {
   investmentSnapshot?: unknown;
   onRestore?: (file?: File) => void;
   onDemoAudit: () => void;
   privacyMode?: boolean;
+  valueProof?: ReturnType<typeof useValueProof>;
 }
 
 interface ChecklistStep {
@@ -28,7 +33,7 @@ interface ChecklistStep {
   icon?: ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 }
 
-export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: privacyModeProp = false }: EmptyDashboardProps) {
+export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: privacyModeProp = false, valueProof }: EmptyDashboardProps) {
   const privacyMode = usePrivacyMode();
   void privacyModeProp;
   const { financialConfig } = useSettings();
@@ -128,6 +133,9 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
     ? "You already connected the inputs that matter. Refresh your audit to generate a health score, next action, and cash guidance from your real setup."
     : "Start with one audit. You can add bank sync, subscriptions, and extra detail afterward without losing momentum.";
   const primaryCtaLabel = setupComplete ? "Refresh Audit" : "Start First Audit";
+  const showQualifiedProof = valueProof
+    ? qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds)
+    : false;
 
   return (
     <main aria-label="Empty dashboard" style={{ width: "100%" }}>
@@ -206,6 +214,12 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
             <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: isCompactMobileHeight ? 1.32 : 1.45, marginTop: isCompactMobileHeight ? 2 : 3 }}>{nextRecommendedStep.desc}</div>
           </div>
         )}
+
+        {showQualifiedProof && valueProof ? (
+          <div data-empty-dashboard-value-proof="qualified" style={{ marginBottom: 10 }}>
+            <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
+          </div>
+        ) : null}
 
         <button type="button"
           aria-label={primaryCtaLabel}

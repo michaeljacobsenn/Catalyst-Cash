@@ -230,6 +230,8 @@ function CatalystCashShell() {
     instructionHash,
     setInstructionHash,
     handleSubmit,
+    resumePendingAuditAfterConsent,
+    cancelPendingAuditAfterConsent,
     handleCancelAudit,
     abortActiveAudit,
     clearAll,
@@ -985,7 +987,7 @@ function CatalystCashShell() {
           onRestoreComplete={handleFirstRunRestoreComplete}
         >
           <Suspense fallback={<TabFallback />}>
-            <SetupWizard />
+            <SetupWizard onPreviewSample={handleDemoAudit} />
           </Suspense>
         </FirstRunRestoreGate>
       </>
@@ -995,12 +997,16 @@ function CatalystCashShell() {
     <AppFrame>
       <AiConsentModal
         open={showAiConsent}
-        onCancel={() => setShowAiConsent(false)}
+        onCancel={() => {
+          cancelPendingAuditAfterConsent();
+          setShowAiConsent(false);
+        }}
         onConfirm={async () => {
           setAiConsent(true);
           setShowAiConsent(false);
           await db.set("ai-consent-accepted", true);
           toast.success("Consent saved");
+          await resumePendingAuditAfterConsent();
         }}
       />
       <Suspense fallback={null}>

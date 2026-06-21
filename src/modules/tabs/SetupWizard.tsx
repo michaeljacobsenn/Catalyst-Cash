@@ -156,7 +156,11 @@ const SETUP_WIZARD_DRAFT_KEY = "setup-wizard-draft";
 
 import { trackFunnel } from "../funnelAnalytics.js";
 
-export default function SetupWizard() {
+interface SetupWizardProps {
+  onPreviewSample?: () => Promise<void> | void;
+}
+
+export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const { setRequireAuth, setAppPasscode, setUseFaceId, setIsLocked, setLockTimeout } =
     useSecurity() as SecurityContextValue;
   const { setOnboardingComplete, navTo } = useNavigation() as NavigationContextValue;
@@ -466,6 +470,24 @@ export default function SetupWizard() {
     goToStep(PAGES.findIndex((page) => page.id === "pass1"), { fastTrack: true, income: nextIncome });
   };
 
+  const previewSample = async (): Promise<void> => {
+    if (!onPreviewSample) return;
+    setSaving(true);
+    try {
+      await db.set("onboarding-complete", true);
+      clearSetupDraft();
+      setOnboardingComplete(true);
+      setIsLocked?.(false);
+      void trackFunnel("setup_completed");
+      navTo?.("dashboard");
+      await onPreviewSample();
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "unknown error";
+      toast.error?.("Sample preview failed: " + message);
+    }
+    setSaving(false);
+  };
+
   const skipToDashboard = async (): Promise<void> => {
     setSaving(true);
     try {
@@ -712,7 +734,14 @@ export default function SetupWizard() {
             className="wiz-page-enter"
             style={{ animation: prefersReducedMotion ? "none" : "slideFadeIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) forwards" }}
           >
-            {pageId === "welcome" && <PageWelcome onNext={next} onStartFast={startFast} />}
+            {pageId === "welcome" && (
+              <PageWelcome
+                onNext={next}
+                onStartFast={startFast}
+                onPreviewSample={() => void previewSample()}
+                previewingSample={saving}
+              />
+            )}
             {pageId !== "welcome" && (
               <Suspense fallback={<div style={{ padding: "32px 0", textAlign: "center", color: T.text.muted }}>Loading…</div>}>
                 {pageId === "method" && <LazyPageMethod onNext={next} onBack={back} onSkip={skip} />}

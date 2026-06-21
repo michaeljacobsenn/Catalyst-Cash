@@ -744,6 +744,7 @@ export default memo(function DashboardTab({
             {...(onRestore ? { onRestore } : {})}
             onDemoAudit={onDemoAudit || (() => undefined)}
             privacyMode={privacyMode}
+            valueProof={valueProof}
           />
         </div>
       </div>
