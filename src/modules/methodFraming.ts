@@ -27,7 +27,7 @@ const CATALYST_METHOD_STEP_META = [BRIEF_METHOD_META, ACT_METHOD_META, REPEAT_ME
 const BAKED_METHOD_STEPS: readonly EducationMethodStepCopy[] = DEFAULT_EDUCATION_CONFIG.methodSteps;
 const FIRST_BAKED_METHOD_STEP: EducationMethodStepCopy = BAKED_METHOD_STEPS[0] || {
   title: "Brief",
-  body: "Start from the profile, accounts, cards, and subscriptions you choose to keep in Catalyst.",
+  body: "Audit the accounts, cards, recurring costs, and goals you choose to track.",
 };
 
 function getStepMeta(index: number) {

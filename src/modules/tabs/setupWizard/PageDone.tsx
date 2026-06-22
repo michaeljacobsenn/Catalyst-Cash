@@ -5,8 +5,8 @@ import { WizBtn, WizardActionRow, WizardPageLead, WizardSection } from "./primit
 export function PageDone({ onFinish }: { onFinish: () => void }) {
   return (
     <div>
-      <WizardPageLead title="You're All Set">
-        Your profile is live. Here's what you can do next:
+      <WizardPageLead title="Your first money audit is ready.">
+        Start with the audit, then use the result to decide which recurring cost, reward opportunity, or cash move deserves attention first.
       </WizardPageLead>
 
       <WizardSection
@@ -32,7 +32,7 @@ export function PageDone({ onFinish }: { onFinish: () => void }) {
 
         <div style={{ display: "grid", gap: 10 }}>
           {[
-            ["⚡", "Run your first audit", "This is the fastest way to generate useful guidance from your setup."],
+            ["⚡", "Run your first audit", "Turn your setup into a prioritized next move."],
             ["🏦", "Link banks later if you want", "Manual entry works fine. Live sync is just a convenience layer."],
             ["⚙️", "Refine anything in Settings", "Targets, security, retirement tracking, and themes stay editable."],
           ].map(([icon, title, sub]) => (

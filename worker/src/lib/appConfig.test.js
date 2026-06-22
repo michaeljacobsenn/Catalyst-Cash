@@ -27,7 +27,7 @@ describe("Worker app config builder", () => {
   it("publishes baked education defaults with restart apply mode", () => {
     expect(buildAppConfig({}).education).toMatchObject({
       applyMode: "next_app_restart",
-      methodTitle: "A weekly loop, not a one-time checklist.",
+      methodTitle: "A repeatable loop for finding and keeping value.",
       methodSteps: [
         { title: "Brief" },
         { title: "Act" },
@@ -69,6 +69,6 @@ describe("Worker app config builder", () => {
       ],
       tips: { dashboard: "Start with the first card." },
     });
-    expect(config.education.guideIntro).toBe("Catalyst turns your setup into a short briefing, gives you a few concrete moves, then carries what changed into the next week.");
+    expect(config.education.guideIntro).toBe("Catalyst turns the details you choose to add into a private audit, a short list of moves, and a record of what changed.");
   });
 });

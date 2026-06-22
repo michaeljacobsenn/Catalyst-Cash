@@ -39,7 +39,7 @@ export function parseDisplayPriceCents(price: unknown) {
 }
 
 function bakedHeadline(period: ValueProofPeriod, amount: string) {
-  const template = period === "all_time" ? "Catalyst found {amount} so far." : "Catalyst found {amount} this year.";
+  const template = period === "all_time" ? "Tracked value identified so far: {amount}." : "Tracked value identified this year: {amount}.";
   return template.replace("{amount}", amount);
 }
 
@@ -61,7 +61,7 @@ export function buildPaywallProofHeadline(templates: unknown[] | undefined, amou
 export function buildPaywallProofSubheadline(value: unknown) {
   const text = String(value || "").trim();
   if (!text || text === DEFAULT_FEATURE_LED_SUBHEADLINE) {
-    return "Pro pays for itself when Catalyst is already finding value in your real workflow.";
+    return "Compare the value tracked in your workflow with the extra capacity Pro unlocks.";
   }
   return text;
 }
@@ -70,7 +70,7 @@ export function buildPaybackLabel(totalFoundCents: number, annualPrice: unknown)
   const annualPriceCents = parseDisplayPriceCents(annualPrice);
   if (!annualPriceCents) return null;
   const ratio = Math.floor(Math.max(0, Number(totalFoundCents) || 0) / annualPriceCents);
-  return ratio >= 1 ? `Pro paid for itself x${ratio}` : null;
+  return ratio >= 1 ? `Tracked value is ${ratio}× the annual Pro price` : null;
 }
 
 export function getProofComponentCents(display: ValueProofResult, components: ValueProofComponent[]) {
@@ -113,7 +113,7 @@ export default function PaywallProofHeader({ display, headlineTemplates = [], su
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: T.accent.emerald, fontSize: 10, fontWeight: 900, fontFamily: T.font.mono, letterSpacing: "0.08em" }}>
         <Sparkles size={13} strokeWidth={2.5} />
-        PROOF FROM YOUR CATALYST
+        PROOF FROM YOUR TRACKED ACTIVITY
       </div>
       <div style={{ textAlign: "center", display: "grid", gap: 8, justifyItems: "center" }}>
         <h2 style={{ margin: 0, maxWidth: 410, fontSize: 25, fontWeight: 900, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
@@ -124,7 +124,7 @@ export default function PaywallProofHeader({ display, headlineTemplates = [], su
         </div>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "6px 10px", borderRadius: 999, border: `1px solid ${T.accent.emerald}30`, background: `${T.accent.emerald}12`, color: T.accent.emerald, fontSize: 11, fontWeight: 850 }}>
           <BadgeDollarSign size={13} strokeWidth={2.4} />
-          {paybackLabel || "Catalyst has already found value in your workflow"}
+          {paybackLabel || "Built from activity recorded in Catalyst"}
         </div>
       </div>
 

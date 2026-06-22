@@ -9,25 +9,12 @@ import { createPortal } from "react-dom";
 import { T } from "../constants.js";
 import { getPaywallConfig } from "../appConfig.js";
 import { type ExperimentArm, getExperimentArm } from "../experiments.js";
-import {
-  Activity,
-  Calendar,
-  Check,
-  Cpu,
-  CreditCard,
-  Database,
-  Download,
-  Landmark,
-  MessageCircle,
-  RefreshCw,
-  Search,
-  Shield,
-  Sparkles,
-} from "../icons.js";
+import { Check, Shield, Sparkles } from "../icons.js";
 import { haptic } from "../haptics.js";
 import { IAP_PRICING } from "../subscription.js";
 import { log } from "../logger.js";
 import PaywallProofHeader from "./PaywallProofHeader.js";
+import { PAYWALL_CONTEXT, PRO_VALUE_PILLARS, orderUnlocksForDisplay } from "./proPaywall/copy.js";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
 import TrustSummarySheet from "../trust/TrustSummarySheet.js";
 import { Card } from "../ui.js";
@@ -52,7 +39,6 @@ interface LocalToastApi {
 
 type PlanKey = "yearly" | "monthly" | "lifetime";
 type PaywallLayoutVariant = "feature_led" | "proof_led";
-type ProUnlockGroup = "audit" | "rewards" | "privacy" | "other";
 const PLAN_DISPLAY_ORDER: PlanKey[] = ["monthly", "yearly", "lifetime"];
 const REVIEW_ENABLED_PLAN_KEYS: PlanKey[] = PLAN_DISPLAY_ORDER;
 const FALLBACK_PLAN_KEYS: PlanKey[] = PLAN_DISPLAY_ORDER;
@@ -81,103 +67,6 @@ export async function trackLedgerPreviewUpgrade(plan: PlanKey) {
     // Ledger upgrade attribution is best-effort and must not affect purchase flow.
   }
 }
-
-const PRO_VALUE_PILLARS = [
-  {
-    title: "Stay current when money changes",
-    detail: "Run up to 20 AI audits per month around paydays, new bills, large purchases, or debt moves.",
-    icon: Activity,
-  },
-  {
-    title: "Keep asking without getting stuck",
-    detail: "Use 30 Ask AI chats per day with advanced planning modes for follow-ups that need more depth.",
-    icon: MessageCircle,
-  },
-  {
-    title: "Connect the full picture",
-    detail: "Link up to 8 institutions and unlock the full ledger, archive, exports, card rankings, and renewal tools.",
-    icon: Landmark,
-  },
-];
-
-const PRO_UNLOCKS = [
-  {
-    id: "audit_capacity",
-    group: "audit",
-    title: "20 AI audits/month",
-    detail: "Rerun your briefing when real life changes instead of waiting for the next free reset.",
-    icon: Activity,
-  },
-  {
-    id: "ask_ai_capacity",
-    group: "other",
-    title: "30 Ask AI chats/day",
-    detail: "Ask follow-up questions while you are still in the decision, not after momentum is gone.",
-    icon: MessageCircle,
-  },
-  {
-    id: "advanced_ai_modes",
-    group: "audit",
-    title: "Advanced AI modes",
-    detail: "Use deeper reasoning for expensive, urgent, or ambiguous tradeoffs.",
-    icon: Cpu,
-  },
-  {
-    id: "audit_archive",
-    group: "audit",
-    title: "Full audit archive",
-    detail: "Keep every briefing so progress, regressions, and timing decisions stay visible.",
-    icon: Database,
-  },
-  {
-    id: "plaid_institutions",
-    group: "other",
-    title: "8 Plaid institutions",
-    detail: "Bring more banks, cards, loans, and cash accounts into one operating view.",
-    icon: Landmark,
-  },
-  {
-    id: "ledger_search_export",
-    group: "other",
-    title: "Full ledger search + export",
-    detail: "Find, filter, and export transactions instead of stopping at a short preview.",
-    icon: Search,
-  },
-  {
-    id: "rewards_ranking",
-    group: "rewards",
-    title: "Full rewards ranking",
-    detail: "Compare your card stack, signup bonuses, and value tradeoffs beyond one best pick.",
-    icon: CreditCard,
-  },
-  {
-    id: "renewals_assist",
-    group: "other",
-    title: "Renewals assist",
-    detail: "Unlock subscription actions: retention flows, cancel shortcuts, and support scripts.",
-    icon: RefreshCw,
-  },
-  {
-    id: "cash_flow_heatmap",
-    group: "other",
-    title: "Cash-flow heatmap",
-    detail: "See when liquidity tightens before a bill, transfer, or paycheck timing gap surprises you.",
-    icon: Calendar,
-  },
-  {
-    id: "audit_ledger_exports",
-    group: "privacy",
-    title: "Audit + ledger exports",
-    detail: "Save the evidence behind decisions for review, planning, or your own records.",
-    icon: Download,
-  },
-] as const satisfies readonly {
-  id: string;
-  group: ProUnlockGroup;
-  title: string;
-  detail: string;
-  icon: typeof Activity;
-}[];
 
 const PLAN_COPY: Record<PlanKey, {
   shortName: string;
@@ -230,85 +119,8 @@ const PLAN_COPY: Record<PlanKey, {
   },
 };
 
-const PAYWALL_CONTEXT = {
-  default: {
-    eyebrow: "CATALYST CASH PRO",
-    title: "Run the full weekly money routine",
-    body:
-      "Pro is the upgrade for heavier use: more audits, more Ask AI, more linked institutions, and the archive needed to make clearer money decisions over time.",
-    highlight: "Best for people who rely on Catalyst every week, not just occasionally.",
-  },
-  askai: {
-    eyebrow: "ASK AI PRO",
-    title: "Get deeper AI when the question is expensive",
-    body:
-      "Pro raises your Ask AI capacity and unlocks advanced reasoning for harder tradeoffs across cash, debt, renewals, and timing.",
-    highlight: "Best if Ask AI is becoming part of your real money workflow.",
-  },
-  audit: {
-    eyebrow: "WEEKLY BRIEFING PRO",
-    title: "Run more briefings with a deeper model stack",
-    body:
-      "Pro is built for people who rerun the briefing around paydays, large moves, and changing obligations instead of waiting a full week.",
-    highlight: "Best if you want your weekly system of record to stay current.",
-  },
-  history: {
-    eyebrow: "ARCHIVE PRO",
-    title: "Keep the full financial archive",
-    body:
-      "Pro keeps the complete briefing history so you can validate whether changes are actually improving cash safety, debt pressure, and trend direction.",
-    highlight: "Best if you want proof that your decisions are working over time.",
-  },
-  ledger: {
-    eyebrow: "LEDGER PRO",
-    title: "Turn transactions into a real operating tool",
-    body:
-      "Pro unlocks the full ledger: search, filter, export, and cleanup so the details behind the briefing are actually usable.",
-    highlight: "Best if raw transaction detail changes your decisions.",
-  },
-  renewals: {
-    eyebrow: "RENEWALS PRO",
-    title: "Clean up recurring spending faster",
-    body:
-      "Pro unlocks the subscription-management layer: retention flows, verified cancel shortcuts, and AI-ready support scripts for recurring charges.",
-    highlight: "Best if subscriptions and repeat charges are a meaningful leak you want to act on quickly.",
-  },
-  budget: {
-    eyebrow: "BUDGET PRO",
-    title: "Run a smarter paycheck budget",
-    body:
-      "Pro layers AI-seeded budgeting, overspend detection, and better archive depth on top of the paycheck workflow.",
-    highlight: "Best if you want your budget and briefing to reinforce each other.",
-  },
-  settings: {
-    eyebrow: "PRO PLAN",
-    title: "Upgrade only if the extra depth will matter",
-    body:
-      "Pro is for people who want broader Plaid coverage, deeper AI, and a cleaner long-term record of how their money system is changing.",
-    highlight: "Best if Catalyst is already earning a place in your weekly routine.",
-  },
-  cardwizard: {
-    eyebrow: "CARD WIZARD PRO",
-    title: "Unlock the full card strategy layer",
-    body:
-      "Pro gives you the premium decision support for choosing, comparing, and justifying the right cards across spending and retention scenarios.",
-    highlight: "Best if card strategy is part of your actual optimization loop.",
-  },
-} as const;
-
 function resolveRequestedVariant(value: unknown): PaywallLayoutVariant {
   return value === "proof_led" ? "proof_led" : "feature_led";
-}
-
-function orderUnlocksForDisplay(featureOrder: unknown) {
-  const order = Array.isArray(featureOrder) ? featureOrder.map(item => String(item || "")) : [];
-  const groupRank = new Map(order.map((group, index) => [group, index]));
-  return [...PRO_UNLOCKS].sort((left, right) => {
-    const leftRank = groupRank.has(left.group) ? groupRank.get(left.group) || 0 : Number.MAX_SAFE_INTEGER;
-    const rightRank = groupRank.has(right.group) ? groupRank.get(right.group) || 0 : Number.MAX_SAFE_INTEGER;
-    if (leftRank !== rightRank) return leftRank - rightRank;
-    return PRO_UNLOCKS.findIndex(item => item.id === left.id) - PRO_UNLOCKS.findIndex(item => item.id === right.id);
-  });
 }
 
 export default function ProPaywall({ onClose, source = "default" }: ProPaywallProps) {

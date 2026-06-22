@@ -23,9 +23,9 @@ const DEFAULT_APP_CONFIG = Object.freeze({
   paywall: {
     applyMode: "next_app_restart",
     layoutVariant: "proof_led",
-    headline: "Unlock your full Catalyst plan",
-    subheadline: "Keep the features that help you act faster across audits, rewards, and cash flow.",
-    featureOrder: ["audit", "rewards", "privacy"],
+    headline: "Your tracked value: {amount}.",
+    subheadline: "See what Catalyst identified, then decide whether Pro’s extra audit, rewards, and planning capacity is worth it.",
+    featureOrder: ["audit", "negotiation", "rewards", "privacy"],
     proofThresholds: {
       minRewardsCents: 500,
       minSavingsCents: 500,
@@ -36,28 +36,28 @@ const DEFAULT_APP_CONFIG = Object.freeze({
     enabled: true,
     minDisplayCents: 100,
     copyTemplates: {
-      dashboard: "Catalyst found {amount} in potential value.",
-      paywall: "Catalyst found {amount} before checkout.",
-      results: "Potential value found: {amount}.",
+      dashboard: "Tracked value identified: {amount}.",
+      paywall: "Your tracked value: {amount}.",
+      results: "Tracked value identified: {amount}.",
     },
   },
   education: {
     applyMode: "next_app_restart",
-    methodTitle: "A weekly loop, not a one-time checklist.",
+    methodTitle: "A repeatable loop for finding and keeping value.",
     guideIntro:
-      "Catalyst turns your setup into a short briefing, gives you a few concrete moves, then carries what changed into the next week.",
+      "Catalyst turns the details you choose to add into a private audit, a short list of moves, and a record of what changed.",
     methodSteps: [
       {
         title: "Brief",
-        body: "Start from the profile, accounts, cards, and subscriptions you choose to keep in Catalyst.",
+        body: "Audit the accounts, cards, recurring costs, and goals you choose to track.",
       },
       {
         title: "Act",
-        body: "Review the prioritized moves Catalyst surfaces, then keep or skip what fits your real life.",
+        body: "Review the highest-value move Catalyst surfaces, then choose what fits your real life.",
       },
       {
         title: "Repeat",
-        body: "Mark progress, refresh when things change, and let the next briefing pick up from there.",
+        body: "Record outcomes and refresh when your money changes so the next audit has better context.",
       },
     ],
     tips: {},
@@ -162,7 +162,7 @@ const DEFAULT_BACKEND_POLICY = Object.freeze({
 const APP_CONFIG_ROUTES = new Set(["dashboard", "cashflow", "audit", "portfolio", "chat", "settings", "history", "results", "input"]);
 const APP_CONFIG_APPLY_MODES = new Set(["next_app_restart", "hot"]);
 const APP_CONFIG_PAYWALL_LAYOUTS = new Set(["feature_led", "proof_led"]);
-const APP_CONFIG_PAYWALL_FEATURES = new Set(["value_proof", "audit", "rewards", "privacy"]);
+const APP_CONFIG_PAYWALL_FEATURES = new Set(["value_proof", "audit", "negotiation", "rewards", "privacy"]);
 
 function cleanConfigString(value, fallback = "", maxLength = 220) {
   const text = Array.from(String(value ?? ""))

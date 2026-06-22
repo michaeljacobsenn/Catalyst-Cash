@@ -21,6 +21,7 @@ import SetupChecklistCard, { type DashboardSetupStep } from "../dashboard/SetupC
 import { useDashboardChrome } from "../dashboard/useDashboardChrome.js";
 import useDashboardData from "../dashboard/useDashboardData.js";
 import { DEMO_SCENARIO_ORDER, buildDemoScenario } from "../demoScenario.js";
+import { getPaywallConfig } from "../appConfig.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
 import { useBudget } from "../contexts/BudgetContext.js";
@@ -44,6 +45,7 @@ import NetWorthSparkline from "../networth/NetWorthSparkline.js";
 import { NET_WORTH_SNAPSHOTS_KEY, type NetWorthSnapshot } from "../networth/networthSnapshots.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import ValueProofCard from "../valueProof/ValueProofCard.js";
+import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
 import { useValueProof } from "../valueProof/useValueProof.js";
 import { db, fmt } from "../utils.js";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
@@ -429,6 +431,7 @@ export default memo(function DashboardTab({
   const { appPasscode } = useSecurity();
   const privacyMode = usePrivacyMode();
   const valueProof = useValueProof();
+  const showQualifiedValueProof = qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds);
   const [showPaywall, setShowPaywall] = useState(false);
   const [netWorthSnapshots, setNetWorthSnapshots] = useState<NetWorthSnapshot[]>([]);
   const typedFinancialConfig = financialConfig as CatalystCashConfig;
@@ -862,6 +865,12 @@ export default memo(function DashboardTab({
              ) : null}
            </section>
 
+           {showQualifiedValueProof ? (
+             <DashboardSection marginTop={4}>
+               <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
+             </DashboardSection>
+           ) : null}
+
            {/* 📋 SETUP CHECKLIST — keep data quality near the top when incomplete */}
            {showSetupChecklist && (
              <DashboardSection marginTop={4}>
@@ -904,12 +913,6 @@ export default memo(function DashboardTab({
              isCompactWidth={isCompactWidth}
              privacyMode={privacyMode}
            />
-
-           {valueProof.shouldDisplay && !valueProof.loading ? (
-             <DashboardSection marginTop={4}>
-               <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
-             </DashboardSection>
-           ) : null}
 
            <DashboardOverview
              grade={grade}

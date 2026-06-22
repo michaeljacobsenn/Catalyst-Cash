@@ -1585,7 +1585,7 @@ describe("worker CORS config origins", () => {
       paywall: {
         applyMode: "next_app_restart",
         layoutVariant: "proof_led",
-        featureOrder: ["audit", "rewards", "privacy"],
+        featureOrder: ["audit", "negotiation", "rewards", "privacy"],
         proofThresholds: {
           minRewardsCents: 500,
           minSavingsCents: 500,
@@ -1598,8 +1598,8 @@ describe("worker CORS config origins", () => {
       },
       education: {
         applyMode: "next_app_restart",
-        methodTitle: "A weekly loop, not a one-time checklist.",
-        guideIntro: "Catalyst turns your setup into a short briefing, gives you a few concrete moves, then carries what changed into the next week.",
+        methodTitle: "A repeatable loop for finding and keeping value.",
+        guideIntro: "Catalyst turns the details you choose to add into a private audit, a short list of moves, and a record of what changed.",
         methodSteps: [
           { title: "Brief" },
           { title: "Act" },
@@ -1676,7 +1676,7 @@ describe("worker CORS config origins", () => {
           applyMode: "hot",
           layoutVariant: "proof_led",
           headline: "Remote proof headline",
-          featureOrder: ["value_proof", "unknown", "rewards"],
+          featureOrder: ["value_proof", "unknown", "negotiation", "rewards"],
           proofThresholds: {
             minRewardsCents: -1,
             minSavingsCents: 1250,
@@ -1772,7 +1772,7 @@ describe("worker CORS config origins", () => {
         applyMode: "next_app_restart",
         layoutVariant: "proof_led",
         headline: "Remote proof headline",
-        featureOrder: ["value_proof", "rewards"],
+        featureOrder: ["value_proof", "negotiation", "rewards"],
         proofThresholds: {
           minRewardsCents: 500,
           minSavingsCents: 1250,
@@ -1785,7 +1785,7 @@ describe("worker CORS config origins", () => {
       education: {
         applyMode: "next_app_restart",
         methodTitle: "Remote method title",
-        guideIntro: "Catalyst turns your setup into a short briefing, gives you a few concrete moves, then carries what changed into the next week.",
+        guideIntro: "Catalyst turns the details you choose to add into a private audit, a short list of moves, and a record of what changed.",
         methodSteps: [
           { title: "Remote brief", body: "Use your current setup." },
           { title: "Act", body: "This claim falls back." },

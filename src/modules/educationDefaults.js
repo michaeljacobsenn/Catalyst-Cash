@@ -3,21 +3,21 @@ export const EDUCATION_CLAIM_BLOCKLIST = /(?:\$|\bguarantee(?:d|s)?\b|\b\d+(?:\.
 
 export const DEFAULT_EDUCATION_CONFIG = Object.freeze({
   applyMode: "next_app_restart",
-  methodTitle: "A weekly loop, not a one-time checklist.",
+  methodTitle: "A repeatable loop for finding and keeping value.",
   guideIntro:
-    "Catalyst turns your setup into a short briefing, gives you a few concrete moves, then carries what changed into the next week.",
+    "Catalyst turns the details you choose to add into a private audit, a short list of moves, and a record of what changed.",
   methodSteps: Object.freeze([
     Object.freeze({
       title: "Brief",
-      body: "Start from the profile, accounts, cards, and subscriptions you choose to keep in Catalyst.",
+      body: "Audit the accounts, cards, recurring costs, and goals you choose to track.",
     }),
     Object.freeze({
       title: "Act",
-      body: "Review the prioritized moves Catalyst surfaces, then keep or skip what fits your real life.",
+      body: "Review the highest-value move Catalyst surfaces, then choose what fits your real life.",
     }),
     Object.freeze({
       title: "Repeat",
-      body: "Mark progress, refresh when things change, and let the next briefing pick up from there.",
+      body: "Record outcomes and refresh when your money changes so the next audit has better context.",
     }),
   ]),
   tips: Object.freeze({}),

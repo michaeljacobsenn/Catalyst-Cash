@@ -63,7 +63,7 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
 
   const isDemo = display.excludedDemo;
   const amount = displayMoney(display.totalFoundCents, privacyMode);
-  const dashboardCopy = valueProof.config?.copyTemplates?.dashboard || "Catalyst found {amount}.";
+  const dashboardCopy = valueProof.config?.copyTemplates?.dashboard || "Tracked value identified: {amount}.";
   const headline = isDemo ? "Demo value excluded" : dashboardCopy.replace("{amount}", amount);
   const periodLabel = display.period === "ytd" ? "YTD" : "All-time";
   const foundLines = display.foundLines.slice(0, 8);
@@ -182,7 +182,7 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
 
             {isDemo ? (
               <div style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.55 }}>
-                Demo data is useful for product tours, but it is not counted as money Catalyst found for you.
+                Demo data is useful for product tours, but it is not counted in your real tracked value total.
               </div>
             ) : (
               <div style={{ display: "grid", gap: 14 }}>

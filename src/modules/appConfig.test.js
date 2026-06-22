@@ -95,7 +95,7 @@ describe("app config OTA", () => {
         methodTitle: "Remote loop title",
       },
     }, { source: "test", hotOnly: true })).toBe(true);
-    expect(getEducationCopy().methodTitle).toBe("A weekly loop, not a one-time checklist.");
+    expect(getEducationCopy().methodTitle).toBe("A repeatable loop for finding and keeping value.");
 
     expect(cacheAppConfig({
       schemaVersion: 2,
@@ -236,7 +236,7 @@ describe("app config OTA", () => {
         applyMode: "hot",
         layoutVariant: "proof_led",
         headline: longHeadline,
-        featureOrder: ["rewards", "unknown", "value_proof", "rewards"],
+        featureOrder: ["rewards", "unknown", "negotiation", "value_proof", "rewards"],
         proofThresholds: {
           minRewardsCents: -1,
           minSavingsCents: 2500,
@@ -274,7 +274,7 @@ describe("app config OTA", () => {
     expect(config.paywall).toMatchObject({
       applyMode: "next_app_restart",
       layoutVariant: "proof_led",
-      featureOrder: ["rewards", "value_proof"],
+      featureOrder: ["rewards", "negotiation", "value_proof"],
       proofThresholds: {
         minRewardsCents: 500,
         minSavingsCents: 2500,
@@ -419,7 +419,7 @@ describe("app config OTA", () => {
 
     expect(getPaywallConfig()).toMatchObject({
       layoutVariant: "proof_led",
-      headline: "Unlock your full Catalyst plan",
+      headline: "Your tracked value: {amount}.",
     });
     expect(getValueProofConfig().minDisplayCents).toBe(777);
   });

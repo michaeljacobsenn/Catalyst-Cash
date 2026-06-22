@@ -127,11 +127,11 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
   const showFinancesAtAGlance = hasConnectedAccounts || hasRenewals;
   const heroLabel = setupComplete ? "Ready to refresh your audit" : "Ready for your first audit";
   const heroTitle = setupComplete
-    ? "Your dashboard has context. Refresh the audit."
-    : "Run one audit and unlock the dashboard.";
+    ? "Your money changed. Refresh the audit."
+    : "Run one audit. Find the next money move worth reviewing.";
   const heroBody = setupComplete
-    ? "You already connected the inputs that matter. Refresh your audit to generate a health score, next action, and cash guidance from your real setup."
-    : "Start with one audit. You can add bank sync, subscriptions, and extra detail afterward without losing momentum.";
+    ? "Update the health score, cash guidance, and highest-priority move from your current setup."
+    : "Start with the details you already added. You can connect banks, cards, and recurring costs later to reveal more opportunities.";
   const primaryCtaLabel = setupComplete ? "Refresh Audit" : "Start First Audit";
   const showQualifiedProof = valueProof
     ? qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds)

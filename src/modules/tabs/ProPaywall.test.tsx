@@ -76,11 +76,11 @@ let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
 function paywallConfig(overrides: Record<string, unknown> = {}) {
-  return {
+    return {
     layoutVariant: "feature_led",
-    headline: "Unlock your full Catalyst plan",
-    subheadline: "Keep the features that help you act faster across audits, rewards, and cash flow.",
-    featureOrder: ["audit", "rewards", "privacy"],
+    headline: "Your tracked value: {amount}.",
+    subheadline: "See what Catalyst identified, then decide whether Pro’s extra audit, rewards, and planning capacity is worth it.",
+    featureOrder: ["audit", "negotiation", "rewards", "privacy"],
     proofThresholds: { minRewardsCents: 500, minSavingsCents: 500 },
     ...overrides,
   };
@@ -112,7 +112,7 @@ function proofResult(overrides: Record<string, unknown> = {}) {
 function valueProofState(overrides: Record<string, unknown> = {}) {
   const display = proofResult(overrides);
   return {
-    config: { copyTemplates: { paywall: overrides.paywallTemplate ?? "Catalyst found {amount} before checkout." } },
+    config: { copyTemplates: { paywall: overrides.paywallTemplate ?? "Your tracked value: {amount}." } },
     enabled: true,
     minDisplayCents: Number(overrides.minDisplayCents ?? 100),
     ytd: display,
@@ -178,14 +178,14 @@ describe("ProPaywall proof-led variant", () => {
   it("renders the current feature-led paywall by default with trust and legal text", async () => {
     await renderPaywall();
 
-    expect(bodyText()).toContain("Run the full weekly money routine");
+    expect(bodyText()).toContain("Keep more of the value Catalyst identifies");
     expect(bodyText()).toContain("Stay current when money changes");
     expect(bodyText()).toContain("Why trust Catalyst?");
     expect(bodyText()).toContain("Restore Purchases");
     expect(bodyText()).toContain("Catalyst Cash Pro Annual is $119.99 for 1 year");
     expect(bodyText()).toContain("Terms of Service");
     expect(bodyText()).toContain("Privacy Policy");
-    expect(bodyText()).not.toContain("PROOF FROM YOUR CATALYST");
+    expect(bodyText()).not.toContain("PROOF FROM YOUR TRACKED ACTIVITY");
     expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", { source: "default", experimentArm: "off" });
   });
 
@@ -195,12 +195,12 @@ describe("ProPaywall proof-led variant", () => {
 
     await renderPaywall();
 
-    expect(bodyText()).toContain("PROOF FROM YOUR CATALYST");
-    expect(bodyText()).toContain("Catalyst found $250 before checkout.");
-    expect(bodyText()).toContain("Pro paid for itself x2");
+    expect(bodyText()).toContain("PROOF FROM YOUR TRACKED ACTIVITY");
+    expect(bodyText()).toContain("Your tracked value: $250.");
+    expect(bodyText()).toContain("Tracked value is 2× the annual Pro price");
     expect(bodyText()).toContain("Why trust Catalyst?");
     expect(bodyText()).toContain("Catalyst Cash Pro Annual is $119.99 for 1 year");
-    expect(bodyText()).not.toContain("Run the full weekly money routine");
+    expect(bodyText()).not.toContain("Keep more of the value Catalyst identifies");
     expect(trackPaywallViewMock).toHaveBeenCalledWith("proof_led", { source: "default", experimentArm: "off" });
   });
 
@@ -223,7 +223,7 @@ describe("ProPaywall proof-led variant", () => {
 
     await renderPaywall();
 
-    expect(bodyText()).toContain("Run the full weekly money routine");
+    expect(bodyText()).toContain("Keep more of the value Catalyst identifies");
     expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", {
       source: "default",
       experimentArm: "control",
@@ -236,8 +236,8 @@ describe("ProPaywall proof-led variant", () => {
 
     await renderPaywall();
 
-    expect(bodyText()).toContain("Run the full weekly money routine");
-    expect(bodyText()).not.toContain("PROOF FROM YOUR CATALYST");
+    expect(bodyText()).toContain("Keep more of the value Catalyst identifies");
+    expect(bodyText()).not.toContain("PROOF FROM YOUR TRACKED ACTIVITY");
     expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", {
       source: "default",
       experimentArm: "off",
@@ -251,7 +251,7 @@ describe("ProPaywall proof-led variant", () => {
 
     await renderPaywall();
 
-    expect(bodyText()).toContain("Run the full weekly money routine");
+    expect(bodyText()).toContain("Keep more of the value Catalyst identifies");
     expect(bodyText()).not.toContain("$250");
     expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", {
       source: "default",
@@ -261,20 +261,22 @@ describe("ProPaywall proof-led variant", () => {
   });
 
   it("uses period-safe plain-text proof headline interpolation", () => {
-    expect(buildPaywallProofHeadline(["Catalyst found {amount} this year."], "$250", "all_time")).toBe("Catalyst found $250 so far.");
-    expect(buildPaywallProofHeadline(["Catalyst found value."], "$250", "ytd")).toBe("Catalyst found $250 this year.");
+    expect(buildPaywallProofHeadline(["Catalyst found {amount} this year."], "$250", "all_time")).toBe("Tracked value identified so far: $250.");
+    expect(buildPaywallProofHeadline(["Catalyst found value."], "$250", "ytd")).toBe("Tracked value identified this year: $250.");
     expect(buildPaywallProofHeadline(["<strong>{amount}</strong> found"], "$250", "ytd")).toBe("<strong>$250</strong> found");
   });
 
   it("orders configured feature groups while appending unconfigured unlocks", async () => {
-    getPaywallConfigMock.mockReturnValue(paywallConfig({ featureOrder: ["rewards", "audit", "privacy"] }));
+    getPaywallConfigMock.mockReturnValue(paywallConfig({ featureOrder: ["negotiation", "rewards", "audit", "privacy"] }));
 
     await renderPaywall();
 
     const text = bodyText();
-    expect(text.indexOf("Full rewards ranking")).toBeGreaterThan(-1);
-    expect(text.indexOf("20 AI audits/month")).toBeGreaterThan(-1);
-    expect(text.indexOf("Full rewards ranking")).toBeLessThan(text.indexOf("20 AI audits/month"));
+    expect(text.indexOf("Negotiate without giving up a cut")).toBeGreaterThan(-1);
+    expect(text.indexOf("Get the full card strategy")).toBeGreaterThan(-1);
+    expect(text.indexOf("Audit when the numbers change")).toBeGreaterThan(-1);
+    expect(text.indexOf("Negotiate without giving up a cut")).toBeLessThan(text.indexOf("Get the full card strategy"));
+    expect(text.indexOf("Get the full card strategy")).toBeLessThan(text.indexOf("Audit when the numbers change"));
   });
 
   it("keeps selectable plan legal disclosures in the proof-led variant", async () => {

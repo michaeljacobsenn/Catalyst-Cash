@@ -43,7 +43,7 @@ function makeValueProof(component: ValueProofComponent, cents: number, excludedD
   if (entry) entry.foundCents = cents;
   display.totalFoundCents = cents;
   return {
-    config: { copyTemplates: { dashboard: "Catalyst found {amount}." } },
+    config: { copyTemplates: { dashboard: "Tracked value identified: {amount}." } },
     enabled: true,
     minDisplayCents: 500,
     display,

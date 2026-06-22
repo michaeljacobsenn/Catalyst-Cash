@@ -35,8 +35,8 @@ export function PageWelcome({ onNext, onStartFast, onPreviewSample, previewingSa
   const [accepted, setAccepted] = useState(false);
   return (
     <div>
-      <WizardPageLead eyebrow="Built for weekly money clarity" title={<>Get set up once.<br />Let the app think every week.</>}>
-        Full setup gives Catalyst the cleanest context for your first audit. Quick Start is still here if you want to move fast and add detail later.
+      <WizardPageLead eyebrow="Find money. Keep more of it." title="Start with one private money audit.">
+        Add only the details you choose. Catalyst can then surface recurring-cost leaks, card-reward opportunities, and the next money move worth reviewing. Quick Start gets you there faster; add depth later.
       </WizardPageLead>
 
       <WizardSection>
@@ -55,9 +55,9 @@ export function PageWelcome({ onNext, onStartFast, onPreviewSample, previewingSa
 
         <div style={{ display: "grid", gap: 10 }}>
           {[
-            ["1", "Tell us your basics", "Pay frequency, spending, and your safety floor."],
-            ["2", "Choose your setup", "Optionally link banks, enable security, and pick preferences."],
-            ["3", "Land on a clean home base", "Run your first audit when you’re ready."],
+            ["1", "Add the essentials", "Pay timing, weekly spending, and your cash floor."],
+            ["2", "Run your first audit", "Turn those inputs into a prioritized private briefing."],
+            ["3", "Act on the best opportunity", "Review recurring costs, rewards, cash timing, or the next move Catalyst surfaces."],
           ].map(([icon, title, sub]) => (
             <div
               key={title}
