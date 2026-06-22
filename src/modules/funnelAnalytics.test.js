@@ -14,6 +14,9 @@ vi.mock("./logger.js", () => ({
 }));
 vi.mock("./backendUrl.js", () => ({ getBackendUrl: () => "https://test.example.com" }));
 vi.mock("./subscription.js", () => ({ getOrCreateDeviceId: () => Promise.resolve("test-device-123") }));
+vi.mock("./identitySession.js", () => ({
+  buildIdentityHeaders: () => Promise.resolve({ Authorization: "Bearer verified-session" }),
+}));
 vi.mock("@capacitor/core", () => ({
   Capacitor: {
     isNativePlatform: () => true,
@@ -41,6 +44,11 @@ const {
   INTERACTION_CONTEXT_KEYS,
   buildInteractionTelemetryContext,
   trackInteraction,
+  trackHistoryGateHit,
+  trackChatGateHit,
+  trackRewardOfferGateHit,
+  trackPaywallView,
+  getPriorRealAuditCountBucket,
 } = await import("./funnelAnalytics.js");
 
 const REQUIRED_PHASE_0_PLAID_EVENTS = [
@@ -231,6 +239,7 @@ describe("funnelAnalytics", () => {
         "demo_exited",
         "demo_loaded",
         "first_best_card_lookup",
+        "free_gate_hit",
         "freshness_badge_tapped",
         "notification_tapped",
         "paywall_view",
@@ -260,6 +269,10 @@ describe("funnelAnalytics", () => {
         badge: "stale",
         variant: "compact",
         reason: "tap",
+        gate: "history",
+        tier: "free",
+        priorRealAuditCountBucket: "4-7",
+        qualifyingValueProof: true,
         merchantName: "Sensitive Store",
         accountBalance: 1000,
         cardId: "card-secret",
@@ -290,6 +303,49 @@ describe("funnelAnalytics", () => {
         },
         context: { layoutVariant: "feature_led" },
       });
+    });
+
+    it("records privacy-safe gate context and attributes paywall and verified unlock events", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(trackHistoryGateHit({
+        tier: "free",
+        priorRealAuditCountBucket: getPriorRealAuditCountBucket(5),
+        qualifyingValueProof: true,
+        surface: "history",
+        exactAmount: 12345,
+        merchantName: "Sensitive Store",
+      })).resolves.toBe(true);
+      await expect(trackPaywallView("proof_led", { source: "history" })).resolves.toBe(true);
+      await expect(trackFunnel("trial_started")).resolves.toBe(true);
+      await expect(trackFunnel("pro_unlocked")).resolves.toBe(true);
+
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      for (const call of fetchMock.mock.calls) {
+        expect(call[1].headers.Authorization).toBe("Bearer verified-session");
+        const payload = JSON.parse(call[1].body);
+        expect(payload.context).toMatchObject({
+          gate: "history",
+          tier: "free",
+          priorRealAuditCountBucket: "4-7",
+          qualifyingValueProof: true,
+        });
+        expect(JSON.stringify(payload)).not.toContain("12345");
+        expect(JSON.stringify(payload)).not.toContain("Sensitive Store");
+      }
+    });
+
+    it("stubs later chat and reward-offer gates while excluding demo and test hits", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(trackChatGateHit({ tier: "free", demo: true })).resolves.toBe(false);
+      await expect(trackRewardOfferGateHit({ tier: "free", isTest: true })).resolves.toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(mockDb.store["recent-free-gate-hit"]).toBeUndefined();
     });
 
     it("attaches build metadata and marks TestFlight as internal", async () => {

@@ -21,12 +21,16 @@ import { db } from "./utils.js";
 const FUNNEL_EVENTS_KEY = "funnel-events";
 const SUPPORT_EVENTS_KEY = "support-risk-events";
 const TELEMETRY_ANALYTICS_ENABLED_KEY = "share-anonymous-usage-analytics";
+const RECENT_GATE_HIT_KEY = "recent-free-gate-hit";
 const MAX_SUPPORT_EVENTS = 100;
 const MAX_CONTEXT_DEPTH = 3;
 const MAX_CONTEXT_KEYS = 20;
 const MAX_CONTEXT_ITEMS = 20;
 const MAX_STRING_LENGTH = 200;
 const MILESTONE_RETRY_BACKOFF_MS = 6 * 60 * 60 * 1000;
+const GATE_ATTRIBUTION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const FREE_GATE_TYPES = new Set(["history", "chat", "reward_offer"]);
+const GATE_ATTRIBUTED_FUNNEL_EVENTS = new Set(["trial_started", "converted", "pro_unlocked"]);
 const SAFE_PLAID_DATASETS = new Set(["balances", "transactions", "liabilities", "investments"]);
 const TELEMETRY_ENVIRONMENTS = new Set(["production", "testflight", "development"]);
 const MAX_BUILD_FIELD_LENGTH = 80;
@@ -168,6 +172,7 @@ export const PLAID_TELEMETRY_CONTEXT_KEYS = new Set([
 
 export const VALID_INTERACTION_EVENTS = new Set([
   "paywall_view",
+  "free_gate_hit",
   "demo_loaded",
   "demo_exited",
   "first_best_card_lookup",
@@ -197,6 +202,10 @@ export const INTERACTION_CONTEXT_KEYS = new Set([
   "badge",
   "variant",
   "reason",
+  "gate",
+  "tier",
+  "priorRealAuditCountBucket",
+  "qualifyingValueProof",
 ]);
 
 const FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN =
@@ -373,6 +382,8 @@ function normalizeFunnelEventRecord(record) {
   const lastAttemptAt = Number(record.lastAttemptAt || 0);
   if (Number.isFinite(deliveredAt) && deliveredAt > 0) normalized.deliveredAt = deliveredAt;
   if (Number.isFinite(lastAttemptAt) && lastAttemptAt > 0) normalized.lastAttemptAt = lastAttemptAt;
+  const context = buildInteractionTelemetryContext(record.context);
+  if (Object.keys(context).length > 0) normalized.context = context;
   return normalized;
 }
 
@@ -416,7 +427,7 @@ async function attemptMilestoneDelivery(eventName, events, now = Date.now()) {
   if (!import.meta.env.PROD || !(await getTelemetryAnalyticsEnabled())) return false;
 
   await markMilestoneAttempt(eventName, events, now);
-  const delivered = await sendFunnelTelemetry(eventName, undefined, "funnel");
+  const delivered = await sendFunnelTelemetry(eventName, events[eventName]?.context, "funnel");
   if (delivered) await markMilestoneDelivered(eventName, events);
   return delivered;
 }
@@ -434,7 +445,13 @@ export async function trackFunnel(eventName) {
     const now = Date.now();
     let shouldPersist = changed;
     if (!events[eventName]) {
-      events[eventName] = { recordedAt: now };
+      const gateAttribution = GATE_ATTRIBUTED_FUNNEL_EVENTS.has(eventName)
+        ? await getRecentGateAttribution()
+        : {};
+      events[eventName] = {
+        recordedAt: now,
+        ...(Object.keys(gateAttribution).length > 0 ? { context: gateAttribution } : {}),
+      };
       shouldPersist = true;
     }
 
@@ -572,8 +589,58 @@ export async function trackInteraction(eventName, context = {}) {
   }
 }
 
-export function trackPaywallView(layoutVariant = "feature_led", context = {}) {
-  return trackInteraction("paywall_view", { ...context, layoutVariant, surface: "paywall" });
+export function getPriorRealAuditCountBucket(count) {
+  const normalizedCount = Math.max(0, Math.floor(Number(count) || 0));
+  if (normalizedCount === 0) return "0";
+  if (normalizedCount === 1) return "1";
+  if (normalizedCount <= 3) return "2-3";
+  if (normalizedCount <= 7) return "4-7";
+  if (normalizedCount <= 11) return "8-11";
+  return "12+";
+}
+
+async function getRecentGateAttribution(now = Date.now()) {
+  const stored = await db.get(RECENT_GATE_HIT_KEY).catch(() => null);
+  const recordedAt = Number(stored?.recordedAt || 0);
+  if (!recordedAt || now - recordedAt > GATE_ATTRIBUTION_MAX_AGE_MS) return {};
+  return buildInteractionTelemetryContext(stored.context);
+}
+
+async function trackFreeGateHit(gate, context = {}) {
+  if (!FREE_GATE_TYPES.has(gate)) return false;
+  if (context.demo === true || context.isTest === true || context.test === true) return false;
+
+  const safeContext = buildInteractionTelemetryContext({
+    gate,
+    tier: context.tier,
+    priorRealAuditCountBucket: context.priorRealAuditCountBucket,
+    qualifyingValueProof: context.qualifyingValueProof === true,
+    surface: context.surface,
+  });
+  await db.set(RECENT_GATE_HIT_KEY, { recordedAt: Date.now(), context: safeContext });
+  return trackInteraction("free_gate_hit", safeContext);
+}
+
+export function trackHistoryGateHit(context = {}) {
+  return trackFreeGateHit("history", context);
+}
+
+export function trackChatGateHit(context = {}) {
+  return trackFreeGateHit("chat", context);
+}
+
+export function trackRewardOfferGateHit(context = {}) {
+  return trackFreeGateHit("reward_offer", context);
+}
+
+export async function trackPaywallView(layoutVariant = "feature_led", context = {}) {
+  const gateAttribution = await getRecentGateAttribution();
+  return trackInteraction("paywall_view", {
+    ...context,
+    ...gateAttribution,
+    layoutVariant,
+    surface: "paywall",
+  });
 }
 
 export function trackDemoLoaded(scenarioId) {
@@ -617,11 +684,21 @@ async function sendFunnelTelemetry(eventName, context, type = "funnel") {
   try {
     const deviceId = await getOrCreateDeviceId();
     const safeContext = sanitizeTelemetryContext(context);
+    let identityHeaders = {};
+    if (eventName === "free_gate_hit" || safeContext?.gate) {
+      try {
+        const { buildIdentityHeaders } = await import("./identitySession.js");
+        identityHeaders = await buildIdentityHeaders();
+      } catch {
+        return false;
+      }
+    }
     const response = await fetch(`${getBackendUrl()}/api/v1/telemetry/funnel`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Device-ID": deviceId,
+        ...identityHeaders,
       },
       body: JSON.stringify({
         event: eventName,

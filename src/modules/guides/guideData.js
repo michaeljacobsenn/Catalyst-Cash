@@ -1,6 +1,7 @@
 import {
   FREE_AUDIT_LIMIT,
   FREE_CHAT_LIMIT,
+  FREE_HISTORY_LIMIT,
   IAP_PRICING,
   INSTITUTION_LIMITS,
   PLAN_DISPLAY,
@@ -20,7 +21,7 @@ export const PLAN_FACTS = {
     chats: PLAN_DISPLAY.free.chats,
     models: PLAN_DISPLAY.free.models,
     plaid: PLAN_DISPLAY.free.plaid,
-    history: "See last 12; full archive retained",
+    history: `See last ${FREE_HISTORY_LIMIT}; full archive retained`,
   },
   pro: {
     id: "pro",

@@ -93,7 +93,7 @@ const sortAuditsNewestFirst = (audits: AuditRecord[] = []): AuditRecord[] => (
   [...audits].sort((left, right) => getAuditSortTime(right) - getAuditSortTime(left))
 );
 
-const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnabled = false): AuditRecord[] => (
+export const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnabled = false): AuditRecord[] => (
   proEnabled ? sortAuditsNewestFirst(audits) : sortAuditsNewestFirst(audits).slice(0, FREE_HISTORY_LIMIT)
 );
 
@@ -255,7 +255,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                     Recent Audits
                   </div>
                   <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, marginTop: 3, lineHeight: 1.5 }}>
-                    Latest {previewAudits.length} of {visibleAudits.length} visible · {liveAuditCount} live · {testAuditCount} test
+                    Latest {previewAudits.length} of {visibleAudits.length} visible · {audits.length} stored · {liveAuditCount} live · {testAuditCount} test
                   </div>
                 </div>
                 <button type="button"

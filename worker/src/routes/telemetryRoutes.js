@@ -4,6 +4,8 @@ import {
   SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME,
 } from "../lib/subscriptionSavingsFoundation.js";
 import { forwardToAmplitude } from "../lib/amplitude.js";
+import { resolveAuthenticatedActor } from "../lib/identitySession.js";
+import { isUnlimitedActor } from "../lib/unlimitedActor.js";
 
 const FUNNEL_STAGE_ORDER = [
   "setup_started",
@@ -49,6 +51,7 @@ const ALLOWED_FUNNEL_EVENTS = new Set([
   "plaid_cost_summary_joined_to_conversion",
   "subscription_renewed",
   "paywall_view",
+  "free_gate_hit",
   "demo_loaded",
   "demo_exited",
   "first_best_card_lookup",
@@ -615,6 +618,12 @@ export async function handleTelemetryRoute({
       }
 
       const context = buildClientTelemetryContext(payload);
+      if (event === "free_gate_hit" || context.gate) {
+        const requestActor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
+        if (requestActor?.actorId && isUnlimitedActor(env, requestActor.actorId)) {
+          return new Response(null, { status: 204, headers: buildHeaders(cors) });
+        }
+      }
       const entry = {
         event,
         timestamp: typeof payload.timestamp === "string" ? payload.timestamp.slice(0, 30) : new Date().toISOString(),

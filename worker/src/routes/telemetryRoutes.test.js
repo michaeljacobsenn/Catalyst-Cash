@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { handleTelemetryRoute } from "./telemetryRoutes.js";
+vi.mock("../lib/identitySession.js", () => ({
+  resolveAuthenticatedActor: async (request) => {
+    const actorId = request.headers.get("X-Test-Verified-Actor");
+    return actorId ? { actorId } : null;
+  },
+}));
+
+const { handleTelemetryRoute } = await import("./telemetryRoutes.js");
 
 const cors = { "Access-Control-Allow-Origin": "*" };
 const buildHeaders = (base, extra = {}) => ({ ...base, ...extra });
@@ -241,4 +248,53 @@ describe("telemetry routes", () => {
     expect(blocked.status).toBe(429);
     expect(env.DB.telemetryEvents).toHaveLength(2);
   });
+
+  it("drops gate-hit telemetry for the exact verified unlimited actor", async () => {
+    const env = { DB: new TelemetryD1(), UNLIMITED_ACTOR_IDS: "actor_founder" };
+
+    const response = await route({
+      event: "free_gate_hit",
+      type: "funnel",
+      context: {
+        gate: "history",
+        tier: "free",
+        priorRealAuditCountBucket: "4-7",
+        qualifyingValueProof: false,
+      },
+    }, env, { "X-Test-Verified-Actor": "actor_founder" });
+
+    expect(response.status).toBe(204);
+    expect(env.DB.telemetryEvents).toHaveLength(0);
+  });
+
+  it("keeps gate telemetry for non-listed, partial-match, unauthenticated, and blank-list actors", async () => {
+    const cases = [
+      { allowlist: "actor_founder", actorId: "actor_other" },
+      { allowlist: "actor_founder", actorId: "actor_founder_suffix" },
+      { allowlist: "actor_founder", actorId: null },
+      { allowlist: "", actorId: "actor_founder" },
+      { allowlist: ",,,", actorId: "actor_founder" },
+    ];
+
+    for (const testCase of cases) {
+      const env = { DB: new TelemetryD1(), UNLIMITED_ACTOR_IDS: testCase.allowlist };
+      const headers = testCase.actorId ? { "X-Test-Verified-Actor": testCase.actorId } : {};
+
+      const response = await route({
+        event: "free_gate_hit",
+        type: "funnel",
+        context: {
+          gate: "history",
+          tier: "free",
+          priorRealAuditCountBucket: "4-7",
+          qualifyingValueProof: false,
+        },
+      }, env, headers);
+
+      expect(response.status).toBe(204);
+      expect(env.DB.telemetryEvents).toHaveLength(1);
+      expect(env.DB.telemetryEvents[0].event_name).toBe("free_gate_hit");
+    }
+  });
+
 });

@@ -2,13 +2,17 @@
     lazy,
     memo,
     Suspense,
+    useEffect,
+    useRef,
     useState,
     type CSSProperties,
     type MouseEvent,
     type ReactNode,
   } from "react";
+  import { getPaywallConfig } from "../appConfig.js";
   import { EmptyState as UIEmptyState,Mono as UIMono } from "../components.js";
   import { T } from "../constants.js";
+  import { getPriorRealAuditCountBucket, trackHistoryGateHit } from "../funnelAnalytics.js";
   import { haptic } from "../haptics.js";
   import { ArrowLeft,Calendar,CheckCircle,FileText,Filter,type LucideIcon } from "../icons";
   import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
@@ -17,6 +21,8 @@
   import { shouldShowGating } from "../subscription.js";
   import { Badge as UIBadge } from "../ui.js";
   import { fmt,fmtDate } from "../utils.js";
+  import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
+  import { useValueProof } from "../valueProof/useValueProof.js";
   import AuditExportSheet from "./AuditExportSheet.js";
 
   import type { AuditFormDebt,AuditFormInvestment,AuditRecord } from "../../types/index.js";
@@ -147,7 +153,7 @@ export const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnable
 
 export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: _themeTick = 0 }: HistoryTabProps) {
   void _themeTick;
-  const { history: audits, deleteHistoryItem: onDelete } = useAudit();
+  const { current, history: audits, deleteHistoryItem: onDelete } = useAudit();
   const { navTo, setResultsBackTarget } = useNavigation() as NavigationApi;
   const archiveAccent = T.accent.settingsRow || T.status.blue;
 
@@ -164,6 +170,24 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
   const [exportAuditRecord, setExportAuditRecord] = useState<AuditRecord | null>(null);
 
   const visibleAudits = getTierVisibleAuditHistory(audits, proEnabled);
+  const realAuditCount = audits.filter((audit) => !audit.isTest && !audit.isDemoHistory && !audit.demoScenarioId).length;
+  const historyGateActive = !proEnabled && audits.length > visibleAudits.length;
+  const demoOrTestActivity = Boolean(current?.isTest || current?.isDemoHistory || current?.demoScenarioId);
+  const realHistoryGateActive = !proEnabled && !demoOrTestActivity && realAuditCount > FREE_HISTORY_LIMIT;
+  const valueProof = useValueProof();
+  const qualifyingValueProof = qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds);
+  const historyGateTracked = useRef(false);
+
+  useEffect(() => {
+    if (!realHistoryGateActive || valueProof.loading || historyGateTracked.current) return;
+    historyGateTracked.current = true;
+    void trackHistoryGateHit({
+      tier: "free",
+      priorRealAuditCountBucket: getPriorRealAuditCountBucket(realAuditCount),
+      qualifyingValueProof,
+      surface: "history",
+    });
+  }, [qualifyingValueProof, realAuditCount, realHistoryGateActive, valueProof.loading]);
   const filteredAudits = statusFilter ? visibleAudits.filter((audit) => getAuditColor(audit) === statusFilter) : visibleAudits;
   const filteredAuditKeys = filteredAudits.map((audit, index) => getAuditKey(audit, index));
   const allSel = filteredAuditKeys.length > 0 && filteredAuditKeys.every((auditKey) => sel.has(auditKey));
@@ -234,7 +258,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
       }}
     >
       <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column" }}>
-        {shouldShowGating() && !proEnabled && (
+        {shouldShowGating() && historyGateActive && (
           <button type="button"
             onClick={() => setShowPaywall(true)}
             style={{
@@ -249,7 +273,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
               cursor: "pointer",
             }}
           >
-            Upgrade to Pro for full audit history →
+            Showing {visibleAudits.length} of {audits.length} — unlock full history with Pro →
           </button>
         )}
         {showPaywall && (

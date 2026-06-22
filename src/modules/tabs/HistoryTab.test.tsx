@@ -13,6 +13,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const mocks = vi.hoisted(() => ({
   history: [] as AuditRecord[],
+  current: null as AuditRecord | null,
   deleteHistoryItem: vi.fn(),
   navTo: vi.fn(),
   setResultsBackTarget: vi.fn(),
@@ -20,10 +21,14 @@ const mocks = vi.hoisted(() => ({
   exportAllAudits: vi.fn(),
   exportSelectedAudits: vi.fn(),
   toastError: vi.fn(),
+  trackHistoryGateHit: vi.fn(async () => true),
+  qualifyingProof: false,
+  valueProofLoading: false,
 }));
 
 vi.mock("../contexts/AuditContext.js", () => ({
   useAudit: () => ({
+    current: mocks.current,
     history: mocks.history,
     deleteHistoryItem: mocks.deleteHistoryItem,
   }),
@@ -40,6 +45,24 @@ vi.mock("../auditExports.js", () => ({
   exportAuditCSV: mocks.exportAuditCSV,
   exportAllAudits: mocks.exportAllAudits,
   exportSelectedAudits: mocks.exportSelectedAudits,
+}));
+
+vi.mock("../funnelAnalytics.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../funnelAnalytics.js")>()),
+  trackHistoryGateHit: mocks.trackHistoryGateHit,
+}));
+
+vi.mock("../valueProof/useValueProof.js", () => ({
+  useValueProof: () => ({ loading: mocks.valueProofLoading }),
+}));
+
+vi.mock("../valueProof/qualification.js", () => ({
+  qualifiesFoundMoneyProof: () => mocks.qualifyingProof,
+}));
+
+vi.mock("../appConfig.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../appConfig.js")>()),
+  getPaywallConfig: () => ({ proofThresholds: {} }),
 }));
 
 vi.mock("../haptics.js", () => ({
@@ -120,6 +143,7 @@ async function clickElement(element: HTMLElement | undefined) {
 
 beforeEach(() => {
   mocks.history = [];
+  mocks.current = null;
   mocks.deleteHistoryItem.mockClear();
   mocks.navTo.mockClear();
   mocks.setResultsBackTarget.mockClear();
@@ -127,6 +151,9 @@ beforeEach(() => {
   mocks.exportAllAudits.mockClear();
   mocks.exportSelectedAudits.mockClear();
   mocks.toastError.mockClear();
+  mocks.trackHistoryGateHit.mockClear();
+  mocks.qualifyingProof = false;
+  mocks.valueProofLoading = false;
 });
 
 afterEach(() => {
@@ -152,9 +179,9 @@ describe("HistoryTab tier visibility limits", () => {
     expect(buttonsNamed("JSON")).toHaveLength(0);
   });
 
-  it("Free keeps the full stored archive but exposes only the most recent 12 audits", () => {
+  it("Free keeps the full stored archive but exposes only the most recent 4 audits", () => {
     const audits = fakeAudits(15);
-    const newestVisible = audits.slice().reverse().slice(0, 12);
+    const newestVisible = audits.slice().reverse().slice(0, 4);
 
     expect(getTierVisibleAuditHistory(audits, false)).toEqual(newestVisible);
     expect(audits).toHaveLength(15);
@@ -162,8 +189,49 @@ describe("HistoryTab tier visibility limits", () => {
     mocks.history = audits;
     renderHistoryTab(false);
 
-    expect(buttonsNamed("Delete")).toHaveLength(12);
-    expect(container?.textContent).toContain("12 shown · 15 stored");
+    expect(buttonsNamed("Delete")).toHaveLength(4);
+    expect(container?.textContent).toContain("4 shown · 15 stored");
+    expect(container?.textContent).toContain("Showing 4 of 15 — unlock full history with Pro");
+  });
+
+  it("fires one privacy-safe history gate event for retained real audits", () => {
+    mocks.history = fakeAudits(5);
+    renderHistoryTab(false);
+
+    expect(mocks.trackHistoryGateHit).toHaveBeenCalledTimes(1);
+    expect(mocks.trackHistoryGateHit).toHaveBeenCalledWith({
+      tier: "free",
+      priorRealAuditCountBucket: "4-7",
+      qualifyingValueProof: false,
+      surface: "history",
+    });
+  });
+
+  it("does not count demo or test records toward gate telemetry", () => {
+    const realAudits = fakeAudits(4);
+    const demoAudit = { ...fakeAudit(20), isDemoHistory: true, demoScenarioId: "sample" };
+    const testAudit = { ...fakeAudit(21), isTest: true };
+    mocks.history = [...realAudits, demoAudit, testAudit];
+    renderHistoryTab(false);
+
+    expect(container?.textContent).toContain("Showing 4 of 6 — unlock full history with Pro");
+    expect(mocks.trackHistoryGateHit).not.toHaveBeenCalled();
+  });
+
+  it("waits for value-proof qualification before recording the gate hit", () => {
+    mocks.history = fakeAudits(5);
+    mocks.valueProofLoading = true;
+    renderHistoryTab(false);
+
+    expect(mocks.trackHistoryGateHit).not.toHaveBeenCalled();
+  });
+
+  it("does not emit a gate hit while the current activity is demo", () => {
+    mocks.history = fakeAudits(5);
+    mocks.current = { ...fakeAudit(22), isTest: true, demoScenarioId: "sample" };
+    renderHistoryTab(false);
+
+    expect(mocks.trackHistoryGateHit).not.toHaveBeenCalled();
   });
 
   it("opens the Pro paywall from the Free full-history entry", async () => {
@@ -171,14 +239,14 @@ describe("HistoryTab tier visibility limits", () => {
     renderHistoryTab(false);
 
     await clickElement(Array.from(container?.querySelectorAll<HTMLButtonElement>("button") || [])
-      .find((button) => button.textContent?.includes("Upgrade to Pro for full audit history")));
+      .find((button) => button.textContent?.includes("Showing 4 of 15 — unlock full history with Pro")));
 
     expect(container?.textContent).toContain("Paywall history");
   });
 
-  it("Free exports only the 12 visible audits", async () => {
+  it("Free exports only the 4 visible audits", async () => {
     const audits = fakeAudits(15);
-    const newestVisible = audits.slice().reverse().slice(0, 12);
+    const newestVisible = audits.slice().reverse().slice(0, 4);
     mocks.history = audits;
     renderHistoryTab(false);
 
@@ -186,7 +254,7 @@ describe("HistoryTab tier visibility limits", () => {
     await clickElement(buttonsNamed("JSON")[0]);
     await clickElement(buttonsNamed("Select")[0]);
     await clickElement(elementsNamed("Select All")[0]);
-    await clickElement(buttonsNamed("Export 12")[0]);
+    await clickElement(buttonsNamed("Export 4")[0]);
 
     expect(mocks.exportAuditCSV).toHaveBeenCalledWith(newestVisible);
     expect(mocks.exportAllAudits).toHaveBeenCalledWith(newestVisible);
@@ -222,7 +290,7 @@ describe("HistoryTab tier visibility limits", () => {
   });
 
   it("deletes the selected visible Free audit from the full archive and exposes the next retained audit", async () => {
-    const audits = fakeAudits(13);
+    const audits = fakeAudits(5);
     mocks.history = audits;
     renderHistoryTab(false);
 
@@ -231,11 +299,11 @@ describe("HistoryTab tier visibility limits", () => {
       .find((button) => button.textContent?.trim() === "Delete");
     await clickElement(confirmDelete);
 
-    expect(mocks.deleteHistoryItem).toHaveBeenCalledWith(audits[12]);
+    expect(mocks.deleteHistoryItem).toHaveBeenCalledWith(audits[4]);
 
-    const remaining = removeAuditRecord(audits, audits[12]);
+    const remaining = removeAuditRecord(audits, audits[4]);
     const visibleAfterDelete = getTierVisibleAuditHistory(remaining, false);
-    expect(visibleAfterDelete).toHaveLength(12);
-    expect(visibleAfterDelete[11]).toBe(audits[0]);
+    expect(visibleAfterDelete).toHaveLength(4);
+    expect(visibleAfterDelete[3]).toBe(audits[0]);
   });
 });
