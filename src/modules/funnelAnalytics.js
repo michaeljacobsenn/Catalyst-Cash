@@ -180,6 +180,9 @@ export const VALID_INTERACTION_EVENTS = new Set([
   "value_proof_breakdown_opened",
   "freshness_badge_tapped",
   "savings_outcome_recorded",
+  "potential_opportunities_viewed",
+  "potential_opportunity_cta_tapped",
+  "potential_opportunity_realized",
   "notification_tapped",
 ]);
 
@@ -206,6 +209,13 @@ export const INTERACTION_CONTEXT_KEYS = new Set([
   "tier",
   "priorRealAuditCountBucket",
   "qualifyingValueProof",
+  "sourceCountBucket",
+  "sourceTypes",
+  "hasRealizedProof",
+  "sourceType",
+  "action",
+  "realizedKind",
+  "daysToRealizeBucket",
 ]);
 
 const FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN =
@@ -286,8 +296,15 @@ function sanitizePlaidTelemetryValue(key, value) {
   return undefined;
 }
 
-function sanitizeInteractionTelemetryValue(value) {
+function sanitizeInteractionTelemetryValue(key, value) {
   if (value == null) return value;
+  if (key === "sourceTypes" && Array.isArray(value)) {
+    const sourceTypes = value
+      .slice(0, MAX_CONTEXT_ITEMS)
+      .map(item => sanitizeTelemetryString(item))
+      .filter(Boolean);
+    return sourceTypes.length > 0 ? Array.from(new Set(sourceTypes)) : undefined;
+  }
   if (typeof value === "string") return sanitizeTelemetryString(value);
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
   if (typeof value === "boolean") return value;
@@ -329,7 +346,7 @@ export function buildInteractionTelemetryContext(context = {}) {
     if (!INTERACTION_CONTEXT_KEYS.has(key)) continue;
     if (key !== "hasAmount" && FORBIDDEN_INTERACTION_CONTEXT_KEY_PATTERN.test(key)) continue;
 
-    const value = sanitizeInteractionTelemetryValue(rawValue);
+    const value = sanitizeInteractionTelemetryValue(key, rawValue);
     if (value === undefined) continue;
     safeEntries.push([key, value]);
     if (safeEntries.length >= INTERACTION_CONTEXT_KEYS.size) break;
@@ -669,6 +686,18 @@ export function trackFreshnessBadgeTapped(context = {}) {
 
 export function trackSavingsOutcomeRecorded(context = {}) {
   return trackInteraction("savings_outcome_recorded", context);
+}
+
+export function trackPotentialOpportunitiesViewed(context = {}) {
+  return trackInteraction("potential_opportunities_viewed", context);
+}
+
+export function trackPotentialOpportunityCtaTapped(context = {}) {
+  return trackInteraction("potential_opportunity_cta_tapped", context);
+}
+
+export function trackPotentialOpportunityRealized(context = {}) {
+  return trackInteraction("potential_opportunity_realized", context);
 }
 
 export function trackNotificationTapped(ruleId) {

@@ -44,6 +44,9 @@ import { usePlaidSync } from "../usePlaidSync.js";
 import NetWorthSparkline from "../networth/NetWorthSparkline.js";
 import { NET_WORTH_SNAPSHOTS_KEY, type NetWorthSnapshot } from "../networth/networthSnapshots.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
+import PotentialOpportunitiesSurface from "../potentialOpportunities/PotentialOpportunitiesSurface.js";
+import type { PotentialOpportunityItem } from "../potentialOpportunities/model.js";
+import { usePotentialOpportunities } from "../potentialOpportunities/usePotentialOpportunities.js";
 import ValueProofCard from "../valueProof/ValueProofCard.js";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
 import { useValueProof } from "../valueProof/useValueProof.js";
@@ -432,6 +435,7 @@ export default memo(function DashboardTab({
   const privacyMode = usePrivacyMode();
   const valueProof = useValueProof();
   const showQualifiedValueProof = qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds);
+  const potentialOpportunities = usePotentialOpportunities({ isPro: proEnabled });
   const [showPaywall, setShowPaywall] = useState(false);
   const [netWorthSnapshots, setNetWorthSnapshots] = useState<NetWorthSnapshot[]>([]);
   const typedFinancialConfig = financialConfig as CatalystCashConfig;
@@ -719,6 +723,40 @@ export default memo(function DashboardTab({
     onDiscussWithCFO(prompt);
   }, [nextActionBrief?.clean, onDiscussWithCFO, p]);
 
+  const handlePotentialOpportunityAction = useCallback(
+    async (item: PotentialOpportunityItem) => {
+      haptic.light();
+      if (item.action === "unlock_detection") {
+        setShowPaywall(true);
+        return;
+      }
+      if (item.action === "review_best_card") {
+        setSetupReturnTab("dashboard");
+        navTo("portfolio", { portfolioView: "bestCard" });
+        return;
+      }
+      if (item.action === "review_bonus_plan") {
+        setSetupReturnTab("dashboard");
+        navTo("portfolio", { portfolioView: "rewards" });
+        return;
+      }
+      if (item.action === "track_subscription") {
+        await potentialOpportunities.trackDetectedSubscription(item.suggestionId);
+        setSetupReturnTab("dashboard");
+        navTo("cashflow", { cashflowView: "renewals", setupHighlight: "cashflow-renewals" });
+        return;
+      }
+      setSetupReturnTab("dashboard");
+      navTo("cashflow", { cashflowView: "renewals", setupHighlight: "cashflow-renewal-savings" });
+    },
+    [navTo, potentialOpportunities, setSetupReturnTab]
+  );
+
+  const showPotentialOpportunities =
+    !potentialOpportunities.loading &&
+    !potentialOpportunities.excludedDemo &&
+    potentialOpportunities.items.length > 0;
+
   if (showEmptyDashboard) {
     return (
       <div className="page-body" aria-live="polite" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
@@ -748,6 +786,10 @@ export default memo(function DashboardTab({
             onDemoAudit={onDemoAudit || (() => undefined)}
             privacyMode={privacyMode}
             valueProof={valueProof}
+            potentialOpportunities={potentialOpportunities}
+            proEnabled={proEnabled}
+            hasRealizedProof={showQualifiedValueProof}
+            onPotentialOpportunityAction={handlePotentialOpportunityAction}
           />
         </div>
       </div>
@@ -868,6 +910,22 @@ export default memo(function DashboardTab({
            {showQualifiedValueProof ? (
              <DashboardSection marginTop={4}>
                <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
+             </DashboardSection>
+           ) : null}
+
+           {showPotentialOpportunities ? (
+             <DashboardSection marginTop={4}>
+               <PotentialOpportunitiesSurface
+                 items={potentialOpportunities.items}
+                 loading={potentialOpportunities.loading}
+                 excludedDemo={potentialOpportunities.excludedDemo}
+                 privacyMode={privacyMode}
+                 tier={proEnabled ? "pro" : "free"}
+                 hasRealizedProof={showQualifiedValueProof}
+                 sourceTypes={potentialOpportunities.sourceTypes}
+                 sourceCountBucket={potentialOpportunities.sourceCountBucket}
+                 onAction={handlePotentialOpportunityAction}
+               />
              </DashboardSection>
            ) : null}
 

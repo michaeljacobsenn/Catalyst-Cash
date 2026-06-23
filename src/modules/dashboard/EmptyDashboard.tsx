@@ -10,6 +10,9 @@ import { deriveEmptyDashboardSetupState } from "./emptyDashboardModel.js";
 import { haptic } from "../haptics.js";
 import { Activity, CreditCard, Repeat, Shield, Target, Wallet } from "../icons";
 import { deferInputNavigation } from "../navigation/deferredNavigation.js";
+import PotentialOpportunitiesSurface from "../potentialOpportunities/PotentialOpportunitiesSurface.js";
+import type { PotentialOpportunityItem } from "../potentialOpportunities/model.js";
+import type { usePotentialOpportunities } from "../potentialOpportunities/usePotentialOpportunities.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import { Label } from "../ui.js";
 import ValueProofCard from "../valueProof/ValueProofCard.js";
@@ -22,6 +25,10 @@ interface EmptyDashboardProps {
   onDemoAudit: () => void;
   privacyMode?: boolean;
   valueProof?: ReturnType<typeof useValueProof>;
+  potentialOpportunities?: ReturnType<typeof usePotentialOpportunities>;
+  proEnabled?: boolean;
+  hasRealizedProof?: boolean;
+  onPotentialOpportunityAction?: (item: PotentialOpportunityItem) => void | Promise<void>;
 }
 
 interface ChecklistStep {
@@ -33,7 +40,16 @@ interface ChecklistStep {
   icon?: ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 }
 
-export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: privacyModeProp = false, valueProof }: EmptyDashboardProps) {
+export default function EmptyDashboard({
+  onRestore,
+  onDemoAudit,
+  privacyMode: privacyModeProp = false,
+  valueProof,
+  potentialOpportunities,
+  proEnabled = false,
+  hasRealizedProof = false,
+  onPotentialOpportunityAction,
+}: EmptyDashboardProps) {
   const privacyMode = usePrivacyMode();
   void privacyModeProp;
   const { financialConfig } = useSettings();
@@ -136,6 +152,12 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
   const showQualifiedProof = valueProof
     ? qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds)
     : false;
+  const showPotentialOpportunities =
+    Boolean(onPotentialOpportunityAction) &&
+    Boolean(potentialOpportunities) &&
+    !potentialOpportunities?.loading &&
+    !potentialOpportunities?.excludedDemo &&
+    (potentialOpportunities?.items.length || 0) > 0;
 
   return (
     <main aria-label="Empty dashboard" style={{ width: "100%" }}>
@@ -218,6 +240,22 @@ export default function EmptyDashboard({ onRestore, onDemoAudit, privacyMode: pr
         {showQualifiedProof && valueProof ? (
           <div data-empty-dashboard-value-proof="qualified" style={{ marginBottom: 10 }}>
             <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
+          </div>
+        ) : null}
+
+        {showPotentialOpportunities && potentialOpportunities && onPotentialOpportunityAction ? (
+          <div style={{ marginBottom: 10 }}>
+            <PotentialOpportunitiesSurface
+              items={potentialOpportunities.items}
+              loading={potentialOpportunities.loading}
+              excludedDemo={potentialOpportunities.excludedDemo}
+              privacyMode={privacyMode}
+              tier={proEnabled ? "pro" : "free"}
+              hasRealizedProof={hasRealizedProof}
+              sourceTypes={potentialOpportunities.sourceTypes}
+              sourceCountBucket={potentialOpportunities.sourceCountBucket}
+              onAction={onPotentialOpportunityAction}
+            />
           </div>
         ) : null}
 

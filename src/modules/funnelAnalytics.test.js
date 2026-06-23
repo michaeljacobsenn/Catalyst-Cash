@@ -48,6 +48,7 @@ const {
   trackChatGateHit,
   trackRewardOfferGateHit,
   trackPaywallView,
+  trackPotentialOpportunitiesViewed,
   getPriorRealAuditCountBucket,
 } = await import("./funnelAnalytics.js");
 
@@ -243,6 +244,9 @@ describe("funnelAnalytics", () => {
         "freshness_badge_tapped",
         "notification_tapped",
         "paywall_view",
+        "potential_opportunities_viewed",
+        "potential_opportunity_cta_tapped",
+        "potential_opportunity_realized",
         "savings_outcome_recorded",
         "value_proof_breakdown_opened",
         "value_proof_viewed",
@@ -273,15 +277,60 @@ describe("funnelAnalytics", () => {
         tier: "free",
         priorRealAuditCountBucket: "4-7",
         qualifyingValueProof: true,
+        sourceCountBucket: "2-3",
+        sourceTypes: ["missed_rewards", "welcome_bonus"],
+        hasRealizedProof: false,
+        sourceType: "detected_subscription",
+        action: "track_subscription",
+        realizedKind: "negotiated",
+        daysToRealizeBucket: "0-1",
         merchantName: "Sensitive Store",
+        amountCents: 12345,
         accountBalance: 1000,
         cardId: "card-secret",
+        cardName: "Sensitive Card",
         raw: { nested: true },
       });
 
       expect(Object.keys(sanitized).sort()).toEqual(Array.from(INTERACTION_CONTEXT_KEYS).sort());
       expect(JSON.stringify(sanitized)).not.toContain("Sensitive Store");
       expect(JSON.stringify(sanitized)).not.toContain("card-secret");
+      expect(JSON.stringify(sanitized)).not.toContain("12345");
+      expect(sanitized.sourceTypes).toEqual(["missed_rewards", "welcome_bonus"]);
+    });
+
+    it("sends potential opportunity events with context only", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(trackPotentialOpportunitiesViewed({
+        surface: "dashboard",
+        sourceCountBucket: "2-3",
+        sourceTypes: ["missed_rewards", "detected_subscription"],
+        hasRealizedProof: false,
+        tier: "free",
+        merchantName: "Sensitive Store",
+        amountCents: 1999,
+        cardName: "Sensitive Card",
+      })).resolves.toBe(true);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const request = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(request).toMatchObject({
+        event: "potential_opportunities_viewed",
+        type: "funnel",
+        context: {
+          surface: "dashboard",
+          sourceCountBucket: "2-3",
+          sourceTypes: ["missed_rewards", "detected_subscription"],
+          hasRealizedProof: false,
+          tier: "free",
+        },
+      });
+      expect(JSON.stringify(request)).not.toContain("Sensitive Store");
+      expect(JSON.stringify(request)).not.toContain("1999");
+      expect(JSON.stringify(request)).not.toContain("Sensitive Card");
     });
 
     it("sends valid interactions in production when consent is enabled", async () => {

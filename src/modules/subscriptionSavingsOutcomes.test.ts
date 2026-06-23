@@ -12,8 +12,14 @@ const { dbStore, dbMock } = vi.hoisted(() => {
     },
   };
 });
+const telemetryMock = vi.hoisted(() => ({
+  trackPotentialOpportunityRealized: vi.fn(),
+}));
 
 vi.mock("./utils.js", () => ({ db: dbMock }));
+vi.mock("./funnelAnalytics.js", () => ({
+  trackPotentialOpportunityRealized: telemetryMock.trackPotentialOpportunityRealized,
+}));
 
 import {
   SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY,
@@ -27,6 +33,7 @@ describe("subscription savings outcomes", () => {
     dbStore.clear();
     dbMock.get.mockClear();
     dbMock.set.mockClear();
+    telemetryMock.trackPotentialOpportunityRealized.mockClear();
   });
 
   it("round-trips confirmed outcomes through the persisted provider", async () => {
@@ -52,6 +59,10 @@ describe("subscription savings outcomes", () => {
     expect(await loadExplicitSavingsOutcomeProvider()).toEqual([
       expect.objectContaining({ renewalId: "streaming-plus", kind: "cancelled" }),
     ]);
+    expect(telemetryMock.trackPotentialOpportunityRealized).toHaveBeenCalledWith({
+      sourceType: "renewal_savings",
+      realizedKind: "cancelled",
+    });
   });
 
   it("updates once-ever outcomes by renewal and kind", async () => {
@@ -71,6 +82,7 @@ describe("subscription savings outcomes", () => {
 
     expect(result).toBeNull();
     expect(dbMock.set).not.toHaveBeenCalled();
+    expect(telemetryMock.trackPotentialOpportunityRealized).not.toHaveBeenCalled();
     expect(await loadSubscriptionSavingsOutcomes()).toEqual([]);
   });
 });

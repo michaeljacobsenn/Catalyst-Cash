@@ -59,6 +59,9 @@ const ALLOWED_FUNNEL_EVENTS = new Set([
   "value_proof_breakdown_opened",
   "freshness_badge_tapped",
   "savings_outcome_recorded",
+  "potential_opportunities_viewed",
+  "potential_opportunity_cta_tapped",
+  "potential_opportunity_realized",
   "notification_tapped",
 ]);
 

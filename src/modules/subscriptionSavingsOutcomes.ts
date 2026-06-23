@@ -1,5 +1,6 @@
 import type { ExplicitSavingsOutcome } from "./valueProof/model.js";
 
+import { trackPotentialOpportunityRealized } from "./funnelAnalytics.js";
 import { db } from "./utils.js";
 
 export const SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY = "subscription-savings-outcomes-v1";
@@ -83,6 +84,10 @@ export async function recordSubscriptionSavingsOutcome(
     normalized,
   ].sort((left, right) => left.ts - right.ts);
   await db.set(SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY, next);
+  void trackPotentialOpportunityRealized({
+    sourceType: "renewal_savings",
+    realizedKind: normalized.kind,
+  });
   return normalized;
 }
 

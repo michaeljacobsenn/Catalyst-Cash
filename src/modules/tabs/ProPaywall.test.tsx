@@ -201,6 +201,8 @@ describe("ProPaywall proof-led variant", () => {
     expect(bodyText()).toContain("Why trust Catalyst?");
     expect(bodyText()).toContain("Catalyst Cash Pro Annual is $119.99 for 1 year");
     expect(bodyText()).not.toContain("Keep more of the value Catalyst identifies");
+    expect(bodyText()).not.toContain("Potential opportunities");
+    expect(bodyText()).not.toContain("not counted yet");
     expect(trackPaywallViewMock).toHaveBeenCalledWith("proof_led", { source: "default", experimentArm: "off" });
   });
 

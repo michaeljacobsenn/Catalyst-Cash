@@ -1,5 +1,6 @@
   import React,{ Suspense,lazy,useEffect,useState,type Dispatch,type SetStateAction } from "react";
   import { T } from "../constants.js";
+  import { useNavigation } from "../contexts/NavigationContext.js";
   import { BadgePercent, FileText, Gift, Vault } from "../icons";
   import { ViewToggle } from "../ui.js";
 import TransactionFeed from "./TransactionFeed.js";
@@ -83,6 +84,7 @@ const PortfolioViewFallback = () => (
 export default function PortfolioTab({ onConnectPlaid, onDemoAudit, proEnabled = false, privacyMode = false, themeTick = 0 }: PortfolioTabProps) {
   const [activeView, setActiveView] = useState<PortfolioView>("vault");
   const [mountedViews, setMountedViews] = useState<Set<PortfolioView>>(() => new Set(["vault"]));
+  const { navState, clearNavState } = useNavigation();
 
   React.useEffect(() => {
     if (typeof window === "undefined") return;
@@ -100,6 +102,14 @@ export default function PortfolioTab({ onConnectPlaid, onDemoAudit, proEnabled =
     window.addEventListener("switch-portfolio-view", handleSwitch);
     return () => window.removeEventListener("switch-portfolio-view", handleSwitch);
   }, []);
+
+  React.useEffect(() => {
+    const requestedView = (navState as { portfolioView?: PortfolioView } | null | undefined)?.portfolioView;
+    if (requestedView !== "vault" && requestedView !== "bestCard" && requestedView !== "rewards" && requestedView !== "ledger") return;
+    void preloadPortfolioView(requestedView);
+    setActiveView(requestedView);
+    clearNavState();
+  }, [clearNavState, navState]);
 
   const handleViewChange = (nextView: PortfolioView) => {
     void preloadPortfolioView(nextView);
