@@ -301,7 +301,6 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
         if (source === "ledger") {
           void trackLedgerPreviewUpgrade(plan);
         }
-        void trackFunnel("pro_unlocked");
         onClose();
       } else if (result === null) {
         appWindow.toast?.info?.("In-App Purchases are only available in the iOS app.");

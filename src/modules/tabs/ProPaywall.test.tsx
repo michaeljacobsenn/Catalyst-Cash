@@ -302,7 +302,7 @@ describe("ProPaywall proof-led variant", () => {
     expect(restorePurchasesMock).toHaveBeenCalled();
   });
 
-  it("closes and unlocks telemetry after a successful annual purchase", async () => {
+  it("tracks trial_started only after a successful annual purchase", async () => {
     purchaseProPlanMock.mockResolvedValueOnce(true);
     const { onClose } = await renderPaywall("settings");
 
@@ -311,7 +311,39 @@ describe("ProPaywall proof-led variant", () => {
     expect(purchaseProPlanMock).toHaveBeenCalledWith("yearly");
     expect((window as Window & { toast?: { success?: ReturnType<typeof vi.fn> } }).toast?.success).toHaveBeenCalledWith("Welcome to Catalyst Cash Pro!");
     expect(trackFunnelMock).toHaveBeenCalledWith("trial_started");
-    expect(trackFunnelMock).toHaveBeenCalledWith("pro_unlocked");
+    expect(trackFunnelMock).not.toHaveBeenCalledWith("converted");
+    expect(trackFunnelMock).not.toHaveBeenCalledWith("pro_unlocked");
+    expect(trackFunnelMock).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("tracks converted only after a successful monthly purchase", async () => {
+    purchaseProPlanMock.mockResolvedValueOnce(true);
+    const { onClose } = await renderPaywall("settings");
+
+    await clickButtonContaining("Monthly");
+    await clickButtonContaining("Start Monthly");
+
+    expect(purchaseProPlanMock).toHaveBeenCalledWith("monthly");
+    expect(trackFunnelMock).toHaveBeenCalledWith("converted");
+    expect(trackFunnelMock).not.toHaveBeenCalledWith("trial_started");
+    expect(trackFunnelMock).not.toHaveBeenCalledWith("pro_unlocked");
+    expect(trackFunnelMock).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("tracks converted only after a successful lifetime purchase", async () => {
+    purchaseProPlanMock.mockResolvedValueOnce(true);
+    const { onClose } = await renderPaywall("settings");
+
+    await clickButtonContaining("Lifetime");
+    await clickButtonContaining("Unlock Lifetime Pro");
+
+    expect(purchaseProPlanMock).toHaveBeenCalledWith("lifetime");
+    expect(trackFunnelMock).toHaveBeenCalledWith("converted");
+    expect(trackFunnelMock).not.toHaveBeenCalledWith("trial_started");
+    expect(trackFunnelMock).not.toHaveBeenCalledWith("pro_unlocked");
+    expect(trackFunnelMock).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalled();
   });
 
