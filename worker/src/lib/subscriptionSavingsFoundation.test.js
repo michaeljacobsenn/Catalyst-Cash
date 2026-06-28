@@ -459,6 +459,44 @@ describe("subscription savings foundation", () => {
     });
   });
 
+  it("normalizes annual client detections without 12x monthly inflation", () => {
+    const section = runSubscriptionSavingsEngineV1(
+      {
+        clientDetectedSubscriptions: [
+          {
+            name: "Annual Cloud",
+            cadence: "annual",
+            cycleAmountCents: 12000,
+            monthlyAmountCents: 1000,
+            annualAmountCents: 12000,
+            category: "software",
+          },
+          {
+            name: "Annual Bare Amount",
+            cadence: "annual",
+            amount: 120,
+            category: "software",
+          },
+        ],
+      },
+      { enabled: true }
+    );
+
+    expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true, status: "ready", itemCount: 2 });
+    expect(section.items.find((item) => item.providerName === "Annual Cloud")).toMatchObject({
+      source: "client_detector",
+      cadence: "annual",
+      monthlyAmount: 10,
+      annualAmount: 120,
+    });
+    expect(section.items.find((item) => item.providerName === "Annual Bare Amount")).toMatchObject({
+      source: "client_detector",
+      cadence: "annual",
+      monthlyAmount: 10,
+      annualAmount: 120,
+    });
+  });
+
   it("surfaces price hikes, zombie candidates, and trial conversions separately from subscription items", () => {
     const section = runSubscriptionSavingsEngineV1(
       {

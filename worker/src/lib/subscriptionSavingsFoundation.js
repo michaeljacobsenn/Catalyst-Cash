@@ -1,3 +1,4 @@
+import { detectRecurringCharges } from "../../../shared/recurringDetection/index.js";
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 
 const VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
@@ -839,12 +840,13 @@ function normalizeClientSubscription(candidate) {
       "Recurring charge"
   ) || "Recurring charge";
   const key = safeProviderId(providerName);
-  const amount = roundMoney(
-    Number(candidate.monthlyAmount ?? candidate.amount ?? candidate.estimatedMonthlyAmount ?? candidate.averageAmount) || 0
-  );
-  if (!key || amount <= 0) return null;
-  const renewalDate = normalizeDateKey(candidate.renewalDate || candidate.nextDue || candidate.nextDate);
   const cadence = String(candidate.cadence || candidate.intervalUnit || candidate.interval || "unknown").toLowerCase();
+  const cadenceInfo = cadenceInfoForClient(cadence);
+  const amounts = normalizeClientCandidateAmounts(candidate, cadenceInfo);
+  const monthlyAmount = roundMoney(amounts.monthlyAmountCents / 100);
+  const annualAmount = roundMoney(amounts.annualAmountCents / 100);
+  if (!key || monthlyAmount <= 0) return null;
+  const renewalDate = normalizeDateKey(candidate.renewalDate || candidate.nextDue || candidate.nextDate);
   return {
     id: [key, "client"].join("_").slice(0, 80),
     providerId: candidate.providerId || null,
@@ -852,10 +854,10 @@ function normalizeClientSubscription(candidate) {
     category: String(candidate.category || "subscription"),
     canonicalMerchantKey: key,
     source: "client_detector",
-    cadence,
-    cadenceDays: cadence.includes("year") || cadence === "annual" ? 365 : cadence.includes("week") ? 7 : 30,
-    monthlyAmount: amount,
-    annualAmount: roundMoney(amount * 12),
+    cadence: cadenceInfo.cadence,
+    cadenceDays: cadenceInfo.days,
+    monthlyAmount,
+    annualAmount,
     renewalDate,
     occurrenceCount: Math.max(1, Number(candidate.occurrenceCount || candidate.count) || 1),
     amountStable: candidate.amountStable !== false,
@@ -864,6 +866,60 @@ function normalizeClientSubscription(candidate) {
     stackParentName: candidate.stackParentName || null,
     stackChildStatus: candidate.stackChildStatus || null,
     stackReviewRequired: Boolean(candidate.stackReviewRequired),
+  };
+}
+
+function centsFromCents(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.round(number) : null;
+}
+
+function centsFromDollars(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.round(number * 100) : null;
+}
+
+function cadenceInfoForClient(value) {
+  const cadence = String(value || "").toLowerCase();
+  if (cadence.includes("year") || cadence.includes("annual")) {
+    return { cadence: "annual", days: 365, monthlyMultiplier: 1 / 12, annualMultiplier: 1 };
+  }
+  if (cadence.includes("quarter")) {
+    return { cadence: "quarterly", days: 91, monthlyMultiplier: 1 / 3, annualMultiplier: 4 };
+  }
+  if (cadence.includes("bi") && cadence.includes("week")) {
+    return { cadence: "biweekly", days: 14, monthlyMultiplier: 26 / 12, annualMultiplier: 26 };
+  }
+  if (cadence.includes("week")) {
+    return { cadence: "weekly", days: 7, monthlyMultiplier: 52 / 12, annualMultiplier: 52 };
+  }
+  return { cadence: cadence === "variable_monthly" ? "variable_monthly" : "monthly", days: 30, monthlyMultiplier: 1, annualMultiplier: 12 };
+}
+
+function normalizeClientCandidateAmounts(candidate, cadenceInfo) {
+  const explicitCycleCents =
+    centsFromCents(candidate.cycleAmountCents ?? candidate.cycle_amount_cents) ??
+    centsFromDollars(candidate.cycleAmount ?? candidate.cycle_amount);
+  const explicitMonthlyCents =
+    centsFromCents(candidate.monthlyAmountCents ?? candidate.monthly_amount_cents) ??
+    centsFromDollars(candidate.monthlyAmount ?? candidate.estimatedMonthlyAmount ?? candidate.averageMonthlyAmount);
+  const explicitAnnualCents =
+    centsFromCents(candidate.annualAmountCents ?? candidate.annual_amount_cents) ??
+    centsFromDollars(candidate.annualAmount ?? candidate.estimatedAnnualAmount);
+  const legacyCycleCents =
+    centsFromCents(candidate.amountCents ?? candidate.amount_cents) ??
+    centsFromDollars(candidate.amount ?? candidate.averageAmount);
+  const cycleAmountCents = Math.round(
+    explicitCycleCents ??
+      (explicitMonthlyCents != null ? explicitMonthlyCents / cadenceInfo.monthlyMultiplier : null) ??
+      (explicitAnnualCents != null ? explicitAnnualCents / cadenceInfo.annualMultiplier : null) ??
+      legacyCycleCents ??
+      0
+  );
+  return {
+    cycleAmountCents,
+    monthlyAmountCents: Math.round(explicitMonthlyCents ?? cycleAmountCents * cadenceInfo.monthlyMultiplier),
+    annualAmountCents: Math.round(explicitAnnualCents ?? cycleAmountCents * cadenceInfo.annualMultiplier),
   };
 }
 
@@ -1134,38 +1190,67 @@ function monthlyAmountForRenewal(renewal) {
   return amount / interval;
 }
 
+function prepareTransactionsForRecurringDetector(transactions = []) {
+  return (Array.isArray(transactions) ? transactions : []).map((transaction) => {
+    const label = getTransactionLabel(transaction);
+    const stackInfo = stackInfoForLabel(label);
+    const effectiveLabel = stackInfo?.childName || label;
+    return {
+      ...transaction,
+      merchantName: effectiveLabel,
+      name: effectiveLabel,
+      description: effectiveLabel,
+      originalDescription: label,
+      _subscriptionSavingsStackInfo: stackInfo,
+    };
+  });
+}
+
+function averageCycleAmountCents(candidate, transactionById) {
+  const amounts = (candidate.transactionIds || [])
+    .map((id) => transactionById.get(String(id)))
+    .map((transaction) => getTransactionAmount(transaction))
+    .filter((amount) => Number.isFinite(amount) && amount > 0);
+  if (!amounts.length) return candidate.cycleAmountCents || 0;
+  return Math.round((amounts.reduce((sum, amount) => sum + amount, 0) / amounts.length) * 100);
+}
+
 function detectRecurringFromTransactions(transactions = []) {
-  const candidates = [];
-  for (const [key, group] of groupNormalizedTransactions(transactions).entries()) {
-    const sorted = group.sort((left, right) => left.date.localeCompare(right.date));
-    if (sorted.length < 2 || !amountVarianceIsStable(sorted)) continue;
-    const cadence = inferCadence(sorted);
-    if (!cadence) continue;
-    const averageAmount = sorted.reduce((sum, transaction) => sum + transaction.amount, 0) / sorted.length;
-    const monthlyAmount = roundMoney(averageAmount * cadence.monthlyMultiplier);
-    const latest = sorted[sorted.length - 1];
-    candidates.push({
-      id: key,
-      providerId: null,
-      providerName: latest.label,
-      category: latest.category || "unknown",
-      canonicalMerchantKey: key,
-      source: "existing_app_record",
-      cadence: cadence.cadence,
-      cadenceDays: cadence.days,
-      monthlyAmount,
-      annualAmount: roundMoney(monthlyAmount * 12),
-      renewalDate: addDays(latest.date, cadence.days),
-      occurrenceCount: sorted.length,
-      amountStable: true,
-      transactionIds: sorted.map((transaction) => transaction.id).slice(-6),
-      stackParentMerchant: latest.stackInfo?.parentMerchant || null,
-      stackParentName: latest.stackInfo?.parentName || null,
-      stackChildStatus: latest.stackInfo?.childStatus || null,
-      stackReviewRequired: Boolean(latest.stackInfo?.reviewRequired),
-    });
+  const detectorTransactions = prepareTransactionsForRecurringDetector(transactions);
+  const transactionById = new Map();
+  for (const transaction of detectorTransactions) {
+    const id = String(transaction.transaction_id || transaction.id || transaction.transactionId || "");
+    if (id) transactionById.set(id, transaction);
   }
-  return candidates;
+  return detectRecurringCharges(detectorTransactions, { minAmountCents: 200, includePossibleAnnual: false })
+    .map((candidate) => {
+      const latestTransaction = transactionById.get(String(candidate.transactionIds?.[candidate.transactionIds.length - 1] || ""));
+      const stackInfo = latestTransaction?._subscriptionSavingsStackInfo || stackInfoForLabel(candidate.displayName || candidate.providerName);
+      const providerName = stackInfo?.childName || candidate.displayName || candidate.providerName || "Recurring charge";
+      const key = safeProviderId(candidate.merchantKey || providerName);
+      const cadence = cadenceInfoForClient(candidate.cadence);
+      const cycleAmountCents = averageCycleAmountCents(candidate, transactionById);
+      return {
+        id: key,
+        providerId: null,
+        providerName,
+        category: candidate.category === "services" ? "subscription" : candidate.category || "unknown",
+        canonicalMerchantKey: key,
+        source: "existing_app_record",
+        cadence: candidate.cadence || cadence.cadence,
+        cadenceDays: cadence.days,
+        monthlyAmount: roundMoney((cycleAmountCents * cadence.monthlyMultiplier) / 100),
+        annualAmount: roundMoney((cycleAmountCents * cadence.annualMultiplier) / 100),
+        renewalDate: candidate.nextDue || null,
+        occurrenceCount: candidate.occurrenceCount || 0,
+        amountStable: candidate.amountStability !== "variable",
+        transactionIds: Array.isArray(candidate.transactionIds) ? candidate.transactionIds.map(String).slice(-6) : [],
+        stackParentMerchant: stackInfo?.parentMerchant || null,
+        stackParentName: stackInfo?.parentName || null,
+        stackChildStatus: stackInfo?.childStatus || null,
+        stackReviewRequired: Boolean(stackInfo?.reviewRequired),
+      };
+    });
 }
 
 function detectRecurringFromManualRenewals(renewals = []) {

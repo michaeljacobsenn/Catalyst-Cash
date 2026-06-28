@@ -106,7 +106,7 @@ function isCreditLike(transaction) {
 
 function categoryFor(label, transaction = {}) {
   const text = `${label} ${transaction.category || ""} ${transaction.subcategory || ""} ${transaction.personal_finance_category?.primary || ""} ${transaction.personal_finance_category?.detailed || ""}`.toLowerCase();
-  if (/insurance|premium/.test(text)) return "insurance";
+  if (/insurance|policy premium|insurance premium/.test(text)) return "insurance";
   if (/rent|mortgage|hoa|property tax|utilities|electric|gas bill|water|sewer|trash/.test(text)) return "housing";
   if (/internet|mobile|wireless|phone|cellular|telecom|verizon|at&t|tmobile|xfinity|comcast|spectrum/.test(text)) return "telecom";
   if (/transit|parking|toll|ezpass|metro|commute/.test(text)) return "transportation";

@@ -59,6 +59,17 @@ describe("recurringDetection", () => {
     ).toEqual([]);
   });
 
+  it("does not classify generic premium subscriptions as insurance", () => {
+    const [candidate] = detectRecurringCharges([
+      tx("stream-1", "StreamBox Premium", "2026-01-03", 20, { category: "streaming" }),
+      tx("stream-2", "StreamBox Premium", "2026-02-03", 20, { category: "streaming" }),
+      tx("stream-3", "StreamBox Premium", "2026-03-03", 20, { category: "streaming" }),
+    ]);
+
+    expect(candidate.category).toBe("services");
+    expect(candidate.broadCategory).toBe("subscriptions");
+  });
+
   it("labels variable monthly bills without treating them as saved", () => {
     const [candidate] = detectRecurringCharges([
       tx("a", "City Electric Utility", "2026-01-11", 60, { category: "Utilities" }),
