@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DARK_TOKENS, LIGHT_TOKENS, SHARED_TOKENS } from "../constants.js";
+import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
 import { renderGuideHtml } from "./renderGuideHtml.js";
 
 describe("renderGuideHtml", () => {
@@ -13,7 +14,7 @@ describe("renderGuideHtml", () => {
     expect(html).toContain("See what Pro unlocks");
     expect(html).toContain("Catalyst AI");
     expect(html).toContain("Set up your basics");
-    expect(html).toContain("See last 12; full archive retained");
+    expect(html).toContain(`See last ${FREE_HISTORY_LIMIT}; full archive retained`);
     expect(html).toContain('content="light dark"');
     expect(html).toContain('dataset.theme');
   });

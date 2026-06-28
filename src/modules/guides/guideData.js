@@ -52,7 +52,7 @@ export const PAYWALL_FEATURES = [
   { label: "Audits", free: `${FREE_AUDIT_LIMIT} per week`, pro: `${PRO_MONTHLY_AUDIT_CAP} per month`, icon: "📊" },
   { label: "AskAI", free: `${FREE_CHAT_LIMIT} per day`, pro: `${PRO_DAILY_CHAT_CAP} per day`, icon: "💬" },
   { label: "Plaid", free: `${INSTITUTION_LIMITS.free} institution`, pro: `${INSTITUTION_LIMITS.pro} institutions`, icon: "🏦" },
-  { label: "History", free: "Latest 12 visible", pro: "Full archive, up to 500", icon: "📜" },
+  { label: "History", free: `Latest ${FREE_HISTORY_LIMIT} visible`, pro: "Full archive, up to 500", icon: "📜" },
   { label: "Transactions", free: "Preview", pro: "Search + export", icon: "📒" },
   { label: "Rewards", free: "Best card pick", pro: "Rankings + bonuses", icon: "💳" },
   { label: "Bills", free: "Track bills", pro: "Cancel + negotiation help", icon: "🔁" },
@@ -262,12 +262,12 @@ export const FREE_UPGRADE_CARDS = [
   {
     title: "Free is enough to start",
     body:
-      "Free includes 2 audits per week, 5 Ask AI messages per day, 1 Plaid institution, and visible access to your 12 most recent audits.",
+      `Free includes ${FREE_AUDIT_LIMIT} audits per week, ${FREE_CHAT_LIMIT} Ask AI messages per day, ${INSTITUTION_LIMITS.free} Plaid institution, and visible access to your ${FREE_HISTORY_LIMIT} most recent audits.`,
   },
   {
     title: "Your archive is preserved",
     body:
-      "Free users see the latest 12 audits, but the retained archive is kept for upgrade continuity. Upgrade to Pro to access the full retained history.",
+      `Free users see the latest ${FREE_HISTORY_LIMIT} audits, but the retained archive is kept for upgrade continuity. Upgrade to Pro to access the full retained history.`,
   },
   {
     title: "Pro expands the workspace",
@@ -313,7 +313,7 @@ export const COMMON_QUESTIONS = [
   {
     question: "What happens to Free history?",
     answer:
-      "Free shows your 12 most recent audits. The retained archive is still kept up to the app limit, so upgrading can restore access to older retained audits.",
+      `Free shows your ${FREE_HISTORY_LIMIT} most recent audits. The retained archive is still kept up to the app limit, so upgrading can restore access to older retained audits.`,
   },
   {
     question: "Does Privacy Mode erase everything?",

@@ -80,7 +80,7 @@ describe("GuideModal", () => {
     expect(pinnedHeader?.textContent).not.toContain("Repeat");
     expect(pinnedHeader?.textContent).not.toContain("CATALYST CASH v");
 
-    expect(methodSection?.textContent).toContain("A weekly loop");
+    expect(methodSection?.textContent).toContain("A repeatable loop for finding and keeping value");
     expect(methodSection?.textContent).toContain("Brief");
     expect(methodSection?.textContent).toContain("Act");
     expect(methodSection?.textContent).toContain("Repeat");
