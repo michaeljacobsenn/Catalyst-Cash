@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  bucketMonthlyAmountCents,
+  detectRecurringCharges,
+  normalizeRecurringCandidateAmounts,
+  toRecurringTransportCandidate,
+} from "./index.js";
+
+function tx(id, merchant, date, amount, extra = {}) {
+  return {
+    id,
+    merchantName: merchant,
+    description: merchant,
+    date,
+    amount,
+    ...extra,
+  };
+}
+
+describe("recurringDetection", () => {
+  it("detects stable monthly recurring charges with explicit cycle/monthly/annual cents", () => {
+    const [candidate] = detectRecurringCharges([
+      tx("a", "Streamly Plus", "2026-01-05", 12.99),
+      tx("b", "Streamly Plus", "2026-02-05", 12.99),
+      tx("c", "Streamly Plus", "2026-03-05", 12.99),
+    ]);
+
+    expect(candidate).toMatchObject({
+      cadence: "monthly",
+      cycleAmountCents: 1299,
+      monthlyAmountCents: 1299,
+      annualAmountCents: 15588,
+      evidenceLevel: "confirmed_recurring",
+      confidence: "high",
+    });
+  });
+
+  it("keeps duplicate same-merchant charges in separate lanes", () => {
+    const candidates = detectRecurringCharges([
+      tx("a1", "Cloud Box", "2026-01-15", 9.99),
+      tx("a2", "Cloud Box", "2026-01-15", 19.99),
+      tx("b1", "Cloud Box", "2026-02-15", 9.99),
+      tx("b2", "Cloud Box", "2026-02-15", 19.99),
+    ]);
+
+    expect(candidates).toHaveLength(2);
+    expect(candidates.map((candidate) => candidate.cycleAmountCents).sort((a, b) => a - b)).toEqual([999, 1999]);
+  });
+
+  it("labels variable monthly bills without treating them as saved", () => {
+    const [candidate] = detectRecurringCharges([
+      tx("a", "City Electric Utility", "2026-01-11", 60, { category: "Utilities" }),
+      tx("b", "City Electric Utility", "2026-02-10", 100, { category: "Utilities" }),
+      tx("c", "City Electric Utility", "2026-03-11", 130, { category: "Utilities" }),
+    ]);
+
+    expect(candidate).toMatchObject({
+      cadence: "variable_monthly",
+      evidenceLevel: "probable_variable",
+      amountStability: "variable",
+      monthlyAmountCents: 10000,
+    });
+  });
+
+  it("only emits possible annual candidates when explicitly requested", () => {
+    const transactions = [tx("a", "Costco Annual Membership", "2026-05-20", 120)];
+
+    expect(detectRecurringCharges(transactions)).toEqual([]);
+
+    const [candidate] = detectRecurringCharges(transactions, { includePossibleAnnual: true });
+    expect(candidate).toMatchObject({
+      cadence: "annual",
+      evidenceLevel: "possible_annual",
+      confidence: "low",
+      cycleAmountCents: 12000,
+      monthlyAmountCents: 1000,
+      annualAmountCents: 12000,
+    });
+  });
+
+  it("normalizes annual client candidates without 12x monthly inflation", () => {
+    expect(
+      normalizeRecurringCandidateAmounts({
+        name: "Annual Cloud",
+        cadence: "annual",
+        cycleAmountCents: 12000,
+      }),
+    ).toMatchObject({
+      cycleAmountCents: 12000,
+      monthlyAmountCents: 1000,
+      annualAmountCents: 12000,
+    });
+
+    expect(
+      toRecurringTransportCandidate({
+        id: "annual-cloud",
+        name: "Annual Cloud",
+        cadence: "annual",
+        cycleAmountCents: 12000,
+      }),
+    ).toMatchObject({
+      cycleAmountCents: 12000,
+      monthlyAmountCents: 1000,
+      annualAmountCents: 12000,
+    });
+  });
+
+  it("buckets free preview amounts coarsely", () => {
+    expect(bucketMonthlyAmountCents(999)).toBe("under $10/mo");
+    expect(bucketMonthlyAmountCents(2500)).toBe("$25-$50/mo");
+    expect(bucketMonthlyAmountCents(20000)).toBe("$200+/mo");
+  });
+});
