@@ -699,12 +699,6 @@ function daysBetween(left, right) {
   return Math.round((rightTime - leftTime) / 86_400_000);
 }
 
-function addDays(dateKey, days) {
-  const time = Date.parse(`${dateKey}T12:00:00Z`);
-  if (!Number.isFinite(time)) return null;
-  return new Date(time + Math.max(1, Math.round(days)) * 86_400_000).toISOString().slice(0, 10);
-}
-
 function shiftDays(dateKey, days) {
   const time = Date.parse(`${dateKey}T12:00:00Z`);
   if (!Number.isFinite(time)) return null;
@@ -921,32 +915,6 @@ function normalizeClientCandidateAmounts(candidate, cadenceInfo) {
     monthlyAmountCents: Math.round(explicitMonthlyCents ?? cycleAmountCents * cadenceInfo.monthlyMultiplier),
     annualAmountCents: Math.round(explicitAnnualCents ?? cycleAmountCents * cadenceInfo.annualMultiplier),
   };
-}
-
-function inferCadence(sortedTransactions) {
-  if (!Array.isArray(sortedTransactions) || sortedTransactions.length < 2) return null;
-  const gaps = [];
-  for (let index = 1; index < sortedTransactions.length; index += 1) {
-    const gap = daysBetween(sortedTransactions[index - 1].date, sortedTransactions[index].date);
-    if (Number.isFinite(gap) && gap > 0) gaps.push(gap);
-  }
-  if (!gaps.length) return null;
-  const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
-  const maxDrift = Math.max(...gaps.map((gap) => Math.abs(gap - average)));
-  if (average >= 5 && average <= 9 && maxDrift <= 3) return { cadence: "weekly", days: 7, monthlyMultiplier: 52 / 12 };
-  if (average >= 12 && average <= 16 && maxDrift <= 3) return { cadence: "biweekly", days: 14, monthlyMultiplier: 26 / 12 };
-  if (average >= 25 && average <= 35 && maxDrift <= 5) return { cadence: "monthly", days: 30, monthlyMultiplier: 1 };
-  if (average >= 80 && average <= 100 && maxDrift <= 10) return { cadence: "quarterly", days: 91, monthlyMultiplier: 1 / 3 };
-  if (average >= 330 && average <= 400 && maxDrift <= 25) return { cadence: "annual", days: 365, monthlyMultiplier: 1 / 12 };
-  return null;
-}
-
-function amountVarianceIsStable(transactions) {
-  const amounts = transactions.map((transaction) => transaction.amount);
-  const average = amounts.reduce((sum, amount) => sum + amount, 0) / amounts.length;
-  if (!Number.isFinite(average) || average <= 0) return false;
-  const maxDelta = Math.max(...amounts.map((amount) => Math.abs(amount - average)));
-  return maxDelta <= Math.max(2, average * 0.15);
 }
 
 function median(values) {
