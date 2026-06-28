@@ -145,7 +145,7 @@ describe("Rewards surface structure", () => {
 
     expect(summary).toEqual([
       expect.objectContaining({ label: "Active bonuses", value: "1" }),
-      expect.objectContaining({ label: "Active offers", value: "1" }),
+      expect.objectContaining({ label: "Active offers", value: "0" }),
       expect.objectContaining({ label: "Next deadline", value: "07-15-2026" }),
     ]);
   });
@@ -257,7 +257,7 @@ describe("Rewards surface structure", () => {
     expect(hapticSuccess).toHaveBeenCalled();
   });
 
-  it("renders Activated offers as an open section with flat metric cells", async () => {
+  it("renders Activated offers as an open empty state when tracked offers are expired", async () => {
     await render(
       <RewardOffersPanel
         activeCreditCards={[sampleCard]}
@@ -271,15 +271,16 @@ describe("Rewards surface structure", () => {
     expect(container?.querySelector("[data-rewards-open-section='activated-offers']")).toBeTruthy();
     const header = container?.querySelector('[data-rewards-tracker-section-header="activated-offers"]');
     const body = header?.querySelector('[data-rewards-tracker-body="true"]');
-    expect(body?.textContent).toContain("1 active offer");
+    expect(body?.textContent).toContain("Track activated offers");
     expect(body?.textContent).toContain("Manual offer tracking is free");
+    expect(body?.textContent).toContain("Activate in your card app first, then add the terms here");
     expect(Array.from(body?.querySelectorAll("button") || []).some((button) => /^(Browse|Add|Close)$/.test(button.textContent || ""))).toBe(false);
-    expect(container?.querySelector("[data-rewards-metric-grid='activated-offers']")).toBeTruthy();
-    expect(container?.querySelectorAll("[data-rewards-metric-cell='activated-offers']")).toHaveLength(3);
+    expect(container?.querySelector("[data-rewards-metric-grid='activated-offers']")).toBeNull();
+    expect(container?.querySelectorAll("[data-rewards-metric-cell='activated-offers']")).toHaveLength(0);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
-    expect(container?.textContent).toContain("Tracked value");
-    expect(container?.textContent).toContain("Direct matches");
-    expect(container?.textContent).toContain("Next expiry");
+    expect(container?.textContent).not.toContain("Tracked value");
+    expect(container?.textContent).not.toContain("Direct matches");
+    expect(container?.textContent).not.toContain("Next expiry");
   });
 
   it("keeps the custom frame helpers out of the rewards panels", async () => {
