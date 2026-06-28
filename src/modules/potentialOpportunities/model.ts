@@ -58,14 +58,24 @@ export interface WelcomeBonusPotentialInput {
 export interface DetectedSubscriptionPotentialInput {
   id?: string | null;
   name?: string | null;
+  displayName?: string | null;
   amount?: number | string | null;
+  amountCents?: number | string | null;
+  cycleAmountCents?: number | string | null;
+  monthlyAmountCents?: number | string | null;
+  annualAmountCents?: number | string | null;
+  amountBucketLabel?: string | null;
   interval?: number | string | null;
   intervalUnit?: string | null;
+  cadence?: string | null;
   source?: string | null;
   chargedTo?: string | null;
   chargedToId?: string | null;
   chargedToType?: string | null;
   category?: string | null;
+  broadCategory?: string | null;
+  evidenceLevel?: string | null;
+  confidence?: string | number | null;
   nextDue?: string | null;
 }
 
@@ -112,6 +122,54 @@ function bucketCount(count: number): PotentialOpportunitiesResult["sourceCountBu
 function cleanLabel(value: unknown, fallback: string) {
   const text = String(value || "").trim();
   return text || fallback;
+}
+
+function detectedAmountCents(suggestion: DetectedSubscriptionPotentialInput) {
+  return cleanCents(suggestion.cycleAmountCents) || cleanCents(suggestion.amountCents) || toCentsFromDollars(suggestion.amount);
+}
+
+function detectedMonthlyCents(suggestion: DetectedSubscriptionPotentialInput) {
+  return cleanCents(suggestion.monthlyAmountCents) || detectedAmountCents(suggestion);
+}
+
+function detectedName(suggestion: DetectedSubscriptionPotentialInput) {
+  return cleanLabel(suggestion.displayName || suggestion.name, "Recurring charge");
+}
+
+function broadDetectedCategory(suggestion: DetectedSubscriptionPotentialInput) {
+  const value = cleanLabel(suggestion.broadCategory || suggestion.category, "recurring").toLowerCase();
+  if (["subs", "subscriptions", "services"].includes(value)) return "subscriptions";
+  if (["housing", "telecom", "utilities", "bills"].includes(value)) return "bills";
+  if (["transport", "transportation"].includes(value)) return "transportation";
+  if (["medical", "health"].includes(value)) return "health";
+  return value;
+}
+
+function amountBucketLabel(suggestion: DetectedSubscriptionPotentialInput) {
+  const explicit = cleanLabel(suggestion.amountBucketLabel, "");
+  if (explicit) return explicit;
+  const cents = detectedMonthlyCents(suggestion);
+  if (cents < 1000) return "under $10/mo";
+  if (cents < 2500) return "$10-$25/mo";
+  if (cents < 5000) return "$25-$50/mo";
+  if (cents < 10000) return "$50-$100/mo";
+  if (cents < 20000) return "$100-$200/mo";
+  return "$200+/mo";
+}
+
+function detectedInterval(suggestion: DetectedSubscriptionPotentialInput) {
+  if (suggestion.interval && suggestion.intervalUnit) {
+    return {
+      interval: Number(suggestion.interval) || 1,
+      intervalUnit: suggestion.intervalUnit || "months",
+    };
+  }
+  const cadence = String(suggestion.cadence || "monthly").toLowerCase();
+  if (cadence.includes("annual") || cadence.includes("year")) return { interval: 1, intervalUnit: "years" };
+  if (cadence.includes("quarter")) return { interval: 3, intervalUnit: "months" };
+  if (cadence.includes("bi")) return { interval: 2, intervalUnit: "weeks" };
+  if (cadence.includes("week")) return { interval: 1, intervalUnit: "weeks" };
+  return { interval: 1, intervalUnit: "months" };
 }
 
 function activeWelcomeBonuses(items?: WelcomeBonusPotentialInput[] | null) {
@@ -166,25 +224,29 @@ export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesIn
   if (detectedSubscriptions.length > 0) {
     if (input.isPro) {
       for (const suggestion of detectedSubscriptions.slice(0, 2)) {
-        const name = cleanLabel(suggestion.name, "Recurring charge");
+        const name = detectedName(suggestion);
+        const possibleAnnual = String(suggestion.evidenceLevel || "").toLowerCase() === "possible_annual";
         items.push({
           id: `detected-subscription:${suggestion.id || name}`,
           sourceType: "detected_subscription",
-          title: `Track ${name}`,
-          detail: "Potential recurring bill; not counted yet.",
-          actionLabel: "Track this bill",
+          title: possibleAnnual ? `Review possible annual charge: ${name}` : `Track ${name}`,
+          detail: possibleAnnual
+            ? "Low-confidence annual pattern; review and track before any savings action."
+            : "Potential recurring bill; track or review before any savings action.",
+          actionLabel: possibleAnnual ? "Review first" : "Track this bill",
           action: "track_subscription",
-          amountCents: toCentsFromDollars(suggestion.amount) || null,
+          amountCents: detectedAmountCents(suggestion) || null,
           ...(suggestion.id ? { suggestionId: suggestion.id } : {}),
         });
       }
     } else {
       const visibleCount = Math.min(2, detectedSubscriptions.length);
+      const first = detectedSubscriptions[0] || {};
       items.push({
         id: "detected-subscription:restricted",
         sourceType: "detected_subscription",
-        title: `${visibleCount} recurring charge${visibleCount === 1 ? "" : "s"} spotted`,
-        detail: "Potential recurring bills; exact details stay gated until Pro.",
+        title: `${visibleCount} ${broadDetectedCategory(first)} charge${visibleCount === 1 ? "" : "s"} spotted`,
+        detail: `${amountBucketLabel(first)} potential bucket; exact merchant, amount, cadence, and tracking stay gated until Pro.`,
         actionLabel: "Unlock detection",
         action: "unlock_detection",
         restricted: true,
@@ -222,15 +284,16 @@ export function buildRenewalFromDetectedSubscription(
   cards: unknown[] = [],
   bankAccounts: unknown[] = []
 ): Renewal | null {
-  const name = cleanLabel(suggestion?.name, "");
+  const name = cleanLabel(suggestion?.name || suggestion?.displayName, "");
   if (!name) return null;
   const paymentState = resolveRenewalPaymentState(suggestion, cards, bankAccounts);
+  const interval = detectedInterval(suggestion);
   return buildNewRenewal(
     {
       name,
-      amount: String(Number(suggestion.amount) || 0),
-      interval: Number(suggestion.interval) || 1,
-      intervalUnit: suggestion.intervalUnit || "months",
+      amount: String(detectedAmountCents(suggestion) / 100 || 0),
+      interval: interval.interval,
+      intervalUnit: interval.intervalUnit,
       source: suggestion.source || "Detected recurring charge",
       chargedToId: paymentState.chargedToId || suggestion.chargedToId || "",
       chargedToType: paymentState.chargedToType || suggestion.chargedToType || "",

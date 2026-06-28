@@ -43,12 +43,12 @@ describe("potential opportunities model", () => {
     expect(potential.sourceCountBucket).toBe("0");
   });
 
-  it("caps free-tier subscription detections and hides exact merchant and amount detail", () => {
+  it("caps free-tier subscription detections and shows only broad category plus coarse amount", () => {
     const potential = buildPotentialOpportunities({
       detectedSubscriptions: [
-        { id: "sub-1", name: "Netflix", amount: 19.99 },
-        { id: "sub-2", name: "Spotify", amount: 10.99 },
-        { id: "sub-3", name: "Hulu", amount: 8.99 },
+        { id: "sub-1", name: "Netflix", cycleAmountCents: 1999, monthlyAmountCents: 1999, broadCategory: "subscriptions" },
+        { id: "sub-2", name: "Spotify", cycleAmountCents: 1099, monthlyAmountCents: 1099, broadCategory: "subscriptions" },
+        { id: "sub-3", name: "Hulu", cycleAmountCents: 899, monthlyAmountCents: 899, broadCategory: "subscriptions" },
       ],
       isPro: false,
     });
@@ -56,13 +56,38 @@ describe("potential opportunities model", () => {
     expect(potential.items).toHaveLength(1);
     expect(potential.items[0]).toMatchObject({
       sourceType: "detected_subscription",
-      title: "2 recurring charges spotted",
+      title: "2 subscriptions charges spotted",
+      detail: "$10-$25/mo potential bucket; exact merchant, amount, cadence, and tracking stay gated until Pro.",
       action: "unlock_detection",
       restricted: true,
     });
     expect(potential.items[0].amountCents).toBeUndefined();
     expect(JSON.stringify(potential.items[0])).not.toContain("Netflix");
-    expect(JSON.stringify(potential.items[0])).not.toContain("19.99");
+    expect(JSON.stringify(potential.items[0])).not.toContain("1999");
+  });
+
+  it("labels possible annual detections as low-confidence review items", () => {
+    const potential = buildPotentialOpportunities({
+      detectedSubscriptions: [{
+        id: "annual-1",
+        name: "Costco Annual Membership",
+        cycleAmountCents: 12000,
+        monthlyAmountCents: 1000,
+        annualAmountCents: 12000,
+        cadence: "annual",
+        evidenceLevel: "possible_annual",
+      }],
+      isPro: true,
+    });
+
+    expect(potential.items[0]).toMatchObject({
+      sourceType: "detected_subscription",
+      title: "Review possible annual charge: Costco Annual Membership",
+      detail: "Low-confidence annual pattern; review and track before any savings action.",
+      actionLabel: "Review first",
+      action: "track_subscription",
+      amountCents: 12000,
+    });
   });
 
   it("uses the existing renewal draft shape for detected subscription CTAs", () => {
@@ -70,7 +95,9 @@ describe("potential opportunities model", () => {
       {
         id: "sub-1",
         name: "Storage Plan",
-        amount: 9.99,
+        cycleAmountCents: 999,
+        monthlyAmountCents: 999,
+        annualAmountCents: 11988,
         interval: 1,
         intervalUnit: "months",
         source: "Detected from 3 transactions",
