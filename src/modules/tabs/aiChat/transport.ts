@@ -2,6 +2,7 @@ import { scrubPromptContext } from "../../contexts/auditHelpers";
 import { getDebtSourceId } from "../../assetSourceIds.js";
 import { isRenewalSkipped, normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "../../renewalSchedule";
 import { extractDashboardMetrics } from "../../utils.js";
+import { detectRecurringCharges, toRecurringTransportCandidate } from "../../../../shared/recurringDetection/index.js";
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
 
 import type {
@@ -149,6 +150,23 @@ export interface CompactFinancialBrief {
         status?: string;
         reviewRequired?: boolean;
       }>;
+    }>;
+  };
+  detectedSubscriptions: {
+    count: number;
+    items: Array<{
+      id?: string;
+      name: string;
+      merchantKey?: string;
+      cadence: string;
+      evidenceLevel?: string;
+      confidence?: string;
+      category?: string;
+      broadCategory?: string;
+      amountBucketLabel?: string;
+      cycleAmountCents: number;
+      monthlyAmountCents: number;
+      annualAmountCents: number;
     }>;
   };
   ledger: {
@@ -681,6 +699,31 @@ function summarizeLedger(
   };
 }
 
+function summarizeDetectedSubscriptions(transactions: TransactionRecord[] | null | undefined): CompactFinancialBrief["detectedSubscriptions"] {
+  const items = detectRecurringCharges(transactions || [], { includePossibleAnnual: false })
+    .map(toRecurringTransportCandidate)
+    .map((candidate) => ({
+      id: candidate.id,
+      name: safeContextLabel(candidate.name, "Recurring charge"),
+      merchantKey: candidate.merchantKey,
+      cadence: candidate.cadence,
+      evidenceLevel: candidate.evidenceLevel,
+      confidence: candidate.confidence,
+      category: candidate.category,
+      broadCategory: candidate.broadCategory,
+      amountBucketLabel: candidate.amountBucketLabel,
+      cycleAmountCents: candidate.cycleAmountCents,
+      monthlyAmountCents: candidate.monthlyAmountCents,
+      annualAmountCents: candidate.annualAmountCents,
+    }))
+    .filter((candidate) => candidate.cycleAmountCents > 0 && candidate.monthlyAmountCents > 0)
+    .slice(0, 8);
+  return {
+    count: items.length,
+    items,
+  };
+}
+
 function summarizeTrends(trendContext: TrendContextEntry[] | null | undefined) {
   if (!Array.isArray(trendContext) || trendContext.length === 0) return [];
   return trendContext.slice(-4).map((entry) => ({
@@ -741,6 +784,7 @@ export function buildCompactFinancialBrief({
   const summarizedCards = summarizeCards(cards);
   const summarizedBankAccounts = summarizeBankAccounts(bankAccounts);
   const summarizedRenewals = summarizeRenewals(renewals, snapshotDate);
+  const summarizedDetectedSubscriptions = summarizeDetectedSubscriptions(transactions);
   const nearTermFunding = summarizeNearTermFunding(renewals, snapshotDate);
   const summarizedNonCardDebts = summarizeNonCardDebts(financialConfig);
   const cardList = Array.isArray(cards) ? cards.filter(Boolean) : [];
@@ -817,6 +861,7 @@ export function buildCompactFinancialBrief({
     budget: summarizeBudget(financialConfig, current),
     bankAccounts: summarizedBankAccounts,
     renewals: summarizedRenewals,
+    detectedSubscriptions: summarizedDetectedSubscriptions,
     ledger: summarizeLedger(transactions, transactionsFetchedAt),
     nearTerm: nearTermFunding,
     trends: summarizeTrends(trendContext),

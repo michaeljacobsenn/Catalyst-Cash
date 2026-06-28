@@ -238,6 +238,36 @@ describe("ai chat transport", () => {
     expect(brief.renewals.monthlyEstimate).toBeCloseTo(330.45, 2);
   });
 
+  it("transports detected subscription explicit cents without annual inflation", () => {
+    const brief = buildCompactFinancialBrief({
+      current: {
+        date: "2026-04-25",
+        parsed: {
+          dashboardCard: [],
+        },
+      },
+      financialConfig: { currencyCode: "USD" },
+      cards: [],
+      renewals: [],
+      transactions: [
+        { id: "annual-2025", date: "2025-04-01", amount: 120, description: "Annual Cloud Membership", category: "software" },
+        { id: "annual-2026", date: "2026-04-01", amount: 120, description: "Annual Cloud Membership", category: "software" },
+      ],
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.detectedSubscriptions.count).toBe(1);
+    expect(brief.detectedSubscriptions.items[0]).toMatchObject({
+      name: "Annual Cloud Membership",
+      cadence: "annual",
+      cycleAmountCents: 12000,
+      monthlyAmountCents: 1000,
+      annualAmountCents: 12000,
+    });
+    expect(brief.detectedSubscriptions.items[0]).not.toHaveProperty("amount");
+  });
+
   it("excludes skipped renewals from AskAI forecasts and emits compact stack context", () => {
     const brief = buildCompactFinancialBrief({
       current: {
