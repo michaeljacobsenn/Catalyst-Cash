@@ -48,6 +48,17 @@ describe("recurringDetection", () => {
     expect(candidates.map((candidate) => candidate.cycleAmountCents).sort((a, b) => a - b)).toEqual([999, 1999]);
   });
 
+  it("filters repeated one-time packs and order-like charges", () => {
+    expect(
+      detectRecurringCharges([
+        tx("pack-jan", "OpenAI ChatGPT One Time Credit Pack", "2026-01-05", 20),
+        tx("pack-feb", "OpenAI ChatGPT One Time Credit Pack", "2026-02-05", 20),
+        tx("ticket-jan", "Ticketmaster Event Ticket Order #123456", "2026-01-12", 84.5),
+        tx("ticket-feb", "Ticketmaster Event Ticket Order #234567", "2026-02-12", 84.5),
+      ]),
+    ).toEqual([]);
+  });
+
   it("labels variable monthly bills without treating them as saved", () => {
     const [candidate] = detectRecurringCharges([
       tx("a", "City Electric Utility", "2026-01-11", 60, { category: "Utilities" }),

@@ -3,7 +3,7 @@ import { normalizeMerchantName } from "../merchantIdentity.js";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const NOISE_PATTERN = /(?:\b(?:atm|cash app|venmo|zelle|paypal transfer|ach transfer|deposit|payroll|refund|reversal|adjustment|credit card payment|autopay payment|payment thank you|online payment|mobile payment)\b)/i;
-const ONE_TIME_PATTERN = /(?:\b(?:ticketmaster|stubhub|eventbrite|airbnb|vrbo|hotel|resort|airlines?|flight|lyft|uber trip|tax payment|irs|tuition|school fee|medical procedure|urgent care|moving|u-haul|home depot|lowe'?s|best buy|apple store)\b)/i;
+const ONE_TIME_PATTERN = /(?:\b(?:one[-\s]?time|single\s+(?:purchase|charge|use)|credit\s+pack|token\s+pack|top[-\s]?up|reload|gift\s+card|event\s+ticket|order\s+#?\d{3,}|receipt\s+#?\d{3,}|usage[-\s]?based|pay[-\s]?as[-\s]?you[-\s]?go|overage|ticketmaster|stubhub|eventbrite|airbnb|vrbo|hotel|resort|airlines?|flight|lyft|uber trip|tax payment|irs|tuition|school fee|medical procedure|urgent care|moving|u-haul|home depot|lowe'?s|best buy|apple store)\b)/i;
 const STREAMING_PATTERN = /(?:netflix|hulu|disney\+?|spotify|youtube|paramount|peacock|max\b|hbo|apple\.com\/bill|apple services|amazon prime|audible|siriusxm|pandora|tidal|patreon|substack|notion|dropbox|icloud|google one|microsoft 365|adobe|canva|github|openai|claude|anthropic|chatgpt|gemini)/i;
 const ANNUAL_PATTERN = /(?:annual|yearly|renewal|membership|domain|registration|insurance premium|property tax|hoa|prime membership|costco membership|sam'?s club)/i;
 
