@@ -44,7 +44,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Catalyst Cash requires Face ID to securely authenticate your financial data.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Catalyst Cash uses your location to identify nearby merchants and suggest the best credit card for maximum rewards from your wallet.</string>
+	<string>Catalyst Cash uses your precise location for a one-shot Apple Maps nearby-merchant lookup and best-card suggestion.</string>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.com.jacobsen.portfoliopro</key>

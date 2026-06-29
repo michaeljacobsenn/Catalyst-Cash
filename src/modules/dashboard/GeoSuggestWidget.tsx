@@ -327,7 +327,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
       .map((entry) => entry.choice);
 
     if (resolvedChoices.length === 0) {
-      throw new Error("No nearby businesses found in this range.");
+      throw new Error("Apple Maps found no nearby merchants in this range. Retry, or hide Nearby and search manually.");
     }
 
     if (nearbyRequestIdRef.current !== requestId) return;
@@ -403,46 +403,6 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
     setChoices([]);
     setSelectedChoice(null);
 
-    const runWebLocationFallback = () => {
-      if (!navigator.geolocation) {
-        clearNearbyTimeout();
-        setErrorMsg("Location services are unavailable on this device.");
-        setStatus("error");
-        return;
-      }
-
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          if (nearbyRequestIdRef.current !== requestId) return;
-          const nextPosition = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracyMeters: position.coords.accuracy ?? null,
-          };
-          setLastPosition(nextPosition);
-          try {
-            await runNearbyLookup(nextPosition, radiusMeters, true, requestId);
-          } catch (error: unknown) {
-            if (nearbyRequestIdRef.current !== requestId) return;
-            clearNearbyTimeout();
-            setErrorMsg(error instanceof Error ? error.message : "Nearby suggestions are unavailable.");
-            setStatus("error");
-          }
-        },
-        (geoError) => {
-          if (nearbyRequestIdRef.current !== requestId) return;
-          clearNearbyTimeout();
-          setErrorMsg(
-            geoError.code === geoError.PERMISSION_DENIED
-              ? "Location access was denied."
-              : "We could not determine your location."
-          );
-          setStatus("error");
-        },
-        { timeout: 12000, enableHighAccuracy: true, maximumAge: 0 }
-      );
-    };
-
     void fetchCurrentNativeNearbyMerchantCandidates({
       radiusMeters,
       limit: 12,
@@ -450,7 +410,9 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
       .then((lookup) => {
         if (nearbyRequestIdRef.current !== requestId) return;
         if (!lookup) {
-          runWebLocationFallback();
+          clearNearbyTimeout();
+          setErrorMsg("Nearby lookup uses Apple Maps in the iOS app. Search manually by merchant or category here.");
+          setStatus("error");
           return;
         }
         setLastPosition(lookup.position);
@@ -559,7 +521,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
       return renderProminentLocatorPanel({
         icon: <MapPin size={18} />,
         title: "Search Nearby",
-        copy: "Find nearby places, pick the merchant, then rank your wallet.",
+        copy: "Use Apple Maps for a one-shot nearby lookup, pick the merchant, then rank your wallet.",
         action: (
           <button
             type="button"
@@ -623,7 +585,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
           </div>
         ),
         title: status === "locating" ? "Locating nearby places" : "Searching the area",
-        copy: status === "locating" ? "Getting your current position." : "Checking nearby merchants in your selected range.",
+        copy: status === "locating" ? "Getting your current position." : "Checking Apple Maps in your selected range.",
         rangeDisabled: true,
         action: (
           <div

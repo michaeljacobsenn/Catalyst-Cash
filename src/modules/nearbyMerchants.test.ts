@@ -67,61 +67,8 @@ describe("nearbyMerchants", () => {
     expect(resolveNearbySearchRadius(18, 5000)).toBe(1600);
   });
 
-  it("returns instead of hanging when map providers stall", async () => {
-    vi.useFakeTimers();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((_url: string, init?: RequestInit) => {
-        return new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
-        });
-      })
-    );
-
-    const lookup = fetchNearbyMerchantCandidates({
-      latitude: 40.7505,
-      longitude: -73.9934,
-      radiusMeters: 400,
-    });
-
-    await vi.advanceTimersByTimeAsync(12_000);
-
-    await expect(lookup).resolves.toEqual({
-      areaLabel: null,
-      candidates: [],
-    });
-  });
-
-  it("does not cache empty provider misses so retry can recover", async () => {
-    let overpassCalls = 0;
-    const fetchMock = vi.fn((url: string) => {
-      if (url.includes("nominatim")) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ address: { road: "Main Street" } }),
-        });
-      }
-
-      overpassCalls += 1;
-      return Promise.resolve({
-        ok: true,
-        json: async () => ({
-          elements:
-            overpassCalls <= 4
-              ? []
-              : [
-                  {
-                    type: "node",
-                    id: 100,
-                    lat: 40.7506,
-                    lon: -73.9935,
-                    tags: { name: "Aldi", shop: "supermarket" },
-                  },
-                ],
-        }),
-      });
-    });
-
+  it("fails closed without the native MapKit plugin and makes no remote request", async () => {
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
@@ -130,69 +77,14 @@ describe("nearbyMerchants", () => {
         longitude: -73.9934,
         radiusMeters: 400,
       })
-    ).resolves.toMatchObject({ candidates: [] });
+    ).resolves.toEqual({ areaLabel: null, candidates: [] });
 
-    await expect(
-      fetchNearbyMerchantCandidates({
-        latitude: 40.7605,
-        longitude: -73.9834,
-        radiusMeters: 400,
-      })
-    ).resolves.toMatchObject({
-      candidates: [expect.objectContaining({ name: "Aldi", category: "groceries" })],
-    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("falls back to bounded place search when overpass has no nearby merchants", async () => {
-    const fetchMock = vi.fn((url: string) => {
-      if (url.includes("/reverse")) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ address: { road: "Ellis Street" } }),
-        });
-      }
-
-      if (url.includes("/search")) {
-        return Promise.resolve({
-          ok: true,
-          json: async () =>
-            url.includes("supermarket")
-              ? [
-                  {
-                    place_id: 4242,
-                    lat: "40.7510",
-                    lon: "-73.9939",
-                    name: "Aldi",
-                    class: "shop",
-                    type: "supermarket",
-                  },
-                ]
-              : [],
-        });
-      }
-
-      return Promise.resolve({
-        ok: true,
-        json: async () => ({ elements: [] }),
-      });
-    });
-
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(
-      fetchNearbyMerchantCandidates({
-        latitude: 40.7505,
-        longitude: -73.9934,
-        radiusMeters: 400,
-      })
-    ).resolves.toMatchObject({
-      areaLabel: "Ellis Street",
-      candidates: [expect.objectContaining({ name: "Aldi", category: "groceries" })],
-    });
-  });
-
-  it("uses native iOS local search before slower web providers", async () => {
+  it("uses only native MapKit candidates and preserves a native area label when provided", async () => {
     const nativeSearch = vi.fn(async () => ({
+      areaLabel: "Midtown",
       places: [
         {
           id: "ross|40.7706|-73.9735",
@@ -206,22 +98,8 @@ describe("nearbyMerchants", () => {
       ],
     }));
     vi.stubGlobal("Capacitor", { Plugins: { NearbyPlaces: { search: nativeSearch } } });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) => {
-        if (url.includes("/reverse")) {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ address: { road: "Ellis Street" } }),
-          });
-        }
-
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ elements: [] }),
-        });
-      })
-    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
 
     await expect(
       fetchNearbyMerchantCandidates({
@@ -230,13 +108,14 @@ describe("nearbyMerchants", () => {
         radiusMeters: 400,
       })
     ).resolves.toMatchObject({
-      areaLabel: "Ellis Street",
+      areaLabel: "Midtown",
       candidates: [expect.objectContaining({ name: "Ross", category: "catch-all", source: "offline" })],
     });
     expect(nativeSearch).toHaveBeenCalledWith(expect.objectContaining({ radiusMeters: 400 }));
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("filters native local search results that are not physical reward merchants", async () => {
+  it("filters unusable MapKit results without falling back to a remote provider", async () => {
     const nativeSearch = vi.fn(async () => ({
       places: [
         {
@@ -251,22 +130,8 @@ describe("nearbyMerchants", () => {
       ],
     }));
     vi.stubGlobal("Capacitor", { Plugins: { NearbyPlaces: { search: nativeSearch } } });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) => {
-        if (url.includes("/reverse")) {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ address: { road: "Ellis Street" } }),
-          });
-        }
-
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ elements: [] }),
-        });
-      })
-    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
 
     await expect(
       fetchNearbyMerchantCandidates({
@@ -275,13 +140,14 @@ describe("nearbyMerchants", () => {
         radiusMeters: 400,
       })
     ).resolves.toMatchObject({
-      areaLabel: "Ellis Street",
+      areaLabel: null,
       candidates: [],
     });
     expect(nativeSearch).toHaveBeenCalledWith(expect.objectContaining({ radiusMeters: 400 }));
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("uses the native current-location lookup when available", async () => {
+  it("uses the native current-location result without reverse geocoding", async () => {
     const searchCurrent = vi.fn(async () => ({
       latitude: 40.7705,
       longitude: -73.9734,
@@ -298,23 +164,10 @@ describe("nearbyMerchants", () => {
         },
       ],
     }));
-    vi.stubGlobal("Capacitor", { Plugins: { NearbyPlaces: { search: vi.fn(), searchCurrent } } });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) => {
-        if (url.includes("/reverse")) {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ address: { road: "Route 22" } }),
-          });
-        }
-
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ elements: [] }),
-        });
-      })
-    );
+    const nativeSearch = vi.fn();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("Capacitor", { Plugins: { NearbyPlaces: { search: nativeSearch, searchCurrent } } });
+    vi.stubGlobal("fetch", fetchMock);
 
     await expect(
       fetchCurrentNativeNearbyMerchantCandidates({
@@ -322,10 +175,39 @@ describe("nearbyMerchants", () => {
         limit: 6,
       })
     ).resolves.toMatchObject({
-      areaLabel: "Route 22",
+      areaLabel: null,
       position: { latitude: 40.7705, longitude: -73.9734, accuracyMeters: 14 },
       candidates: [expect.objectContaining({ name: "Ross", category: "catch-all" })],
     });
     expect(searchCurrent).toHaveBeenCalledWith(expect.objectContaining({ radiusMeters: 400 }));
+    expect(nativeSearch).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when current MapKit results are empty and makes no remote request", async () => {
+    const searchCurrent = vi.fn(async () => ({
+      latitude: 40.7705,
+      longitude: -73.9734,
+      accuracyMeters: 14,
+      places: [],
+    }));
+    const nativeSearch = vi.fn();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("Capacitor", { Plugins: { NearbyPlaces: { search: nativeSearch, searchCurrent } } });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      fetchCurrentNativeNearbyMerchantCandidates({
+        radiusMeters: 400,
+        limit: 6,
+      })
+    ).resolves.toEqual({
+      areaLabel: null,
+      position: { latitude: 40.7705, longitude: -73.9734, accuracyMeters: 14 },
+      candidates: [],
+    });
+
+    expect(nativeSearch).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

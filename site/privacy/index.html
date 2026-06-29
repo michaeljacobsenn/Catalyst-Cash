@@ -77,7 +77,7 @@
             logs a short scrubbed excerpt of the AI response (up to 600 characters) for service reliability;
             this fragment never contains account numbers, balances, or other raw financial data. The backend also keeps daily usage counts for AI requests and Plaid refreshes by internal user ID so we can monitor costs and abuse without storing prompts, responses, or raw financial payloads in the usage tracker.
           </p>
-          <div class="meta">Effective date: 2026-03-05 | Last updated: 2026-05-07</div>
+          <div class="meta">Effective date: 2026-03-05 | Last updated: 2026-06-29</div>
         </div>
 
         <aside class="page-phone-showcase animate-fade-up delay-1" aria-label="Catalyst Cash privacy-first product preview">
@@ -168,7 +168,7 @@
             <h2>App Store privacy label alignment</h2>
             <ul>
               <li>Our App Store privacy label may show data linked to you because optional online features can use a device ID, internal user ID, RevenueCat identifier, Plaid item/account metadata, or Apple-linked purchase record to operate correctly.</li>
-              <li>Disclosed categories can include financial info, coarse location, purchases, identifiers, usage data, diagnostics, and user content. These map to features such as Plaid sync, manual financial entry, AI requests, rewards/location helpers, entitlement checks, backup/restore, support, and reliability diagnostics.</li>
+              <li>Disclosed categories can include financial info, precise location, purchases, identifiers, usage data, diagnostics, and user content. These map to features such as Plaid sync, manual financial entry, AI requests, rewards/location helpers, entitlement checks, backup/restore, support, and reliability diagnostics.</li>
               <li>Catalyst Cash does not use this data for third-party advertising tracking, does not sell personal data, and does not use financial data to build advertising profiles.</li>
             </ul>
           </div>
@@ -205,8 +205,9 @@
             <span>4</span>
             <h2>Optional location-based rewards</h2>
             <ul>
-              <li>If you allow location access, Catalyst Cash can use your approximate nearby context to help identify merchants and suggest the strongest card before you pay.</li>
-              <li>Location access is optional, permission-based, and used for app functionality rather than advertising or tracking.</li>
+              <li>If you allow location access, Catalyst Cash uses a precise, one-shot When In Use location on your device with Apple MapKit to identify nearby merchants and suggest the strongest card before you pay.</li>
+              <li>Catalyst does not send that coordinate to its backend, analytics, or third-party geocoding services. If Apple Maps does not return a usable merchant, Nearby asks you to retry or search manually.</li>
+              <li>Location access is optional, permission-based, and used for app functionality rather than advertising or tracking. Apple MapKit is governed by Apple's privacy practices.</li>
               <li>You can disable location access at any time in iOS Settings.</li>
             </ul>
           </div>

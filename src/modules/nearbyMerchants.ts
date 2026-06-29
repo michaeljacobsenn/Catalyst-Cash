@@ -15,36 +15,6 @@ export interface NearbyMerchantCandidate {
   areaLabel: string | null;
 }
 
-interface ReverseLookupResponse {
-  address?: Record<string, string | undefined>;
-  namedetails?: Record<string, string | undefined>;
-  name?: string;
-  display_name?: string;
-}
-
-interface OverpassElement {
-  type: string;
-  id: number;
-  lat?: number;
-  lon?: number;
-  center?: { lat: number; lon: number };
-  tags?: Record<string, string | undefined>;
-}
-
-interface NominatimSearchResult {
-  place_id?: number | string;
-  osm_type?: string;
-  osm_id?: number | string;
-  lat?: string | number;
-  lon?: string | number;
-  name?: string;
-  display_name?: string;
-  class?: string;
-  type?: string;
-  extratags?: Record<string, string | undefined>;
-  namedetails?: Record<string, string | undefined>;
-}
-
 interface NativeNearbyPlace {
   id?: string;
   name?: string;
@@ -95,15 +65,7 @@ const CACHE_TTL_MS = 2 * 60 * 1000;
 const DEFAULT_SEARCH_RADIUS_METERS = 800;
 const MIN_SEARCH_RADIUS_METERS = 250;
 const MAX_SEARCH_RADIUS_METERS = 1600;
-const REVERSE_LOOKUP_TIMEOUT_MS = 3500;
-const OVERPASS_LOOKUP_TIMEOUT_MS = 5500;
-const NOMINATIM_SEARCH_TIMEOUT_MS = 4200;
 const nearbyLookupCache = new Map<string, { ts: number; value: NearbyLookupResult }>();
-const RETAIL_CLUSTER_PATTERN = /\b(mall|center|centre|plaza|outlet|market|square)\b/i;
-const OVERPASS_ENDPOINTS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
-];
 
 const SHOP_CATEGORY_MAP: Partial<Record<string, MerchantCategory>> = {
   supermarket: "groceries",
@@ -214,22 +176,6 @@ function distanceMeters(aLat: number, aLon: number, bLat: number, bLon: number) 
   return Math.round(2 * earthRadius * Math.atan2(Math.sqrt(hav), Math.sqrt(1 - hav)));
 }
 
-function getAreaLabel(reverseData: ReverseLookupResponse | null) {
-  const address = reverseData?.address || {};
-  return (
-    address.mall ||
-    address.retail ||
-    address.shop ||
-    address.amenity ||
-    address.building ||
-    address.house ||
-    address.road ||
-    address.neighbourhood ||
-    address.suburb ||
-    null
-  );
-}
-
 export function resolveNearbySearchRadius(accuracyMeters?: number | null, preferredRadiusMeters?: number | null) {
   if (Number.isFinite(Number(preferredRadiusMeters)) && Number(preferredRadiusMeters) > 0) {
     return clamp(Math.round(Number(preferredRadiusMeters) / 10) * 10, MIN_SEARCH_RADIUS_METERS, MAX_SEARCH_RADIUS_METERS);
@@ -240,27 +186,6 @@ export function resolveNearbySearchRadius(accuracyMeters?: number | null, prefer
   if (accuracy <= 0) return DEFAULT_SEARCH_RADIUS_METERS;
   const scaled = Math.round(Math.max(DEFAULT_SEARCH_RADIUS_METERS, accuracy * 1.35) / 10) * 10;
   return clamp(scaled, MIN_SEARCH_RADIUS_METERS, MAX_SEARCH_RADIUS_METERS);
-}
-
-function shouldExpandSearchArea(primaryRadius: number, candidateCount: number, areaLabel: string | null) {
-  if (primaryRadius >= MAX_SEARCH_RADIUS_METERS) return false;
-  if (candidateCount < 2) return true;
-  if (areaLabel && RETAIL_CLUSTER_PATTERN.test(areaLabel) && candidateCount < 5) return true;
-  return false;
-}
-
-function getExpandedSearchRadius(primaryRadius: number) {
-  return clamp(Math.max(primaryRadius + 400, 1200), MIN_SEARCH_RADIUS_METERS, MAX_SEARCH_RADIUS_METERS);
-}
-
-function buildSearchViewbox(latitude: number, longitude: number, radiusMeters: number) {
-  const latDelta = radiusMeters / 111_320;
-  const lonDelta = radiusMeters / Math.max(20_000, 111_320 * Math.cos(toRadians(latitude)));
-  const left = longitude - lonDelta;
-  const right = longitude + lonDelta;
-  const top = latitude + latDelta;
-  const bottom = latitude - latDelta;
-  return `${left.toFixed(6)},${top.toFixed(6)},${right.toFixed(6)},${bottom.toFixed(6)}`;
 }
 
 function getNativeNearbyPlacesPlugin() {
@@ -453,15 +378,6 @@ function isUsefulCandidateName(name: string) {
   return !SKIP_NAME_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 
-function hasMerchantPoiTag(tags: Record<string, string | undefined>) {
-  if (tags.shop && tags.shop !== "vacant" && tags.shop !== "yes") return true;
-  return Boolean(
-    (tags.amenity && AMENITY_CATEGORY_MAP[tags.amenity]) ||
-      (tags.tourism && TOURISM_CATEGORY_MAP[tags.tourism]) ||
-      (tags.leisure && LEISURE_CATEGORY_MAP[tags.leisure])
-  );
-}
-
 function scoreCandidate(candidate: NearbyMerchantCandidate) {
   const confidenceWeight = candidate.confidence === "high" ? 260 : candidate.confidence === "medium" ? 150 : 40;
   const distanceWeight =
@@ -503,28 +419,6 @@ function mergeNearbyCandidates(candidates: NearbyMerchantCandidate[], limit: num
     .slice(0, limit);
 }
 
-function normalizeOverpassCandidates(
-  elements: OverpassElement[],
-  latitude: number,
-  longitude: number,
-  areaLabel: string | null
-) {
-  return elements
-    .map((element) => normalizeOverpassCandidate(element, latitude, longitude, areaLabel))
-    .filter(Boolean) as NearbyMerchantCandidate[];
-}
-
-function normalizeNominatimCandidates(
-  places: NominatimSearchResult[],
-  latitude: number,
-  longitude: number,
-  areaLabel: string | null
-) {
-  return places
-    .map((place) => normalizeNominatimCandidate(place, latitude, longitude, areaLabel))
-    .filter(Boolean) as NearbyMerchantCandidate[];
-}
-
 function normalizeNativeCandidates(
   places: NativeNearbyPlace[],
   latitude: number,
@@ -535,35 +429,6 @@ function normalizeNativeCandidates(
   return places
     .map((place) => normalizeNativeCandidate(place, latitude, longitude, areaLabel, radiusMeters))
     .filter(Boolean) as NearbyMerchantCandidate[];
-}
-
-function normalizeOverpassCandidate(
-  element: OverpassElement,
-  latitude: number,
-  longitude: number,
-  areaLabel: string | null
-) {
-  const tags = element.tags || {};
-  const name = tags.brand || tags.name || "";
-  if (!isUsefulCandidateName(name)) return null;
-  if (!hasMerchantPoiTag(tags)) return null;
-
-  const pointLat = Number(element.lat ?? element.center?.lat);
-  const pointLon = Number(element.lon ?? element.center?.lon);
-  if (!Number.isFinite(pointLat) || !Number.isFinite(pointLon)) return null;
-
-  const resolved = resolveNearbyCategory(name, tags);
-  return {
-    id: `${element.type}:${element.id}`,
-    name: String(name).trim(),
-    category: resolved.category,
-    color: resolved.color,
-    confidence: resolved.confidence,
-    source: resolved.source,
-    distanceMeters: distanceMeters(latitude, longitude, pointLat, pointLon),
-    descriptor: describeCandidate(tags),
-    areaLabel,
-  } satisfies NearbyMerchantCandidate;
 }
 
 function normalizeNativeCandidate(
@@ -602,82 +467,16 @@ function normalizeNativeCandidate(
   } satisfies NearbyMerchantCandidate;
 }
 
-function normalizeNominatimCandidate(
-  place: NominatimSearchResult,
-  latitude: number,
-  longitude: number,
-  areaLabel: string | null
-) {
-  const pointLat = Number(place.lat);
-  const pointLon = Number(place.lon);
-  if (!Number.isFinite(pointLat) || !Number.isFinite(pointLon)) return null;
-
-  const tags: Record<string, string | undefined> = { ...(place.extratags || {}) };
-  const placeClass = String(place.class || "").toLowerCase();
-  const placeType = String(place.type || "").toLowerCase();
-  if (placeClass === "shop" && placeType) tags.shop = tags.shop || placeType;
-  if (placeClass === "amenity" && placeType) tags.amenity = tags.amenity || placeType;
-  if (placeClass === "tourism" && placeType) tags.tourism = tags.tourism || placeType;
-  if (placeClass === "leisure" && placeType) tags.leisure = tags.leisure || placeType;
-  if (!hasMerchantPoiTag(tags)) return null;
-
-  const displayName = String(place.name || place.namedetails?.name || place.display_name?.split(",")[0] || "").trim();
-  if (!isUsefulCandidateName(displayName)) return null;
-
-  const resolved = resolveNearbyCategory(displayName, tags);
-  const placeId = place.osm_id || place.place_id || compactKey(displayName);
-  return {
-    id: `nominatim:${place.osm_type || placeClass || "place"}:${placeId}`,
-    name: displayName,
-    category: resolved.category,
-    color: resolved.color,
-    confidence: resolved.source === "fallback" ? "low" : resolved.confidence,
-    source: resolved.source === "offline" ? "offline" : resolved.source === "tag" ? "tag" : "inferred",
-    distanceMeters: distanceMeters(latitude, longitude, pointLat, pointLon),
-    descriptor: describeCandidate(tags),
-    areaLabel,
-  } satisfies NearbyMerchantCandidate;
-}
-
-async function fetchWithTimeout(url: string, init: RequestInit | undefined, timeoutMs: number, timeoutMessage: string) {
-  const controller = new AbortController();
-  const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      throw new Error(timeoutMessage);
-    }
-    throw error;
-  } finally {
-    globalThis.clearTimeout(timeout);
-  }
-}
-
-async function fetchReverseLookup(latitude: number, longitude: number) {
-  const response = await fetchWithTimeout(
-    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1&namedetails=1`,
-    undefined,
-    REVERSE_LOOKUP_TIMEOUT_MS,
-    "Reverse lookup timed out"
-  );
-  if (!response.ok) {
-    throw new Error("Reverse lookup failed");
-  }
-  return (await response.json()) as ReverseLookupResponse;
-}
-
-async function fetchNativeNearbyCandidates(latitude: number, longitude: number, radiusMeters: number, limit: number) {
+async function fetchNativeNearbyLookup(latitude: number, longitude: number, radiusMeters: number, limit: number) {
   const plugin = getNativeNearbyPlacesPlugin();
-  if (!plugin) return [];
+  if (!plugin) return null;
 
-  const response = await plugin.search({
+  return plugin.search({
     latitude,
     longitude,
     radiusMeters,
     limit: Math.max(limit, 12),
   });
-  return Array.isArray(response.places) ? response.places : [];
 }
 
 function parseNativeLocationResponse(response: NativeNearbyPlacesResponse) {
@@ -711,8 +510,7 @@ export async function fetchCurrentNativeNearbyMerchantCandidates({
     limit: Math.max(limit, 12),
   });
   const position = parseNativeLocationResponse(response);
-  const reverseData = await fetchReverseLookup(position.latitude, position.longitude).catch(() => null);
-  const areaLabel = response.areaLabel || getAreaLabel(reverseData);
+  const areaLabel = String(response.areaLabel || "").trim() || null;
   const nativeCandidates = normalizeNativeCandidates(
     Array.isArray(response.places) ? response.places : [],
     position.latitude,
@@ -721,142 +519,17 @@ export async function fetchCurrentNativeNearbyMerchantCandidates({
     primaryRadius
   );
 
-  if (nativeCandidates.length > 0) {
-    const candidates = mergeNearbyCandidates(nativeCandidates, limit);
-    nearbyLookupCache.set(buildCacheKey(position.latitude, position.longitude, primaryRadius), {
+  const candidates = mergeNearbyCandidates(nativeCandidates, limit);
+  const cacheKey = buildCacheKey(position.latitude, position.longitude, primaryRadius);
+  if (candidates.length > 0) {
+    nearbyLookupCache.set(cacheKey, {
       ts: Date.now(),
       value: { areaLabel, candidates },
     });
-    return { areaLabel, candidates, position };
+  } else {
+    nearbyLookupCache.delete(cacheKey);
   }
-
-  const fallback = await fetchNearbyMerchantCandidates({
-    ...position,
-    radiusMeters: primaryRadius,
-    limit,
-  });
-  return { ...fallback, position };
-}
-
-async function fetchNominatimSearchCandidates(latitude: number, longitude: number, radiusMeters: number) {
-  const viewbox = buildSearchViewbox(latitude, longitude, radiusMeters);
-  const terms = ["restaurant", "coffee", "supermarket", "store", "gas station", "pharmacy"];
-  const lookups = await Promise.allSettled(
-    terms.map(async (term) => {
-      const params = new URLSearchParams({
-        format: "jsonv2",
-        addressdetails: "1",
-        extratags: "1",
-        namedetails: "1",
-        bounded: "1",
-        limit: "8",
-        viewbox,
-        q: term,
-      });
-      const response = await fetchWithTimeout(
-        `https://nominatim.openstreetmap.org/search?${params.toString()}`,
-        undefined,
-        NOMINATIM_SEARCH_TIMEOUT_MS,
-        "Nearby place search timed out"
-      );
-      if (!response.ok) {
-        throw new Error(`Nearby place search failed with ${response.status}`);
-      }
-      const data = await response.json();
-      return Array.isArray(data) ? data as NominatimSearchResult[] : [];
-    })
-  );
-
-  return lookups.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
-}
-
-async function fetchOverpassCandidates(latitude: number, longitude: number, radiusMeters: number) {
-  const query = `
-[out:json][timeout:12];
-(
-  node(around:${radiusMeters},${latitude},${longitude})[name][shop];
-  way(around:${radiusMeters},${latitude},${longitude})[name][shop];
-  relation(around:${radiusMeters},${latitude},${longitude})[name][shop];
-  node(around:${radiusMeters},${latitude},${longitude})[brand][shop];
-  way(around:${radiusMeters},${latitude},${longitude})[brand][shop];
-  relation(around:${radiusMeters},${latitude},${longitude})[brand][shop];
-  node(around:${radiusMeters},${latitude},${longitude})[name][amenity~"restaurant|fast_food|cafe|ice_cream|bar|pub|pharmacy|fuel|car_rental|cinema|theatre"];
-  way(around:${radiusMeters},${latitude},${longitude})[name][amenity~"restaurant|fast_food|cafe|ice_cream|bar|pub|pharmacy|fuel|car_rental|cinema|theatre"];
-  relation(around:${radiusMeters},${latitude},${longitude})[name][amenity~"restaurant|fast_food|cafe|ice_cream|bar|pub|pharmacy|fuel|car_rental|cinema|theatre"];
-  node(around:${radiusMeters},${latitude},${longitude})[brand][amenity~"restaurant|fast_food|cafe|ice_cream|bar|pub|pharmacy|fuel|car_rental|cinema|theatre"];
-  way(around:${radiusMeters},${latitude},${longitude})[brand][amenity~"restaurant|fast_food|cafe|ice_cream|bar|pub|pharmacy|fuel|car_rental|cinema|theatre"];
-  relation(around:${radiusMeters},${latitude},${longitude})[brand][amenity~"restaurant|fast_food|cafe|ice_cream|bar|pub|pharmacy|fuel|car_rental|cinema|theatre"];
-  node(around:${radiusMeters},${latitude},${longitude})[name][tourism~"hotel|motel|guest_house"];
-  way(around:${radiusMeters},${latitude},${longitude})[name][tourism~"hotel|motel|guest_house"];
-  relation(around:${radiusMeters},${latitude},${longitude})[name][tourism~"hotel|motel|guest_house"];
-  node(around:${radiusMeters},${latitude},${longitude})[name][leisure~"fitness_centre|sports_centre"];
-  way(around:${radiusMeters},${latitude},${longitude})[name][leisure~"fitness_centre|sports_centre"];
-  relation(around:${radiusMeters},${latitude},${longitude})[name][leisure~"fitness_centre|sports_centre"];
-);
-out center tags 24;
-`;
-
-  const lookups = await Promise.allSettled(
-    OVERPASS_ENDPOINTS.map(async (endpoint) => {
-      const response = await fetchWithTimeout(
-        endpoint,
-        {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=UTF-8" },
-          body: query,
-        },
-        OVERPASS_LOOKUP_TIMEOUT_MS,
-        "Nearby lookup timed out"
-      );
-
-      if (!response.ok) {
-        throw new Error(`Nearby lookup failed with ${response.status}`);
-      }
-
-      const data = (await response.json()) as { elements?: OverpassElement[] };
-      return Array.isArray(data.elements) ? data.elements : [];
-    })
-  );
-
-  const fulfilled = lookups.filter(
-    (result): result is PromiseFulfilledResult<OverpassElement[]> => result.status === "fulfilled"
-  );
-  const nonEmpty = fulfilled.find((result) => result.value.length > 0);
-  if (nonEmpty) return nonEmpty.value;
-  if (fulfilled[0]) return fulfilled[0].value;
-
-  const firstError = lookups.find((result): result is PromiseRejectedResult => result.status === "rejected")?.reason;
-  throw firstError instanceof Error ? firstError : new Error("Nearby lookup failed");
-}
-
-function buildReverseFallbackCandidate(reverseData: ReverseLookupResponse | null, areaLabel: string | null) {
-  const reverseTags = {
-    shop: reverseData?.address?.shop,
-    amenity: reverseData?.address?.amenity,
-  };
-  if (!hasMerchantPoiTag(reverseTags)) return null;
-
-  const name =
-    reverseData?.name ||
-    reverseData?.namedetails?.name ||
-    reverseData?.address?.shop ||
-    reverseData?.address?.amenity ||
-    null;
-
-  if (!name || !isUsefulCandidateName(name)) return null;
-
-  const resolved = resolveNearbyCategory(name, reverseTags);
-  return {
-    id: "reverse:fallback",
-    name,
-    category: resolved.category,
-    color: resolved.color,
-    confidence: resolved.source === "fallback" ? "low" : resolved.confidence,
-    source: "fallback" as const,
-    distanceMeters: null,
-    descriptor: areaLabel ? "Nearby place" : null,
-    areaLabel,
-  } satisfies NearbyMerchantCandidate;
+  return { areaLabel, candidates, position };
 }
 
 export function formatNearbyDistance(distanceMeters: number | null | undefined) {
@@ -908,67 +581,18 @@ export async function fetchNearbyMerchantCandidates({
     return cached.value;
   }
 
-  const expandedRadius = getExpandedSearchRadius(primaryRadius);
-  const shouldPreloadExpanded = expandedRadius > primaryRadius;
-  const reverseLookupPromise = fetchReverseLookup(latitude, longitude);
-  const nativeLookupPromise = fetchNativeNearbyCandidates(latitude, longitude, primaryRadius, Math.max(limit, 12));
-  const overpassLookupPromise = fetchOverpassCandidates(latitude, longitude, primaryRadius);
-  const expandedOverpassLookupPromise = shouldPreloadExpanded
-    ? fetchOverpassCandidates(latitude, longitude, expandedRadius)
-    : Promise.resolve([]);
-
-  const [reverseResult, nativeResult] = await Promise.allSettled([
-    reverseLookupPromise,
-    nativeLookupPromise,
-  ]);
-
-  const reverseData = reverseResult.status === "fulfilled" ? reverseResult.value : null;
-  const areaLabel = getAreaLabel(reverseData);
-
-  const nativeCandidates = nativeResult.status === "fulfilled"
-    ? normalizeNativeCandidates(nativeResult.value, latitude, longitude, areaLabel, primaryRadius)
-    : [];
-  if (nativeCandidates.length > 0) {
-    const candidates = mergeNearbyCandidates(nativeCandidates, limit);
-    const result = { areaLabel, candidates };
-    nearbyLookupCache.set(cacheKey, { ts: Date.now(), value: result });
-    return result;
-  }
-
-  const [overpassResult, expandedOverpassResult] = await Promise.allSettled([
-    overpassLookupPromise,
-    expandedOverpassLookupPromise,
-  ]);
-  let rawCandidates = overpassResult.status === "fulfilled"
-    ? normalizeOverpassCandidates(overpassResult.value, latitude, longitude, areaLabel)
-    : [];
-
-  if (
-    shouldPreloadExpanded &&
-    shouldExpandSearchArea(primaryRadius, rawCandidates.length, areaLabel) &&
-    expandedOverpassResult.status === "fulfilled"
-  ) {
-    const expandedCandidates = normalizeOverpassCandidates(expandedOverpassResult.value, latitude, longitude, areaLabel);
-    rawCandidates = mergeNearbyCandidates([...rawCandidates, ...expandedCandidates], Math.max(limit, 8));
-  }
-
-  if (rawCandidates.length === 0) {
-    try {
-      const searchPlaces = await fetchNominatimSearchCandidates(latitude, longitude, primaryRadius);
-      rawCandidates = mergeNearbyCandidates(
-        normalizeNominatimCandidates(searchPlaces, latitude, longitude, areaLabel),
-        Math.max(limit, 8)
-      );
-    } catch {
-      // Keep the reverse fallback path available when provider search fails.
-    }
-  }
-
+  const nativeResponse = await fetchNativeNearbyLookup(latitude, longitude, primaryRadius, limit).catch(() => null);
+  const areaLabel = String(nativeResponse?.areaLabel || "").trim() || null;
   const candidates = mergeNearbyCandidates(
-    rawCandidates.length > 0 ? rawCandidates : [buildReverseFallbackCandidate(reverseData, areaLabel)].filter(Boolean) as NearbyMerchantCandidate[],
+    normalizeNativeCandidates(
+      Array.isArray(nativeResponse?.places) ? nativeResponse.places : [],
+      latitude,
+      longitude,
+      areaLabel,
+      primaryRadius
+    ),
     limit
   );
-
   const result = { areaLabel, candidates };
   if (candidates.length > 0) {
     nearbyLookupCache.set(cacheKey, { ts: Date.now(), value: result });
