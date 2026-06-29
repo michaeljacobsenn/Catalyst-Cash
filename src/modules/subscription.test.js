@@ -59,7 +59,7 @@ import {
   SUBSCRIPTION_STATE_CHANGED_EVENT,
   getUsageWindowKeys,
 } from "./subscription.js";
-import { AUDIT_HISTORY_RETENTION_LIMIT, PRO_MODEL_CAPS } from "./planCatalog.js";
+import { AUDIT_HISTORY_RETENTION_LIMIT, FREE_HISTORY_LIMIT, PRO_MODEL_CAPS } from "./planCatalog.js";
 
 // ── Helper: clear mock store between tests ────────────────────
 beforeEach(() => {
@@ -81,7 +81,7 @@ describe("Tier Definitions", () => {
   it("free tier has correct limits", () => {
     expect(TIERS.free.auditsPerWeek).toBe(2);
     expect(TIERS.free.marketRefreshMs).toBe(60 * 60 * 1000); // 60 min
-    expect(TIERS.free.historyLimit).toBe(12);
+    expect(TIERS.free.historyLimit).toBe(FREE_HISTORY_LIMIT);
     expect(TIERS.free.models).toEqual(["gpt-5-nano"]);
   });
 
@@ -173,7 +173,7 @@ describe('Live Gating — unpaid users stay on Free limits', () => {
 
   it("getHistoryLimit returns the free history limit", async () => {
     const limit = await getHistoryLimit();
-    expect(limit).toBe(12);
+    expect(limit).toBe(FREE_HISTORY_LIMIT);
   });
 
   it("getHistoryLimit returns the Pro 500-entry archive limit after upgrade", async () => {
