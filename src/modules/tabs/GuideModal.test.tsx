@@ -3,6 +3,7 @@
 import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { readFile } from "node:fs/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import GuideModal from "./GuideModal.js";
 
@@ -85,5 +86,18 @@ describe("GuideModal", () => {
     expect(methodSection?.textContent).toContain("Act");
     expect(methodSection?.textContent).toContain("Repeat");
     expect(methodSection?.textContent).toContain("CATALYST CASH v");
+  });
+
+  it("loads generated guides with price-neutral iOS paywall guidance", async () => {
+    await render(<GuideModal proEnabled onClose={vi.fn()} />);
+
+    const iframe = container?.querySelector('iframe[title="Catalyst Cash Guide"]') as HTMLIFrameElement | null;
+    const guideHtml = await readFile("public/CatalystCash-Guide-Pro.html", "utf8");
+
+    expect(iframe?.getAttribute("src")).toContain("CatalystCash-Guide-Pro.html");
+    expect(guideHtml).toContain("Current localized pricing and any eligible introductory offer are shown in the iOS paywall and Apple confirmation sheet.");
+    expect(guideHtml).not.toContain("$12.99");
+    expect(guideHtml).not.toContain("$119.99");
+    expect(guideHtml).not.toContain("$249.99");
   });
 });

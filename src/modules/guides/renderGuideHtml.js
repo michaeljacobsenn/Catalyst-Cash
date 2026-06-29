@@ -1036,7 +1036,7 @@ ${renderGuideCss().trimEnd()}
             <span class="section-kicker">${escapeHtml(PLAN_FACTS.pro.label)}</span>
             <h3>Expand when the app is part of your routine</h3>
             <p>More audits, more AskAI, more connected institutions, full ledger tools, and retained history.</p>
-            <div class="plan-price">Monthly ${escapeHtml(PRICING_FACTS.monthly)} · Annual ${escapeHtml(PRICING_FACTS.yearly)} · Lifetime ${escapeHtml(PRICING_FACTS.lifetime)}</div>
+            <div class="plan-price">${escapeHtml(PRICING_FACTS.guidance)}</div>
           </article>
         </div>
         <div class="plan-feature-list">

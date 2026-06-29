@@ -34,7 +34,6 @@ import { db } from "./utils.js";
 import {
   TIERS,
   IAP_PRODUCTS,
-  IAP_PRICING,
   __setGatingModeForTests,
   __resetSubscriptionCachesForTests,
   getGatingMode,
@@ -104,14 +103,6 @@ describe("IAP Constants", () => {
     expect(IAP_PRODUCTS.monthly).toBe("com.catalystcash.pro.monthly.v2");
     expect(IAP_PRODUCTS.yearly).toBe("com.catalystcash.pro.annual.v2");
     expect(IAP_PRODUCTS.lifetime).toBe("com.catalystcash.pro.lifetime.v2");
-  });
-
-  it("has display pricing", () => {
-    expect(IAP_PRICING.monthly.price).toBe("$12.99");
-    expect(IAP_PRICING.yearly.price).toBe("$119.99");
-    expect(IAP_PRICING.yearly.perMonth).toBe("$10.00");
-    expect(IAP_PRICING.yearly.savings).toBe("save $36/yr vs monthly");
-    expect(IAP_PRICING.lifetime.price).toBe("$249.99");
   });
 });
 

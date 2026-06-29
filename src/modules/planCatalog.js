@@ -37,26 +37,6 @@ export const IAP_PRODUCTS = {
   lifetime: "com.catalystcash.pro.lifetime.v2",
 };
 
-export const IAP_PRICING = {
-  monthly: { price: "$12.99", period: "month", savings: false },
-  yearly: {
-    price: "$119.99",
-    period: "year",
-    savings: "save $36/yr vs monthly",
-    perMonth: "$10.00",
-    original: "$155.88",
-    trial: "7-day free trial",
-  },
-  lifetime: {
-    price: "$249.99",
-    period: "lifetime",
-    savings: "No renewal",
-    perMonth: null,
-    original: null,
-    trial: null,
-  },
-};
-
 export const PLAN_DISPLAY = {
   free: {
     audits: `${FREE_AUDIT_LIMIT} audits per week`,

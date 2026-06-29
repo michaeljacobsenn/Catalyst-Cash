@@ -2,7 +2,6 @@ import {
   FREE_AUDIT_LIMIT,
   FREE_CHAT_LIMIT,
   FREE_HISTORY_LIMIT,
-  IAP_PRICING,
   INSTITUTION_LIMITS,
   PLAN_DISPLAY,
   PRO_DAILY_CHAT_CAP,
@@ -39,13 +38,8 @@ export const PLAN_FACTS = {
 };
 
 export const PRICING_FACTS = {
-  monthly: `${IAP_PRICING.monthly.price}/mo`,
-  yearly: `${IAP_PRICING.yearly.price}/yr`,
-  yearlyPerMonth: `${IAP_PRICING.yearly.perMonth}/mo effective`,
-  yearlySavings: IAP_PRICING.yearly.savings,
-  trial: IAP_PRICING.yearly.trial,
-  lifetime: `${IAP_PRICING.lifetime.price} once`,
-  lifetimeSavings: IAP_PRICING.lifetime.savings,
+  guidance:
+    "Monthly, annual, and lifetime options are available. Current localized pricing and any eligible introductory offer are shown in the iOS paywall and Apple confirmation sheet.",
 };
 
 export const PAYWALL_FEATURES = [
@@ -56,7 +50,7 @@ export const PAYWALL_FEATURES = [
   { label: "Transactions", free: "Preview", pro: "Search + export", icon: "📒" },
   { label: "Rewards", free: "Best card pick", pro: "Rankings + bonuses", icon: "💳" },
   { label: "Bills", free: "Track bills", pro: "Cancel + negotiation help", icon: "🔁" },
-  { label: "Pricing", free: "$0", pro: `${PRICING_FACTS.monthly}, ${PRICING_FACTS.yearly}, or ${PRICING_FACTS.lifetime}`, icon: "💵" },
+  { label: "Pricing", free: "$0", pro: "Current localized price shown in the iOS paywall", icon: "💵" },
 ];
 
 export const OVERVIEW_CARDS = [

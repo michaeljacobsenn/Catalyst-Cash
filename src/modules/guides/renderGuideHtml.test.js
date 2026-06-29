@@ -19,15 +19,16 @@ describe("renderGuideHtml", () => {
     expect(html).toContain('dataset.theme');
   });
 
-  it("renders the pro guide with all pricing tiers", () => {
+  it("renders the pro guide with price-neutral App Store guidance", () => {
     const html = renderGuideHtml("pro");
 
     expect(html).toContain("20 audits per month");
     expect(html).toContain("30 AskAI per day");
     expect(html).toContain("Up to 8 Plaid institutions");
-    expect(html).toContain("$12.99/mo");
-    expect(html).toContain("$119.99/yr");
-    expect(html).toContain("$249.99 once");
+    expect(html).toContain("Current localized pricing and any eligible introductory offer are shown in the iOS paywall and Apple confirmation sheet.");
+    expect(html).not.toContain("$12.99");
+    expect(html).not.toContain("$119.99");
+    expect(html).not.toContain("$249.99");
     expect(html).toContain("Catalyst AI with deeper planning modes");
     expect(html).toContain("500-entry audit archive");
     expect(html).toContain("Tools by job, not by tab");
