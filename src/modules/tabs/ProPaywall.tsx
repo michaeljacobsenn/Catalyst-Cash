@@ -11,10 +11,14 @@ import { getPaywallConfig } from "../appConfig.js";
 import { type ExperimentArm, getExperimentArm } from "../experiments.js";
 import { Check, Shield, Sparkles } from "../icons.js";
 import { haptic } from "../haptics.js";
-import { IAP_PRICING } from "../subscription.js";
 import { log } from "../logger.js";
 import PaywallProofHeader from "./PaywallProofHeader.js";
 import { PAYWALL_CONTEXT, PRO_VALUE_PILLARS, orderUnlocksForDisplay } from "./proPaywall/copy.js";
+import {
+  buildProPricingPresentation,
+  type ProPlanKey,
+  type ResolvedProPurchaseOption,
+} from "./proPaywall/pricing.js";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
 import TrustSummarySheet from "../trust/TrustSummarySheet.js";
 import { Card } from "../ui.js";
@@ -37,15 +41,9 @@ interface LocalToastApi {
   info?: (message: string) => void;
 }
 
-type PlanKey = "yearly" | "monthly" | "lifetime";
+type PlanKey = ProPlanKey;
 type PaywallLayoutVariant = "feature_led" | "proof_led";
-const PLAN_DISPLAY_ORDER: PlanKey[] = ["monthly", "yearly", "lifetime"];
-const REVIEW_ENABLED_PLAN_KEYS: PlanKey[] = PLAN_DISPLAY_ORDER;
-const FALLBACK_PLAN_KEYS: PlanKey[] = PLAN_DISPLAY_ORDER;
-
-function orderPlansForDisplay(plans: PlanKey[]): PlanKey[] {
-  return PLAN_DISPLAY_ORDER.filter(planKey => plans.includes(planKey));
-}
+type PricingStatus = "loading" | "ready" | "unavailable" | "unsupported";
 
 function getDaysSinceLedgerPreview(seenAt: unknown) {
   const timestamp = Number(seenAt);
@@ -68,64 +66,14 @@ export async function trackLedgerPreviewUpgrade(plan: PlanKey) {
   }
 }
 
-const PLAN_COPY: Record<PlanKey, {
-  shortName: string;
-  subtitle: string;
-  badge: string | null;
-  note: string;
-  purchaseSummary: string;
-  selectedMeta: string;
-  cta: string;
-  legal: string;
-}> = {
-  monthly: {
-    shortName: "Monthly",
-    subtitle: "Flexible access",
-    badge: null,
-    note:
-      "Best when you want full Pro for a single month or want to test whether deeper capacity earns a place in your routine.",
-    purchaseSummary:
-      "Full Pro for one month: more AI capacity, deeper reasoning, full archive, and broader account coverage without an annual commitment.",
-    selectedMeta: "Lower upfront cost · cancel anytime",
-    cta: `Start Monthly for ${IAP_PRICING.monthly.price}/mo`,
-    legal:
-      "Catalyst Cash Pro Monthly is $12.99 for 1 month. Payment is charged to your Apple ID. Subscription auto-renews unless cancelled at least 24 hours before the end of the current period.",
-  },
-  yearly: {
-    shortName: "Annual",
-    subtitle: "Best value",
-    badge: IAP_PRICING.yearly.savings,
-    note:
-      "Best when an annual plan is available and you expect Catalyst to become part of your weekly routine.",
-    purchaseSummary:
-      "Keep Pro active for a full annual cycle so audits, Ask AI, and history stay continuous.",
-    selectedMeta: "Annual access",
-    cta: `Start Free Trial, then ${IAP_PRICING.yearly.price}/yr`,
-    legal:
-      "Catalyst Cash Pro Annual is $119.99 for 1 year. Payment is charged to your Apple ID. Subscription auto-renews unless cancelled at least 24 hours before the end of the current period.",
-  },
-  lifetime: {
-    shortName: "Lifetime",
-    subtitle: "Pay once",
-    badge: "Best value · No renewal",
-    note:
-      "Best if Catalyst becomes your long-term finance system. One purchase unlocks every current Pro feature and costs less than roughly 20 months of monthly Pro.",
-    purchaseSummary:
-      "Pay once for every current Pro feature, then keep the same premium workflow without subscription renewal decisions.",
-    selectedMeta: "Pay once · no subscription renewal",
-    cta: `Unlock Lifetime Pro for ${IAP_PRICING.lifetime.price}`,
-    legal:
-      "Catalyst Cash Pro Lifetime is a one-time $249.99 purchase. Payment is charged to your Apple ID and does not auto-renew.",
-  },
-};
-
 function resolveRequestedVariant(value: unknown): PaywallLayoutVariant {
   return value === "proof_led" ? "proof_led" : "feature_led";
 }
 
 export default function ProPaywall({ onClose, source = "default" }: ProPaywallProps) {
   const [plan, setPlan] = useState<PlanKey>("yearly");
-  const [availablePlans, setAvailablePlans] = useState<PlanKey[]>(FALLBACK_PLAN_KEYS);
+  const [pricingStatus, setPricingStatus] = useState<PricingStatus>("loading");
+  const [purchaseOptions, setPurchaseOptions] = useState<ResolvedProPurchaseOption[]>([]);
   const [purchasing, setPurchasing] = useState(false);
   const [dragY, setDragY] = useState(0);
   const [closing, setClosing] = useState(false);
@@ -134,6 +82,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const dragOffset = useRef(0);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const paywallViewTrackedRef = useRef(false);
+  const pricingRequestRef = useRef(0);
   const appWindow = window as Window & { toast?: LocalToastApi };
   const context = PAYWALL_CONTEXT[source as keyof typeof PAYWALL_CONTEXT] || PAYWALL_CONTEXT.default;
   const paywallConfig = getPaywallConfig();
@@ -150,10 +99,31 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const effectiveLayoutVariant: PaywallLayoutVariant = proofQualifies ? "proof_led" : "feature_led";
   const paywallViewReady = !experimentResolving && (requestedVariant !== "proof_led" || !valueProof.loading);
   const orderedProUnlocks = useMemo(() => orderUnlocksForDisplay(paywallConfig.featureOrder), [paywallConfig.featureOrder]);
-  const selectedPlanCopy = PLAN_COPY[plan];
-  const selectedPlanPrice =
-    plan === "yearly" ? `${IAP_PRICING.yearly.price}/yr` : plan === "lifetime" ? IAP_PRICING.lifetime.price : `${IAP_PRICING.monthly.price}/mo`;
+  const pricingPresentation = useMemo(() => buildProPricingPresentation(purchaseOptions), [purchaseOptions]);
+  const availablePlans = useMemo(() => pricingPresentation.plans.map(item => item.plan), [pricingPresentation.plans]);
+  const selectedPlanCopy = pricingPresentation.byPlan[plan] || null;
   const gridTemplateColumns = availablePlans.length === 1 ? "1fr" : `repeat(${availablePlans.length}, minmax(0, 1fr))`;
+
+  const refreshPricing = useCallback(async () => {
+    const requestId = ++pricingRequestRef.current;
+    setPricingStatus("loading");
+    setPurchaseOptions([]);
+    try {
+      const mod = await loadRevenueCat();
+      const result = await mod.getProPurchaseOptions?.();
+      if (pricingRequestRef.current !== requestId) return;
+      const options = Array.isArray(result?.options) ? result.options as ResolvedProPurchaseOption[] : [];
+      const presentation = buildProPricingPresentation(options);
+      if (result?.status === "ready" && presentation.plans.length > 0) {
+        setPurchaseOptions(options);
+        setPricingStatus("ready");
+        return;
+      }
+      setPricingStatus(result?.status === "unsupported" ? "unsupported" : "unavailable");
+    } catch {
+      if (pricingRequestRef.current === requestId) setPricingStatus("unavailable");
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -189,28 +159,15 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   }, [effectiveLayoutVariant, paywallExperimentArm, paywallViewReady, requestedVariant, source]);
 
   useEffect(() => {
-    let cancelled = false;
-    loadRevenueCat()
-      .then(async mod => {
-        const plans = await mod.getAvailableProPlans?.();
-        if (cancelled || !Array.isArray(plans)) return;
-        const normalized = plans.filter(
-          (p): p is PlanKey => (p === "monthly" || p === "yearly" || p === "lifetime") && REVIEW_ENABLED_PLAN_KEYS.includes(p),
-        );
-        const ordered = orderPlansForDisplay(normalized);
-        setAvailablePlans(ordered.length ? ordered : FALLBACK_PLAN_KEYS);
-      })
-      .catch(() => {
-        if (!cancelled) setAvailablePlans(FALLBACK_PLAN_KEYS);
-      });
+    void refreshPricing();
     return () => {
-      cancelled = true;
+      pricingRequestRef.current += 1;
     };
-  }, []);
+  }, [refreshPricing]);
 
   useEffect(() => {
-    if (!availablePlans.includes(plan)) {
-      setPlan(availablePlans.includes("yearly") ? "yearly" : availablePlans[0] || "monthly");
+    if (availablePlans.length > 0 && !availablePlans.includes(plan)) {
+      setPlan(availablePlans.includes("yearly") ? "yearly" : availablePlans[0] as PlanKey);
     }
   }, [availablePlans, plan]);
 
@@ -286,11 +243,21 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   }, [finishDrag]);
 
   const handlePurchase = async () => {
+    if (!selectedPlanCopy) return;
     haptic.medium();
     setPurchasing(true);
     try {
       const { purchaseProPlan } = await loadRevenueCat();
-      const result = await purchaseProPlan(plan);
+      const purchaseDisplayedOption = purchaseProPlan as unknown as (selection: {
+        plan: PlanKey;
+        purchaseToken: string;
+        productId: string;
+      }) => Promise<boolean | null | { status: string }>;
+      const result = await purchaseDisplayedOption({
+        plan,
+        purchaseToken: selectedPlanCopy.option.purchaseToken,
+        productId: selectedPlanCopy.option.product.identifier,
+      });
       if (result === true) {
         appWindow.toast?.success?.("Welcome to Catalyst Cash Pro!");
         if (plan === "yearly") {
@@ -302,6 +269,9 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           void trackLedgerPreviewUpgrade(plan);
         }
         onClose();
+      } else if (result && typeof result === "object" && result.status === "pricing_changed") {
+        appWindow.toast?.info?.("App Store pricing changed. Review the refreshed terms before purchasing.");
+        await refreshPricing();
       } else if (result === null) {
         appWindow.toast?.info?.("In-App Purchases are only available in the iOS app.");
       }
@@ -435,7 +405,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             display={valueProof.display}
             headlineTemplates={[paywallConfig.headline, valueProof.config?.copyTemplates?.paywall]}
             subheadline={paywallConfig.subheadline}
-            annualPrice={IAP_PRICING.yearly.price}
+            annualPrice={pricingPresentation.byPlan.yearly?.priceString || ""}
           />
         ) : (
           <>
@@ -553,7 +523,85 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           </>
         )}
 
-        {/* ═══ PRICING CARDS — Psychology-driven layout ═══ */}
+        {pricingStatus !== "ready" || !selectedPlanCopy ? (
+          <Card
+            data-paywall-pricing-state={pricingStatus}
+            style={{
+              marginBottom: 16,
+              padding: "18px 0 14px",
+              background: "transparent",
+              border: "none",
+              borderTop: `1px solid ${T.border.subtle}`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              borderRadius: 0,
+              textAlign: "center",
+            }}
+          >
+            <div style={{ fontSize: 14, fontWeight: 850, color: T.text.primary }}>
+              {pricingStatus === "loading" ? "Loading App Store pricing…" : "App Store pricing unavailable"}
+            </div>
+            <div style={{ margin: "7px auto 14px", maxWidth: 360, fontSize: 11.5, lineHeight: 1.5, color: T.text.secondary }}>
+              {pricingStatus === "unsupported"
+                ? "Open Catalyst Cash on iOS to view your current App Store price."
+                : pricingStatus === "loading"
+                  ? "Checking the current products and terms from Apple."
+                  : "Check your connection and retry. No purchase can start until Apple returns the current product terms."}
+            </div>
+            <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                data-paywall-purchase-disabled="true"
+                disabled
+                style={{
+                  minHeight: 44,
+                  padding: "10px 16px",
+                  border: `1px solid ${T.border.subtle}`,
+                  background: T.bg.card,
+                  color: T.text.muted,
+                  fontWeight: 750,
+                  cursor: "not-allowed",
+                  opacity: 0.7,
+                }}
+              >
+                Purchase unavailable
+              </button>
+              {pricingStatus === "unavailable" ? (
+                <button
+                  type="button"
+                  onClick={() => void refreshPricing()}
+                  style={{
+                    minHeight: 44,
+                    padding: "10px 16px",
+                    border: `1px solid ${T.accent.primary}`,
+                    background: `${T.accent.primary}12`,
+                    color: T.accent.primary,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                  }}
+                >
+                  Retry App Store Pricing
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={handleRestore}
+                style={{
+                  minHeight: 44,
+                  padding: "10px 16px",
+                  border: `1px solid ${T.border.subtle}`,
+                  background: "transparent",
+                  color: T.text.secondary,
+                  fontWeight: 750,
+                  cursor: "pointer",
+                }}
+              >
+                Restore Purchases
+              </button>
+            </div>
+          </Card>
+        ) : (
+          <>
+        {/* ═══ PRICING CARDS — StoreKit-driven layout ═══ */}
         <style>{`
           @keyframes pricingShimmer {
             0% { transform: translateX(-100%) rotate(-12deg); }
@@ -565,8 +613,8 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
           }
         `}</style>
         <div style={{ display: "grid", gridTemplateColumns, gap: 10, marginBottom: 14, alignItems: "stretch" }}>
-          {availablePlans.map(p => {
-            const pricing = IAP_PRICING[p];
+          {pricingPresentation.plans.map(pricing => {
+            const p = pricing.plan;
             const active = plan === p;
             const isYearly = p === "yearly";
             const isLifetime = p === "lifetime";
@@ -670,7 +718,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                         fontFamily: T.font.mono,
                       }}
                     >
-                      BEST VALUE
+                      {pricing.savingsLabel || "ANNUAL"}
                     </span>
                   </div>
                 ) : (
@@ -726,7 +774,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                     zIndex: 1,
                   }}
                 >
-                  {pricing.price}
+                  {pricing.priceString}
                 </div>
 
                 {/* Period */}
@@ -740,11 +788,11 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                     zIndex: 1,
                   }}
                 >
-                  {isMonthly ? "per month" : isYearly ? "per year" : "one-time purchase"}
+                  {pricing.periodLabel}
                 </div>
 
-                {/* Annual: per-day pill + trial */}
-                {isYearly && (
+                {/* Annual: StoreKit monthly equivalent + eligible intro */}
+                {isYearly && pricing.monthlyEquivalent ? (
                   <div
                     style={{
                       fontSize: 10.5,
@@ -760,10 +808,10 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                       zIndex: 1,
                     }}
                   >
-                    Just $0.33/day
+                    {pricing.monthlyEquivalent}
                   </div>
-                )}
-                {pricing.trial && (
+                ) : null}
+                {pricing.introLabel && (
                   <div
                     style={{
                       display: "flex",
@@ -795,7 +843,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                         color: T.status.green,
                       }}
                     >
-                      {pricing.trial}
+                      {pricing.introLabel}
                     </span>
                   </div>
                 )}
@@ -803,21 +851,23 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                 {/* Lifetime: reframe to months */}
                 {isLifetime && (
                   <>
-                    <div
-                      style={{
-                        fontSize: 9,
-                        color: accent,
-                        fontWeight: 700,
-                        fontFamily: T.font.mono,
-                        lineHeight: 1.15,
-                        opacity: 0.8,
-                        marginTop: 2,
-                        position: "relative",
-                        zIndex: 1,
-                      }}
-                    >
-                      ≈ 19 months of monthly
-                    </div>
+                    {pricing.comparisonLabel ? (
+                      <div
+                        style={{
+                          fontSize: 9,
+                          color: accent,
+                          fontWeight: 700,
+                          fontFamily: T.font.mono,
+                          lineHeight: 1.15,
+                          opacity: 0.8,
+                          marginTop: 2,
+                          position: "relative",
+                          zIndex: 1,
+                        }}
+                      >
+                        {pricing.comparisonLabel}
+                      </div>
+                    ) : null}
                     <div
                       style={{
                         width: "100%",
@@ -928,7 +978,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
                 SELECTED PLAN
               </div>
               <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary, marginTop: 2 }}>
-                {selectedPlanPrice}
+                {selectedPlanCopy.selectedPrice}
               </div>
             </div>
             <div style={{ fontSize: 11, color: T.text.secondary, textAlign: "right", lineHeight: 1.45, maxWidth: 180 }}>
@@ -1020,6 +1070,8 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             {selectedPlanCopy.legal}
           </p>
         </Card>
+          </>
+        )}
 
         <Card style={{ marginBottom: 12, padding: "16px 0 14px", overflow: "hidden", background: "transparent", border: "none", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}`, borderRadius: 0 }}>
           <div style={{ marginBottom: 12 }}>
