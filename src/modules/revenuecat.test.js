@@ -5,6 +5,31 @@ const IAP_PRODUCTS = {
   yearly: "com.catalystcash.pro.annual.v2",
   lifetime: "com.catalystcash.pro.lifetime.v2",
 };
+const INTRO_ELIGIBILITY_STATUS = {
+  INTRO_ELIGIBILITY_STATUS_UNKNOWN: 0,
+  INTRO_ELIGIBILITY_STATUS_INELIGIBLE: 1,
+  INTRO_ELIGIBILITY_STATUS_ELIGIBLE: 2,
+  INTRO_ELIGIBILITY_STATUS_NO_INTRO_OFFER_EXISTS: 3,
+};
+
+function storeProduct(plan, overrides = {}) {
+  const isLifetime = plan === "lifetime";
+  const defaults = {
+    identifier: IAP_PRODUCTS[plan],
+    title: `Catalyst Cash Pro ${plan === "yearly" ? "Annual" : plan[0].toUpperCase() + plan.slice(1)}`,
+    price: plan === "monthly" ? 12.99 : plan === "yearly" ? 119.99 : 249.99,
+    priceString: plan === "monthly" ? "$12.99" : plan === "yearly" ? "$119.99" : "$249.99",
+    currencyCode: "USD",
+    subscriptionPeriod: isLifetime ? null : plan === "monthly" ? "P1M" : "P1Y",
+    pricePerWeekString: null,
+    pricePerMonthString: plan === "yearly" ? "$10.00" : null,
+    pricePerYearString: null,
+    introPrice: null,
+    productCategory: isLifetime ? "NON_SUBSCRIPTION" : "SUBSCRIPTION",
+    productType: isLifetime ? "NON_CONSUMABLE" : "AUTO_RENEWABLE_SUBSCRIPTION",
+  };
+  return { ...defaults, ...overrides };
+}
 
 async function loadRevenueCatModule(overrides = {}) {
   vi.resetModules();
@@ -26,6 +51,9 @@ async function loadRevenueCatModule(overrides = {}) {
     })),
     purchasePackage: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
     purchaseStoreProduct: vi.fn(async () => ({ customerInfo: { entitlements: { active: {} } } })),
+    checkTrialOrIntroductoryPriceEligibility: vi.fn(async ({ productIdentifiers }) => Object.fromEntries(
+      productIdentifiers.map(productId => [productId, { status: INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_NO_INTRO_OFFER_EXISTS }]),
+    )),
     setLogLevel: vi.fn(async () => undefined),
     configure: vi.fn(async () => undefined),
     logIn: vi.fn(async ({ appUserID }) => ({
@@ -63,6 +91,7 @@ async function loadRevenueCatModule(overrides = {}) {
   }));
 
   vi.doMock("@revenuecat/purchases-capacitor", () => ({
+    INTRO_ELIGIBILITY_STATUS,
     LOG_LEVEL: { WARN: "WARN" },
     PURCHASES_ERROR_CODE: {
       PURCHASE_CANCELLED_ERROR: "1",
@@ -171,6 +200,178 @@ describe("revenuecat", () => {
     expect(purchases.purchasePackage).toHaveBeenCalledWith({
       aPackage: expect.objectContaining({ identifier: "$rc_annual" }),
     });
+  });
+
+  it("resolves localized package metadata, direct StoreKit fallback, and eligible intro state", async () => {
+    const monthly = storeProduct("monthly", { price: 11.99, priceString: "11,99 €", currencyCode: "EUR" });
+    const annual = storeProduct("yearly", {
+      price: 99.99,
+      priceString: "99,99 €",
+      currencyCode: "EUR",
+      pricePerMonthString: "8,33 €",
+      introPrice: {
+        price: 0,
+        priceString: "0,00 €",
+        cycles: 1,
+        period: "P1W",
+        periodUnit: "WEEK",
+        periodNumberOfUnits: 1,
+      },
+    });
+    const lifetime = storeProduct("lifetime", { price: 229.99, priceString: "229,99 €", currencyCode: "EUR" });
+    const { mod, purchases } = await loadRevenueCatModule({
+      purchases: {
+        getOfferings: vi.fn(async () => ({
+          current: {
+            monthly: { identifier: "$rc_monthly", offeringIdentifier: "current", product: monthly },
+            annual: { identifier: "$rc_annual", offeringIdentifier: "current", product: annual },
+          },
+        })),
+        getProducts: vi.fn(async () => ({ products: [monthly, annual, lifetime] })),
+        checkTrialOrIntroductoryPriceEligibility: vi.fn(async () => ({
+          [IAP_PRODUCTS.monthly]: { status: INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_NO_INTRO_OFFER_EXISTS },
+          [IAP_PRODUCTS.yearly]: { status: INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE },
+        })),
+      },
+    });
+
+    await mod.initRevenueCat();
+    const result = await mod.getProPurchaseOptions();
+
+    expect(result.status).toBe("ready");
+    expect(result.options).toHaveLength(3);
+    expect(result.options.find(option => option.plan === "yearly")).toMatchObject({
+      source: "package",
+      packageIdentifier: "$rc_annual",
+      offeringIdentifier: "current",
+      introEligibilityStatus: "eligible",
+      product: {
+        identifier: IAP_PRODUCTS.yearly,
+        price: 99.99,
+        priceString: "99,99 €",
+        currencyCode: "EUR",
+        subscriptionPeriod: "P1Y",
+        introPrice: { price: 0, period: "P1W" },
+      },
+    });
+    expect(result.options.find(option => option.plan === "lifetime")).toMatchObject({
+      source: "store_product",
+      product: { identifier: IAP_PRODUCTS.lifetime, productType: "NON_CONSUMABLE" },
+    });
+    expect(purchases.checkTrialOrIntroductoryPriceEligibility).toHaveBeenCalledWith({
+      productIdentifiers: [IAP_PRODUCTS.yearly, IAP_PRODUCTS.monthly],
+    });
+  });
+
+  it("fails closed for incomplete StoreKit display metadata", async () => {
+    const incompleteAnnual = storeProduct("yearly", { priceString: "" });
+    const { mod } = await loadRevenueCatModule({
+      purchases: {
+        getOfferings: vi.fn(async () => ({
+          current: { annual: { identifier: "$rc_annual", product: incompleteAnnual } },
+        })),
+        getProducts: vi.fn(async () => ({ products: [] })),
+      },
+    });
+
+    await mod.initRevenueCat();
+    await expect(mod.getProPurchaseOptions()).resolves.toEqual({ status: "unavailable", options: [] });
+  });
+
+  it("treats failed introductory eligibility as unknown", async () => {
+    const annual = storeProduct("yearly", {
+      introPrice: { price: 0, priceString: "$0.00", cycles: 1, period: "P1W", periodUnit: "WEEK", periodNumberOfUnits: 1 },
+    });
+    const { mod } = await loadRevenueCatModule({
+      purchases: {
+        getOfferings: vi.fn(async () => ({ current: { annual: { identifier: "$rc_annual", product: annual } } })),
+        getProducts: vi.fn(async () => ({ products: [] })),
+        checkTrialOrIntroductoryPriceEligibility: vi.fn(async () => {
+          throw new Error("eligibility unavailable");
+        }),
+      },
+    });
+
+    await mod.initRevenueCat();
+    const result = await mod.getProPurchaseOptions();
+    expect(result.options[0]).toMatchObject({ plan: "yearly", introEligibilityStatus: "unknown" });
+  });
+
+  it("purchases the exact retained package after its product metadata re-checks", async () => {
+    const annual = storeProduct("yearly");
+    const annualPackage = { identifier: "$rc_annual", offeringIdentifier: "current", product: annual };
+    const activeCustomerInfo = {
+      entitlements: { active: { "Catalyst Cash Pro": { productIdentifier: IAP_PRODUCTS.yearly, expirationDate: "2099-01-01T00:00:00.000Z" } } },
+    };
+    const { mod, purchases } = await loadRevenueCatModule({
+      purchases: {
+        getOfferings: vi.fn(async () => ({ current: { annual: annualPackage } })),
+        getProducts: vi.fn(async () => ({ products: [] })),
+        purchasePackage: vi.fn(async () => ({ customerInfo: activeCustomerInfo })),
+      },
+    });
+
+    await mod.initRevenueCat();
+    const result = await mod.getProPurchaseOptions();
+    const option = result.options.find(item => item.plan === "yearly");
+
+    await expect(mod.purchaseProPlan({
+      plan: option.plan,
+      purchaseToken: option.purchaseToken,
+      productId: option.product.identifier,
+    })).resolves.toBe(true);
+    expect(purchases.purchasePackage).toHaveBeenCalledWith({ aPackage: annualPackage });
+  });
+
+  it("purchases the exact retained direct StoreKit product after its metadata re-checks", async () => {
+    const annual = storeProduct("yearly");
+    const activeCustomerInfo = {
+      entitlements: { active: { "Catalyst Cash Pro": { productIdentifier: IAP_PRODUCTS.yearly, expirationDate: "2099-01-01T00:00:00.000Z" } } },
+    };
+    const { mod, purchases } = await loadRevenueCatModule({
+      purchases: {
+        getOfferings: vi.fn(async () => ({ current: null })),
+        getProducts: vi.fn(async () => ({ products: [annual] })),
+        purchaseStoreProduct: vi.fn(async () => ({ customerInfo: activeCustomerInfo })),
+      },
+    });
+
+    await mod.initRevenueCat();
+    const result = await mod.getProPurchaseOptions();
+    const option = result.options.find(item => item.plan === "yearly");
+
+    await expect(mod.purchaseProPlan({
+      plan: option.plan,
+      purchaseToken: option.purchaseToken,
+      productId: option.product.identifier,
+    })).resolves.toBe(true);
+    expect(purchases.purchaseStoreProduct).toHaveBeenCalledWith({ product: annual });
+  });
+
+  it("refreshes without purchasing when the displayed package changes before purchase", async () => {
+    const displayedAnnual = storeProduct("yearly");
+    const changedAnnual = storeProduct("yearly", { identifier: "com.catalystcash.pro.annual.changed", price: 109.99, priceString: "$109.99" });
+    const getOfferings = vi.fn()
+      .mockResolvedValueOnce({ current: { annual: { identifier: "$rc_annual", product: displayedAnnual } } })
+      .mockResolvedValueOnce({ current: { annual: { identifier: "$rc_annual", product: changedAnnual } } });
+    const { mod, purchases } = await loadRevenueCatModule({
+      purchases: {
+        getOfferings,
+        getProducts: vi.fn(async () => ({ products: [] })),
+      },
+    });
+
+    await mod.initRevenueCat();
+    const result = await mod.getProPurchaseOptions();
+    const option = result.options.find(item => item.plan === "yearly");
+
+    await expect(mod.purchaseProPlan({
+      plan: option.plan,
+      purchaseToken: option.purchaseToken,
+      productId: option.product.identifier,
+    })).resolves.toEqual({ status: "pricing_changed" });
+    expect(purchases.purchasePackage).not.toHaveBeenCalled();
+    expect(purchases.purchaseStoreProduct).not.toHaveBeenCalled();
   });
 
   it("shows annual and lifetime when direct StoreKit products are available outside the current offering", async () => {

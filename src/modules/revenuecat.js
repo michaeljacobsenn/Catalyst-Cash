@@ -1,6 +1,6 @@
   import { Browser } from "@capacitor/browser";
   import { Capacitor } from "@capacitor/core";
-  import { LOG_LEVEL,Purchases,PURCHASES_ERROR_CODE } from "@revenuecat/purchases-capacitor";
+  import { INTRO_ELIGIBILITY_STATUS,LOG_LEVEL,Purchases,PURCHASES_ERROR_CODE } from "@revenuecat/purchases-capacitor";
   import { log } from "./logger.js";
   import { activatePro,deactivatePro,getOrCreateDeviceId,IAP_PRODUCTS } from "./subscription.js";
 
@@ -21,6 +21,8 @@ const PLAN_PRODUCT_IDS = {
 const PRODUCT_PLAN_BY_ID = new Map(
   Object.entries(PLAN_PRODUCT_IDS).map(([plan, productId]) => [productId, plan]),
 );
+const resolvedPurchaseTargets = new Map();
+let purchaseTargetRevision = 0;
 
 function getRevenueCatApiKey() {
   return String(import.meta.env.VITE_REVENUECAT_KEY || "").trim() || null;
@@ -79,6 +81,99 @@ function normalizeStoreProductId(product) {
 
 function getPackageProductId(pkg) {
   return normalizeStoreProductId(pkg?.product) || String(pkg?.productIdentifier || "").trim();
+}
+
+function normalizeIntroEligibilityStatus(status) {
+  if (status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE) return "eligible";
+  if (status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_INELIGIBLE) return "ineligible";
+  if (status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_NO_INTRO_OFFER_EXISTS) return "no_intro_offer";
+  return "unknown";
+}
+
+function hasCompleteStoreProductMetadata(product, plan) {
+  if (!normalizeStoreProductId(product)) return false;
+  if (!String(product?.title || "").trim()) return false;
+  if (!Number.isFinite(Number(product?.price)) || Number(product.price) < 0) return false;
+  if (!String(product?.priceString || "").trim()) return false;
+  if (!String(product?.currencyCode || "").trim()) return false;
+  if (plan === "lifetime") {
+    return product?.productType === "NON_CONSUMABLE" || product?.productCategory === "NON_SUBSCRIPTION";
+  }
+  return Boolean(String(product?.subscriptionPeriod || "").trim())
+    && (product?.productType === "AUTO_RENEWABLE_SUBSCRIPTION" || product?.productCategory === "SUBSCRIPTION");
+}
+
+function normalizeIntroPrice(introPrice) {
+  if (!introPrice || typeof introPrice !== "object") return null;
+  const price = Number(introPrice.price);
+  const cycles = Number(introPrice.cycles);
+  const periodNumberOfUnits = Number(introPrice.periodNumberOfUnits);
+  if (!Number.isFinite(price) || price < 0) return null;
+  if (!String(introPrice.priceString || "").trim()) return null;
+  if (!Number.isFinite(cycles) || cycles < 1) return null;
+  if (!String(introPrice.period || "").trim()) return null;
+  return {
+    price,
+    priceString: String(introPrice.priceString),
+    cycles,
+    period: String(introPrice.period),
+    periodUnit: String(introPrice.periodUnit || ""),
+    periodNumberOfUnits: Number.isFinite(periodNumberOfUnits) ? periodNumberOfUnits : null,
+  };
+}
+
+function snapshotStoreProduct(product) {
+  return {
+    identifier: normalizeStoreProductId(product),
+    title: String(product?.title || "").trim(),
+    price: Number(product?.price),
+    priceString: String(product?.priceString || "").trim(),
+    currencyCode: String(product?.currencyCode || "").trim().toUpperCase(),
+    subscriptionPeriod: product?.subscriptionPeriod ? String(product.subscriptionPeriod) : null,
+    pricePerWeekString: product?.pricePerWeekString ? String(product.pricePerWeekString) : null,
+    pricePerMonthString: product?.pricePerMonthString ? String(product.pricePerMonthString) : null,
+    pricePerYearString: product?.pricePerYearString ? String(product.pricePerYearString) : null,
+    productCategory: product?.productCategory ? String(product.productCategory) : null,
+    productType: product?.productType ? String(product.productType) : null,
+    introPrice: normalizeIntroPrice(product?.introPrice),
+  };
+}
+
+function storeProductSignature(product) {
+  const snapshot = snapshotStoreProduct(product);
+  return JSON.stringify([
+    snapshot.identifier,
+    snapshot.title,
+    snapshot.price,
+    snapshot.priceString,
+    snapshot.currencyCode,
+    snapshot.subscriptionPeriod,
+    snapshot.productCategory,
+    snapshot.productType,
+    snapshot.introPrice,
+  ]);
+}
+
+function retainPurchaseTarget({ plan, source, target, product, packageIdentifier = null, offeringIdentifier = null, introEligibilityStatus = "unknown" }) {
+  if (!hasCompleteStoreProductMetadata(product, plan)) return null;
+  const productSnapshot = snapshotStoreProduct(product);
+  const purchaseToken = `${++purchaseTargetRevision}:${plan}:${source}:${productSnapshot.identifier}`;
+  resolvedPurchaseTargets.set(purchaseToken, {
+    plan,
+    source,
+    target,
+    productId: productSnapshot.identifier,
+    productSignature: storeProductSignature(product),
+  });
+  return {
+    plan,
+    source,
+    purchaseToken,
+    product: productSnapshot,
+    packageIdentifier,
+    offeringIdentifier,
+    introEligibilityStatus,
+  };
 }
 
 function addPlan(plans, plan) {
@@ -565,6 +660,91 @@ export async function getAvailableProPlans() {
   return plans.length ? sortPlans(plans) : ["monthly"];
 }
 
+async function getIntroEligibilityByProductId(candidates) {
+  const defaultStatuses = new Map(candidates.map(({ product }) => [normalizeStoreProductId(product), "unknown"]));
+  const productIdentifiers = candidates
+    .filter(({ plan }) => plan !== "lifetime")
+    .map(({ product }) => normalizeStoreProductId(product))
+    .filter(Boolean);
+  if (!productIdentifiers.length || typeof Purchases.checkTrialOrIntroductoryPriceEligibility !== "function") {
+    return defaultStatuses;
+  }
+
+  try {
+    const eligibility = await withRevenueCatTimeout(
+      () => Purchases.checkTrialOrIntroductoryPriceEligibility({ productIdentifiers }),
+      "RevenueCat intro eligibility"
+    );
+    for (const productId of productIdentifiers) {
+      defaultStatuses.set(productId, normalizeIntroEligibilityStatus(eligibility?.[productId]?.status));
+    }
+  } catch (error) {
+    log.warn("revenuecat", "Could not resolve introductory offer eligibility", {
+      error: error instanceof Error ? error.message : "unknown",
+    });
+  }
+  return defaultStatuses;
+}
+
+export async function getProPurchaseOptions() {
+  if (!isNative) return { status: "unsupported", options: [] };
+  if (!getRevenueCatApiKey()) return { status: "unavailable", options: [] };
+
+  if (!revenueCatConfigured) {
+    await initRevenueCat();
+  }
+  if (!revenueCatConfigured) return { status: "unavailable", options: [] };
+
+  const [offeringsResult, productsResult] = await Promise.allSettled([
+    withRevenueCatTimeout(() => Purchases.getOfferings(), "RevenueCat getOfferings"),
+    getStoreProductsByPlan(),
+  ]);
+  if (offeringsResult.status === "rejected") {
+    log.warn("revenuecat", "Could not resolve Pro purchase Offering", {
+      error: offeringsResult.reason instanceof Error ? offeringsResult.reason.message : "unknown",
+    });
+  }
+  if (productsResult.status === "rejected") {
+    log.warn("revenuecat", "Could not resolve Pro StoreKit products", {
+      error: productsResult.reason instanceof Error ? productsResult.reason.message : "unknown",
+    });
+  }
+
+  const offering = offeringsResult.status === "fulfilled" ? offeringsResult.value?.current || null : null;
+  const productsByPlan = productsResult.status === "fulfilled" ? productsResult.value : new Map();
+  const candidates = [];
+  for (const plan of PLAN_ORDER) {
+    const pkg = getPreferredPackageForPlan(offering, plan);
+    if (pkg?.product) {
+      candidates.push({
+        plan,
+        source: "package",
+        target: pkg,
+        product: pkg.product,
+        packageIdentifier: String(pkg.identifier || "").trim() || null,
+        offeringIdentifier: String(pkg.offeringIdentifier || pkg.presentedOfferingContext?.offeringIdentifier || "").trim() || null,
+      });
+      continue;
+    }
+    const product = productsByPlan.get(plan);
+    if (product) {
+      candidates.push({ plan, source: "store_product", target: product, product });
+    }
+  }
+
+  const completeCandidates = candidates.filter(({ plan, product }) => hasCompleteStoreProductMetadata(product, plan));
+  const introEligibilityByProductId = await getIntroEligibilityByProductId(completeCandidates);
+  resolvedPurchaseTargets.clear();
+  const options = completeCandidates
+    .map(candidate => retainPurchaseTarget({
+      ...candidate,
+      introEligibilityStatus: introEligibilityByProductId.get(normalizeStoreProductId(candidate.product)) || "unknown",
+    }))
+    .filter(Boolean);
+
+  return options.length ? { status: "ready", options } : { status: "unavailable", options: [] };
+}
+
 async function getCurrentOfferingForPurchase() {
   try {
     const offerings = await withRevenueCatTimeout(
@@ -580,7 +760,38 @@ async function getCurrentOfferingForPurchase() {
   }
 }
 
-export async function purchaseProPlan(plan = "monthly") {
+async function recheckRetainedPurchaseTarget(retainedTarget) {
+  let product = null;
+  if (retainedTarget.source === "package") {
+    const currentOffering = await getCurrentOfferingForPurchase();
+    product = getPreferredPackageForPlan(currentOffering, retainedTarget.plan)?.product || null;
+  } else {
+    try {
+      product = (await getStoreProductsByPlan()).get(retainedTarget.plan) || null;
+    } catch (error) {
+      log.warn("revenuecat", `Could not re-check ${retainedTarget.plan} StoreKit product`, {
+        error: error instanceof Error ? error.message : "unknown",
+      });
+    }
+  }
+  return normalizeStoreProductId(product) === retainedTarget.productId
+    && storeProductSignature(product) === retainedTarget.productSignature;
+}
+
+async function purchaseRetainedTarget(retainedTarget) {
+  if (retainedTarget.source === "package") {
+    return Purchases.purchasePackage({ aPackage: retainedTarget.target });
+  }
+  if (typeof Purchases.purchaseStoreProduct !== "function") {
+    throw new Error("RevenueCat direct StoreKit purchase is unavailable");
+  }
+  log.info("revenuecat", `Purchasing ${retainedTarget.plan} through retained StoreKit product`);
+  return Purchases.purchaseStoreProduct({ product: retainedTarget.target });
+}
+
+export async function purchaseProPlan(selection = "monthly") {
+  const displayedSelection = selection && typeof selection === "object" ? selection : null;
+  const plan = displayedSelection?.plan || selection || "monthly";
   const e2eResult = await runE2ERevenueCatMock("purchaseProPlan", { plan });
   if (e2eResult !== undefined) return e2eResult;
 
@@ -598,6 +809,23 @@ export async function purchaseProPlan(plan = "monthly") {
     const alreadyActive = await syncProStatus().catch(() => false);
     if (alreadyActive) {
       return true;
+    }
+
+    if (displayedSelection) {
+      const retainedTarget = resolvedPurchaseTargets.get(String(displayedSelection.purchaseToken || ""));
+      if (
+        !retainedTarget
+        || retainedTarget.plan !== plan
+        || retainedTarget.productId !== String(displayedSelection.productId || "")
+        || !(await recheckRetainedPurchaseTarget(retainedTarget))
+      ) {
+        return { status: "pricing_changed" };
+      }
+      const purchaseResult = await purchaseRetainedTarget(retainedTarget);
+      const purchased = await applyCustomerInfo(purchaseResult?.customerInfo);
+      if (purchased) return true;
+      await new Promise(r => setTimeout(r, 400));
+      return await syncProStatus();
     }
 
     const currentOffering = await getCurrentOfferingForPurchase();
