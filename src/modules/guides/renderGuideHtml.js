@@ -70,7 +70,7 @@ function renderCard(card, pageTier) {
       </div>
       <p>${escapeHtml(card.body)}</p>
     </article>
-  `;
+`;
 }
 
 function renderFlatCard(card, pageTier) {

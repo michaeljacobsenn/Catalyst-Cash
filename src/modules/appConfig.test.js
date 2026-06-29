@@ -49,6 +49,7 @@ describe("app config OTA", () => {
       configVersion: "remote-1",
       flags: {
         paywallProofLed: { enabled: true, killSwitch: false },
+        freeRewardOfferLimit: { enabled: false, killSwitch: false },
       },
       experiments: {
         paywallProofLed: { enabled: true, rolloutPct: 100, salt: "proof-led-2026-06-14" },
@@ -338,6 +339,38 @@ describe("app config OTA", () => {
       enabled: true,
       rolloutPct: 37,
       salt: "paywall-june",
+    });
+  });
+
+  it("keeps the Stage 2 reward-offer experiment default off and preserves its eligibility cutoff", async () => {
+    const { sanitizeAppConfig } = await import("./appConfig.js");
+    const defaults = sanitizeAppConfig({ schemaVersion: 2 });
+    expect(defaults.flags.freeRewardOfferLimit).toEqual({ enabled: false, killSwitch: false });
+    expect(defaults.experiments.freeRewardOfferLimit).toEqual({
+      enabled: false,
+      rolloutPct: 0,
+      salt: "reward-offer-stage2-2026-06-29",
+      eligibleAfter: "",
+    });
+
+    const configured = sanitizeAppConfig({
+      schemaVersion: 2,
+      flags: { freeRewardOfferLimit: { enabled: true, killSwitch: true } },
+      experiments: {
+        freeRewardOfferLimit: {
+          enabled: true,
+          rolloutPct: 25,
+          salt: "stage2-live",
+          eligibleAfter: "2026-07-15T00:00:00.000Z",
+        },
+      },
+    });
+    expect(configured.flags.freeRewardOfferLimit).toEqual({ enabled: true, killSwitch: true });
+    expect(configured.experiments.freeRewardOfferLimit).toEqual({
+      enabled: true,
+      rolloutPct: 25,
+      salt: "stage2-live",
+      eligibleAfter: "2026-07-15T00:00:00.000Z",
     });
   });
 

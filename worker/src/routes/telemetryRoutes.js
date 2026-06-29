@@ -34,6 +34,7 @@ const ALLOWED_FUNNEL_EVENTS = new Set([
   "first_export",
   "apple_id_linked",
   "pro_unlocked",
+  "first_reward_offer_created",
   "plaid_link_started",
   "plaid_link_succeeded",
   "plaid_link_exited",
@@ -621,7 +622,7 @@ export async function handleTelemetryRoute({
       }
 
       const context = buildClientTelemetryContext(payload);
-      if (event === "free_gate_hit" || context.gate) {
+      if (event === "free_gate_hit" || event === "first_reward_offer_created" || context.gate) {
         const requestActor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
         if (requestActor?.actorId && isUnlimitedActor(env, requestActor.actorId)) {
           return new Response(null, { status: 204, headers: buildHeaders(cors) });

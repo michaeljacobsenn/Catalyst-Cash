@@ -190,6 +190,7 @@ export const INTERACTION_CONTEXT_KEYS = new Set([
   "layoutVariant",
   "requestedVariant",
   "experimentArm",
+  "cohort",
   "surface",
   "source",
   "mode",
@@ -385,6 +386,7 @@ const VALID_FUNNEL_EVENTS = new Set([
   "first_export",
   "apple_id_linked",
   "pro_unlocked",
+  "first_reward_offer_created",
 ]);
 
 function normalizeFunnelEventRecord(record) {
@@ -454,7 +456,7 @@ async function attemptMilestoneDelivery(eventName, events, now = Date.now()) {
  * milestones may retry after the backoff until the Worker returns 204.
  * @param {string} eventName - One of VALID_FUNNEL_EVENTS
  */
-export async function trackFunnel(eventName) {
+export async function trackFunnel(eventName, context = {}) {
   if (!VALID_FUNNEL_EVENTS.has(eventName)) return false;
 
   try {
@@ -465,9 +467,13 @@ export async function trackFunnel(eventName) {
       const gateAttribution = GATE_ATTRIBUTED_FUNNEL_EVENTS.has(eventName)
         ? await getRecentGateAttribution()
         : {};
+      const safeContext = buildInteractionTelemetryContext({
+        ...context,
+        ...gateAttribution,
+      });
       events[eventName] = {
         recordedAt: now,
-        ...(Object.keys(gateAttribution).length > 0 ? { context: gateAttribution } : {}),
+        ...(Object.keys(safeContext).length > 0 ? { context: safeContext } : {}),
       };
       shouldPersist = true;
     }
@@ -633,6 +639,8 @@ async function trackFreeGateHit(gate, context = {}) {
     priorRealAuditCountBucket: context.priorRealAuditCountBucket,
     qualifyingValueProof: context.qualifyingValueProof === true,
     surface: context.surface,
+    cohort: context.cohort,
+    experimentArm: context.experimentArm,
   });
   await db.set(RECENT_GATE_HIT_KEY, { recordedAt: Date.now(), context: safeContext });
   return trackInteraction("free_gate_hit", safeContext);
@@ -648,6 +656,15 @@ export function trackChatGateHit(context = {}) {
 
 export function trackRewardOfferGateHit(context = {}) {
   return trackFreeGateHit("reward_offer", context);
+}
+
+export function trackFirstRewardOfferCreated(context = {}) {
+  if (context.demo === true || context.isTest === true || context.test === true) return Promise.resolve(false);
+  const source = context.source === "catalog" ? "catalog" : "manual";
+  return trackFunnel("first_reward_offer_created", {
+    source,
+    cohort: context.cohort,
+  });
 }
 
 export async function trackPaywallView(layoutVariant = "feature_led", context = {}) {

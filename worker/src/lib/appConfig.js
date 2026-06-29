@@ -16,9 +16,16 @@ const DEFAULT_APP_CONFIG = Object.freeze({
     paywallProofLed: { enabled: true, killSwitch: false },
     notificationRules: { enabled: false, killSwitch: false },
     referralOfferCodes: { enabled: false, killSwitch: false },
+    freeRewardOfferLimit: { enabled: false, killSwitch: false },
   },
   experiments: {
     paywallProofLed: { enabled: true, rolloutPct: 100, salt: "proof-led-2026-06-14" },
+    freeRewardOfferLimit: {
+      enabled: false,
+      rolloutPct: 0,
+      salt: "reward-offer-stage2-2026-06-29",
+      eligibleAfter: "",
+    },
   },
   paywall: {
     applyMode: "next_app_restart",
@@ -252,11 +259,15 @@ function sanitizeAppFlagsConfig(value = {}) {
 
 function sanitizeExperimentConfig(value = {}, fallback) {
   const config = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  return {
+  const sanitized = {
     enabled: cleanConfigBoolean(config.enabled, fallback.enabled),
     rolloutPct: cleanConfigClampedInteger(config.rolloutPct, fallback.rolloutPct, { min: 0, max: 100 }),
     salt: cleanConfigString(config.salt, fallback.salt, 40),
   };
+  if (Object.prototype.hasOwnProperty.call(fallback, "eligibleAfter")) {
+    sanitized.eligibleAfter = cleanConfigString(config.eligibleAfter, fallback.eligibleAfter, 40);
+  }
+  return sanitized;
 }
 
 function sanitizeExperimentsConfig(value = {}) {

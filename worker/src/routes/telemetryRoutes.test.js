@@ -291,6 +291,23 @@ describe("telemetry routes", () => {
     expect(env.DB.telemetryEvents).toHaveLength(0);
   });
 
+  it("drops the first reward-offer milestone for the exact verified unlimited actor", async () => {
+    const env = { DB: new TelemetryD1(), UNLIMITED_ACTOR_IDS: "actor_founder" };
+
+    const response = await route({
+      event: "first_reward_offer_created",
+      type: "funnel",
+      context: {
+        source: "manual",
+        cohort: "stage2_treatment",
+        experimentArm: "treatment",
+      },
+    }, env, { "X-Test-Verified-Actor": "actor_founder" });
+
+    expect(response.status).toBe(204);
+    expect(env.DB.telemetryEvents).toHaveLength(0);
+  });
+
   it("keeps gate telemetry for non-listed, partial-match, unauthenticated, and blank-list actors", async () => {
     const cases = [
       { allowlist: "actor_founder", actorId: "actor_other" },

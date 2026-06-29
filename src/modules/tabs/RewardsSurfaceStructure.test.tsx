@@ -220,6 +220,33 @@ describe("Rewards surface structure", () => {
     ]);
   });
 
+  it("keeps manual welcome-bonus entry free while linked progress and catalog browse stay Pro", async () => {
+    const onUpgrade = vi.fn();
+    await render(
+      <SignupBonusPanel
+        activeCreditCards={[sampleCard]}
+        bonuses={[]}
+        transactions={[]}
+        isNarrowPhone={false}
+        proEnabled={false}
+        onChange={vi.fn()}
+        onUpgrade={onUpgrade}
+      />,
+    );
+
+    const addButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.trim() === "Add") as HTMLButtonElement | undefined;
+    expect(addButton).toBeTruthy();
+    await act(async () => addButton?.click());
+    expect(container?.textContent).toContain("Add sign-up bonus");
+    expect(container?.textContent).toContain("Manual tracking");
+
+    const browsePro = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Browse Pro")) as HTMLButtonElement | undefined;
+    expect(browsePro).toBeTruthy();
+    await act(async () => browsePro?.click());
+    expect(onUpgrade).toHaveBeenCalledTimes(1);
+    expect(container?.querySelector("[data-rewards-bonus-browse='catalog']")).toBeNull();
+  });
+
   it("archives completed welcome bonuses into retained local history before removing active tracking", async () => {
     const onChange = vi.fn();
     await render(
@@ -272,7 +299,7 @@ describe("Rewards surface structure", () => {
     const header = container?.querySelector('[data-rewards-tracker-section-header="activated-offers"]');
     const body = header?.querySelector('[data-rewards-tracker-body="true"]');
     expect(body?.textContent).toContain("Track activated offers");
-    expect(body?.textContent).toContain("Manual offer tracking is free");
+    expect(body?.textContent).toContain("Track activated offers you plan to use");
     expect(body?.textContent).toContain("Activate in your card app first, then add the terms here");
     expect(Array.from(body?.querySelectorAll("button") || []).some((button) => /^(Browse|Add|Close)$/.test(button.textContent || ""))).toBe(false);
     expect(container?.querySelector("[data-rewards-metric-grid='activated-offers']")).toBeNull();

@@ -8,7 +8,7 @@
   import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { HeroMetric } from "../components/HeroMetric.js";
   import { T } from "../constants.js";
-  import { trackFirstBestCardLookup } from "../funnelAnalytics.js";
+  import { getPriorRealAuditCountBucket, trackFirstBestCardLookup } from "../funnelAnalytics.js";
   import { log } from "../logger.js";
   import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -17,6 +17,9 @@
   import { getBestRewardOfferBoost, hydrateRewardOffersWithTransactions, normalizeRewardOffers } from "../rewardOffers.js";
   import type { RewardOffer } from "../rewardOffers.js";
   import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
+  import { getFreeRewardOfferCollectionGateDecision } from "../rewardOfferGate.js";
+  import { FREE_REWARD_OFFER_STAGE2_OFF, loadFreeRewardOfferStage2Enrollment } from "../rewardOfferGateEnrollment.js";
+  import type { FreeRewardOfferStage2Resolution } from "../rewardOfferGate.js";
   import {
     REWARD_RATE_CORRECTIONS_KEY,
     buildRewardRateCorrectionReport,
@@ -26,6 +29,8 @@
   import { SIGNUP_BONUS_PROGRESS_CACHE_KEY, normalizeSignupBonusProgressCache, normalizeSignupBonuses } from "../signupBonuses.js";
   import { haptic } from "../haptics.js";
   import { maskCurrencyText } from "../privacyDisplay.js";
+  import { getPaywallConfig } from "../appConfig.js";
+  import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
   import { useValueProof } from "../valueProof/useValueProof.js";
   import CatalogFreshnessPill from "../rewards/CatalogFreshnessPill.js";
   import {
@@ -256,10 +261,11 @@ function readRewardsRuntimeStatus() {
 
 export default function CardWizardTab({ proEnabled = false, embedded = false, privacyMode = false, mode = "best-card", onDemoAudit }: CardWizardTabProps) {
   const { cards } = usePortfolio();
-  const { current } = useAudit();
+  const { current, history } = useAudit();
   const { financialConfig, setFinancialConfig, aiConsent, setShowAiConsent } = useSettings();
 
   const [showPaywall, setShowPaywall] = useState(false);
+  const [rewardOfferStage2, setRewardOfferStage2] = useState<FreeRewardOfferStage2Resolution>(FREE_REWARD_OFFER_STAGE2_OFF);
 
   const [query, setQuery] = useState(cachedQuery);
   const [isTyping, setIsTyping] = useState(false);
@@ -307,6 +313,21 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const showYtdRewardsContext = !valueProof.loading && !valueProof.ytd.excludedDemo && ytdRewardsCents >= valueProof.minDisplayCents;
 
   useEffect(() => {
+    if (!rewardsTrackerOnly) return undefined;
+    let cancelled = false;
+    void loadFreeRewardOfferStage2Enrollment()
+      .then((resolution) => {
+        if (!cancelled) setRewardOfferStage2(resolution);
+      })
+      .catch(() => {
+        if (!cancelled) setRewardOfferStage2(FREE_REWARD_OFFER_STAGE2_OFF);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rewardsTrackerOnly]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const syncViewport = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
     syncViewport();
@@ -335,6 +356,20 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const [signupBonusProgressCache, setSignupBonusProgressCache] = useState(() => normalizeSignupBonusProgressCache(null));
   const [rewardTransactions, setRewardTransactions] = useState<unknown[]>([]);
   const demoRewardArtifacts = useMemo(() => buildDemoRewardArtifactsForConfig(financialConfig), [financialConfig]);
+  const rewardOfferGateTelemetry = useMemo(() => {
+    const realAuditCount = (Array.isArray(history) ? history : []).filter(
+      (audit) => !audit?.isTest && !audit?.isDemoHistory && !audit?.demoScenarioId
+    ).length;
+    return {
+      tier: "free",
+      cohort: rewardOfferStage2.cohort,
+      experimentArm: rewardOfferStage2.arm,
+      surface: "rewards",
+      priorRealAuditCountBucket: getPriorRealAuditCountBucket(realAuditCount),
+      qualifyingValueProof: qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds),
+      demo: Boolean(current?.isTest || current?.isDemoHistory || current?.demoScenarioId || demoRewardArtifacts),
+    };
+  }, [current?.demoScenarioId, current?.isDemoHistory, current?.isTest, demoRewardArtifacts, history, rewardOfferStage2.arm, rewardOfferStage2.cohort, valueProof]);
   useEffect(() => {
     if (demoRewardArtifacts) {
       setUsedCaps({ ...(demoRewardArtifacts.usedCaps || {}) } as UsedCaps);
@@ -404,8 +439,20 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
   const persistActiveOffers = (nextOffers: RewardOffer[]) => {
     const normalized = normalizeRewardOffers(nextOffers);
+    const referenceDate = new Date();
+    const beforeOffers = hydrateRewardOffersWithTransactions(activeOffers, rewardTransactions as never[], referenceDate);
+    const afterOffers = hydrateRewardOffersWithTransactions(normalized, rewardTransactions as never[], referenceDate);
+    const gateDecision = getFreeRewardOfferCollectionGateDecision({
+      beforeOffers,
+      afterOffers,
+      proEnabled: proEnabled || Boolean(demoRewardArtifacts),
+      stageEnabled: rewardOfferStage2.stageEnabled,
+      referenceDate,
+    });
+    if (gateDecision.blocked) return false;
     setActiveOffers(normalized);
     if (!demoRewardArtifacts) db.set(ACTIVE_OFFERS_KEY, normalized);
+    return true;
   };
 
   const persistSignupBonuses = async (nextBonuses: SignupBonus[]) => {
@@ -1501,7 +1548,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         {/* Pro Banner Removed - Teaser is now in the results section */}
         {showPaywall && (
           <Suspense fallback="">
-            <LazyProPaywall onClose={() => setShowPaywall(false)} source="cardwizard" />
+            <LazyProPaywall onClose={() => setShowPaywall(false)} source={mode === "rewards" ? "rewards" : "cardwizard"} />
           </Suspense>
         )}
 
@@ -1758,7 +1805,11 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               isNarrowPhone={isNarrowPhone}
               activeOffers={activeOffers}
               transactions={rewardTransactions}
+              proEnabled={proEnabled || Boolean(demoRewardArtifacts)}
+              stage2Gate={rewardOfferStage2}
+              gateTelemetryContext={rewardOfferGateTelemetry}
               onChange={persistActiveOffers}
+              onUpgrade={() => setShowPaywall(true)}
             />
           </Suspense>
         )}

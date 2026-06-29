@@ -7,6 +7,7 @@ import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
+import { trackFirstRewardOfferCreated, trackRewardOfferGateHit } from "../funnelAnalytics.js";
 import { haptic } from "../haptics.js";
 import { Check, ChevronUp, Edit3, Gift, Plus, Target, Trash2 } from "../icons";
 import { formatPublicOfferTitle, getBrowseablePublicOffersForCards } from "../publicOffersCatalog.js";
@@ -25,6 +26,12 @@ import {
   normalizeRewardOffers,
 } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
+import {
+  FREE_REWARD_OFFER_LIMIT,
+  countsTowardFreeOfferSlot,
+  getFreeRewardOfferGateDecision,
+} from "../rewardOfferGate.js";
+import type { FreeRewardOfferStage2Resolution } from "../rewardOfferGate.js";
 import SearchableSelect from "../SearchableSelect.js";
 import { useToast } from "../Toast.js";
 import {
@@ -56,8 +63,21 @@ interface RewardOffersPanelProps {
   activeOffers: RewardOffer[];
   isNarrowPhone: boolean;
   transactions?: unknown[];
-  onChange: (offers: RewardOffer[]) => void;
+  proEnabled?: boolean;
+  stage2Gate?: FreeRewardOfferStage2Resolution;
+  gateTelemetryContext?: Record<string, unknown>;
+  onChange: (offers: RewardOffer[]) => boolean | void;
+  onUpgrade?: () => void;
 }
+
+const STAGE2_GATE_OFF: FreeRewardOfferStage2Resolution = {
+  arm: "off",
+  cohort: "stage2_off",
+  stageEnabled: false,
+  enrollment: null,
+};
+const FREE_OFFER_BLOCK_COPY = "Free tracks one active offer. Pro unlocks the full offer wallet.";
+const GRANDFATHERED_OFFER_BLOCK_COPY = "Your existing offers stay available; add or reactivate more with Pro.";
 
 const EMPTY_OFFER_FORM = {
   cardId: "",
@@ -147,7 +167,17 @@ function formatWindowLabel(offer: RewardOffer) {
   return getRewardOfferPeriodLabel(offer);
 }
 
-export default function RewardOffersPanel({ activeCreditCards, activeOffers, isNarrowPhone, transactions = [], onChange }: RewardOffersPanelProps) {
+export default function RewardOffersPanel({
+  activeCreditCards,
+  activeOffers,
+  isNarrowPhone,
+  transactions = [],
+  proEnabled = false,
+  stage2Gate = STAGE2_GATE_OFF,
+  gateTelemetryContext = {},
+  onChange,
+  onUpgrade,
+}: RewardOffersPanelProps) {
   const toast = useToast();
   const [showOfferForm, setShowOfferForm] = useState(false);
   const [showBrowse, setShowBrowse] = useState(false);
@@ -156,6 +186,8 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
   const [offerStep, setOfferStep] = useState<0 | 1>(0);
   const [offerForm, setOfferForm] = useState(EMPTY_OFFER_FORM);
   const formRef = useRef<HTMLDivElement | null>(null);
+  const activeOffersRef = useRef(activeOffers);
+  activeOffersRef.current = activeOffers;
   const hydratedOffers = useMemo(
     () => hydrateRewardOffersWithTransactions(activeOffers, transactions as never[]),
     [activeOffers, transactions]
@@ -208,6 +240,75 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
     ],
     []
   );
+  const slotOccupyingOfferCount = hydratedOffers.filter((offer) => countsTowardFreeOfferSlot(offer)).length;
+
+  const showFreeOfferGate = (grandfathered = slotOccupyingOfferCount > FREE_REWARD_OFFER_LIMIT) => {
+    const message = grandfathered
+      ? `${FREE_OFFER_BLOCK_COPY} ${GRANDFATHERED_OFFER_BLOCK_COPY}`
+      : FREE_OFFER_BLOCK_COPY;
+    haptic.warning();
+    toast.warning(message, onUpgrade ? {
+      action: {
+        label: "See Pro",
+        fn: () => onUpgrade(),
+      },
+    } : undefined);
+    void trackRewardOfferGateHit({
+      ...gateTelemetryContext,
+      tier: "free",
+      cohort: stage2Gate.cohort,
+      experimentArm: stage2Gate.arm,
+      surface: "rewards",
+    });
+  };
+
+  const commitOfferMutation = ({
+    beforeOffer = null,
+    afterOffer = null,
+    nextOffers,
+    source = "manual",
+    created = false,
+  }: {
+    beforeOffer?: RewardOffer | null;
+    afterOffer?: RewardOffer | null;
+    nextOffers: RewardOffer[];
+    source?: "manual" | "catalog";
+    created?: boolean;
+  }) => {
+    const referenceDate = new Date();
+    const currentOffers = activeOffersRef.current;
+    const hydratedCurrentOffers = hydrateRewardOffersWithTransactions(currentOffers, transactions as never[], referenceDate);
+    const hydratedBeforeOffer = beforeOffer
+      ? hydratedCurrentOffers.find((offer) => offer.id === beforeOffer.id) || beforeOffer
+      : null;
+    const hydratedAfterOffer = afterOffer
+      ? hydrateRewardOffersWithTransactions([afterOffer], transactions as never[], referenceDate)[0] || afterOffer
+      : null;
+    const decision = getFreeRewardOfferGateDecision({
+      beforeOffer: hydratedBeforeOffer,
+      afterOffer: hydratedAfterOffer,
+      allOffers: hydratedCurrentOffers,
+      proEnabled,
+      stageEnabled: stage2Gate.stageEnabled,
+      referenceDate,
+    });
+    if (decision.blocked) {
+      showFreeOfferGate(decision.grandfathered);
+      return false;
+    }
+    if (onChange(nextOffers) === false) {
+      showFreeOfferGate(decision.grandfathered);
+      return false;
+    }
+    if (created) {
+      void trackFirstRewardOfferCreated({
+        ...gateTelemetryContext,
+        source,
+        cohort: stage2Gate.cohort,
+      });
+    }
+    return true;
+  };
 
   useEffect(() => {
     if (!showOfferForm) return undefined;
@@ -246,14 +347,15 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
   };
 
   const saveOffer = () => {
+    const currentOffers = activeOffersRef.current;
     // Adding a new offer at the cap previously dropped the oldest silently. Guard it instead.
-    if (!editingOfferId && activeOffers.length >= MAX_TRACKED_OFFERS) {
+    if (!editingOfferId && currentOffers.length >= MAX_TRACKED_OFFERS) {
       haptic.warning();
       toast.warning(`You're tracking the max of ${MAX_TRACKED_OFFERS} offers. Remove one to add another.`);
       return;
     }
     const card = activeCreditCards.find((candidate) => String(candidate.id) === offerForm.cardId);
-    const existingOffer = editingOfferId ? activeOffers.find((offer) => offer.id === editingOfferId) : null;
+    const existingOffer = editingOfferId ? currentOffers.find((offer) => offer.id === editingOfferId) : null;
     if (offerForm.startsAt && offerForm.expiresAt && offerForm.startsAt > offerForm.expiresAt) {
       haptic.warning();
       toast.warning("Start date must be before the end date.");
@@ -280,9 +382,15 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
     }])[0];
     if (!normalized) return;
     const nextOffers = editingOfferId
-      ? activeOffers.map((offer) => (offer.id === editingOfferId ? normalized : offer))
-      : [normalized, ...activeOffers].slice(0, MAX_TRACKED_OFFERS);
-    onChange(nextOffers);
+      ? currentOffers.map((offer) => (offer.id === editingOfferId ? normalized : offer))
+      : [normalized, ...currentOffers].slice(0, MAX_TRACKED_OFFERS);
+    if (!commitOfferMutation({
+      beforeOffer: existingOffer || null,
+      afterOffer: normalized,
+      nextOffers,
+      source: "manual",
+      created: !editingOfferId,
+    })) return;
     resetForm();
     setShowOfferForm(false);
     haptic.success();
@@ -298,8 +406,9 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
   }, [activeCreditCards, trackedOfferIds]);
 
   const trackCatalogOffer = (catalogOffer: BrowseablePublicOffer) => {
+    const currentOffers = activeOffersRef.current;
     const catalogFreshness = catalogOffer as Record<string, unknown>;
-    if (activeOffers.length >= MAX_TRACKED_OFFERS) {
+    if (currentOffers.length >= MAX_TRACKED_OFFERS) {
       haptic.warning();
       toast.warning(`You're tracking the max of ${MAX_TRACKED_OFFERS} offers. Remove one to add another.`);
       return;
@@ -324,7 +433,12 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
       notes: catalogOffer.notes ?? null,
     }])[0];
     if (!normalized) return;
-    onChange([normalized, ...activeOffers].slice(0, MAX_TRACKED_OFFERS));
+    if (!commitOfferMutation({
+      afterOffer: normalized,
+      nextOffers: [normalized, ...currentOffers].slice(0, MAX_TRACKED_OFFERS),
+      source: "catalog",
+      created: true,
+    })) return;
     setShowBrowse(false);
     haptic.success();
     const offerLabel = catalogOffer.merchantName || formatCategoryLabel(catalogOffer.category);
@@ -332,7 +446,7 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
       action: {
         label: "Undo",
         fn: () => {
-          onChange(activeOffers.filter((item) => item.id !== normalized.id));
+          onChange(activeOffersRef.current.filter((item) => item.id !== normalized.id));
           haptic.selection();
         },
       },
@@ -388,6 +502,10 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
             <button
               type="button"
               onClick={() => {
+                if (!showOfferForm && stage2Gate.stageEnabled && !proEnabled && slotOccupyingOfferCount >= FREE_REWARD_OFFER_LIMIT) {
+                  showFreeOfferGate();
+                  return;
+                }
                 if (showOfferForm) resetForm();
                 else {
                   setOfferStep(0);
@@ -411,7 +529,11 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
             {activeOfferCount > 0 ? `${activeOfferCount} active ${activeOfferCount === 1 ? "offer" : "offers"}` : "Track activated offers"}
           </div>
           <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45 }}>
-            Manual offer tracking is free. Add only activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit.
+            {proEnabled
+              ? "Pro unlocks the full offer wallet. Add only activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit."
+              : stage2Gate.stageEnabled
+                ? "Free tracks one current or scheduled offer. Existing offers stay available; Pro unlocks the full offer wallet."
+                : "Track activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit."}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 1 }}>
             <CatalogFreshnessPill cards={activeCreditCards} compact />
@@ -595,14 +717,29 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
                 const target = getRewardOfferUtilizationTarget(offer) || Number(offer.fixedValue) || Number(offer.maxReward) || 0;
                 const previousUsedValue = offer.usedValue ?? null;
                 const previousUsedAt = offer.usedAt ?? null;
-                onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: target || 1, usedAt: getTodayDateKey() } : item));
+                const currentOffers = activeOffersRef.current;
+                const beforeOffer = currentOffers.find((item) => item.id === offer.id) || offer;
+                const afterOffer = { ...beforeOffer, usedValue: target || 1, usedAt: getTodayDateKey() };
+                if (!commitOfferMutation({
+                  beforeOffer,
+                  afterOffer,
+                  nextOffers: currentOffers.map((item) => item.id === offer.id ? afterOffer : item),
+                })) return;
                 haptic.success();
                 const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
                 toast.success(`Marked ${offerLabel} used`, {
                   action: {
                     label: "Undo",
                     fn: () => {
-                      onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: previousUsedValue, usedAt: previousUsedAt } : item));
+                      const latestOffers = activeOffersRef.current;
+                      const latestOffer = latestOffers.find((item) => item.id === offer.id);
+                      if (!latestOffer) return;
+                      const restoredOffer = { ...latestOffer, usedValue: previousUsedValue, usedAt: previousUsedAt };
+                      if (!commitOfferMutation({
+                        beforeOffer: latestOffer,
+                        afterOffer: restoredOffer,
+                        nextOffers: latestOffers.map((item) => item.id === offer.id ? restoredOffer : item),
+                      })) return;
                       haptic.selection();
                     },
                   },
@@ -611,14 +748,29 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
               onMarkUnused={getManualRewardOfferUsedValue(offer) > 0 ? () => {
                 const previousUsedValue = offer.usedValue ?? null;
                 const previousUsedAt = offer.usedAt ?? null;
-                onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: null, usedAt: null } : item));
+                const currentOffers = activeOffersRef.current;
+                const beforeOffer = currentOffers.find((item) => item.id === offer.id) || offer;
+                const afterOffer = { ...beforeOffer, usedValue: null, usedAt: null };
+                if (!commitOfferMutation({
+                  beforeOffer,
+                  afterOffer,
+                  nextOffers: currentOffers.map((item) => item.id === offer.id ? afterOffer : item),
+                })) return;
                 haptic.selection();
                 const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
                 toast.success(`Marked ${offerLabel} unused`, {
                   action: {
                     label: "Undo",
                     fn: () => {
-                      onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: previousUsedValue, usedAt: previousUsedAt } : item));
+                      const latestOffers = activeOffersRef.current;
+                      const latestOffer = latestOffers.find((item) => item.id === offer.id);
+                      if (!latestOffer) return;
+                      const restoredOffer = { ...latestOffer, usedValue: previousUsedValue, usedAt: previousUsedAt };
+                      if (!commitOfferMutation({
+                        beforeOffer: latestOffer,
+                        afterOffer: restoredOffer,
+                        nextOffers: latestOffers.map((item) => item.id === offer.id ? restoredOffer : item),
+                      })) return;
                       haptic.selection();
                     },
                   },
@@ -627,14 +779,29 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
               onMarkExpired={() => {
                 const previousExpiresAt = offer.expiresAt ?? null;
                 const previousStartsAt = offer.startsAt ?? null;
-                onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, startsAt: previousStartsAt || item.startsAt || null, expiresAt: getYesterdayDateKey() } : item));
+                const currentOffers = activeOffersRef.current;
+                const beforeOffer = currentOffers.find((item) => item.id === offer.id) || offer;
+                const afterOffer = { ...beforeOffer, startsAt: previousStartsAt || beforeOffer.startsAt || null, expiresAt: getYesterdayDateKey() };
+                if (!commitOfferMutation({
+                  beforeOffer,
+                  afterOffer,
+                  nextOffers: currentOffers.map((item) => item.id === offer.id ? afterOffer : item),
+                })) return;
                 haptic.warning();
                 const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
                 toast.success(`Moved ${offerLabel} to expired`, {
                   action: {
                     label: "Undo",
                     fn: () => {
-                      onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, expiresAt: previousExpiresAt } : item));
+                      const latestOffers = activeOffersRef.current;
+                      const latestOffer = latestOffers.find((item) => item.id === offer.id);
+                      if (!latestOffer) return;
+                      const restoredOffer = { ...latestOffer, expiresAt: previousExpiresAt };
+                      if (!commitOfferMutation({
+                        beforeOffer: latestOffer,
+                        afterOffer: restoredOffer,
+                        nextOffers: latestOffers.map((item) => item.id === offer.id ? restoredOffer : item),
+                      })) return;
                       haptic.selection();
                     },
                   },
@@ -644,7 +811,11 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
               onRemove={() => {
                 const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
                 if (!confirmTrackerDelete(offerLabel)) return;
-                onChange(activeOffers.filter((item) => item.id !== offer.id));
+                const currentOffers = activeOffersRef.current;
+                if (!commitOfferMutation({
+                  beforeOffer: currentOffers.find((item) => item.id === offer.id) || offer,
+                  nextOffers: currentOffers.filter((item) => item.id !== offer.id),
+                })) return;
                 haptic.warning();
               }}
               catalogFreshnessDate={catalogFreshnessDate}
@@ -672,14 +843,29 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
               onMarkUnused={getManualRewardOfferUsedValue(offer) > 0 ? () => {
                 const previousUsedValue = offer.usedValue ?? null;
                 const previousUsedAt = offer.usedAt ?? null;
-                onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: null, usedAt: null } : item));
+                const currentOffers = activeOffersRef.current;
+                const beforeOffer = currentOffers.find((item) => item.id === offer.id) || offer;
+                const afterOffer = { ...beforeOffer, usedValue: null, usedAt: null };
+                if (!commitOfferMutation({
+                  beforeOffer,
+                  afterOffer,
+                  nextOffers: currentOffers.map((item) => item.id === offer.id ? afterOffer : item),
+                })) return;
                 haptic.selection();
                 const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
                 toast.success(`Marked ${offerLabel} unused`, {
                   action: {
                     label: "Undo",
                     fn: () => {
-                      onChange(activeOffers.map((item) => item.id === offer.id ? { ...item, usedValue: previousUsedValue, usedAt: previousUsedAt } : item));
+                      const latestOffers = activeOffersRef.current;
+                      const latestOffer = latestOffers.find((item) => item.id === offer.id);
+                      if (!latestOffer) return;
+                      const restoredOffer = { ...latestOffer, usedValue: previousUsedValue, usedAt: previousUsedAt };
+                      if (!commitOfferMutation({
+                        beforeOffer: latestOffer,
+                        afterOffer: restoredOffer,
+                        nextOffers: latestOffers.map((item) => item.id === offer.id ? restoredOffer : item),
+                      })) return;
                       haptic.selection();
                     },
                   },
@@ -687,14 +873,27 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
               } : null}
               onMarkExpired={null}
               onArchive={() => {
-                onChange(activeOffers.filter((item) => item.id !== offer.id));
+                const currentOffers = activeOffersRef.current;
+                const archivedIndex = currentOffers.findIndex((item) => item.id === offer.id);
+                const archivedOffer = currentOffers[archivedIndex] || offer;
+                if (!commitOfferMutation({
+                  beforeOffer: archivedOffer,
+                  nextOffers: currentOffers.filter((item) => item.id !== offer.id),
+                })) return;
                 haptic.success();
                 const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
                 toast.success(`Archived ${offerLabel}`, {
                   action: {
                     label: "Undo",
                     fn: () => {
-                      onChange(activeOffers);
+                      const latestOffers = activeOffersRef.current;
+                      if (latestOffers.some((item) => item.id === archivedOffer.id)) return;
+                      const restoredOffers = [...latestOffers];
+                      restoredOffers.splice(Math.max(0, archivedIndex), 0, archivedOffer);
+                      if (!commitOfferMutation({
+                        afterOffer: archivedOffer,
+                        nextOffers: restoredOffers,
+                      })) return;
                       haptic.selection();
                     },
                   },
@@ -703,7 +902,11 @@ export default function RewardOffersPanel({ activeCreditCards, activeOffers, isN
               onRemove={() => {
                 const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
                 if (!confirmTrackerDelete(offerLabel)) return;
-                onChange(activeOffers.filter((item) => item.id !== offer.id));
+                const currentOffers = activeOffersRef.current;
+                if (!commitOfferMutation({
+                  beforeOffer: currentOffers.find((item) => item.id === offer.id) || offer,
+                  nextOffers: currentOffers.filter((item) => item.id !== offer.id),
+                })) return;
                 haptic.warning();
               }}
               catalogFreshnessDate={catalogFreshnessDate}

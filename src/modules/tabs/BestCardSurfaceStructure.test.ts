@@ -188,6 +188,19 @@ describe("Best Card surface structure", () => {
     expect(source).not.toContain("Unlock All Rankers");
   });
 
+  it("keeps every allowed or grandfathered reward offer in Best Card ranking", async () => {
+    const source = await readBestCardSource();
+    const offersStart = source.indexOf("const trackedActiveOffers = useMemo");
+    const offersEnd = source.indexOf("\n\n  useEffect", offersStart);
+    const rankingStart = source.indexOf("const offerBoost = getBestRewardOfferBoost", offersEnd);
+    const rankingEnd = source.indexOf("const signupProgress", rankingStart);
+
+    expect(source.slice(offersStart, offersEnd)).toContain("hydrateRewardOffersWithTransactions(activeOffers, rewardTransactions");
+    expect(source.slice(offersStart, offersEnd)).not.toContain("FREE_REWARD_OFFER_LIMIT");
+    expect(source.slice(offersStart, offersEnd)).not.toContain(".slice(");
+    expect(source.slice(rankingStart, rankingEnd)).toContain("offers: trackedActiveOffers");
+  });
+
   it("keeps Start New Search in a results footer action row", async () => {
     const source = await readBestCardSource();
     const footerStart = source.indexOf('data-best-card-results-footer="true"');

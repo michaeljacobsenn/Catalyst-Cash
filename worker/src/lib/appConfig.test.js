@@ -9,6 +9,7 @@ describe("Worker app config builder", () => {
       paywallProofLed: { enabled: true, killSwitch: false },
       notificationRules: { enabled: false, killSwitch: false },
       referralOfferCodes: { enabled: false, killSwitch: false },
+      freeRewardOfferLimit: { enabled: false, killSwitch: false },
     });
   });
 
@@ -22,6 +23,37 @@ describe("Worker app config builder", () => {
     });
 
     expect(config.flags.referralOfferCodes).toEqual({ enabled: true, killSwitch: false });
+  });
+
+  it("publishes the default-off Stage 2 reward-offer experiment with a sanitized cutoff", () => {
+    const defaults = buildAppConfig({});
+    expect(defaults.experiments.freeRewardOfferLimit).toEqual({
+      enabled: false,
+      rolloutPct: 0,
+      salt: "reward-offer-stage2-2026-06-29",
+      eligibleAfter: "",
+    });
+
+    const configured = buildAppConfig({
+      APP_CONFIG_JSON: JSON.stringify({
+        flags: { freeRewardOfferLimit: { enabled: true, killSwitch: false } },
+        experiments: {
+          freeRewardOfferLimit: {
+            enabled: true,
+            rolloutPct: 50,
+            salt: "stage2-live",
+            eligibleAfter: "2026-07-15T00:00:00.000Z",
+          },
+        },
+      }),
+    });
+    expect(configured.flags.freeRewardOfferLimit).toEqual({ enabled: true, killSwitch: false });
+    expect(configured.experiments.freeRewardOfferLimit).toEqual({
+      enabled: true,
+      rolloutPct: 50,
+      salt: "stage2-live",
+      eligibleAfter: "2026-07-15T00:00:00.000Z",
+    });
   });
 
   it("publishes baked education defaults with restart apply mode", () => {

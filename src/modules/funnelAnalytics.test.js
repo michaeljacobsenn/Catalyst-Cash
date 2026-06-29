@@ -47,6 +47,7 @@ const {
   trackHistoryGateHit,
   trackChatGateHit,
   trackRewardOfferGateHit,
+  trackFirstRewardOfferCreated,
   trackPaywallView,
   trackPotentialOpportunitiesViewed,
   getPriorRealAuditCountBucket,
@@ -258,6 +259,7 @@ describe("funnelAnalytics", () => {
         layoutVariant: "proof_led",
         requestedVariant: "proof_led",
         experimentArm: "treatment",
+        cohort: "stage2_treatment",
         surface: "paywall",
         source: "settings",
         mode: "best-card",
@@ -386,6 +388,36 @@ describe("funnelAnalytics", () => {
       }
     });
 
+    it("attributes Rewards paywall views to a blocked Stage 2 reward-offer intent", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(trackRewardOfferGateHit({
+        tier: "free",
+        cohort: "stage2_treatment",
+        experimentArm: "treatment",
+        surface: "rewards",
+        priorRealAuditCountBucket: "2-3",
+        qualifyingValueProof: true,
+      })).resolves.toBe(true);
+      await expect(trackPaywallView("proof_led", { source: "rewards" })).resolves.toBe(true);
+
+      const paywallPayload = JSON.parse(fetchMock.mock.calls[1][1].body);
+      expect(paywallPayload).toMatchObject({
+        event: "paywall_view",
+        context: {
+          gate: "reward_offer",
+          tier: "free",
+          cohort: "stage2_treatment",
+          experimentArm: "treatment",
+          surface: "paywall",
+          source: "rewards",
+          qualifyingValueProof: true,
+        },
+      });
+    });
+
     it("stubs later chat and reward-offer gates while excluding demo and test hits", async () => {
       vi.stubEnv("PROD", true);
       const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
@@ -395,6 +427,36 @@ describe("funnelAnalytics", () => {
       await expect(trackRewardOfferGateHit({ tier: "free", isTest: true })).resolves.toBe(false);
       expect(fetchMock).not.toHaveBeenCalled();
       expect(mockDb.store["recent-free-gate-hit"]).toBeUndefined();
+    });
+
+    it("records the first real reward offer once with safe source and cohort context", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(trackFirstRewardOfferCreated({ demo: true, source: "manual" })).resolves.toBe(false);
+      await expect(trackFirstRewardOfferCreated({
+        source: "catalog",
+        cohort: "stage2_treatment",
+        experimentArm: "treatment",
+        merchantName: "Sensitive Merchant",
+        amountCents: 5000,
+      })).resolves.toBe(true);
+      await expect(trackFirstRewardOfferCreated({ source: "manual", cohort: "stage2_treatment" })).resolves.toBe(true);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const payload = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(payload).toMatchObject({
+        event: "first_reward_offer_created",
+        type: "funnel",
+        context: {
+          source: "catalog",
+          cohort: "stage2_treatment",
+        },
+      });
+      expect(payload.context).not.toHaveProperty("experimentArm");
+      expect(JSON.stringify(payload)).not.toContain("Sensitive Merchant");
+      expect(JSON.stringify(payload)).not.toContain("5000");
     });
 
     it("attaches build metadata and marks TestFlight as internal", async () => {
