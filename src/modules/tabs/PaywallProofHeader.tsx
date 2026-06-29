@@ -6,7 +6,7 @@ interface PaywallProofHeaderProps {
   display: ValueProofResult;
   headlineTemplates?: unknown[];
   subheadline?: unknown;
-  annualPrice: string;
+  annualPrice: { amount: number; currencyCode: string } | null;
 }
 
 const PERIOD_SPECIFIC_TEMPLATE_PATTERN = /\b(?:this year|ytd|year to date|all[- ]time|so far)\b/i;
@@ -28,14 +28,6 @@ export function formatProofCents(cents: number) {
     minimumFractionDigits: normalized % 100 === 0 ? 0 : 2,
     maximumFractionDigits: normalized % 100 === 0 ? 0 : 2,
   }).format(normalized / 100);
-}
-
-export function parseDisplayPriceCents(price: unknown) {
-  const normalized = String(price || "").replace(/[^0-9.]/g, "");
-  if (!normalized) return null;
-  const dollars = Number(normalized);
-  if (!Number.isFinite(dollars) || dollars <= 0) return null;
-  return Math.round(dollars * 100);
 }
 
 function bakedHeadline(period: ValueProofPeriod, amount: string) {
@@ -67,7 +59,11 @@ export function buildPaywallProofSubheadline(value: unknown) {
 }
 
 export function buildPaybackLabel(totalFoundCents: number, annualPrice: unknown) {
-  const annualPriceCents = parseDisplayPriceCents(annualPrice);
+  if (!annualPrice || typeof annualPrice !== "object") return null;
+  const normalizedPrice = annualPrice as { amount?: unknown; currencyCode?: unknown };
+  if (String(normalizedPrice.currencyCode || "").trim().toUpperCase() !== "USD") return null;
+  const amount = Number(normalizedPrice.amount);
+  const annualPriceCents = Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : null;
   if (!annualPriceCents) return null;
   const ratio = Math.floor(Math.max(0, Number(totalFoundCents) || 0) / annualPriceCents);
   return ratio >= 1 ? `Tracked value is ${ratio}× the annual Pro price` : null;

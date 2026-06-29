@@ -290,6 +290,8 @@ describe("ProPaywall proof-led variant", () => {
   });
 
   it("preserves localized StoreKit price strings and omits an unconfirmed trial", async () => {
+    getPaywallConfigMock.mockReturnValue(paywallConfig({ layoutVariant: "proof_led" }));
+    useValueProofMock.mockReturnValue(valueProofState({ totalFoundCents: 25000, rewardsCents: 25000 }));
     getProPurchaseOptionsMock.mockResolvedValueOnce({
       status: "ready",
       options: [purchaseOption("yearly", {
@@ -317,6 +319,8 @@ describe("ProPaywall proof-led variant", () => {
     expect(bodyText()).toContain("Subscribe for 99,99 € per year");
     expect(bodyText()).toContain("Catalyst Cash Pro Annual is 99,99 € per year");
     expect(bodyText()).not.toContain("Free Trial");
+    expect(bodyText()).toContain("Built from activity recorded in Catalyst");
+    expect(bodyText()).not.toContain("annual Pro price");
   });
 
   it("renders proof-led when requested proof qualifies and preserves trust/legal disclosure", async () => {

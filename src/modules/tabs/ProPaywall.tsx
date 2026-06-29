@@ -405,7 +405,7 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
             display={valueProof.display}
             headlineTemplates={[paywallConfig.headline, valueProof.config?.copyTemplates?.paywall]}
             subheadline={paywallConfig.subheadline}
-            annualPrice={pricingPresentation.byPlan.yearly?.priceString || ""}
+            annualPrice={pricingPresentation.annualProofPrice}
           />
         ) : (
           <>
