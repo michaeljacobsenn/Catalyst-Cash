@@ -17,6 +17,7 @@ export async function createLinkToken(options = {}) {
   try {
     const body = {};
     if (options.replaceItemId) body.replaceItemId = options.replaceItemId;
+    if (options.linkAttemptId) body.linkAttemptId = options.linkAttemptId;
     const redirectUri = options.redirectUri || getPlaidOAuthRedirectUri();
     if (redirectUri) body.redirectUri = redirectUri;
     const res = await fetchPlaidBackend(`${API_BASE}/plaid/link-token`, {
@@ -70,6 +71,7 @@ export async function exchangeToken(publicToken, options = {}) {
   try {
     const body = { publicToken };
     if (options.replaceItemId) body.replaceItemId = options.replaceItemId;
+    if (options.linkAttemptId) body.linkAttemptId = options.linkAttemptId;
     const res = await fetchPlaidBackend(`${API_BASE}/plaid/exchange`, {
       method: "POST",
       body: JSON.stringify(body),

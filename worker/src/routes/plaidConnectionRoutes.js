@@ -14,8 +14,43 @@ import {
   markPlaidAction,
   recordPlaidConnectionChurnDaily,
 } from "../lib/plaidCooldowns.js";
+import {
+  buildPlaidExchangeFailedRecentlyResponse,
+  buildPlaidExchangeInProgressResponse,
+  claimPlaidLinkAttemptForExchange,
+  completePlaidLinkAttempt,
+  failPlaidLinkAttempt,
+  getPlaidLinkAttempt,
+  normalizePlaidLinkAttemptId,
+  recordPlaidLinkAttemptStarted,
+  resolvePlaidLinkAttemptId,
+  resolvePlaidLinkAttemptReadState,
+} from "../lib/plaidLinkAttempts.js";
 import { createPlaidLinkTokenWithFallback, describePlaidItemForClient } from "../lib/plaidLink.js";
 import { logUnlimitedActorBypass } from "../lib/unlimitedActor.js";
+
+function getPlaidAttemptErrorCode(error) {
+  return String(
+    error?.plaidErrorCode ||
+    error?.plaidError?.error_code ||
+    error?.status ||
+    error?.message ||
+    "exchange_failed"
+  ).slice(0, 120);
+}
+
+function buildPlaidExchangeIdempotentResponse(itemId, cors, buildHeaders) {
+  return new Response(
+    JSON.stringify({
+      item_id: itemId,
+      idempotent: true,
+    }),
+    {
+      status: 200,
+      headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+    }
+  );
+}
 
 async function handlePlaidItemsRoute(context) {
   if (context.url.pathname !== "/plaid/items") return null;
@@ -108,6 +143,15 @@ async function handlePlaidLinkTokenRoute(context) {
             plaidBody.additional_consented_products = ["liabilities", "investments"];
           }
           const plaidData = await createPlaidLinkTokenWithFallback(plaidDomain, env, plaidEndpoint, plaidBody);
+          const linkAttemptId = normalizePlaidLinkAttemptId(reqBody.linkAttemptId);
+          if (linkAttemptId) {
+            await recordPlaidLinkAttemptStarted(env.DB, {
+              userId: plaidActor.userId,
+              linkAttemptId,
+              mode: replacementItem?.access_token ? "reconnect" : "new",
+              replaceItemId,
+            });
+          }
           await markPlaidAction(env.DB, plaidActor.userId, "link-token", replaceItemId || "global");
           return new Response(JSON.stringify({ link_token: plaidData.link_token }), {
             status: 200,
@@ -126,6 +170,29 @@ async function handlePlaidExchangeRoute(context) {
           const tierId = getPlaidCostTierId(tierResolution, env);
           const replaceItemId = String(reqBody.replaceItemId || "").trim();
           const exchangeAction = replaceItemId ? "reconnect-exchange" : "new-exchange";
+          const linkAttemptId = await resolvePlaidLinkAttemptId({
+            linkAttemptId: reqBody.linkAttemptId,
+            publicToken: reqBody.publicToken,
+          });
+          const existingAttempt = await getPlaidLinkAttempt(env.DB, plaidActor.userId, linkAttemptId);
+          const existingAttemptState = resolvePlaidLinkAttemptReadState(existingAttempt);
+          if (existingAttemptState.state === "completed" && existingAttemptState.itemId) {
+            return buildPlaidExchangeIdempotentResponse(existingAttemptState.itemId, cors, buildHeaders);
+          }
+          if (existingAttemptState.state === "in_progress") {
+            return buildPlaidExchangeInProgressResponse({
+              retryAfterMs: existingAttemptState.retryAfterMs,
+              cors,
+              buildHeaders,
+            });
+          }
+          if (existingAttemptState.state === "failed_recently") {
+            return buildPlaidExchangeFailedRecentlyResponse({
+              retryAfterMs: existingAttemptState.retryAfterMs,
+              cors,
+              buildHeaders,
+            });
+          }
           const exchangeCooldownResponse = await buildPlaidCooldownResponse({
             env,
             db: env.DB,
@@ -223,6 +290,30 @@ async function handlePlaidExchangeRoute(context) {
             }
           }
 
+          const attemptClaim = await claimPlaidLinkAttemptForExchange(env.DB, {
+            userId: plaidActor.userId,
+            linkAttemptId,
+            mode: replaceItemId ? "reconnect" : "new",
+            replaceItemId,
+          });
+          if (attemptClaim.state === "completed" && attemptClaim.itemId) {
+            return buildPlaidExchangeIdempotentResponse(attemptClaim.itemId, cors, buildHeaders);
+          }
+          if (attemptClaim.state === "in_progress") {
+            return buildPlaidExchangeInProgressResponse({
+              retryAfterMs: attemptClaim.retryAfterMs,
+              cors,
+              buildHeaders,
+            });
+          }
+          if (attemptClaim.state === "failed_recently") {
+            return buildPlaidExchangeFailedRecentlyResponse({
+              retryAfterMs: attemptClaim.retryAfterMs,
+              cors,
+              buildHeaders,
+            });
+          }
+
           plaidEndpoint = "/item/public_token/exchange";
           plaidBody = {
             client_id: env.PLAID_CLIENT_ID,
@@ -251,6 +342,11 @@ async function handlePlaidExchangeRoute(context) {
               action: exchangeAction,
               success: false,
             });
+            await failPlaidLinkAttempt(env.DB, {
+              userId: plaidActor.userId,
+              linkAttemptId,
+              errorCode: getPlaidAttemptErrorCode(exchangeErr),
+            });
             throw exchangeErr;
           }
 
@@ -276,6 +372,11 @@ async function handlePlaidExchangeRoute(context) {
               "INSERT OR REPLACE INTO plaid_items (item_id, user_id, access_token, transactions_cursor) VALUES (?, ?, ?, ?)"
             ).bind(plaidData.item_id, plaidActor.userId, plaidData.access_token, null).run();
           }
+          await completePlaidLinkAttempt(env.DB, {
+            userId: plaidActor.userId,
+            linkAttemptId,
+            itemId: plaidData.item_id,
+          });
           await markPlaidAction(env.DB, plaidActor.userId, "exchange", replaceItemId || "global");
 
           return new Response(

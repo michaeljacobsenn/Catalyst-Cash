@@ -124,6 +124,7 @@ class FakeD1 {
     this.syncData = [...(seed.syncData || [])];
     this.plaidUsageDaily = [...(seed.plaidUsageDaily || [])];
     this.plaidConnectionChurnDaily = [...(seed.plaidConnectionChurnDaily || [])];
+    this.plaidLinkAttempts = [...(seed.plaidLinkAttempts || [])];
     this.aiUsageDaily = [...(seed.aiUsageDaily || [])];
     this.telemetryEvents = [...(seed.telemetryEvents || [])];
     this.auditLog = [...(seed.auditLog || [])];
@@ -144,6 +145,9 @@ class FakeD1 {
       bind(...params) {
         return {
           async all() {
+            if (sql.includes("plaid_link_attempts") && sql.includes("RETURNING")) {
+              return { results: db.#executeReturning(sql, params) };
+            }
             return { results: db.#executeSelect(sql, params) };
           },
           async first() {
@@ -374,6 +378,15 @@ class FakeD1 {
       }] : [];
     }
 
+    if (sql.includes("FROM plaid_link_attempts")) {
+      const [userId, linkAttemptId] = params;
+      const row = this.plaidLinkAttempts.find(entry =>
+        entry.user_id === userId &&
+        entry.link_attempt_id === linkAttemptId
+      );
+      return row ? [{ ...row }] : [];
+    }
+
     if (sql.includes("FROM ai_usage_daily")) {
       const sinceDayKey = params[0];
       return this.aiUsageDaily
@@ -474,6 +487,67 @@ class FakeD1 {
     }
 
     return [];
+  }
+
+  #executeReturning(sql, params) {
+    if (sql.includes("INSERT INTO plaid_link_attempts") && sql.includes("RETURNING")) {
+      const [
+        userId,
+        linkAttemptId,
+        mode,
+        replaceItemId,
+        expiresAt,
+        failedRetryBefore,
+        inProgressStaleBefore,
+      ] = params;
+      const index = this.plaidLinkAttempts.findIndex(entry =>
+        entry.user_id === userId &&
+        entry.link_attempt_id === linkAttemptId
+      );
+      const nowSql = this.#currentSqlTimestamp();
+      if (index < 0) {
+        const next = {
+          user_id: userId,
+          link_attempt_id: linkAttemptId,
+          status: "exchanging",
+          mode,
+          replace_item_id: replaceItemId ?? null,
+          item_id: null,
+          created_at: nowSql,
+          updated_at: nowSql,
+          expires_at: expiresAt,
+          last_error_code: null,
+        };
+        this.plaidLinkAttempts.push(next);
+        return [{ ...next }];
+      }
+
+      const existing = this.plaidLinkAttempts[index];
+      const canClaim =
+        existing.status === "started" ||
+        (existing.status === "failed" && String(existing.updated_at || "") <= String(failedRetryBefore || "")) ||
+        (existing.status === "exchanging" && String(existing.updated_at || "") <= String(inProgressStaleBefore || ""));
+      if (!canClaim) return [];
+
+      const next = {
+        ...existing,
+        status: "exchanging",
+        mode,
+        replace_item_id: replaceItemId ?? null,
+        item_id: null,
+        updated_at: nowSql,
+        expires_at: expiresAt,
+        last_error_code: null,
+      };
+      this.plaidLinkAttempts[index] = next;
+      return [{ ...next }];
+    }
+
+    return [];
+  }
+
+  #currentSqlTimestamp() {
+    return new Date().toISOString().slice(0, 19).replace("T", " ");
   }
 
   #executeWrite(sql, params) {
@@ -787,6 +861,60 @@ class FakeD1 {
       } else {
         this.plaidConnectionChurnDaily.push(next);
       }
+      return;
+    }
+
+    if (sql.includes("INSERT INTO plaid_link_attempts")) {
+      const [userId, linkAttemptId, mode, replaceItemId, expiresAt] = params;
+      const exists = this.plaidLinkAttempts.some(entry =>
+        entry.user_id === userId &&
+        entry.link_attempt_id === linkAttemptId
+      );
+      if (!exists) {
+        this.plaidLinkAttempts.push({
+          user_id: userId,
+          link_attempt_id: linkAttemptId,
+          status: "started",
+          mode,
+          replace_item_id: replaceItemId ?? null,
+          item_id: null,
+          created_at: this.#currentSqlTimestamp(),
+          updated_at: this.#currentSqlTimestamp(),
+          expires_at: expiresAt,
+          last_error_code: null,
+        });
+      }
+      return;
+    }
+
+    if (sql.includes("UPDATE plaid_link_attempts") && sql.includes("status = 'completed'")) {
+      const [itemId, userId, linkAttemptId] = params;
+      this.plaidLinkAttempts = this.plaidLinkAttempts.map(entry =>
+        entry.user_id === userId && entry.link_attempt_id === linkAttemptId
+          ? {
+              ...entry,
+              status: "completed",
+              item_id: itemId,
+              updated_at: this.#currentSqlTimestamp(),
+              last_error_code: null,
+            }
+          : entry
+      );
+      return;
+    }
+
+    if (sql.includes("UPDATE plaid_link_attempts") && sql.includes("status = 'failed'")) {
+      const [errorCode, userId, linkAttemptId] = params;
+      this.plaidLinkAttempts = this.plaidLinkAttempts.map(entry =>
+        entry.user_id === userId && entry.link_attempt_id === linkAttemptId && entry.status === "exchanging"
+          ? {
+              ...entry,
+              status: "failed",
+              updated_at: this.#currentSqlTimestamp(),
+              last_error_code: errorCode ?? null,
+            }
+          : entry
+      );
       return;
     }
 
@@ -6773,6 +6901,270 @@ describe("Plaid transaction sync migration", () => {
       attempts: 2,
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("allows only one provider exchange for concurrent requests with the same link attempt id", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "plaid-concurrent-attempt-device" });
+    let releaseExchange;
+    const exchangeCanFinish = new Promise(resolve => {
+      releaseExchange = resolve;
+    });
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/item/public_token/exchange")) {
+        await exchangeCanFinish;
+        return new Response(
+          JSON.stringify({
+            item_id: "item-concurrent-attempt",
+            access_token: "access-concurrent-attempt",
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const requestBody = {
+      publicToken: "public-token-concurrent-attempt",
+      linkAttemptId: "attempt-concurrent-1",
+    };
+    const firstPromise = worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify(requestBody),
+      }),
+      env,
+      makeCtx()
+    );
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const secondResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify(requestBody),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(secondResponse.status).toBe(409);
+    await expect(secondResponse.json()).resolves.toMatchObject({ error: "exchange_in_progress" });
+    releaseExchange();
+    const firstResponse = await firstPromise;
+    expect(firstResponse.status).toBe(200);
+    await expect(firstResponse.json()).resolves.toMatchObject({ item_id: "item-concurrent-attempt" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(env.DB.plaidConnectionChurnDaily).toEqual([
+      expect.objectContaining({
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 1,
+        success_count: 1,
+        error_count: 0,
+      }),
+    ]);
+  });
+
+  it("returns a completed link attempt idempotently without a second Plaid call or churn increment", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "plaid-completed-attempt-device" });
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/item/public_token/exchange")) {
+        return new Response(
+          JSON.stringify({
+            item_id: "item-completed-attempt",
+            access_token: "access-completed-attempt",
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const requestBody = {
+      publicToken: "public-token-completed-attempt",
+      linkAttemptId: "attempt-completed-1",
+    };
+    const firstResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify(requestBody),
+      }),
+      env,
+      makeCtx()
+    );
+    expect(firstResponse.status).toBe(200);
+
+    const secondResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify(requestBody),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(secondResponse.status).toBe(200);
+    await expect(secondResponse.json()).resolves.toMatchObject({
+      item_id: "item-completed-attempt",
+      idempotent: true,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(env.DB.plaidConnectionChurnDaily).toEqual([
+      expect.objectContaining({
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 1,
+        success_count: 1,
+        error_count: 0,
+      }),
+    ]);
+  });
+
+  it("records one churn attempt for a failed provider exchange and blocks immediate same-attempt retries", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "plaid-failed-attempt-device" });
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/item/public_token/exchange")) {
+        return new Response(JSON.stringify({ error_code: "INVALID_PUBLIC_TOKEN" }), { status: 400 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const requestBody = {
+      publicToken: "public-token-failed-attempt",
+      linkAttemptId: "attempt-failed-1",
+    };
+    const firstResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify(requestBody),
+      }),
+      env,
+      makeCtx()
+    );
+    expect(firstResponse.status).toBe(500);
+
+    const secondResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify(requestBody),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(secondResponse.status).toBe(409);
+    await expect(secondResponse.json()).resolves.toMatchObject({ error: "exchange_failed_recently" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(env.DB.plaidConnectionChurnDaily).toEqual([
+      expect.objectContaining({
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 1,
+        success_count: 0,
+        error_count: 1,
+      }),
+    ]);
+  });
+
+  it("lets founder bypass skip cap and cooldown while preserving same-attempt idempotency", async () => {
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const env = makeEnv({
+      GATING_MODE: "live",
+      PLAID_DAILY_EXCHANGE_CAP_FREE: "1",
+      PLAID_DAILY_EXCHANGE_CAP_PRO: "1",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "founder-idempotent-attempt-device" });
+    env.UNLIMITED_ACTOR_IDS = session.payload.actorId;
+    env.DB.plaidConnectionChurnDaily = [
+      {
+        day_key: dayKey,
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 1,
+        success_count: 1,
+        error_count: 0,
+      },
+    ];
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/item/public_token/exchange")) {
+        return new Response(
+          JSON.stringify({
+            item_id: "item-founder-idempotent",
+            access_token: "access-founder-idempotent",
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const requestBody = {
+      publicToken: "public-token-founder-idempotent",
+      linkAttemptId: "attempt-founder-1",
+    };
+    const firstResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify(requestBody),
+      }),
+      env,
+      makeCtx()
+    );
+    expect(firstResponse.status).toBe(200);
+
+    const secondResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify(requestBody),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(secondResponse.status).toBe(200);
+    await expect(secondResponse.json()).resolves.toMatchObject({
+      item_id: "item-founder-idempotent",
+      idempotent: true,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(env.DB.plaidConnectionChurnDaily).toEqual([
+      expect.objectContaining({
+        day_key: dayKey,
+        user_id: session.payload.actorId,
+        action: "new-exchange",
+        attempt_count: 2,
+        success_count: 2,
+        error_count: 0,
+      }),
+    ]);
   });
 
   it("lets an allowlisted verified actor exchange past the daily Plaid connection churn cap", async () => {

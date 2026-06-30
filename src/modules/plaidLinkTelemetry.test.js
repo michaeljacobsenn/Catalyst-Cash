@@ -65,7 +65,7 @@ vi.mock("./plaid/connectionState.js", () => ({
   shouldEnforcePreferredFreeConnectionSwitchCooldown: vi.fn(() => false),
 }));
 
-const { openPlaidLink, reconnectBank } = await import("./plaid/link.js");
+const { configurePlaidLinkRuntime, connectBank, openPlaidLink, reconnectBank } = await import("./plaid/link.js");
 const { isExternalFlowActive, resetExternalFlowGuardsForTest } = await import("./externalFlowGuard.js");
 
 function installPlaidWindow() {
@@ -114,6 +114,7 @@ describe("Plaid Link telemetry", () => {
     getSubscriptionState.mockResolvedValue({ tier: "pro" });
     isGatingEnforced.mockReturnValue(false);
     getConnections.mockResolvedValue([]);
+    configurePlaidLinkRuntime({ scheduleInitialPlaidConnectionSync: vi.fn() });
     installPlaidBackendFetch();
   });
 
@@ -212,6 +213,42 @@ describe("Plaid Link telemetry", () => {
 
     await expect(linkPromise).resolves.toMatchObject({
       publicToken: "public-token-secret",
+    });
+  });
+
+  it("uses one generated linkAttemptId for link-token creation and exchange", async () => {
+    const bodies = {};
+    const fetchMock = vi.fn(async (input, init = {}) => {
+      const url = String(input);
+      const body = JSON.parse(String(init?.body || "{}"));
+      if (url.endsWith("/plaid/items")) {
+        return new Response(JSON.stringify({ count: 0, items: [] }), { status: 200 });
+      }
+      if (url.endsWith("/plaid/link-token")) {
+        bodies.linkToken = body;
+        return new Response(JSON.stringify({ link_token: "link-token-test" }), { status: 200 });
+      }
+      if (url.endsWith("/plaid/exchange")) {
+        bodies.exchange = body;
+        return new Response(JSON.stringify({ item_id: "item-attempt-test" }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const plaid = installPlaidWindow();
+
+    const linkPromise = connectBank();
+    await vi.waitFor(() => expect(plaid.create).toHaveBeenCalled());
+    plaid.getConfig().onSuccess("public-token-secret", {
+      institution: { institution_id: "ins_109508", name: "Safe Bank" },
+      accounts: [],
+    });
+
+    await expect(linkPromise).resolves.toMatchObject({ id: "item-attempt-test" });
+    expect(bodies.linkToken?.linkAttemptId).toEqual(expect.any(String));
+    expect(bodies.exchange).toMatchObject({
+      publicToken: "public-token-secret",
+      linkAttemptId: bodies.linkToken.linkAttemptId,
     });
   });
 

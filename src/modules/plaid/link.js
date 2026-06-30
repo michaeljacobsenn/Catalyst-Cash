@@ -55,6 +55,13 @@ const PLAID_OAUTH_HANDOFF_TIMEOUT_MS = 90_000;
 const PLAID_OAUTH_RETURN_GRACE_MS = 12_000;
 let activePlaidLinkPromise = null;
 
+function createPlaidLinkAttemptId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `attempt:${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`;
+}
+
 /**
  * Step 2: Open the Plaid Link UI.
  * This loads the Plaid Link SDK dynamically (only when needed).
@@ -133,7 +140,7 @@ export async function openPlaidLink(options = {}) {
     void log.info("plaid", "Creating link token...");
     let linkToken;
     try {
-      linkToken = await createLinkToken({ replaceItemId });
+      linkToken = await createLinkToken({ replaceItemId, linkAttemptId: options.linkAttemptId });
       void log.info("plaid", "Link token obtained:", linkToken ? "OK" : "EMPTY");
     } catch (e) {
       if (!e?.status) {
@@ -373,11 +380,12 @@ export function isPlaidLinkFlowActive() {
  * Returns the new connection object.
  */
 async function runLinkFlow({ onSuccess, onError, skipLimit = false, replaceItemId = null } = {}) {
+  const linkAttemptId = createPlaidLinkAttemptId();
   try {
-    const { publicToken, metadata } = await openPlaidLink({ skipLimit, replaceItemId });
+    const { publicToken, metadata } = await openPlaidLink({ skipLimit, replaceItemId, linkAttemptId });
     const { itemId } = replaceItemId
       ? { itemId: replaceItemId }
-      : await exchangeToken(publicToken, { replaceItemId });
+      : await exchangeToken(publicToken, { replaceItemId, linkAttemptId });
 
     const connection = await persistConnection({
       institutionName: metadata.institution?.name || "Unknown Bank",
