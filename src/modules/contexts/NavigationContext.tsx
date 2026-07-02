@@ -1,5 +1,5 @@
   import type { Dispatch,ReactNode,SetStateAction } from "react";
-  import React,{ createContext,useCallback,useContext,useEffect,useRef,useState } from "react";
+  import React,{ createContext,useCallback,useContext,useEffect,useMemo,useRef,useState } from "react";
   import type { AuditRecord } from "../../types/index.js";
   import { db } from "../utils.js";
 
@@ -260,7 +260,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const value: NavigationContextValue = {
+  const value = useMemo<NavigationContextValue>(() => ({
     tab,
     setTab,
     navTo,
@@ -289,7 +289,26 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     registerChatStreamAbort,
     abortActiveChatStream,
     SWIPE_TAB_ORDER,
-  };
+  }), [
+    tab,
+    navTo,
+    navState,
+    clearNavState,
+    syncTab,
+    swipeToTab,
+    swipeAnimClass,
+    resultsBackTarget,
+    setupReturnTab,
+    onboardingComplete,
+    rehydrateNavigation,
+    resetNavigationState,
+    showGuide,
+    inputMounted,
+    overlaySourceTab,
+    overlayBaseTab,
+    registerChatStreamAbort,
+    abortActiveChatStream,
+  ]);
 
   return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>;
 }

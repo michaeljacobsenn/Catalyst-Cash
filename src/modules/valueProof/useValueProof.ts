@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { getFlag, getPaywallConfig, getValueProofConfig } from "../appConfig.js";
 import { useAudit } from "../contexts/AuditContext.js";
@@ -59,23 +59,30 @@ export function useValueProof() {
     allTime: getEmptyValueProof("all_time", demoExcluded),
     loading: true,
   }));
+  // Once a result has been produced, later dep changes (e.g. foreground
+  // rehydrates swapping array identities) recompute in the background while
+  // the previous result stays displayed — flipping back to loading would
+  // unmount the dashboard section and make it blink.
+  const hasLoadedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     if (!enabled) {
+      hasLoadedRef.current = true;
       setState({ ytd: getEmptyValueProof("ytd", demoExcluded), allTime: getEmptyValueProof("all_time", demoExcluded), loading: false });
       return () => {
         cancelled = true;
       };
     }
     if (demoExcluded) {
+      hasLoadedRef.current = true;
       setState({ ytd: getEmptyValueProof("ytd", true), allTime: getEmptyValueProof("all_time", true), loading: false });
       return () => {
         cancelled = true;
       };
     }
 
-    setState((previous) => ({ ...previous, loading: true }));
+    if (!hasLoadedRef.current) setState((previous) => ({ ...previous, loading: true }));
     Promise.all([
       import("./model.js"),
       import("../rewardOffers.js"),
@@ -97,13 +104,16 @@ export function useValueProof() {
         deletedRenewalKeys,
         explicitSavingsOutcomes,
       };
+      hasLoadedRef.current = true;
       setState({
         ytd: model.buildValueProof({ ...baseInput, period: "ytd" }),
         allTime: model.buildValueProof({ ...baseInput, period: "all_time" }),
         loading: false,
       });
     }).catch(() => {
-      if (!cancelled) setState({ ytd: getEmptyValueProof("ytd"), allTime: getEmptyValueProof("all_time"), loading: false });
+      if (cancelled) return;
+      hasLoadedRef.current = true;
+      setState({ ytd: getEmptyValueProof("ytd"), allTime: getEmptyValueProof("all_time"), loading: false });
     });
 
     return () => {

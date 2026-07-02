@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { BankAccount, Card, Renewal } from "../../types/index.js";
 import { detectRecurringCharges } from "../../../shared/recurringDetection/index.js";
@@ -100,6 +100,11 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
   const [detectedSubscriptions, setDetectedSubscriptions] = useState<DetectedSubscriptionPotentialInput[]>([]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  // Once results exist, later dep changes (e.g. foreground rehydrates swapping
+  // array identities) recompute in the background while the previous results
+  // stay displayed — flipping back to loading would unmount the dashboard
+  // section and make it blink.
+  const hasLoadedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,6 +119,7 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
   useEffect(() => {
     let cancelled = false;
     if (demoExcluded) {
+      hasLoadedRef.current = true;
       setRewardContext(null);
       setDetectedSubscriptions([]);
       setLoading(false);
@@ -122,7 +128,7 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
       };
     }
 
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     Promise.all([
       loadRewardDecisionContext({ cards, customValuations: financialConfig?.customValuations || {} }).catch(() => null),
       getHydratedStoredTransactions().catch(() => ({ data: [] })),
@@ -149,11 +155,13 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
       const possibleAnnualResults = buildPossibleAnnualInputs(transactions, renewals)
         .filter((candidate) => !confirmedKeys.has(normalizeMerchantName(candidate.name || candidate.displayName || "")))
         .filter((candidate) => !dismissedIds.has(String(candidate.id || "")));
+      hasLoadedRef.current = true;
       setRewardContext(nextRewardContext);
       setDetectedSubscriptions([...confirmedResults, ...possibleAnnualResults]);
       setLoading(false);
     }).catch(() => {
       if (!cancelled) {
+        hasLoadedRef.current = true;
         setRewardContext(null);
         setDetectedSubscriptions([]);
         setLoading(false);

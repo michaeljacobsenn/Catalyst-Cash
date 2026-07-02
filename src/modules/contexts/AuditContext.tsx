@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -47,6 +48,7 @@ import { useNavigation } from "./NavigationContext.js";
 import { usePortfolio } from "./PortfolioContext.js";
 import { useBudget } from "./BudgetContext.js";
 import { useSettings } from "./SettingsContext.js";
+import { keepIdentityIfEqual } from "./stateIdentity.js";
 import { usePendingAuditConsent } from "./usePendingAuditConsent.js";
 import {
   buildContributionAutoUpdates,
@@ -211,16 +213,15 @@ export function AuditProvider({ children }: AuditProviderProps) {
 
   const rehydrateAudit = useCallback(async (): Promise<void> => {
     try {
-      setCurrent(null);
-      setHistory([]);
-      setMoveChecks({});
+      // Do not clear current/history/moveChecks/trendContext here: foreground
+      // rehydrates re-run this while the dashboard is visible, and a
+      // clear-then-reload cycle blanks audit-derived content until the async
+      // reload lands. Loaded values are published unconditionally below with
+      // identity preserved when the content is unchanged.
       setError(null);
-      setUseStreaming(true);
       setStreamText("");
       setElapsed(0);
       setViewing(null);
-      setTrendContext([]);
-      setInstructionHash(null);
       setRecoverableAuditDraft(null);
       setActiveAuditDraftView(null);
 
@@ -250,12 +251,12 @@ export function AuditProvider({ children }: AuditProviderProps) {
       if (normalizedStoredHistory && retainedStoredHistory.length !== normalizedStoredHistory.length) {
         await db.set("audit-history", migratedHistory);
       }
-      if (normalizedStoredHistory) setHistory(migratedHistory);
-      if (moves) setMoveChecks(moves);
-      if (normalizedStoredCurrent) setCurrent(normalizedStoredCurrent);
-      if (streamingMode !== null) setUseStreaming(streamingMode);
-      if (instHash) setInstructionHash(instHash);
-      if (savedTrend) setTrendContext(savedTrend);
+      setHistory((previous) => keepIdentityIfEqual(previous, normalizedStoredHistory ? migratedHistory : []));
+      setMoveChecks((previous) => keepIdentityIfEqual(previous, moves || {}));
+      setCurrent((previous) => keepIdentityIfEqual(previous, normalizedStoredCurrent ?? null));
+      setUseStreaming(streamingMode !== null ? streamingMode : true);
+      setInstructionHash(instHash || null);
+      setTrendContext((previous) => keepIdentityIfEqual(previous, savedTrend || []));
       const storedDraft = (await db.get("audit-draft")) as AuditDraftRecord | null;
       const completedForSession = hasCompletedAuditForSession(storedDraft, normalizedStoredCurrent, migratedHistory);
       if (storedDraft?.sessionTs && storedDraft.raw?.trim() && !completedForSession) {
@@ -1347,7 +1348,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
     });
   }, [navTo]);
 
-  const value: AuditContextValue = {
+  const value = useMemo<AuditContextValue>(() => ({
     current,
     setCurrent,
     history,
@@ -1389,7 +1390,38 @@ export function AuditProvider({ children }: AuditProviderProps) {
     openRecoverableAuditDraft,
     dismissRecoverableAuditDraft,
     rehydrateAudit,
-  };
+  }), [
+    current,
+    history,
+    moveChecks,
+    loading,
+    error,
+    useStreaming,
+    streamText,
+    elapsed,
+    auditLoadingPhase,
+    viewing,
+    trendContext,
+    instructionHash,
+    handleSubmit,
+    resumePendingAuditAfterConsent,
+    cancelPendingAuditAfterConsent,
+    handleCancelAudit,
+    abortActiveAudit,
+    clearAll,
+    factoryReset,
+    deleteHistoryItem,
+    isAuditReady,
+    isTest,
+    historyLimit,
+    recoverableAuditDraft,
+    activeAuditDraftView,
+    checkRecoverableAuditDraft,
+    markRecoverableAuditDraftPrompted,
+    openRecoverableAuditDraft,
+    dismissRecoverableAuditDraft,
+    rehydrateAudit,
+  ]);
 
   return <AuditContext.Provider value={value}>{children}</AuditContext.Provider>;
 }

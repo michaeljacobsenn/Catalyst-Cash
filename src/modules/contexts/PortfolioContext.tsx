@@ -37,6 +37,7 @@ import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   } from "../qaSeed.js";
   import { rolloverRenewalForToday } from "../renewalSchedule";
   import { advanceExpiredDate,db } from "../utils.js";
+  import { keepIdentityIfEqual } from "./stateIdentity.js";
   import { useSettings } from "./SettingsContext.js";
 
 interface PortfolioProviderProps {
@@ -268,7 +269,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
     };
   }, [flushPortfolioState]);
 
-  const rehydratePortfolio = async (): Promise<void> => {
+  const rehydratePortfolio = useCallback(async (): Promise<void> => {
     if (rehydratePromiseRef.current) return rehydratePromiseRef.current;
 
     const task = (async (): Promise<void> => {
@@ -299,7 +300,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         { catalog?: IssuerCardCatalog; updatedAt?: number | null },
       ];
 
-      if (loadedBadges) setBadges(loadedBadges);
+      if (loadedBadges) setBadges((previous) => keepIdentityIfEqual(previous, loadedBadges));
 
       const deletedRenewalKeys = await getDeletedRenewalKeys();
       const seedVersion = renewalsSeedVersion || null;
@@ -354,6 +355,9 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         banksChanged = true;
         renewalsChanged = true;
       }
+      activeRenewals = keepIdentityIfEqual(renewalsRef.current, activeRenewals);
+      activeCards = keepIdentityIfEqual(cardsRef.current, activeCards);
+      activeBankAccounts = keepIdentityIfEqual(bankAccountsRef.current, activeBankAccounts);
       renewalsRef.current = activeRenewals;
       cardsRef.current = activeCards;
       bankAccountsRef.current = activeBankAccounts;
@@ -535,6 +539,9 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         }
       }
       await pruneStoredSignupBonusReferencesForActiveCards(db, activeCards).catch(() => ({ changed: false }));
+      activeRenewals = keepIdentityIfEqual(renewalsRef.current, activeRenewals);
+      activeCards = keepIdentityIfEqual(cardsRef.current, activeCards);
+      activeBankAccounts = keepIdentityIfEqual(bankAccountsRef.current, activeBankAccounts);
       if (renewalsChanged) db.set("renewals", activeRenewals);
       renewalsRef.current = activeRenewals;
       setRenewals(activeRenewals);
@@ -573,7 +580,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
     rehydratePromiseRef.current = task;
     return task;
-  };
+  }, [financialConfig, isPortfolioReady]);
 
   useEffect(() => {
     const initPortfolio = async (): Promise<void> => {
@@ -652,7 +659,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       });
   }, [cards]);
 
-  const value: PortfolioContextValue = {
+  const value = useMemo<PortfolioContextValue>(() => ({
     cards,
     setCards: setCardsAndPersist,
     bankAccounts,
@@ -670,7 +677,21 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
     cardAnnualFees,
     isPortfolioReady,
     rehydratePortfolio,
-  };
+  }), [
+    cards,
+    setCardsAndPersist,
+    bankAccounts,
+    setBankAccountsAndPersist,
+    renewals,
+    setRenewalsAndPersist,
+    cardCatalog,
+    cardCatalogUpdatedAt,
+    badges,
+    marketPrices,
+    cardAnnualFees,
+    isPortfolioReady,
+    rehydratePortfolio,
+  ]);
 
   return <PortfolioContext.Provider value={value}>{children}</PortfolioContext.Provider>;
 }

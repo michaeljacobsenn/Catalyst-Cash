@@ -85,10 +85,12 @@ export default function PotentialOpportunitiesSurface({
       aria-label="Potential opportunities"
       data-potential-opportunities="true"
       style={{
-        borderTop: "1px solid rgba(245, 158, 11, 0.42)",
-        borderBottom: `1px solid ${T.border.subtle}`,
-        background: "rgba(245, 158, 11, 0.06)",
-        padding: "14px 0 12px",
+        // Amber emphasis lives in the border, not a background wash: a
+        // full-bleed tint under a top rule read as a smeared glow on device.
+        border: "1px solid rgba(245, 158, 11, 0.38)",
+        borderRadius: T.radius.sm,
+        background: "transparent",
+        padding: "14px 14px 12px",
         display: "flex",
         flexDirection: "column",
         gap: 10,

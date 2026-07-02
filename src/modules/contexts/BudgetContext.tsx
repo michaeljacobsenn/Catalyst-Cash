@@ -144,10 +144,10 @@ export function BudgetProvider({ children, currentAuditCategories, isDemoBudget 
   );
   const lines = effectiveIsDemoBudget ? demoLines : persistedLines;
   const cycleIncome = computeCycleIncome(financialConfig) as number;
-  const status = computeBudgetStatus(lines, cycleIncome) as {
+  const status = useMemo(() => computeBudgetStatus(lines, cycleIncome) as {
     totalBills: number; totalNeeds: number; totalWants: number; totalSavings: number;
     totalAssigned: number; readyToAssign: number;
-  };
+  }, [lines, cycleIncome]);
 
   useEffect(() => {
     if (effectiveIsDemoBudget) {
@@ -215,15 +215,17 @@ export function BudgetProvider({ children, currentAuditCategories, isDemoBudget 
     await persist([]);
   }, [persist]);
 
+  const value = useMemo<BudgetContextValue>(() => ({
+    lines,
+    cycleIncome,
+    addLine, updateLine, deleteLine, suggestFromAudit, syncFromCurrentExpenses, clearBudget,
+    ...status,
+    isBudgetReady,
+    setDemoBudgetInputs,
+  }), [lines, cycleIncome, addLine, updateLine, deleteLine, suggestFromAudit, syncFromCurrentExpenses, clearBudget, status, isBudgetReady]);
+
   return (
-    <BudgetContext.Provider value={{
-      lines,
-      cycleIncome,
-      addLine, updateLine, deleteLine, suggestFromAudit, syncFromCurrentExpenses, clearBudget,
-      ...status,
-      isBudgetReady,
-      setDemoBudgetInputs,
-    }}>
+    <BudgetContext.Provider value={value}>
       {children}
     </BudgetContext.Provider>
   );

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+    useMemo,
     useRef,
     useReducer,
     useState,
@@ -267,7 +268,16 @@ function financialConfigReducer(
     return normalizeConfig({ ...state, ...action.payload } as CatalystCashConfig);
   }
   if (action.type === "REPLACE") {
-    return normalizeConfig({ ...action.payload });
+    const next = normalizeConfig({ ...action.payload });
+    // Foreground rehydrates replay the stored config; keep the previous
+    // identity when the content is unchanged so consumers and persistence
+    // effects keyed on financialConfig don't re-fire app-wide.
+    try {
+      if (JSON.stringify(state) === JSON.stringify(next)) return state;
+    } catch {
+      // fall through to the new object
+    }
+    return next;
   }
   if (action.type === "FUNCTIONAL_UPDATE") {
     return normalizeConfig(action.updater(state));
@@ -374,9 +384,15 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       setNotifPermission("prompt");
       setAiConsent(false);
       setShowAiConsent(false);
-      financialConfigRef.current = DEFAULT_FINANCIAL_CONFIG;
-      dispatchFinConfig({ type: "REPLACE", payload: DEFAULT_FINANCIAL_CONFIG });
-      setActiveCurrencyCode(DEFAULT_FINANCIAL_CONFIG.currencyCode || "USD");
+      // financialConfig is intentionally NOT reset to defaults here: doing so
+      // published a default-config identity on every foreground rehydrate,
+      // re-rendering all consumers twice. Defaults are applied below only
+      // when no stored config survives the reload.
+      const applyDefaultFinancialConfig = () => {
+        financialConfigRef.current = DEFAULT_FINANCIAL_CONFIG;
+        dispatchFinConfig({ type: "REPLACE", payload: DEFAULT_FINANCIAL_CONFIG });
+        setActiveCurrencyCode(DEFAULT_FINANCIAL_CONFIG.currencyCode || "USD");
+      };
 
       const secretStorageStatus = await withSettingsBootFallback(
         "secret-storage-status",
@@ -478,6 +494,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       if (finConf) {
         if (isDemoFinancialConfig(finConf) && !(finConf as { _preDemoSnapshot?: unknown })._preDemoSnapshot) {
           await db.del("financial-config");
+          applyDefaultFinancialConfig();
           return;
         }
         const merged: CatalystCashConfig = { ...DEFAULT_FINANCIAL_CONFIG, ...finConf };
@@ -502,6 +519,8 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
         financialConfigRef.current = merged;
         dispatchFinConfig({ type: "REPLACE", payload: merged });
         setActiveCurrencyCode(merged.currencyCode || "USD");
+      } else {
+        applyDefaultFinancialConfig();
       }
     } catch (error: unknown) {
       void log.error("settings", "Settings context initialization failed", error);
@@ -594,7 +613,20 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     }
   }, [isSettingsReady, financialConfig.paydayReminderEnabled, financialConfig.payday, financialConfig.paycheckTime]);
 
-  const value: SettingsContextValue = {
+  const dismissNotifPrePrompt = useCallback(async (allowed: boolean) => {
+    setShowNotifPrePrompt(false);
+    if (allowed) {
+      const granted = await requestNotificationPermission();
+      setNotifPermission(granted ? "granted" : "denied");
+      if (granted) {
+        setFinancialConfig({ type: "SET_FIELD", field: "paydayReminderEnabled", value: true });
+      }
+    } else {
+      setFinancialConfig({ type: "SET_FIELD", field: "paydayReminderEnabled", value: false });
+    }
+  }, [setFinancialConfig]);
+
+  const value = useMemo<SettingsContextValue>(() => ({
     apiKey,
     setApiKey,
     aiProvider,
@@ -614,18 +646,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     showAiConsent,
     setShowAiConsent,
     showNotifPrePrompt,
-    dismissNotifPrePrompt: async (allowed: boolean) => {
-      setShowNotifPrePrompt(false);
-      if (allowed) {
-        const granted = await requestNotificationPermission();
-        setNotifPermission(granted ? "granted" : "denied");
-        if (granted) {
-          setFinancialConfig({ type: "SET_FIELD", field: "paydayReminderEnabled", value: true });
-        }
-      } else {
-        setFinancialConfig({ type: "SET_FIELD", field: "paydayReminderEnabled", value: false });
-      }
-    },
+    dismissNotifPrePrompt,
     themeMode,
     setThemeMode,
     themeTick,
@@ -633,7 +654,26 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     setFinancialConfig,
     isSettingsReady,
     rehydrateSettings,
-  };
+  }), [
+    apiKey,
+    aiProvider,
+    aiModel,
+    persona,
+    personalRules,
+    autoBackupInterval,
+    notifPermission,
+    aiConsent,
+    showAiConsent,
+    showNotifPrePrompt,
+    dismissNotifPrePrompt,
+    themeMode,
+    setThemeMode,
+    themeTick,
+    financialConfig,
+    setFinancialConfig,
+    isSettingsReady,
+    rehydrateSettings,
+  ]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

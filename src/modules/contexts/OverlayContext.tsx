@@ -1,4 +1,4 @@
-  import { createContext,useContext,type Dispatch,type MutableRefObject,type ReactNode,type SetStateAction } from "react";
+  import { createContext,useContext,useMemo,type Dispatch,type MutableRefObject,type ReactNode,type SetStateAction } from "react";
   import type {
     AuditRecord,
     BankAccount,
@@ -54,7 +54,12 @@ interface OverlayProviderProps extends OverlayContextValue {
 const OverlayContext = createContext<OverlayContextValue | null>(null);
 
 export function OverlayProvider({ children, ...value }: OverlayProviderProps) {
-  return <OverlayContext.Provider value={value}>{children}</OverlayContext.Provider>;
+  // The rest-props object is rebuilt on every parent render; memoize on the
+  // individual prop values so overlay consumers only re-render when one of
+  // them actually changes. The prop shape is fixed, so the spread dep list
+  // has a stable length and order.
+  const memoizedValue = useMemo(() => value, Object.values(value));
+  return <OverlayContext.Provider value={memoizedValue}>{children}</OverlayContext.Provider>;
 }
 
 export function useOverlay() {

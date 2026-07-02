@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import type { Dispatch,ReactNode,SetStateAction } from "react";
-import { createContext,useContext,useEffect,useRef,useState } from "react";
+import { createContext,useCallback,useContext,useEffect,useMemo,useRef,useState } from "react";
 import { isBiometricInteractionActive, shouldRunBiometricPreflight } from "../biometricSession.js";
 import { attemptBiometricUnlock } from "../biometricUnlock.js";
 import { isExternalFlowActive } from "../externalFlowGuard.js";
@@ -181,6 +181,10 @@ function getSecurityTestOverride(): {
   return override || null;
 }
 
+function syncPrivacyMode(next: boolean) {
+  (window as Window & { __privacyMode?: boolean }).__privacyMode = next;
+}
+
 export function SecurityProvider({ children }: SecurityProviderProps) {
   const [requireAuth, setRequireAuth] = useState(false);
   const [appPasscode, setAppPasscode] = useState("");
@@ -205,19 +209,15 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
 
   const lastBackgrounded = useRef<number | null>(null);
 
-  const syncPrivacyMode = (next: boolean) => {
-    (window as Window & { __privacyMode?: boolean }).__privacyMode = next;
-  };
-
-  const setPrivacyMode = (value: boolean | ((prev: boolean) => boolean)) => {
+  const setPrivacyMode = useCallback((value: boolean | ((prev: boolean) => boolean)) => {
     setPrivacyModeState((prev) => {
       const next = typeof value === "function" ? (value as (prev: boolean) => boolean)(prev) : value;
       syncPrivacyMode(next);
       return next;
     });
-  };
+  }, []);
 
-  const rehydrateSecurity = async () => {
+  const rehydrateSecurity = useCallback(async () => {
     try {
       if (Capacitor.isNativePlatform()) {
         setIsLocked(true);
@@ -300,7 +300,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     } catch (e) {
       void log.error("security", "Security context initialization failed", e);
     }
-  };
+  }, []);
 
   useEffect(() => {
     const runLaunchBiometricPreflight = async () => {
@@ -458,7 +458,9 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     else void deleteSecureItem("apple-linked-id");
   }, [appleLinkedId, isSecurityReady, secretStorageStatus.mode]);
 
-  const value: SecurityContextValue = {
+  const acknowledgeBiometricPreflight = useCallback(() => setBiometricPreflightResolved(false), []);
+
+  const value = useMemo<SecurityContextValue>(() => ({
     requireAuth,
     setRequireAuth,
     appPasscode,
@@ -477,9 +479,13 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     rehydrateSecurity,
     biometricPreflightPending,
     biometricPreflightResolved,
-    acknowledgeBiometricPreflight: () => setBiometricPreflightResolved(false),
+    acknowledgeBiometricPreflight,
     secretStorageStatus,
-  };
+  }), [
+    requireAuth, appPasscode, useFaceId, isLocked, privacyMode, setPrivacyMode, lockTimeout,
+    appleLinkedId, isSecurityReady, rehydrateSecurity, biometricPreflightPending,
+    biometricPreflightResolved, acknowledgeBiometricPreflight, secretStorageStatus,
+  ]);
 
   return <SecurityContext.Provider value={value}>{children}</SecurityContext.Provider>;
 }
