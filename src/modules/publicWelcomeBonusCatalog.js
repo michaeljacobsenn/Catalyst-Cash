@@ -8,8 +8,8 @@
  */
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-06-18.1";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-06-18T15:14:50.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-01.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-02T01:42:04.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
@@ -131,32 +131,32 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     notes: "Public Chase page showed a 100,000-point new offer after $8,000 in 3 months. Business-card eligibility applies.",
   },
   {
-    id: "bonus:chase-ink-business-cash-750-6000-90",
+    id: "bonus:chase-ink-business-cash-1000-8000-120",
     issuer: "Chase",
     cardName: "Ink Business Cash",
-    title: "Ink Business Cash bonus",
-    rewardAmount: 750,
+    title: "Ink Business Cash Bonus",
+    rewardAmount: 1000,
     rewardCurrency: "CASH",
-    spendRequired: 6000,
-    spendWindowDays: 90,
-    verifiedAt: "2026-06-01",
+    spendRequired: 8000,
+    spendWindowDays: 120,
+    verifiedAt: "2026-07-01",
     source: "https://creditcards.chase.com/business-credit-cards/ink/cash",
     cardMatchers: [{ issuer: "Chase", names: ["Ink Business Cash"] }],
-    notes: "Public Chase page showed $750 cash back after $6,000 in 3 months. Business-card eligibility applies.",
+    notes: "Public Chase page showed $1,000 cash back after $8,000 in purchases in the first 4 months. Purchase APR was 0% introductory for 12 months, then 16.74%-24.74% variable. Business-card eligibility applies.",
   },
   {
-    id: "bonus:chase-ink-business-unlimited-750-6000-90",
+    id: "bonus:chase-ink-business-unlimited-1000-8000-120",
     issuer: "Chase",
     cardName: "Ink Business Unlimited",
-    title: "Ink Business Unlimited bonus",
-    rewardAmount: 750,
+    title: "Ink Business Unlimited Bonus",
+    rewardAmount: 1000,
     rewardCurrency: "CASH",
-    spendRequired: 6000,
-    spendWindowDays: 90,
-    verifiedAt: "2026-06-01",
+    spendRequired: 8000,
+    spendWindowDays: 120,
+    verifiedAt: "2026-07-01",
     source: "https://creditcards.chase.com/business-credit-cards/ink/unlimited",
     cardMatchers: [{ issuer: "Chase", names: ["Ink Business Unlimited"] }],
-    notes: "Public Chase page showed $750 cash back after $6,000 in 3 months. Business-card eligibility applies.",
+    notes: "Public Chase page showed $1,000 cash back after $8,000 in purchases in the first 4 months. Purchase APR was 0% introductory for 12 months, then 16.74%-24.74% variable. Business-card eligibility applies.",
   },
   {
     id: "bonus:chase-ink-business-premier-1000-10000-90",
@@ -283,6 +283,20 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     source: "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/",
     cardMatchers: [{ issuer: "Capital One", names: ["Spark Cash Select", "Capital One Spark Cash Select"] }],
     notes: "Public Capital One page showed a $750 cash bonus after $6,000 in the first 3 months. Purchase APR shown on the source page was 16.74% to 22.74% variable. Business-card eligibility applies.",
+  },
+  {
+    id: "bonus:capital-one-spark-cash-plus-2000-30000-90",
+    issuer: "Capital One",
+    cardName: "Spark Cash Plus",
+    title: "Spark Cash Plus Business Bonus",
+    rewardAmount: 2000,
+    rewardCurrency: "CASH",
+    spendRequired: 30000,
+    spendWindowDays: 90,
+    verifiedAt: "2026-07-01",
+    source: "https://www.capitalone.com/small-business/credit-cards/spark-cash-plus/",
+    cardMatchers: [{ issuer: "Capital One", names: ["Spark Cash Plus", "Capital One Spark Cash Plus"] }],
+    notes: "Public Capital One page showed a $2,000 cash bonus after $30,000 in the first 3 months, plus an additional $2,000 for every $500,000 spent in the first year. The card is designed to be paid in full and has no preset spending limit.",
   },
   {
     id: "bonus:capital-one-venture-x-business-150000-30000-90",

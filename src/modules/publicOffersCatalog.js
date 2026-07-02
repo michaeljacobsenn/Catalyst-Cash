@@ -40,8 +40,8 @@
  */
 
 export const PUBLIC_OFFERS_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_OFFERS_PAYLOAD_VERSION = "2026-06-18.1";
-export const PUBLIC_OFFERS_PAYLOAD_GENERATED_AT = "2026-06-18T15:14:50.000Z";
+export const PUBLIC_OFFERS_PAYLOAD_VERSION = "2026-07-01.1";
+export const PUBLIC_OFFERS_PAYLOAD_GENERATED_AT = "2026-07-02T01:42:04.000Z";
 
 // Accept the same category ids the RewardOffersPanel form uses.
 const ALLOWED_CATEGORIES = new Set([
@@ -245,6 +245,20 @@ const BUNDLED_PUBLIC_OFFERS = [
     periodLimit: 10,
     cardMatchers: [{ issuer: "Chase", names: ["Sapphire Reserve", "Chase Sapphire Reserve"] }],
     notes: "Sapphire Reserve: monthly Peloton membership statement credit through Dec 31, 2027 after activation. Verify current terms.",
+  },
+  {
+    id: "pub:chase-ink-instacart-monthly-credit",
+    title: "Instacart Monthly Credit",
+    merchantName: "Instacart",
+    category: "groceries",
+    cardName: "Chase Ink Business Cash or Unlimited",
+    fixedValue: 20,
+    maxReward: 240,
+    period: "monthly",
+    periodLimit: 20,
+    expiresAt: "2027-12-31",
+    cardMatchers: [{ issuer: "Chase", names: ["Ink Business Cash", "Ink Business Unlimited"] }],
+    notes: "Ink Business Cash and Ink Business Unlimited: after activating the complimentary three-month Instacart+ membership, receive a $20 Instacart credit each month through Dec 31, 2027. Enrollment required; membership auto-renews at $99/year after the complimentary period unless canceled.",
   },
   {
     id: "pub:chase-sapphire-reserve-business-annual-travel-credit",
