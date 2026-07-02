@@ -1,8 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import { buildRewardDecisionPromptContext } from "./rewardsDecisionContext";
+import { aggregateReviewMerchants, buildRewardDecisionPromptContext } from "./rewardsDecisionContext";
 
 describe("rewards decision context", () => {
+  it("dedupes missed-reward transactions into per-merchant decisions ranked by potential value", () => {
+    const merchants = aggregateReviewMerchants([
+      { merchantName: "Starbucks #1041", delta: 0.35 },
+      { merchantName: "STARBUCKS 2210", delta: 0.4 },
+      { merchantName: "Amazon.com", delta: 6 },
+      { merchantName: "Amazon Mktp", delta: 3.5 },
+      { merchantName: "Uber Trip", delta: 1.25 },
+      { merchantName: "", delta: 0.1 },
+    ]);
+
+    // 6 raw transactions collapse into distinct merchants, biggest value first.
+    expect(merchants.length).toBeLessThan(6);
+    expect(merchants[0]).toMatchObject({ totalDelta: 9.5, txnCount: 2 });
+    expect(merchants[0].merchantName.toLowerCase()).toContain("amazon");
+    const starbucks = merchants.find((m) => m.merchantName.toLowerCase().includes("starbucks"));
+    expect(starbucks).toMatchObject({ totalDelta: 0.75, txnCount: 2 });
+    expect(merchants.find((m) => m.merchantName === "Other merchants")).toMatchObject({ txnCount: 1 });
+  });
+
   it("summarizes activated offers and welcome bonuses for AI and audit decisions", () => {
     const context = buildRewardDecisionPromptContext({
       referenceDate: new Date("2026-06-07T12:00:00"),

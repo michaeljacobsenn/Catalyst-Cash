@@ -96,6 +96,75 @@ describe("PotentialOpportunitiesSurface", () => {
     expect(JSON.stringify(telemetry.tapped.mock.calls)).not.toContain("42");
   });
 
+  it("dismisses items without firing action callbacks or CTA telemetry, and restores them", () => {
+    const onAction = vi.fn();
+    const onDismiss = vi.fn();
+    const onRestoreDismissed = vi.fn();
+    render(
+      <PotentialOpportunitiesSurface
+        items={[
+          {
+            id: "missed-rewards",
+            sourceType: "missed_rewards",
+            title: "2 rewards decisions to review",
+            detail: "Potential only from the last 90 days; not counted yet.",
+            actionLabel: "Review best card",
+            action: "review_best_card",
+            amountCents: 4200,
+          },
+        ]}
+        tier="pro"
+        hasRealizedProof={false}
+        sourceTypes={["missed_rewards"]}
+        sourceCountBucket="1"
+        onAction={onAction}
+        onDismiss={onDismiss}
+        onRestoreDismissed={onRestoreDismissed}
+        dismissedCount={1}
+      />
+    );
+
+    const dismiss = container?.querySelector('button[aria-label="Dismiss: 2 rewards decisions to review"]');
+    expect(dismiss).toBeTruthy();
+    act(() => {
+      dismiss?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    // Dismissal is a display preference: no action, no CTA telemetry.
+    expect(onDismiss).toHaveBeenCalledWith(expect.objectContaining({ id: "missed-rewards" }));
+    expect(onAction).not.toHaveBeenCalled();
+    expect(telemetry.tapped).not.toHaveBeenCalled();
+
+    const restore = Array.from(container?.querySelectorAll("button") || []).find((candidate) =>
+      candidate.textContent?.includes("dismissed opportunit")
+    );
+    expect(restore?.textContent).toContain("Show 1 dismissed opportunity");
+    act(() => {
+      restore?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onRestoreDismissed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the restore affordance reachable when every item is dismissed", () => {
+    render(
+      <PotentialOpportunitiesSurface
+        items={[]}
+        tier="pro"
+        hasRealizedProof={false}
+        sourceTypes={[]}
+        sourceCountBucket="0"
+        onAction={vi.fn()}
+        onDismiss={vi.fn()}
+        onRestoreDismissed={vi.fn()}
+        dismissedCount={2}
+      />
+    );
+
+    expect(container?.textContent).toContain("Show 2 dismissed opportunities");
+    // No visible items → no "viewed" telemetry for an effectively empty list.
+    expect(telemetry.viewed).not.toHaveBeenCalled();
+  });
+
   it("hides the surface when demo data is excluded", () => {
     render(
       <PotentialOpportunitiesSurface

@@ -46,7 +46,13 @@ export default function BillsCardOptions({
   }, [open]);
 
   return (
-    <div ref={rootRef} data-bills-card-options="true" style={{ display: "inline-flex", justifyContent: "flex-end", position: "relative", minWidth: 0 }}>
+    <div
+      ref={rootRef}
+      data-bills-card-options="true"
+      // When open, lift the anchor above sibling rows: rows create their own
+      // stacking contexts, so the menu's z-index alone cannot escape this one.
+      style={{ display: "inline-flex", justifyContent: "flex-end", position: "relative", minWidth: 0, zIndex: open ? T.zIndex.dropdown : undefined }}
+    >
       <button
         type="button"
         aria-expanded={open}

@@ -246,7 +246,13 @@ export const GlobalStyles = () => {
     @keyframes progressFill{from{width:0%}}
     @keyframes scorePop{0%{opacity:0;transform:scale(0.85)}60%{opacity:1;transform:scale(1.05)}100%{opacity:1;transform:scale(1)}}
     @keyframes tabSlideIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-    @keyframes fadeInUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+    /* fadeInUp ends at transform:none so a forwards-filling run does not
+       retain a transform and pin a stacking context on the animated element.
+       NOTE: Chrome still reports a retained identity matrix under
+       fill-mode 'both'/'forwards', so wrappers around stacked/overlapping
+       content (e.g. rows with action menus) must also use fill 'backwards'
+       — see RenewalsTab's row wrapper (device QA, build 71). */
+    @keyframes fadeInUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
     @keyframes tabFadeIn{from{opacity:0}to{opacity:1}}
     @keyframes settingsSlideIn{from{opacity:0;transform:translateX(50px)}to{opacity:1;transform:translateX(0)}}
     @keyframes settingsSlideOut{from{opacity:0;transform:translateX(-50px)}to{opacity:1;transform:translateX(0)}}

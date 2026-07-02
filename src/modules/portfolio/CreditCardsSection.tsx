@@ -19,6 +19,7 @@
   import UiGlyph from "../UiGlyph.js";
   import { usePrivacyMode } from "../privacyDisplay.js";
   import { SECTION_TONES } from "../sectionFrame.js";
+  import { getVisibleCardBalance } from "./cardBalances.js";
   import { formatPortfolioMoney } from "./display.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
@@ -160,13 +161,7 @@ export default function CreditCardsSection({
         }),
     [cards]);
 
-    const getVisibleBalance = (card: CardRecord) => {
-        const needsReconnect = !!(card._plaidConnectionId && reconnectConnectionIds.has(card._plaidConnectionId));
-        const usesManualFallback = !!card._plaidManualFallback || needsReconnect;
-        return !usesManualFallback && card._plaidBalance != null
-            ? card._plaidBalance
-            : Number(card.balance || 0);
-    };
+    const getVisibleBalance = (card: CardRecord) => getVisibleCardBalance(card, reconnectConnectionIds);
 
     const creditCardBalanceTotal = useMemo(
         () => sortedCards.reduce((sum, card) => sum + getVisibleBalance(card), 0),

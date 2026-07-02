@@ -15,6 +15,11 @@ import { detectRenewalSavingsOpportunities } from "../tabs/renewals/savingsModel
 import { buildDetectedSubscriptionCandidates } from "../useSubscriptions.js";
 import { db } from "../utils.js";
 import {
+  dismissPotentialOpportunity,
+  loadDismissedPotentialOpportunityIds,
+  restoreDismissedPotentialOpportunities,
+} from "./dismissals.js";
+import {
   buildPotentialOpportunities,
   buildRenewalFromDetectedSubscription,
   type DetectedSubscriptionPotentialInput,
@@ -93,7 +98,18 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
   const demoExcluded = Boolean(current?.isTest || current?.demoScenarioId || isDemoFinancialConfig(financialConfig));
   const [rewardContext, setRewardContext] = useState<Awaited<ReturnType<typeof loadRewardDecisionContext>> | null>(null);
   const [detectedSubscriptions, setDetectedSubscriptions] = useState<DetectedSubscriptionPotentialInput[]>([]);
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadDismissedPotentialOpportunityIds().then((ids) => {
+      if (!cancelled) setDismissedIds(ids);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -168,8 +184,9 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
       renewalSavingsOpportunities,
       isPro,
       excludeDemo: demoExcluded,
+      dismissedIds,
     }),
-    [demoExcluded, detectedSubscriptions, isPro, renewalSavingsOpportunities, rewardContext?.missedRewards, rewardContext?.signupBonusProgress]
+    [demoExcluded, detectedSubscriptions, dismissedIds, isPro, renewalSavingsOpportunities, rewardContext?.missedRewards, rewardContext?.signupBonusProgress]
   );
 
   const trackDetectedSubscription = useCallback(
@@ -190,9 +207,22 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
     [bankAccounts, cards, detectedSubscriptions, setRenewals]
   );
 
+  // Dismiss/restore are display preferences only (persisted locally). They
+  // intentionally record no outcome, emit no value events, and never touch
+  // realized totals or found-money qualification.
+  const dismissOpportunity = useCallback(async (id: string) => {
+    setDismissedIds(await dismissPotentialOpportunity(id));
+  }, []);
+
+  const restoreDismissedOpportunities = useCallback(async () => {
+    setDismissedIds(await restoreDismissedPotentialOpportunities());
+  }, []);
+
   return {
     ...result,
     loading,
     trackDetectedSubscription,
+    dismissOpportunity,
+    restoreDismissedOpportunities,
   };
 }

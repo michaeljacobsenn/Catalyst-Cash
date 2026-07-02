@@ -7,6 +7,7 @@ import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { deriveEmptyDashboardSetupState } from "./emptyDashboardModel.js";
+import { computeGlanceMetrics } from "./glanceMetrics.js";
 import { haptic } from "../haptics.js";
 import { Activity, CreditCard, Repeat, Shield, Target, Wallet } from "../icons";
 import { deferInputNavigation } from "../navigation/deferredNavigation.js";
@@ -157,7 +158,9 @@ export default function EmptyDashboard({
     Boolean(potentialOpportunities) &&
     !potentialOpportunities?.loading &&
     !potentialOpportunities?.excludedDemo &&
-    (potentialOpportunities?.items.length || 0) > 0;
+    // Dismissed-but-restorable items keep the section mounted so the
+    // restore affordance stays reachable.
+    ((potentialOpportunities?.items.length || 0) > 0 || (potentialOpportunities?.dismissedCount || 0) > 0);
 
   return (
     <main aria-label="Empty dashboard" style={{ width: "100%" }}>
@@ -255,6 +258,9 @@ export default function EmptyDashboard({
               sourceTypes={potentialOpportunities.sourceTypes}
               sourceCountBucket={potentialOpportunities.sourceCountBucket}
               onAction={onPotentialOpportunityAction}
+              onDismiss={(item) => void potentialOpportunities.dismissOpportunity(item.id)}
+              onRestoreDismissed={() => void potentialOpportunities.restoreDismissedOpportunities()}
+              dismissedCount={potentialOpportunities.dismissedCount}
             />
           </div>
         ) : null}
@@ -281,37 +287,10 @@ export default function EmptyDashboard({
       </section>
 
       {showFinancesAtAGlance && (() => {
-        // Compute live summaries from existing data
-        const totalCash = bankAccounts.reduce((sum: number, a: { balance?: number | string | null }) => {
-          const b = typeof a.balance === "string" ? parseFloat(a.balance) : (a.balance ?? 0);
-          return sum + (isNaN(b) ? 0 : b);
-        }, 0);
-        const totalDebt = cards.reduce((sum: number, c: { balance?: number | string | null }) => {
-          const b = typeof c.balance === "string" ? parseFloat(c.balance) : (c.balance ?? 0);
-          return sum + (isNaN(b) ? 0 : Math.abs(b));
-        }, 0);
-        const activeRenewals = (renewals || []).filter((r: { isCancelled?: boolean }) => !r.isCancelled);
-        const monthlyCost = activeRenewals.reduce((sum: number, r: { amount: number; interval?: number; intervalUnit?: string }) => {
-          const amt = r.amount || 0;
-          const unit = (r.intervalUnit || "month").toLowerCase();
-          const interval = r.interval || 1;
-          if (unit.startsWith("year")) return sum + amt / (12 * interval);
-          if (unit.startsWith("week")) return sum + (amt * 4.33) / interval;
-          return sum + amt / interval;
-        }, 0);
+        // Live summaries share Plaid-aware balance semantics with Portfolio.
         const now = new Date();
-        const nextBill = activeRenewals
-          .filter((r: { nextDue?: string }) => {
-            if (!r.nextDue) return false;
-            return new Date(r.nextDue) >= now;
-          })
-          .sort((a: { nextDue?: string }, b: { nextDue?: string }) => {
-            const aTime = a.nextDue ? new Date(a.nextDue).getTime() : Number.POSITIVE_INFINITY;
-            const bTime = b.nextDue ? new Date(b.nextDue).getTime() : Number.POSITIVE_INFINITY;
-            return aTime - bTime;
-          })[0] as
-          | { name: string; amount: number; nextDue: string }
-          | undefined;
+        const { totalCash, totalCardBalances: totalDebt, monthlyCost, nextBill } =
+          computeGlanceMetrics({ cards, bankAccounts, renewals, now });
         const fmt = (n: number) => {
           const value = n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
           return privacyMode ? maskCurrencyText(value) : value;

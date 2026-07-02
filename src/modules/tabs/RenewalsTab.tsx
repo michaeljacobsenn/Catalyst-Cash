@@ -1963,7 +1963,11 @@ export default memo(function RenewalsTab({
                         padding: T.spacing.sm,
                         borderTop: i === 0 ? "none" : `1px solid ${T.border.subtle}`,
                         opacity: skipped ? 0.72 : 1,
-                        animation: `fadeInUp .25s ease-out ${Math.min(i * 0.03, 0.3)}s both`,
+                        // 'backwards' (not 'both') fill: a forwards-filling
+                        // transform animation leaves this wrapper a permanent
+                        // stacking context in Chrome, which traps the row's
+                        // "..." menu underneath later rows (device QA, build 71).
+                        animation: `fadeInUp .25s ease-out ${Math.min(i * 0.03, 0.3)}s backwards`,
                       }}
                     >
                       {editing === renewalIndex ? (

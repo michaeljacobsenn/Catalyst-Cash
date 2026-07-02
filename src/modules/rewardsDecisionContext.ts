@@ -16,6 +16,7 @@ import {
   normalizeSignupBonuses,
 } from "./signupBonuses.js";
 import type { SignupBonusProgress } from "./signupBonuses.js";
+import { normalizeMerchantName } from "../../shared/merchantIdentity.js";
 import { getHydratedStoredTransactions } from "./storedTransactions.js";
 import { analyzeTransactionRewards } from "./tabs/transactionFeed/derived";
 import type { TransactionRecord } from "./tabs/transactionFeed/types";
@@ -41,6 +42,24 @@ function offerBenefit(offer: RewardOffer) {
   if (percentBack > 0) return `${percentBack}% back`;
   if (fixedValue > 0) return `$${money(fixedValue)} back`;
   return "tracked offer";
+}
+
+// A "reviewable decision" is a merchant, not a transaction: 261 raw missed
+// transactions is noise, but "Starbucks keeps landing on the wrong card" is
+// one decision. Dedupe across the full lookback set (not the capped details).
+export function aggregateReviewMerchants(
+  missedTransactions: Array<{ merchantName?: string | null; delta?: number | null }>
+): Array<{ merchantName: string; totalDelta: number; txnCount: number }> {
+  const merchantAggregates = new Map<string, { merchantName: string; totalDelta: number; txnCount: number }>();
+  for (const transaction of missedTransactions) {
+    const merchantName = String(transaction.merchantName || "").trim() || "Other merchants";
+    const key = normalizeMerchantName(merchantName) || merchantName.toLowerCase();
+    const existing = merchantAggregates.get(key) || { merchantName, totalDelta: 0, txnCount: 0 };
+    existing.totalDelta = money(existing.totalDelta + (Number(transaction.delta) || 0));
+    existing.txnCount += 1;
+    merchantAggregates.set(key, existing);
+  }
+  return [...merchantAggregates.values()].sort((left, right) => right.totalDelta - left.totalDelta);
 }
 
 export async function loadRewardDecisionContext({
@@ -95,6 +114,8 @@ export async function loadRewardDecisionContext({
     missedRewardsByMonth.set(month, money((missedRewardsByMonth.get(month) || 0) + transaction.delta));
   }
 
+  const reviewMerchants = aggregateReviewMerchants(missedTransactions);
+
   return {
     activeOffers,
     signupBonusProgress,
@@ -103,6 +124,8 @@ export async function loadRewardDecisionContext({
       totalMissedValue: money(rewardAnalysis.summary.totalMissedValue),
       totalTransactionsEvaluated: rewardAnalysis.summary.totalTxns,
       missedTransactionCount: rewardAnalysis.summary.badTxns,
+      reviewMerchantCount: reviewMerchants.length,
+      topReviewMerchants: reviewMerchants.slice(0, 8),
       monthlyTotals: [...missedRewardsByMonth.entries()].map(([month, missedValue]) => ({ month, missedValue })),
       details: missedTransactions.slice(0, 50),
     },

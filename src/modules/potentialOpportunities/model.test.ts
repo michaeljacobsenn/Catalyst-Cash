@@ -28,6 +28,102 @@ describe("potential opportunities model", () => {
     expect(qualifiesFoundMoneyProof(valueProofState, getPaywallConfig().proofThresholds)).toBe(false);
   });
 
+  it("treats dismissal as a display preference that never touches realized proof or qualification", () => {
+    const input = {
+      missedRewards: { totalMissedValue: 42, missedTransactionCount: 3, lookbackDays: 90 },
+      signupBonusProgress: [{ rewardValue: 300, remainingSpend: 900, daysLeft: 20, status: "active" }],
+      detectedSubscriptions: [{ id: "sub-1", name: "Streaming", amount: 19.99 }],
+      renewalSavingsOpportunities: [{ id: "ren-1", name: "Music", cadence: "monthly", annualDeltaCents: 12000 }],
+      isPro: true,
+    };
+    const before = buildPotentialOpportunities(input);
+    const after = buildPotentialOpportunities({ ...input, dismissedIds: ["missed-rewards", "welcome-bonus"] });
+
+    // Dismissed items disappear from display and are counted as restorable.
+    expect(after.items.map((item) => item.id)).not.toContain("missed-rewards");
+    expect(after.items.map((item) => item.id)).not.toContain("welcome-bonus");
+    expect(after.items.length).toBe(before.items.length - 2);
+    expect(after.dismissedCount).toBe(2);
+    expect(before.dismissedCount).toBe(0);
+
+    // Isolation: dismissing potential items is NOT acting on them. Realized
+    // proof totals and found-money qualification are unchanged and still zero.
+    const realized = buildValueProof({ period: "ytd", referenceDate: "2026-06-22" });
+    expect(realized.totalFoundCents).toBe(0);
+    expect(realized.foundLines).toEqual([]);
+    expect(
+      qualifiesFoundMoneyProof(
+        { display: realized, loading: false, shouldDisplay: true, minDisplayCents: 500 },
+        getPaywallConfig().proofThresholds
+      )
+    ).toBe(false);
+
+    // Restore (empty dismissal set) yields the original items again.
+    const restored = buildPotentialOpportunities({ ...input, dismissedIds: [] });
+    expect(restored.items.map((item) => item.id)).toEqual(before.items.map((item) => item.id));
+  });
+
+  it("bounds the rewards-decisions headline by deduped merchants, capped at the top 5 by value", () => {
+    // 261 raw missed transactions must never headline; decisions are merchants.
+    const potential = buildPotentialOpportunities({
+      missedRewards: {
+        totalMissedValue: 87,
+        missedTransactionCount: 261,
+        lookbackDays: 90,
+        reviewMerchantCount: 9,
+        topReviewMerchants: [
+          { merchantName: "Starbucks", totalDelta: 24, txnCount: 40 },
+          { merchantName: "Amazon", totalDelta: 18, txnCount: 22 },
+          { merchantName: "Uber", totalDelta: 12, txnCount: 31 },
+          { merchantName: "Costco", totalDelta: 8, txnCount: 4 },
+        ],
+      },
+      isPro: true,
+    });
+
+    const item = potential.items.find((candidate) => candidate.id === "missed-rewards");
+    expect(item?.title).toBe("Top 5 rewards decisions to review");
+    expect(item?.detail).toBe(
+      "9 merchants with a better card pick in the last 90 days — top: Starbucks, Amazon, Uber. Potential only; not counted yet."
+    );
+    expect(item?.actionLabel).toBe("Review in Ledger");
+    expect(JSON.stringify(item)).not.toContain("261");
+  });
+
+  it("uses the plain merchant count when at or under the display cap and never quotes raw counts without merchant data", () => {
+    const bounded = buildPotentialOpportunities({
+      missedRewards: { totalMissedValue: 20, missedTransactionCount: 47, reviewMerchantCount: 3, topReviewMerchants: [{ merchantName: "Uber", totalDelta: 12 }] },
+      isPro: true,
+    });
+    expect(bounded.items[0].title).toBe("3 rewards decisions to review");
+
+    const legacy = buildPotentialOpportunities({
+      missedRewards: { totalMissedValue: 20, missedTransactionCount: 47 },
+      isPro: true,
+    });
+    expect(legacy.items[0].title).toBe("Rewards decisions to review");
+    expect(JSON.stringify(legacy.items[0])).not.toContain("47");
+  });
+
+  it("applies dismissal before the display cap so hiding one item reveals the next", () => {
+    const input = {
+      missedRewards: { totalMissedValue: 42, missedTransactionCount: 3 },
+      signupBonusProgress: [{ rewardValue: 300, daysLeft: 20, status: "active" }],
+      detectedSubscriptions: [
+        { id: "sub-1", name: "Streaming", amount: 19.99 },
+        { id: "sub-2", name: "Music", amount: 9.99 },
+      ],
+      isPro: true,
+      maxItems: 2,
+    };
+    const before = buildPotentialOpportunities(input);
+    expect(before.items.map((item) => item.id)).toEqual(["missed-rewards", "welcome-bonus"]);
+
+    const after = buildPotentialOpportunities({ ...input, dismissedIds: ["missed-rewards"] });
+    expect(after.items.map((item) => item.id)).toEqual(["welcome-bonus", "detected-subscription:sub-1"]);
+    expect(after.dismissedCount).toBe(1);
+  });
+
   it("excludes demo and test data exactly at the potential model boundary", () => {
     const potential = buildPotentialOpportunities({
       excludeDemo: true,

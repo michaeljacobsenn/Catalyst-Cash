@@ -147,6 +147,33 @@ describe("SubscriptionRow", () => {
     expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
+  it("lifts the row above sibling rows while the overflow menu is open", () => {
+    // Regression: every non-flat FinancialRow creates its own stacking context
+    // (translateY transform), so without elevating the open row the menu paints
+    // UNDER later list rows (device QA: renewals "..." menu behind next price).
+    render(
+      <SubscriptionRow
+        merchantName="Spotify USA"
+        amount={12}
+        cadence="Monthly"
+        nextRenewalDate="June 3"
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+
+    const row = container?.querySelector('[data-financial-row="true"]') as HTMLElement | null;
+    expect(row?.style.zIndex).toBe("auto");
+
+    const more = container?.querySelector('button[aria-label="Subscription options for Spotify"]');
+    act(() => {
+      more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.querySelector('[role="menu"]')).toBeTruthy();
+    expect(row?.style.zIndex).toBe(String(T.zIndex.dropdown));
+  });
+
   it("accepts configurable overflow labels and closes the menu with Escape", () => {
     render(
       <SubscriptionRow

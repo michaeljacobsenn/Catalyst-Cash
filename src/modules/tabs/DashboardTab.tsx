@@ -732,7 +732,10 @@ export default memo(function DashboardTab({
       }
       if (item.action === "review_best_card") {
         setSetupReturnTab("dashboard");
-        navTo("portfolio", { portfolioView: "bestCard" });
+        // The Ledger is the surface that actually lists reviewable decisions
+        // (missed-opportunity banner + per-row better-card callouts); the Best
+        // Card wizard shows no decision list (device QA, build 71).
+        navTo("portfolio", { portfolioView: "ledger" });
         return;
       }
       if (item.action === "review_bonus_plan") {
@@ -755,7 +758,9 @@ export default memo(function DashboardTab({
   const showPotentialOpportunities =
     !potentialOpportunities.loading &&
     !potentialOpportunities.excludedDemo &&
-    potentialOpportunities.items.length > 0;
+    // Dismissed-but-restorable items keep the section mounted so the
+    // restore affordance stays reachable.
+    (potentialOpportunities.items.length > 0 || potentialOpportunities.dismissedCount > 0);
 
   if (showEmptyDashboard) {
     return (
@@ -925,6 +930,9 @@ export default memo(function DashboardTab({
                  sourceTypes={potentialOpportunities.sourceTypes}
                  sourceCountBucket={potentialOpportunities.sourceCountBucket}
                  onAction={handlePotentialOpportunityAction}
+                 onDismiss={(item) => void potentialOpportunities.dismissOpportunity(item.id)}
+                 onRestoreDismissed={() => void potentialOpportunities.restoreDismissedOpportunities()}
+                 dismissedCount={potentialOpportunities.dismissedCount}
                />
              </DashboardSection>
            ) : null}

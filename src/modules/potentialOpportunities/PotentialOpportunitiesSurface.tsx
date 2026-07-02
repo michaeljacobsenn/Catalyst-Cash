@@ -5,7 +5,7 @@ import {
   trackPotentialOpportunitiesViewed,
   trackPotentialOpportunityCtaTapped,
 } from "../funnelAnalytics.js";
-import { ArrowRight, BadgePercent, Gift, Lock, Repeat, TrendingDown } from "../icons";
+import { ArrowRight, BadgePercent, Gift, Lock, Repeat, TrendingDown, X } from "../icons";
 import { maskCurrencyText } from "../privacyDisplay.js";
 import type { PotentialOpportunityItem, PotentialOpportunitySourceType } from "./model.js";
 
@@ -19,6 +19,10 @@ interface PotentialOpportunitiesSurfaceProps {
   sourceTypes: PotentialOpportunitySourceType[];
   sourceCountBucket: string;
   onAction: (item: PotentialOpportunityItem) => void | Promise<void>;
+  /** Hide an item (display preference only — never counts as acting on it). */
+  onDismiss?: (item: PotentialOpportunityItem) => void | Promise<void>;
+  onRestoreDismissed?: () => void | Promise<void>;
+  dismissedCount?: number;
 }
 
 function formatPotentialAmount(cents?: number | null, privacyMode = false) {
@@ -49,6 +53,9 @@ export default function PotentialOpportunitiesSurface({
   sourceTypes,
   sourceCountBucket,
   onAction,
+  onDismiss,
+  onRestoreDismissed,
+  dismissedCount = 0,
 }: PotentialOpportunitiesSurfaceProps) {
   const viewKey = useMemo(
     () => `${tier}:${sourceCountBucket}:${sourceTypes.join("|")}:${hasRealizedProof ? "realized" : "none"}`,
@@ -68,7 +75,10 @@ export default function PotentialOpportunitiesSurface({
     });
   }, [excludedDemo, hasRealizedProof, items.length, loading, sourceCountBucket, sourceTypes, tier, viewKey]);
 
-  if (loading || excludedDemo || items.length === 0) return null;
+  const showRestore = Boolean(onRestoreDismissed) && dismissedCount > 0;
+  // Keep the section mounted while everything is dismissed so the restore
+  // affordance stays reachable; hidden items must never be unrecoverable.
+  if (loading || excludedDemo || (items.length === 0 && !showRestore)) return null;
 
   return (
     <section
@@ -149,43 +159,97 @@ export default function PotentialOpportunitiesSurface({
                   </span>
                 </span>
               </div>
-              <button
-                type="button"
-                className="hover-btn"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void trackPotentialOpportunityCtaTapped({
-                    surface: "dashboard",
-                    sourceType: item.sourceType,
-                    action: item.action,
-                    tier,
-                  });
-                  void onAction(item);
-                }}
-                style={{
-                  minHeight: 34,
-                  padding: "7px 9px",
-                  borderRadius: 8,
-                  border: "1px solid rgba(245, 158, 11, 0.34)",
-                  background: "rgba(15, 23, 42, 0.18)",
-                  color: T.text.primary,
-                  fontSize: 11,
-                  fontWeight: 850,
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {item.actionLabel}
-                <ArrowRight size={13} strokeWidth={2.5} />
-              </button>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <button
+                  type="button"
+                  className="hover-btn"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void trackPotentialOpportunityCtaTapped({
+                      surface: "dashboard",
+                      sourceType: item.sourceType,
+                      action: item.action,
+                      tier,
+                    });
+                    void onAction(item);
+                  }}
+                  style={{
+                    minHeight: 34,
+                    padding: "7px 9px",
+                    borderRadius: 8,
+                    border: "1px solid rgba(245, 158, 11, 0.34)",
+                    background: "rgba(15, 23, 42, 0.18)",
+                    color: T.text.primary,
+                    fontSize: 11,
+                    fontWeight: 850,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {item.actionLabel}
+                  <ArrowRight size={13} strokeWidth={2.5} />
+                </button>
+                {onDismiss ? (
+                  <button
+                    type="button"
+                    className="hover-btn"
+                    aria-label={`Dismiss: ${item.title}`}
+                    // Display preference only — intentionally no CTA telemetry
+                    // and no outcome recording on this path.
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void onDismiss(item);
+                    }}
+                    style={{
+                      minHeight: 34,
+                      minWidth: 34,
+                      padding: 0,
+                      borderRadius: 8,
+                      border: `1px solid ${T.border.subtle}`,
+                      background: "transparent",
+                      color: T.text.dim,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <X size={13} strokeWidth={2.5} />
+                  </button>
+                ) : null}
+              </span>
             </div>
           );
         })}
       </div>
+
+      {showRestore ? (
+        <div style={{ borderTop: `1px solid ${T.border.subtle}`, paddingTop: 8 }}>
+          <button
+            type="button"
+            className="hover-btn"
+            onClick={() => {
+              void onRestoreDismissed?.();
+            }}
+            style={{
+              border: "none",
+              background: "transparent",
+              padding: "4px 0",
+              color: T.text.dim,
+              fontSize: 11,
+              fontWeight: 800,
+              fontFamily: T.font.mono,
+              cursor: "pointer",
+            }}
+          >
+            Show {dismissedCount} dismissed opportunit{dismissedCount === 1 ? "y" : "ies"}
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

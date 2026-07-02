@@ -32,12 +32,18 @@ export interface PotentialOpportunitiesResult {
   excludedDemo: boolean;
   sourceTypes: PotentialOpportunitySourceType[];
   sourceCountBucket: "0" | "1" | "2-3" | "4+";
+  /** Items hidden by the user's display preference — restorable, never "acted on". */
+  dismissedCount: number;
 }
 
 export interface MissedRewardsPotentialInput {
   totalMissedValue?: number | string | null;
   missedTransactionCount?: number | string | null;
   lookbackDays?: number | string | null;
+  /** Distinct merchants with a better card pick in the lookback window. */
+  reviewMerchantCount?: number | string | null;
+  /** Sorted descending by missed value; already capped upstream. */
+  topReviewMerchants?: Array<{ merchantName?: string | null; totalDelta?: number | null; txnCount?: number | null }> | null;
 }
 
 export interface WelcomeBonusPotentialInput {
@@ -95,6 +101,8 @@ export interface BuildPotentialOpportunitiesInput {
   isPro?: boolean;
   excludeDemo?: boolean;
   maxItems?: number;
+  /** Display preference only: hides matching item ids without acting on them. */
+  dismissedIds?: Iterable<string> | null;
 }
 
 function toCentsFromDollars(value: unknown) {
@@ -183,7 +191,7 @@ function activeWelcomeBonuses(items?: WelcomeBonusPotentialInput[] | null) {
 
 export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesInput = {}): PotentialOpportunitiesResult {
   if (input.excludeDemo) {
-    return { items: [], excludedDemo: true, sourceTypes: [], sourceCountBucket: "0" };
+    return { items: [], excludedDemo: true, sourceTypes: [], sourceCountBucket: "0", dismissedCount: 0 };
   }
 
   const maxItems = Math.max(1, Math.floor(Number(input.maxItems) || 5));
@@ -193,12 +201,29 @@ export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesIn
 
   if (missedCount > 0 || missedCents > 0) {
     const lookbackDays = cleanCount(input.missedRewards?.lookbackDays) || 90;
+    // A reviewable decision is a merchant, not a raw transaction: "261
+    // decisions" is noise. Dedupe by merchant and cap the headline at the top
+    // few by potential value; the Ledger CTA lists the underlying rows.
+    const merchantCount = cleanCount(input.missedRewards?.reviewMerchantCount);
+    const topMerchants = (Array.isArray(input.missedRewards?.topReviewMerchants) ? input.missedRewards.topReviewMerchants : [])
+      .map((merchant) => cleanLabel(merchant?.merchantName, ""))
+      .filter(Boolean);
+    const displayCap = 5;
+    const topNames = topMerchants.slice(0, 3).join(", ");
+    let title = "Rewards decisions to review"; // honest no-number fallback
+    if (merchantCount === 1) title = "Reward decision to review";
+    else if (merchantCount > displayCap) title = `Top ${displayCap} rewards decisions to review`;
+    else if (merchantCount > 1) title = `${merchantCount} rewards decisions to review`;
+    else if (missedCount === 1) title = "Reward decision to review";
     items.push({
       id: "missed-rewards",
       sourceType: "missed_rewards",
-      title: missedCount > 1 ? `${missedCount} rewards decisions to review` : "Reward decision to review",
-      detail: `Potential only from the last ${lookbackDays} days; not counted yet.`,
-      actionLabel: "Review best card",
+      title,
+      detail:
+        merchantCount > 0
+          ? `${merchantCount} merchant${merchantCount === 1 ? "" : "s"} with a better card pick in the last ${lookbackDays} days${topNames ? ` — top: ${topNames}` : ""}. Potential only; not counted yet.`
+          : `Potential only from the last ${lookbackDays} days; not counted yet.`,
+      actionLabel: "Review in Ledger",
       action: "review_best_card",
       amountCents: missedCents || null,
     });
@@ -269,13 +294,20 @@ export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesIn
     });
   }
 
-  const cappedItems = items.slice(0, maxItems);
+  // Dismissal filters BEFORE the display cap so hiding one item reveals the
+  // next. It is a pure display preference: nothing here records an outcome.
+  const dismissed = new Set(Array.from(input.dismissedIds || []).map(String));
+  const visibleItems = items.filter((item) => !dismissed.has(item.id));
+  const dismissedCount = items.length - visibleItems.length;
+
+  const cappedItems = visibleItems.slice(0, maxItems);
   const sourceTypes = Array.from(new Set(cappedItems.map((item) => item.sourceType)));
   return {
     items: cappedItems,
     excludedDemo: false,
     sourceTypes,
     sourceCountBucket: bucketCount(cappedItems.length),
+    dismissedCount,
   };
 }
 

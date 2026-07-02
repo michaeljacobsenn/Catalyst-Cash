@@ -77,10 +77,13 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
       data-best-card-result-card-face="true"
       aria-hidden="true"
       style={{
-        justifySelf: compact ? "end" : "end",
+        justifySelf: "end",
         alignSelf: "center",
         width: compact ? 132 : 164,
-        height: compact ? 82 : 98,
+        // Content-driven height: a fixed card-ratio height clipped the bottom
+        // row (last-four digits cut mid-glyph on device, build-71 QA).
+        height: "auto",
+        minHeight: compact ? 82 : 98,
         borderRadius: T.radius.lg,
         border: `1px solid ${cardFaceAccent}30`,
         background: `linear-gradient(135deg, ${cardFaceAccent}20, ${T.bg.surface} 54%, ${cardFaceAccent}10)`,
@@ -90,7 +93,7 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
       }}
     >
       <div style={{ position: "absolute", inset: 0, borderTop: `2px solid ${cardFaceAccent}55` }} />
-      <div style={{ position: "relative", zIndex: 1, height: "100%", padding: compact ? "11px 12px" : "12px 14px", display: "grid", alignContent: "space-between", gap: 8 }}>
+      <div style={{ position: "relative", zIndex: 1, minHeight: compact ? 60 : 74, padding: compact ? "11px 12px" : "12px 14px", display: "grid", alignContent: "space-between", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <BrandMark
             identifier={cardIssuer}
