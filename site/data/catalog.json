@@ -1,5 +1,5 @@
 {
-  "version": "2026-07-02.1",
+  "version": "2026-07-02.2",
   "generatedAt": "2026-07-02T10:41:25.000Z",
   "reviewedAt": "2026-07-02T10:41:25.000Z",
   "schemaVersion": 2,
@@ -3480,6 +3480,7 @@
       "spendRequired": 2000,
       "spendWindowDays": 180,
       "verifiedAt": "2026-06-01",
+      "limitedTime": true,
       "endsAt": "2026-07-29",
       "source": "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
       "cardMatchers": [
@@ -3502,6 +3503,7 @@
       "spendRequired": 3000,
       "spendWindowDays": 180,
       "verifiedAt": "2026-06-01",
+      "limitedTime": true,
       "endsAt": "2026-07-29",
       "source": "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
       "cardMatchers": [
@@ -3525,6 +3527,7 @@
       "spendRequired": 6000,
       "spendWindowDays": 180,
       "verifiedAt": "2026-06-01",
+      "limitedTime": true,
       "endsAt": "2026-07-29",
       "source": "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
       "cardMatchers": [

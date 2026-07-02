@@ -131,4 +131,16 @@ describe("publicWelcomeBonusCatalog vault matching", () => {
     expect(injectOTAPublicWelcomeBonuses(makeEnvelope([{ ...VALID_BONUS, endsAt: "2025-01-01" }]))).toBe(true);
     expect(getBrowseablePublicWelcomeBonusesForCards([{ id: "card-1", institution: "Chase", name: "Sapphire Preferred" }], new Date("2026-05-27T12:00:00Z"))).toEqual([]);
   });
+
+  it("accepts a boolean limitedTime flag and rejects non-boolean values", () => {
+    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([{ ...VALID_BONUS, limitedTime: true, endsAt: "2026-12-31" }]))).toBe(true);
+    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([{ ...VALID_BONUS, limitedTime: "yes" }]))).toBe(false);
+  });
+
+  it("ages out a limited-time bonus at endsAt without any payload change", () => {
+    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([{ ...VALID_BONUS, limitedTime: true, endsAt: "2026-07-29" }]))).toBe(true);
+    const cards = [{ id: "card-1", institution: "Chase", name: "Sapphire Preferred" }];
+    expect(getBrowseablePublicWelcomeBonusesForCards(cards, new Date("2026-07-29T12:00:00Z"))).toHaveLength(1);
+    expect(getBrowseablePublicWelcomeBonusesForCards(cards, new Date("2026-07-30T12:00:00Z"))).toEqual([]);
+  });
 });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, rankOptimalCards } from "./rewardsCatalog.js";
+import { getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, injectOTACatalog, rankOptimalCards } from "./rewardsCatalog.js";
 
 const storage = new Map();
 
@@ -123,6 +123,42 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(getCardMultiplier("Discover it Cash Back", "groceries", {}, options).multiplier).toBe(1);
     expect(getCardMultiplier("Discover it Cash Back", "gas", {}, options).multiplier).toBe(1);
     expect(getCardMultiplier("Discover it Cash Back", "dining", {}, options).multiplier).toBe(5);
+  });
+
+  it("auto-switches rotating categories at a quarter boundary and falls back on a tba quarter", () => {
+    // Fully synthetic card and quarters (2098-2099) so this contract never
+    // depends on the live issuer calendar rolling over.
+    injectOTACatalog({
+      "Synthetic Rotating Test Card": {
+        currency: "CASH",
+        "catch-all": 1,
+        rotating: 5,
+        caps: { rotating: 1500 },
+        capPeriods: { rotating: "quarter" },
+        rotatingCalendar: {
+          "2098-Q4": { categories: ["dining"], source: "https://example.com/2098-q4", verifiedAt: "2098-09-15" },
+          "2099-Q1": { categories: ["gas"], source: "https://example.com/2099-q1", verifiedAt: "2098-12-15" },
+          "2099-Q2": { categories: [], status: "tba" },
+        },
+      },
+    });
+    localStorage.setItem("ota_rotating_categories", JSON.stringify({
+      "Synthetic Rotating Test Card": ["dining", "gas"],
+    }));
+    const at = (iso) => ({ referenceDate: new Date(iso) });
+
+    // Populated -> populated: identical activation data, the earning category
+    // flips at the UTC quarter boundary with no push or deploy.
+    expect(getCardMultiplier("Synthetic Rotating Test Card", "dining", {}, at("2098-12-31T12:00:00Z")).multiplier).toBe(5);
+    expect(getCardMultiplier("Synthetic Rotating Test Card", "gas", {}, at("2098-12-31T12:00:00Z")).multiplier).toBe(1);
+    expect(getCardMultiplier("Synthetic Rotating Test Card", "dining", {}, at("2099-01-01T12:00:00Z")).multiplier).toBe(1);
+    expect(getCardMultiplier("Synthetic Rotating Test Card", "gas", {}, at("2099-01-01T12:00:00Z")).multiplier).toBe(5);
+
+    // Explicit tba quarter: no categories are offered and manual entry is required.
+    const config = getRewardCategoryPreferenceConfig("Synthetic Rotating Test Card", at("2099-04-15T12:00:00Z"));
+    expect(config.groups[0].calendarStatus).toBe("tba");
+    expect(config.groups[0].requiresManualEntry).toBe(true);
+    expect(config.groups[0].categories).toEqual([]);
   });
 
   it("applies Citi Custom Cash only to the currently tracked top spend category", () => {
@@ -265,7 +301,9 @@ describe("rewards catalog metadata", () => {
   });
 
   it("marks freshness expired when an owned rotating card lacks current-quarter data", () => {
-    const metadata = getRewardsCatalogMetadata(new Date("2027-01-01T12:00:00.000Z"), {
+    // Far-future date: a quarter that will never be preloaded, so this test
+    // cannot re-break each time the real calendar gains a new year.
+    const metadata = getRewardsCatalogMetadata(new Date("2099-01-01T12:00:00.000Z"), {
       cards: [{ id: "discover", name: "Discover it Cash Back" }],
     });
 

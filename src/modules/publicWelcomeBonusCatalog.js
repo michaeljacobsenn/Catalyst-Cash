@@ -8,8 +8,8 @@
  */
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-01.1";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-02T01:42:04.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-02.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-02T11:20:00.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
@@ -50,6 +50,7 @@ const TITLE_CASE_OVERRIDES = new Map([
  * @property {number} spendRequired Required net purchases.
  * @property {number} spendWindowDays Window from account opening.
  * @property {boolean} [isVariableOffer] True for issuer "up to" or preapproved-variable offers.
+ * @property {boolean} [limitedTime] True for elevated limited-time promos; the catalog validator requires endsAt when set.
  * @property {string} [startsAt] ISO yyyy-mm-dd if the public offer has a published start.
  * @property {string} [endsAt] ISO yyyy-mm-dd if the public offer has a published end.
  * @property {string} [verifiedAt] ISO date when manually reviewed.
@@ -424,6 +425,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     spendRequired: 2000,
     spendWindowDays: 180,
     verifiedAt: "2026-06-01",
+    limitedTime: true,
     endsAt: "2026-07-29",
     source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
     cardMatchers: [{ issuer: "American Express", names: ["Hilton Honors American Express Card"] }],
@@ -439,6 +441,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     spendRequired: 3000,
     spendWindowDays: 180,
     verifiedAt: "2026-06-01",
+    limitedTime: true,
     endsAt: "2026-07-29",
     source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
     cardMatchers: [{ issuer: "American Express", names: ["Hilton Honors American Express Surpass", "Hilton Surpass"] }],
@@ -454,6 +457,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     spendRequired: 6000,
     spendWindowDays: 180,
     verifiedAt: "2026-06-01",
+    limitedTime: true,
     endsAt: "2026-07-29",
     source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
     cardMatchers: [{ issuer: "American Express", names: ["Hilton Honors American Express Aspire", "Hilton Aspire"] }],
@@ -909,6 +913,7 @@ function isValidPublicWelcomeBonus(bonus) {
   if (!isIsoDateOrNull(bonus.endsAt)) return false;
   if (!isIsoDateOrNull(bonus.verifiedAt)) return false;
   if (bonus.isVariableOffer != null && typeof bonus.isVariableOffer !== "boolean") return false;
+  if (bonus.limitedTime != null && typeof bonus.limitedTime !== "boolean") return false;
   return true;
 }
 

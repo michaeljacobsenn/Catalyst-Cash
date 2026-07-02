@@ -228,6 +228,19 @@ function validatePublicWelcomeBonuses(bonuses, filePath, errors) {
     if (bonus.startsAt != null) assert(Boolean(parseIsoDate(bonus.startsAt)), `${field}.startsAt must be a valid date`, errors);
     if (bonus.endsAt != null) assert(Boolean(parseIsoDate(bonus.endsAt)), `${field}.endsAt must be a valid date`, errors);
     if (bonus.isVariableOffer != null) assert(typeof bonus.isVariableOffer === "boolean", `${field}.isVariableOffer must be boolean`, errors);
+    if (bonus.limitedTime != null) assert(typeof bonus.limitedTime === "boolean", `${field}.limitedTime must be boolean`, errors);
+    // Limited-time/elevated promos must carry an expiry so they age out without a deploy.
+    // The prose heuristic keeps the flag and notes from drifting apart.
+    const flaggedLimitedTime =
+      bonus.limitedTime === true ||
+      /limited[-\s]?time|elevated offer/i.test(`${bonus.title || ""} ${bonus.notes || ""}`);
+    if (flaggedLimitedTime) {
+      assert(
+        Boolean(parseIsoDate(bonus.endsAt)) || Boolean(parseIsoDate(bonus.expiresAt)),
+        `${field} is flagged limited-time and must include a valid endsAt (or expiresAt)`,
+        errors
+      );
+    }
     validateCardMatchers(bonus.cardMatchers, `${field}.cardMatchers`, errors);
   });
 }
