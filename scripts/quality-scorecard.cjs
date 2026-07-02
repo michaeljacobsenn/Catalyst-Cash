@@ -13,9 +13,11 @@ const THRESHOLDS = {
   // a change shrinks a category, lower the matching threshold in the same PR.
   // Ratchet baseline updated 2026-06-18 for legitimate referral offer-code,
   // biometric unlock, and renewals feature growth. Keep maxFilesOver1500 fixed.
-  maxFilesOver500: 119,
+  // Ratchet updated 2026-07-01 for approved round-2/finalization growth in
+  // ProPaywall, value proof, Plaid link attempts, and expanded worker tests.
+  maxFilesOver500: 123,
   maxFilesOver800: 60,
-  maxFilesOver1000: 40,
+  maxFilesOver1000: 41,
   maxFilesOver1500: 15,
   // Corrected 2026-06-18: this now counts TypeScript `any` syntax only, not
   // prose in JSX text, string literals, or comments.

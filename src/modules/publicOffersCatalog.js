@@ -258,7 +258,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     periodLimit: 20,
     expiresAt: "2027-12-31",
     cardMatchers: [{ issuer: "Chase", names: ["Ink Business Cash", "Ink Business Unlimited"] }],
-    notes: "Ink Business Cash and Ink Business Unlimited: after activating the complimentary three-month Instacart+ membership, receive a $20 Instacart credit each month through Dec 31, 2027. Enrollment required; membership auto-renews at $99/year after the complimentary period unless canceled.",
+    notes: "Ink Business Cash and Ink Business Unlimited: $20 monthly Instacart credit through Dec 31, 2027 after enrolling in the complimentary three-month Instacart+ membership. Enrollment required; auto-renews at $99/year unless canceled.",
   },
   {
     id: "pub:chase-sapphire-reserve-business-annual-travel-credit",
