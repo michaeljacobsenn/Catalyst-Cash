@@ -3,6 +3,7 @@ import { buildAppConfig } from "../lib/appConfig.js";
 import { buildSubscriptionSavingsConfig } from "../lib/subscriptionSavingsFoundation.js";
 import { buildSubscriptionSavingsGoldenReviewReport } from "../lib/subscriptionSavingsGoldenReviewer.js";
 import { getMissingRequiredWorkerSecrets } from "../lib/runtimeConfig.js";
+import { buildRotatingCategoriesConfig } from "../lib/rotatingCategoriesConfig.js";
 
 // ── Recovery Vault rate limiting ────────────────────────────────
 const VAULT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
@@ -195,10 +196,7 @@ export async function handleSystemRoute({
               "Web is intentionally limited for security-sensitive features. Device-proof identity, Plaid sync, Apple-backed backup, and shared-household credentials require the native iPhone app.",
           },
         },
-        rotatingCategories: {
-          "Chase Freedom Flex": ["gas", "transit"],
-          "Discover it Cash Back": ["groceries", "drugstores", "online_shopping"],
-        },
+        rotatingCategories: buildRotatingCategoriesConfig(),
         appConfig: buildAppConfig(env),
         subscriptionSavings: buildSubscriptionSavingsConfig(env),
       }),
