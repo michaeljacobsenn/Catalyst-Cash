@@ -53,6 +53,8 @@ const {
   getPriorRealAuditCountBucket,
 } = await import("./funnelAnalytics.js");
 
+const { trackFirstQualifyingProof, getDaysSinceFirstOpenBucket } = await import("./valueProof/proofMilestone.js");
+
 const REQUIRED_PHASE_0_PLAID_EVENTS = [
   "plaid_link_started",
   "plaid_link_succeeded",
@@ -286,6 +288,8 @@ describe("funnelAnalytics", () => {
         action: "track_subscription",
         realizedKind: "negotiated",
         daysToRealizeBucket: "0-1",
+        daysSinceFirstOpenBucket: "4-7",
+        permissionGranted: true,
         merchantName: "Sensitive Store",
         amountCents: 12345,
         accountBalance: 1000,
@@ -457,6 +461,52 @@ describe("funnelAnalytics", () => {
       expect(payload.context).not.toHaveProperty("experimentArm");
       expect(JSON.stringify(payload)).not.toContain("Sensitive Merchant");
       expect(JSON.stringify(payload)).not.toContain("5000");
+    });
+
+    it("records the first qualifying proof once with only a coarse days-since-first-open bucket", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      const fiveDaysMs = 5 * 24 * 60 * 60 * 1000;
+      mockDb.store["funnel-events"] = { app_opened: { recordedAt: Date.now() - fiveDaysMs } };
+
+      await expect(trackFirstQualifyingProof({ demo: true })).resolves.toBe(false);
+      await expect(trackFirstQualifyingProof({ isTest: true })).resolves.toBe(false);
+      await expect(trackFirstQualifyingProof()).resolves.toBe(true);
+      await expect(trackFirstQualifyingProof()).resolves.toBe(true);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const payload = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(payload).toMatchObject({
+        event: "first_qualifying_proof",
+        type: "funnel",
+        context: { daysSinceFirstOpenBucket: "4-7" },
+      });
+      expect(Object.keys(payload.context)).toEqual(["daysSinceFirstOpenBucket"]);
+    });
+
+    it("buckets first-qualifying-proof timing without exact values", async () => {
+      expect(getDaysSinceFirstOpenBucket(null)).toBe("unknown");
+      expect(getDaysSinceFirstOpenBucket(-1)).toBe("unknown");
+      expect(getDaysSinceFirstOpenBucket(0)).toBe("0");
+      expect(getDaysSinceFirstOpenBucket(0.9)).toBe("0");
+      expect(getDaysSinceFirstOpenBucket(2)).toBe("1-3");
+      expect(getDaysSinceFirstOpenBucket(6)).toBe("4-7");
+      expect(getDaysSinceFirstOpenBucket(10)).toBe("8-14");
+      expect(getDaysSinceFirstOpenBucket(21)).toBe("15-30");
+      expect(getDaysSinceFirstOpenBucket(90)).toBe("31+");
+    });
+
+    it("marks first qualifying proof unknown-bucket when no first open is recorded", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(trackFirstQualifyingProof()).resolves.toBe(true);
+
+      const payload = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(payload.context).toEqual({ daysSinceFirstOpenBucket: "unknown" });
     });
 
     it("attaches build metadata and marks TestFlight as internal", async () => {

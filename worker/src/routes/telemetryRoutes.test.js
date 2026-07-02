@@ -291,6 +291,37 @@ describe("telemetry routes", () => {
     expect(env.DB.telemetryEvents).toHaveLength(0);
   });
 
+  it("accepts the win-back coverage milestone and keeps its permission boolean", async () => {
+    const env = { DB: new TelemetryD1() };
+
+    const response = await route({
+      event: "winback_scheduled",
+      type: "funnel",
+      context: { permissionGranted: false },
+    }, env);
+
+    expect(response.status).toBe(204);
+    expect(env.DB.telemetryEvents).toHaveLength(1);
+    expect(env.DB.telemetryEvents[0].event_name).toBe("winback_scheduled");
+    expect(JSON.parse(env.DB.telemetryEvents[0].context_json).permissionGranted).toBe(false);
+  });
+
+  it("accepts the first qualifying proof milestone and keeps its coarse timing bucket", async () => {
+    const env = { DB: new TelemetryD1() };
+
+    const response = await route({
+      event: "first_qualifying_proof",
+      type: "funnel",
+      context: { daysSinceFirstOpenBucket: "4-7" },
+    }, env);
+
+    expect(response.status).toBe(204);
+    expect(env.DB.telemetryEvents).toHaveLength(1);
+    expect(env.DB.telemetryEvents[0].event_name).toBe("first_qualifying_proof");
+    const context = JSON.parse(env.DB.telemetryEvents[0].context_json);
+    expect(context.daysSinceFirstOpenBucket).toBe("4-7");
+  });
+
   it("drops the first reward-offer milestone for the exact verified unlimited actor", async () => {
     const env = { DB: new TelemetryD1(), UNLIMITED_ACTOR_IDS: "actor_founder" };
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { getFlag, getValueProofConfig } from "../appConfig.js";
+import { getFlag, getPaywallConfig, getValueProofConfig } from "../appConfig.js";
 import { useAudit } from "../contexts/AuditContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
@@ -9,6 +9,8 @@ import { trackValueProofViewed } from "../funnelAnalytics.js";
 import { ACTIVE_OFFERS_KEY } from "../rewardsDecisionContext.js";
 import { SIGNUP_BONUS_ARCHIVE_KEY } from "../signupBonuses.js";
 import { db } from "../utils.js";
+import { trackFirstQualifyingProof } from "./proofMilestone.js";
+import { qualifiesFoundMoneyProof } from "./qualification.js";
 import type { ValueProofPeriod, ValueProofResult } from "./model";
 
 interface ValueProofState {
@@ -119,6 +121,15 @@ export function useValueProof() {
     if (!shouldDisplay || display.excludedDemo || state.loading) return;
     void trackValueProofViewed({ surface: "dashboard", status: display.period });
   }, [display.excludedDemo, display.period, shouldDisplay, state.loading]);
+
+  useEffect(() => {
+    if (state.loading) return;
+    const qualifies = qualifiesFoundMoneyProof(
+      { loading: state.loading, shouldDisplay, minDisplayCents, display },
+      getPaywallConfig().proofThresholds
+    );
+    if (qualifies) void trackFirstQualifyingProof();
+  }, [display, minDisplayCents, shouldDisplay, state.loading]);
 
   return {
     config,

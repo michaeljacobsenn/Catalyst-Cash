@@ -35,6 +35,8 @@ const ALLOWED_FUNNEL_EVENTS = new Set([
   "apple_id_linked",
   "pro_unlocked",
   "first_reward_offer_created",
+  "first_qualifying_proof",
+  "winback_scheduled",
   "plaid_link_started",
   "plaid_link_succeeded",
   "plaid_link_exited",

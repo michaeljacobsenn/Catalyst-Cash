@@ -217,6 +217,8 @@ export const INTERACTION_CONTEXT_KEYS = new Set([
   "action",
   "realizedKind",
   "daysToRealizeBucket",
+  "daysSinceFirstOpenBucket",
+  "permissionGranted",
 ]);
 
 const FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN =
@@ -387,6 +389,8 @@ const VALID_FUNNEL_EVENTS = new Set([
   "apple_id_linked",
   "pro_unlocked",
   "first_reward_offer_created",
+  "first_qualifying_proof",
+  "winback_scheduled",
 ]);
 
 function normalizeFunnelEventRecord(record) {
