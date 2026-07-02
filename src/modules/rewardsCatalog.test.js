@@ -106,18 +106,22 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
   });
 
   it("applies rotating categories only when the live quarter category is active", () => {
-    expect(getCardMultiplier("Chase Freedom Flex", "groceries").multiplier).toBe(1);
-    expect(getCardMultiplier("Discover it Cash Back", "dining").multiplier).toBe(1);
+    // Pin to 2026-Q2 so this intersection test does not drift when live quarterly calendars roll over.
+    const referenceDate = new Date("2026-05-15T12:00:00Z");
+    const options = { referenceDate };
+
+    expect(getCardMultiplier("Chase Freedom Flex", "groceries", {}, options).multiplier).toBe(1);
+    expect(getCardMultiplier("Discover it Cash Back", "dining", {}, options).multiplier).toBe(1);
 
     localStorage.setItem("ota_rotating_categories", JSON.stringify({
       "Chase Freedom Flex": ["groceries"],
       "Discover it Cash Back": { categories: ["gas", "dining"], activated: true },
     }));
 
-    expect(getCardMultiplier("Chase Freedom Flex", "groceries").multiplier).toBe(5);
-    expect(getCardMultiplier("Discover it Cash Back", "groceries").multiplier).toBe(1);
-    expect(getCardMultiplier("Discover it Cash Back", "gas").multiplier).toBe(1);
-    expect(getCardMultiplier("Discover it Cash Back", "dining").multiplier).toBe(5);
+    expect(getCardMultiplier("Chase Freedom Flex", "groceries", {}, options).multiplier).toBe(5);
+    expect(getCardMultiplier("Discover it Cash Back", "groceries", {}, options).multiplier).toBe(1);
+    expect(getCardMultiplier("Discover it Cash Back", "gas", {}, options).multiplier).toBe(1);
+    expect(getCardMultiplier("Discover it Cash Back", "dining", {}, options).multiplier).toBe(5);
   });
 
   it("applies Citi Custom Cash only to the currently tracked top spend category", () => {
