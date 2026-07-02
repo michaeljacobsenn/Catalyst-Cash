@@ -12,7 +12,7 @@ const budgets = {
   cardPortfolio: 92000, // +merchant BrandMark/domain coverage (2026-06-07)
   cardWizard: 98246, // +round-2 opportunity and reward-gate UI, confirmed by local/CI perf checks (2026-07-02)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
-  settingsTab: 67304, // post-finalization bundling residual, confirmed by local/CI perf checks (2026-07-02)
+  settingsTab: 67350, // +win-back Reminders toggle import stub (toggle UI lazy-loads with Trust Center), confirmed by perf check (2026-07-02)
   setupWizard: 45000,
   marketData: 45000,
   spreadsheet: 7000,

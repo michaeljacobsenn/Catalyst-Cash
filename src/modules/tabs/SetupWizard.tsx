@@ -155,6 +155,7 @@ const TOTAL = PAGES.length;
 const SETUP_WIZARD_DRAFT_KEY = "setup-wizard-draft";
 
 import { trackFunnel } from "../funnelAnalytics.js";
+import { scheduleWinbackNotifications } from "../winbackNotifications.js";
 
 interface SetupWizardProps {
   onPreviewSample?: () => Promise<void> | void;
@@ -479,6 +480,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       setOnboardingComplete(true);
       setIsLocked?.(false);
       void trackFunnel("setup_completed");
+      void scheduleWinbackNotifications();
       navTo?.("dashboard");
       await onPreviewSample();
     } catch (error: unknown) {
@@ -498,6 +500,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       setOnboardingComplete(true);
       setIsLocked?.(false);
       void trackFunnel("setup_completed");
+      void scheduleWinbackNotifications();
       navTo?.("dashboard");
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "unknown error";
@@ -608,6 +611,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       setOnboardingComplete(true);
       setIsLocked?.(false);
       void trackFunnel("setup_completed");
+      void scheduleWinbackNotifications();
       if (goToDashboard) {
         navTo?.("dashboard");
       } else {
@@ -635,6 +639,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       setOnboardingComplete(true);
       setIsLocked?.(false);
       void trackFunnel("setup_completed");
+      void scheduleWinbackNotifications();
       next();
     } catch {
       // ignore
@@ -648,6 +653,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     setOnboardingComplete(true);
     setIsLocked?.(false);
     void trackFunnel("setup_completed");
+    void scheduleWinbackNotifications();
     navTo?.("dashboard");
   };
 

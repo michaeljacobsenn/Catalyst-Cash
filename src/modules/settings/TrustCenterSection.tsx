@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { T } from "../constants.js";
 import { getTelemetryAnalyticsEnabled, setTelemetryAnalyticsEnabled } from "../funnelAnalytics.js";
+import { getWinbackRemindersEnabled, setWinbackRemindersEnabled } from "../winbackNotifications.js";
 import { ShieldCheck } from "../icons";
 import { Label, NoticeBanner } from "../ui.js";
 
@@ -43,6 +44,8 @@ export function TrustCenterSection({
 }) {
   const [shareUsageAnalytics, setShareUsageAnalytics] = useState(true);
   const [analyticsToggleReady, setAnalyticsToggleReady] = useState(false);
+  const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [remindersToggleReady, setRemindersToggleReady] = useState(false);
   const portableLabel =
     lastPortableBackupKind === "icloud"
       ? "iCloud backup"
@@ -63,6 +66,15 @@ export function TrustCenterSection({
       .catch(() => {
         if (!cancelled) setAnalyticsToggleReady(true);
       });
+    getWinbackRemindersEnabled()
+      .then((enabled) => {
+        if (cancelled) return;
+        setRemindersEnabled(enabled);
+        setRemindersToggleReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setRemindersToggleReady(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -75,6 +87,16 @@ export function TrustCenterSection({
       await setTelemetryAnalyticsEnabled(nextEnabled);
     } catch {
       setShareUsageAnalytics(!nextEnabled);
+    }
+  };
+
+  const handleRemindersToggle = async () => {
+    const nextEnabled = !remindersEnabled;
+    setRemindersEnabled(nextEnabled);
+    try {
+      await setWinbackRemindersEnabled(nextEnabled);
+    } catch {
+      setRemindersEnabled(!nextEnabled);
     }
   };
 
@@ -145,6 +167,61 @@ export function TrustCenterSection({
               borderRadius: "50%",
               background: T.text.inverse,
               transform: shareUsageAnalytics ? "translateX(20px)" : "translateX(0)",
+              transition: "transform .16s ease",
+            }}
+          />
+        </button>
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 14,
+          padding: "12px 13px",
+          borderTop: `1px solid ${T.accent.primary}22`,
+          borderBottom: `1px solid ${T.border.subtle}`,
+          marginBottom: 14,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 5 }}>
+            Reminders
+          </div>
+          <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
+            Up to two one-time local reminders about your saved setup after onboarding. Turning this off cancels any pending reminders.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={remindersEnabled}
+          aria-label="Reminders"
+          disabled={!remindersToggleReady}
+          onClick={handleRemindersToggle}
+          style={{
+            width: 48,
+            height: 28,
+            borderRadius: 999,
+            border: "none",
+            background: remindersEnabled ? T.accent.primary : T.border.strong,
+            padding: 3,
+            cursor: remindersToggleReady ? "pointer" : "default",
+            opacity: remindersToggleReady ? 1 : 0.6,
+            transition: "background .16s ease, opacity .16s ease",
+            flexShrink: 0,
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              display: "block",
+              width: 22,
+              height: 22,
+              borderRadius: "50%",
+              background: T.text.inverse,
+              transform: remindersEnabled ? "translateX(20px)" : "translateX(0)",
               transition: "transform .16s ease",
             }}
           />

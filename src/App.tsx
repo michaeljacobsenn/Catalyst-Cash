@@ -468,6 +468,9 @@ function CatalystCashShell() {
   useEffect(() => {
     if (!ready) return;
     void trackAppOpened();
+    // A user who opens the app is not lapsed: cancel any pending win-back
+    // notifications permanently (also enforces the remote kill-switch).
+    void import("./modules/winbackNotifications.js").then(({ handleWinbackAppOpen }) => handleWinbackAppOpen());
   }, [ready]);
   useDeepLinkRouting(navTo);
   useNotificationDeepLinks(navTo);

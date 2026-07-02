@@ -831,6 +831,15 @@ export async function registerNotificationDeepLinks() {
       async (action) => {
         const notificationId = action?.notification?.id;
         const route = action?.notification?.extra?.route;
+        const ruleId = action?.notification?.extra?.ruleId;
+        if (ruleId && typeof ruleId === "string") {
+          try {
+            const { trackNotificationTapped } = await import("./funnelAnalytics.js");
+            void trackNotificationTapped(ruleId);
+          } catch {
+            // telemetry must never affect the tap flow
+          }
+        }
         if (route && typeof route === "string") {
           log.info("notifications", "Deep-link tap", { route, id: notificationId });
           window.dispatchEvent(
