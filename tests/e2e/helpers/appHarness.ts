@@ -759,6 +759,7 @@ export async function installMockRevenueCat(page: Page, mode: MockRevenueCatMode
       __E2E_REVENUECAT_STATE__?: RevenueCatMockState;
       __E2E_REVENUECAT__?: {
         availablePlans: string[];
+        getProPurchaseOptions: () => Promise<{ status: string; options: Array<Record<string, unknown>> }>;
         purchaseProPlan: (input: { plan?: string; entitlementId?: string }) => Promise<false | null | { customerInfo: unknown }>;
         restorePurchases: (input: { entitlementId?: string }) => Promise<false | null | { customerInfo: unknown }>;
       };
@@ -767,6 +768,31 @@ export async function installMockRevenueCat(page: Page, mode: MockRevenueCatMode
     runtime.__E2E_REVENUECAT_STATE__ = state;
     runtime.__E2E_REVENUECAT__ = {
       availablePlans: ["monthly", "yearly", "lifetime"],
+      getProPurchaseOptions: async () => ({
+        status: "ready",
+        options: (["monthly", "yearly", "lifetime"] as const).map((plan) => ({
+          plan,
+          source: "store_product",
+          purchaseToken: `e2e-${plan}`,
+          introEligibilityStatus: plan === "yearly" ? "eligible" : "no_intro_offer",
+          product: {
+            identifier: productIds[plan],
+            title: `Catalyst Cash Pro ${plan}`,
+            price: plan === "monthly" ? 9.99 : plan === "yearly" ? 89.99 : 199.99,
+            priceString: plan === "monthly" ? "$9.99" : plan === "yearly" ? "$89.99" : "$199.99",
+            currencyCode: "USD",
+            subscriptionPeriod: plan === "monthly" ? "P1M" : plan === "yearly" ? "P1Y" : null,
+            pricePerWeekString: null,
+            pricePerMonthString: plan === "yearly" ? "$7.50" : null,
+            pricePerYearString: plan === "yearly" ? "$89.99" : null,
+            productCategory: plan === "lifetime" ? "NON_SUBSCRIPTION" : "SUBSCRIPTION",
+            productType: plan === "lifetime" ? "NON_CONSUMABLE" : "AUTO_RENEWABLE_SUBSCRIPTION",
+            introPrice: plan === "yearly"
+              ? { price: 0, priceString: "$0.00", cycles: 1, period: "P1W", periodUnit: "WEEK", periodNumberOfUnits: 1 }
+              : null,
+          },
+        })),
+      }),
       purchaseProPlan: async ({ plan = "yearly", entitlementId = "Catalyst Cash Pro" }) => {
         state.purchaseCalls.push(plan);
         if (state.mode === "cancel") return false;
@@ -1063,7 +1089,7 @@ export async function completeOnboarding(page: Page) {
 
   await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Home" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
 }
 
 export async function completeOnboardingFast(page: Page) {

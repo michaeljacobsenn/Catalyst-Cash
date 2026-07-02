@@ -131,7 +131,7 @@ async function runSmoke() {
 
     await waitVisible(page.getByRole("button", { name: "Open Settings" }), "Open Settings");
     await waitVisible(page.getByRole("tab", { name: "Home", selected: true }), "Home tab");
-    await waitVisible(page.getByRole("heading", { name: "Dashboard" }).first(), "Dashboard heading");
+    await waitVisible(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }), "First audit heading");
 
     await page.getByRole("button", { name: /Start First Audit|Refresh Audit|Begin.*audit|Run.*audit/i }).first().click();
 

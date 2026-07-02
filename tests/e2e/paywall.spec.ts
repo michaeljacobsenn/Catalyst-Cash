@@ -20,10 +20,17 @@ async function openSettingsPaywall(page: Page) {
 }
 
 async function expectPaywallTrustAndLegal(page: Page) {
-  await expect(page.getByText("Why trust Catalyst?")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Restore Purchases" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Terms of Service" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
+  const controls = [
+    page.locator('[data-trust-summary-entry="paywall"]'),
+    page.getByRole("button", { name: "Restore Purchases" }),
+    page.getByRole("link", { name: "Terms of Service" }),
+    page.getByRole("link", { name: "Privacy Policy" }),
+  ];
+
+  for (const control of controls) {
+    await control.scrollIntoViewIfNeeded();
+    await expect(control).toBeVisible();
+  }
 }
 
 test.describe("Paywall purchase journey", () => {
@@ -37,7 +44,7 @@ test.describe("Paywall purchase journey", () => {
     await openSettingsPaywall(page);
     await expectPaywallTrustAndLegal(page);
 
-    await page.getByRole("button", { name: /Start Free Trial|Start Monthly|Unlock Lifetime/ }).click();
+    await page.getByRole("button", { name: /Start .*Free Trial|Subscribe for|Unlock Lifetime/ }).click();
 
     await expect(page.getByText("Pro unlocks capacity, depth, and continuity")).toHaveCount(0);
     await expect(page.getByRole("banner", { name: /Upgrade to Catalyst Cash Pro|Upgrade to Pro/ })).toHaveCount(0);
@@ -51,7 +58,7 @@ test.describe("Paywall purchase journey", () => {
     await openSettingsPaywall(page);
     await expectPaywallTrustAndLegal(page);
 
-    await page.getByRole("button", { name: /Start Free Trial|Start Monthly|Unlock Lifetime/ }).click();
+    await page.getByRole("button", { name: /Start .*Free Trial|Subscribe for|Unlock Lifetime/ }).click();
 
     await expect(page.getByText("Pro unlocks capacity, depth, and continuity")).toBeVisible();
     const subscriptionState = await readAppStorage(page, "subscription-state");

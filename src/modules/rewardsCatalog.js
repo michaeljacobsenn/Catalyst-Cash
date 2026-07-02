@@ -597,9 +597,15 @@ export let REWARDS_CATALOG = {
         verifiedAt: "2026-03-16",
         notes: "Models Amazon as online shopping and Whole Foods as groceries. Chase Travel already has a portal-specific 5x rule; Feeding America is not a broad category.",
       },
-      "2026-Q3": { categories: [], status: "tba" },
+      "2026-Q3": {
+        categories: ["gas", "transit", "entertainment"],
+        source: "https://media.chase.com/news/chase-freedom-2026-q3-categories",
+        verifiedAt: "2026-07-02",
+        notes: "Models gas stations and EV charging as gas, public transit directly, and select live entertainment directly. United Way donations are issuer-specific and not a broad reward category.",
+      },
+      "2026-Q4": { categories: [], status: "tba" },
     },
-    lastReviewed: "2026-05-13",
+    lastReviewed: "2026-07-02",
     notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). 3x dining/drugstores. Chase Travel portal bookings earn 5x."
   },
   "Chase Freedom Rise": {
@@ -1178,9 +1184,15 @@ export let REWARDS_CATALOG = {
         source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
         verifiedAt: "2026-04-14",
       },
-      "2026-Q3": { categories: [], status: "tba" },
+      "2026-Q3": {
+        categories: ["gas", "travel", "transit", "drugstores"],
+        source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
+        verifiedAt: "2026-07-02",
+        notes: "Models gas stations and EV charging as gas, flights as travel, public transportation as transit, and drugstores directly.",
+      },
+      "2026-Q4": { categories: [], status: "tba" },
     },
-    lastReviewed: "2026-05-13",
+    lastReviewed: "2026-07-02",
     notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). 1% all else. First-year cashback match doubles all rewards."
   },
   "Discover it Student Cash Back": {
@@ -1199,9 +1211,15 @@ export let REWARDS_CATALOG = {
         source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
         verifiedAt: "2026-04-14",
       },
-      "2026-Q3": { categories: [], status: "tba" },
+      "2026-Q3": {
+        categories: ["gas", "travel", "transit", "drugstores"],
+        source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
+        verifiedAt: "2026-07-02",
+        notes: "Models gas stations and EV charging as gas, flights as travel, public transportation as transit, and drugstores directly.",
+      },
+      "2026-Q4": { categories: [], status: "tba" },
     },
-    lastReviewed: "2026-05-13",
+    lastReviewed: "2026-07-02",
     notes: "Same as Discover it Cash Back. 5% rotating quarterly categories."
   },
   "Discover it Student Chrome": {
@@ -1234,9 +1252,15 @@ export let REWARDS_CATALOG = {
         source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
         verifiedAt: "2026-04-14",
       },
-      "2026-Q3": { categories: [], status: "tba" },
+      "2026-Q3": {
+        categories: ["gas", "travel", "transit", "drugstores"],
+        source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
+        verifiedAt: "2026-07-02",
+        notes: "Models gas stations and EV charging as gas, flights as travel, public transportation as transit, and drugstores directly.",
+      },
+      "2026-Q4": { categories: [], status: "tba" },
     },
-    lastReviewed: "2026-05-13"
+    lastReviewed: "2026-07-02"
   },
 
   // ════════════════════════════════════════════════════════════

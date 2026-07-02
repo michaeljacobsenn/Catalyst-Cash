@@ -433,6 +433,7 @@ async function applyE2ERevenueCatResult(result) {
   if (result === null || typeof result === "boolean") return result;
   if (result?.customerInfo) return applyCustomerInfo(result.customerInfo);
   if (result?.entitlements) return applyCustomerInfo(result);
+  if (result?.status && Array.isArray(result.options)) return result;
   return Boolean(result);
 }
 
@@ -687,6 +688,9 @@ async function getIntroEligibilityByProductId(candidates) {
 }
 
 export async function getProPurchaseOptions() {
+  const e2eResult = await runE2ERevenueCatMock("getProPurchaseOptions");
+  if (e2eResult !== undefined) return e2eResult;
+
   if (!isNative) return { status: "unsupported", options: [] };
   if (!getRevenueCatApiKey()) return { status: "unavailable", options: [] };
 

@@ -105,7 +105,7 @@ test.describe("Catalyst Cash end-to-end", () => {
   test("completes onboarding and lands on the dashboard", async ({ page }) => {
     await seedStorage(page, {});
     await completeOnboarding(page);
-    await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Start First Audit", exact: true })).toBeVisible();
   });
 
@@ -129,14 +129,14 @@ test.describe("Catalyst Cash end-to-end", () => {
     await page.reload();
 
     await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: FULL_SETUP_BUTTON_NAME })).toHaveCount(0);
   });
 
   test("supports the fast-start onboarding path and lands on the dashboard", async ({ page }) => {
     await seedStorage(page, {});
     await completeOnboardingFast(page);
-    await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
   });
 
   test("continues setup with imported backup values prefilled", async ({ page }) => {
@@ -237,7 +237,6 @@ test.describe("Catalyst Cash end-to-end", () => {
     const consentModal = page.getByText("AI Data Consent");
     if (await consentModal.isVisible().catch(() => false)) {
       await page.getByRole("button", { name: "I Agree" }).click();
-      await getRunAuditButton(page).click();
     }
 
     await expect(getResultsHeading(page)).toBeVisible();
@@ -254,7 +253,6 @@ test.describe("Catalyst Cash end-to-end", () => {
     const consentModal = page.getByText("AI Data Consent");
     if (await consentModal.isVisible().catch(() => false)) {
       await page.getByRole("button", { name: "I Agree" }).click();
-      await getRunAuditButton(page).click();
     }
 
     await expect(getResultsHeading(page)).toBeVisible();
@@ -300,7 +298,6 @@ test.describe("Catalyst Cash end-to-end", () => {
     const consentModal = page.getByText("AI Data Consent");
     if (await consentModal.isVisible().catch(() => false)) {
       await page.getByRole("button", { name: "I Agree" }).click();
-      await getRunAuditButton(page).click();
     }
 
     await expect(page.getByText("Audit blocked").first()).toBeVisible();
@@ -464,7 +461,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await page.getByRole("button", { name: "Back to Settings" }).click();
     await page.getByRole("button", { name: "Close Settings" }).click();
-    await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
 
     await page.getByRole("tab", { name: "Home" }).click();
     await openSettingsMenu(page, /Backup & Sync/i);
@@ -531,7 +528,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await expect(page.getByRole("dialog", { name: "App lock screen" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
   });
 
   test("links a mocked Plaid account and reflects it in portfolio", async ({ page }) => {
@@ -550,7 +547,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await page.getByRole("button", { name: "Back to Settings" }).click();
     await page.getByRole("button", { name: "Close Settings" }).click();
-    await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
     await page.waitForTimeout(300);
 
     await page.getByRole("tab", { name: "Portfolio" }).click();
@@ -601,7 +598,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await page.getByRole("button", { name: "Back to Settings" }).click();
     await page.getByRole("button", { name: "Close Settings" }).click();
-    await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
     await page.waitForTimeout(300);
 
     await page.getByRole("tab", { name: "Portfolio" }).click();
@@ -624,7 +621,7 @@ test.describe("Catalyst Cash end-to-end", () => {
 
     await page.getByRole("button", { name: "Back to Settings" }).click();
     await page.getByRole("button", { name: "Close Settings" }).click();
-    await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
     await page.waitForTimeout(300);
 
     await page.getByRole("tab", { name: "Portfolio" }).click();
