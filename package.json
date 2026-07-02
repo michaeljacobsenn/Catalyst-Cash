@@ -34,6 +34,7 @@
     "rewards:catalog:coverage": "node scripts/rewards-catalog-coverage.mjs",
     "prompts:profile": "node scripts/profile-prompts.cjs",
     "prompts:check": "node scripts/profile-prompts.cjs --check",
+    "doctrine:check": "CI=1 node ./node_modules/vitest/vitest.mjs run --reporter=dot worker/src/prompts",
     "perf:profile": "npm run build && node scripts/check-bundle-budget.cjs",
     "perf:check": "npm run build && node scripts/check-bundle-budget.cjs --check",
     "typecheck": "npm run release:sync && npm run check:ui-glyphs && node scripts/check-launch-config.mjs && node ./node_modules/typescript/lib/tsc.js --noEmit --pretty false",

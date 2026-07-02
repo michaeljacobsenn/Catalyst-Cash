@@ -119,10 +119,23 @@ function getRetryAfterMs(updatedAt, staleMs, now = new Date()) {
   return Math.max(0, updated + staleMs - now.getTime());
 }
 
+export function isPlaidLinkAttemptExpired(attempt, now = new Date()) {
+  if (!attempt?.expiresAt) return false;
+  const expires = new Date(`${String(attempt.expiresAt).replace(" ", "T")}Z`).getTime();
+  return Number.isFinite(expires) && expires <= now.getTime();
+}
+
 export function resolvePlaidLinkAttemptReadState(attempt, now = new Date()) {
   if (!attempt) return { state: "absent" };
   if (attempt.status === "completed" && attempt.itemId) {
     return { state: "completed", itemId: attempt.itemId };
+  }
+  // Completed attempts stay idempotently readable forever; every other status
+  // is dead once past its TTL. An expired 'exchanging' row cannot mask a live
+  // exchange: claims renew expires_at to claim-time + TTL, so expiry implies
+  // updated_at is at least TTL old — far past the in-progress stale window.
+  if (isPlaidLinkAttemptExpired(attempt, now)) {
+    return { state: "expired" };
   }
   if (attempt.status === "exchanging") {
     const retryAfterMs = getRetryAfterMs(attempt.updatedAt, PLAID_EXCHANGE_IN_PROGRESS_STALE_MS, now);
@@ -149,6 +162,10 @@ export async function claimPlaidLinkAttemptForExchange(db, {
   const attemptId = normalizeAttemptId(linkAttemptId);
   if (!db || !userId || !attemptId) return { state: "claimed", linkAttemptId: attemptId };
   const timing = buildPlaidLinkAttemptTiming(now);
+  // Claimable = fresh 'started', anything non-completed past its TTL, or a
+  // stale failed/exchanging row. 'completed' is excluded from the expiry
+  // clause on purpose: replays of a finished exchange must stay idempotent
+  // forever, never re-claim and re-call Plaid with a consumed public token.
   const { results } = await db.prepare(
     `INSERT INTO plaid_link_attempts (
        user_id,
@@ -169,6 +186,7 @@ export async function claimPlaidLinkAttemptForExchange(db, {
        expires_at = excluded.expires_at,
        last_error_code = NULL
      WHERE plaid_link_attempts.status = 'started'
+        OR (plaid_link_attempts.status != 'completed' AND plaid_link_attempts.expires_at <= ?)
         OR (plaid_link_attempts.status = 'failed' AND plaid_link_attempts.updated_at <= ?)
         OR (plaid_link_attempts.status = 'exchanging' AND plaid_link_attempts.updated_at <= ?)
      RETURNING user_id, link_attempt_id, status, mode, replace_item_id, item_id,
@@ -179,6 +197,7 @@ export async function claimPlaidLinkAttemptForExchange(db, {
     normalizeMode(mode),
     normalizeOptionalId(replaceItemId),
     timing.expiresAtSql,
+    timing.nowSql,
     timing.failedRetryBeforeSql,
     timing.inProgressStaleBeforeSql
   ).all();
@@ -224,6 +243,15 @@ export async function failPlaidLinkAttempt(db, {
             last_error_code = ?
       WHERE user_id = ? AND link_attempt_id = ? AND status = 'exchanging'`
   ).bind(normalizeOptionalId(errorCode), userId, attemptId).run();
+}
+
+export async function deleteExpiredPlaidLinkAttempts(db, userId, now = new Date()) {
+  if (!db || !userId) return;
+  const timing = buildPlaidLinkAttemptTiming(now);
+  await db.prepare(
+    `DELETE FROM plaid_link_attempts
+      WHERE user_id = ? AND status != 'completed' AND expires_at <= ?`
+  ).bind(userId, timing.nowSql).run();
 }
 
 export function buildPlaidExchangeInProgressResponse({ retryAfterMs = 10_000, cors, buildHeaders }) {

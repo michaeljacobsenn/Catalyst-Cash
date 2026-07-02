@@ -6,6 +6,7 @@ import { T } from "../constants.js";
 import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
 import { Plus,RefreshCw,Unplug } from "../icons";
 import { log } from "../logger.js";
+import { mapPlaidLinkFailure } from "../plaid/linkRepair.js";
 import { reviewPlaidDuplicateCandidates } from "../plaidDuplicateResolution.js";
 import TrustSummarySheet from "../trust/TrustSummarySheet.js";
 import {
@@ -225,7 +226,12 @@ export default function PlaidSection({
   const [switchingActiveId, setSwitchingActiveId] = useState<string | null>(null);
   const [confirmingDisconnect, setConfirmingDisconnect] = useState<DisconnectPromptState | null>(null);
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
-  const [connectionStatus, setConnectionStatus] = useState<{ tone: "error" | "info"; message: string } | null>(null);
+  const [connectionStatus, setConnectionStatus] = useState<{
+    tone: "error" | "info";
+    message: string;
+    title?: string;
+    repair?: { label: string; run: () => void };
+  } | null>(null);
   const [activeFreeConnectionId, setActiveFreeConnectionId] = useState<string | null>(null);
   const [hasFreeTierPausedConnections, setHasFreeTierPausedConnections] = useState(false);
   const [repairingPortfolioLinks, setRepairingPortfolioLinks] = useState(false);
@@ -413,19 +419,30 @@ export default function PlaidSection({
         },
         (err: unknown) => {
           void log.error("plaid", "Bank link flow failed", err);
-          const msg = err instanceof Error ? err.message : "Failed to link bank";
-          if (msg === "cancelled") return;
-          setConnectionStatus({ tone: "error", message: msg });
-          if (shouldRefreshForPlaidInventory(msg)) void reloadConnections().catch(() => {});
-          window.toast?.error?.(msg);
+          const rawMessage = err instanceof Error ? err.message : "Failed to link bank";
+          const repair = mapPlaidLinkFailure(err);
+          if (!repair) return; // user cancelled
+          setConnectionStatus({
+            tone: "error",
+            title: repair.title,
+            message: repair.body,
+            ...(repair.action === "retry"
+              ? { repair: { label: "Try Again", run: () => void handleConnect() } }
+              : {}),
+          });
+          if (shouldRefreshForPlaidInventory(rawMessage)) void reloadConnections().catch(() => {});
+          window.toast?.error?.(repair.title);
         }
       );
     } catch (err) {
       void log.error("plaid", "Plaid initialization failed", err);
-      const message = err instanceof Error ? err.message : "Failed to initialize Plaid";
-      setConnectionStatus({ tone: "error", message });
-      if (shouldRefreshForPlaidInventory(message)) void reloadConnections().catch(() => {});
-      window.toast?.error?.(message);
+      const rawMessage = err instanceof Error ? err.message : "Failed to initialize Plaid";
+      const repair = mapPlaidLinkFailure(err);
+      if (repair) {
+        setConnectionStatus({ tone: "error", title: repair.title, message: repair.body });
+        window.toast?.error?.(repair.title);
+      }
+      if (shouldRefreshForPlaidInventory(rawMessage)) void reloadConnections().catch(() => {});
     } finally {
       setIsPlaidConnecting(false);
     }
@@ -603,16 +620,25 @@ export default function PlaidSection({
           await finalizeConnection(connection, `${connection.institutionName || "Bank"} reconnected successfully!`);
         },
         (err: unknown) => {
-          const message = err instanceof Error ? err.message : "Failed to reconnect bank";
-          if (message === "cancelled") return;
-          setConnectionStatus({ tone: "error", message });
-          window.toast?.error?.(message);
+          const repair = mapPlaidLinkFailure(err, { reconnect: true });
+          if (!repair) return; // user cancelled
+          setConnectionStatus({
+            tone: "error",
+            title: repair.title,
+            message: repair.body,
+            ...(repair.action === "retry" || repair.action === "reconnect"
+              ? { repair: { label: "Try Again", run: () => void handleReconnect(conn) } }
+              : {}),
+          });
+          window.toast?.error?.(repair.title);
         }
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to reconnect bank";
-      setConnectionStatus({ tone: "error", message });
-      window.toast?.error?.(message);
+      const repair = mapPlaidLinkFailure(err, { reconnect: true });
+      if (repair) {
+        setConnectionStatus({ tone: "error", title: repair.title, message: repair.body });
+        window.toast?.error?.(repair.title);
+      }
     } finally {
       setReconnectingId(null);
       await reloadConnections();
@@ -792,8 +818,36 @@ export default function PlaidSection({
           tone={connectionStatus.tone === "error" ? "error" : "info"}
           compact
           style={{ marginBottom: 14 }}
-          title={connectionStatus.tone === "error" ? "Connection Issue" : "Connection Update"}
+          title={connectionStatus.title || (connectionStatus.tone === "error" ? "Connection Issue" : "Connection Update")}
           message={connectionStatus.message}
+          action={
+            connectionStatus.repair ? (
+              <button type="button"
+                onClick={() => {
+                  const repair = connectionStatus.repair;
+                  setConnectionStatus(null);
+                  repair?.run();
+                }}
+                style={{
+                  minHeight: 34,
+                  padding: "0 12px",
+                  borderRadius: T.radius.sm,
+                  border: `1px solid ${T.accent.primary}35`,
+                  background: `${T.accent.primary}14`,
+                  color: T.accent.primary,
+                  cursor: "pointer",
+                  fontSize: 12,
+                  fontWeight: 800,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <RefreshCw size={14} />
+                {connectionStatus.repair.label}
+              </button>
+            ) : undefined
+          }
         />
       )}
 

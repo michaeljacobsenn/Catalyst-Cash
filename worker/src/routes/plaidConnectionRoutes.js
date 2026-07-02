@@ -27,6 +27,7 @@ import {
   resolvePlaidLinkAttemptReadState,
 } from "../lib/plaidLinkAttempts.js";
 import { createPlaidLinkTokenWithFallback, describePlaidItemForClient } from "../lib/plaidLink.js";
+import { handlePlaidLinkAttemptStatusRoute } from "./plaidLinkAttemptRoutes.js";
 import { logUnlimitedActorBypass } from "../lib/unlimitedActor.js";
 
 function getPlaidAttemptErrorCode(error) {
@@ -460,7 +461,7 @@ async function handlePlaidDisconnectRoute(context) {
         
 }
 export async function handlePlaidConnectionRoute(context) {
-  for (const handler of [handlePlaidItemsRoute, handlePlaidLinkTokenRoute, handlePlaidExchangeRoute, handlePlaidDisconnectRoute]) {
+  for (const handler of [handlePlaidItemsRoute, handlePlaidLinkTokenRoute, handlePlaidExchangeRoute, handlePlaidLinkAttemptStatusRoute, handlePlaidDisconnectRoute]) {
     const response = await handler(context);
     if (response) return response;
   }

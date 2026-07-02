@@ -17,6 +17,7 @@ import {
   removeDisconnectedPlaidPortfolioRecords,
 } from "./connectionPortfolio.js";
 import { connectBank, reconnectBank } from "./link.js";
+import { describePlaidLinkFailure, mapPlaidLinkFailure } from "./linkRepair.js";
 import {
   applyBalanceSync,
   autoMatchAccounts,
@@ -61,6 +62,7 @@ export {
   collectConnectionCreditLimits,
   connectBank,
   dedupePlaidPortfolioRecords,
+  describePlaidLinkFailure,
   disconnectConnectionPortfolioRecords,
   ensureConnectionAccountsPresent,
   fetchAllBalances,
@@ -79,6 +81,7 @@ export {
   getPreferredFreeConnectionSwitchCooldownRemaining,
   hydrateConnectionWithCachedCreditLimits,
   maintainBackendSync,
+  mapPlaidLinkFailure,
   materializeManualFallbackForConnections,
   mergeInvestmentHoldingsIntoPlaidInvestments,
   mergeServerPlaidItemInventory,

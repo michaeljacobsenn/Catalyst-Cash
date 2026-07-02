@@ -40,6 +40,9 @@ jobs:
       - name: Prompt budgets
         run: npm run prompts:check
 
+      - name: Doctrine guard
+        run: npm run doctrine:check
+
       - name: Typecheck
         run: npm run typecheck
 

@@ -24,6 +24,7 @@ import {
   applyBalanceSync,
   autoMatchAccounts,
   connectBank,
+  describePlaidLinkFailure,
   fetchBalancesAndLiabilities,
   fetchInvestmentHoldings,
   getConnections,
@@ -471,11 +472,11 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
           }
         },
         err => {
-          if (err?.message !== "cancelled") {
+          const repair = describePlaidLinkFailure(err);
+          if (repair) {
             setPlaidResult("error");
-            const msg = err?.message || "Connection failed";
-            setPlaidError(msg);
-            window.toast?.error?.(msg);
+            setPlaidError(repair);
+            window.toast?.error?.(repair);
           }
         }
       );

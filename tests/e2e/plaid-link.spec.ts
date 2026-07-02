@@ -123,3 +123,149 @@ test.describe("Plaid link journey", () => {
     expect(await readAppStorage(page, "plaid-connections")).toBeNull();
   });
 });
+
+function buildLinkAttemptSeed(overrides: Record<string, unknown> = {}) {
+  return {
+    linkAttemptId: "attempt-e2e-resume-1",
+    linkToken: "link-sandbox-token",
+    mode: "new",
+    replaceItemId: null,
+    institutionId: "ins_mock_bank",
+    institutionName: "Mock Bank",
+    surface: "plaid_link",
+    phase: "oauth_pending",
+    createdAt: Date.now() - 2 * 60 * 1000,
+    oauthStartedAt: Date.now() - 60 * 1000,
+    pendingRedirectUri: "https://catalystcash.app/plaid-oauth?oauth_state_id=e2e-resume",
+    ...overrides,
+  };
+}
+
+async function mockLinkAttemptStatus(page: Page, payload: Record<string, unknown>) {
+  await page.route("**/plaid/link-attempt", async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(payload),
+      headers: {
+        "access-control-allow-origin": "*",
+        "content-type": "application/json",
+      },
+    });
+  });
+}
+
+test.describe("Plaid persisted OAuth resume", () => {
+  // seedStorage only applies its first call per page (session guard), so each
+  // test seeds CORE_JOURNEY_SEED and its attempt record in one combined call.
+  test.beforeEach(async ({ page }) => {
+    await mockBaseApi(page);
+    await installMockNativeSecureStorage(page);
+  });
+
+  test("resumes an interrupted OAuth handoff after app relaunch with the persisted token", async ({ page }) => {
+    await mockPlaidFlow(page, "success", { accounts: [PLAID_CHECKING_ACCOUNT] });
+    await mockLinkAttemptStatus(page, { state: "claimable" });
+    await seedStorage(page, { ...CORE_JOURNEY_SEED, "plaid-link-attempt": buildLinkAttemptSeed() });
+
+    let linkTokenRequested = false;
+    page.on("request", request => {
+      if (request.url().includes("/plaid/link-token")) linkTokenRequested = true;
+    });
+    const dialogMessages: string[] = [];
+    page.on("dialog", dialog => {
+      dialogMessages.push(dialog.message());
+      void dialog.accept();
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
+
+    await expect.poll(async () => readAppStorage(page, "plaid-connections"), { timeout: 20_000 })
+      .toHaveLength(1);
+    expect(dialogMessages.some(message => message.includes("Finish connecting Mock Bank"))).toBe(true);
+    // The resume reused the persisted link token — no new token was minted.
+    expect(linkTokenRequested).toBe(false);
+    await expect.poll(async () => readAppStorage(page, "plaid-link-attempt")).toBeNull();
+  });
+
+  test("offers a clean retry, not a resume, when the OAuth window has lapsed", async ({ page }) => {
+    await mockPlaidFlow(page, "success");
+    await mockLinkAttemptStatus(page, { state: "claimable" });
+    await seedStorage(page, {
+      ...CORE_JOURNEY_SEED,
+      "plaid-link-attempt": buildLinkAttemptSeed({
+        oauthStartedAt: Date.now() - 26 * 60 * 1000,
+        pendingRedirectUri: null,
+      }),
+    });
+
+    let dialogSeen = false;
+    page.on("dialog", dialog => {
+      dialogSeen = true;
+      void dialog.dismiss();
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
+
+    await expect(page.getByText(/didn't finish/).first()).toBeVisible({ timeout: 20_000 });
+    expect(dialogSeen).toBe(false);
+    await expect.poll(async () => readAppStorage(page, "plaid-link-attempt")).toBeNull();
+    expect(await readAppStorage(page, "plaid-connections")).toBeNull();
+  });
+
+  test("silently discards an expired attempt", async ({ page }) => {
+    await mockPlaidFlow(page, "success");
+    await mockLinkAttemptStatus(page, { state: "claimable" });
+    await seedStorage(page, {
+      ...CORE_JOURNEY_SEED,
+      "plaid-link-attempt": buildLinkAttemptSeed({
+        createdAt: Date.now() - 5 * 60 * 60 * 1000,
+        oauthStartedAt: Date.now() - 5 * 60 * 60 * 1000,
+      }),
+    });
+
+    let dialogSeen = false;
+    page.on("dialog", dialog => {
+      dialogSeen = true;
+      void dialog.dismiss();
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
+
+    await expect.poll(async () => readAppStorage(page, "plaid-link-attempt")).toBeNull();
+    expect(dialogSeen).toBe(false);
+    await expect(page.getByText(/didn't finish/)).toHaveCount(0);
+    expect(await readAppStorage(page, "plaid-connections")).toBeNull();
+  });
+
+  test("reconciles a worker-completed attempt without reopening Plaid Link", async ({ page }) => {
+    await mockPlaidFlow(page, "success");
+    await mockLinkAttemptStatus(page, { state: "completed", itemId: "item-mock-bank-1" });
+    await seedStorage(page, { ...CORE_JOURNEY_SEED, "plaid-link-attempt": buildLinkAttemptSeed() });
+
+    let linkTokenRequested = false;
+    let exchangeRequested = false;
+    page.on("request", request => {
+      if (request.url().includes("/plaid/link-token")) linkTokenRequested = true;
+      if (request.url().includes("/plaid/exchange")) exchangeRequested = true;
+    });
+    let dialogSeen = false;
+    page.on("dialog", dialog => {
+      dialogSeen = true;
+      void dialog.dismiss();
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
+
+    await expect.poll(async () => readAppStorage(page, "plaid-link-attempt")).toBeNull();
+    await expect(page.getByText(/finished connecting/).first()).toBeVisible({ timeout: 20_000 });
+    // Worker-proven completion: no Link UI, no token mint, no second exchange.
+    expect(dialogSeen).toBe(false);
+    expect(linkTokenRequested).toBe(false);
+    expect(exchangeRequested).toBe(false);
+  });
+});

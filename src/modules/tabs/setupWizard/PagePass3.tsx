@@ -10,6 +10,7 @@ import {
   autoMatchAccounts,
   connectBank,
   dedupePlaidPortfolioRecords,
+  describePlaidLinkFailure,
   fetchBalancesAndLiabilities,
   getConnections,
   saveConnectionLinks,
@@ -165,8 +166,9 @@ export function PagePass3({
             // Surface only the top-level error toast below.
           }
         },
-        () => {
-          getWindowToast()?.error?.("Failed to link bank");
+        (err: unknown) => {
+          const repair = describePlaidLinkFailure(err);
+          if (repair) getWindowToast()?.error?.(repair);
         }
       );
 

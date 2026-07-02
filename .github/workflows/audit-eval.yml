@@ -1,0 +1,91 @@
+name: Audit Eval (manual)
+
+# Live-model doctrine eval. Costs real OpenAI spend per run (see
+# docs/ai/proposals/2026-07-02-audit-eval-ci-doctrine-guard.md for the measured
+# cost), so this is manual-dispatch only — never scheduled, never per-push.
+# The deterministic doctrine guard in verify.yml covers every push for free.
+#
+# Required repository secrets (dedicated eval-only values, not production):
+#   AUDIT_EVAL_OPENAI_API_KEY
+#   AUDIT_EVAL_TESTING_BYPASS_SECRET
+#   AUDIT_EVAL_IDENTITY_SESSION_SECRET
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario_filter:
+        description: "Limit to one demo scenario id (blank = all four)"
+        required: false
+        default: ""
+      chat_scenarios:
+        description: "Number of scenarios that also run Ask AI prompts (0-4)"
+        required: false
+        default: "4"
+
+jobs:
+  audit-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Write worker dev vars
+        run: |
+          cat > worker/.dev.vars <<EOF
+          OPENAI_API_KEY=${{ secrets.AUDIT_EVAL_OPENAI_API_KEY }}
+          CATALYST_TESTING_BYPASS_SECRET=${{ secrets.AUDIT_EVAL_TESTING_BYPASS_SECRET }}
+          IDENTITY_SESSION_SECRET=${{ secrets.AUDIT_EVAL_IDENTITY_SESSION_SECRET }}
+          EOF
+
+      - name: Apply D1 migrations (local simulator)
+        run: npx wrangler d1 migrations apply DB --local --config worker/wrangler.toml
+
+      - name: Start worker (wrangler dev, local mode)
+        run: |
+          npx wrangler dev --config worker/wrangler.toml --port 8790 --local > wrangler-dev.log 2>&1 &
+          echo $! > wrangler.pid
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:8790/config > /dev/null; then
+              echo "worker ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "worker did not become ready" >&2
+          tail -50 wrangler-dev.log >&2
+          exit 1
+
+      - name: Run audit eval
+        env:
+          AUDIT_EVAL_URL: http://localhost:8790
+          AUDIT_EVAL_TESTING_SECRET: ${{ secrets.AUDIT_EVAL_TESTING_BYPASS_SECRET }}
+          AUDIT_EVAL_SCENARIO_FILTER: ${{ inputs.scenario_filter }}
+          AUDIT_EVAL_CHAT_SCENARIOS: ${{ inputs.chat_scenarios }}
+        run: npm run audit:eval | tee audit-eval-report.txt
+
+      - name: Stop worker
+        if: always()
+        run: kill "$(cat wrangler.pid)" 2>/dev/null || true
+
+      # Report stays an artifact, never a commit — docs/ai/ is private and
+      # gitignored; download the artifact to extend docs/ai/baselines/ locally.
+      - name: Upload eval report artifact
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit-eval-report
+          path: |
+            audit-eval-report.txt
+            wrangler-dev.log
+          if-no-files-found: warn

@@ -1,37 +1,28 @@
 import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
-import { trackSupportEvent } from "../funnelAnalytics.js";
 import { log } from "../logger.js";
 import { getSubscriptionState, INSTITUTION_LIMITS, isGatingEnforced } from "../subscription.js";
 import { beginExternalFlow } from "../externalFlowGuard.js";
-import { persistConnection } from "./linkPersistence.js";
-import { createLinkToken, exchangeToken } from "./linkToken.js";
-import { getPlaidAccountType } from "./linkAccountTypes.js";
+import { createLinkToken } from "./linkToken.js";
 import {
   PLAID_OAUTH_REDIRECT_EVENT,
   bucketPlaidAccountCount,
-  bucketPlaidDuration,
   capturePlaidOAuthRedirect,
   clearPendingPlaidOAuthRedirectUriIfMatches,
   consumePlaidOAuthRedirectUri,
-  emitPlaidReconnectTelemetry,
   emitPlaidTelemetry,
-  getConnectionAccountCount,
   getPlaidInstitutionId,
   getPlaidLinkErrorField,
-  getReconnectErrorCode,
-  getReconnectErrorType,
   isKnownPlaidLinkIssue,
   isPlaidOAuthRedirectUri,
   normalizePlaidLinkExitError,
   peekPlaidOAuthRedirectUri,
 } from "./linkOAuth.js";
-import { recordFirstBankConnectionValue } from "../valueMoments.js";
 import {
-  connectionAccountsOverlap,
-  getConnections,
-  saveConnections,
-} from "./connectionState.js";
+  clearPlaidLinkAttempt,
+  savePlaidLinkAttempt,
+  updatePlaidLinkAttempt,
+} from "./linkAttemptState.js";
 import {
   withPlaidTimeout,
 } from "./syncBackend.js";
@@ -55,11 +46,8 @@ const PLAID_OAUTH_HANDOFF_TIMEOUT_MS = 90_000;
 const PLAID_OAUTH_RETURN_GRACE_MS = 12_000;
 let activePlaidLinkPromise = null;
 
-function createPlaidLinkAttemptId() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `attempt:${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`;
+export function getPlaidLinkRuntime() {
+  return plaidLinkRuntime;
 }
 
 /**
@@ -75,7 +63,7 @@ export async function openPlaidLink(options = {}) {
 
   const endPlaidExternalFlow = beginExternalFlow();
   activePlaidLinkPromise = withPlaidTimeout(async () => {
-    const { skipLimit = false, replaceItemId = null } = options;
+    const { skipLimit = false, replaceItemId = null, resume = null } = options;
 
     const inventoryState = await plaidLinkRuntime.syncServerPlaidItemInventory();
     const conns = inventoryState.connections;
@@ -90,7 +78,8 @@ export async function openPlaidLink(options = {}) {
     }
     const tierId = subState?.tier || "free";
 
-    if (!skipLimit) {
+    // Resumed flows already passed the limit check when the attempt started.
+    if (!skipLimit && !resume) {
       const limit = INSTITUTION_LIMITS[tierId] || INSTITUTION_LIMITS.free;
 
       const countedConnections = existingConnectionCount;
@@ -137,19 +126,44 @@ export async function openPlaidLink(options = {}) {
       throw new Error("Plaid Link SDK loaded but window.Plaid is undefined");
     }
 
-    void log.info("plaid", "Creating link token...");
     let linkToken;
-    try {
-      linkToken = await createLinkToken({ replaceItemId, linkAttemptId: options.linkAttemptId });
-      void log.info("plaid", "Link token obtained:", linkToken ? "OK" : "EMPTY");
-    } catch (e) {
-      if (!e?.status) {
-        void log.warn("plaid", "Could not create Plaid Link token", {
-          retryable: Boolean(e?.retryable),
-          error: e?.message || e,
-        });
+    if (resume?.linkToken) {
+      // Plaid requires re-initializing Link with the SAME token to finish an
+      // interrupted OAuth handoff, so resume skips token creation entirely.
+      linkToken = resume.linkToken;
+      void log.info("plaid", "Resuming Link with persisted token");
+    } else {
+      void log.info("plaid", "Creating link token...");
+      try {
+        linkToken = await createLinkToken({ replaceItemId, linkAttemptId: options.linkAttemptId });
+        void log.info("plaid", "Link token obtained:", linkToken ? "OK" : "EMPTY");
+      } catch (e) {
+        if (!e?.status) {
+          void log.warn("plaid", "Could not create Plaid Link token", {
+            retryable: Boolean(e?.retryable),
+            error: e?.message || e,
+          });
+        }
+        throw e;
       }
-      throw e;
+      if (options.linkAttemptId && linkToken) {
+        // Persistence is best-effort recovery state and must never block linking.
+        try {
+          await savePlaidLinkAttempt({
+            linkAttemptId: options.linkAttemptId,
+            linkToken,
+            mode: reconnect ? "reconnect" : "new",
+            replaceItemId,
+            surface,
+            phase: "started",
+            createdAt: Date.now(),
+          });
+        } catch (persistErr) {
+          void log.warn("plaid", "Could not persist link attempt state", {
+            error: persistErr?.message || persistErr,
+          });
+        }
+      }
     }
 
     emitPlaidTelemetry("plaid_link_started", {
@@ -200,13 +214,24 @@ export async function openPlaidLink(options = {}) {
         cleanup();
         fn();
       };
+      const clearAttemptRecord = () => {
+        if (!options.linkAttemptId) return;
+        void clearPlaidLinkAttempt().catch(() => {});
+      };
       const rejectIncompleteOAuth = (message = incompleteOAuthMessage) => {
         try {
           handler?.exit?.({ force: true });
         } catch {
           /* best-effort close */
         }
-        finish(() => reject(new Error(message)));
+        // The persisted attempt record deliberately survives this rejection:
+        // the bank's deep link may still arrive after the in-session timers
+        // gave up, and the resume flow can then finish the handoff.
+        finish(() => {
+          const error = new Error(message);
+          error.oauthIncomplete = true;
+          reject(error);
+        });
       };
       const startOAuthHandoffTimer = () => {
         if (oauthTimeoutId || settled) return;
@@ -256,7 +281,10 @@ export async function openPlaidLink(options = {}) {
                 errorType: normalizedError?.type || getPlaidLinkErrorField(err, metadata || latestEventMetadata, "error_type"),
                 knownIssue: isKnownPlaidLinkIssue(normalizedError),
               });
-              finish(() => reject(normalizedError));
+              finish(() => {
+                clearAttemptRecord();
+                reject(normalizedError);
+              });
             } else {
               emitPlaidTelemetry("plaid_link_exited", {
                 tier: tierId,
@@ -265,7 +293,10 @@ export async function openPlaidLink(options = {}) {
                 institutionId: getPlaidInstitutionId(metadata || latestEventMetadata),
                 knownIssue: false,
               });
-              finish(() => reject(new Error("cancelled")));
+              finish(() => {
+                clearAttemptRecord();
+                reject(new Error("cancelled"));
+              });
             }
           },
           onEvent: (eventName, metadata) => {
@@ -275,6 +306,16 @@ export async function openPlaidLink(options = {}) {
             if (normalizedEvent === "OPEN_OAUTH" || normalizedView === "oauth") {
               oauthInProgress = true;
               startOAuthHandoffTimer();
+              if (options.linkAttemptId) {
+                const patch = { phase: "oauth_pending", oauthStartedAt: Date.now() };
+                const institutionId = getPlaidInstitutionId(metadata || latestEventMetadata);
+                const institutionName = String(
+                  metadata?.institution_name || metadata?.institution?.name || ""
+                ).trim();
+                if (institutionId) patch.institutionId = institutionId;
+                if (institutionName) patch.institutionName = institutionName;
+                void updatePlaidLinkAttempt(patch).catch(() => {});
+              }
             }
           },
         };
@@ -343,6 +384,7 @@ export async function openPlaidLink(options = {}) {
       }
 
       const initialRedirectUri =
+        resume?.receivedRedirectUri ||
         options.receivedRedirectUri ||
         consumePlaidOAuthRedirectUri() ||
         (typeof window !== "undefined" && isPlaidOAuthRedirectUri(window.location?.href || "")
@@ -375,95 +417,6 @@ export function isPlaidLinkFlowActive() {
 }
 
 
-/**
- * Full Link flow: open Link → exchange token → store connection.
- * Returns the new connection object.
- */
-async function runLinkFlow({ onSuccess, onError, skipLimit = false, replaceItemId = null } = {}) {
-  const linkAttemptId = createPlaidLinkAttemptId();
-  try {
-    const { publicToken, metadata } = await openPlaidLink({ skipLimit, replaceItemId, linkAttemptId });
-    const { itemId } = replaceItemId
-      ? { itemId: replaceItemId }
-      : await exchangeToken(publicToken, { replaceItemId, linkAttemptId });
-
-    const connection = await persistConnection({
-      institutionName: metadata.institution?.name || "Unknown Bank",
-      institutionId: metadata.institution?.institution_id || null,
-      institutionLogo: metadata.institution?.logo || null,
-      accounts: (metadata.accounts || []).map(a => ({
-        plaidAccountId: a.id,
-        name: a.name,
-        officialName: a.official_name || a.name,
-        type: getPlaidAccountType(a, metadata.institution?.name), // "depository" | "credit" | "loan" | "investment"
-        subtype: a.subtype, // "checking" | "savings" | "credit card" | etc.
-        mask: a.mask, // last 4 digits
-        linkedCardId: null, // Will be auto-matched
-        linkedBankAccountId: null,
-        balance: null,
-      })),
-    }, itemId, { restoreSelectedIgnoredAccounts: !replaceItemId });
-
-    if (onSuccess) await onSuccess(connection);
-    plaidLinkRuntime.scheduleInitialPlaidConnectionSync(itemId);
-    return connection;
-  } catch (err) {
-    if (onError) onError(err);
-    else throw err;
-  }
-}
-
-export async function connectBank(onSuccess, onError) {
-  return runLinkFlow({
-    onSuccess: async (connection) => {
-      void recordFirstBankConnectionValue();
-      if (onSuccess) await onSuccess(connection);
-    },
-    onError,
-  });
-}
-
-export async function reconnectBank(connection, onSuccess, onError) {
-  const reconnectStartedAt = Date.now();
-  void emitPlaidReconnectTelemetry("plaid_reconnect_started", connection);
-  return runLinkFlow({
-    skipLimit: true,
-    replaceItemId: connection?.id || null,
-    onSuccess: async nextConnection => {
-      const conns = await getConnections();
-      const merged = conns.map(conn =>
-        conn.id === nextConnection.id ||
-        conn.id === connection?.id ||
-        (
-          conn.institutionId &&
-          nextConnection.institutionId &&
-          conn.institutionId === nextConnection.institutionId &&
-          connectionAccountsOverlap(conn.accounts || [], nextConnection.accounts || [])
-        )
-          ? { ...nextConnection, _needsReconnect: false }
-          : conn
-      );
-      await saveConnections(merged);
-      void emitPlaidReconnectTelemetry("plaid_reconnect_succeeded", nextConnection, {
-        durationBucket: bucketPlaidDuration(Date.now() - reconnectStartedAt),
-        accountCountBucket: bucketPlaidAccountCount(getConnectionAccountCount(nextConnection)),
-      });
-      if (onSuccess) await onSuccess(nextConnection);
-    },
-    onError: (err) => {
-      void emitPlaidReconnectTelemetry("plaid_reconnect_failed", connection, {
-        durationBucket: bucketPlaidDuration(Date.now() - reconnectStartedAt),
-        errorCode: getReconnectErrorCode(err),
-        errorType: getReconnectErrorType(err),
-        retryable: Boolean(err?.retryable),
-        knownIssue: isKnownPlaidLinkIssue(err),
-      });
-      void trackSupportEvent("plaid_reconnect_failed", { error: err?.message || "unknown" });
-      if (onError) onError(err);
-      else throw err;
-    },
-  });
-}
-
+export { connectBank, reconnectBank, resumePlaidLinkFlow } from "./linkFlows.js";
 export { capturePlaidOAuthRedirect, normalizePlaidLinkExitError } from "./linkOAuth.js";
 export { createLinkToken, exchangeToken } from "./linkToken.js";

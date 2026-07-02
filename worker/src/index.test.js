@@ -497,6 +497,7 @@ class FakeD1 {
         mode,
         replaceItemId,
         expiresAt,
+        expiryNow,
         failedRetryBefore,
         inProgressStaleBefore,
       ] = params;
@@ -525,6 +526,7 @@ class FakeD1 {
       const existing = this.plaidLinkAttempts[index];
       const canClaim =
         existing.status === "started" ||
+        (existing.status !== "completed" && String(existing.expires_at || "") <= String(expiryNow || "")) ||
         (existing.status === "failed" && String(existing.updated_at || "") <= String(failedRetryBefore || "")) ||
         (existing.status === "exchanging" && String(existing.updated_at || "") <= String(inProgressStaleBefore || ""));
       if (!canClaim) return [];
@@ -884,6 +886,18 @@ class FakeD1 {
           last_error_code: null,
         });
       }
+      return;
+    }
+
+    if (sql.includes("DELETE FROM plaid_link_attempts")) {
+      const [userId, expiryNow] = params;
+      this.plaidLinkAttempts = this.plaidLinkAttempts.filter(entry =>
+        !(
+          entry.user_id === userId &&
+          entry.status !== "completed" &&
+          String(entry.expires_at || "") <= String(expiryNow || "")
+        )
+      );
       return;
     }
 
@@ -7089,6 +7103,144 @@ describe("Plaid transaction sync migration", () => {
         error_count: 1,
       }),
     ]);
+  });
+
+  it("reports link-attempt status states for the persisted OAuth resume flow", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "plaid-attempt-status-device" });
+    const userId = session.payload.actorId;
+    const sqlTs = (offsetMs) => new Date(Date.now() + offsetMs).toISOString().slice(0, 19).replace("T", " ");
+    const baseRow = {
+      user_id: userId,
+      mode: "new",
+      replace_item_id: null,
+      item_id: null,
+      created_at: sqlTs(-60_000),
+      updated_at: sqlTs(-5_000),
+      expires_at: sqlTs(9 * 60_000),
+      last_error_code: null,
+    };
+    env.DB.plaidLinkAttempts = [
+      { ...baseRow, link_attempt_id: "attempt-status-completed", status: "completed", item_id: "item-status-1" },
+      { ...baseRow, link_attempt_id: "attempt-status-exchanging", status: "exchanging" },
+      {
+        ...baseRow,
+        link_attempt_id: "attempt-status-expired",
+        status: "started",
+        updated_at: sqlTs(-11 * 60_000),
+        expires_at: sqlTs(-60_000),
+      },
+    ];
+
+    const statusFor = async (linkAttemptId) => {
+      const response = await worker.fetch(
+        new Request("https://api.catalystcash.app/plaid/link-attempt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...session.authorization },
+          body: JSON.stringify({ linkAttemptId }),
+        }),
+        env,
+        makeCtx()
+      );
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+
+    await expect(statusFor("attempt-status-completed")).resolves.toMatchObject({
+      state: "completed",
+      itemId: "item-status-1",
+    });
+    const exchanging = await statusFor("attempt-status-exchanging");
+    expect(exchanging.state).toBe("in_progress");
+    expect(exchanging.retryAfterMs).toBeGreaterThan(0);
+    await expect(statusFor("attempt-status-expired")).resolves.toMatchObject({ state: "expired" });
+    // The expired-status read opportunistically purges dead rows for the user.
+    expect(env.DB.plaidLinkAttempts.map((row) => row.link_attempt_id)).toEqual([
+      "attempt-status-completed",
+      "attempt-status-exchanging",
+    ]);
+    await expect(statusFor("attempt-status-unknown")).resolves.toMatchObject({ state: "absent" });
+
+    const invalidResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/link-attempt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({ linkAttemptId: "not a valid id!!" }),
+      }),
+      env,
+      makeCtx()
+    );
+    expect(invalidResponse.status).toBe(400);
+
+    const unauthenticatedResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/link-attempt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ linkAttemptId: "attempt-status-completed" }),
+      }),
+      env,
+      makeCtx()
+    );
+    expect(unauthenticatedResponse.status).toBe(401);
+  });
+
+  it("treats an expired non-completed attempt as claimable so expiry is enforced server-side", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "plaid-expired-claim-device" });
+    const sqlTs = (offsetMs) => new Date(Date.now() + offsetMs).toISOString().slice(0, 19).replace("T", " ");
+    // A failed attempt still inside the 30s retry window would normally 409,
+    // but its row TTL has lapsed — expiry must win and let the exchange run.
+    env.DB.plaidLinkAttempts = [
+      {
+        user_id: session.payload.actorId,
+        link_attempt_id: "attempt-expired-retry",
+        status: "failed",
+        mode: "new",
+        replace_item_id: null,
+        item_id: null,
+        created_at: sqlTs(-11 * 60_000),
+        updated_at: sqlTs(-2_000),
+        expires_at: sqlTs(-60_000),
+        last_error_code: "exchange_failed",
+      },
+    ];
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/item/public_token/exchange")) {
+        return new Response(
+          JSON.stringify({
+            item_id: "item-expired-reclaim",
+            access_token: "access-expired-reclaim",
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({
+          publicToken: "public-token-expired-reclaim",
+          linkAttemptId: "attempt-expired-retry",
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ item_id: "item-expired-reclaim" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("lets founder bypass skip cap and cooldown while preserving same-attempt idempotency", async () => {

@@ -418,10 +418,18 @@ function CatalystCashShell() {
         },
         err => {
           if (window.toast) {
-            const failure = normalizeAppError(err, { context: "plaid" });
-            const msg = failure.userMessage || "Failed to link bank";
-            if (msg === "cancelled") return;
-            window.toast.error?.(msg);
+            void import("./modules/plaid/linkRepair.js")
+              .then(({ describePlaidLinkFailure }) => {
+                const repair = describePlaidLinkFailure(err);
+                if (!repair) return; // user cancelled — stay silent
+                window.toast?.error?.(repair);
+              })
+              .catch(() => {
+                const failure = normalizeAppError(err, { context: "plaid" });
+                const msg = failure.userMessage || "Failed to link bank";
+                if (msg === "cancelled") return;
+                window.toast?.error?.(msg);
+              });
           }
         }
       );
@@ -432,6 +440,16 @@ function CatalystCashShell() {
 
   // ── Shared swipe gesture handler (used by main scroll, input pane, chat pane) ──
   const ready = isSecurityReady && isSettingsReady && isPortfolioReady && isAuditReady;
+
+  // Recover a Plaid link attempt interrupted by app death mid-OAuth. Runs
+  // only once readiness gates (incl. security unlock) pass; resume itself is
+  // user-confirmed inside the module.
+  useEffect(() => {
+    if (!ready) return;
+    void import("./modules/plaid/linkResume.js")
+      .then(mod => mod.initPlaidLinkResume())
+      .catch(() => {});
+  }, [ready]);
 
   useEffect(() => {
     if (ready) return;

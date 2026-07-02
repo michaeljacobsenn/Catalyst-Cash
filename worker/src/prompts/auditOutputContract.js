@@ -6,14 +6,6 @@ PROVIDER DIRECTIVE TAGS
 - ALIAS NORMALIZATION: normalize equivalent labels to the app's canonical schema fields before output.
 `;
 
-  if (providerId === "openai") {
-    return `
-<openai_system_directive>
-${common}
-- Use concise, field-safe wording.
-</openai_system_directive>`;
-  }
-
   if (providerId === "claude" || providerId === "anthropic") {
     return `
 <claude_system_directive>
@@ -22,11 +14,25 @@ ${common}
 </claude_system_directive>`;
   }
 
-  return `
+  if (providerId === "gemini") {
+    return `
 <gemini_system_directive>
 ${common}
 - STRATEGIC EMOJIS: allowed sparingly only inside user-facing summary fields, never in numeric values or keys.
 </gemini_system_directive>`;
+  }
+
+  // Empty ids are a legal call shape and get the production default silently; an
+  // unknown non-empty id means model routing knows a provider this map does not,
+  // so warn instead of silently serving another provider's directives.
+  if (providerId && providerId !== "openai") {
+    console.warn(`[prompts] Unknown provider id "${providerId}"; using openai directives.`);
+  }
+  return `
+<openai_system_directive>
+${common}
+- Use concise, field-safe wording.
+</openai_system_directive>`;
 }
 
 export function getAuditJsonSchema() {
