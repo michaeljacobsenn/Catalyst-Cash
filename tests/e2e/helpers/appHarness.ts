@@ -9,7 +9,9 @@ const AUTH_SESSION_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/auth/sess
 const AUDIT_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/audit$`);
 const PLAID_LINK_TOKEN_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/plaid/link-token$`);
 const PLAID_EXCHANGE_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/plaid/exchange$`);
-const PLAID_SYNC_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/api/sync/(status|force|deep)$`);
+const PLAID_SYNC_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/api/sync/(status|force|deep|maintain)$`);
+const PLAID_ITEMS_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/plaid/items$`);
+const REFERRAL_REGISTER_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/referral/register$`);
 const PLAID_LINK_CDN_ROUTE = "https://cdn.plaid.com/link/v2/stable/link-initialize.js";
 const HOUSEHOLD_SYNC_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/api/household/sync$`);
 const RECOVERY_VAULT_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/api/recovery-vault$`);
@@ -270,7 +272,71 @@ function chunkString(value: string, size = 80): string[] {
   return chunks;
 }
 
+const BACKEND_CATCH_ALL_ROUTE = new RegExp(`https://${BACKEND_HOST_PATTERN}/.*`);
+const TELEMETRY_PATH_PATTERN = /\/api\/v1\/telemetry\//;
+
+/**
+ * Registered FIRST so every later, more specific page.route wins. Guarantees
+ * no request to the production backend origins ever leaves the browser:
+ * telemetry gets the 204 the client expects, and anything unstubbed gets a
+ * 503 so degrade paths run instead of real network calls (which the
+ * host-resolver-rules launch flag would dead-end anyway).
+ */
+async function blockProductionBackend(page: Page) {
+  await page.route(BACKEND_CATCH_ALL_ROUTE, async route => {
+    const url = route.request().url();
+    if (TELEMETRY_PATH_PATTERN.test(url)) {
+      await route.fulfill({
+        status: 204,
+        headers: { "access-control-allow-origin": "*" },
+      });
+      return;
+    }
+    // Loud so missing stubs are visible in test output instead of silently
+    // depending on production responses.
+    console.warn(`[e2e-backend-blocked] ${route.request().method()} ${url}`);
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "e2e_backend_blocked", url }),
+      headers: {
+        "access-control-allow-origin": "*",
+        "content-type": "application/json",
+      },
+    });
+  });
+}
+
 export async function mockBaseApi(page: Page, gatingMode = "off") {
+  await blockProductionBackend(page);
+
+  // Endpoints the app polls outside the flows under test. Previously these
+  // silently hit the production worker; the 5xx-retry path in
+  // fetchPlaidBackend makes an unstubbed /plaid/items hang the Link flow.
+  await page.route(PLAID_ITEMS_ROUTE, async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [] }),
+      headers: {
+        "access-control-allow-origin": "*",
+        "content-type": "application/json",
+      },
+    });
+  });
+
+  await page.route(REFERRAL_REGISTER_ROUTE, async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true }),
+      headers: {
+        "access-control-allow-origin": "*",
+        "content-type": "application/json",
+      },
+    });
+  });
+
   await page.route(CONFIG_ROUTE, async route => {
     await route.fulfill({
       status: 200,

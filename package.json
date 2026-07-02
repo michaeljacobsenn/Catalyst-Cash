@@ -42,7 +42,7 @@
     "tsc": "npm run typecheck",
     "test:e2e": "node scripts/run-e2e.cjs",
     "test:e2e:smoke": "node scripts/run-e2e-smoke.cjs",
-    "test:e2e:critical": "node scripts/run-e2e.cjs tests/e2e/app.spec.ts tests/e2e/paywall.spec.ts tests/e2e/plaid-link.spec.ts tests/e2e/backup-restore.spec.ts",
+    "test:e2e:critical": "node scripts/run-e2e.cjs tests/e2e/app.spec.ts tests/e2e/core-journey.spec.ts tests/e2e/paywall.spec.ts tests/e2e/plaid-link.spec.ts tests/e2e/backup-restore.spec.ts",
     "visual:site": "node scripts/visual-pass-site.mjs",
     "visual:budget-rewards": "node scripts/visual-pass-budget-rewards.mjs --surfaces=budget,rewards",
     "visual:core-surfaces": "node scripts/visual-pass-budget-rewards.mjs",

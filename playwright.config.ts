@@ -16,6 +16,15 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "on-first-retry",
+    launchOptions: {
+      args: [
+        // Hard isolation: production backend hostnames resolve to a dead local
+        // port, so no E2E request can ever reach the production worker even if
+        // a route stub is missing. Stubs in tests/e2e/helpers/appHarness.ts
+        // intercept before this layer; anything unstubbed fails fast here.
+        "--host-resolver-rules=MAP api.catalystcash.app 127.0.0.1:9, MAP catalystcash-api.portfoliopro-app.workers.dev 127.0.0.1:9",
+      ],
+    },
   },
   webServer: {
     command: `python3 -m http.server ${port} -d dist --bind ${host}`,

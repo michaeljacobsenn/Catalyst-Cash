@@ -226,6 +226,13 @@ function normalizeClientTelemetryMetadata(value) {
   };
 }
 
+function hasClientBuildMetadata(telemetry) {
+  if (!telemetry || typeof telemetry !== "object" || Array.isArray(telemetry)) return false;
+  const environment = String(telemetry.environment || "").trim();
+  const appVersion = String(telemetry.app_version || telemetry.version || "").trim();
+  return environment.length > 0 || appVersion.length > 0;
+}
+
 function buildClientTelemetryContext(payload) {
   const context =
     payload?.context && typeof payload.context === "object" ? sanitizeTelemetryContext(payload.context) : {};
@@ -621,6 +628,15 @@ export async function handleTelemetryRoute({
           status: 400,
           headers: buildHeaders(cors, { "Content-Type": "application/json" }),
         });
+      }
+
+      // Defense-in-depth against unlabeled test/synthetic traffic: every
+      // shipped client since the 2026-06-15 hardening (build 70+) sends build
+      // metadata on every request. Ingest without it is dropped before
+      // persistence — 204 (not 400) so a pre-hardening straggler marks its
+      // milestone delivered instead of retrying forever.
+      if (!hasClientBuildMetadata(payload?.telemetry)) {
+        return new Response(null, { status: 204, headers: buildHeaders(cors) });
       }
 
       const context = buildClientTelemetryContext(payload);

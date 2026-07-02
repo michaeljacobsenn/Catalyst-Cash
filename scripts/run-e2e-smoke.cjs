@@ -9,7 +9,10 @@ const { chromium } = require("playwright");
 const ROOT = process.cwd();
 const DIST_DIR = path.join(ROOT, "dist");
 const HOST = "127.0.0.1";
-const BACKEND_HOST_PATTERN = /https:\/\/(?:api\.catalystcash\.app|catalyst-cash-api\.portfoliopro-app\.workers\.dev)/;
+// NOTE: the workers hostname is catalystcash-api (no hyphen in "catalystcash").
+// A prior typo here meant the workers-origin stubs never matched and smoke
+// runs hit the production worker directly.
+const BACKEND_HOST_PATTERN = /https:\/\/(?:api\.catalystcash\.app|catalystcash-api\.portfoliopro-app\.workers\.dev)/;
 
 const CORE_JOURNEY_SEED = {
   "onboarding-complete": true,
@@ -88,11 +91,37 @@ async function runSmoke() {
   const server = await startStaticServer();
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 4173;
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: true,
+    args: [
+      // Hard isolation: production backend hostnames resolve to a dead local
+      // port so no smoke-run request can ever reach the production worker.
+      "--host-resolver-rules=MAP api.catalystcash.app 127.0.0.1:9, MAP catalystcash-api.portfoliopro-app.workers.dev 127.0.0.1:9",
+    ],
+  });
   const context = await browser.newContext({ baseURL: `http://${HOST}:${port}` });
   const page = await context.newPage();
 
   try {
+    // Catch-all first (later routes win): telemetry gets the 204 the client
+    // expects; anything else unstubbed gets a 503 so degrade paths run.
+    await page.route(new RegExp(`${BACKEND_HOST_PATTERN.source}/.*`), async (route) => {
+      const url = route.request().url();
+      if (/\/api\/v1\/telemetry\//.test(url)) {
+        await route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
+        return;
+      }
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "e2e_backend_blocked", url }),
+        headers: {
+          "access-control-allow-origin": "*",
+          "content-type": "application/json",
+        },
+      });
+    });
+
     await page.route(new RegExp(`${BACKEND_HOST_PATTERN.source}/config$`), async (route) => {
       await route.fulfill({
         status: 200,

@@ -155,6 +155,39 @@ describe("revenuecat", () => {
     expect(deactivatePro).toHaveBeenCalled();
   });
 
+  it("enables AdServices attribution token collection after configure, and swallows its failures", async () => {
+    const enableAdServices = vi.fn(async () => undefined);
+    const { mod, purchases } = await loadRevenueCatModule({
+      purchases: { enableAdServicesAttributionTokenCollection: enableAdServices },
+    });
+
+    await mod.initRevenueCat();
+
+    expect(purchases.configure).toHaveBeenCalledTimes(1);
+    expect(enableAdServices).toHaveBeenCalledTimes(1);
+    expect(purchases.configure.mock.invocationCallOrder[0]).toBeLessThan(enableAdServices.mock.invocationCallOrder[0]);
+  });
+
+  it("keeps initialization healthy when AdServices token collection rejects or is unsupported", async () => {
+    const enableAdServices = vi.fn(async () => {
+      throw new Error("AdServices unavailable");
+    });
+    const failing = await loadRevenueCatModule({
+      purchases: { enableAdServicesAttributionTokenCollection: enableAdServices },
+    });
+    await failing.mod.initRevenueCat();
+    expect(enableAdServices).toHaveBeenCalledTimes(1);
+    expect(failing.purchases.addCustomerInfoUpdateListener).toHaveBeenCalledTimes(1);
+    await expect(failing.mod.syncProStatus()).resolves.toBe(false);
+
+    vi.resetModules();
+
+    // Older SDK/mocks without the method: init must not throw or stall.
+    const legacy = await loadRevenueCatModule();
+    await legacy.mod.initRevenueCat();
+    expect(legacy.purchases.addCustomerInfoUpdateListener).toHaveBeenCalledTimes(1);
+  });
+
   it("does not reconfigure or register duplicate listeners after initialization", async () => {
     const { mod, purchases } = await loadRevenueCatModule();
 

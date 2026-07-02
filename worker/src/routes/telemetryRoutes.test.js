@@ -68,6 +68,22 @@ function makeRateLimiterBinding() {
   };
 }
 
+// Every shipped client since the 2026-06-15 hardening sends build metadata;
+// bodies without an explicit `telemetry` key get this realistic default.
+const DEFAULT_CLIENT_TELEMETRY = {
+  environment: "production",
+  app_version: "2.1.0",
+  build: "70",
+  is_internal: false,
+};
+
+function withClientTelemetry(body) {
+  if (body && typeof body === "object" && !Array.isArray(body) && !("telemetry" in body)) {
+    return { telemetry: DEFAULT_CLIENT_TELEMETRY, ...body };
+  }
+  return body;
+}
+
 async function route(body, env = {}, headers = {}) {
   const request = new Request("https://api.test/api/v1/telemetry/funnel", {
     method: "POST",
@@ -77,7 +93,7 @@ async function route(body, env = {}, headers = {}) {
       "CF-Connecting-IP": "203.0.113.10",
       ...headers,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(withClientTelemetry(body)),
   });
   return handleTelemetryRoute({
     request,
@@ -102,7 +118,7 @@ async function routeWithCtx(body, env, ctx, headers = {}) {
       "CF-Connecting-IP": "203.0.113.10",
       ...headers,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(withClientTelemetry(body)),
   });
   return handleTelemetryRoute({
     request,
@@ -202,10 +218,10 @@ describe("telemetry routes", () => {
     });
     expect(JSON.parse(env.DB.telemetryEvents[1].context_json)).toMatchObject({
       ruleId: "payday-ready",
-      environment: "development",
-      app_version: "unknown",
-      build: "unknown",
-      is_internal: true,
+      environment: "production",
+      app_version: "2.1.0",
+      build: "70",
+      is_internal: false,
     });
 
     const potential = await route({
@@ -289,6 +305,34 @@ describe("telemetry routes", () => {
 
     expect(response.status).toBe(204);
     expect(env.DB.telemetryEvents).toHaveLength(0);
+  });
+
+  it("drops unlabeled ingest (no build metadata) with 204 and never persists it", async () => {
+    const env = { DB: new TelemetryD1() };
+
+    for (const telemetry of [undefined, null, {}, { environment: "", app_version: "  " }, "not-an-object"]) {
+      const response = await route({ event: "app_opened", type: "funnel", telemetry }, env);
+      expect(response.status).toBe(204);
+    }
+
+    expect(env.DB.telemetryEvents).toHaveLength(0);
+  });
+
+  it("keeps labeled ingest flowing when either environment or app_version is present", async () => {
+    const env = { DB: new TelemetryD1() };
+
+    const environmentOnly = await route(
+      { event: "app_opened", type: "funnel", telemetry: { environment: "production" } },
+      env
+    );
+    const versionOnly = await route(
+      { event: "setup_started", type: "funnel", telemetry: { app_version: "2.0.8" } },
+      env
+    );
+
+    expect(environmentOnly.status).toBe(204);
+    expect(versionOnly.status).toBe(204);
+    expect(env.DB.telemetryEvents).toHaveLength(2);
   });
 
   it("accepts the win-back coverage milestone and keeps its permission boolean", async () => {

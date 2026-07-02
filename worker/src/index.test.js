@@ -2805,6 +2805,7 @@ describe("AI provider routing and gating", () => {
           event: "setup_completed",
           type: "funnel",
           timestamp: new Date().toISOString(),
+          telemetry: { environment: "production", app_version: "2.1.0", build: "70", is_internal: false },
         }),
       }),
       env,
@@ -2829,6 +2830,7 @@ describe("AI provider routing and gating", () => {
           event: "export_used",
           type: "support",
           timestamp: new Date().toISOString(),
+          telemetry: { environment: "production", app_version: "2.1.0", build: "70", is_internal: false },
           context: {
             kind: "spreadsheet",
             note: "Contact person@example.com, SSN 123-45-6789, card 4111 1111 1111 1111, token abcdefghijklmnopqrstuvwxyz123456",

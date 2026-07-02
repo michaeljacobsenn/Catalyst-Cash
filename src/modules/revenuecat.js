@@ -577,6 +577,16 @@ export async function initRevenueCat() {
       "RevenueCat configure"
     );
     revenueCatConfigured = true;
+    // Apple Search Ads attribution via the Apple-issued AdServices token (no PII, no ATT
+    // prompt; approved 2026-07-02, proposal §4). Never affects purchases: failures swallowed.
+    if (typeof Purchases.enableAdServicesAttributionTokenCollection === "function") {
+      await withRevenueCatTimeout(
+        () => Purchases.enableAdServicesAttributionTokenCollection(),
+        "RevenueCat enableAdServicesAttributionTokenCollection"
+      ).catch((error) => {
+        log.warn("revenuecat", "AdServices token collection unavailable", { error: error instanceof Error ? error.message : "unknown" });
+      });
+    }
     await getRevenueCatAppUserId();
     await syncAmplitudeDeviceAttribute();
 
