@@ -35,6 +35,20 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     ).toBe(6);
   });
 
+  it("keeps airline co-brand brand rates off generic travel purchases", () => {
+    expect(getCardMultiplier("JetBlue Plus Card", "travel", {}, { merchantName: "CitySightseeing D.C." }).multiplier).toBe(1);
+    expect(getCardMultiplier("JetBlue Plus Card", "travel", {}, { merchantName: "JetBlue Airways" }).multiplier).toBe(6);
+    expect(getCardMultiplier("Citi / AAdvantage Platinum Select World Elite Mastercard", "travel", {}, { merchantName: "Hotel Zetta" }).multiplier).toBe(1);
+    expect(getCardMultiplier("Citi / AAdvantage Platinum Select World Elite Mastercard", "travel", {}, { merchantName: "American Airlines" }).multiplier).toBe(2);
+  });
+
+  it("keeps hotel co-brand brand rates off unrelated hotels", () => {
+    expect(getCardMultiplier("IHG One Rewards Traveler", "travel", {}, { merchantName: "Hotel Zetta" }).multiplier).toBe(2);
+    expect(getCardMultiplier("IHG One Rewards Traveler", "travel", {}, { merchantName: "Holiday Inn Express" }).multiplier).toBe(5);
+    expect(getCardMultiplier("Wyndham Rewards Earner Business Card", "travel", {}, { merchantName: "Hotel Zetta" }).multiplier).toBe(1);
+    expect(getCardMultiplier("Wyndham Rewards Earner Business Card", "travel", {}, { merchantName: "Wyndham Garden" }).multiplier).toBe(8);
+  });
+
   it("limits United travel bonuses to United flights and direct hotels", () => {
     expect(getCardMultiplier("United Explorer", "travel").multiplier).toBe(1);
     expect(
@@ -247,6 +261,21 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(ranked?.[0]?.rewardReasoning).not.toContain("streaming");
   });
 
+  it("does not rank cards before their owned-since date", () => {
+    const ranked = rankOptimalCards(
+      [
+        { id: "future-card", name: "Apple Card", ownedSince: "2026-06-15" },
+        { id: "owned-card", name: "Quicksilver Cash Rewards" },
+      ],
+      "shopping",
+      {},
+      { transactionDate: "2026-04-08", spendAmount: 100 }
+    );
+
+    expect(ranked?.[0]?.id).toBe("owned-card");
+    expect(ranked?.map((card) => card.id)).not.toContain("future-card");
+  });
+
   it("uses display-cased merchant names in recommendation reasoning", () => {
     expect(
       rankOptimalCards([{ id: "prime", name: "Prime Visa" }], "groceries", {}, { merchantName: "AMZN*PRIME", spendAmount: 100 })?.[0]
@@ -272,7 +301,7 @@ describe("rewards catalog metadata", () => {
     const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
 
     expect(metadata.source).toBe("built-in");
-    expect(metadata.version).toBe("2026.05.26");
+    expect(metadata.version).toBe("2026.07.03");
     expect(metadata.status).toBe("fresh");
   });
 

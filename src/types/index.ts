@@ -649,6 +649,8 @@ export interface Card {
   annualFee?: number | string | null;
   annualFeeDue?: string;
   annualFeeWaived?: boolean;
+  ownedSince?: string | null;
+  ownedSinceEstimated?: boolean;
   isCancelled?: boolean;
   cancelledAt?: string;
   notes?: string;

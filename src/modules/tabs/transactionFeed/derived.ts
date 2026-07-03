@@ -385,7 +385,7 @@ export function getRewardMissDelta(transaction: TransactionRecord | null | undef
 }
 
 export function isRewardReviewTransaction(transaction: TransactionRecord | null | undefined): transaction is TransactionRecord {
-  return Boolean(transaction && !transaction.isCredit && transaction.optimalCard && shouldHighlightRewardMiss(transaction.rewardComparison));
+  return Boolean(transaction && isRewardEligibleTransaction(transaction) && transaction.optimalCard && shouldHighlightRewardMiss(transaction.rewardComparison));
 }
 
 export function buildRewardReviewTransactions(transactions: TransactionRecord[] = []) {
@@ -403,7 +403,7 @@ export function analyzeTransactionRewards(
   cards: PortfolioCard[] = [],
   customValuations?: CustomValuations,
   activeOffers: RewardOffer[] = [],
-  options: { lookbackDays?: number; referenceDate?: string | Date } = {}
+  options: { lookbackDays?: number; referenceDate?: string | Date; dateFrom?: string | Date | null; dateTo?: string | Date | null } = {}
 ): {
   transactions: TransactionRecord[];
   summary: MissedOpportunitySummary;
@@ -427,11 +427,16 @@ export function analyzeTransactionRewards(
       },
     };
   }
-
   const referenceTime = options.referenceDate ? new Date(options.referenceDate).getTime() : Date.now();
   const lookbackMs = Number(options.lookbackDays) > 0 ? Number(options.lookbackDays) * 24 * 60 * 60 * 1000 : null;
+  const normalizedFrom = normalizeDateKey(options.dateFrom ? String(options.dateFrom) : "");
+  const normalizedTo = normalizeDateKey(options.dateTo ? String(options.dateTo) : "");
   const analyzableTransactions = resetTransactions.filter((transaction) => {
     if (!isRewardEligibleTransaction(transaction)) return false;
+    if (normalizedFrom || normalizedTo) {
+      const transactionDate = normalizeDateKey(transaction.date);
+      return Boolean(transactionDate && (!normalizedFrom || transactionDate >= normalizedFrom) && (!normalizedTo || transactionDate <= normalizedTo));
+    }
     if (!lookbackMs) return isTransactionInSameMonth(transaction.date);
     const time = new Date(transaction.date).getTime();
     return Number.isFinite(time) && Number.isFinite(referenceTime) && time <= referenceTime && referenceTime - time <= lookbackMs;
@@ -455,6 +460,7 @@ export function analyzeTransactionRewards(
     const comparison = buildRewardComparison(transaction, cards, customValuations, {
       usedCaps: rewardCapUsage,
       activeOffers,
+      transactionDate: transaction.date,
     });
     if (!comparison) continue;
 

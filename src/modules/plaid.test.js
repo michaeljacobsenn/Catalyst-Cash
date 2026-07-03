@@ -303,6 +303,7 @@ describe("Plaid matching", () => {
     const connection = {
       id: "item_1",
       institutionName: "American Express",
+      linkedAt: "2026-04-10T12:00:00.000Z",
       accounts: [
         {
           plaidAccountId: "acct_123",
@@ -313,6 +314,7 @@ describe("Plaid matching", () => {
           mask: "4242",
           linkedCardId: null,
           linkedBankAccountId: null,
+          firstActivityDate: "2026-04-08",
           balance: null,
         },
       ],
@@ -322,6 +324,8 @@ describe("Plaid matching", () => {
     expect(newCards).toHaveLength(1);
     expect(newCards[0].id).toBe("plaid_acct_123");
     expect(newCards[0].last4).toBe("4242");
+    expect(newCards[0].ownedSince).toBe("2026-04-08");
+    expect(newCards[0].ownedSinceEstimated).toBe(true);
     expect(connection.accounts[0].linkedCardId).toBe("plaid_acct_123");
     expect(matched).toHaveLength(1);
     expect(unmatched).toHaveLength(0);
@@ -1401,6 +1405,7 @@ describe("Plaid sync fallback", () => {
     const connection = {
       id: "item_1",
       lastSync: "2026-03-01T00:00:00.000Z",
+      linkedAt: "2026-02-20T00:00:00.000Z",
       accounts: [
         {
           plaidAccountId: "acct_123",
@@ -1408,6 +1413,7 @@ describe("Plaid sync fallback", () => {
           subtype: "credit card",
           linkedCardId: null,
           linkedBankAccountId: null,
+          firstActivityDate: "2026-02-18",
           balance: { current: 321.45, available: null, limit: 1000 },
         },
       ],
@@ -1429,6 +1435,8 @@ describe("Plaid sync fallback", () => {
     expect(updatedCards[0]._plaidLimit).toBe(1000);
     expect(updatedCards[0].limit).toBe(1000);
     expect(updatedCards[0]._plaidManualFallback).toBe(false);
+    expect(updatedCards[0].ownedSince).toBe("2026-02-18");
+    expect(updatedCards[0].ownedSinceEstimated).toBe(true);
     expect(connection.accounts[0].linkedCardId).toBe("card_1");
   });
 

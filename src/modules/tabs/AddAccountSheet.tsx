@@ -281,7 +281,7 @@ export default function AddAccountSheet({
                   <SegmentedControl
                     steps={[
                       { label: "Card", filled: !!(addForm.institution || addForm.cardChoice) },
-                      { label: "Details", filled: !!(addForm.balance || addForm.limit || addForm.annualFee || addForm.nickname) },
+                      { label: "Details", filled: !!(addForm.balance || addForm.limit || addForm.annualFee || addForm.ownedSince || addForm.nickname) },
                       { label: "Rates", filled: !!(addForm.apr || addForm.statementCloseDay || addForm.paymentDueDay) },
                     ]}
                     currentStep={addCardStep}
@@ -391,6 +391,16 @@ export default function AddAccountSheet({
                           value={addForm.annualFee}
                           onChange={e => setAddForm(p => ({ ...p, annualFee: e.target.value }))}
                           placeholder="0.00"
+                        />
+                      </FormRow>
+                      <FormRow label="Owned Since">
+                        <DatePickerField
+                          value={addForm.ownedSince}
+                          onChange={(ownedSince) => setAddForm(p => ({ ...p, ownedSince }))}
+                          placeholder="Optional"
+                          ariaLabel="Card owned since date"
+                          title="Select card owned since date"
+                          data-align="right" style={{ ...formInputStyle, fontFamily: T.font.sans, color: addForm.ownedSince ? T.text.primary : T.text.muted }}
                         />
                       </FormRow>
                       <FormRow label="Nickname" isLast>
@@ -570,6 +580,7 @@ export default function AddAccountSheet({
                         balance: addForm.balance === "" ? null : optionalNumber(addForm.balance) ?? 0,
                         limit: optionalNumber(addForm.limit),
                         annualFee: optionalNumber(addForm.annualFee),
+                        ownedSince: addForm.ownedSince || "",
                         apr: optionalNumber(addForm.apr),
                         hasPromoApr: addForm.hasPromoApr,
                         promoAprAmount: optionalNumber(addForm.promoAprAmount),

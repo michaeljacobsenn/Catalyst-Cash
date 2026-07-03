@@ -4,7 +4,8 @@ import type { TransactionRecord } from "../tabs/transactionFeed/types";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import { fromCents, toCents } from "../moneyMath.js";
-import { buildRewardComparison, estimateRewardCapUsage, isRewardEligibleTransaction, shouldHighlightRewardMiss } from "../tabs/transactionFeed/helpers";
+import { shouldHighlightRewardMiss } from "../tabs/transactionFeed/helpers";
+import { analyzeTransactionRewards } from "../tabs/transactionFeed/derived";
 
 export type ValueProofPeriod = "ytd" | "all_time";
 export type ValueProofComponent = "realized_rewards" | "missed_rewards" | "renewal_savings" | "signup_bonus" | "move_savings";
@@ -92,6 +93,13 @@ function parseDateMs(value: unknown) {
 function getReferenceDate(value: BuildValueProofInput["referenceDate"]) {
   const date = value ? new Date(value) : new Date();
   return Number.isFinite(date.getTime()) ? date : new Date();
+}
+
+function formatDateKey(value: Date) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function getYearStartMs(referenceDate: Date) {
@@ -267,16 +275,23 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
   );
 
   if (cards.length > 0 && transactions.length > 0) {
-    const eligibleTransactions = transactions.filter((transaction) => isRewardEligibleTransaction(transaction));
-    const rewardCapUsage = estimateRewardCapUsage(cards, eligibleTransactions, referenceDate);
+    const referenceDateKey = formatDateKey(referenceDate);
+    const { transactions: analyzedTransactions } = analyzeTransactionRewards(
+      transactions,
+      cards,
+      customValuations,
+      activeOffers,
+      {
+        referenceDate,
+        ...(period === "ytd" ? { dateFrom: `${referenceDate.getFullYear()}-01-01` } : {}),
+        dateTo: referenceDateKey,
+      }
+    );
 
-    for (const transaction of eligibleTransactions) {
+    for (const transaction of analyzedTransactions) {
       const ts = getTransactionTime(transaction);
       if (!isInPeriod(ts, period, referenceDate)) continue;
-      const comparison = buildRewardComparison(transaction, cards, customValuations, {
-        usedCaps: rewardCapUsage,
-        activeOffers,
-      });
+      const comparison = transaction.rewardComparison;
       if (!comparison) continue;
 
       if (comparison.usedCardMatched) {

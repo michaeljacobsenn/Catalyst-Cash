@@ -197,6 +197,12 @@ const NON_REWARD_DESCRIPTION_PATTERNS = [
   /\bpayment thank you\b/i,
 ];
 
+const PAYMENT_SHAPE_PATTERN = /\b(?:pmt|payment|paymnt|autopay|auto\s*pay|bill\s*pay|e-?pay|online\s+pay(?:ment)?)\b/i;
+const VEHICLE_FINANCE_BRAND_PATTERN = /\b(?:acura|honda|toyota|ford|ally|gm|hyundai|kia|nissan|mazda|subaru|tesla)\b/i;
+const CREDIT_CARD_PAYMENT_ISSUER_PATTERN = /\b(?:american\s+express|amex|bank\s+of\s+america|barclays|capital\s+one|chase|citi(?:bank|cards)?|citibank|discover|wells\s+fargo|synchrony|u\.?s\.?\s+bank|usaa|navy\s+federal|penfed|td\s+bank|fnbo|comenity|credit\s+one|apple\s+card|paypal\s+credit)\b/i;
+const INVESTMENT_PROVIDER_PATTERN = /\b(?:vanguard|fidelity|charles\s+schwab|schwab|e\*?trade|etrade|robinhood|merrill(?:\s+lynch|\s+edge)?|td\s+ameritrade|ameritrade|betterment|wealthfront|sofi\s+invest|interactive\s+brokers|ibkr)\b/i;
+const INVESTMENT_ACTION_PATTERN = /\b(?:buy|purchase|investment|invest|brokerage|securities|trade|transfer|contribution|deposit|ach)\b/i;
+
 const PEER_TRANSFER_RAIL_PATTERNS = [
   /\bzelle\b/i,
   /\bvenmo\b/i,
@@ -352,7 +358,10 @@ export function isRewardEligibleTransaction(txn: TransactionRewardInput | null |
   const categoryKey = getNormalizedCategoryKey(txn.category, description);
   if (NON_REWARD_CATEGORY_KEYS.has(categoryKey)) return false;
   if (isPeerTransferLikeTransaction(txn)) return false;
-  if (/\b(?:auto|automotive|car|vehicle)\b/i.test(rawCategory) && /\b(?:acura|honda|toyota|ford|ally|gm|hyundai|kia|nissan|mazda|subaru|tesla)\b/i.test(description)) return false;
+  if (PAYMENT_SHAPE_PATTERN.test(description) && VEHICLE_FINANCE_BRAND_PATTERN.test(description)) return false;
+  if (PAYMENT_SHAPE_PATTERN.test(description) && CREDIT_CARD_PAYMENT_ISSUER_PATTERN.test(description)) return false;
+  if (INVESTMENT_PROVIDER_PATTERN.test(description) && INVESTMENT_ACTION_PATTERN.test(description)) return false;
+  if (/\b(?:auto|automotive|car|vehicle)\b/i.test(rawCategory) && VEHICLE_FINANCE_BRAND_PATTERN.test(description)) return false;
   return !NON_REWARD_DESCRIPTION_PATTERNS.some((pattern) => pattern.test(description));
 }
 
@@ -442,7 +451,7 @@ export function buildRewardComparison(
   txn: TransactionRewardInput,
   cards: PortfolioCard[],
   customValuations: CustomValuations | undefined,
-  options: { usedCaps?: Record<string, Record<string, number> | number | string>; activeOffers?: RewardOffer[] } = {}
+  options: { usedCaps?: Record<string, Record<string, number> | number | string>; activeOffers?: RewardOffer[]; transactionDate?: string | Date } = {}
 ) {
   if (!isRewardEligibleTransaction(txn) || !Array.isArray(cards) || cards.length === 0) {
     return null;
@@ -461,6 +470,7 @@ export function buildRewardComparison(
     merchantId: txn.merchantId,
     merchantName: txn.merchantName || txn.description || txn.name || "",
     spendAmount: txn.amount,
+    transactionDate: options.transactionDate || txn.date,
     capMode: "conservative",
     usedCaps: options.usedCaps || {},
     activeOffers: options.activeOffers || [],
@@ -478,6 +488,7 @@ export function buildRewardComparison(
       merchantId: txn.merchantId,
       merchantName: txn.merchantName || txn.description || txn.name || "",
       spendAmount: txn.amount,
+      transactionDate: options.transactionDate || txn.date,
       capMode: "conservative",
       usedCaps: options.usedCaps || {},
       activeOffers: options.activeOffers || [],

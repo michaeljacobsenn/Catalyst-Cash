@@ -1,7 +1,7 @@
 {
-  "version": "2026-07-02.3",
-  "generatedAt": "2026-07-03T01:31:52.000Z",
-  "reviewedAt": "2026-07-03T01:31:52.000Z",
+  "version": "2026-07-03.1",
+  "generatedAt": "2026-07-03T14:44:28.000Z",
+  "reviewedAt": "2026-07-03T14:44:28.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -4518,17 +4518,47 @@
     "IHG One Rewards Premier": {
       "currency": "IHG_POINTS",
       "travel": 5,
-      "dining": 3,
-      "gas": 3,
-      "catch-all": 1,
-      "notes": "Up to 26x at IHG hotels. 5x travel. 3x dining/gas."
+      "dining": 5,
+      "gas": 5,
+      "catch-all": 3,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "ihg"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 10
+        }
+      ]
     },
     "IHG One Rewards Traveler": {
       "currency": "IHG_POINTS",
-      "travel": 3,
-      "dining": 2,
-      "gas": 2,
-      "catch-all": 1
+      "dining": 3,
+      "gas": 3,
+      "utilities": 3,
+      "streaming": 3,
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "ihg"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 5
+        }
+      ]
     },
     "World of Hyatt": {
       "currency": "HYATT_POINTS",
@@ -4554,25 +4584,120 @@
     },
     "Aeroplan": {
       "currency": "AEROPLAN",
-      "travel": 3,
-      "dining": 2,
+      "dining": 3,
+      "groceries": 3,
       "catch-all": 1,
-      "notes": "3x on Air Canada and Star Alliance flights. 2x dining."
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "air_canada"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        }
+      ]
     },
     "British Airways Visa Signature": {
       "currency": "AVIOS",
-      "travel": 3,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "british_airways",
+            "aer_lingus",
+            "iberia",
+            "level"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
     },
     "Aer Lingus Visa Signature": {
       "currency": "AVIOS",
-      "travel": 3,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "aer_lingus",
+            "british_airways",
+            "iberia",
+            "level"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
     },
     "Iberia Visa Signature": {
       "currency": "AVIOS",
-      "travel": 3,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "iberia",
+            "british_airways",
+            "aer_lingus",
+            "level"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
     },
     "Disney Inspire Visa": {
       "currency": "CASH",
@@ -4720,16 +4845,51 @@
     "IHG One Rewards Premier Business": {
       "currency": "IHG_POINTS",
       "travel": 5,
-      "dining": 3,
-      "gas": 3,
-      "catch-all": 1
+      "dining": 5,
+      "gas": 5,
+      "catch-all": 3,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "ihg"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 10
+        }
+      ]
     },
     "World of Hyatt Business": {
       "currency": "HYATT_POINTS",
-      "travel": 4,
-      "dining": 2,
-      "transit": 2,
-      "catch-all": 1
+      "catch-all": 1,
+      "highest-spend": 2,
+      "highestSpendCategories": [
+        "dining",
+        "shipping",
+        "transit",
+        "gas",
+        "utilities"
+      ],
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "hyatt"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 4
+        }
+      ]
     },
     "American Express Gold Credit Card": {
       "currency": "AMEX_MR",
@@ -5504,33 +5664,133 @@
     },
     "Citi / AAdvantage Platinum Select World Elite Mastercard": {
       "currency": "AA_AADVANTAGE",
-      "travel": 2,
       "dining": 2,
       "gas": 2,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "american_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
     },
     "American Airlines AAdvantage MileUp Card": {
       "currency": "AA_AADVANTAGE",
-      "travel": 2,
       "groceries": 2,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "american_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
     },
     "Citi / AAdvantage Executive World Elite Mastercard": {
       "currency": "AA_AADVANTAGE",
-      "travel": 4,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "american_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 4
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "aadvantage_hotels",
+            "aadvantage_cars"
+          ],
+          "multiplier": 10
+        }
+      ]
     },
     "Citi / AAdvantage Globe Mastercard": {
       "currency": "AA_AADVANTAGE",
-      "travel": 3,
-      "catch-all": 1
+      "dining": 2,
+      "transit": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "american_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "aadvantage_hotels"
+          ],
+          "multiplier": 6
+        }
+      ]
     },
     "Citi / AAdvantage Business World Elite Mastercard": {
       "currency": "AA_AADVANTAGE",
-      "travel": 2,
-      "dining": 2,
       "gas": 2,
-      "catch-all": 1
+      "utilities": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "american_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "rental_car"
+          ],
+          "multiplier": 2
+        }
+      ]
     },
     "Citi Diamond Preferred Card": {
       "currency": "CASH",
@@ -5822,14 +6082,48 @@
     },
     "Alaska Airlines Visa Signature credit card": {
       "currency": "ALASKA_MILES",
-      "travel": 3,
+      "gas": 2,
+      "transit": 2,
+      "utilities": 2,
+      "streaming": 2,
       "catch-all": 1,
-      "notes": "3x on Alaska Airlines. 1x all else."
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "alaska_airlines",
+            "hawaiian_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        }
+      ]
     },
     "Free Spirit Travel More World Elite Mastercard": {
       "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
+      "dining": 2,
+      "groceries": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "spirit"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        }
+      ]
     },
     "Business Advantage Customized Cash Rewards Mastercard": {
       "currency": "CASH",
@@ -5868,107 +6162,385 @@
     },
     "Alaska Airlines Visa Business card": {
       "currency": "ALASKA_MILES",
-      "travel": 3,
-      "catch-all": 1
+      "gas": 2,
+      "transit": 2,
+      "shipping": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "alaska_airlines",
+            "hawaiian_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        }
+      ]
     },
     "JetBlue Plus Card": {
       "currency": "JETBLUE_POINTS",
-      "travel": 6,
+      "dining": 2,
+      "groceries": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "jetblue"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 6
+        }
+      ]
+    },
+    "JetBlue Card": {
+      "currency": "JETBLUE_POINTS",
+      "dining": 2,
+      "groceries": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "jetblue"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        }
+      ]
+    },
+    "JetBlue Business Card": {
+      "currency": "JETBLUE_POINTS",
+      "dining": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "jetblue"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 6
+        }
+      ]
+    },
+    "AAdvantage Aviator Red World Elite Mastercard": {
+      "currency": "AA_AADVANTAGE",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "american_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ]
+    },
+    "AAdvantage Aviator Silver World Elite Mastercard": {
+      "currency": "AA_AADVANTAGE",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "american_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel",
+            "rental_car"
+          ],
+          "multiplier": 2
+        }
+      ]
+    },
+    "AAdvantage Aviator Business Mastercard": {
+      "currency": "AA_AADVANTAGE",
+      "utilities": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "american_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "rental_car"
+          ],
+          "multiplier": 2
+        }
+      ]
+    },
+    "Wyndham Rewards Earner Card": {
+      "currency": "WYNDHAM",
+      "gas": 5,
+      "dining": 2,
+      "groceries": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "wyndham"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 5
+        }
+      ]
+    },
+    "Wyndham Rewards Earner Plus Card": {
+      "currency": "WYNDHAM",
+      "gas": 6,
+      "dining": 4,
+      "groceries": 4,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "wyndham"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 6
+        }
+      ]
+    },
+    "Wyndham Rewards Earner Business Card": {
+      "currency": "WYNDHAM",
+      "gas": 8,
+      "utilities": 5,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "wyndham"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 8
+        }
+      ]
+    },
+    "Choice Privileges Select Mastercard": {
+      "currency": "CASH",
+      "gas": 5,
+      "groceries": 5,
+      "home_improvement": 5,
+      "utilities": 5,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "choice_hotels"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 10
+        }
+      ]
+    },
+    "Choice Privileges Mastercard": {
+      "currency": "CASH",
+      "gas": 3,
+      "groceries": 3,
+      "home_improvement": 3,
+      "utilities": 3,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "choice_hotels"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 5
+        }
+      ]
+    },
+    "Hawaiian Airlines World Elite Mastercard": {
+      "currency": "CASH",
       "dining": 2,
       "gas": 2,
       "groceries": 2,
       "catch-all": 1,
-      "notes": "6x on JetBlue. 2x dining/gas/groceries. 1x all."
-    },
-    "JetBlue Card": {
-      "currency": "JETBLUE_POINTS",
-      "travel": 3,
-      "dining": 2,
-      "groceries": 2,
-      "catch-all": 1
-    },
-    "JetBlue Business Card": {
-      "currency": "JETBLUE_POINTS",
-      "travel": 6,
-      "dining": 2,
-      "gas": 2,
-      "catch-all": 1
-    },
-    "AAdvantage Aviator Red World Elite Mastercard": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "AAdvantage Aviator Silver World Elite Mastercard": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "AAdvantage Aviator Business Mastercard": {
-      "currency": "AA_AADVANTAGE",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "Wyndham Rewards Earner Card": {
-      "currency": "WYNDHAM",
-      "travel": 3,
-      "gas": 2,
-      "groceries": 2,
-      "catch-all": 1
-    },
-    "Wyndham Rewards Earner Plus Card": {
-      "currency": "WYNDHAM",
-      "travel": 6,
-      "gas": 2,
-      "groceries": 2,
-      "catch-all": 1
-    },
-    "Wyndham Rewards Earner Business Card": {
-      "currency": "WYNDHAM",
-      "travel": 8,
-      "catch-all": 1
-    },
-    "Choice Privileges Select Mastercard": {
-      "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
-    },
-    "Choice Privileges Mastercard": {
-      "currency": "CASH",
-      "travel": 2,
-      "catch-all": 1
-    },
-    "Hawaiian Airlines World Elite Mastercard": {
-      "currency": "CASH",
-      "travel": 3,
-      "dining": 2,
-      "gas": 2,
-      "catch-all": 1
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "hawaiian_airlines",
+            "alaska_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        }
+      ]
     },
     "Hawaiian Airlines Business Mastercard": {
       "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
+      "dining": 2,
+      "gas": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "hawaiian_airlines",
+            "alaska_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 3
+        }
+      ]
     },
     "Frontier Airlines World Mastercard": {
       "currency": "CASH",
-      "travel": 3,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "frontier_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 5
+        }
+      ]
     },
     "Carnival World Mastercard": {
       "currency": "CASH",
-      "travel": 2,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "carnival"
+          ],
+          "multiplier": 2
+        }
+      ]
     },
     "Holland America Line Rewards Visa Card": {
       "currency": "CASH",
-      "travel": 2,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "holland_america"
+          ],
+          "multiplier": 2
+        }
+      ]
     },
     "Princess Cruises Rewards Visa Card": {
       "currency": "CASH",
-      "travel": 2,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "princess_cruises"
+          ],
+          "multiplier": 2
+        }
+      ]
     },
     "Wells Fargo Active Cash Card": {
       "currency": "CASH",

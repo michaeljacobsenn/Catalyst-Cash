@@ -100,6 +100,47 @@ function normalizePlaidAccountId(value) {
   return String(value || "").trim();
 }
 
+function normalizeDateKey(value) {
+  if (!value) return null;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const parsed = new Date(trimmed);
+    return Number.isFinite(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : null;
+  }
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : null;
+}
+
+function getPlaidOwnedSinceEstimate(acct = {}, connection = {}) {
+  const candidates = [
+    acct.earliestActivityDate,
+    acct.firstActivityDate,
+    acct.firstTransactionDate,
+    acct.firstTransactionAt,
+    acct.openedDate,
+    acct.openedAt,
+    acct.createdAt,
+    acct.addedAt,
+    acct.lastActivityDate,
+    acct.lastTransactionDate,
+    connection.linkedAt,
+    connection.createdAt,
+    connection.lastLiabilitySync,
+    connection.lastSync,
+  ]
+    .map(normalizeDateKey)
+    .filter(Boolean)
+    .sort();
+  return candidates[0] || null;
+}
+
+function getOwnedSinceEstimateFields(card, acct, connection) {
+  if (card?.ownedSince) return {};
+  const ownedSince = getPlaidOwnedSinceEstimate(acct, connection);
+  return ownedSince ? { ownedSince, ownedSinceEstimated: true } : {};
+}
+
 function getIgnoredPlaidAccountIds(connection = {}) {
   return new Set(
     Array.from(connection?._ignoredPlaidAccountIds || [])
@@ -467,6 +508,8 @@ function repairCardPlaidLink(card, acct, connection, plaidBalance) {
     card._plaidAvailable,
     card._plaidLimit,
     card._plaidManualFallback,
+    card.ownedSince,
+    card.ownedSinceEstimated,
   ]);
 
   card._plaidAccountId = acct.plaidAccountId;
@@ -477,6 +520,7 @@ function repairCardPlaidLink(card, acct, connection, plaidBalance) {
   if (plaidBalance.current !== null && plaidBalance.current !== undefined) card._plaidBalance = plaidBalance.current;
   if (plaidBalance.available !== null && plaidBalance.available !== undefined) card._plaidAvailable = plaidBalance.available;
   if (plaidBalance.limit !== null && plaidBalance.limit !== undefined) card._plaidLimit = plaidBalance.limit;
+  Object.assign(card, getOwnedSinceEstimateFields(card, acct, connection));
 
   return before !== JSON.stringify([
     card._plaidAccountId,
@@ -487,6 +531,8 @@ function repairCardPlaidLink(card, acct, connection, plaidBalance) {
     card._plaidAvailable,
     card._plaidLimit,
     card._plaidManualFallback,
+    card.ownedSince,
+    card.ownedSinceEstimated,
   ]);
 }
 
@@ -826,6 +872,7 @@ export function autoMatchAccounts(
           statementCloseDay: null,
           paymentDueDay: null,
           minPayment: null,
+          ...getOwnedSinceEstimateFields(null, acct, connection),
           _plaidAccountId: acct.plaidAccountId,
           _plaidConnectionId: connection.id,
           _plaidBalance: plaidBalance.current,
@@ -1183,6 +1230,7 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
           fallbackCard._plaidAccountId = acct.plaidAccountId;
           fallbackCard._plaidConnectionId = connection.id;
           fallbackCard._plaidManualFallback = false;
+          Object.assign(fallbackCard, getOwnedSinceEstimateFields(fallbackCard, acct, connection));
         }
       }
     }
@@ -1218,6 +1266,7 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
           _plaidAccountId: acct.plaidAccountId,
           _plaidConnectionId: connection.id,
           _plaidManualFallback: false,
+          ...getOwnedSinceEstimateFields(card, acct, connection),
           // ── Liability metadata (store raw for reference) ──
           _plaidLiability: liab,
           // ── Plaid-wins: authoritative data overwrites local when Plaid provides it ──

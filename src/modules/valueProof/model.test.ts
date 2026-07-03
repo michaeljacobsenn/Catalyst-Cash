@@ -92,6 +92,37 @@ describe("value proof model", () => {
     expect(result.missedLines).toHaveLength(1);
   });
 
+  it("shares ledger reward eligibility and owned-since filtering for missed rewards", () => {
+    const result = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-06-11",
+      cards: [
+        { ...appleCard, ownedSince: "2026-06-15" },
+        quicksilver,
+      ],
+      transactions: [
+        txn({
+          id: "brokerage",
+          amount: 1000,
+          category: "Other",
+          description: "VANGUARD BUY INVESTMENT",
+          linkedCardId: "card-quicksilver",
+        }),
+        txn({
+          id: "old-purchase",
+          date: "2026-04-08",
+          amount: 100,
+          category: "shopping",
+          merchantName: "Bookshop",
+          linkedCardId: "card-quicksilver",
+        }),
+      ],
+    });
+
+    expect(result.totalMissedCents).toBe(0);
+    expect(result.missedLines).toEqual([]);
+  });
+
   it("counts missed rewards as incremental delta, not the full best-card value", () => {
     const result = buildValueProof({
       period: "ytd",

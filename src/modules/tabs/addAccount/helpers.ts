@@ -19,6 +19,7 @@ export function createInitialCardForm() {
     balance: "",
     limit: "",
     annualFee: "",
+    ownedSince: "",
     apr: "",
     hasPromoApr: false,
     promoAprAmount: "",

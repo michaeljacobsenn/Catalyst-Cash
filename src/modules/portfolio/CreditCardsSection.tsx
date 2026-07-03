@@ -39,6 +39,7 @@ interface EditCardForm {
     annualFee: string;
     annualFeeDue: string;
     annualFeeWaived: boolean;
+    ownedSince: string;
     isCancelled: boolean;
     notes: string;
     apr: string;
@@ -139,6 +140,7 @@ export default function CreditCardsSection({
             annualFee: "",
             annualFeeDue: "",
             annualFeeWaived: false,
+            ownedSince: "",
             isCancelled: false,
             notes: "",
         apr: "",
@@ -252,6 +254,7 @@ export default function CreditCardsSection({
             annualFee: card.annualFee != null ? String(card.annualFee) : "",
             annualFeeDue: card.annualFeeDue || "",
             annualFeeWaived: !!card.annualFeeWaived,
+            ownedSince: card.ownedSince || "",
             isCancelled: !!card.isCancelled,
             notes: card.notes || "",
             apr: card.apr != null ? String(card.apr) : "",
@@ -311,6 +314,11 @@ export default function CreditCardsSection({
                     activeRotatingCategories: editForm.activeRotatingCategories,
                     activeHighestSpendCategories: editForm.activeHighestSpendCategories,
                 };
+                const ownedSince = editForm.ownedSince.trim();
+                if (ownedSince) nextCard.ownedSince = ownedSince;
+                else delete nextCard.ownedSince;
+                if (ownedSince && c.ownedSinceEstimated && c.ownedSince === ownedSince) nextCard.ownedSinceEstimated = true;
+                else delete nextCard.ownedSinceEstimated;
                 if (editForm.isCancelled) {
                     nextCard.cancelledAt = c.cancelledAt || nowIso.slice(0, 10);
                     delete nextCard._plaidAccountId;
@@ -334,7 +342,7 @@ export default function CreditCardsSection({
         const card = cards.find(c => c.id === cardId);
         if (card?._plaidAccountId) {
             if (!window.confirm(
-                `"${card.nickname || card.name}" is linked to Plaid. Deleting it will stop tracking this card locally and remove its transactions from the local ledger.\n\nTo fully disconnect the bank, go to Settings → Plaid.\n\nDelete anyway?`
+                "Delete Plaid card?"
             )) return;
             await detachStoredPlaidAccount({
                 connectionId: card._plaidConnectionId,
@@ -802,7 +810,7 @@ export default function CreditCardsSection({
                                                                 <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: T.radius.md, border: `1px solid ${T.border.subtle}`, background: T.bg.elevated }}>
                                                                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: T.text.dim }}>
                                                                         <UiGlyph glyph="⚡" size={11} color={T.accent.primary} />
-                                                                        Plaid-managed balance. Manual edits stay locked unless the connection needs reconnecting or you switch back to manual tracking.
+                                                                        Plaid-managed balance
                                                                     </span>
                                                                 </div>
                                                             );
@@ -844,17 +852,12 @@ export default function CreditCardsSection({
                                                             <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.limit} onChange={e => setEditForm(p => ({ ...p, limit: e.target.value }))} placeholder="Limit" aria-label="Credit limit" style={{ ...compactMonoInputStyle, paddingLeft: 28 }} />
                                                         </div>
                                                         <div style={{ flex: 1 }}>
-                                                            <input value={editForm.nickname} onChange={e => setEditForm(p => ({ ...p, nickname: e.target.value }))} placeholder="Nickname (e.g. 'Daily Driver')" aria-label="Card nickname" style={compactInputStyle} />
+                                                            <input value={editForm.nickname} onChange={e => setEditForm(p => ({ ...p, nickname: e.target.value }))} placeholder="Nickname" aria-label="Card nickname" style={compactInputStyle} />
                                                         </div>
                                                     </div>
-                                                    {card._plaidAccountId && (
-                                                        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: T.radius.md, border: `1px solid ${T.border.subtle}`, background: T.bg.elevated }}>
-                                                            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: T.text.dim }}>
-                                                                <UiGlyph glyph="⚡" size={11} color={T.accent.primary} />
-                                                                Synced via Plaid
-                                                            </span>
-                                                        </div>
-                                                    )}
+                                                    <input type="date" value={editForm.ownedSince} onChange={e => setEditForm(p => ({ ...p, ownedSince: e.target.value }))} aria-label="Owned since" style={compactInputStyle} />
+                                                    {card.ownedSinceEstimated && editForm.ownedSince && <span style={{ color: T.text.dim, fontSize: 11, fontWeight: 600 }}>Estimate</span>}
+                                                    {card._plaidAccountId && <span style={{ color: T.text.dim, fontSize: 11, fontWeight: 600 }}>Plaid</span>}
                                                     <CancelledCardCheckbox
                                                         checked={editForm.isCancelled}
                                                         linkedByPlaid={!!card._plaidAccountId}

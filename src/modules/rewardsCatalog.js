@@ -35,6 +35,15 @@ const BOFA_CUSTOMIZED_CASH_CATEGORIES = ["gas", "online_shopping", "dining", "tr
 const US_BANK_CASH_PLUS_CATEGORIES = ["utilities", "streaming", "transit", "drugstores", "gas", "groceries", "dining", "online_shopping"];
 const DEFAULT_ROTATING_REWARD_CATEGORIES = ["dining", "groceries", "gas", "travel", "transit", "online_shopping", "home_improvement", "streaming", "wholesale_clubs", "drugstores"];
 const DEFAULT_HIGHEST_SPEND_CATEGORIES = ["dining", "groceries", "gas", "travel", "transit", "online_shopping", "streaming", "drugstores", "home_improvement", "utilities", "shipping"];
+const asList = (value) => Array.isArray(value) ? value : [value];
+const travelBrandTypeBonus = (merchantBrands, merchantTypes, multiplier, extra = {}) => ({ categories: ["travel"], merchantBrands: asList(merchantBrands), merchantTypes: asList(merchantTypes), ...extra, multiplier });
+const airlineBonus = (merchantBrands, multiplier) => travelBrandTypeBonus(merchantBrands, "airline", multiplier);
+const directAirlineBonus = (merchantBrands, multiplier) => travelBrandTypeBonus(merchantBrands, "airline", multiplier, { directOnly: true });
+const directHotelBonus = (merchantBrands, multiplier) => travelBrandTypeBonus(merchantBrands, "hotel", multiplier, { directOnly: true });
+const travelTypeBonus = (merchantTypes, multiplier, extra = {}) => ({ categories: ["travel"], merchantTypes: asList(merchantTypes), ...extra, multiplier });
+const directTravelTypeBonus = (merchantTypes, multiplier) => travelTypeBonus(merchantTypes, multiplier, { directOnly: true });
+const travelBrandBonus = (merchantBrands, multiplier) => ({ categories: ["travel"], merchantBrands: asList(merchantBrands), multiplier });
+const travelPortalBonus = (merchantTypes, portalPrograms, multiplier) => travelTypeBonus(merchantTypes, multiplier, { portalOnly: true, portalPrograms: asList(portalPrograms) });
 
 // Point Valuations (Cents Per Point/Mile)
 // Used to normalize 3x points vs 3% cash back.
@@ -239,6 +248,25 @@ function resolveRewardCategoryForMerchant(category, merchantProfile = {}) {
   const merchantCategory = normalizeRewardCategory(merchantProfile?.rewardCategory);
   if (merchantCategory) return merchantCategory;
   return normalizeRewardCategory(category || "catch-all") || "catch-all";
+}
+
+function normalizeDateKey(value) {
+  if (!value) return null;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const parsed = new Date(trimmed);
+    return Number.isFinite(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : null;
+  }
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : null;
+}
+
+function wasCardOwnedOn(card, transactionDate) {
+  const transactionKey = normalizeDateKey(transactionDate);
+  const ownedSinceKey = normalizeDateKey(card?.ownedSince);
+  if (!transactionKey || !ownedSinceKey) return true;
+  return ownedSinceKey <= transactionKey;
 }
 
 function safeReadJsonStorage(key) {
@@ -531,12 +559,13 @@ export function getRewardCategoryPreferenceConfig(cardName, options = {}) {
   }
 
   if (cardRules["highest-spend"]) {
+    const eligibleHighestSpendCategories = collectCategories(cardRules.highestSpendCategories);
     groups.push({
       key: "activeHighestSpendCategories",
       type: "highest-spend",
       title: "Current top-spend categories",
       description: "Choose the categories currently earning the top-spend rate so Best Card does not overstate rewards.",
-      categories: DEFAULT_HIGHEST_SPEND_CATEGORIES,
+      categories: categoriesFromSet(eligibleHighestSpendCategories, DEFAULT_HIGHEST_SPEND_CATEGORIES),
       maxSelections: catalogKey === "American Express Business Gold Card" ? 2 : 1,
     });
   }
@@ -553,7 +582,7 @@ export let REWARDS_CATALOG = {
     currency: "CHASE_UR",
     dining: 3, travel: 4, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantTypes: ["hotel", "rental_car", "airline"], portalOnly: true, portalPrograms: ["chase_travel"], multiplier: 8 },
+      travelPortalBonus(["hotel", "rental_car", "airline"], "chase_travel", 8),
     ],
     notes: "4x on flights and hotels booked directly with the airline or hotel. 3x dining worldwide. 8x on all Chase Travel purchases. Everything else 1x.",
     lastReviewed: "2026-05-26"
@@ -654,50 +683,50 @@ export let REWARDS_CATALOG = {
   "Southwest Rapid Rewards Plus": {
     currency: "SOUTHWEST_RR", "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["southwest"], merchantTypes: ["airline"], multiplier: 2 },
+      airlineBonus("southwest", 2),
     ],
     notes: "2x on Southwest and Rapid Rewards hotel/car partners."
   },
   "Southwest Rapid Rewards Priority": {
     currency: "SOUTHWEST_RR", "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["southwest"], merchantTypes: ["airline"], multiplier: 2 },
+      airlineBonus("southwest", 2),
     ]
   },
   "Southwest Rapid Rewards Premier": {
     currency: "SOUTHWEST_RR", "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["southwest"], merchantTypes: ["airline"], multiplier: 2 },
+      airlineBonus("southwest", 2),
     ]
   },
   // United
   "United Explorer": {
     currency: "UNITED_MILES", dining: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["united"], merchantTypes: ["airline"], multiplier: 2 },
-      { categories: ["travel"], merchantTypes: ["hotel"], directOnly: true, multiplier: 2 },
+      airlineBonus("united", 2),
+      directTravelTypeBonus("hotel", 2),
     ],
     notes: "2x on United, dining, and hotel stays booked directly."
   },
   "United Quest": {
     currency: "UNITED_MILES", dining: 3, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["united"], merchantTypes: ["airline"], multiplier: 3 },
-      { categories: ["travel"], merchantTypes: ["hotel"], directOnly: true, multiplier: 2 },
+      airlineBonus("united", 3),
+      directTravelTypeBonus("hotel", 2),
     ]
   },
   "United Gateway": {
     currency: "UNITED_MILES", dining: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["united"], merchantTypes: ["airline"], multiplier: 2 },
-      { categories: ["travel"], merchantTypes: ["hotel"], directOnly: true, multiplier: 2 },
+      airlineBonus("united", 2),
+      directTravelTypeBonus("hotel", 2),
     ]
   },
   "United Club Infinite": {
     currency: "UNITED_MILES", dining: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["united"], merchantTypes: ["airline"], multiplier: 4 },
-      { categories: ["travel"], merchantTypes: ["hotel"], directOnly: true, multiplier: 2 },
+      airlineBonus("united", 4),
+      directTravelTypeBonus("hotel", 2),
     ]
   },
   // Marriott (Chase)
@@ -705,7 +734,7 @@ export let REWARDS_CATALOG = {
     currency: "MARRIOTT_BONVOY",
     groceries: 3, gas: 3, dining: 3, "catch-all": 2,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["marriott"], merchantTypes: ["hotel"], directOnly: true, multiplier: 6 },
+      directHotelBonus("marriott", 6),
     ],
     notes: "6x at Marriott properties. 3x groceries/gas/dining. 2x all else."
   },
@@ -713,46 +742,65 @@ export let REWARDS_CATALOG = {
     currency: "MARRIOTT_BONVOY",
     dining: 3, gas: 3, groceries: 3, "catch-all": 2,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["marriott"], merchantTypes: ["hotel"], directOnly: true, multiplier: 6 },
+      directHotelBonus("marriott", 6),
     ]
   },
   "Marriott Bonvoy Bold": {
     currency: "MARRIOTT_BONVOY", "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["marriott"], merchantTypes: ["hotel"], directOnly: true, multiplier: 3 },
+      directHotelBonus("marriott", 3),
     ]
   },
   // IHG
   "IHG One Rewards Premier": {
     currency: "IHG_POINTS",
-    travel: 5, dining: 3, gas: 3, "catch-all": 1,
-    notes: "Up to 26x at IHG hotels. 5x travel. 3x dining/gas."
+    travel: 5, dining: 5, gas: 5, "catch-all": 3,
+    bonusRules: [
+      directHotelBonus("ihg", 10),
+    ]
   },
   "IHG One Rewards Traveler": {
-    currency: "IHG_POINTS", travel: 3, dining: 2, gas: 2, "catch-all": 1
+    currency: "IHG_POINTS", dining: 3, gas: 3, utilities: 3, streaming: 3, "catch-all": 2,
+    bonusRules: [
+      directHotelBonus("ihg", 5),
+    ]
   },
   // Hyatt
   "World of Hyatt": {
     currency: "HYATT_POINTS",
     dining: 2, transit: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["hyatt"], merchantTypes: ["hotel"], directOnly: true, multiplier: 4 },
+      directHotelBonus("hyatt", 4),
     ],
     notes: "4x at Hyatt. 2x dining/transit/gym. 1x all else."
   },
   // Other Chase co-brands
   "Aeroplan": {
-    currency: "AEROPLAN", travel: 3, dining: 2, "catch-all": 1,
-    notes: "3x on Air Canada and Star Alliance flights. 2x dining."
+    currency: "AEROPLAN", dining: 3, groceries: 3, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("air_canada", 3),
+    ]
   },
   "British Airways Visa Signature": {
-    currency: "AVIOS", travel: 3, "catch-all": 1
+    currency: "AVIOS", "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus(["british_airways", "aer_lingus", "iberia", "level"], 3),
+      directTravelTypeBonus("hotel", 2),
+    ]
   },
   "Aer Lingus Visa Signature": {
-    currency: "AVIOS", travel: 3, "catch-all": 1
+    currency: "AVIOS", "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus(["aer_lingus", "british_airways", "iberia", "level"], 3),
+      directTravelTypeBonus("hotel", 2),
+    ]
   },
   "Iberia Visa Signature": {
-    currency: "AVIOS", travel: 3, "catch-all": 1
+    currency: "AVIOS", "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus(["iberia", "british_airways", "aer_lingus", "level"], 3),
+      directTravelTypeBonus("hotel", 2),
+    ]
   },
   "Disney Inspire Visa": {
     currency: "CASH", travel: 2, dining: 2, groceries: 2, "catch-all": 1,
@@ -787,34 +835,42 @@ export let REWARDS_CATALOG = {
   "Southwest Rapid Rewards Performance Business": {
     currency: "SOUTHWEST_RR", "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["southwest"], merchantTypes: ["airline"], multiplier: 3 },
+      airlineBonus("southwest", 3),
     ]
   },
   "Southwest Rapid Rewards Premier Business": {
     currency: "SOUTHWEST_RR", "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["southwest"], merchantTypes: ["airline"], multiplier: 2 },
+      airlineBonus("southwest", 2),
     ]
   },
   "United Business": {
     currency: "UNITED_MILES", dining: 2, gas: 2, transit: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["united"], merchantTypes: ["airline"], multiplier: 2 },
-      { categories: ["travel"], merchantTypes: ["hotel"], directOnly: true, multiplier: 2 },
+      airlineBonus("united", 2),
+      directTravelTypeBonus("hotel", 2),
     ]
   },
   "United Club Business": {
     currency: "UNITED_MILES", "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["united"], merchantTypes: ["airline"], multiplier: 2 },
-      { categories: ["travel"], merchantTypes: ["hotel"], directOnly: true, multiplier: 2 },
+      airlineBonus("united", 2),
+      directTravelTypeBonus("hotel", 2),
     ]
   },
   "IHG One Rewards Premier Business": {
-    currency: "IHG_POINTS", travel: 5, dining: 3, gas: 3, "catch-all": 1
+    currency: "IHG_POINTS", travel: 5, dining: 5, gas: 5, "catch-all": 3,
+    bonusRules: [
+      directHotelBonus("ihg", 10),
+    ]
   },
   "World of Hyatt Business": {
-    currency: "HYATT_POINTS", travel: 4, dining: 2, transit: 2, "catch-all": 1
+    currency: "HYATT_POINTS", "catch-all": 1,
+    "highest-spend": 2,
+    highestSpendCategories: ["dining", "shipping", "transit", "gas", "utilities"],
+    bonusRules: [
+      directHotelBonus("hyatt", 4),
+    ]
   },
 
   // ════════════════════════════════════════════════════════════
@@ -826,8 +882,8 @@ export let REWARDS_CATALOG = {
     caps: { groceries: 25000, dining: 50000 },
     capPeriods: { groceries: "year", dining: "year" },
     bonusRules: [
-      { categories: ["travel"], merchantTypes: ["airline"], multiplier: 3 },
-      { categories: ["travel"], merchantTypes: ["airline"], portalOnly: true, portalPrograms: ["amex_travel"], multiplier: 3 },
+      travelTypeBonus("airline", 3),
+      travelPortalBonus("airline", "amex_travel", 3),
     ],
     notes: "4x dining (up to $50k/yr) and 4x U.S. supermarkets (up to $25k/yr). 3x flights booked directly with airlines or via Amex Travel."
   },
@@ -835,8 +891,8 @@ export let REWARDS_CATALOG = {
     currency: "AMEX_MR",
     "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantTypes: ["airline"], multiplier: 5 },
-      { categories: ["travel"], merchantTypes: ["hotel"], portalOnly: true, portalPrograms: ["amex_travel"], multiplier: 5 },
+      travelTypeBonus("airline", 5),
+      travelPortalBonus("hotel", "amex_travel", 5),
     ],
     notes: "5x on flights booked directly with airlines or via Amex Travel, plus prepaid hotels booked through Amex Travel."
   },
@@ -863,26 +919,26 @@ export let REWARDS_CATALOG = {
   "Delta SkyMiles Reserve American Express Card": {
     currency: "DELTA_SKYMILES", "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["delta"], merchantTypes: ["airline"], multiplier: 3 },
+      airlineBonus("delta", 3),
     ],
     notes: "3x on Delta purchases. 1x all else."
   },
   "Delta SkyMiles Platinum American Express Card": {
     currency: "DELTA_SKYMILES", dining: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["delta"], merchantTypes: ["airline"], multiplier: 3 },
+      airlineBonus("delta", 3),
     ]
   },
   "Delta SkyMiles Gold American Express Card": {
     currency: "DELTA_SKYMILES", dining: 2, groceries: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["delta"], merchantTypes: ["airline"], multiplier: 2 },
+      airlineBonus("delta", 2),
     ]
   },
   "Delta SkyMiles Blue American Express Card": {
     currency: "DELTA_SKYMILES", dining: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["delta"], merchantTypes: ["airline"], multiplier: 2 },
+      airlineBonus("delta", 2),
     ]
   },
   // Hilton
@@ -890,7 +946,7 @@ export let REWARDS_CATALOG = {
     currency: "HILTON_HONORS",
     dining: 5, groceries: 5, gas: 5, "catch-all": 3,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["hilton"], merchantTypes: ["hotel"], directOnly: true, multiplier: 7 },
+      directHotelBonus("hilton", 7),
     ],
     notes: "7x at Hilton. 5x dining/groceries/gas. 3x all else."
   },
@@ -898,7 +954,7 @@ export let REWARDS_CATALOG = {
     currency: "HILTON_HONORS",
     dining: 6, groceries: 6, gas: 6, transit: 6, "catch-all": 3,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["hilton"], merchantTypes: ["hotel"], directOnly: true, multiplier: 12 },
+      directHotelBonus("hilton", 12),
     ],
     notes: "12x at Hilton. 6x dining/groceries/gas/transit. 3x all else."
   },
@@ -906,8 +962,8 @@ export let REWARDS_CATALOG = {
     currency: "HILTON_HONORS",
     dining: 7, "catch-all": 3,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["hilton"], merchantTypes: ["hotel"], directOnly: true, multiplier: 14 },
-      { categories: ["travel"], merchantTypes: ["airline"], directOnly: true, multiplier: 7 },
+      directHotelBonus("hilton", 14),
+      directTravelTypeBonus("airline", 7),
     ],
     notes: "14x at Hilton. 7x flights/dining. 3x all else."
   },
@@ -916,8 +972,8 @@ export let REWARDS_CATALOG = {
     currency: "MARRIOTT_BONVOY",
     dining: 3, groceries: 3, "catch-all": 2,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["marriott"], merchantTypes: ["hotel"], directOnly: true, multiplier: 6 },
-      { categories: ["travel"], merchantTypes: ["airline"], directOnly: true, multiplier: 3 },
+      directHotelBonus("marriott", 6),
+      directTravelTypeBonus("airline", 3),
     ],
     notes: "6x at Marriott. 3x flights/dining/groceries. 2x all else."
   },
@@ -925,21 +981,21 @@ export let REWARDS_CATALOG = {
     currency: "MARRIOTT_BONVOY",
     dining: 4, "catch-all": 2,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["marriott"], merchantTypes: ["hotel"], directOnly: true, multiplier: 6 },
+      directHotelBonus("marriott", 6),
     ]
   },
   "Marriott Bonvoy American Express Card": {
     currency: "MARRIOTT_BONVOY", dining: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["marriott"], merchantTypes: ["hotel"], directOnly: true, multiplier: 4 },
+      directHotelBonus("marriott", 4),
     ]
   },
   // Amex Business
   "The Business Platinum Card from American Express": {
     currency: "AMEX_MR", "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantTypes: ["airline"], multiplier: 5 },
-      { categories: ["travel"], merchantTypes: ["hotel"], portalOnly: true, portalPrograms: ["amex_travel"], multiplier: 5 },
+      travelTypeBonus("airline", 5),
+      travelPortalBonus("hotel", "amex_travel", 5),
     ],
     notes: "5x on flights booked directly or via Amex Travel, plus select prepaid hotels via Amex Travel. 1.5x on purchases $5k+."
   },
@@ -987,32 +1043,32 @@ export let REWARDS_CATALOG = {
   "Delta SkyMiles Reserve Business American Express Card": {
     currency: "DELTA_SKYMILES", "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["delta"], merchantTypes: ["airline"], multiplier: 3 },
+      airlineBonus("delta", 3),
     ]
   },
   "Delta SkyMiles Platinum Business American Express Card": {
     currency: "DELTA_SKYMILES", dining: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["delta"], merchantTypes: ["airline"], multiplier: 3 },
+      airlineBonus("delta", 3),
     ]
   },
   "Delta SkyMiles Gold Business American Express Card": {
     currency: "DELTA_SKYMILES", dining: 2, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["delta"], merchantTypes: ["airline"], multiplier: 2 },
+      airlineBonus("delta", 2),
     ]
   },
   "Hilton Honors American Express Business Card": {
     currency: "HILTON_HONORS",
     dining: 6, gas: 6, "catch-all": 3,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["hilton"], merchantTypes: ["hotel"], directOnly: true, multiplier: 12 },
+      directHotelBonus("hilton", 12),
     ]
   },
   "Marriott Bonvoy Business American Express Card": {
     currency: "MARRIOTT_BONVOY", dining: 4, gas: 4, "catch-all": 2,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["marriott"], merchantTypes: ["hotel"], directOnly: true, multiplier: 6 },
+      directHotelBonus("marriott", 6),
     ]
   },
   "Lowe's Business Rewards Card": {
@@ -1035,7 +1091,7 @@ export let REWARDS_CATALOG = {
     currency: "CASH",
     dining: 3, groceries: 3, streaming: 3, entertainment: 3, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantTypes: ["hotel", "rental_car"], portalOnly: true, portalPrograms: ["capital_one_travel"], multiplier: 5 },
+      travelPortalBonus(["hotel", "rental_car"], "capital_one_travel", 5),
     ],
     notes: "3% dining, grocery stores, entertainment, and popular streaming. 5% hotels and rental cars require Capital One Travel."
   },
@@ -1043,7 +1099,7 @@ export let REWARDS_CATALOG = {
     currency: "CAPITAL_ONE",
     "catch-all": 2,
     bonusRules: [
-      { categories: ["travel"], merchantTypes: ["hotel", "rental_car"], portalOnly: true, portalPrograms: ["capital_one_travel"], multiplier: 5 },
+      travelPortalBonus(["hotel", "rental_car"], "capital_one_travel", 5),
     ],
     notes: "2x on everyday purchases. Higher travel bonuses require Capital One Travel portal bookings."
   },
@@ -1051,8 +1107,8 @@ export let REWARDS_CATALOG = {
     currency: "CAPITAL_ONE",
     "catch-all": 2,
     bonusRules: [
-      { categories: ["travel"], merchantTypes: ["hotel", "rental_car"], portalOnly: true, portalPrograms: ["capital_one_travel"], multiplier: 10 },
-      { categories: ["travel"], merchantTypes: ["airline"], portalOnly: true, portalPrograms: ["capital_one_travel"], multiplier: 5 },
+      travelPortalBonus(["hotel", "rental_car"], "capital_one_travel", 10),
+      travelPortalBonus("airline", "capital_one_travel", 5),
     ],
     notes: "10x hotels and rental cars plus 5x flights through Capital One Travel. 2x elsewhere."
   },
@@ -1062,7 +1118,7 @@ export let REWARDS_CATALOG = {
     currency: "CAPITAL_ONE",
     "catch-all": 1.25,
     bonusRules: [
-      { categories: ["travel"], merchantTypes: ["hotel", "rental_car"], portalOnly: true, portalPrograms: ["capital_one_travel"], multiplier: 5 },
+      travelPortalBonus(["hotel", "rental_car"], "capital_one_travel", 5),
     ],
     notes: "1.25x on everyday purchases. Higher hotel and rental-car bonuses require Capital One Travel."
   },
@@ -1114,19 +1170,37 @@ export let REWARDS_CATALOG = {
     capPeriods: { gas: "year" }
   },
   "Citi / AAdvantage Platinum Select World Elite Mastercard": {
-    currency: "AA_AADVANTAGE", travel: 2, dining: 2, gas: 2, "catch-all": 1
+    currency: "AA_AADVANTAGE", dining: 2, gas: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("american_airlines", 2),
+    ]
   },
   "American Airlines AAdvantage MileUp Card": {
-    currency: "AA_AADVANTAGE", travel: 2, groceries: 2, "catch-all": 1
+    currency: "AA_AADVANTAGE", groceries: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("american_airlines", 2),
+    ]
   },
   "Citi / AAdvantage Executive World Elite Mastercard": {
-    currency: "AA_AADVANTAGE", travel: 4, "catch-all": 1
+    currency: "AA_AADVANTAGE", "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("american_airlines", 4),
+      travelBrandBonus(["aadvantage_hotels", "aadvantage_cars"], 10),
+    ]
   },
   "Citi / AAdvantage Globe Mastercard": {
-    currency: "AA_AADVANTAGE", travel: 3, "catch-all": 1
+    currency: "AA_AADVANTAGE", dining: 2, transit: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("american_airlines", 3),
+      travelBrandBonus("aadvantage_hotels", 6),
+    ]
   },
   "Citi / AAdvantage Business World Elite Mastercard": {
-    currency: "AA_AADVANTAGE", travel: 2, dining: 2, gas: 2, "catch-all": 1
+    currency: "AA_AADVANTAGE", gas: 2, utilities: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("american_airlines", 2),
+      travelTypeBonus("rental_car", 2),
+    ]
   },
   "Citi Diamond Preferred Card": {
     currency: "CASH", "catch-all": 1,
@@ -1291,11 +1365,16 @@ export let REWARDS_CATALOG = {
     notes: "Up to 2x with Preferred Rewards tier. Base is 2x travel/dining, 1.5x all else."
   },
   "Alaska Airlines Visa Signature credit card": {
-    currency: "ALASKA_MILES", travel: 3, "catch-all": 1,
-    notes: "3x on Alaska Airlines. 1x all else."
+    currency: "ALASKA_MILES", gas: 2, transit: 2, utilities: 2, streaming: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus(["alaska_airlines", "hawaiian_airlines"], 3),
+    ]
   },
   "Free Spirit Travel More World Elite Mastercard": {
-    currency: "CASH", travel: 3, "catch-all": 1
+    currency: "CASH", dining: 2, groceries: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("spirit", 3),
+    ]
   },
   // BofA Business
   "Business Advantage Customized Cash Rewards Mastercard": {
@@ -1314,7 +1393,10 @@ export let REWARDS_CATALOG = {
     currency: "BOFA_POINTS", "catch-all": 1.5
   },
   "Alaska Airlines Visa Business card": {
-    currency: "ALASKA_MILES", travel: 3, "catch-all": 1
+    currency: "ALASKA_MILES", gas: 2, transit: 2, shipping: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus(["alaska_airlines", "hawaiian_airlines"], 3),
+    ]
   },
 
   // ════════════════════════════════════════════════════════════
@@ -1322,51 +1404,109 @@ export let REWARDS_CATALOG = {
   // ════════════════════════════════════════════════════════════
   "JetBlue Plus Card": {
     currency: "JETBLUE_POINTS",
-    travel: 6, dining: 2, gas: 2, groceries: 2, "catch-all": 1,
-    notes: "6x on JetBlue. 2x dining/gas/groceries. 1x all."
+    dining: 2, groceries: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("jetblue", 6),
+    ]
   },
   "JetBlue Card": {
-    currency: "JETBLUE_POINTS", travel: 3, dining: 2, groceries: 2, "catch-all": 1
+    currency: "JETBLUE_POINTS", dining: 2, groceries: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("jetblue", 3),
+    ]
   },
   "JetBlue Business Card": {
-    currency: "JETBLUE_POINTS", travel: 6, dining: 2, gas: 2, "catch-all": 1
+    currency: "JETBLUE_POINTS", dining: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("jetblue", 6),
+    ]
   },
   "AAdvantage Aviator Red World Elite Mastercard": {
-    currency: "AA_AADVANTAGE", travel: 2, "catch-all": 1
+    currency: "AA_AADVANTAGE", "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("american_airlines", 2),
+    ]
   },
   "AAdvantage Aviator Silver World Elite Mastercard": {
-    currency: "AA_AADVANTAGE", travel: 2, "catch-all": 1
+    currency: "AA_AADVANTAGE", "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("american_airlines", 3),
+      travelTypeBonus(["hotel", "rental_car"], 2),
+    ]
   },
   "AAdvantage Aviator Business Mastercard": {
-    currency: "AA_AADVANTAGE", travel: 2, "catch-all": 1
+    currency: "AA_AADVANTAGE", utilities: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("american_airlines", 2),
+      travelTypeBonus("rental_car", 2),
+    ]
   },
   "Wyndham Rewards Earner Card": {
-    currency: "WYNDHAM", travel: 3, gas: 2, groceries: 2, "catch-all": 1
+    currency: "WYNDHAM", gas: 5, dining: 2, groceries: 2, "catch-all": 1,
+    bonusRules: [
+      directHotelBonus("wyndham", 5),
+    ]
   },
   "Wyndham Rewards Earner Plus Card": {
-    currency: "WYNDHAM", travel: 6, gas: 2, groceries: 2, "catch-all": 1
+    currency: "WYNDHAM", gas: 6, dining: 4, groceries: 4, "catch-all": 1,
+    bonusRules: [
+      directHotelBonus("wyndham", 6),
+    ]
   },
   "Wyndham Rewards Earner Business Card": {
-    currency: "WYNDHAM", travel: 8, "catch-all": 1
+    currency: "WYNDHAM", gas: 8, utilities: 5, "catch-all": 1,
+    bonusRules: [
+      directHotelBonus("wyndham", 8),
+    ]
   },
   "Choice Privileges Select Mastercard": {
-    currency: "CASH", travel: 3, "catch-all": 1
+    currency: "CASH", gas: 5, groceries: 5, home_improvement: 5, utilities: 5, "catch-all": 1,
+    bonusRules: [
+      directHotelBonus("choice_hotels", 10),
+    ]
   },
   "Choice Privileges Mastercard": {
-    currency: "CASH", travel: 2, "catch-all": 1
+    currency: "CASH", gas: 3, groceries: 3, home_improvement: 3, utilities: 3, "catch-all": 1,
+    bonusRules: [
+      directHotelBonus("choice_hotels", 5),
+    ]
   },
   "Hawaiian Airlines World Elite Mastercard": {
-    currency: "CASH", travel: 3, dining: 2, gas: 2, "catch-all": 1
+    currency: "CASH", dining: 2, gas: 2, groceries: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus(["hawaiian_airlines", "alaska_airlines"], 3),
+    ]
   },
   "Hawaiian Airlines Business Mastercard": {
-    currency: "CASH", travel: 3, "catch-all": 1
+    currency: "CASH", dining: 2, gas: 2, "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus(["hawaiian_airlines", "alaska_airlines"], 3),
+    ]
   },
   "Frontier Airlines World Mastercard": {
-    currency: "CASH", travel: 3, "catch-all": 1
+    currency: "CASH", "catch-all": 1,
+    bonusRules: [
+      directAirlineBonus("frontier_airlines", 5),
+    ]
   },
-  "Carnival World Mastercard": { currency: "CASH", travel: 2, "catch-all": 1 },
-  "Holland America Line Rewards Visa Card": { currency: "CASH", travel: 2, "catch-all": 1 },
-  "Princess Cruises Rewards Visa Card": { currency: "CASH", travel: 2, "catch-all": 1 },
+  "Carnival World Mastercard": {
+    currency: "CASH", "catch-all": 1,
+    bonusRules: [
+      travelBrandBonus("carnival", 2),
+    ]
+  },
+  "Holland America Line Rewards Visa Card": {
+    currency: "CASH", "catch-all": 1,
+    bonusRules: [
+      travelBrandBonus("holland_america", 2),
+    ]
+  },
+  "Princess Cruises Rewards Visa Card": {
+    currency: "CASH", "catch-all": 1,
+    bonusRules: [
+      travelBrandBonus("princess_cruises", 2),
+    ]
+  },
 
   // ════════════════════════════════════════════════════════════
   // WELLS FARGO & BILT
@@ -1380,8 +1520,8 @@ export let REWARDS_CATALOG = {
     currency: "CASH",
     travel: 3, dining: 3, gas: 3, transit: 3, streaming: 3, "catch-all": 1,
     bonusRules: [
-      { categories: ["travel"], merchantTypes: ["hotel"], multiplier: 5 },
-      { categories: ["travel"], merchantTypes: ["airline"], multiplier: 4 },
+      travelTypeBonus("hotel", 5),
+      travelTypeBonus("airline", 4),
     ],
     notes: "5x hotels, 4x airlines and air carriers, and 3x other travel plus dining/gas/transit/streaming."
   },
@@ -1402,7 +1542,7 @@ export let REWARDS_CATALOG = {
     currency: "CASH",
     dining: 3, groceries: 3, gas: 3, "catch-all": 1.5,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["expedia", "hotelsdotcom", "vrbo"], multiplier: 3 },
+      travelBrandBonus(["expedia", "hotelsdotcom", "vrbo"], 3),
     ],
     notes: "Modeled as OneKeyCash at cash-like value: 3% on Expedia, Hotels.com, Vrbo, dining, groceries, and gas; 1.5% elsewhere."
   },
@@ -1410,7 +1550,7 @@ export let REWARDS_CATALOG = {
     currency: "CASH",
     dining: 3, groceries: 3, gas: 3, "catch-all": 2,
     bonusRules: [
-      { categories: ["travel"], merchantBrands: ["expedia", "hotelsdotcom", "vrbo"], multiplier: 3 },
+      travelBrandBonus(["expedia", "hotelsdotcom", "vrbo"], 3),
     ],
     notes: "Modeled as OneKeyCash at cash-like value: 3% on Expedia, Hotels.com, Vrbo, dining, groceries, and gas; 2% elsewhere."
   },
@@ -1807,7 +1947,10 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       isFlexible = true;
       potentialMax = cardRules["highest-spend"];
       const activeHighestSpendCategories = getActiveHighestSpendCategories(options?.card, options);
-      highestSpendApplied = activeHighestSpendCategories.has(normalizedCategory);
+      const eligibleHighestSpendCategories = collectCategories(cardRules.highestSpendCategories);
+      const categoryIsEligibleForHighestSpend =
+        eligibleHighestSpendCategories.size === 0 || eligibleHighestSpendCategories.has(normalizedCategory);
+      highestSpendApplied = categoryIsEligibleForHighestSpend && activeHighestSpendCategories.has(normalizedCategory);
       if (highestSpendApplied && cardRules["highest-spend"] > (multiplier || base)) {
         multiplier = cardRules["highest-spend"];
       }
@@ -1914,6 +2057,7 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
 
   const scored = cards.map(card => {
     if (isRewardsCatalogCardDiscontinued(card?.name)) return null;
+    if (!wasCardOwnedOn(card, options?.transactionDate)) return null;
     const rewardInfo = getCardMultiplier(card.name, resolvedCategory, customValuations, { ...options, card, merchantIdentity });
     let finalYield = rewardInfo.effectiveYield;
     const offerBoost = getBestRewardOfferBoost({
@@ -2011,8 +2155,8 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
 }
 
 export const REWARDS_CATALOG_METADATA = {
-  builtInVersion: "2026.05.26",
-  builtInReviewedAt: "2026-05-26T00:00:00.000Z",
+  builtInVersion: "2026.07.03",
+  builtInReviewedAt: "2026-07-03T00:00:00.000Z",
   freshnessWindowDays: 14,
   currentWindowDays: 45,
   staleWindowDays: 90,
