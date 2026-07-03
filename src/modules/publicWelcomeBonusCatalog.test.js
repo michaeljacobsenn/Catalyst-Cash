@@ -69,6 +69,41 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
     const envelope = getBundledPublicWelcomeBonusesPayloadEnvelope();
     expect(validatePublicWelcomeBonusesOtaEnvelope(envelope).valid).toBe(true);
   });
+
+  it("includes current Chase Southwest personal-card public bonuses", () => {
+    const bonuses = getActivePublicWelcomeBonuses();
+    const byId = new Map(bonuses.map((bonus) => [bonus.id, bonus]));
+
+    expect(byId.get("bonus:chase-southwest-priority-60000-2000-90")).toMatchObject({
+      issuer: "Chase",
+      cardName: "Southwest Rapid Rewards Priority",
+      rewardAmount: 60000,
+      rewardCurrency: "SOUTHWEST_RR",
+      spendRequired: 2000,
+      spendWindowDays: 90,
+      verifiedAt: "2026-07-02",
+      source: "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
+    });
+    expect(byId.get("bonus:chase-southwest-premier-55000-1500-90")).toMatchObject({
+      cardName: "Southwest Rapid Rewards Premier",
+      rewardAmount: 55000,
+      spendRequired: 1500,
+      source: "https://creditcards.chase.com/travel-credit-cards/southwest/premier",
+    });
+    expect(byId.get("bonus:chase-southwest-plus-50000-1000-90")).toMatchObject({
+      cardName: "Southwest Rapid Rewards Plus",
+      rewardAmount: 50000,
+      spendRequired: 1000,
+      source: "https://creditcards.chase.com/travel-credit-cards/southwest/plus",
+    });
+
+    const matches = getBrowseablePublicWelcomeBonusesForCards([
+      { id: "southwest-priority-card", institution: "Chase", name: "Southwest Rapid Rewards Priority" },
+    ]);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].id).toBe("bonus:chase-southwest-priority-60000-2000-90");
+    expect(matches[0].matchedCardId).toBe("southwest-priority-card");
+  });
 });
 
 describe("publicWelcomeBonusCatalog validation", () => {

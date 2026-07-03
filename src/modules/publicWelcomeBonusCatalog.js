@@ -8,8 +8,8 @@
  */
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-02.1";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-02T11:20:00.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-02.2";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-03T01:31:52.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
@@ -186,6 +186,48 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     source: "https://creditcards.chase.com/business-credit-cards/sapphire/reserve",
     cardMatchers: [{ issuer: "Chase", names: ["Sapphire Reserve for Business", "Chase Sapphire Reserve Business"] }],
     notes: "Public Chase page showed 200,000 points after $30,000 in purchases in the first 6 months. Business-card eligibility applies.",
+  },
+  {
+    id: "bonus:chase-southwest-priority-60000-2000-90",
+    issuer: "Chase",
+    cardName: "Southwest Rapid Rewards Priority",
+    title: "Southwest Priority Bonus",
+    rewardAmount: 60000,
+    rewardCurrency: "SOUTHWEST_RR",
+    spendRequired: 2000,
+    spendWindowDays: 90,
+    verifiedAt: "2026-07-02",
+    source: "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
+    cardMatchers: [{ issuer: "Chase", names: ["Southwest Rapid Rewards Priority", "Southwest Priority"] }],
+    notes: "Public Chase page showed 60,000 bonus points after $2,000 in purchases in the first 3 months. Purchase APR was 19.24%-27.74% variable and the annual fee was $229. Southwest card restrictions apply.",
+  },
+  {
+    id: "bonus:chase-southwest-premier-55000-1500-90",
+    issuer: "Chase",
+    cardName: "Southwest Rapid Rewards Premier",
+    title: "Southwest Premier Bonus",
+    rewardAmount: 55000,
+    rewardCurrency: "SOUTHWEST_RR",
+    spendRequired: 1500,
+    spendWindowDays: 90,
+    verifiedAt: "2026-07-02",
+    source: "https://creditcards.chase.com/travel-credit-cards/southwest/premier",
+    cardMatchers: [{ issuer: "Chase", names: ["Southwest Rapid Rewards Premier", "Southwest Premier"] }],
+    notes: "Public Chase page showed 55,000 bonus points after $1,500 in purchases in the first 3 months. Purchase APR was 19.24%-27.74% variable and the annual fee was $149. Southwest card restrictions apply.",
+  },
+  {
+    id: "bonus:chase-southwest-plus-50000-1000-90",
+    issuer: "Chase",
+    cardName: "Southwest Rapid Rewards Plus",
+    title: "Southwest Plus Bonus",
+    rewardAmount: 50000,
+    rewardCurrency: "SOUTHWEST_RR",
+    spendRequired: 1000,
+    spendWindowDays: 90,
+    verifiedAt: "2026-07-02",
+    source: "https://creditcards.chase.com/travel-credit-cards/southwest/plus",
+    cardMatchers: [{ issuer: "Chase", names: ["Southwest Rapid Rewards Plus", "Southwest Plus"] }],
+    notes: "Public Chase page showed 50,000 bonus points after $1,000 in purchases in the first 3 months. Purchase APR was 19.24%-27.74% variable and the annual fee was $99. Southwest card restrictions apply.",
   },
   {
     id: "bonus:capital-one-venture-x-75000-4000-90",

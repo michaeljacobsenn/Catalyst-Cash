@@ -4,22 +4,25 @@
 
 - Preloaded 2026-Q3 rotating categories (catalog version `2026-07-02.1`) for Chase Freedom Flex and all three Discover rotating cards (Discover it Cash Back, Discover it Student Cash Back, Discover NHL Credit Card), and added explicit `2026-Q4` tba stubs so the manual-entry fallback stays intentional. Categories now switch at the quarter boundary with no push or deploy.
 - Chase Freedom Flex 2026-Q3: gas stations and EV charging -> `gas`, public transit -> `transit`, select live entertainment -> `entertainment`. United Way donations are issuer-specific and not modeled as a broad reward category (same treatment as AHA/Feeding America in Q1/Q2).
-- Discover 2026-Q3 (shared calendar across all three Discover rotating cards): gas stations and EV charging -> `gas`, flights -> `travel`, public transportation -> `transit`, drugstores -> `drugstores`. Note: `travel` is broader than Discover's flights-only wording; the entry note records the mapping.
+- Discover 2026-Q3 (shared calendar across all three Discover rotating cards): gas stations and EV charging -> `gas`, local commuter transportation -> `transit`, drugstores -> `drugstores`. Airline purchases are source-confirmed but intentionally not modeled as broad `travel` because Catalyst has no airline-only rotating category.
+- Added current Chase Southwest personal-card public welcome bonuses (catalog version `2026-07-02.3`): Priority 60,000 points after $2,000, Premier 55,000 points after $1,500, and Plus 50,000 points after $1,000 in the first 3 months. Source notes include APR ranges and annual fees.
 - Expiry hardening (catalog version `2026-07-02.2`): added a `limitedTime` boolean to welcome bonuses and made the validator REQUIRE a valid `endsAt` (or `expiresAt`) on any bonus flagged `limitedTime: true` or whose title/notes read "limited-time"/"elevated offer". Flagged the three limited-time Hilton Amex offers (`endsAt: 2026-07-29`) in both payloads and the bundled module. Runtime already hides bonuses past `endsAt` (`isPublicWelcomeBonusActive`), so flagged promos now age out on their own.
 - Replaced the recurring quarter-boundary test time-bomb with an injected-referenceDate contract: a synthetic-card test now covers populated->populated quarter auto-switch and the tba-quarter manual-entry fallback using never-live quarters (2098/2099).
 
 Sources reviewed:
 
 - Chase Freedom Q3 2026 categories (official announcement, verified 2026-07-02): https://media.chase.com/news/chase-freedom-2026-q3-categories
-- Discover Q3 2026 categories (issuer calendar page; blocks static review, so categories were cross-confirmed 2026-07-02 via CNBC Select and AwardWallet secondary coverage): https://www.discover.com/credit-cards/cash-back/cashback-calendar.html
-  - https://www.cnbc.com/select/discover-cash-back-calendar/
-  - https://awardwallet.com/news/cash-back/discover-cashback-calendar/
+- Discover Q3 2026 categories (official calendar page, verified 2026-07-02 with the live issuer rewards endpoint rendered in browser): https://www.discover.com/credit-cards/cash-back/cashback-calendar.html
+  - https://card.discover.com/cardissuer/public/rewards/offer/v1/offer-categories
+- Chase Southwest Priority offer (verified 2026-07-02): https://creditcards.chase.com/travel-credit-cards/southwest/priority
+- Chase Southwest Premier offer (verified 2026-07-02): https://creditcards.chase.com/travel-credit-cards/southwest/premier
+- Chase Southwest Plus offer (verified 2026-07-02): https://creditcards.chase.com/travel-credit-cards/southwest/plus
 - Hilton Amex limited-time offers (endsAt 2026-07-29): https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/
 
 Notes:
 
 - Discover Q4 2026 was still TBA at review time; the `2026-Q4` stubs keep the fallback explicit until the issuer publishes.
-- The refreshed payloads are inert in production until `npm run deploy:site` is run (deploy remains Michael's call).
+- This refresh was approved for deployment through `npm run deploy:site`.
 
 ## 2026-05-25
 

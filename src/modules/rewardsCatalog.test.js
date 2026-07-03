@@ -300,6 +300,24 @@ describe("rewards catalog metadata", () => {
     expect(config.groups[0].requiresManualEntry).toBe(false);
   });
 
+  it("keeps Discover Q3 transportation mapping conservative", () => {
+    const referenceDate = new Date("2026-07-15T12:00:00.000Z");
+    const config = getRewardCategoryPreferenceConfig("Discover it Cash Back", { referenceDate });
+
+    expect(config.groups[0].categories).toContain("gas");
+    expect(config.groups[0].categories).toContain("transit");
+    expect(config.groups[0].categories).toContain("drugstores");
+    expect(config.groups[0].categories).not.toContain("travel");
+
+    const card = {
+      id: "discover",
+      name: "Discover it Cash Back",
+      activeRotatingCategories: ["gas", "transit", "drugstores", "travel"],
+    };
+    expect(getCardMultiplier("Discover it Cash Back", "transit", {}, { referenceDate, card }).multiplier).toBe(5);
+    expect(getCardMultiplier("Discover it Cash Back", "travel", {}, { referenceDate, card }).multiplier).toBe(1);
+  });
+
   it("marks freshness expired when an owned rotating card lacks current-quarter data", () => {
     // Far-future date: a quarter that will never be preloaded, so this test
     // cannot re-break each time the real calendar gains a new year.
