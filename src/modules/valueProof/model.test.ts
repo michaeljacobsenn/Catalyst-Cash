@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Card as PortfolioCard } from "../../types/index.js";
+import { buildMerchantPotentialExclusionRule } from "../tabs/transactionFeed/merchantCategoryRules";
 import type { TransactionRecord } from "../tabs/transactionFeed/types";
 import { buildValueProof } from "./model";
+import { qualifiesFoundMoneyProof } from "./qualification";
 
 const citiDoubleCash: PortfolioCard = {
   id: "card-citi",
@@ -78,6 +80,28 @@ describe("value proof model", () => {
     expect(result.components.find((component) => component.component === "realized_rewards")?.foundCents).toBe(37);
   });
 
+  it("aggregates known-card rewards by merchant with transaction details", () => {
+    const result = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-06-11",
+      cards: [citiDoubleCash],
+      transactions: [
+        txn({ id: "apple-1", amount: 10, merchantName: "Apple", linkedCardId: "card-citi" }),
+        txn({ id: "apple-2", amount: 15, merchantName: "APPLE.COM/BILL", linkedCardId: "card-citi" }),
+      ],
+    });
+
+    const realized = result.components.find((component) => component.component === "realized_rewards");
+    expect(realized?.lines).toHaveLength(1);
+    expect(realized?.lines[0]).toMatchObject({
+      label: "Apple",
+      transactionCount: 2,
+      detail: expect.stringContaining("2 purchases"),
+    });
+    expect(realized?.lines[0]?.transactionDetails).toHaveLength(2);
+    expect(realized?.lines[0]?.transactionDetails?.[0]?.earningMath).toContain("effective rewards");
+  });
+
   it("keeps missed rewards separate from found value", () => {
     const result = buildValueProof({
       period: "ytd",
@@ -152,8 +176,46 @@ describe("value proof model", () => {
         label: "Bookshop",
         cents: 25,
         detail: expect.stringContaining("1 purchase"),
+        transactionDetails: [
+          expect.objectContaining({
+            deltaMath: expect.stringContaining("would have earned"),
+          }),
+        ],
       }),
     ]);
+  });
+
+  it("applies merchant exclusions to missed potential without touching realized earned rewards", () => {
+    const exclusion = buildMerchantPotentialExclusionRule({ merchantName: "Bookshop" });
+    const baseInput = {
+      period: "ytd" as const,
+      referenceDate: "2026-06-11",
+      cards: [quicksilver, appleCard],
+      transactions: [txn({
+        id: "excluded-bookshop",
+        amount: 100,
+        category: "shopping",
+        merchantName: "Bookshop",
+        linkedCardId: "card-quicksilver",
+      })],
+    };
+    const before = buildValueProof(baseInput);
+    const after = buildValueProof({
+      ...baseInput,
+      merchantCategoryRules: exclusion ? [exclusion] : [],
+    });
+
+    expect(before.totalFoundCents).toBeGreaterThan(0);
+    expect(before.totalMissedCents).toBeGreaterThan(0);
+    expect(after.totalFoundCents).toBe(before.totalFoundCents);
+    expect(after.foundLines).toHaveLength(1);
+    expect(after.totalMissedCents).toBe(0);
+    expect(after.missedLines).toEqual([]);
+    expect(
+      qualifiesFoundMoneyProof({ display: after, loading: false, shouldDisplay: true, minDisplayCents: 1 }, { minRewardsCents: 1 })
+    ).toBe(
+      qualifiesFoundMoneyProof({ display: before, loading: false, shouldDisplay: true, minDisplayCents: 1 }, { minRewardsCents: 1 })
+    );
   });
 
   it("aggregates missed reward rows by merchant and adds a remainder row", () => {

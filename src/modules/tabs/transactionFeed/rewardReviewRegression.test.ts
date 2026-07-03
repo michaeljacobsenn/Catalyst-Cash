@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { buildPotentialOpportunities } from "../../potentialOpportunities/model";
+import { aggregateReviewMerchants } from "../../rewardsDecisionContext";
 import { analyzeTransactionRewards, buildRewardReviewTransactions } from "./derived";
+import { shouldHighlightRewardMiss } from "./helpers";
+import { buildMerchantPotentialExclusionRule } from "./merchantCategoryRules";
 
 describe("reward review regression coverage", () => {
   it("excludes payment-shaped loan, credit-card, and brokerage rows from analysis", () => {
@@ -89,5 +93,69 @@ describe("reward review regression coverage", () => {
     expect(transactions[0]?.optimalCard).toBeUndefined();
     expect(transactions[0]?.rewardComparison).toBeUndefined();
     expect(summary.badTxns).toBe(0);
+  });
+
+  it("removes merchant-excluded misses from review source and row callouts while keeping earned comparison data", () => {
+    const exclusion = buildMerchantPotentialExclusionRule({ merchantName: "Bookshop" });
+    const transactionsInput = [
+        {
+          id: "bookshop",
+          date: "2026-05-10",
+          amount: 100,
+          category: "shopping",
+          merchantName: "Bookshop",
+          accountName: "Quicksilver",
+          linkedCardId: "card-quicksilver",
+        },
+      ];
+    const cards = [
+        { id: "card-quicksilver", name: "Quicksilver Cash Rewards", institution: "Capital One" },
+        { id: "card-apple", name: "Apple Card", institution: "Apple" },
+      ];
+    const analyze = (merchantCategoryRules = []) => {
+      const analysis = analyzeTransactionRewards(
+        transactionsInput as never[],
+        cards as never[],
+        undefined,
+        [],
+        {
+          dateFrom: "2026-05-01",
+          dateTo: "2026-05-31",
+          referenceDate: "2026-05-31",
+          merchantCategoryRules,
+        }
+      );
+      const reviewTransactions = buildRewardReviewTransactions(analysis.transactions);
+      const reviewMerchants = aggregateReviewMerchants(reviewTransactions.map((transaction) => ({
+        merchantName: transaction.merchantName || transaction.description || transaction.name,
+        delta: transaction.rewardComparison?.incrementalRewardValue,
+      })));
+      const potential = buildPotentialOpportunities({
+        missedRewards: {
+          totalMissedValue: analysis.summary.totalMissedValue,
+          missedTransactionCount: reviewTransactions.length,
+          reviewMerchantCount: reviewMerchants.length,
+          topReviewMerchants: reviewMerchants,
+          lookbackDays: 90,
+        },
+        isPro: true,
+      });
+      return { ...analysis, reviewTransactions, potential };
+    };
+
+    const restored = analyze();
+    const excluded = analyze(exclusion ? [exclusion] : []);
+
+    expect(restored.reviewTransactions.map((transaction) => transaction.id)).toEqual(["bookshop"]);
+    expect(shouldHighlightRewardMiss(restored.transactions[0]?.rewardComparison)).toBe(true);
+    expect(restored.potential.items.map((item) => item.id)).toContain("missed-rewards");
+
+    expect(excluded.transactions[0]?.rewardComparison?.actualRewardValue).toBeGreaterThan(0);
+    expect(excluded.transactions[0]?.rewardComparison?.potentialExcluded).toBe(true);
+    expect(shouldHighlightRewardMiss(excluded.transactions[0]?.rewardComparison)).toBe(false);
+    expect(excluded.reviewTransactions.map((transaction) => transaction.id)).toEqual([]);
+    expect(excluded.potential.items.map((item) => item.id)).not.toContain("missed-rewards");
+    expect(excluded.summary.badTxns).toBe(0);
+    expect(excluded.summary.totalMissedValue).toBe(0);
   });
 });

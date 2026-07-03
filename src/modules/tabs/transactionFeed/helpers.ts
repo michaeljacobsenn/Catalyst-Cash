@@ -529,8 +529,9 @@ export function shouldHighlightRewardMiss(comparison: {
   incrementalRewardValue?: number;
   usedCardMatched?: boolean;
   usedCardMatchConfidence?: MatchConfidence;
+  potentialExcluded?: boolean;
 } | null | undefined) {
-  if (!comparison || comparison.usedOptimal) return false;
+  if (!comparison || comparison.usedOptimal || comparison.potentialExcluded) return false;
   const incrementalValue = Number(comparison.incrementalRewardValue || 0);
   if (incrementalValue <= 0) return false;
   if (comparison.usedCardMatched) {

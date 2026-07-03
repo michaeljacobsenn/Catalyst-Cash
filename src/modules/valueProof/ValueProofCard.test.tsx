@@ -1,0 +1,181 @@
+/* @vitest-environment jsdom */
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import ValueProofCard from "./ValueProofCard";
+import type { ValueProofLineItem, ValueProofResult, ValueProofTransactionDetail } from "./model";
+
+vi.mock("../funnelAnalytics.js", () => ({
+  trackValueProofBreakdownOpened: vi.fn(),
+}));
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+function render(element: React.ReactNode) {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => {
+    root?.render(element);
+  });
+}
+
+afterEach(() => {
+  if (root) {
+    act(() => {
+      root?.unmount();
+    });
+  }
+  root = null;
+  container?.remove();
+  container = null;
+  document.body.innerHTML = "";
+  vi.clearAllMocks();
+});
+
+function buttonContaining(text: string) {
+  const button = [...document.querySelectorAll("button")].find((item) => item.textContent?.includes(text));
+  expect(button).toBeTruthy();
+  return button as HTMLButtonElement;
+}
+
+function detail(index: number, overrides: Partial<ValueProofTransactionDetail> = {}): ValueProofTransactionDetail {
+  return {
+    id: `detail-${index}`,
+    date: `2026-06-${String(index).padStart(2, "0")}T12:00:00`,
+    amountCents: 1000 + index,
+    cardUsed: "SavorOne",
+    bestCardName: "Freedom Flex",
+    actualRewardCents: 34,
+    optimalRewardCents: 59,
+    missedCents: 25,
+    earningMath: "3% effective rewards on food and drink with SavorOne -> $0.34 est.",
+    deltaMath: "earned $0.34 on SavorOne; Freedom Flex would have earned $0.59 -> missed $0.25 est.",
+    ...overrides,
+  };
+}
+
+function valueProofWithLines(lines: ValueProofLineItem[]): ValueProofResult {
+  const foundLines = lines.filter((line) => line.kind === "found");
+  const missedLines = lines.filter((line) => line.kind === "missed");
+  return {
+    period: "ytd",
+    totalFoundCents: foundLines.reduce((sum, line) => sum + line.cents, 0),
+    totalMissedCents: missedLines.reduce((sum, line) => sum + line.cents, 0),
+    components: [
+      {
+        component: "realized_rewards",
+        foundCents: foundLines.reduce((sum, line) => sum + line.cents, 0),
+        missedCents: 0,
+        lines: foundLines,
+      },
+      {
+        component: "missed_rewards",
+        foundCents: 0,
+        missedCents: missedLines.reduce((sum, line) => sum + line.cents, 0),
+        lines: missedLines,
+      },
+    ],
+    foundLines,
+    missedLines,
+    excludedDemo: false,
+  };
+}
+
+function renderCard(display: ValueProofResult, overrides: Partial<React.ComponentProps<typeof ValueProofCard>["valueProof"]> = {}) {
+  render(
+    <ValueProofCard
+      valueProof={{
+        display,
+        ytd: display,
+        allTime: display,
+        shouldDisplay: true,
+        loading: false,
+        ...overrides,
+      }}
+    />
+  );
+  act(() => {
+    buttonContaining("Tracked value identified").click();
+  });
+}
+
+describe("ValueProofCard breakdown", () => {
+  it("expands aggregated merchant rows and paginates large detail lists", () => {
+    const appleLine: ValueProofLineItem = {
+      id: "found:merchant:apple",
+      component: "realized_rewards",
+      kind: "found",
+      cents: 139,
+      label: "Apple",
+      detail: "12 purchases · $1.39 est.",
+      source: "Stored ledger",
+      estimated: true,
+      transactionCount: 12,
+      transactionDetails: Array.from({ length: 12 }, (_, index) => detail(index + 1, {
+        id: `apple-${index + 1}`,
+        cardUsed: "Apple Card",
+      })),
+    };
+
+    renderCard(valueProofWithLines([appleLine]));
+
+    expect(document.body.textContent).toContain("Apple (12)");
+    expect(document.body.textContent).not.toContain("Jun 1, 2026");
+
+    act(() => {
+      buttonContaining("Apple (12)").click();
+    });
+
+    expect(document.body.textContent).toContain("Jun 1, 2026");
+    expect(document.body.textContent).toContain("Jun 10, 2026");
+    expect(document.body.textContent).not.toContain("Jun 11, 2026");
+    expect(document.body.textContent).toContain("Show 2 more");
+
+    act(() => {
+      buttonContaining("Show 2 more").click();
+    });
+
+    expect(document.body.textContent).toContain("Jun 12, 2026");
+  });
+
+  it("renders missed delta math and persists merchant exclusion from expanded rows", async () => {
+    const excludeMerchantFromPotential = vi.fn(async () => true);
+    const missedLine: ValueProofLineItem = {
+      id: "missed:merchant:stone-house",
+      component: "missed_rewards",
+      kind: "missed",
+      cents: 25,
+      label: "The Stone House",
+      detail: "1 purchase · $0.25 est.",
+      source: "Stored ledger",
+      estimated: true,
+      transactionCount: 1,
+      merchantExclusionPattern: "the stone house",
+      transactionDetails: [detail(8)],
+    };
+
+    renderCard(valueProofWithLines([missedLine]), { excludeMerchantFromPotential });
+
+    act(() => {
+      buttonContaining("The Stone House").click();
+    });
+
+    expect(document.body.textContent).toContain("earned $0.34 on SavorOne; Freedom Flex would have earned $0.59 -> missed $0.25 est.");
+
+    await act(async () => {
+      buttonContaining("Don't count this merchant").click();
+    });
+
+    expect(excludeMerchantFromPotential).toHaveBeenCalledWith({
+      merchantName: "The Stone House",
+      pattern: "the stone house",
+      label: "The Stone House",
+    });
+  });
+});

@@ -16,9 +16,12 @@ interface ValueProofCardProps {
     allTime: ValueProofResult;
     shouldDisplay: boolean;
     loading: boolean;
+    excludeMerchantFromPotential?: (input: { merchantName?: string | null; pattern?: string | null; label?: string | null }) => Promise<boolean>;
   };
   privacyMode?: boolean;
 }
+
+const DETAIL_PAGE_SIZE = 10;
 
 function formatCents(cents: number) {
   const normalized = Math.max(0, Math.round(Number(cents) || 0));
@@ -57,6 +60,18 @@ function lineAmount(line: ValueProofLineItem, privacyMode: boolean) {
   return `${displayMoney(line.cents, privacyMode)}${suffix}`;
 }
 
+function merchantRowLabel(line: ValueProofLineItem) {
+  if (line.isRemainder || !line.transactionCount || line.transactionCount <= 1) return line.label;
+  return `${line.label} (${line.transactionCount})`;
+}
+
+function formatDetailDate(value?: string) {
+  if (!value) return "Date unknown";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value.slice(0, 10);
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
+}
+
 function sectionSourceNote(component: ValueProofComponentSummary) {
   const sources = [...new Set(component.lines.map((line) => line.source).filter(Boolean))];
   if (component.component === "missed_rewards" && sources.includes("Stored ledger")) {
@@ -68,6 +83,8 @@ function sectionSourceNote(component: ValueProofComponentSummary) {
 
 export default function ValueProofCard({ valueProof, privacyMode = false }: ValueProofCardProps) {
   const [open, setOpen] = useState(false);
+  const [expandedRows, setExpandedRows] = useState<Record<string, number>>({});
+  const [excludingRows, setExcludingRows] = useState<Record<string, boolean>>({});
   const { display, ytd, allTime } = valueProof;
   if (!valueProof.shouldDisplay || valueProof.loading) return null;
 
@@ -82,6 +99,80 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
   const openBreakdown = () => {
     setOpen(true);
     if (!isDemo) void trackValueProofBreakdownOpened({ surface: "dashboard", status: display.period });
+  };
+
+  const toggleLine = (line: ValueProofLineItem) => {
+    setExpandedRows((previous) => {
+      if (previous[line.id]) {
+        const next = { ...previous };
+        delete next[line.id];
+        return next;
+      }
+      return { ...previous, [line.id]: DETAIL_PAGE_SIZE };
+    });
+  };
+
+  const showMoreDetails = (lineId: string) => {
+    setExpandedRows((previous) => ({
+      ...previous,
+      [lineId]: Math.min((previous[lineId] || DETAIL_PAGE_SIZE) + DETAIL_PAGE_SIZE, Number.MAX_SAFE_INTEGER),
+    }));
+  };
+
+  const excludeMerchant = async (line: ValueProofLineItem) => {
+    if (!valueProof.excludeMerchantFromPotential || !line.merchantExclusionPattern) return;
+    setExcludingRows((previous) => ({ ...previous, [line.id]: true }));
+    try {
+      await valueProof.excludeMerchantFromPotential({
+        merchantName: line.label,
+        pattern: line.merchantExclusionPattern,
+        label: line.label,
+      });
+    } finally {
+      setExcludingRows((previous) => ({ ...previous, [line.id]: false }));
+    }
+  };
+
+  const renderLineDetails = (line: ValueProofLineItem) => {
+    const visibleCount = expandedRows[line.id] || 0;
+    if (!visibleCount) return null;
+    const details = line.transactionDetails || [];
+    const visibleDetails = details.slice(0, visibleCount);
+    const canExcludeMerchant = line.kind === "missed" && !line.isRemainder && Boolean(line.merchantExclusionPattern && valueProof.excludeMerchantFromPotential);
+    return (
+      <div style={{ gridColumn: "1 / -1", display: "grid", gap: 8, padding: "8px 0 2px 16px", borderLeft: `2px solid ${line.kind === "missed" ? T.status.amber : T.accent.emerald}44` }}>
+        {visibleDetails.map((detail) => (
+          <div key={detail.id} style={{ display: "grid", gap: 3 }}>
+            <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35 }}>
+              {formatDetailDate(detail.date)} · {displayMoney(detail.amountCents, privacyMode)} · {detail.cardUsed}
+            </div>
+            <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{detail.earningMath}</div>
+            {line.kind === "missed" && detail.deltaMath ? (
+              <div style={{ fontSize: 10.5, color: T.status.amber, lineHeight: 1.45 }}>{detail.deltaMath}</div>
+            ) : null}
+          </div>
+        ))}
+        {details.length > visibleDetails.length ? (
+          <button
+            type="button"
+            onClick={() => showMoreDetails(line.id)}
+            style={{ justifySelf: "start", border: "none", background: "transparent", color: T.text.primary, fontSize: 11, fontWeight: 800, padding: "3px 0", cursor: "pointer" }}
+          >
+            Show {Math.min(DETAIL_PAGE_SIZE, details.length - visibleDetails.length)} more
+          </button>
+        ) : null}
+        {canExcludeMerchant ? (
+          <button
+            type="button"
+            onClick={() => void excludeMerchant(line)}
+            disabled={Boolean(excludingRows[line.id])}
+            style={{ justifySelf: "start", border: `1px solid ${T.border.subtle}`, borderRadius: 6, background: T.bg.subtle, color: T.text.primary, fontSize: 11, fontWeight: 850, padding: "6px 8px", cursor: excludingRows[line.id] ? "default" : "pointer" }}
+          >
+            {excludingRows[line.id] ? "Saving..." : "Don't count this merchant"}
+          </button>
+        ) : null}
+      </div>
+    );
   };
 
   return (
@@ -212,17 +303,43 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
                       {note ? (
                         <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{note}</div>
                       ) : null}
-                      {component.lines.slice(0, 6).map((line) => (
-                        <div key={line.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 10, alignItems: "start" }}>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 12, color: T.text.primary, fontWeight: 750 }}>{line.label}</div>
-                            <div style={{ marginTop: 2, fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{line.detail}</div>
+                      {component.lines.map((line) => {
+                        const expanded = Boolean(expandedRows[line.id]);
+                        return (
+                          <div key={line.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 10, alignItems: "start" }}>
+                            <button
+                              type="button"
+                              aria-expanded={expanded}
+                              onClick={() => toggleLine(line)}
+                              style={{
+                                minWidth: 0,
+                                padding: 0,
+                                border: "none",
+                                background: "transparent",
+                                textAlign: "left",
+                                cursor: "pointer",
+                                display: "grid",
+                                gap: 2,
+                              }}
+                            >
+                              <div style={{ fontSize: 12, color: T.text.primary, fontWeight: 750 }}>{merchantRowLabel(line)}</div>
+                              <div style={{ marginTop: 2, fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{line.detail}</div>
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`${expanded ? "Collapse" : "Expand"} ${line.label}`}
+                              onClick={() => toggleLine(line)}
+                              style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", textAlign: "right" }}
+                            >
+                              <div style={{ fontSize: 11, fontWeight: 850, color: line.kind === "missed" ? T.status.amber : T.text.primary, fontFamily: T.font.mono }}>
+                                {lineAmount(line, privacyMode)}
+                              </div>
+                              <div style={{ marginTop: 2, fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>{expanded ? "Hide" : "Details"}</div>
+                            </button>
+                            {renderLineDetails(line)}
                           </div>
-                          <div style={{ fontSize: 11, fontWeight: 850, color: line.kind === "missed" ? T.status.amber : T.text.primary, fontFamily: T.font.mono }}>
-                            {lineAmount(line, privacyMode)}
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </section>
                   );
                 })}

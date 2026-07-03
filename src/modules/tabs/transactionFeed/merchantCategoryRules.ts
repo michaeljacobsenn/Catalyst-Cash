@@ -3,19 +3,33 @@ import { getCategoryLabel, getNormalizedCategoryKey } from "./helpers";
 import type { TransactionRecord } from "./types";
 
 export const MERCHANT_CATEGORY_RULES_KEY = "merchant-category-rules";
+export const MERCHANT_CATEGORY_RULES_UPDATED_EVENT = "merchant-category-rules:updated";
 
 export type MerchantCategoryRuleMatchMode = "contains" | "exact";
+export type MerchantCategoryRulePurpose = "category" | "potential_exclusion";
 
-export interface MerchantCategoryRule {
+interface MerchantRuleBase {
   id: string;
   pattern: string;
   matchMode: MerchantCategoryRuleMatchMode;
-  category: string;
   label: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CategoryMerchantRule extends MerchantRuleBase {
+  purpose?: "category";
+  category: string;
   _categoryUserSet: true;
 }
+
+export interface PotentialExclusionMerchantRule extends MerchantRuleBase {
+  purpose: "potential_exclusion";
+  category?: never;
+  _potentialUserExcluded: true;
+}
+
+export type MerchantCategoryRule = CategoryMerchantRule | PotentialExclusionMerchantRule;
 
 interface RuleStore {
   get: (key: string) => Promise<unknown>;
@@ -50,23 +64,44 @@ function getDefaultRulePattern(transaction: TransactionRecord) {
   );
 }
 
+function getRulePurpose(candidate: Partial<MerchantCategoryRule>) {
+  return candidate.purpose === "potential_exclusion" || ("_potentialUserExcluded" in candidate && candidate._potentialUserExcluded)
+    ? "potential_exclusion"
+    : "category";
+}
+
 function normalizeRule(rule: unknown): MerchantCategoryRule | null {
   if (!rule || typeof rule !== "object") return null;
   const candidate = rule as Partial<MerchantCategoryRule>;
   const pattern = normalizeRuleText(candidate.pattern);
   if (!pattern) return null;
-  const category = getNormalizedCategoryKey(candidate.category, "");
-  if (!category) return null;
-  const matchMode = candidate.matchMode === "exact" ? "exact" : "contains";
+  const purpose = getRulePurpose(candidate);
+  const matchMode: MerchantCategoryRuleMatchMode = candidate.matchMode === "exact" ? "exact" : "contains";
   const now = new Date().toISOString();
-  return {
+  const base = {
     id: String(candidate.id || `rule-${Date.now()}-${Math.random().toString(36).slice(2)}`),
     pattern,
     matchMode,
-    category,
-    label: String(candidate.label || getCategoryLabel(category)).trim() || getCategoryLabel(category),
+    label: String(candidate.label || pattern).trim() || pattern,
     createdAt: String(candidate.createdAt || now),
     updatedAt: String(candidate.updatedAt || candidate.createdAt || now),
+  };
+  if (purpose === "potential_exclusion") {
+    return {
+      ...base,
+      purpose: "potential_exclusion",
+      label: base.label,
+      _potentialUserExcluded: true,
+    };
+  }
+
+  const category = getNormalizedCategoryKey(candidate.category, "");
+  if (!category) return null;
+  return {
+    ...base,
+    category,
+    label: String(candidate.label || getCategoryLabel(category)).trim() || getCategoryLabel(category),
+    purpose: "category",
     _categoryUserSet: true,
   };
 }
@@ -81,10 +116,14 @@ export function normalizeMerchantCategoryRules(value: unknown): MerchantCategory
   return [...byId.values()];
 }
 
-export function findMatchingMerchantCategoryRule(
+export function isPotentialExclusionRule(rule: MerchantCategoryRule | null | undefined): rule is PotentialExclusionMerchantRule {
+  return Boolean(rule?.purpose === "potential_exclusion" || (rule && "_potentialUserExcluded" in rule && rule._potentialUserExcluded));
+}
+
+function findMatchingMerchantRule<T extends MerchantCategoryRule>(
   transaction: TransactionRecord,
-  rules: MerchantCategoryRule[] = []
-): MerchantCategoryRule | null {
+  rules: T[] = []
+): T | null {
   if (!rules.length) return null;
   const parts = getTransactionDescriptorParts(transaction);
   if (!parts.length) return null;
@@ -102,6 +141,27 @@ export function findMatchingMerchantCategoryRule(
       if (right.pattern.length !== left.pattern.length) return right.pattern.length - left.pattern.length;
       return String(right.updatedAt).localeCompare(String(left.updatedAt));
     })[0] || null;
+}
+
+export function findMatchingMerchantCategoryRule(
+  transaction: TransactionRecord,
+  rules: MerchantCategoryRule[] = []
+): CategoryMerchantRule | null {
+  return findMatchingMerchantRule(transaction, rules.filter((rule): rule is CategoryMerchantRule => !isPotentialExclusionRule(rule)));
+}
+
+export function findMatchingMerchantPotentialExclusionRule(
+  transaction: TransactionRecord,
+  rules: MerchantCategoryRule[] = []
+): PotentialExclusionMerchantRule | null {
+  return findMatchingMerchantRule(transaction, rules.filter(isPotentialExclusionRule));
+}
+
+export function isPotentialExcludedByMerchantRule(
+  transaction: TransactionRecord,
+  rules: MerchantCategoryRule[] = []
+) {
+  return Boolean(findMatchingMerchantPotentialExclusionRule(transaction, rules));
 }
 
 export function applyMerchantCategoryRules(
@@ -146,12 +206,45 @@ export function buildMerchantCategoryRuleFromTransaction(
   };
 }
 
+export function buildMerchantPotentialExclusionRule({
+  merchantName,
+  pattern,
+  label,
+  matchMode = "contains",
+  now = new Date().toISOString(),
+}: {
+  merchantName?: string | null | undefined;
+  pattern?: string | null | undefined;
+  label?: string | null | undefined;
+  matchMode?: MerchantCategoryRuleMatchMode | undefined;
+  now?: string | undefined;
+}): MerchantCategoryRule | null {
+  const normalizedPattern = normalizeRuleText(pattern || merchantName || label);
+  if (!normalizedPattern) return null;
+  const displayLabel = String(label || merchantName || pattern || normalizedPattern).trim() || normalizedPattern;
+  return {
+    id: `mcrx-${now.replace(/[^0-9a-z]/gi, "")}-${normalizedPattern.replace(/[^0-9a-z]+/gi, "-").slice(0, 40)}`,
+    pattern: normalizedPattern,
+    matchMode,
+    label: displayLabel,
+    createdAt: now,
+    updatedAt: now,
+    purpose: "potential_exclusion",
+    _potentialUserExcluded: true,
+  };
+}
+
 export async function loadMerchantCategoryRules(store: RuleStore = db) {
   try {
     return normalizeMerchantCategoryRules(await store.get(MERCHANT_CATEGORY_RULES_KEY));
   } catch {
     return [];
   }
+}
+
+function emitMerchantCategoryRulesUpdated() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(MERCHANT_CATEGORY_RULES_UPDATED_EVENT));
 }
 
 export async function saveMerchantCategoryRule(rule: MerchantCategoryRule, store: RuleStore = db) {
@@ -161,6 +254,7 @@ export async function saveMerchantCategoryRule(rule: MerchantCategoryRule, store
   if (existingIndex >= 0) next[existingIndex] = rule;
   else next.unshift(rule);
   await store.set(MERCHANT_CATEGORY_RULES_KEY, next);
+  emitMerchantCategoryRulesUpdated();
   return next;
 }
 
@@ -168,5 +262,6 @@ export async function deleteMerchantCategoryRule(ruleId: string, store: RuleStor
   const rules = await loadMerchantCategoryRules(store);
   const next = rules.filter((rule) => rule.id !== ruleId);
   await store.set(MERCHANT_CATEGORY_RULES_KEY, next);
+  emitMerchantCategoryRulesUpdated();
   return next;
 }

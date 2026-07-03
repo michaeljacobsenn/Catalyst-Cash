@@ -59,9 +59,7 @@ import {
   transactionFeedFilterReducer,
   type TransactionFeedTimeframeKey,
 } from "./transactionFeed/model";
-import {
-  applyMerchantCategoryRules,
-} from "./transactionFeed/merchantCategoryRules";
+import { applyMerchantCategoryRules, isPotentialExclusionRule } from "./transactionFeed/merchantCategoryRules";
 import { useDebouncedTransactionSearch } from "./transactionFeed/search";
 import { CATEGORY_ICON_MAP } from "./transactionFeed/categoryIcons";
 import { CategoryBreakdownSheet } from "./transactionFeed/CategoryBreakdownSheet";
@@ -442,7 +440,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   );
   const categories = useMemo(() => buildTransactionCategories(categorizedTransactions), [categorizedTransactions]);
   const ruleCategoryOptions = useMemo(
-    () => Array.from(new Set([...getKnownTransactionCategoryKeys(), ...categories, ...merchantCategoryRules.map(rule => rule.category)])).sort(),
+    () => Array.from(new Set([...getKnownTransactionCategoryKeys(), ...categories, ...merchantCategoryRules.flatMap(rule => isPotentialExclusionRule(rule) ? [] : [rule.category])])).sort(),
     [categories, merchantCategoryRules]
   );
   const accounts = useMemo(() => buildTransactionAccounts(categorizedTransactions), [categorizedTransactions]);
@@ -513,8 +511,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     [activeOffers, categorizedTransactions]
   );
   const rewardAnalysis = useMemo(
-    () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, trackedActiveOffers),
-    [filtered, cards, financialConfig?.customValuations, trackedActiveOffers]
+    () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, trackedActiveOffers, { merchantCategoryRules }),
+    [filtered, cards, financialConfig?.customValuations, trackedActiveOffers, merchantCategoryRules]
   );
   const { reviewTransactions, ledgerReviewMode, reviewModeActive, reviewModeGated, exitReviewMode } = useLedgerRewardReviewMode({
     ledgerFilter: ledgerFilter ?? navigationLedgerFilter,
@@ -522,6 +520,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     cards,
     customValuations: financialConfig?.customValuations,
     activeOffers: trackedActiveOffers,
+    merchantCategoryRules,
     proEnabled,
     isDemoLedger,
     onExit: () => setReviewingTransactionId(null),

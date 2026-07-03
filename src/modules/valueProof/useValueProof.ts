@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getFlag, getPaywallConfig, getValueProofConfig } from "../appConfig.js";
 import { useAudit } from "../contexts/AuditContext.js";
@@ -6,6 +6,12 @@ import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { isDemoFinancialConfig } from "../demoReset.js";
 import { trackValueProofViewed } from "../funnelAnalytics.js";
+import {
+  MERCHANT_CATEGORY_RULES_UPDATED_EVENT,
+  buildMerchantPotentialExclusionRule,
+  loadMerchantCategoryRules,
+  saveMerchantCategoryRule,
+} from "../tabs/transactionFeed/merchantCategoryRules";
 import { ACTIVE_OFFERS_KEY } from "../rewardsDecisionContext.js";
 import { SIGNUP_BONUS_ARCHIVE_KEY } from "../signupBonuses.js";
 import { db } from "../utils.js";
@@ -59,11 +65,19 @@ export function useValueProof() {
     allTime: getEmptyValueProof("all_time", demoExcluded),
     loading: true,
   }));
+  const [merchantRulesVersion, setMerchantRulesVersion] = useState(0);
   // Once a result has been produced, later dep changes (e.g. foreground
   // rehydrates swapping array identities) recompute in the background while
   // the previous result stays displayed — flipping back to loading would
   // unmount the dashboard section and make it blink.
   const hasLoadedRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const refresh = () => setMerchantRulesVersion((version) => version + 1);
+    window.addEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refresh);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,7 +105,8 @@ export function useValueProof() {
       db.get(SIGNUP_BONUS_ARCHIVE_KEY).catch(() => []),
       import("../renewalTombstones.js").then((mod) => mod.getDeletedRenewalKeys().catch(() => new Set<string>())),
       import("../subscriptionSavingsOutcomes.js").then((mod) => mod.loadExplicitSavingsOutcomeProvider().catch(() => [])),
-    ]).then(([model, rewardOffers, storedTransactions, rawOffers, signupBonusArchive, deletedRenewalKeys, explicitSavingsOutcomes]) => {
+      loadMerchantCategoryRules().catch(() => []),
+    ]).then(([model, rewardOffers, storedTransactions, rawOffers, signupBonusArchive, deletedRenewalKeys, explicitSavingsOutcomes, merchantCategoryRules]) => {
       if (cancelled) return;
       const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
       const activeOffers = rewardOffers.hydrateRewardOffersWithTransactions(rewardOffers.normalizeRewardOffers(rawOffers), transactions as never[]);
@@ -100,6 +115,7 @@ export function useValueProof() {
         transactions: transactions as never[],
         customValuations: financialConfig?.customValuations || {},
         activeOffers,
+        merchantCategoryRules,
         signupBonusArchive: Array.isArray(signupBonusArchive) ? signupBonusArchive : [],
         deletedRenewalKeys,
         explicitSavingsOutcomes,
@@ -119,7 +135,7 @@ export function useValueProof() {
     return () => {
       cancelled = true;
     };
-  }, [cards, demoExcluded, enabled, financialConfig?.customValuations]);
+  }, [cards, demoExcluded, enabled, financialConfig?.customValuations, merchantRulesVersion]);
 
   const display = useMemo(
     () => chooseDisplayResult(state.ytd, state.allTime, minDisplayCents),
@@ -141,6 +157,22 @@ export function useValueProof() {
     if (qualifies) void trackFirstQualifyingProof();
   }, [display, minDisplayCents, shouldDisplay, state.loading]);
 
+  const excludeMerchantFromPotential = useCallback(async ({
+    merchantName,
+    pattern,
+    label,
+  }: {
+    merchantName?: string | null;
+    pattern?: string | null;
+    label?: string | null;
+  }) => {
+    const rule = buildMerchantPotentialExclusionRule({ merchantName, pattern, label });
+    if (!rule) return false;
+    await saveMerchantCategoryRule(rule);
+    setMerchantRulesVersion((version) => version + 1);
+    return true;
+  }, []);
+
   return {
     config,
     enabled,
@@ -150,5 +182,6 @@ export function useValueProof() {
     display,
     shouldDisplay,
     loading: state.loading,
+    excludeMerchantFromPotential,
   };
 }

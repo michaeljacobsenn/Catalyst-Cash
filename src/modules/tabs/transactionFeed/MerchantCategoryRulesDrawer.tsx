@@ -3,7 +3,7 @@ import type React from "react";
 import { ListOrdered, Trash2, X } from "../../icons";
 import { getCategoryLabel } from "./helpers";
 import type { DrawerGestureHandlers } from "./FilterPickerDrawer";
-import type { MerchantCategoryRule } from "./merchantCategoryRules";
+import { isPotentialExclusionRule, type MerchantCategoryRule } from "./merchantCategoryRules";
 
 interface MerchantCategoryRulesDrawerProps {
   drawerRef: React.RefObject<HTMLElement | null>;
@@ -37,7 +37,7 @@ export function MerchantCategoryRulesDrawer({
             <div>
               <span className="txn-filter-kicker">Category Rules</span>
               <h3>Merchant Rules</h3>
-              <p>Review explicit category choices that apply to matching ledger activity.</p>
+              <p>Review explicit category choices and reward-potential exclusions that apply to matching ledger activity.</p>
             </div>
             <button type="button" className="txn-payment-drawer-close" aria-label="Close category rules" onClick={onClose}>
               <X size={18} />
@@ -47,20 +47,27 @@ export function MerchantCategoryRulesDrawer({
 
         <div className="txn-filter-picker-list">
           {rules.length ? (
-            rules.map(rule => (
-              <div className="txn-filter-picker-choice" key={rule.id} data-active="false" style={{ cursor: "default" }}>
-                <ListOrdered size={18} />
-                <span>
-                  <strong>{rule.pattern}</strong>
-                  <small>{rule.matchMode === "exact" ? "Exact match" : "Contains"} to {getCategoryLabel(rule.category)}</small>
-                </span>
-                <button type="button" aria-label={`Delete ${rule.pattern} category rule`} className="txn-filter-inline-clear" onClick={() => void onDeleteRule(rule.id)}>
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))
+            rules.map(rule => {
+              const isExclusion = isPotentialExclusionRule(rule);
+              return (
+                <div className="txn-filter-picker-choice" key={rule.id} data-active="false" style={{ cursor: "default" }}>
+                  <ListOrdered size={18} />
+                  <span>
+                    <strong>{rule.pattern}</strong>
+                    <small>
+                      {isExclusion
+                        ? `${rule.matchMode === "exact" ? "Exact match" : "Contains"} excluded from reward potential`
+                        : `${rule.matchMode === "exact" ? "Exact match" : "Contains"} to ${getCategoryLabel(rule.category)}`}
+                    </small>
+                  </span>
+                  <button type="button" aria-label={isExclusion ? `Restore ${rule.pattern} merchant rule` : `Delete ${rule.pattern} category rule`} className="txn-filter-inline-clear" onClick={() => void onDeleteRule(rule.id)}>
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              );
+            })
           ) : (
-            <div className="txn-payment-empty">No merchant category rules yet.</div>
+            <div className="txn-payment-empty">No merchant rules yet.</div>
           )}
         </div>
       </section>

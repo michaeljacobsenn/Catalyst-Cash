@@ -4,6 +4,7 @@ import { haptic } from "../../haptics.js";
 import { log } from "../../logger.js";
 import { getCategoryLabel } from "./helpers";
 import {
+  MERCHANT_CATEGORY_RULES_UPDATED_EVENT,
   buildMerchantCategoryRuleFromTransaction,
   deleteMerchantCategoryRule,
   loadMerchantCategoryRules,
@@ -29,15 +30,22 @@ export function useMerchantCategoryRules({
 
   useEffect(() => {
     let cancelled = false;
-    loadMerchantCategoryRules()
+    const refreshRules = () => loadMerchantCategoryRules()
       .then(rules => {
         if (!cancelled) setMerchantCategoryRules(rules);
       })
       .catch(() => {
         if (!cancelled) setMerchantCategoryRules([]);
       });
+    void refreshRules();
+    if (typeof window !== "undefined") {
+      window.addEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refreshRules);
+    }
     return () => {
       cancelled = true;
+      if (typeof window !== "undefined") {
+        window.removeEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refreshRules);
+      }
     };
   }, []);
 

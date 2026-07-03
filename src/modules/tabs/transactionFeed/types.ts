@@ -12,6 +12,7 @@ export interface TransactionRewardComparison {
   usedCardMatched: boolean;
   usedCardMatchConfidence?: "high" | "medium" | "low" | "none" | "bank";
   usedCardMatchSource?: string;
+  potentialExcluded?: boolean;
 }
 
 export interface TransactionRecord {

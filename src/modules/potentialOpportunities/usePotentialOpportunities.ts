@@ -10,6 +10,7 @@ import { isDemoFinancialConfig } from "../demoReset.js";
 import { getDeletedRenewalKeys } from "../renewalTombstones.js";
 import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { getHydratedStoredTransactions } from "../storedTransactions.js";
+import { MERCHANT_CATEGORY_RULES_UPDATED_EVENT } from "../tabs/transactionFeed/merchantCategoryRules";
 import { buildDetectedSubscriptionDraft } from "../tabs/renewals/detectedSubscriptionDraft";
 import { getAuditSavingsSection } from "../tabs/renewals/display.js";
 import { detectRenewalSavingsOpportunities } from "../tabs/renewals/savingsModel.js";
@@ -103,6 +104,7 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
   const [detectedSubscriptions, setDetectedSubscriptions] = useState<DetectedSubscriptionPotentialInput[]>([]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [suppressedIds, setSuppressedIds] = useState<string[]>([]);
+  const [merchantRulesVersion, setMerchantRulesVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   // Once results exist, later dep changes (e.g. foreground rehydrates swapping
   // array identities) recompute in the background while the previous results
@@ -123,6 +125,13 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const refresh = () => setMerchantRulesVersion((version) => version + 1);
+    window.addEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refresh);
   }, []);
 
   useEffect(() => {
@@ -180,7 +189,7 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [bankAccounts, cards, demoExcluded, financialConfig?.customValuations, renewals]);
+  }, [bankAccounts, cards, demoExcluded, financialConfig?.customValuations, merchantRulesVersion, renewals]);
 
   const renewalSavingsOpportunities = useMemo(() => {
     if (demoExcluded) return [];

@@ -4,6 +4,7 @@ import type { Card as PortfolioCard, CustomValuations } from "../../../types/ind
 import { haptic } from "../../haptics.js";
 import type { RewardOffer } from "../../rewardOffers.js";
 import { analyzeTransactionRewards, buildRewardReviewTransactions } from "./derived";
+import type { MerchantCategoryRule } from "./merchantCategoryRules";
 import { buildLedgerReviewModeState, normalizeLedgerReviewFilter, type LedgerReviewFilter } from "./model";
 import type { TransactionRecord } from "./types";
 
@@ -13,6 +14,7 @@ export function useLedgerRewardReviewMode({
   cards,
   customValuations,
   activeOffers,
+  merchantCategoryRules,
   proEnabled,
   isDemoLedger,
   onExit,
@@ -22,6 +24,7 @@ export function useLedgerRewardReviewMode({
   cards: PortfolioCard[];
   customValuations?: CustomValuations;
   activeOffers: RewardOffer[];
+  merchantCategoryRules?: MerchantCategoryRule[];
   proEnabled: boolean;
   isDemoLedger: boolean;
   onExit?: () => void;
@@ -34,8 +37,11 @@ export function useLedgerRewardReviewMode({
   }, [ledgerFilter]);
 
   const reviewRewardAnalysis = useMemo(
-    () => analyzeTransactionRewards(categorizedTransactions, cards, customValuations, activeOffers, { lookbackDays: 90 }),
-    [categorizedTransactions, cards, customValuations, activeOffers]
+    () => analyzeTransactionRewards(categorizedTransactions, cards, customValuations, activeOffers, {
+      lookbackDays: 90,
+      ...(merchantCategoryRules ? { merchantCategoryRules } : {}),
+    }),
+    [categorizedTransactions, cards, customValuations, activeOffers, merchantCategoryRules]
   );
   const reviewTransactions = useMemo(
     () => buildRewardReviewTransactions(reviewRewardAnalysis.transactions),

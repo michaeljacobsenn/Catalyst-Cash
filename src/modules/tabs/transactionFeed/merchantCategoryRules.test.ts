@@ -4,8 +4,11 @@ import {
   MERCHANT_CATEGORY_RULES_KEY,
   applyMerchantCategoryRules,
   buildMerchantCategoryRuleFromTransaction,
+  buildMerchantPotentialExclusionRule,
   deleteMerchantCategoryRule,
   findMatchingMerchantCategoryRule,
+  findMatchingMerchantPotentialExclusionRule,
+  isPotentialExcludedByMerchantRule,
   loadMerchantCategoryRules,
   saveMerchantCategoryRule,
   type MerchantCategoryRule,
@@ -96,5 +99,35 @@ describe("merchant category rules", () => {
 
     await deleteMerchantCategoryRule("whole-foods", store);
     expect(await loadMerchantCategoryRules(store)).toEqual([]);
+  });
+
+  it("stores merchant potential exclusions in the same rule list without recategorizing transactions", async () => {
+    const store = createStore();
+    const exclusion = buildMerchantPotentialExclusionRule({
+      merchantName: "CitySightseeing D.C.",
+      label: "CitySightseeing D.C.",
+      now: "2026-06-15T12:00:00.000Z",
+    });
+    expect(exclusion).toBeTruthy();
+    const saved = await saveMerchantCategoryRule(exclusion as MerchantCategoryRule, store);
+    const transaction = {
+      date: "2026-06-01",
+      amount: 82,
+      category: "Travel",
+      merchantName: "CITYSIGHTSEEING DC",
+      description: "CitySightseeing D.C. tour",
+    };
+
+    expect(saved).toHaveLength(1);
+    expect(findMatchingMerchantCategoryRule(transaction, saved)).toBeNull();
+    expect(findMatchingMerchantPotentialExclusionRule(transaction, saved)).toMatchObject({
+      purpose: "potential_exclusion",
+      pattern: "citysightseeing d.c.",
+    });
+    expect(isPotentialExcludedByMerchantRule(transaction, saved)).toBe(true);
+    expect(applyMerchantCategoryRules([transaction], saved)[0]).toEqual(transaction);
+
+    await deleteMerchantCategoryRule(exclusion?.id || "", store);
+    expect(isPotentialExcludedByMerchantRule(transaction, await loadMerchantCategoryRules(store))).toBe(false);
   });
 });

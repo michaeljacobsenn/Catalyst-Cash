@@ -19,6 +19,7 @@ import type { SignupBonusProgress } from "./signupBonuses.js";
 import { normalizeMerchantName } from "../../shared/merchantIdentity.js";
 import { getHydratedStoredTransactions } from "./storedTransactions.js";
 import { analyzeTransactionRewards, buildRewardReviewTransactions } from "./tabs/transactionFeed/derived";
+import { loadMerchantCategoryRules } from "./tabs/transactionFeed/merchantCategoryRules";
 import type { TransactionRecord } from "./tabs/transactionFeed/types";
 import { db } from "./utils.js";
 
@@ -75,11 +76,12 @@ export async function loadRewardDecisionContext({
   cards?: PortfolioCard[] | null;
   customValuations?: CustomValuations | null;
 }) {
-  const [storedOffers, storedBonuses, storedTransactions, storedProgressCache] = await Promise.all([
+  const [storedOffers, storedBonuses, storedTransactions, storedProgressCache, merchantCategoryRules] = await Promise.all([
     db.get(ACTIVE_OFFERS_KEY),
     db.get(SIGNUP_BONUSES_KEY),
     getHydratedStoredTransactions().catch(() => ({ data: [] })),
     db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY).catch(() => null),
+    loadMerchantCategoryRules().catch(() => []),
   ]);
   const signupBonuses = normalizeSignupBonuses(storedBonuses);
   const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
@@ -97,7 +99,7 @@ export async function loadRewardDecisionContext({
     Array.isArray(cards) ? cards : [],
     customValuations || {},
     activeOffers,
-    { lookbackDays: 90 }
+    { lookbackDays: 90, merchantCategoryRules }
   );
   const missedTransactions = buildRewardReviewTransactions(rewardAnalysis.transactions as RewardDecisionTransaction[])
     .map((transaction) => ({

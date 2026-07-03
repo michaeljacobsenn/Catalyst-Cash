@@ -1,6 +1,6 @@
 import type { BankAccount, Card as PortfolioCard, CustomValuations } from "../../../types/index.js";
 import type { RewardOffer } from "../../rewardOffers.js";
-
+import { isPotentialExcludedByMerchantRule, type MerchantCategoryRule } from "./merchantCategoryRules";
 import {
   buildRewardComparison,
   estimateRewardCapUsage,
@@ -398,33 +398,28 @@ export function buildRewardReviewTransactions(transactions: TransactionRecord[] 
     });
 }
 
+type AnalyzeTransactionRewardOptions = { lookbackDays?: number; referenceDate?: string | Date; dateFrom?: string | Date | null; dateTo?: string | Date | null; merchantCategoryRules?: MerchantCategoryRule[] };
+
 export function analyzeTransactionRewards(
   transactions: TransactionRecord[] = [],
   cards: PortfolioCard[] = [],
   customValuations?: CustomValuations,
   activeOffers: RewardOffer[] = [],
-  options: { lookbackDays?: number; referenceDate?: string | Date; dateFrom?: string | Date | null; dateTo?: string | Date | null } = {}
+  options: AnalyzeTransactionRewardOptions = {}
 ): {
   transactions: TransactionRecord[];
   summary: MissedOpportunitySummary;
 } {
   const resetTransactions = transactions.map((transaction) => {
     const nextTransaction = { ...transaction };
-    delete nextTransaction.optimalCard;
-    delete nextTransaction.usedOptimal;
-    delete nextTransaction.rewardComparison;
+    delete nextTransaction.optimalCard; delete nextTransaction.usedOptimal; delete nextTransaction.rewardComparison;
     return nextTransaction;
   });
 
   if (!cards.length || !resetTransactions.length) {
     return {
       transactions: resetTransactions,
-      summary: {
-        totalMissedValue: 0,
-        optimalTxns: 0,
-        badTxns: 0,
-        totalTxns: 0,
-      },
+      summary: { totalMissedValue: 0, optimalTxns: 0, badTxns: 0, totalTxns: 0 },
     };
   }
   const referenceTime = options.referenceDate ? new Date(options.referenceDate).getTime() : Date.now();
@@ -446,9 +441,7 @@ export function analyzeTransactionRewards(
   // self-filters per cap period via getPeriodStart, so feed it the full expense
   // history; otherwise a cap spent earlier in the year reads as $0 and the Wizard
   // keeps recommending a maxed-out card at its bonus rate.
-  const capUsageTransactions = resetTransactions.filter(
-    (transaction) => isRewardEligibleTransaction(transaction)
-  );
+  const capUsageTransactions = resetTransactions.filter((transaction) => isRewardEligibleTransaction(transaction));
   const capReferenceDate = options.referenceDate ? new Date(options.referenceDate) : new Date();
   const rewardCapUsage = estimateRewardCapUsage(cards, capUsageTransactions, capReferenceDate);
 
@@ -464,6 +457,7 @@ export function analyzeTransactionRewards(
     });
     if (!comparison) continue;
 
+    const potentialExcluded = isPotentialExcludedByMerchantRule(transaction, options.merchantCategoryRules || []);
     transaction.optimalCard = comparison.bestCard;
     transaction.rewardComparison = {
       usedDisplayName: comparison.usedDisplayName,
@@ -477,11 +471,12 @@ export function analyzeTransactionRewards(
       usedCardMatched: comparison.usedCardMatched,
       usedCardMatchConfidence: comparison.usedCardMatchConfidence,
       usedCardMatchSource: comparison.usedCardMatchSource,
+      potentialExcluded,
     };
     transaction.usedOptimal = comparison.usedOptimal;
 
     if (comparison.usedOptimal) optimalTxns += 1;
-    else if (shouldHighlightRewardMiss(comparison)) {
+    else if (shouldHighlightRewardMiss(transaction.rewardComparison)) {
       totalMissedValue += comparison.incrementalRewardValue;
       badTxns += 1;
     }

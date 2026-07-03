@@ -1,10 +1,11 @@
 import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
 import type { RewardOffer } from "../rewardOffers.js";
+import type { MerchantCategoryRule } from "../tabs/transactionFeed/merchantCategoryRules";
 import type { TransactionRecord } from "../tabs/transactionFeed/types";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import { fromCents, toCents } from "../moneyMath.js";
-import { shouldHighlightRewardMiss } from "../tabs/transactionFeed/helpers";
+import { getCategoryLabel, shouldHighlightRewardMiss } from "../tabs/transactionFeed/helpers";
 import { analyzeTransactionRewards } from "../tabs/transactionFeed/derived";
 
 export type ValueProofPeriod = "ytd" | "all_time";
@@ -27,6 +28,15 @@ export interface SignupBonusArchiveEntry {
   archivedAt?: string | null;
 }
 
+export interface ValueProofTransactionDetail {
+  id: string; date?: string;
+  amountCents: number;
+  cardUsed: string;
+  bestCardName?: string | null;
+  actualRewardCents: number; optimalRewardCents?: number; missedCents?: number;
+  earningMath: string; deltaMath?: string;
+}
+
 export interface ValueProofLineItem {
   id: string;
   component: ValueProofComponent;
@@ -37,6 +47,12 @@ export interface ValueProofLineItem {
   source: string;
   ts?: number;
   estimated?: boolean;
+  merchantKey?: string;
+  merchantExclusionPattern?: string;
+  transactionCount?: number;
+  transactionDetails?: ValueProofTransactionDetail[];
+  remainderLines?: ValueProofLineItem[];
+  isRemainder?: boolean;
 }
 
 export interface ValueProofComponentSummary {
@@ -61,6 +77,7 @@ export interface BuildValueProofInput {
   cards?: PortfolioCard[] | null;
   customValuations?: CustomValuations | null;
   activeOffers?: RewardOffer[] | null;
+  merchantCategoryRules?: MerchantCategoryRule[] | null;
   signupBonusArchive?: SignupBonusArchiveEntry[] | null;
   deletedRenewalKeys?: Iterable<string> | string[] | null;
   explicitSavingsOutcomes?: ExplicitSavingsOutcome[] | null;
@@ -76,7 +93,7 @@ const COMPONENT_ORDER: ValueProofComponent[] = [
   "move_savings",
   "missed_rewards",
 ];
-const MISSED_REWARD_BREAKDOWN_LIMIT = 4;
+const MERCHANT_REWARD_BREAKDOWN_LIMIT = 4;
 
 function cleanCents(value: number) {
   if (!Number.isFinite(value)) return 0;
@@ -136,6 +153,48 @@ function compactCurrency(cents: number) {
   }).format(dollars);
 }
 
+function formatEffectiveYield(value: number) {
+  const normalized = Math.max(0, Number(value) || 0);
+  const rounded = Math.round(normalized * 100) / 100;
+  return `${rounded.toLocaleString("en-US", {
+    minimumFractionDigits: rounded % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: rounded % 1 === 0 ? 0 : 2,
+  })}% effective rewards`;
+}
+
+function getMerchantKey(label: string) {
+  return normalizeMerchantName(label) || label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function buildRewardTransactionDetail(
+  transaction: TransactionRecord,
+  comparison: NonNullable<TransactionRecord["rewardComparison"]>,
+  kind: ValueProofLineKind
+): ValueProofTransactionDetail {
+  const actualRewardCents = cleanCents(toCents(comparison.actualRewardValue));
+  const optimalRewardCents = cleanCents(toCents(comparison.optimalRewardValue));
+  const missedCents = cleanCents(toCents(comparison.incrementalRewardValue));
+  const usedCard = sourceLabel(comparison.usedDisplayName, "Used payment method");
+  const bestCardName = sourceLabel(transaction.optimalCard?.name, "Best known card");
+  const categoryLabel = getCategoryLabel(transaction.category, transaction.description).toLowerCase();
+  const earningMath = `${formatEffectiveYield(comparison.actualYield)} on ${categoryLabel} with ${usedCard} -> ${compactCurrency(actualRewardCents)} est.`;
+  const detail: ValueProofTransactionDetail = {
+    id: String(transaction.id || `${transaction.date}:${transaction.amount}:${usedCard}`),
+    date: transaction.date,
+    amountCents: cleanCents(toCents(transaction.amount)),
+    cardUsed: usedCard,
+    bestCardName,
+    actualRewardCents,
+    optimalRewardCents,
+    earningMath,
+  };
+  if (kind === "missed") {
+    detail.missedCents = missedCents;
+    detail.deltaMath = `earned ${compactCurrency(actualRewardCents)} on ${usedCard}; ${bestCardName} would have earned ${compactCurrency(optimalRewardCents)} -> missed ${compactCurrency(missedCents)} est.`;
+  }
+  return detail;
+}
+
 function normalizeArchiveEntries(value: BuildValueProofInput["signupBonusArchive"]) {
   return Array.isArray(value) ? value.filter((entry): entry is SignupBonusArchiveEntry => Boolean(entry && typeof entry === "object")) : [];
 }
@@ -168,32 +227,42 @@ function pluralizePurchase(count: number) {
   return `${count} purchase${count === 1 ? "" : "s"}`;
 }
 
-function groupMissedRewardLines(lines: ValueProofLineItem[]) {
-  type MissedRewardMerchantGroup = {
+export function aggregateValueProofMerchantLines(
+  lines: ValueProofLineItem[],
+  component: Extract<ValueProofComponent, "realized_rewards" | "missed_rewards">,
+  limit = MERCHANT_REWARD_BREAKDOWN_LIMIT
+) {
+  type RewardMerchantGroup = {
+    key: string;
     label: string;
     cents: number;
     count: number;
     source: string;
     ts: number | undefined;
     unknownUsedCard: boolean;
+    details: ValueProofTransactionDetail[];
   };
-  const groups = new Map<string, MissedRewardMerchantGroup>();
+  const groups = new Map<string, RewardMerchantGroup>();
+  const kind: ValueProofLineKind = component === "missed_rewards" ? "missed" : "found";
 
   for (const line of lines) {
-    const normalized = normalizeMerchantName(line.label) || line.label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const normalized = getMerchantKey(line.label);
     const key = normalized || line.label || line.id;
     const existing = groups.get(key) || {
+      key,
       label: line.label,
       cents: 0,
       count: 0,
       source: line.source,
       ts: line.ts,
       unknownUsedCard: false,
+      details: [],
     };
     existing.cents += line.cents;
-    existing.count += 1;
+    existing.count += line.transactionCount || 1;
     existing.ts = Math.max(existing.ts || 0, line.ts || 0) || existing.ts;
     existing.unknownUsedCard ||= /used card not confirmed/i.test(line.detail);
+    existing.details.push(...(line.transactionDetails || []));
     groups.set(key, existing);
   }
 
@@ -202,45 +271,61 @@ function groupMissedRewardLines(lines: ValueProofLineItem[]) {
     if (valueSort !== 0) return valueSort;
     return left[1].label.localeCompare(right[1].label, undefined, { sensitivity: "base" });
   });
-  const visibleGroups = sortedGroups.slice(0, MISSED_REWARD_BREAKDOWN_LIMIT);
-  const hiddenGroups = sortedGroups.slice(MISSED_REWARD_BREAKDOWN_LIMIT);
-  const nextLines = visibleGroups.map(([key, group]) => ({
-    id: `missed:merchant:${key}`,
-    component: "missed_rewards" as const,
-    kind: "missed" as const,
+  const visibleGroups = sortedGroups.slice(0, limit);
+  const hiddenGroups = sortedGroups.slice(limit);
+  const toLine = ([key, group]: [string, RewardMerchantGroup]): ValueProofLineItem => ({
+    id: `${kind}:merchant:${key}`,
+    component,
+    kind,
     cents: cleanCents(group.cents),
     label: group.label,
     detail: `${pluralizePurchase(group.count)} · ${compactCurrency(cleanCents(group.cents))} est.${group.unknownUsedCard ? " Used card not confirmed; conservative baseline." : ""}`,
     source: group.source || "Stored ledger",
     ...(group.ts ? { ts: group.ts } : {}),
     estimated: true,
-  }));
+    merchantKey: group.key,
+    ...(component === "missed_rewards" ? { merchantExclusionPattern: group.key } : {}),
+    transactionCount: group.count,
+    transactionDetails: group.details.sort((left, right) => String(right.date || "").localeCompare(String(left.date || ""))),
+  });
+  const nextLines = visibleGroups.map(toLine);
 
   if (hiddenGroups.length > 0) {
-    const hiddenCents = hiddenGroups.reduce((sum, [, group]) => sum + group.cents, 0);
-    const hiddenPurchases = hiddenGroups.reduce((sum, [, group]) => sum + group.count, 0);
+    const remainderLines = hiddenGroups.map(toLine);
+    const hiddenCents = remainderLines.reduce((sum, line) => sum + line.cents, 0);
+    const hiddenPurchases = remainderLines.reduce((sum, line) => sum + (line.transactionCount || 0), 0);
     nextLines.push({
-      id: "missed:merchant:remainder",
-      component: "missed_rewards",
-      kind: "missed",
+      id: `${kind}:merchant:remainder`,
+      component,
+      kind,
       cents: cleanCents(hiddenCents),
       label: `+${hiddenGroups.length} more`,
       detail: `${pluralizePurchase(hiddenPurchases)} · ${compactCurrency(cleanCents(hiddenCents))} est.`,
       source: "Stored ledger",
       estimated: true,
+      transactionCount: hiddenPurchases,
+      transactionDetails: remainderLines.flatMap((line) => line.transactionDetails || []),
+      remainderLines,
+      isRemainder: true,
     });
   }
 
   return nextLines;
 }
 
-function aggregateMissedRewardComponent(component: ValueProofComponentSummary): ValueProofComponentSummary {
-  if (component.component !== "missed_rewards" || component.lines.length === 0) return component;
-  const missedLines = component.lines.filter((line) => line.kind === "missed");
-  const otherLines = component.lines.filter((line) => line.kind !== "missed");
+function aggregateRewardComponent(component: ValueProofComponentSummary): ValueProofComponentSummary {
+  if (!["realized_rewards", "missed_rewards"].includes(component.component) || component.lines.length === 0) return component;
+  const rewardLines = component.lines.filter((line) => line.kind === (component.component === "missed_rewards" ? "missed" : "found"));
+  const otherLines = component.lines.filter((line) => !rewardLines.includes(line));
   return {
     ...component,
-    lines: [...otherLines, ...groupMissedRewardLines(missedLines)],
+    lines: [
+      ...otherLines,
+      ...aggregateValueProofMerchantLines(
+        rewardLines,
+        component.component as Extract<ValueProofComponent, "realized_rewards" | "missed_rewards">
+      ),
+    ],
   };
 }
 
@@ -270,6 +355,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
   const transactions = Array.isArray(input.transactions) ? input.transactions : [];
   const customValuations = input.customValuations || {};
   const activeOffers = Array.isArray(input.activeOffers) ? input.activeOffers : [];
+  const merchantCategoryRules = Array.isArray(input.merchantCategoryRules) ? input.merchantCategoryRules : [];
   const componentMap = new Map<ValueProofComponent, ValueProofComponentSummary>(
     COMPONENT_ORDER.map((component) => [component, { component, foundCents: 0, missedCents: 0, lines: [] }])
   );
@@ -285,6 +371,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
         referenceDate,
         ...(period === "ytd" ? { dateFrom: `${referenceDate.getFullYear()}-01-01` } : {}),
         dateTo: referenceDateKey,
+        merchantCategoryRules,
       }
     );
 
@@ -307,6 +394,9 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
             source: "Stored ledger",
             ...(ts ? { ts } : {}),
             estimated: true,
+            merchantKey: getMerchantKey(transactionLabel(transaction, "Card rewards")),
+            transactionCount: 1,
+            transactionDetails: [buildRewardTransactionDetail(transaction, comparison, "found")],
           });
         }
       }
@@ -325,6 +415,10 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
             source: "Stored ledger",
             ...(ts ? { ts } : {}),
             estimated: true,
+            merchantKey: getMerchantKey(transactionLabel(transaction, "Missed rewards")),
+            merchantExclusionPattern: getMerchantKey(transactionLabel(transaction, "Missed rewards")),
+            transactionCount: 1,
+            transactionDetails: [buildRewardTransactionDetail(transaction, comparison, "missed")],
           });
         }
       }
@@ -389,7 +483,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
   }
 
   const components = (COMPONENT_ORDER.map((component) => componentMap.get(component)).filter(Boolean) as ValueProofComponentSummary[])
-    .map(aggregateMissedRewardComponent);
+    .map(aggregateRewardComponent);
   const foundLines = components.flatMap((component) => component.lines.filter((line) => line.kind === "found"));
   const missedLines = components.flatMap((component) => component.lines.filter((line) => line.kind === "missed"));
   return {
