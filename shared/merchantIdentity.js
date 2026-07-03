@@ -127,7 +127,7 @@ const BRAND_ALIASES = {
   citi_travel: ["citi travel"],
   aadvantage_hotels: ["aadvantage hotels", "aadvantagehotels"],
   aadvantage_cars: ["aadvantage cars", "aadvantagecars"],
-  clearplus: ["clear plus", "clear+"],
+  clearplus: ["clear plus"],
   globalentry: ["global entry", "nexus"],
   tsaprecheck: ["tsa precheck", "tsa pre check"],
   expedia: ["expedia"],
@@ -141,9 +141,9 @@ const BRAND_ALIASES = {
   netflix: ["netflix"],
   spotify: ["spotify", "spot premium", "spot"],
   hulu: ["hulu"],
-  disneyplus: ["disney plus", "disney+"],
+  disneyplus: ["disney plus"],
   max: ["hbo max", "max streaming"],
-  paramountplus: ["paramount plus", "paramount+"],
+  paramountplus: ["paramount plus"],
   peacock: ["peacock tv", "peacock premium"],
   icloud: ["icloud", "icloud+", "apple icloud", "icloud storage"],
   appletv: ["apple tv+", "apple tv plus", "apple tv"],
@@ -858,12 +858,13 @@ export function normalizeMerchantName(rawName, optionalContext = {}) {
     .trim();
 }
 
-function includesAny(normalized, values) {
-  return values.some((value) => normalized.includes(value));
-}
-
 function escapeRegex(value) {
   return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function includesAny(normalized, values) {
+  normalized = ` ${normalized} `;
+  return values.some((value) => normalized.includes(` ${normalizeMerchantString(value)} `));
 }
 
 function includesCategoryKeyword(normalized, keyword) {
@@ -885,11 +886,13 @@ function inferCategoryFromMcc(mcc) {
 function inferBrand(normalizedName) {
   let bestBrand = null;
   let bestLength = 0;
+  normalizedName = ` ${normalizedName} `;
   for (const [brand, aliases] of Object.entries(BRAND_ALIASES)) {
     for (const alias of aliases) {
-      if (normalizedName.includes(alias) && alias.length > bestLength) {
+      const normalizedAlias = normalizeMerchantString(alias);
+      if (normalizedName.includes(` ${normalizedAlias} `) && normalizedAlias.length > bestLength) {
         bestBrand = brand;
-        bestLength = alias.length;
+        bestLength = normalizedAlias.length;
       }
     }
   }

@@ -52,6 +52,24 @@ describe("qualifiesFoundMoneyProof", () => {
     ).toBe(false);
   });
 
+  it("does not qualify when the only renewal tombstones are still charging", () => {
+    const display = buildValueProof({
+      period: "all_time",
+      referenceDate: "2026-07-01",
+      deletedRenewalKeys: ["merchant:hulu|amount:1899"],
+      transactions: [
+        { id: "hulu-1", date: "2026-04-14", amount: 18.99, merchantName: "Hulu", category: "streaming" },
+        { id: "hulu-2", date: "2026-05-14", amount: 18.99, merchantName: "Hulu", category: "streaming" },
+        { id: "hulu-3", date: "2026-06-14", amount: 18.99, merchantName: "Hulu", category: "streaming" },
+      ],
+    });
+
+    expect(display.totalFoundCents).toBe(0);
+    expect(
+      qualifiesFoundMoneyProof(valueProof(display, { minDisplayCents: 1 }), { minRewardsCents: 1, minSavingsCents: 1 })
+    ).toBe(false);
+  });
+
   it("honors the shared minimum display threshold", () => {
     expect(
       qualifiesFoundMoneyProof(

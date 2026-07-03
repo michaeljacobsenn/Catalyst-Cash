@@ -189,8 +189,8 @@ describe("ValueProofCard breakdown", () => {
         kind: "found",
         cents: 2000,
         label: "Hulu",
-        detail: "$20 avoided renewal charge · one cycle counted",
-        source: "Renewal tombstone",
+        detail: "Billing stopped — one estimated $20 charge avoided",
+        source: "Cancelled renewals",
         estimated: true,
       };
       const removedLine: ValueProofLineItem = {
@@ -199,8 +199,8 @@ describe("ValueProofCard breakdown", () => {
         kind: "found",
         cents: 68200,
         label: "Acura Loan Payment",
-        detail: "Not counted · Loan, card, or transfer-style payment — not a countable service",
-        source: "Renewal tombstone",
+        detail: "Loan, card, or transfer-style payment — not a countable service",
+        source: "Cancelled renewals",
         estimated: true,
       };
       const display: ValueProofResult = {
@@ -217,13 +217,22 @@ describe("ValueProofCard breakdown", () => {
 
       renderCard(display);
 
-      const amountCell = [...document.querySelectorAll("div")].find((node) => node.textContent === "$20 est." && node.childElementCount === 0);
+      const amountCell = [...document.querySelectorAll("div")].find((node) => node.textContent === "$20" && node.childElementCount === 0);
       expect(amountCell).toBeTruthy();
-      expect(amountCell?.textContent).toBe("$20 est.");
+      expect(amountCell?.textContent).toBe("$20");
       const countedChip = [...document.querySelectorAll("div")].find((node) => node.textContent === "Counted" && node.childElementCount === 0);
-      expect(countedChip).toBeTruthy();
-      expect(document.body.textContent).toContain("Removed items · not counted");
-      expect(document.body.textContent).toContain("Not counted · Loan, card, or transfer-style payment — not a countable service");
+      expect(countedChip).toBeFalsy();
+      expect(document.body.textContent).toContain("1 item not counted · Why?");
+      expect(document.body.textContent).not.toContain("Removed items · not counted");
+      expect(document.body.textContent).not.toContain("Loan, card, or transfer-style payment — not a countable service");
+
+      act(() => {
+        buttonContaining("1 item not counted").click();
+      });
+
+      expect(document.body.textContent).toContain("Loan, card, or transfer-style payment — not a countable service");
+      const removedAmountCell = [...document.querySelectorAll("div")].find((node) => node.textContent === "$682" && node.childElementCount === 0);
+      expect(removedAmountCell?.outerHTML).not.toContain("line-through");
 
       const renewalSection = [...document.querySelectorAll("section")].find((node) => node.textContent?.includes("Renewal savings"));
       expect(renewalSection?.outerHTML).toMatchSnapshot();
@@ -251,7 +260,9 @@ describe("ValueProofCard breakdown", () => {
 
     renderCard(allTime, { ytd: emptyYtd, allTime, minDisplayCents: 500 });
 
-    expect(document.body.textContent).toContain("All-time · shown because YTD is under $5");
+    expect(document.body.textContent).toContain("All-time");
+    expect(document.body.textContent).toContain("Nothing counted yet this year");
+    expect(document.body.textContent).not.toContain("YTD is under $5");
     expect(document.body.textContent).not.toContain("below the display threshold; this card is showing all-time");
   });
 });

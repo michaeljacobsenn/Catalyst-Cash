@@ -320,8 +320,16 @@ describe("value proof model", () => {
       "Acura Loan Payment",
       "Sirius Xm",
     ]);
-    expect(renewalComponent?.uncountedLines?.every((line) => line.detail.startsWith("Not counted"))).toBe(true);
+    expect(renewalComponent?.uncountedLines?.map((line) => line.detail)).toEqual([
+      "No repeat charges found for this item",
+      "Loan, card, or transfer-style payment — not a countable service",
+      "No repeat charges found for this item",
+    ]);
     expect(result.foundLines.map((line) => line.label)).toEqual(["Hulu"]);
+    expect(result.foundLines[0]).toMatchObject({
+      detail: "Billing stopped — one estimated $18.99 charge avoided",
+      source: "Cancelled renewals",
+    });
   });
 
   it("counts a cancelled tracked renewal once without double-counting its explicit outcome", () => {

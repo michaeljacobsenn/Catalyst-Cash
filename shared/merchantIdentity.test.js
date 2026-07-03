@@ -35,10 +35,20 @@ describe("shared merchant identity", () => {
     ["HCTRA EZ TAG", "eztag"],
     ["XFINITY INTERNET AUTOPAY", "xfinity"],
     ["Trader Joe's", "traderjoes"],
+    ["Target", "target"],
     ["Shell", "shell"],
     ["AMZN Mktp US*123456", "amazon"],
+    ["Ring Monthly", "ring"],
+    ["RING.COM", "ring"],
   ])("normalizes %s to %s", (input, expected) => {
     expect(normalizeMerchantName(input)).toBe(expected);
+  });
+
+  it("does not match short brand aliases inside longer words", () => {
+    expect(normalizeMerchantName("SPRINGFIELD MOTO")).not.toBe("ring");
+    expect(inferMerchantIdentity({ merchantName: "SPRINGFIELD MOTO" })).toMatchObject({
+      merchantBrand: null,
+    });
   });
 
   it("keeps YouTube billing variants distinct where product identity matters", () => {
@@ -65,6 +75,8 @@ describe("shared merchant identity", () => {
 
   it.each([
     ["Trader Joe's", "traderjoes", "groceries"],
+    ["Target", "target", null],
+    ["Walmart Supercenter", "walmart", null],
     ["Xfinity Internet", "xfinity", "utilities"],
     ["Shell", "shell", "gas"],
     ["Verizon Mobile", "verizon", "utilities"],

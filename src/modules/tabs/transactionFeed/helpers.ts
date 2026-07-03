@@ -198,8 +198,8 @@ const NON_REWARD_DESCRIPTION_PATTERNS = [
 ];
 
 const PAYMENT_SHAPE_PATTERN = /\b(?:pmt|payment|paymnt|autopay|auto\s*pay|bill\s*pay|e-?pay|online\s+pay(?:ment)?)\b/i;
-const VEHICLE_FINANCE_BRAND_PATTERN = /\b(?:acura|honda|toyota|ford|ally|gm|hyundai|kia|nissan|mazda|subaru|tesla)\b/i;
-const CREDIT_CARD_PAYMENT_ISSUER_PATTERN = /\b(?:american\s+express|amex|bank\s+of\s+america|barclays|capital\s+one|chase|citi(?:bank|cards)?|citibank|discover|wells\s+fargo|synchrony|u\.?s\.?\s+bank|usaa|navy\s+federal|penfed|td\s+bank|fnbo|comenity|credit\s+one|apple\s+card|paypal\s+credit)\b/i;
+export const VEHICLE_FINANCE_BRAND_PATTERN = /\b(?:acura|honda|toyota|ford|ally|gm|hyundai|kia|nissan|mazda|subaru|tesla)\b/i;
+export const CREDIT_CARD_PAYMENT_ISSUER_PATTERN = /\b(?:american\s+express|amex|bank\s+of\s+america|barclays|capital\s+one|chase|citi(?:bank|cards)?|citibank|discover|wells\s+fargo|synchrony|u\.?s\.?\s+bank|usaa|navy\s+federal|penfed|td\s+bank|fnbo|comenity|credit\s+one|apple\s+card|paypal\s+credit)\b/i;
 const INVESTMENT_PROVIDER_PATTERN = /\b(?:vanguard|fidelity|charles\s+schwab|schwab|e\*?trade|etrade|robinhood|merrill(?:\s+lynch|\s+edge)?|td\s+ameritrade|ameritrade|betterment|wealthfront|sofi\s+invest|interactive\s+brokers|ibkr)\b/i;
 const INVESTMENT_ACTION_PATTERN = /\b(?:buy|purchase|investment|invest|brokerage|securities|trade|transfer|contribution|deposit|ach)\b/i;
 
@@ -291,6 +291,16 @@ export function getNormalizedCategoryKey(category: string | null | undefined, de
   if (!raw) return "other";
   const canonical = CATEGORY_ALIASES[raw] || raw;
   return canonical in CATEGORY_MAP ? canonical : "other";
+}
+
+export function isPaymentTransferOrLoanCategory(
+  category: string | null | undefined,
+  subcategory: string | null | undefined = "",
+  description: string | null | undefined = "",
+) {
+  const normalized = getNormalizedCategoryKey(category, description);
+  if (normalized === "payments" || normalized === "transfer") return true;
+  return /\b(?:loan|loans|payment|payments|transfer|transfers)\b/i.test(`${category || ""} ${subcategory || ""}`);
 }
 
 export function getCategoryLabel(category: string | null | undefined, description: string | null | undefined = "") {
@@ -453,6 +463,13 @@ function findUsedCard(txn: TransactionRewardInput, cards: PortfolioCard[]): Used
   return { card: null, confidence: "none", source: "none" };
 }
 
+function applySuperstoreRewardOverride(merchantIdentity: ReturnType<typeof inferMerchantIdentity>) {
+  if (merchantIdentity.merchantBrand === "target" || merchantIdentity.merchantBrand === "walmart") {
+    merchantIdentity.rewardCategory = "catch-all";
+  }
+  return merchantIdentity;
+}
+
 export function buildRewardComparison(
   txn: TransactionRewardInput,
   cards: PortfolioCard[],
@@ -463,14 +480,14 @@ export function buildRewardComparison(
     return null;
   }
 
-  const merchantIdentity = inferMerchantIdentity({
+  const merchantIdentity = applySuperstoreRewardOverride(inferMerchantIdentity({
     merchantId: txn.merchantId,
     merchantName: txn.merchantName || txn.description || txn.name || txn.accountName || "",
     description: txn.description || txn.name || txn.accountName || "",
     category: txn.category || "catch-all",
     subcategory: txn.subcategory || "",
     mcc: txn.merchantMcc,
-  });
+  }));
   const bestCard = getOptimalCard(cards, merchantIdentity.rewardCategory || txn.category || "catch-all", customValuations, {
     merchantIdentity,
     merchantId: txn.merchantId,
@@ -595,14 +612,14 @@ export function estimateRewardCapUsage(cards: PortfolioCard[], transactions: Tra
     const card = cardMap.get(linkedCardId);
     if (!card) return acc;
 
-    const merchantIdentity = inferMerchantIdentity({
+    const merchantIdentity = applySuperstoreRewardOverride(inferMerchantIdentity({
       merchantId: txn.merchantId,
       merchantName: txn.merchantName || txn.description || txn.name || txn.accountName || "",
       description: txn.description || txn.name || txn.accountName || "",
       category: txn.category || "catch-all",
       subcategory: txn.subcategory || "",
       mcc: txn.merchantMcc,
-    });
+    }));
     const rewardCategory = merchantIdentity.rewardCategory || txn.category || "catch-all";
     const rewardInfo = getCardMultiplier(card.name, rewardCategory, {}, { merchantIdentity });
     if (!rewardInfo.cap) return acc;

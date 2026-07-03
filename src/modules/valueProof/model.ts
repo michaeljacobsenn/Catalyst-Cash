@@ -83,6 +83,7 @@ export interface BuildValueProofInput {
   merchantCategoryRules?: MerchantCategoryRule[] | null;
   signupBonusArchive?: SignupBonusArchiveEntry[] | null;
   deletedRenewalKeys?: Iterable<string> | string[] | null;
+  deletedRenewalIntents?: Map<string, string> | Record<string, string> | null;
   trackedRenewals?: Renewal[] | null;
   explicitSavingsOutcomes?: ExplicitSavingsOutcome[] | null;
   period?: ValueProofPeriod;
@@ -418,9 +419,11 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
   if (period === "all_time") {
     const renewalLines = buildRenewalSavingsLineItems(evaluateRenewalTombstones({
       deletedRenewalKeys: input.deletedRenewalKeys,
+      deletedRenewalIntents: input.deletedRenewalIntents,
       transactions,
       trackedRenewals: input.trackedRenewals,
       explicitSavingsOutcomes: input.explicitSavingsOutcomes,
+      referenceDate,
     }));
     for (const line of renewalLines.counted) addLine(componentMap, line);
     if (renewalLines.removed.length > 0) {

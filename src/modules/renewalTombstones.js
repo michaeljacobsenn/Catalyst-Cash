@@ -1,6 +1,9 @@
 import { db } from "./utils.js";
 
 export const DELETED_RENEWAL_KEYS_STORAGE_KEY = "deleted-renewal-keys-v1";
+export const DELETED_RENEWAL_INTENTS_STORAGE_KEY = "deleted-renewal-intents-v1";
+
+const VALID_DELETED_RENEWAL_INTENTS = new Set(["deleted", "cancelled"]);
 
 function normalizeText(value) {
   return String(value || "")
@@ -22,6 +25,11 @@ function dueDayKey(value) {
   const parsed = new Date(`${String(value || "").split("T")[0]}T12:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return "unknown";
   return String(parsed.getUTCDate()).padStart(2, "0");
+}
+
+function normalizeIntent(value) {
+  const intent = String(value || "").trim().toLowerCase();
+  return VALID_DELETED_RENEWAL_INTENTS.has(intent) ? intent : "";
 }
 
 export function getRenewalTombstoneKeys(renewal = {}) {
@@ -59,22 +67,50 @@ export async function getDeletedRenewalKeys() {
   return new Set(Array.isArray(stored) ? stored.filter(Boolean).map(String) : []);
 }
 
-export async function recordDeletedRenewal(renewal) {
+export async function getDeletedRenewalIntents() {
+  const stored = await db.get(DELETED_RENEWAL_INTENTS_STORAGE_KEY).catch(() => ({}));
+  const entries = stored && typeof stored === "object" && !Array.isArray(stored) ? Object.entries(stored) : [];
+  return new Map(
+    entries
+      .map(([key, value]) => [String(key), normalizeIntent(value)])
+      .filter(([, intent]) => Boolean(intent))
+  );
+}
+
+export async function recordDeletedRenewal(renewal, options = {}) {
   const keys = getRenewalTombstoneKeys(renewal);
   if (!keys.length) return new Set();
   const deletedKeys = await getDeletedRenewalKeys();
   keys.forEach((key) => deletedKeys.add(key));
   await db.set(DELETED_RENEWAL_KEYS_STORAGE_KEY, Array.from(deletedKeys));
+  const intent = normalizeIntent(options.intent);
+  if (intent) {
+    const intents = await getDeletedRenewalIntents();
+    keys.forEach((key) => intents.set(key, intent));
+    await db.set(DELETED_RENEWAL_INTENTS_STORAGE_KEY, Object.fromEntries(intents));
+  }
   return deletedKeys;
+}
+
+export function recordRemovedRenewal(renewal) {
+  return recordDeletedRenewal(renewal, { intent: "deleted" });
+}
+
+export function recordCancelledRenewal(renewal) {
+  return recordDeletedRenewal(renewal, { intent: "cancelled" });
 }
 
 export async function clearDeletedRenewal(renewal) {
   const keys = getRenewalTombstoneKeys(renewal);
   if (!keys.length) return;
   const deletedKeys = await getDeletedRenewalKeys();
+  const intents = await getDeletedRenewalIntents();
   let changed = false;
+  let intentsChanged = false;
   keys.forEach((key) => {
     if (deletedKeys.delete(key)) changed = true;
+    if (intents.delete(key)) intentsChanged = true;
   });
   if (changed) await db.set(DELETED_RENEWAL_KEYS_STORAGE_KEY, Array.from(deletedKeys));
+  if (intentsChanged) await db.set(DELETED_RENEWAL_INTENTS_STORAGE_KEY, Object.fromEntries(intents));
 }

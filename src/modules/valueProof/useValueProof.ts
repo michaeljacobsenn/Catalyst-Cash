@@ -103,10 +103,13 @@ export function useValueProof() {
       import("../storedTransactions.js").then((mod) => mod.getHydratedStoredTransactions().catch(() => ({ data: [] }))),
       db.get(ACTIVE_OFFERS_KEY).catch(() => []),
       db.get(SIGNUP_BONUS_ARCHIVE_KEY).catch(() => []),
-      import("../renewalTombstones.js").then((mod) => mod.getDeletedRenewalKeys().catch(() => new Set<string>())),
+      import("../renewalTombstones.js").then(async (mod) => ({
+        keys: await mod.getDeletedRenewalKeys().catch(() => new Set<string>()),
+        intents: await mod.getDeletedRenewalIntents().catch(() => new Map<string, string>()),
+      })),
       import("../subscriptionSavingsOutcomes.js").then((mod) => mod.loadExplicitSavingsOutcomeProvider().catch(() => [])),
       loadMerchantCategoryRules().catch(() => []),
-    ]).then(([model, rewardOffers, storedTransactions, rawOffers, signupBonusArchive, deletedRenewalKeys, explicitSavingsOutcomes, merchantCategoryRules]) => {
+    ]).then(([model, rewardOffers, storedTransactions, rawOffers, signupBonusArchive, deletedRenewalTombstones, explicitSavingsOutcomes, merchantCategoryRules]) => {
       if (cancelled) return;
       const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
       const activeOffers = rewardOffers.hydrateRewardOffersWithTransactions(rewardOffers.normalizeRewardOffers(rawOffers), transactions as never[]);
@@ -117,7 +120,8 @@ export function useValueProof() {
         activeOffers,
         merchantCategoryRules,
         signupBonusArchive: Array.isArray(signupBonusArchive) ? signupBonusArchive : [],
-        deletedRenewalKeys,
+        deletedRenewalKeys: deletedRenewalTombstones.keys,
+        deletedRenewalIntents: deletedRenewalTombstones.intents,
         trackedRenewals: renewals,
         explicitSavingsOutcomes,
       };

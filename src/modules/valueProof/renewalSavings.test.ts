@@ -4,8 +4,8 @@ import type { TransactionRecord } from "../tabs/transactionFeed/types";
 import { getRenewalTombstoneKeys } from "../renewalTombstones.js";
 import { RENEWAL_REMOVED_REASONS, evaluateRenewalTombstones } from "./renewalSavings";
 
-function txn(id: string, date: string, amount: number, merchantName: string): TransactionRecord {
-  return { id, date, amount, merchantName, category: "catch-all", description: merchantName };
+function txn(id: string, date: string, amount: number, merchantName: string, overrides: Partial<TransactionRecord> = {}): TransactionRecord {
+  return { id, date, amount, merchantName, category: "catch-all", description: merchantName, ...overrides };
 }
 
 const huluTransactions = [
@@ -37,7 +37,7 @@ const cancelledGym: Renewal = {
 };
 
 describe("evaluateRenewalTombstones", () => {
-  it("counts a tombstone once at one cycle when the item has recurrence evidence", () => {
+  it("counts a tombstone once at one cycle when recurring charges have stopped", () => {
     const result = evaluateRenewalTombstones({
       deletedRenewalKeys: [
         "merchant:hulu|amount:1899",
@@ -46,21 +46,53 @@ describe("evaluateRenewalTombstones", () => {
         "id:rec-hulu",
       ],
       transactions: huluTransactions,
+      referenceDate: "2026-06-11",
     });
 
     expect(result.counted).toEqual([{ merchantKey: "hulu", label: "Hulu", amountCents: 1899 }]);
     expect(result.removed).toEqual([]);
   });
 
+  it("does not count recurrence evidence while the next charge is still inside the expected window", () => {
+    const result = evaluateRenewalTombstones({
+      deletedRenewalKeys: ["merchant:hulu|amount:1899"],
+      transactions: huluTransactions,
+      referenceDate: "2026-05-20",
+    });
+
+    expect(result.counted).toEqual([]);
+    expect(result.removed).toEqual([
+      expect.objectContaining({ merchantKey: "hulu", amountCents: 1899, reason: RENEWAL_REMOVED_REASONS.stillCharging }),
+    ]);
+  });
+
   it("never counts loan-style payments as savings even when they recur", () => {
     const result = evaluateRenewalTombstones({
       deletedRenewalKeys: ["merchant:acura loan payment|amount:68200"],
       transactions: acuraTransactions,
+      referenceDate: "2026-06-11",
     });
 
     expect(result.counted).toEqual([]);
     expect(result.removed).toEqual([
       expect.objectContaining({ amountCents: 68200, reason: RENEWAL_REMOVED_REASONS.paymentLike }),
+    ]);
+  });
+
+  it("uses evidencing transaction categories to catch bare vehicle-finance tombstones", () => {
+    const result = evaluateRenewalTombstones({
+      deletedRenewalKeys: ["merchant:acura|amount:68200"],
+      transactions: [
+        txn("acura-1", "2026-02-01", 682, "Acura", { category: "payments" }),
+        txn("acura-2", "2026-03-01", 682, "Acura", { category: "payments" }),
+        txn("acura-3", "2026-04-01", 682, "Acura", { category: "payments" }),
+      ],
+      referenceDate: "2026-06-11",
+    });
+
+    expect(result.counted).toEqual([]);
+    expect(result.removed).toEqual([
+      expect.objectContaining({ merchantKey: "acura", reason: RENEWAL_REMOVED_REASONS.paymentLike }),
     ]);
   });
 
@@ -90,6 +122,7 @@ describe("evaluateRenewalTombstones", () => {
         "merchant:siriusxm radio|amount:1699",
       ],
       transactions: siriusTransactions,
+      referenceDate: "2026-06-11",
     });
 
     expect(result.counted).toHaveLength(1);
@@ -129,6 +162,53 @@ describe("evaluateRenewalTombstones", () => {
     expect(result.counted).toEqual([]);
     expect(result.removed).toEqual([
       expect.objectContaining({ reason: RENEWAL_REMOVED_REASONS.stillTracked }),
+    ]);
+  });
+
+  it("matches active tracked renewals by canonical merchant subset, not exact tombstone key", () => {
+    const result = evaluateRenewalTombstones({
+      deletedRenewalKeys: ["merchant:acura|amount:68200"],
+      trackedRenewals: [
+        {
+          id: "ren-acura",
+          name: "Acura ZDX",
+          amount: 682,
+          interval: 1,
+          intervalUnit: "months",
+          status: "active",
+          nextDue: "2026-07-08",
+        },
+      ],
+      transactions: [
+        txn("acura-1", "2026-04-08", 682, "Acura"),
+        txn("acura-2", "2026-05-08", 682, "Acura"),
+        txn("acura-3", "2026-06-08", 682, "Acura"),
+      ],
+      referenceDate: "2026-07-03",
+    });
+
+    expect(result.counted).toEqual([]);
+    expect(result.removed).toEqual([
+      expect.objectContaining({ merchantKey: "acura", amountCents: 68200, reason: RENEWAL_REMOVED_REASONS.stillTracked }),
+    ]);
+  });
+
+  it("requires confirmed recurring evidence before deleted-intent tombstones can count", () => {
+    const key = "merchant:city electric utility|amount:10000";
+    const result = evaluateRenewalTombstones({
+      deletedRenewalKeys: [key],
+      deletedRenewalIntents: { [key]: "deleted" },
+      transactions: [
+        txn("utility-1", "2026-01-11", 60, "City Electric Utility", { category: "Utilities" }),
+        txn("utility-2", "2026-02-10", 100, "City Electric Utility", { category: "Utilities" }),
+        txn("utility-3", "2026-03-11", 130, "City Electric Utility", { category: "Utilities" }),
+      ],
+      referenceDate: "2026-06-11",
+    });
+
+    expect(result.counted).toEqual([]);
+    expect(result.removed).toEqual([
+      expect.objectContaining({ merchantKey: "city electric utility", reason: RENEWAL_REMOVED_REASONS.noRecurrence }),
     ]);
   });
 });

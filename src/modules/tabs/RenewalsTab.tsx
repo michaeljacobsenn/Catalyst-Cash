@@ -45,7 +45,7 @@ import {
 import { shouldShowGating } from "../subscription.js";
 import { useSubscriptions } from "../useSubscriptions.js";
 import { fmt } from "../utils.js";
-import { clearDeletedRenewal,recordDeletedRenewal } from "../renewalTombstones.js";
+import { clearDeletedRenewal, recordCancelledRenewal, recordRemovedRenewal } from "../renewalTombstones.js";
 import {
   loadSubscriptionSavingsOutcomes,
   recordSubscriptionSavingsOutcome,
@@ -664,7 +664,7 @@ export default memo(function RenewalsTab({
       const renewalToDelete =
         renewalIndex != null && renewalIndex >= 0 ? (renewals || [])[renewalIndex] : null;
       const deletionTarget = renewalToDelete || item;
-      await recordDeletedRenewal(deletionTarget).catch(() => {});
+      await recordRemovedRenewal(deletionTarget).catch(() => {});
       const deletedId = String(deletionTarget?.id || "").trim();
       setRenewals(prev =>
         (prev || []).filter((renewal, idx) =>
@@ -722,7 +722,7 @@ export default memo(function RenewalsTab({
       if (!window.confirm(`Mark "${item.name}" cancelled?`)) return;
       const today = new Date().toISOString().slice(0, 10);
       const renewalToCancel = (renewals || [])[renewalIndex] || item;
-      void recordDeletedRenewal(renewalToCancel).catch(() => {});
+      void recordCancelledRenewal(renewalToCancel).catch(() => {});
       const beforeCents = annualizeRenewalCents(amountToCents(renewalToCancel.amount), renewalToCancel.interval, renewalToCancel.intervalUnit);
       recordSavingsOutcome({
         kind: "cancelled",

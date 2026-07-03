@@ -57,8 +57,7 @@ function componentTitle(component: string) {
 }
 
 function lineAmount(line: ValueProofLineItem, privacyMode: boolean) {
-  const suffix = line.estimated ? " est." : "";
-  return `${displayMoney(line.cents, privacyMode)}${suffix}`;
+  return displayMoney(line.cents, privacyMode);
 }
 
 function merchantRowLabel(line: ValueProofLineItem) {
@@ -115,7 +114,6 @@ function BreakdownRow({ line, privacyMode, expanded, onToggle, details, uncounte
           fontFamily: T.font.mono,
           whiteSpace: "nowrap",
           textAlign: "right",
-          textDecoration: uncounted ? "line-through" : "none",
         }}
       >
         {lineAmount(line, privacyMode)}
@@ -141,9 +139,7 @@ function BreakdownRow({ line, privacyMode, expanded, onToggle, details, uncounte
           {expanded ? "Hide" : "Details"}
         </button>
       ) : (
-        <div style={{ fontSize: 10, fontWeight: 850, color: uncounted ? T.text.dim : T.accent.emerald, fontFamily: T.font.mono, whiteSpace: "nowrap" }}>
-          {uncounted ? "Not counted" : "Counted"}
-        </div>
+        <div aria-hidden="true" />
       )}
       {expanded && details ? details : null}
     </div>
@@ -162,12 +158,12 @@ function sectionSourceNote(component: ValueProofComponentSummary) {
 export default function ValueProofCard({ valueProof, privacyMode = false }: ValueProofCardProps) {
   const [open, setOpen] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Record<string, number>>({});
+  const [expandedUncounted, setExpandedUncounted] = useState<Record<string, boolean>>({});
   const [excludingRows, setExcludingRows] = useState<Record<string, boolean>>({});
   const { display, ytd, allTime } = valueProof;
   if (!valueProof.shouldDisplay || valueProof.loading) return null;
 
   const isDemo = display.excludedDemo;
-  const minDisplayCents = Math.max(0, Math.round(Number(valueProof.minDisplayCents) || 0));
   const usingAllTimeFallback = ytd.period === "ytd" && display.period !== "ytd";
   const amount = displayMoney(display.totalFoundCents, privacyMode);
   const dashboardCopy = valueProof.config?.copyTemplates?.dashboard || "Tracked value identified: {amount}.";
@@ -196,6 +192,13 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
     setExpandedRows((previous) => ({
       ...previous,
       [lineId]: Math.min((previous[lineId] || DETAIL_PAGE_SIZE) + DETAIL_PAGE_SIZE, Number.MAX_SAFE_INTEGER),
+    }));
+  };
+
+  const toggleUncounted = (component: ValueProofComponentSummary) => {
+    setExpandedUncounted((previous) => ({
+      ...previous,
+      [component.component]: !previous[component.component],
     }));
   };
 
@@ -349,10 +352,9 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
                   {isDemo ? "Demo excluded" : displayMoney(display.totalFoundCents, privacyMode)}
                 </div>
                 {!isDemo ? (
-                  <div style={{ marginTop: 4, fontSize: 12, color: T.text.secondary }}>
-                    {usingAllTimeFallback
-                      ? `All-time · shown because YTD is under ${minDisplayCents > 0 ? formatCents(minDisplayCents) : "the display threshold"}`
-                      : `${periodLabel} counted value · all-time ${displayMoney(allTime.totalFoundCents, privacyMode)}`}
+                  <div style={{ marginTop: 4, display: "grid", gap: 2, fontSize: 12, color: T.text.secondary }}>
+                    <div>{usingAllTimeFallback ? "All-time" : `${periodLabel} counted value · all-time ${displayMoney(allTime.totalFoundCents, privacyMode)}`}</div>
+                    {usingAllTimeFallback ? <div style={{ color: T.text.dim }}>Nothing counted yet this year</div> : null}
                   </div>
                 ) : null}
               </div>
@@ -397,19 +399,44 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
                       ))}
                       {(component.uncountedLines?.length ?? 0) > 0 ? (
                         <>
-                          <div style={{ marginTop: 4, fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase" }}>
-                            Removed items · not counted
-                          </div>
-                          {component.uncountedLines?.map((line) => (
-                            <BreakdownRow
-                              key={line.id}
-                              line={line}
-                              privacyMode={privacyMode}
-                              expanded={false}
-                              onToggle={() => {}}
-                              uncounted
-                            />
-                          ))}
+                          <button
+                            type="button"
+                            aria-expanded={Boolean(expandedUncounted[component.component])}
+                            onClick={() => toggleUncounted(component)}
+                            style={{
+                              marginTop: 4,
+                              border: `1px solid ${T.border.subtle}`,
+                              borderRadius: 6,
+                              background: "transparent",
+                              color: T.text.secondary,
+                              display: "flex",
+                              justifyContent: "space-between",
+                              gap: 10,
+                              alignItems: "center",
+                              padding: "7px 8px",
+                              textAlign: "left",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <span style={{ minWidth: 0, fontSize: 11, fontWeight: 850 }}>
+                              {component.uncountedLines?.length} item{component.uncountedLines?.length === 1 ? "" : "s"} not counted · Why?
+                            </span>
+                            <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono }}>
+                              {expandedUncounted[component.component] ? "Hide" : "Details"}
+                            </span>
+                          </button>
+                          {expandedUncounted[component.component] ? (
+                            component.uncountedLines?.map((line) => (
+                              <BreakdownRow
+                                key={line.id}
+                                line={line}
+                                privacyMode={privacyMode}
+                                expanded={false}
+                                onToggle={() => {}}
+                                uncounted
+                              />
+                            ))
+                          ) : null}
                         </>
                       ) : null}
                     </section>

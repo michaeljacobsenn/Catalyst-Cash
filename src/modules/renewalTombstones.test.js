@@ -14,8 +14,11 @@ vi.mock("./utils.js", () => ({
 }));
 
 import {
+  DELETED_RENEWAL_INTENTS_STORAGE_KEY,
   DELETED_RENEWAL_KEYS_STORAGE_KEY,
+  clearDeletedRenewal,
   filterDeletedRenewals,
+  getDeletedRenewalIntents,
   getDeletedRenewalKeys,
   recordDeletedRenewal,
 } from "./renewalTombstones.js";
@@ -59,5 +62,27 @@ describe("renewal tombstones", () => {
 
     expect(filterDeletedRenewals(restoredRenewals, deletedKeys).map(renewal => renewal.id)).toEqual(["icloud-plus"]);
     expect(dbStore.get(DELETED_RENEWAL_KEYS_STORAGE_KEY).some(key => key.includes("google ai pro"))).toBe(true);
+  });
+
+  it("stores and clears deletion intent beside tombstone keys", async () => {
+    const renewal = {
+      id: "manual-hulu",
+      name: "Hulu",
+      amount: 18.99,
+      interval: 1,
+      intervalUnit: "months",
+      nextDue: "2026-05-14",
+    };
+
+    await recordDeletedRenewal(renewal, { intent: "cancelled" });
+
+    const intents = await getDeletedRenewalIntents();
+    expect([...intents.values()]).toContain("cancelled");
+    expect(Object.values(dbStore.get(DELETED_RENEWAL_INTENTS_STORAGE_KEY))).toContain("cancelled");
+
+    await clearDeletedRenewal(renewal);
+
+    expect(await getDeletedRenewalKeys()).toEqual(new Set());
+    expect(await getDeletedRenewalIntents()).toEqual(new Map());
   });
 });
