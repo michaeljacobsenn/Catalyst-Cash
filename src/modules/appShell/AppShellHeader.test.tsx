@@ -182,7 +182,7 @@ describe("AppShellHeader", () => {
     );
 
     expect(container?.querySelector('select[aria-label="Select demo phase"]')).toBeNull();
-    expect(container?.textContent).not.toContain("Demo data — not your money");
+    expect(container?.textContent).not.toContain("Demo data, not your money");
   });
 
   it("stage picker advances to a later curated demo stage", () => {
@@ -216,7 +216,7 @@ describe("AppShellHeader", () => {
     expect(picker?.style.textAlign).toBe("center");
     expect(picker?.style.textAlignLast).toBe("center");
     expect(container?.textContent).toContain("Sample scenario");
-    expect(container?.textContent).toContain("Demo data — not your money");
+    expect(container?.textContent).toContain("Demo data, not your money");
 
     act(() => {
       if (!picker) return;

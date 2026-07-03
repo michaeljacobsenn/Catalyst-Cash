@@ -807,7 +807,7 @@ function CatalystCashShell() {
           setMoveChecks({});
           await db.del("current-audit");
           await db.del("move-states");
-          if (!suppressToast) toast.success("Demo cleared — run your first real audit!");
+          if (!suppressToast) toast.success("Demo cleared. Run your first real audit!");
         }
 
         const restoredFinancialConfigAction = buildPreDemoFinancialConfigRestoreAction(extendedFinancialConfig);

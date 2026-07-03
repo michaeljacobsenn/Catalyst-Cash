@@ -254,7 +254,7 @@ export function extractAuditMilestones(parsed, prevHistory = []) {
 
   // First audit
   if (!prevHistory?.length || prevScores.length === 0) {
-    milestones.push(`First audit completed — starting score: ${score || "N/A"}`);
+    milestones.push(`First audit completed. Starting score: ${score || "N/A"}`);
   }
 
   // Score threshold crossings (only trigger once)
@@ -266,7 +266,7 @@ export function extractAuditMilestones(parsed, prevHistory = []) {
     ];
     for (const t of thresholds) {
       if (score >= t.val && maxPrevScore < t.val) {
-        milestones.push(`Score crossed ${t.val} — entered ${t.label} (${score})`);
+        milestones.push(`Score crossed ${t.val}. Entered ${t.label} (${score})`);
       }
     }
 
@@ -288,7 +288,7 @@ export function extractAuditMilestones(parsed, prevHistory = []) {
     .filter(d => d > 0);
 
   if (debtVal === 0 && prevDebtVals.length > 0 && prevDebtVals[prevDebtVals.length - 1] > 0) {
-    milestones.push("All revolving debt cleared — $0 balance achieved");
+    milestones.push("All revolving debt cleared. $0 balance achieved");
   }
 
   // Net worth milestones
@@ -357,10 +357,10 @@ export function getMemoryBlock(memory) {
   if (!hasFacts && !hasMilestones) return "";
 
   parts.push("========================");
-  parts.push("PERSISTENT MEMORY — WHAT YOU KNOW ABOUT THIS USER (HARD)");
+  parts.push("PERSISTENT MEMORY: WHAT YOU KNOW ABOUT THIS USER (HARD)");
   parts.push("========================");
   parts.push("These facts persist across sessions. Reference them naturally in your responses.");
-  parts.push("Do NOT repeat these facts back verbatim — weave them into context-aware advice.");
+  parts.push("Do NOT repeat these facts back verbatim. Weave them into context-aware advice.");
   parts.push("If any fact appears outdated or contradicted by current data, note the discrepancy.");
 
   if (hasFacts) {

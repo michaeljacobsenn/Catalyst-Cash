@@ -273,7 +273,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
               cursor: "pointer",
             }}
           >
-            Showing {visibleAudits.length} of {audits.length} — unlock full history with Pro →
+            Showing {visibleAudits.length} of {audits.length}. Unlock full history with Pro →
           </button>
         )}
         {showPaywall && (

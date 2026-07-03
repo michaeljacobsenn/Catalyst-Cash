@@ -263,5 +263,5 @@ export function formatPercentIncrease(value?: number) {
 
 export function buildSkippedLabel(item: GroupedRenewalItem) {
   const resumeDate = item.nextActiveRenewalDate || item.nextDue;
-  return resumeDate ? `Skipped — resumes ${formatRenewalDueDate(resumeDate)}` : "Skipped renewal";
+  return resumeDate ? `Skipped. Resumes ${formatRenewalDueDate(resumeDate)}` : "Skipped renewal";
 }

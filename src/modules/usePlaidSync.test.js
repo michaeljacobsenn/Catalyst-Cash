@@ -197,7 +197,7 @@ describe("usePlaidSync helpers", () => {
       })
     ).toEqual({
       kind: "info",
-      message: "Refreshed 1 institution. 1 is showing balances from the last sync — pull to refresh anytime.",
+      message: "Refreshed 1 institution. 1 is showing balances from the last sync. Pull to refresh anytime.",
     });
   });
 

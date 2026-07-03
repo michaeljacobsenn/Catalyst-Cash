@@ -161,7 +161,7 @@ export async function maybeResumePersistedPlaidLinkAttempt(options = {}) {
     } else {
       safeToast(
         "info",
-        `The sign-in with ${institutionLabel(record)} didn't finish. Nothing was connected — you can start again from Portfolio or Settings.`
+        `The sign-in with ${institutionLabel(record)} didn't finish. Nothing was connected. You can start again from Portfolio or Settings.`
       );
     }
     return { outcome: "clean_retry" };

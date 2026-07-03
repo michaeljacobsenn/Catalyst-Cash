@@ -160,7 +160,7 @@ export function PageWelcome({ onNext, onStartFast, onPreviewSample, previewingSa
           {previewingSample ? "Opening sample…" : "Preview a sample finding"}
         </WizBtn>
         <div style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.4, textAlign: "center" }}>
-          Sample scenario · Demo data — not your money
+          Sample scenario · Demo data, not your money
         </div>
       </WizardActionRow>
     </div>

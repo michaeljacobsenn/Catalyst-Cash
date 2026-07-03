@@ -1059,7 +1059,7 @@ export default memo(function RenewalsTab({
         title: `Bundle opportunity: ${signal.bundleName || signal.providerName || "Service bundle"}`,
         description:
           signal.currentMonthlyAmount != null && signal.serviceCount != null && signal.bundleMonthlyAmount != null && signal.savingsMonthlyAmount != null
-            ? `You're paying ${fmt(signal.currentMonthlyAmount)} across ${signal.serviceCount} services. Bundle is about ${fmt(signal.bundleMonthlyAmount)} — save ${fmt(signal.savingsMonthlyAmount)}/mo.`
+            ? `You're paying ${fmt(signal.currentMonthlyAmount)} across ${signal.serviceCount} services. Bundle is about ${fmt(signal.bundleMonthlyAmount)}. Save ${fmt(signal.savingsMonthlyAmount)}/mo.`
             : "Review whether a bundle would lower monthly subscription spend.",
         actionLabel: "Review bundle",
         onAction: () => {

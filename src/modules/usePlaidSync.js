@@ -338,8 +338,8 @@ export function summarizeSyncOutcome({
       kind: "info",
       message:
         staleCount === 1
-          ? `Refreshed ${freshSuccessCount} institution. 1 is showing balances from the last sync — pull to refresh anytime.`
-          : `Refreshed ${freshSuccessCount} institutions. ${staleCount} are showing balances from the last sync — pull to refresh anytime.`,
+          ? `Refreshed ${freshSuccessCount} institution. 1 is showing balances from the last sync. Pull to refresh anytime.`
+          : `Refreshed ${freshSuccessCount} institutions. ${staleCount} are showing balances from the last sync. Pull to refresh anytime.`,
     };
   }
 
@@ -415,7 +415,7 @@ function buildIssueWarningMessage(allIssues = []) {
   if (reconnectCount > 0) {
     return `${allIssues.length} linked institutions need review. ${reconnectCount} ${reconnectCount === 1 ? "needs" : "need"} reconnect.`;
   }
-  return `${allIssues.length} institutions are showing balances from the last sync — no action needed.`;
+  return `${allIssues.length} institutions are showing balances from the last sync. No action needed.`;
 }
 
 // Cached/stale balances are normal in a cached-first model and should read as

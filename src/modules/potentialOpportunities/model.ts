@@ -221,7 +221,7 @@ export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesIn
       title,
       detail:
         merchantCount > 0
-          ? `${merchantCount} merchant${merchantCount === 1 ? "" : "s"} with a better card pick in the last ${lookbackDays} days${topNames ? ` — top: ${topNames}` : ""}. Potential only; not counted yet.`
+          ? `${merchantCount} merchant${merchantCount === 1 ? "" : "s"} with a better card pick in the last ${lookbackDays} days${topNames ? `. Top: ${topNames}` : ""}. Potential only; not counted yet.`
           : `Potential only from the last ${lookbackDays} days; not counted yet.`,
       actionLabel: "Review in Ledger",
       action: "review_best_card",

@@ -45,7 +45,7 @@ describe("renewal display helpers", () => {
       })
     ).toEqual(["disney", "amex_gold", "streaming", "disney_bundle"]);
     expect(buildSkippedLabel({ name: "Gym", amount: 40, interval: 1, intervalUnit: "months", nextDue: "2026-09-01" })).toBe(
-      "Skipped — resumes 09-01-2026"
+      "Skipped. Resumes 09-01-2026"
     );
   });
 });

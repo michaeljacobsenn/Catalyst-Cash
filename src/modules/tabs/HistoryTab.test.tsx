@@ -191,7 +191,7 @@ describe("HistoryTab tier visibility limits", () => {
 
     expect(buttonsNamed("Delete")).toHaveLength(4);
     expect(container?.textContent).toContain("4 shown · 15 stored");
-    expect(container?.textContent).toContain("Showing 4 of 15 — unlock full history with Pro");
+    expect(container?.textContent).toContain("Showing 4 of 15. Unlock full history with Pro");
   });
 
   it("fires one privacy-safe history gate event for retained real audits", () => {
@@ -214,7 +214,7 @@ describe("HistoryTab tier visibility limits", () => {
     mocks.history = [...realAudits, demoAudit, testAudit];
     renderHistoryTab(false);
 
-    expect(container?.textContent).toContain("Showing 4 of 6 — unlock full history with Pro");
+    expect(container?.textContent).toContain("Showing 4 of 6. Unlock full history with Pro");
     expect(mocks.trackHistoryGateHit).not.toHaveBeenCalled();
   });
 
@@ -239,7 +239,7 @@ describe("HistoryTab tier visibility limits", () => {
     renderHistoryTab(false);
 
     await clickElement(Array.from(container?.querySelectorAll<HTMLButtonElement>("button") || [])
-      .find((button) => button.textContent?.includes("Showing 4 of 15 — unlock full history with Pro")));
+      .find((button) => button.textContent?.includes("Showing 4 of 15. Unlock full history with Pro")));
 
     expect(container?.textContent).toContain("Paywall history");
   });

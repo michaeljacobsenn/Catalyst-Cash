@@ -43,7 +43,7 @@ describe("PageWelcome sample preview", () => {
     expect(previewButton).toBeTruthy();
     act(() => previewButton?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(onPreviewSample).not.toHaveBeenCalled();
-    expect(container?.textContent).toContain("Sample scenario · Demo data — not your money");
+    expect(container?.textContent).toContain("Sample scenario · Demo data, not your money");
 
     const disclaimer = container?.querySelector('[role="checkbox"][aria-label="Accept legal disclaimer"]');
     act(() => disclaimer?.dispatchEvent(new MouseEvent("click", { bubbles: true })));

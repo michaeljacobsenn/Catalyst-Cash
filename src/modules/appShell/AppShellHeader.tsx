@@ -510,7 +510,7 @@ export default function AppShellHeader({
                 whiteSpace: "nowrap",
               }}
             >
-              {currentDemoStage?.focus ? `${currentDemoStage.stageLabel}: ${currentDemoStage.focus} · Demo data — not your money` : "Demo data — not your money"}
+              {currentDemoStage?.focus ? `${currentDemoStage.stageLabel}: ${currentDemoStage.focus} · Demo data, not your money` : "Demo data, not your money"}
             </span>
             <div
               style={{

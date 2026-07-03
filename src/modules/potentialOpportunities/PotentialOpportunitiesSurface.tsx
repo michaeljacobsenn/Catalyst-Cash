@@ -122,10 +122,8 @@ export default function PotentialOpportunitiesSurface({
               key={item.id}
               style={{
                 display: "grid",
-                gridTemplateColumns: "minmax(0, 1fr) auto",
-                gap: 10,
-                alignItems: "center",
-                padding: "9px 0",
+                gap: 9,
+                padding: "10px 0",
                 borderTop: `1px solid ${T.border.subtle}`,
               }}
             >
@@ -161,7 +159,10 @@ export default function PotentialOpportunitiesSurface({
                   </span>
                 </span>
               </div>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              {/* Action row sits under the copy, aligned with the text column
+                  (28px icon + 9px gap), so the CTA never squeezes the copy
+                  into a narrow column on phones. */}
+              <span style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 37 }}>
                 <button
                   type="button"
                   className="hover-btn"
@@ -176,8 +177,9 @@ export default function PotentialOpportunitiesSurface({
                     void onAction(item);
                   }}
                   style={{
+                    flex: "1 1 auto",
                     minHeight: 34,
-                    padding: "7px 9px",
+                    padding: "7px 12px",
                     borderRadius: 8,
                     border: "1px solid rgba(245, 158, 11, 0.34)",
                     background: "rgba(15, 23, 42, 0.18)",
@@ -207,6 +209,7 @@ export default function PotentialOpportunitiesSurface({
                       void onDismiss(item);
                     }}
                     style={{
+                      flex: "0 0 auto",
                       minHeight: 34,
                       minWidth: 34,
                       padding: 0,

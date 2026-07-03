@@ -15,7 +15,7 @@ export const BADGE_DEFINITIONS = [
   // Consistency
   { id: "streak_4", emoji: "🔥", name: "Momentum", desc: "Hit a 4-week audit streak", tier: "silver" },
   { id: "streak_8", emoji: "🔥", name: "On Fire", desc: "Hit an 8-week audit streak", tier: "gold" },
-  { id: "streak_12", emoji: "💎", name: "Streak Master", desc: "12-week audit streak — unstoppable", tier: "platinum" },
+  { id: "streak_12", emoji: "💎", name: "Streak Master", desc: "12-week audit streak, unstoppable", tier: "platinum" },
 
   // Financial milestones
   { id: "score_80", emoji: "🏆", name: "A-Player", desc: "Reached a health score of 80+", tier: "silver" },
@@ -60,7 +60,7 @@ export const BADGE_DEFINITIONS = [
   { id: "savings_10k", emoji: "🏰", name: "Vault Legend", desc: "Saved $10,000+ in your vault", tier: "gold" },
   { id: "investor", emoji: "📊", name: "Investor", desc: "Added your first investment holding", tier: "silver" },
   { id: "debt_halved", emoji: "✂️", name: "Half Down", desc: "Reduced total debt by 50% or more", tier: "gold" },
-  { id: "year_one", emoji: "🗓️", name: "Year One", desc: "Completed 52+ audits — a full year", tier: "platinum" },
+  { id: "year_one", emoji: "🗓️", name: "Year One", desc: "Completed 52+ audits in a full year", tier: "platinum" },
   { id: "export_first", emoji: "📁", name: "Data Miner", desc: "Exported your first report", tier: "bronze" },
   { id: "plaid_connected", emoji: "🔗", name: "Linked Up", desc: "Connected a bank account via Plaid", tier: "silver" },
   { id: "night_owl", emoji: "🦉", name: "Night Owl", desc: "Submitted an audit after 9 PM", tier: "bronze" },

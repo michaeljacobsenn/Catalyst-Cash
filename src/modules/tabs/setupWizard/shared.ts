@@ -9,7 +9,7 @@ export const typedProviders = AI_PROVIDERS as Array<{
 export const getWindowToast = (): ToastApi | undefined => (window as Window & { toast?: ToastApi }).toast;
 
 export const US_STATES: StateOption[] = [
-  { code: "", label: "— Not in the US —" },
+  { code: "", label: "Not in the US" },
   { code: "AL", label: "Alabama" },
   { code: "AK", label: "Alaska (no state income tax)" },
   { code: "AZ", label: "Arizona" },

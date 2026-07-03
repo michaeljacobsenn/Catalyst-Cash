@@ -491,7 +491,7 @@ export default function CreditCardsSection({
             <AnimatedCollapse collapsed={Boolean(collapsedSections.creditCards)}>
                 {sortedCards.length === 0 ? (
                     <div style={{ padding: "16px", textAlign: "center" }}>
-                        <p style={{ fontSize: 11, color: T.text.muted }}>No credit cards yet — tap Add Account to get started.</p>
+                        <p style={{ fontSize: 11, color: T.text.muted }}>No credit cards yet. Tap Add Account to get started.</p>
                     </div>
                 ) : (
                     <div className="stagger-container" style={{ padding: "0", display: "flex", flexDirection: "column", gap: 0 }}>

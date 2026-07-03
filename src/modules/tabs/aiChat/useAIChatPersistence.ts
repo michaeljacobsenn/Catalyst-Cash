@@ -154,7 +154,7 @@ export function useAIChatPersistence({ privacyMode = false, aiProvider, aiModel,
       if (effectiveSummary && allValid.length <= 2) {
         withMemory = [
           createChatMessage("user", `[Context from prior sessions] ${effectiveSummary}`),
-          createChatMessage("assistant", "Got it — I remember our previous discussions. How can I help today?"),
+          createChatMessage("assistant", "Got it. I remember our previous discussions. How can I help today?"),
           ...allValid,
         ];
       }
@@ -168,7 +168,7 @@ export function useAIChatPersistence({ privacyMode = false, aiProvider, aiModel,
           const content = message.content.length > 150 ? message.content.slice(0, 147) + "..." : message.content;
           return `${role}: ${content}`;
         });
-        const summaryText = `[Earlier conversation summary — ${oldMsgs.length} messages]\n${summaryParts.join("\n")}`;
+        const summaryText = `[Earlier conversation summary: ${oldMsgs.length} messages]\n${summaryParts.join("\n")}`;
         contextMsgs = [
           createChatMessage("user", summaryText),
           createChatMessage("assistant", "Understood, I have the conversation context. Continuing from where we left off."),

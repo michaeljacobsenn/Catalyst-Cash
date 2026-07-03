@@ -84,7 +84,7 @@ describe("potential opportunities model", () => {
     const item = potential.items.find((candidate) => candidate.id === "missed-rewards");
     expect(item?.title).toBe("Top 5 rewards decisions to review");
     expect(item?.detail).toBe(
-      "9 merchants with a better card pick in the last 90 days — top: Starbucks, Amazon, Uber. Potential only; not counted yet."
+      "9 merchants with a better card pick in the last 90 days. Top: Starbucks, Amazon, Uber. Potential only; not counted yet."
     );
     expect(item?.actionLabel).toBe("Review in Ledger");
     expect(JSON.stringify(item)).not.toContain("261");

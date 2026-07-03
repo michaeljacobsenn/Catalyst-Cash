@@ -785,7 +785,7 @@ export default function AddAccountSheet({
                         options={[
                           ...getTickerOptions(investKey).map(c => ({
                             value: c.symbol,
-                            label: `${c.symbol.replace("-USD", "")} — ${c.name}`,
+                            label: `${c.symbol.replace("-USD", "")} - ${c.name}`,
                           })),
                           { value: "__custom__", label: "Custom ticker…" },
                         ]}

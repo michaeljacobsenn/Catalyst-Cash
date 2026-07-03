@@ -39,16 +39,16 @@ function summarizeAuditObject(value) {
   if (!value || typeof value !== "object") return "";
   if (typeof value.title === "string" || typeof value.detail === "string") {
     const parts = [value.title, value.detail, value.amount].filter(Boolean);
-    return parts.join(" — ");
+    return parts.join(" | ");
   }
   if (typeof value.level === "string" && (typeof value.title === "string" || typeof value.detail === "string")) {
     return `[${String(value.level).toUpperCase()}] ${[value.title, value.detail].filter(Boolean).join(": ")}`;
   }
   if (typeof value.status === "string" && (typeof value.title === "string" || typeof value.subtitle === "string")) {
-    return [value.title, value.subtitle, value.status].filter(Boolean).join(" — ");
+    return [value.title, value.subtitle, value.status].filter(Boolean).join(" | ");
   }
   if (typeof value.item === "string") {
-    return [value.date, value.item, value.amount].filter(Boolean).join(" — ");
+    return [value.date, value.item, value.amount].filter(Boolean).join(" | ");
   }
   return JSON.stringify(value);
 }

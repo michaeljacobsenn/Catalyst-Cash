@@ -526,7 +526,7 @@ describe("RenewalsTab redesign", () => {
 
     expect(container?.textContent).toContain("Apple");
     expect(container?.textContent).toContain("$13.98");
-    expect(container?.textContent).toContain("Skipped — resumes 07-10-2026");
+    expect(container?.textContent).toContain("Skipped. Resumes 07-10-2026");
     expect(container?.textContent).not.toContain("Standalone");
     expect(container?.querySelector('button[aria-label="Edit Netflix"]')).toBeNull();
     expect(container?.querySelector('button[aria-label="Subscription options for Netflix"]')).not.toBeNull();
@@ -829,7 +829,7 @@ describe("RenewalsTab redesign", () => {
       expect(window.confirm).toHaveBeenLastCalledWith(
         'Skip "Monthly Service" on 05-17-2026? It resumes on 06-17-2026.'
       );
-      expect(container?.textContent).toContain("Skipped — resumes 06-17-2026");
+      expect(container?.textContent).toContain("Skipped. Resumes 06-17-2026");
       expect(container?.textContent).toContain("June 17, 2026");
 
       clickSubscriptionOptions("Weekly Service");
@@ -837,7 +837,7 @@ describe("RenewalsTab redesign", () => {
       expect(window.confirm).toHaveBeenLastCalledWith(
         'Skip "Weekly Service" on 05-27-2026? It resumes on 06-03-2026.'
       );
-      expect(container?.textContent).toContain("Skipped — resumes 06-03-2026");
+      expect(container?.textContent).toContain("Skipped. Resumes 06-03-2026");
       expect(container?.textContent).toContain("June 3, 2026");
     } finally {
       vi.useRealTimers();
@@ -865,7 +865,7 @@ describe("RenewalsTab redesign", () => {
     await renderRenewals();
 
     expect(container?.textContent).toContain("Bundle opportunity: Apple One");
-    expect(container?.textContent).toContain("save $4.05/mo");
+    expect(container?.textContent).toContain("Save $4.05/mo");
   });
 
   it("renders an empty status state with add expense CTA when there are no subscriptions", async () => {
