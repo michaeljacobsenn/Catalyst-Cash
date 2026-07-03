@@ -10,6 +10,7 @@ export const TRANSACTION_FEED_TIMEFRAME_MONTHS = {
 } as const;
 
 export type TransactionFeedTimeframeKey = keyof typeof TRANSACTION_FEED_TIMEFRAME_MONTHS;
+export type LedgerReviewFilter = "reward-misses";
 
 export interface TransactionFeedFilterState {
   searchQuery: string;
@@ -126,4 +127,33 @@ export function hasTransactionFeedDateFilter(state: TransactionFeedFilterState) 
 
 export function hasTransactionFeedFilters(state: TransactionFeedFilterState) {
   return Boolean(state.searchQuery || state.activeCategory || state.activeAccount || hasTransactionFeedDateFilter(state));
+}
+
+export function normalizeLedgerReviewFilter(value: unknown): LedgerReviewFilter | null {
+  return value === "reward-misses" || value === "rewards-review" || value === "missed-rewards"
+    ? "reward-misses"
+    : null;
+}
+
+export function buildLedgerReviewModeState({
+  filter,
+  proEnabled = false,
+  isDemoLedger = false,
+  reviewCount = 0,
+}: {
+  filter?: unknown;
+  proEnabled?: boolean;
+  isDemoLedger?: boolean;
+  reviewCount?: number;
+}) {
+  const normalizedFilter = normalizeLedgerReviewFilter(filter);
+  const active = normalizedFilter === "reward-misses";
+  const gated = active && !proEnabled && !isDemoLedger;
+  const count = Math.max(0, Math.floor(Number(reviewCount) || 0));
+  return {
+    active,
+    filter: normalizedFilter,
+    gated,
+    title: `Rewards decisions to review · ${count}`,
+  };
 }

@@ -116,6 +116,8 @@ describe("transaction feed render components", () => {
     expect(container?.textContent).toContain("$••••••");
     expect(container?.textContent).not.toContain("$1,234.56");
     expect(container?.textContent).not.toContain("$14.25");
+    expect(container?.textContent).toContain("estimated potential");
+    expect(container?.textContent).not.toContain("left on the table");
   });
 
   it("renders category breakdown rows, masks money, and toggles expansion", () => {

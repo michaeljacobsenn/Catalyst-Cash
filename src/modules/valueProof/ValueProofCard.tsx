@@ -6,7 +6,7 @@ import { trackValueProofBreakdownOpened } from "../funnelAnalytics.js";
 import { maskCurrencyText } from "../privacyDisplay.js";
 import { Card } from "../ui.js";
 import UiGlyph from "../UiGlyph.js";
-import type { ValueProofLineItem, ValueProofResult } from "./model";
+import type { ValueProofComponentSummary, ValueProofLineItem, ValueProofResult } from "./model";
 
 interface ValueProofCardProps {
   valueProof: {
@@ -44,7 +44,7 @@ function componentTitle(component: string) {
     case "renewal_savings":
       return "Renewal savings";
     case "missed_rewards":
-      return "Missed rewards";
+      return "Missed rewards potential";
     case "move_savings":
       return "Move savings";
     default:
@@ -55,6 +55,15 @@ function componentTitle(component: string) {
 function lineAmount(line: ValueProofLineItem, privacyMode: boolean) {
   const suffix = line.estimated ? " est." : "";
   return `${displayMoney(line.cents, privacyMode)}${suffix}`;
+}
+
+function sectionSourceNote(component: ValueProofComponentSummary) {
+  const sources = [...new Set(component.lines.map((line) => line.source).filter(Boolean))];
+  if (component.component === "missed_rewards" && sources.includes("Stored ledger")) {
+    return "Source: Stored ledger estimates. Potential only; not counted.";
+  }
+  if (sources.length === 1) return `Source: ${sources[0]}`;
+  return "";
 }
 
 export default function ValueProofCard({ valueProof, privacyMode = false }: ValueProofCardProps) {
@@ -119,7 +128,7 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
               <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
                 {isDemo
                   ? "Sample data is excluded from real value totals."
-                  : `${foundLines.length} counted source${foundLines.length === 1 ? "" : "s"}${display.totalMissedCents > 0 ? ` · ${displayMoney(display.totalMissedCents, privacyMode)} missed` : ""}`}
+                  : `${foundLines.length} counted source${foundLines.length === 1 ? "" : "s"}${display.totalMissedCents > 0 ? ` · ${displayMoney(display.totalMissedCents, privacyMode)} potential not counted` : ""}`}
               </div>
             </div>
             <div style={{ flexShrink: 0, color: T.text.dim }}>
@@ -190,27 +199,33 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
               </div>
             ) : (
               <div style={{ display: "grid", gap: 14 }}>
-                {display.components.filter((component) => component.foundCents > 0 || component.missedCents > 0).map((component) => (
-                  <section key={component.component} style={{ display: "grid", gap: 8, borderTop: `1px solid ${T.border.subtle}`, paddingTop: 12 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline" }}>
-                      <div style={{ fontSize: 12, fontWeight: 850, color: T.text.primary }}>{componentTitle(component.component)}</div>
-                      <div style={{ fontSize: 12, fontWeight: 850, color: component.component === "missed_rewards" ? T.status.amber : T.accent.emerald, fontFamily: T.font.mono }}>
-                        {displayMoney(component.foundCents || component.missedCents, privacyMode)}
-                      </div>
-                    </div>
-                    {component.lines.slice(0, 6).map((line) => (
-                      <div key={line.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 10, alignItems: "start" }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 12, color: T.text.primary, fontWeight: 750 }}>{line.label}</div>
-                          <div style={{ marginTop: 2, fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{line.source}</div>
-                        </div>
-                        <div style={{ fontSize: 11, fontWeight: 850, color: line.kind === "missed" ? T.status.amber : T.text.primary, fontFamily: T.font.mono }}>
-                          {lineAmount(line, privacyMode)}
+                {display.components.filter((component) => component.foundCents > 0 || component.missedCents > 0).map((component) => {
+                  const note = sectionSourceNote(component);
+                  return (
+                    <section key={component.component} style={{ display: "grid", gap: 8, borderTop: `1px solid ${T.border.subtle}`, paddingTop: 12 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline" }}>
+                        <div style={{ fontSize: 12, fontWeight: 850, color: T.text.primary }}>{componentTitle(component.component)}</div>
+                        <div style={{ fontSize: 12, fontWeight: 850, color: component.component === "missed_rewards" ? T.status.amber : T.accent.emerald, fontFamily: T.font.mono }}>
+                          {displayMoney(component.foundCents || component.missedCents, privacyMode)}
                         </div>
                       </div>
-                    ))}
-                  </section>
-                ))}
+                      {note ? (
+                        <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{note}</div>
+                      ) : null}
+                      {component.lines.slice(0, 6).map((line) => (
+                        <div key={line.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 10, alignItems: "start" }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 12, color: T.text.primary, fontWeight: 750 }}>{line.label}</div>
+                            <div style={{ marginTop: 2, fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{line.detail}</div>
+                          </div>
+                          <div style={{ fontSize: 11, fontWeight: 850, color: line.kind === "missed" ? T.status.amber : T.text.primary, fontFamily: T.font.mono }}>
+                            {lineAmount(line, privacyMode)}
+                          </div>
+                        </div>
+                      ))}
+                    </section>
+                  );
+                })}
                 {missedLines.length > 0 && display.period === "ytd" ? (
                   <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.5, borderTop: `1px solid ${T.border.subtle}`, paddingTop: 12 }}>
                     Missed rewards are shown for coaching only and are not included in the found-money total.

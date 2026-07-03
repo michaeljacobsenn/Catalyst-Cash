@@ -5,6 +5,7 @@ import {
   analyzeTransactionRewards,
   buildCategoryBreakdown,
   buildCategoryPeriodInsights,
+  buildRewardReviewTransactions,
   buildTransactionAccounts,
   buildTransactionCategories,
   buildTransactionStats,
@@ -240,7 +241,7 @@ describe("transaction feed derived state", () => {
     expect(summary.badTxns + summary.optimalTxns).toBe(2);
   });
 
-  it("does not attach reward callouts to transfer or investment ledger rows", () => {
+  it("does not attach reward callouts to transfer, investment, tax, P2P, or loan ledger rows", () => {
     const { transactions, summary } = analyzeTransactionRewards(
       [
         {
@@ -260,6 +261,31 @@ describe("transaction feed derived state", () => {
           accountName: "Roth IRA",
         },
         {
+          id: "tax",
+          date: currentMonthDate(11),
+          amount: 621,
+          category: "services",
+          description: "NYS DTF PIT Tax Paymnt",
+          accountName: "Checking",
+        },
+        {
+          id: "p2p",
+          date: currentMonthDate(11),
+          amount: 125,
+          category: "other",
+          description: "Venmo payment to Alex",
+          name: "VENMO PAYMENT TO ALEX",
+          accountName: "Checking",
+        },
+        {
+          id: "loan",
+          date: currentMonthDate(11),
+          amount: 682,
+          category: "services",
+          description: "Acura Financial Payment",
+          accountName: "Checking",
+        },
+        {
           id: "purchase",
           date: currentMonthDate(10),
           amount: 36.4,
@@ -277,6 +303,9 @@ describe("transaction feed derived state", () => {
     expect(transactions.find((transaction) => transaction.id === "transfer")?.optimalCard).toBeUndefined();
     expect(transactions.find((transaction) => transaction.id === "roth")?.rewardComparison).toBeUndefined();
     expect(transactions.find((transaction) => transaction.id === "roth")?.optimalCard).toBeUndefined();
+    expect(transactions.find((transaction) => transaction.id === "tax")?.rewardComparison).toBeUndefined();
+    expect(transactions.find((transaction) => transaction.id === "p2p")?.rewardComparison).toBeUndefined();
+    expect(transactions.find((transaction) => transaction.id === "loan")?.rewardComparison).toBeUndefined();
     expect(transactions.find((transaction) => transaction.id === "purchase")?.rewardComparison).toBeTruthy();
     expect(summary.totalTxns).toBe(1);
   });
@@ -374,6 +403,49 @@ describe("transaction feed derived state", () => {
     expect(summary.totalTxns).toBe(1);
     expect(summary.badTxns).toBe(1);
     expect(summary.totalMissedValue).toBeGreaterThan(0);
+  });
+
+  it("builds the ledger review list from cleaned better-card callouts sorted by missed delta", () => {
+    const { transactions } = analyzeTransactionRewards(
+      [
+        {
+          id: "small",
+          date: "2026-05-12",
+          amount: 30,
+          category: "shopping",
+          accountName: "Checking",
+          linkedBankAccountId: "bank_1",
+        },
+        {
+          id: "large",
+          date: "2026-05-13",
+          amount: 100,
+          category: "shopping",
+          accountName: "Checking",
+          linkedBankAccountId: "bank_1",
+        },
+        {
+          id: "tax",
+          date: "2026-05-14",
+          amount: 1000,
+          category: "services",
+          description: "NYS DTF PIT Tax Paymnt",
+          accountName: "Checking",
+        },
+      ] as never[],
+      [{ id: "best", name: "Apple Card" }] as never[],
+      undefined,
+      [],
+      { lookbackDays: 90, referenceDate: "2026-05-14" }
+    );
+
+    const review = buildRewardReviewTransactions(transactions);
+
+    expect(review.map((transaction) => transaction.id)).toEqual(["large", "small"]);
+    expect(review.find((transaction) => transaction.id === "tax")).toBeUndefined();
+    expect(review[0]?.rewardComparison?.incrementalRewardValue).toBeGreaterThan(
+      review[1]?.rewardComparison?.incrementalRewardValue || 0
+    );
   });
 
   it("accrues an annual reward cap across the whole year, not just the lookback window", () => {

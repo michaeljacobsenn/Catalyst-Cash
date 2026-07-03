@@ -15,6 +15,24 @@ const chaseFreedom: PortfolioCard = {
   name: "Chase Freedom Unlimited",
 };
 
+const quicksilver: PortfolioCard = {
+  id: "card-quicksilver",
+  institution: "Capital One",
+  name: "Quicksilver Cash Rewards",
+};
+
+const appleCard: PortfolioCard = {
+  id: "card-apple",
+  institution: "Apple",
+  name: "Apple Card",
+};
+
+const sapphireReserve: PortfolioCard = {
+  id: "card-sapphire-reserve",
+  institution: "Chase",
+  name: "Chase Sapphire Reserve",
+};
+
 function txn(overrides: Partial<TransactionRecord>): TransactionRecord {
   return {
     id: "txn-1",
@@ -72,6 +90,68 @@ describe("value proof model", () => {
     expect(result.totalMissedCents).toBe(75);
     expect(result.foundLines).toHaveLength(1);
     expect(result.missedLines).toHaveLength(1);
+  });
+
+  it("counts missed rewards as incremental delta, not the full best-card value", () => {
+    const result = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-06-11",
+      cards: [quicksilver, appleCard],
+      activeOffers: [{
+        id: "apple-shopping-boost",
+        cardId: "card-apple",
+        category: "shopping",
+        percentBack: 0.6,
+      }],
+      transactions: [txn({
+        id: "txn-delta",
+        amount: 22.67,
+        category: "shopping",
+        merchantName: "Bookshop",
+        linkedCardId: "card-quicksilver",
+      })],
+    });
+
+    expect(result.totalFoundCents).toBe(34);
+    expect(result.totalMissedCents).toBe(25);
+    expect(result.components.find((component) => component.component === "realized_rewards")?.foundCents).toBe(34);
+    expect(result.components.find((component) => component.component === "missed_rewards")?.missedCents).toBe(25);
+    expect(result.missedLines).toEqual([
+      expect.objectContaining({
+        label: "Bookshop",
+        cents: 25,
+        detail: expect.stringContaining("1 purchase"),
+      }),
+    ]);
+  });
+
+  it("aggregates missed reward rows by merchant and adds a remainder row", () => {
+    const result = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-06-11",
+      cards: [quicksilver, sapphireReserve],
+      transactions: [
+        txn({ id: "bk-1", amount: 10, category: "Dining", merchantName: "Burger King", linkedCardId: "card-quicksilver" }),
+        txn({ id: "bk-2", amount: 10, category: "Dining", merchantName: "Burger King #219", linkedCardId: "card-quicksilver" }),
+        txn({ id: "bk-3", amount: 10, category: "Dining", merchantName: "BURGER KING 481", linkedCardId: "card-quicksilver" }),
+        txn({ id: "starbucks", amount: 7, category: "Dining", merchantName: "Starbucks", linkedCardId: "card-quicksilver" }),
+        txn({ id: "dunkin", amount: 6, category: "Dining", merchantName: "Dunkin", linkedCardId: "card-quicksilver" }),
+        txn({ id: "chipotle", amount: 5, category: "Dining", merchantName: "Chipotle", linkedCardId: "card-quicksilver" }),
+        txn({ id: "panera", amount: 4, category: "Dining", merchantName: "Panera Bread", linkedCardId: "card-quicksilver" }),
+      ],
+    });
+
+    const burgerKing = result.missedLines.find((line) => line.label === "Burger King");
+
+    expect(result.missedLines.filter((line) => /burger king/i.test(line.label))).toHaveLength(1);
+    expect(burgerKing).toMatchObject({
+      cents: 90,
+      detail: expect.stringContaining("3 purchases"),
+    });
+    expect(result.missedLines.at(-1)).toMatchObject({
+      label: "+1 more",
+      kind: "missed",
+    });
   });
 
   it("counts only completed signup bonus archive entries inside the selected period", () => {

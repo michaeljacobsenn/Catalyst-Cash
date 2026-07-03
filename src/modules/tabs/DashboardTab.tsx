@@ -735,7 +735,7 @@ export default memo(function DashboardTab({
         // The Ledger is the surface that actually lists reviewable decisions
         // (missed-opportunity banner + per-row better-card callouts); the Best
         // Card wizard shows no decision list (device QA, build 71).
-        navTo("portfolio", { portfolioView: "ledger" });
+        navTo("portfolio", { portfolioView: "ledger", ledgerFilter: "reward-misses" });
         return;
       }
       if (item.action === "review_bonus_plan") {

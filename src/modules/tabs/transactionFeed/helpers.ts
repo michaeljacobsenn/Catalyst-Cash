@@ -186,7 +186,11 @@ const NON_REWARD_DESCRIPTION_PATTERNS = [
   /\b(?:ach|wire)?\s*transfer\b/i,
   /\b(?:roth|traditional)?\s*ira\s+contribution\b/i,
   /\b401\s*\(?k\)?\s+contribution\b/i,
+  /\b(?:irs|treasury|state|federal|estimated|quarterly|income|property|payroll)?\s*tax(?:es)?\s+(?:payment|paymnt|return|rtn|filing|bill|due)\b/i,
+  /\b(?:tax(?:es)?|dtf|department\s+of\s+taxation|franchise\s+tax\s+board)\b.*\b(?:payment|paymnt|return|rtn|bill|filing)\b/i,
+  /\b(?:nys\s*dtf|ny\s*state\s*tax|us\s*treas(?:ury)?|irs\s*(?:usataxpymt|payment|direct\s*pay)?)\b/i,
   /\b(?:credit card|card|loan|mortgage)\s+payment\b/i,
+  /\b(?:rent|tuition|student\s+loan|mortgage)\s+(?:payment|paymnt)\b/i,
   /\b(?:auto|car|vehicle)\s+(?:loan|lease|payment|financ(?:e|ial|ing))\b/i,
   /\bacura\s+zdx\b/i,
   /\b(?:acura|honda|toyota|ford|ally|gm|hyundai|kia|nissan|mazda|subaru|tesla)\s+(?:financial|finance|credit|payment|lease|loan)\b/i,
@@ -347,6 +351,7 @@ export function isRewardEligibleTransaction(txn: TransactionRewardInput | null |
   const rawCategory = String(txn.category || "").trim();
   const categoryKey = getNormalizedCategoryKey(txn.category, description);
   if (NON_REWARD_CATEGORY_KEYS.has(categoryKey)) return false;
+  if (isPeerTransferLikeTransaction(txn)) return false;
   if (/\b(?:auto|automotive|car|vehicle)\b/i.test(rawCategory) && /\b(?:acura|honda|toyota|ford|ally|gm|hyundai|kia|nissan|mazda|subaru|tesla)\b/i.test(description)) return false;
   return !NON_REWARD_DESCRIPTION_PATTERNS.some((pattern) => pattern.test(description));
 }

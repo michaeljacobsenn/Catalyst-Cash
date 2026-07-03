@@ -54,7 +54,7 @@ export function MissedOpportunityBanner({ summary, onDismiss }: MissedOpportunit
           Missed Opportunity
         </h4>
         <p style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45, margin: 0 }}>
-          About <strong style={{ color: T.text.primary, fontVariantNumeric: "tabular-nums" }}>{formatCurrency(summary.totalMissedValue, privacyMode)}</strong> in value was left on the table this month across {summary.badTxns} transactions. The ledger rows below call out the better card when Catalyst can identify one.
+          About <strong style={{ color: T.text.primary, fontVariantNumeric: "tabular-nums" }}>{formatCurrency(summary.totalMissedValue, privacyMode)}</strong> in estimated potential this month across {summary.badTxns} transactions. The ledger rows below call out the better card when Catalyst can identify one.
         </p>
       </div>
       {onDismiss ? (

@@ -158,9 +158,15 @@ describe("transaction feed helpers", () => {
     const cards = [{ id: "best", name: "Capital One Venture X Rewards Credit Card" }] as never[];
     const nonPurchases = [
       { amount: 325, category: "transfer", description: "Transfer to Emergency Fund" },
+      { amount: 125, category: "other", description: "Venmo payment to Alex", name: "VENMO PAYMENT TO ALEX" },
+      { amount: 212, category: "shopping", description: "Cash App Money Sent John" },
       { amount: 500, category: "investment", description: "Roth IRA Contribution" },
       { amount: 350, category: "investment", description: "401(k) Contribution" },
       { amount: 967, category: "payments", description: "Extra payment to SavorOne" },
+      { amount: 621, category: "services", description: "NYS DTF PIT Tax Paymnt" },
+      { amount: 1840, category: "government and non profit", description: "IRS Direct Pay Estimated Tax Payment" },
+      { amount: 2100, category: "education", description: "Tuition Payment" },
+      { amount: 2400, category: "home and bills", description: "Rent Payment Portal" },
       { amount: 682, category: "auto", description: "Acura ZDX" },
       { amount: 682, category: "gas", description: "Acura ZDX" },
       { amount: 682, category: "services", description: "Acura Financial Payment" },

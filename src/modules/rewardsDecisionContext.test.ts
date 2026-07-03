@@ -22,6 +22,19 @@ describe("rewards decision context", () => {
     expect(merchants.find((m) => m.merchantName === "Other merchants")).toMatchObject({ txnCount: 1 });
   });
 
+  it("dedupes NYS DTF tax descriptor variants into one merchant key", () => {
+    const merchants = aggregateReviewMerchants([
+      { merchantName: "NYS DTF PIT Tax Paymnt", delta: 4.2 },
+      { merchantName: "Nys Dtf Pit Rtn Paymen", delta: 2.3 },
+    ]);
+
+    expect(merchants).toHaveLength(1);
+    expect(merchants[0]).toMatchObject({
+      totalDelta: 6.5,
+      txnCount: 2,
+    });
+  });
+
   it("summarizes activated offers and welcome bonuses for AI and audit decisions", () => {
     const context = buildRewardDecisionPromptContext({
       referenceDate: new Date("2026-06-07T12:00:00"),

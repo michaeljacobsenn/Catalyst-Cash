@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   createTransactionFeedFilterState,
+  buildLedgerReviewModeState,
   getTransactionFeedActiveDateRange,
   hasTransactionFeedFilters,
+  normalizeLedgerReviewFilter,
   transactionFeedFilterReducer,
 } from "./model";
 
@@ -60,5 +62,19 @@ describe("transaction feed model", () => {
     const state = createTransactionFeedFilterState({ visibleCount: 50 });
     expect(transactionFeedFilterReducer(state, { type: "showMore", increment: 30, max: 70 }).visibleCount).toBe(70);
     expect(transactionFeedFilterReducer(state, { type: "showMore", increment: 50 }).visibleCount).toBe(100);
+  });
+
+  it("normalizes the rewards review filter and preserves the free-tier gate", () => {
+    expect(normalizeLedgerReviewFilter("reward-misses")).toBe("reward-misses");
+    expect(normalizeLedgerReviewFilter("missed-rewards")).toBe("reward-misses");
+    expect(normalizeLedgerReviewFilter("all")).toBeNull();
+
+    expect(buildLedgerReviewModeState({ filter: "reward-misses", proEnabled: false, reviewCount: 12 })).toEqual({
+      active: true,
+      filter: "reward-misses",
+      gated: true,
+      title: "Rewards decisions to review · 12",
+    });
+    expect(buildLedgerReviewModeState({ filter: "reward-misses", proEnabled: true, reviewCount: 2 }).gated).toBe(false);
   });
 });

@@ -1,8 +1,8 @@
   import React,{ Suspense,lazy,useEffect,useState,type Dispatch,type SetStateAction } from "react";
   import { T } from "../constants.js";
-  import { useNavigation } from "../contexts/NavigationContext.js";
-  import { BadgePercent, FileText, Gift, Vault } from "../icons";
-  import { ViewToggle } from "../ui.js";
+import { useNavigation } from "../contexts/NavigationContext.js";
+import { BadgePercent, FileText, Gift, Vault } from "../icons";
+import { ViewToggle } from "../ui.js";
 import TransactionFeed from "./TransactionFeed.js";
 const loadCardPortfolioTab = () => import("./CardPortfolioTab.js");
 const loadCardWizardTab = () => import("./CardWizardTab.js");
@@ -108,7 +108,7 @@ export default function PortfolioTab({ onConnectPlaid, onDemoAudit, proEnabled =
     if (requestedView !== "vault" && requestedView !== "bestCard" && requestedView !== "rewards" && requestedView !== "ledger") return;
     void preloadPortfolioView(requestedView);
     setActiveView(requestedView);
-    clearNavState();
+    if (requestedView !== "ledger") clearNavState();
   }, [clearNavState, navState]);
 
   const handleViewChange = (nextView: PortfolioView) => {

@@ -380,6 +380,24 @@ export function buildCategoryPeriodInsights(
     .slice(0, 8);
 }
 
+export function getRewardMissDelta(transaction: TransactionRecord | null | undefined) {
+  return Math.max(0, Number(transaction?.rewardComparison?.incrementalRewardValue) || 0);
+}
+
+export function isRewardReviewTransaction(transaction: TransactionRecord | null | undefined): transaction is TransactionRecord {
+  return Boolean(transaction && !transaction.isCredit && transaction.optimalCard && shouldHighlightRewardMiss(transaction.rewardComparison));
+}
+
+export function buildRewardReviewTransactions(transactions: TransactionRecord[] = []) {
+  return transactions
+    .filter(isRewardReviewTransaction)
+    .sort((left, right) => {
+      const deltaSort = getRewardMissDelta(right) - getRewardMissDelta(left);
+      if (deltaSort !== 0) return deltaSort;
+      return String(right.date || "").localeCompare(String(left.date || ""));
+    });
+}
+
 export function analyzeTransactionRewards(
   transactions: TransactionRecord[] = [],
   cards: PortfolioCard[] = [],

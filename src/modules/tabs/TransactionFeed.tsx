@@ -6,6 +6,7 @@ import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_M
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
+import { useNavigation } from "../contexts/NavigationContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { buildDemoTransactions } from "../demoScenario.js";
 import { haptic } from "../haptics.js";
@@ -72,6 +73,8 @@ import { DismissibleMissedOpportunityBanner } from "./transactionFeed/Dismissibl
 import { TransactionStatsHeader } from "./transactionFeed/StatsHeader";
 import { TransactionResultsList } from "./transactionFeed/TransactionResultsList";
 import { TransactionReviewDrawer } from "./transactionFeed/TransactionReviewDrawer";
+import { LedgerReviewEmptyState, LedgerReviewGate, LedgerReviewSummaryBar } from "./transactionFeed/LedgerReviewModePanels";
+import { useLedgerRewardReviewMode } from "./transactionFeed/useLedgerRewardReviewMode";
 import type {
   LegacyTransactionResult,
   PlaidConnection,
@@ -239,13 +242,16 @@ interface TransactionFeedProps {
   onConnectPlaid?: () => void;
   embedded?: boolean;
   onDemoAudit?: () => void;
+  ledgerFilter?: unknown;
 }
 
-export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid, embedded = false, onDemoAudit }: TransactionFeedProps) {
+export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid, embedded = false, onDemoAudit, ledgerFilter = null }: TransactionFeedProps) {
   const [showPaywall, setShowPaywall] = useState(false);
   const { cards, bankAccounts } = usePortfolio();
+  const { navState, clearNavState } = useNavigation();
   const { financialConfig } = useSettings();
   const appWindow = window as Window & { toast?: ToastApi };
+  const navigationLedgerFilter = (navState as { portfolioView?: unknown; ledgerFilter?: unknown } | null | undefined)?.portfolioView === "ledger" ? (navState as { ledgerFilter?: unknown } | null | undefined)?.ledgerFilter ?? null : null;
   const categoryIconMap = CATEGORY_ICON_MAP;
   
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
@@ -323,6 +329,9 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   useEffect(() => {
     db.get(ACTIVE_OFFERS_KEY).then(value => setActiveOffers(normalizeRewardOffers(value))).catch(() => setActiveOffers([]));
   }, []);
+  useEffect(() => {
+    if ((navState as { portfolioView?: unknown } | null | undefined)?.portfolioView === "ledger") clearNavState();
+  }, [clearNavState, navState]);
   const {
     merchantCategoryRules,
     handleSaveMerchantCategoryRule,
@@ -507,10 +516,20 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, trackedActiveOffers),
     [filtered, cards, financialConfig?.customValuations, trackedActiveOffers]
   );
-  const displayTransactions = rewardAnalysis.transactions;
+  const { reviewTransactions, ledgerReviewMode, reviewModeActive, reviewModeGated, exitReviewMode } = useLedgerRewardReviewMode({
+    ledgerFilter: ledgerFilter ?? navigationLedgerFilter,
+    categorizedTransactions,
+    cards,
+    customValuations: financialConfig?.customValuations,
+    activeOffers: trackedActiveOffers,
+    proEnabled,
+    isDemoLedger,
+    onExit: () => setReviewingTransactionId(null),
+  });
+  const displayTransactions = reviewModeActive && !reviewModeGated ? reviewTransactions : rewardAnalysis.transactions;
   const grouped = useMemo(
-    () => groupTransactionsByDate(displayTransactions, { proEnabled: proEnabled || isDemoLedger, visibleCount }),
-    [displayTransactions, isDemoLedger, proEnabled, visibleCount]
+    () => groupTransactionsByDate(displayTransactions, { proEnabled: proEnabled || isDemoLedger || reviewModeActive, visibleCount }),
+    [displayTransactions, isDemoLedger, proEnabled, reviewModeActive, visibleCount]
   );
   const stats = useMemo(() => buildTransactionStats(displayTransactions), [displayTransactions]);
   const categoryBreakdown = useMemo(
@@ -576,13 +595,13 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
 
   // ── Infinite scroll ──
   const handleScroll = useCallback(() => {
-    if (!proEnabled) return;
+    if (!proEnabled || reviewModeActive) return;
     const el = scrollRef.current;
     if (!el) return;
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 200) {
       dispatchFilterState({ type: "showMore", increment: 30, max: filtered.length });
     }
-  }, [filtered.length, proEnabled]);
+  }, [filtered.length, proEnabled, reviewModeActive]);
 
   // ── Export handlers ──
   const handleExportCSV = useCallback(async () => {
@@ -1120,10 +1139,10 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         >
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 10, fontWeight: 900, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-              {proEnabled ? "Full ledger" : "Ledger preview"}
+              {reviewModeActive ? "Review mode" : proEnabled ? "Full ledger" : "Ledger preview"}
             </div>
             <div style={{ marginTop: 2, fontSize: 11.5, color: T.text.secondary, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {isDemoLedger ? "Sample transactions from the demo household." : proEnabled ? "Search, review, and export synced transactions." : "Free includes 5 synced transactions from one linked institution."}
+              {reviewModeActive ? ledgerReviewMode.title : isDemoLedger ? "Sample transactions from the demo household." : proEnabled ? "Search, review, and export synced transactions." : "Free includes 5 synced transactions from one linked institution."}
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
@@ -1249,17 +1268,21 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         }}
       >
         {/* ─── SUMMARY BAR ─── */}
-        {!loading && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
+        {!loading && reviewModeActive && visibleTransactions.length > 0 && (
+          <LedgerReviewSummaryBar title={ledgerReviewMode.title} onExit={exitReviewMode} />
+        )}
+
+        {!loading && !reviewModeActive && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
           <TransactionStatsHeader stats={stats} />
         )}
 
         {/* ─── MISSED OPPORTUNITY RADAR ─── */}
-        {!loading && proEnabled && missedOpportunities.totalMissedValue > 0 && (
+        {!loading && !reviewModeActive && proEnabled && missedOpportunities.totalMissedValue > 0 && (
           <DismissibleMissedOpportunityBanner summary={missedOpportunities} />
         )}
 
         {/* ─── SPENDING BREAKDOWN ─── */}
-        {!loading && (proEnabled || isDemoLedger) && visibleTransactions.length > 0 && categoryBreakdown.length > 0 && (
+        {!loading && !reviewModeActive && (proEnabled || isDemoLedger) && visibleTransactions.length > 0 && categoryBreakdown.length > 0 && (
           <CategoryBreakdownSheet
             breakdown={categoryBreakdown}
             expanded={showBreakdown}
@@ -1271,7 +1294,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         )}
 
         {/* ─── SEARCH BAR ─── */}
-        {!loading && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
+        {!loading && !reviewModeActive && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
           <FilterControls
             filterState={filterState}
             dispatchFilterState={dispatchFilterState}
@@ -1365,7 +1388,16 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
                 }
               />
           </EmptyStateTopAnchor>
-        ) : filtered.length === 0 ? (
+        ) : reviewModeGated ? (
+          <LedgerReviewGate
+            showPaywall={showPaywall}
+            onShowPaywall={() => setShowPaywall(true)}
+            onClosePaywall={() => setShowPaywall(false)}
+            onExit={exitReviewMode}
+          />
+        ) : reviewModeActive && reviewTransactions.length === 0 ? (
+          <LedgerReviewEmptyState onExit={exitReviewMode} />
+        ) : !reviewModeActive && filtered.length === 0 ? (
           /* No Results */
           <div
             style={{
@@ -1402,7 +1434,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             grouped={grouped}
             stats={stats}
             fetchedAt={fetchedAt}
-            filteredCount={filtered.length}
+            filteredCount={reviewModeActive ? reviewTransactions.length : filtered.length}
             visibleCount={visibleCount}
             visibleTransactionCount={visibleTransactions.length}
             embedded={embedded}
