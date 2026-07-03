@@ -154,6 +154,28 @@ describe("transaction feed helpers", () => {
     expect(comparison?.usedOptimal).toBe(false);
   });
 
+  it("matches real ledger issuer-name variants before realized rewards are counted", () => {
+    const comparison = buildRewardComparison(
+      {
+        amount: 25.02,
+        category: "shopping",
+        merchantName: "Apple",
+        accountName: "American Express Blue Business Plus",
+        institution: "American Express",
+      },
+      [
+        { id: "blue-biz", name: "American Express Blue Biz Plus", institution: "American Express" },
+        { id: "prime", name: "Amazon Visa", institution: "Chase" },
+      ] as never[],
+      undefined
+    );
+    expect(comparison?.usedCardMatched).toBe(true);
+    expect(comparison?.usedCardMatchSource).toBe("account_name");
+    expect(comparison?.usedDisplayName).toBe("American Express Blue Biz Plus");
+    expect(comparison?.actualYield).toBeGreaterThan(0);
+    expect(comparison?.actualRewardValue).toBeGreaterThan(0);
+  });
+
   it("does not rank cards for transfers, payments, or investment contributions", () => {
     const cards = [{ id: "best", name: "Capital One Venture X Rewards Credit Card" }] as never[];
     const nonPurchases = [

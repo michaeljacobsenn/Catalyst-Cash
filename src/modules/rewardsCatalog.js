@@ -1846,6 +1846,7 @@ function normalizeCatalogCardName(value) {
   return String(value || "")
     .toLowerCase()
     .replace(/&/g, " and ")
+    .replace(/\bbiz\b/g, " business ")
     .replace(/[^a-z0-9]+/g, " ")
     .replace(/\b(credit card|card)\b/g, "")
     .replace(/\s+/g, " ")

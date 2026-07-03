@@ -80,6 +80,61 @@ describe("value proof model", () => {
     expect(result.components.find((component) => component.component === "realized_rewards")?.foundCents).toBe(37);
   });
 
+  it("counts realized rewards from stored ledger account-name card matches", () => {
+    const result = buildValueProof({
+      period: "all_time",
+      referenceDate: "2026-07-03",
+      cards: [
+        { id: "blue-biz", institution: "American Express", name: "American Express Blue Biz Plus" },
+        { id: "amex-gold", institution: "American Express", name: "American Express Gold Card" },
+        { id: "amazon", institution: "Chase", name: "Amazon Visa" },
+        { id: "sapphire", institution: "Chase", name: "Chase Sapphire Preferred" },
+      ] as PortfolioCard[],
+      transactions: [
+        txn({
+          id: "apple-blue-business",
+          date: "2026-06-26",
+          amount: 25.02,
+          category: "shopping",
+          merchantName: "Apple",
+          description: "Apple",
+          linkedCardId: undefined,
+          accountName: "American Express Blue Business Plus",
+          institution: "American Express",
+        }),
+        txn({
+          id: "amazon-visa",
+          date: "2026-06-27",
+          amount: 7.45,
+          category: "shopping",
+          merchantName: "Amazon",
+          description: "Amazon",
+          linkedCardId: undefined,
+          accountName: "Amazon Visa",
+          institution: "Chase",
+        }),
+        txn({
+          id: "target-sapphire",
+          date: "2026-06-28",
+          amount: 8.95,
+          category: "groceries",
+          merchantName: "Target",
+          description: "Target",
+          linkedCardId: undefined,
+          accountName: "Chase Sapphire Preferred",
+          institution: "Chase",
+        }),
+      ],
+    });
+
+    const realized = result.components.find((component) => component.component === "realized_rewards");
+    expect(realized?.foundCents).toBeGreaterThan(0);
+    expect(realized?.lines.map((line) => line.label)).toEqual(expect.arrayContaining(["Apple", "Amazon", "Target"]));
+    expect(realized?.lines.flatMap((line) => line.transactionDetails || []).map((detail) => detail.cardUsed)).toEqual(
+      expect.arrayContaining(["American Express Blue Biz Plus", "Amazon Visa", "Chase Sapphire Preferred"])
+    );
+  });
+
   it("aggregates known-card rewards by merchant with transaction details", () => {
     const result = buildValueProof({
       period: "ytd",

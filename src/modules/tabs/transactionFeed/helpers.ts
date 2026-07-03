@@ -398,7 +398,10 @@ function findUsedCard(txn: TransactionRewardInput, cards: PortfolioCard[]): Used
   const normalize = (value: string | null | undefined) =>
     String(value || "")
       .toLowerCase()
+      .replace(/\bamex\b/g, " american express ")
+      .replace(/\bbiz\b/g, " business ")
       .replace(/[^a-z0-9]+/g, " ")
+      .replace(/\b(credit card|card)\b/g, " ")
       .trim();
   const extractLast4 = (...values: Array<string | null | undefined>) => {
     const joined = values.join(" ");

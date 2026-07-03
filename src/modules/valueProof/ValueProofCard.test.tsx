@@ -105,6 +105,25 @@ function renderCard(display: ValueProofResult, overrides: Partial<React.Componen
   });
 }
 
+function uncountedLine(id: string, label: string, cents: number, detail: string): ValueProofLineItem {
+  return {
+    id,
+    component: "renewal_savings",
+    kind: "found",
+    cents,
+    label,
+    detail,
+    source: "Cancelled renewals",
+    estimated: true,
+  };
+}
+
+function textPosition(value: string) {
+  const index = document.body.textContent?.indexOf(value) ?? -1;
+  expect(index).toBeGreaterThanOrEqual(0);
+  return index;
+}
+
 describe("ValueProofCard breakdown", () => {
   it("expands aggregated merchant rows and paginates large detail lists", () => {
     const appleLine: ValueProofLineItem = {
@@ -198,8 +217,8 @@ describe("ValueProofCard breakdown", () => {
         component: "renewal_savings",
         kind: "found",
         cents: 68200,
-        label: "Acura Loan Payment",
-        detail: "Loan, card, or transfer-style payment — not a countable service",
+        label: "Acura",
+        detail: "Still tracked as an active renewal — nothing avoided yet",
         source: "Cancelled renewals",
         estimated: true,
       };
@@ -224,21 +243,85 @@ describe("ValueProofCard breakdown", () => {
       expect(countedChip).toBeFalsy();
       expect(document.body.textContent).toContain("1 item not counted · Why?");
       expect(document.body.textContent).not.toContain("Removed items · not counted");
-      expect(document.body.textContent).not.toContain("Loan, card, or transfer-style payment — not a countable service");
+      expect(document.body.textContent).not.toContain("Still tracked as an active renewal — nothing avoided yet");
 
       act(() => {
         buttonContaining("1 item not counted").click();
       });
 
-      expect(document.body.textContent).toContain("Loan, card, or transfer-style payment — not a countable service");
+      expect(document.body.textContent).toContain("Still tracked as an active renewal — nothing avoided yet");
       const removedAmountCell = [...document.querySelectorAll("div")].find((node) => node.textContent === "$682" && node.childElementCount === 0);
       expect(removedAmountCell?.outerHTML).not.toContain("line-through");
+      expect(removedAmountCell?.getAttribute("style")).toContain("align-self: start");
+      const acuraLabel = [...document.querySelectorAll("div")].find((node) => node.textContent === "Acura" && node.childElementCount === 0);
+      const row = acuraLabel?.closest("div[style*='grid-template-columns']");
+      expect(row?.getAttribute("style")).toContain("width: 100%");
+      expect(row?.getAttribute("style")).toContain("justify-self: stretch");
+      expect(row?.getAttribute("style")).toContain("align-items: start");
+      expect(acuraLabel?.closest("button")?.getAttribute("style")).toContain("justify-items: start");
 
       const renewalSection = [...document.querySelectorAll("section")].find((node) => node.textContent?.includes("Renewal savings"));
       expect(renewalSection?.outerHTML).toMatchSnapshot();
     } finally {
       Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: originalInnerWidth });
     }
+  });
+
+  it("groups uncounted renewal rows by reason with actionable items first", () => {
+    const renewalLine = uncountedLine(
+      "renewal:spotify:599",
+      "Spotify Student",
+      599,
+      "Billing stopped — one estimated $5.99 charge avoided"
+    );
+    const display: ValueProofResult = {
+      period: "all_time",
+      totalFoundCents: 599,
+      totalMissedCents: 0,
+      components: [
+        {
+          component: "renewal_savings",
+          foundCents: 599,
+          missedCents: 0,
+          lines: [renewalLine],
+          uncountedLines: [
+            uncountedLine("renewal:removed:acura", "Acura", 68200, "Still tracked as an active renewal — nothing avoided yet"),
+            uncountedLine("renewal:removed:applecare", "AppleCare+", 1088, "Charges are still going through — nothing avoided yet"),
+            uncountedLine("renewal:removed:cap-one", "Capital One Payment", 350000, "Loan, card, or transfer-style payment — not a countable service"),
+            uncountedLine("renewal:removed:pens", "Uni Ball Pens", 1400, "No repeat charges found for this item"),
+            uncountedLine("renewal:removed:ink", "Printer Ink", 4225, "No repeat charges found for this item"),
+            uncountedLine("renewal:removed:dorm", "Dorm Deposit", 50000, "No repeat charges found for this item"),
+          ],
+        },
+      ],
+      foundLines: [renewalLine],
+      missedLines: [],
+      excludedDemo: false,
+    };
+
+    renderCard(display);
+
+    act(() => {
+      buttonContaining("6 items not counted").click();
+    });
+
+    expect(textPosition("Acura")).toBeLessThan(textPosition("AppleCare+"));
+    expect(textPosition("AppleCare+")).toBeLessThan(textPosition("1 loan or card payment — payments aren't savings"));
+    expect(textPosition("1 loan or card payment — payments aren't savings")).toBeLessThan(textPosition("3 one-time purchases"));
+    expect(document.body.textContent).not.toContain("Uni Ball Pens");
+    expect(document.body.textContent).not.toContain("No repeat charges found for this item");
+    expect(buttonContaining("3 one-time purchases").textContent).not.toContain("$");
+    expect(buttonContaining("1 loan or card payment").textContent).not.toContain("$3,500");
+
+    act(() => {
+      buttonContaining("3 one-time purchases").click();
+    });
+
+    expect(textPosition("Dorm Deposit")).toBeLessThan(textPosition("Printer Ink"));
+    expect(textPosition("Printer Ink")).toBeLessThan(textPosition("Uni Ball Pens"));
+    expect(document.body.textContent).toContain("$500");
+    expect(document.body.textContent).toContain("$14");
+    expect(document.body.textContent).not.toContain("No repeat charges found for this item");
   });
 
   it("labels the all-time fallback explicitly in the breakdown header", () => {
