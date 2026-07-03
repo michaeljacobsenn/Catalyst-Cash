@@ -104,6 +104,12 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
 
   const tone = getTone(metadata.status);
   const label = healthy && verifiedDate ? `Rates verified ${verifiedDate}` : metadata.label;
+  const sheetTitle = healthy ? "Your rewards data is current" : "Rewards data needs attention";
+  const sheetDetail = healthy && verifiedDate
+    ? `Checked ${verifiedDate}. Best Card picks, reward estimates, and tracked offers are using reviewed catalog data.`
+    : metadata.detail;
+  const sheetStatus = healthy ? "Up to date" : metadata.label;
+  const reviewPeriod = String(metadata.currentQuarter || "Current").replace(/^(\d{4})-Q([1-4])$/i, "Q$2 $1");
   const Icon = healthy ? ShieldCheck : AlertTriangle;
   const shellStyle: CSSProperties = {
     minHeight: compact ? 28 : 32,
@@ -159,11 +165,9 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
                 <Icon size={17} color={tone.color} />
               </div>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 900, color: T.text.primary }}>{label}</div>
+                <div style={{ fontSize: 15, fontWeight: 900, color: T.text.primary }}>{sheetTitle}</div>
                 <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.45, color: T.text.secondary }}>
-                  {healthy
-                    ? "Catalyst verifies reward rates, rotating categories, point valuations, and catalog-backed offers on a recurring review cycle."
-                    : metadata.detail}
+                  {sheetDetail}
                 </div>
               </div>
             </div>
@@ -172,11 +176,11 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
               aria-label="Close catalog freshness details"
               onClick={() => setOpen(false)}
               style={{
-                width: 32,
-                height: 32,
-                borderRadius: T.radius.sm,
-                border: `1px solid ${T.border.subtle}`,
-                background: T.bg.card,
+                width: 44,
+                height: 44,
+                borderRadius: 999,
+                border: "none",
+                background: "transparent",
                 color: T.text.secondary,
                 display: "flex",
                 alignItems: "center",
@@ -189,16 +193,23 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
             </button>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div
+            data-catalog-freshness-facts="true"
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+              borderTop: `1px solid ${T.border.subtle}`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+            }}
+          >
             {[
-              ["Version", metadata.version || "Built-in"],
-              ["Reviewed", formatSheetDate(metadata.reviewedAt)],
-              ["Synced", formatSheetDate(metadata.syncedAt)],
-              ["Quarter", metadata.currentQuarter || "Unknown"],
-            ].map(([label, value]) => (
-              <div key={label} style={{ borderRadius: T.radius.md, border: `1px solid ${T.border.subtle}`, background: T.bg.card, padding: "9px 10px", minWidth: 0 }}>
-                <div style={{ fontSize: 9, color: T.text.muted, fontWeight: 800, textTransform: "uppercase" }}>{label}</div>
-                <div style={{ marginTop: 3, fontSize: 11, color: T.text.primary, fontWeight: 750, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
+              ["Last checked", formatSheetDate(metadata.reviewedAt)],
+              ["Review period", reviewPeriod],
+              ["Status", sheetStatus],
+            ].map(([factLabel, value], index) => (
+              <div key={factLabel} style={{ padding: "10px 8px", minWidth: 0, borderLeft: index === 0 ? "none" : `1px solid ${T.border.subtle}` }}>
+                <div style={{ fontSize: 8.5, color: T.text.muted, fontWeight: 800, textTransform: "uppercase" }}>{factLabel}</div>
+                <div style={{ marginTop: 4, fontSize: 10.5, color: index === 2 ? tone.color : T.text.primary, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
               </div>
             ))}
           </div>
@@ -208,10 +219,8 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
               Missing rotating data: {metadata.rotatingGaps.join(", ")}
             </div>
           ) : null}
-          <div style={{ borderRadius: T.radius.md, border: `1px solid ${T.border.subtle}`, background: T.bg.card, padding: "10px 12px", display: "grid", gap: 7, fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
-            <div><strong style={{ color: T.text.primary }}>What is verified:</strong> base rates, rotating categories, public offer terms, welcome bonus terms, and point valuations where catalog data exists.</div>
-            <div><strong style={{ color: T.text.primary }}>Review rhythm:</strong> fresh/current catalogs are inside the app's review window; stale or expired catalogs keep the warning treatment.</div>
-            <div><strong style={{ color: T.text.primary }}>Issuer terms:</strong> offer rows still ask you to verify the final terms in your card app before tracking or relying on a benefit.</div>
+          <div data-catalog-freshness-details="true" style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
+            <strong style={{ color: T.text.primary }}>What is verified:</strong> Base rates, rotating categories, point values, welcome bonuses, and public offers where catalog data exists. <strong style={{ color: T.text.primary }}>Why it helps:</strong> Keeps recommendations, estimates, and tracked offers grounded in reviewed data. <strong style={{ color: T.text.primary }}>Issuer terms:</strong> Confirm final details in your card app before applying or activating.
           </div>
         </div>
       </div>,

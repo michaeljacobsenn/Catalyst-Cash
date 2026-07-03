@@ -386,7 +386,7 @@ function transactionCardMatchesOffer(offer: RewardOffer, transaction: RewardOffe
 }
 
 export function rewardOfferTransactionMatches(offer: RewardOffer, transaction: RewardOfferTransactionLike, referenceDate = new Date()) {
-  if (!offer || !transaction || !isRewardOfferStarted(offer, referenceDate) || isRewardOfferExpired(offer, referenceDate)) return false;
+  if (!offer || !transaction || !normalizeDate(offer.startsAt) || !isRewardOfferStarted(offer, referenceDate) || isRewardOfferExpired(offer, referenceDate)) return false;
   if (transaction.pending || transaction.isCredit) return false;
   if (!transactionCardMatchesOffer(offer, transaction)) return false;
 

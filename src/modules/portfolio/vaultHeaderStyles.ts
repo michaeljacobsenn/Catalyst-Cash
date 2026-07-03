@@ -5,6 +5,7 @@ import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 export const VAULT_ROW_ICON_SIZE = 30;
 export const VAULT_ROW_LEFT = 22;
 export const VAULT_ROW_GAP = 8;
+export const VAULT_PAGE_GUTTER = `clamp(${T.spacing.md + 2}px, 3.6vw, ${T.spacing.xl}px)`;
 
 export function vaultColorAlpha(color: string, alphaHex: string): string {
   if (/^#[0-9a-f]{6}$/i.test(color)) return `${color}${alphaHex}`;
@@ -34,6 +35,7 @@ export function vaultSectionFrameStyle(tone: string = SECTION_TONES.neutral): CS
     ...sectionOpenStyle(tone, { gap: 0, padding: "0" }),
     overflow: "hidden",
     position: "relative",
+    marginInline: `calc(-1 * ${VAULT_PAGE_GUTTER})`,
     borderBottom: `1px solid ${vaultColorAlpha(T.border.subtle, "66")}`,
   };
 }

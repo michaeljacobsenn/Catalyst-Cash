@@ -68,7 +68,8 @@ import { ExportMenu } from "./transactionFeed/ExportMenu";
 import { FilterControls, type FilterPickerKind } from "./transactionFeed/FilterControls";
 import { FilterPickerDrawer } from "./transactionFeed/FilterPickerDrawer";
 import { MerchantCategoryRulesDrawer } from "./transactionFeed/MerchantCategoryRulesDrawer";
-import { MissedOpportunityBanner, TransactionStatsHeader } from "./transactionFeed/StatsHeader";
+import { DismissibleMissedOpportunityBanner } from "./transactionFeed/DismissibleMissedOpportunityBanner";
+import { TransactionStatsHeader } from "./transactionFeed/StatsHeader";
 import { TransactionResultsList } from "./transactionFeed/TransactionResultsList";
 import { TransactionReviewDrawer } from "./transactionFeed/TransactionReviewDrawer";
 import type {
@@ -1254,7 +1255,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
 
         {/* ─── MISSED OPPORTUNITY RADAR ─── */}
         {!loading && proEnabled && missedOpportunities.totalMissedValue > 0 && (
-          <MissedOpportunityBanner summary={missedOpportunities} />
+          <DismissibleMissedOpportunityBanner summary={missedOpportunities} />
         )}
 
         {/* ─── SPENDING BREAKDOWN ─── */}

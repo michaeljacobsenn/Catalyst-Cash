@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 import { T } from "../constants.js";
 import { trackValueProofBreakdownOpened } from "../funnelAnalytics.js";
@@ -78,7 +79,10 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
     <>
       <button
         type="button"
-        onClick={openBreakdown}
+        onClick={(event) => {
+          event.stopPropagation();
+          openBreakdown();
+        }}
         style={{
           display: "block",
           width: "100%",
@@ -125,7 +129,7 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
         </Card>
       </button>
 
-      {open ? (
+      {open && typeof document !== "undefined" ? createPortal((
         <div
           role="dialog"
           aria-modal="true"
@@ -133,12 +137,12 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
           style={{
             position: "fixed",
             inset: 0,
-            zIndex: 80,
+            zIndex: 10000,
             background: "rgba(2, 6, 23, 0.62)",
             display: "flex",
-            alignItems: "flex-end",
+            alignItems: "center",
             justifyContent: "center",
-            padding: 16,
+            padding: "calc(env(safe-area-inset-top, 0px) + 18px) 18px calc(env(safe-area-inset-bottom, 0px) + 18px)",
           }}
           onClick={() => setOpen(false)}
         >
@@ -147,7 +151,7 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
             style={{
               width: "100%",
               maxWidth: 560,
-              maxHeight: "78vh",
+              maxHeight: "min(78vh, calc(100dvh - 48px))",
               overflowY: "auto",
               background: T.bg.card,
               border: `1px solid ${T.border.subtle}`,
@@ -221,7 +225,7 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
             )}
           </div>
         </div>
-      ) : null}
+      ), document.body) : null}
     </>
   );
 }

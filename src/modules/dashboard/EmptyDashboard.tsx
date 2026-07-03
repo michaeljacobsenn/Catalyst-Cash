@@ -158,8 +158,6 @@ export default function EmptyDashboard({
     Boolean(potentialOpportunities) &&
     !potentialOpportunities?.loading &&
     !potentialOpportunities?.excludedDemo &&
-    // Dismissed-but-restorable items keep the section mounted so the
-    // restore affordance stays reachable.
     ((potentialOpportunities?.items.length || 0) > 0 || (potentialOpportunities?.dismissedCount || 0) > 0);
 
   return (
@@ -167,15 +165,10 @@ export default function EmptyDashboard({
       <section
         className="fade-in slide-up"
         data-empty-dashboard-hero="flat"
-        onClick={() => {
-          haptic.medium();
-          onRunAudit();
-        }}
         style={{
           animationDelay: "40ms",
           padding: isCompactMobileHeight ? "6px 2px 4px" : isSmallPhone ? "16px 2px 18px" : "18px 2px 20px",
           marginBottom: isCompactMobileHeight ? 0 : 12,
-          cursor: "pointer",
           background: "transparent",
           borderTop: `1px solid ${T.accent.emerald}32`,
           borderBottom: `1px solid ${T.border.subtle}`,
@@ -240,34 +233,13 @@ export default function EmptyDashboard({
           </div>
         )}
 
-        {showQualifiedProof && valueProof ? (
-          <div data-empty-dashboard-value-proof="qualified" style={{ marginBottom: 10 }}>
-            <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
-          </div>
-        ) : null}
-
-        {showPotentialOpportunities && potentialOpportunities && onPotentialOpportunityAction ? (
-          <div style={{ marginBottom: 10 }}>
-            <PotentialOpportunitiesSurface
-              items={potentialOpportunities.items}
-              loading={potentialOpportunities.loading}
-              excludedDemo={potentialOpportunities.excludedDemo}
-              privacyMode={privacyMode}
-              tier={proEnabled ? "pro" : "free"}
-              hasRealizedProof={hasRealizedProof}
-              sourceTypes={potentialOpportunities.sourceTypes}
-              sourceCountBucket={potentialOpportunities.sourceCountBucket}
-              onAction={onPotentialOpportunityAction}
-              onDismiss={(item) => void potentialOpportunities.dismissOpportunity(item.id)}
-              onRestoreDismissed={() => void potentialOpportunities.restoreDismissedOpportunities()}
-              dismissedCount={potentialOpportunities.dismissedCount}
-            />
-          </div>
-        ) : null}
-
         <button type="button"
           aria-label={primaryCtaLabel}
           data-dashboard-primary-cta="true"
+          onClick={() => {
+            haptic.medium();
+            onRunAudit();
+          }}
           style={{
             width: "100%",
             minHeight: isCompactMobileHeight ? 38 : 44,
@@ -417,6 +389,37 @@ export default function EmptyDashboard({
           </section>
         );
       })()}
+
+      {showQualifiedProof && valueProof ? (
+        <section
+          className="fade-in slide-up"
+          data-empty-dashboard-value-proof="qualified"
+          style={{ animationDelay: "100ms", marginBottom: 10 }}
+        >
+          <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
+        </section>
+      ) : null}
+
+      {showPotentialOpportunities && potentialOpportunities && onPotentialOpportunityAction ? (
+        <section className="fade-in slide-up" style={{ animationDelay: "110ms", marginBottom: 10 }}>
+          <PotentialOpportunitiesSurface
+            items={potentialOpportunities.items}
+            dismissedItems={potentialOpportunities.dismissedItems}
+            loading={potentialOpportunities.loading}
+            excludedDemo={potentialOpportunities.excludedDemo}
+            privacyMode={privacyMode}
+            tier={proEnabled ? "pro" : "free"}
+            hasRealizedProof={hasRealizedProof}
+            sourceTypes={potentialOpportunities.sourceTypes}
+            sourceCountBucket={potentialOpportunities.sourceCountBucket}
+            onAction={onPotentialOpportunityAction}
+            onDismiss={(item) => void potentialOpportunities.dismissOpportunity(item.id)}
+            onRestoreDismissedItem={(item) => void potentialOpportunities.restoreDismissedOpportunity(item.id)}
+            onDeleteDismissedItem={(item) => void potentialOpportunities.deleteDismissedOpportunityForever(item.id)}
+            dismissedCount={potentialOpportunities.dismissedCount}
+          />
+        </section>
+      ) : null}
 
       {/* Setup checklist — hidden once all steps are complete */}
       {!setupComplete && (

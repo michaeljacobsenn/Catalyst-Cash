@@ -174,8 +174,8 @@ describe("Rewards surface structure", () => {
     expect(container?.querySelectorAll("[data-rewards-metric-cell='welcome-bonuses']")).toHaveLength(3);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
     expect(container?.textContent).toContain("Active value");
-    expect(container?.textContent).toContain("Remaining spend");
-    expect(container?.textContent).toContain("Next deadline");
+    expect(container?.textContent).toContain("Remaining");
+    expect(container?.textContent).toContain("Deadline");
   });
 
   it("shows known welcome bonuses only for matching vault cards and can track one", async () => {
@@ -401,22 +401,24 @@ describe("Rewards surface structure", () => {
     expect(openSectionHelper).toContain('boxShadow: "none"');
   });
 
-  it("Welcome metrics use flat cells and single-column narrow layout", async () => {
-    const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
+  it("Welcome metrics use the shared compact three-column strip", async () => {
+    const panelSource = await readText("src/modules/tabs/SignupBonusPanel.tsx");
+    const stripSource = await readText("src/modules/tabs/RewardsMetricStrip.tsx");
 
-    expect(source).toContain('data-rewards-metric-cell="welcome-bonuses"');
-    expect(source).toContain("rewardsMetricCellStyle(metric.tone)");
-    expect(source).toContain('gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))"');
-    expect(source).not.toContain("variant=\"compact\"");
+    expect(panelSource).toContain('name="welcome-bonuses"');
+    expect(stripSource).toContain("data-rewards-metric-cell={name}");
+    expect(stripSource).toContain("gridTemplateColumns: `repeat(${metrics.length}, minmax(0, 1fr))`");
+    expect(stripSource).toContain("borderLeft: index > 0");
   });
 
-  it("Activated-offer metrics use flat cells and single-column narrow layout", async () => {
-    const source = await readText("src/modules/tabs/RewardOffersPanel.tsx");
+  it("Activated-offer metrics use the shared compact three-column strip", async () => {
+    const panelSource = await readText("src/modules/tabs/RewardOffersPanel.tsx");
+    const stripSource = await readText("src/modules/tabs/RewardsMetricStrip.tsx");
 
-    expect(source).toContain('data-rewards-metric-cell="activated-offers"');
-    expect(source).toContain("rewardsMetricCellStyle(metric.tone)");
-    expect(source).toContain('gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))"');
-    expect(source).not.toContain("variant=\"compact\"");
+    expect(panelSource).toContain('name="activated-offers"');
+    expect(stripSource).toContain("data-rewards-metric-cell={name}");
+    expect(stripSource).toContain("gridTemplateColumns: `repeat(${metrics.length}, minmax(0, 1fr))`");
+    expect(stripSource).toContain("borderLeft: index > 0");
   });
 
   it("Welcome saved rows render as divider rows", async () => {

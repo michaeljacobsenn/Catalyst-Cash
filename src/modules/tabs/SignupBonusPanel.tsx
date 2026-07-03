@@ -13,6 +13,7 @@ import { formatPublicWelcomeBonusTitle, getBrowseablePublicWelcomeBonusesForCard
 import CatalogFreshnessPill, { getCatalogEntryFreshnessLabel, getCatalogFreshnessDate } from "../rewards/CatalogFreshnessPill.js";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
 import SearchableSelect from "../SearchableSelect.js";
+import RewardsMetricStrip from "./RewardsMetricStrip.js";
 import type { SignupBonus } from "../signupBonuses.js";
 import {
   SIGNUP_BONUS_ARCHIVE_KEY,
@@ -29,9 +30,17 @@ import {
   rewardsEyebrowStyle,
   rewardsFormWellStyle,
   rewardsListRowStyle,
-  rewardsMetricCellStyle,
   rewardsOpenSectionStyle,
 } from "./rewardsSectionFrame.js";
+import {
+  rewardsCatalogNoteTextStyle,
+  rewardsCatalogRowHeaderStyle,
+  rewardsCatalogRowIdentityStyle,
+  rewardsHorizontalRailStyle,
+  rewardsResponsiveBrowseStyle,
+  rewardsResponsiveHeaderStyle,
+  rewardsResponsivePanelStyle,
+} from "./rewardsResponsiveStyles.js";
 
 interface SignupBonusPanelProps {
   activeCreditCards: PortfolioCard[];
@@ -502,10 +511,10 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       className="fade-in"
       data-rewards-open-section="welcome-bonuses"
       data-rewards-panel-card="welcome-bonuses"
-      style={rewardsOpenSectionStyle(T.status.purple, { gap: 12 })}
+      style={{ ...rewardsOpenSectionStyle(T.status.purple, { gap: 12 }), ...rewardsResponsivePanelStyle }}
     >
       <div data-rewards-tracker-section-header="welcome-bonuses" style={{ display: "grid", gap: 8, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, minWidth: 0 }}>
+        <div style={rewardsResponsiveHeaderStyle}>
           <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <span style={flatSectionIconStyle(T.status.purple)}>
               <CreditCard size={16} />
@@ -653,34 +662,19 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       )}
 
       {activeCount > 0 && (
-        <div data-rewards-metric-grid="welcome-bonuses" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: isNarrowPhone ? 0 : 10 }}>
-          {[
+        <RewardsMetricStrip
+          name="welcome-bonuses"
+          metrics={[
             { label: "Active value", value: totalRewardValue > 0 ? formatMoney(totalRewardValue) : "$0", detail: "eligible rewards", tone: T.text.primary },
             {
-              label: "Remaining spend",
+              label: "Remaining",
               value: totalRemainingSpend > 0 ? formatMoney(totalRemainingSpend) : "$0",
               detail: linkedTrackingLocked ? "manual tracking" : missingProgressCount > 0 ? "pending sync" : cachedProgressCount > 0 ? "last known" : "to unlock",
               tone: missingProgressCount > 0 ? T.status.amber : totalRemainingSpend > 0 ? T.accent.primary : T.status.green,
             },
-            { label: "Next deadline", value: nextDeadline ? formatDate(nextDeadline.bonus.endDate) : "None", detail: nextDeadline?.daysLeft != null ? `${nextDeadline.daysLeft} days left` : "no deadline", tone: nextDeadline ? T.status.amber : T.text.dim },
-          ].map((metric) => (
-            <div
-              key={metric.label}
-              data-rewards-metric-cell="welcome-bonuses"
-              style={rewardsMetricCellStyle(metric.tone)}
-            >
-              <div style={{ fontSize: 9, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
-                {metric.label}
-              </div>
-              <div style={{ marginTop: 5, fontSize: 16, fontWeight: 950, color: metric.tone, lineHeight: 1.08, overflowWrap: "anywhere", fontFamily: T.font.mono }}>
-                {metric.value}
-              </div>
-              <div style={{ marginTop: 4, fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35 }}>
-                {metric.detail}
-              </div>
-            </div>
-          ))}
-        </div>
+            { label: "Deadline", value: nextDeadline ? formatDate(nextDeadline.bonus.endDate) : "None", detail: nextDeadline?.daysLeft != null ? `${nextDeadline.daysLeft} days left` : "no deadline", tone: nextDeadline ? T.status.amber : T.text.dim },
+          ]}
+        />
       )}
 
       {showForm && (
@@ -793,7 +787,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
             const issuerLabel = item.card?.institution || item.card?.issuer || item.bonus.cardName || "Institution";
             return (
               <div key={item.bonus.id} data-rewards-list-row="welcome-bonus" style={trackedBonusRowStyle(tone)}>
-                <div style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
+                <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "28px minmax(0, 1fr)" : "28px minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
                   <BrandMark identifier={issuerLabel} kind="institution" size="sm" fallback={issuerLabel} style={{ width: 26, height: 26, minWidth: 26, minHeight: 26, borderRadius: 8 }} />
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.2 }}>
@@ -803,7 +797,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                       {formatRewardAmount(item.bonus.rewardAmount, item.bonus.rewardCurrency)} {formatCurrencyLabel(item.bonus.rewardCurrency)}
                     </div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, flexWrap: "wrap", gridColumn: isNarrowPhone ? "1 / -1" : "auto", paddingLeft: isNarrowPhone ? 36 : 0 }}>
                     <span style={{ padding: "4px 8px", borderRadius: 999, border: `1px solid ${tone}24`, background: `${tone}12`, color: tone, fontSize: 9.5, fontWeight: 900, whiteSpace: "nowrap" }}>
                       {statusLabel}
                     </span>
@@ -887,7 +881,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
             const issuerLabel = item.card?.institution || item.card?.issuer || item.bonus.cardName || "Institution";
             return (
               <div key={item.bonus.id} data-rewards-list-row="welcome-bonus-retired" style={trackedBonusRowStyle(tone)}>
-                <div style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
+                <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "28px minmax(0, 1fr)" : "28px minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
                   <BrandMark identifier={issuerLabel} kind="institution" size="sm" fallback={issuerLabel} style={{ width: 26, height: 26, minWidth: 26, minHeight: 26, borderRadius: 8 }} />
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.2 }}>
@@ -897,7 +891,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                       {formatRewardAmount(item.bonus.rewardAmount, item.bonus.rewardCurrency)} {formatCurrencyLabel(item.bonus.rewardCurrency)}
                     </div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, flexWrap: "wrap", gridColumn: isNarrowPhone ? "1 / -1" : "auto", paddingLeft: isNarrowPhone ? 36 : 0 }}>
                     <span style={{ padding: "4px 8px", borderRadius: 999, border: `1px solid ${tone}24`, background: `${tone}12`, color: tone, fontSize: 9.5, fontWeight: 900, whiteSpace: "nowrap" }}>
                       {statusLabel}
                     </span>
@@ -1028,8 +1022,8 @@ function CatalogBonusRow({
   const freshnessLabel = getCatalogEntryFreshnessLabel(catalogBonus as Record<string, unknown>, getCatalogFreshnessDate());
   return (
     <div data-rewards-list-row="catalog-bonus" style={catalogBrowseRowStyle(T.status.purple)}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+      <div style={rewardsCatalogRowHeaderStyle}>
+        <div style={rewardsCatalogRowIdentityStyle}>
           <BrandMark identifier={issuerLabel} kind="institution" size="sm" fallback={issuerLabel} style={{ width: 28, height: 28, minWidth: 28, minHeight: 28, borderRadius: 8 }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>
@@ -1071,7 +1065,7 @@ function CatalogBonusRow({
       {catalogBonus.notes || freshnessLabel ? (
         <div style={catalogBrowseNoteStyle}>
           <Check size={11} style={{ flexShrink: 0, color: T.text.dim }} />
-          <span>{freshnessLabel}{freshnessLabel && catalogBonus.notes ? ". " : ""}{catalogBonus.notes || ""}</span>
+          <span style={rewardsCatalogNoteTextStyle}>{freshnessLabel}{freshnessLabel && catalogBonus.notes ? ". " : ""}{catalogBonus.notes || ""}</span>
         </div>
       ) : null}
     </div>
@@ -1098,6 +1092,7 @@ const formShellStyle = {
 } as const;
 
 const browseShellStyle = {
+  ...rewardsResponsiveBrowseStyle,
   display: "grid",
   gap: 10,
   padding: "11px 0 11px 11px",
@@ -1164,10 +1159,10 @@ const flatHeaderButtonStyle = {
 } as const;
 
 const institutionFilterStyle = {
+  ...rewardsHorizontalRailStyle,
   display: "flex",
   alignItems: "center",
   gap: 6,
-  overflowX: "auto",
   paddingBottom: 2,
 } as const;
 

@@ -13,7 +13,7 @@ import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 
 export type SubscriptionRowVariant = "default" | "expanded" | "edit-mode" | "child" | "flat" | "flat-child";
 export type SubscriptionRowInset = "default" | "flush";
-type SubscriptionRowOverflowKey = "skip" | "manage" | "addToStack" | "editCard" | "changeStack" | "cancel" | "delete";
+type SubscriptionRowOverflowKey = "skip" | "manage" | "addToStack" | "editCard" | "changeStack" | "restore" | "cancel" | "delete";
 export type SubscriptionRowOverflowLabels = Partial<Record<SubscriptionRowOverflowKey, string>>;
 
 export interface SubscriptionRowOverflowActions {
@@ -22,6 +22,7 @@ export interface SubscriptionRowOverflowActions {
   onAddToStack?: () => void;
   onEditCard?: () => void;
   onChangeStack?: () => void;
+  onRestore?: () => void;
   onCancel?: () => void;
   onDelete?: () => void;
 }
@@ -197,6 +198,7 @@ export function SubscriptionRow({
   onAddToStack,
   onEditCard,
   onChangeStack,
+  onRestore,
   onCancel,
   onDelete,
   children,
@@ -225,6 +227,7 @@ export function SubscriptionRow({
     addToStack: overflowLabels?.addToStack || "Add Subscription",
     editCard: overflowLabels?.editCard || "Edit Associated Card",
     changeStack: overflowLabels?.changeStack || "Change Stack",
+    restore: overflowLabels?.restore || "Restore",
     cancel: overflowLabels?.cancel || "Cancel",
     delete: overflowLabels?.delete || "Delete",
   };
@@ -235,6 +238,7 @@ export function SubscriptionRow({
     { label: labels.addToStack, onClick: onAddToStack },
     { label: labels.editCard, onClick: onEditCard },
     { label: labels.changeStack, onClick: onChangeStack },
+    { label: labels.restore, onClick: onRestore },
     { label: labels.cancel, onClick: onCancel, destructive: true },
     { label: labels.delete, onClick: onDelete, destructive: true },
   ].filter((action) => Boolean(action.onClick));

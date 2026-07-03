@@ -44,7 +44,24 @@ describe("potential opportunities model", () => {
     expect(after.items.map((item) => item.id)).not.toContain("welcome-bonus");
     expect(after.items.length).toBe(before.items.length - 2);
     expect(after.dismissedCount).toBe(2);
+    expect(after.dismissedItems.map((item) => item.id)).toEqual(["missed-rewards", "welcome-bonus"]);
     expect(before.dismissedCount).toBe(0);
+    expect(before.dismissedItems).toEqual([]);
+
+    const allDismissedIds = before.items.map((item) => item.id);
+    const allDismissed = buildPotentialOpportunities({ ...input, dismissedIds: allDismissedIds });
+    expect(allDismissed.items).toEqual([]);
+    expect(allDismissed.dismissedItems.map((item) => item.id)).toEqual(allDismissedIds);
+    expect(allDismissed.dismissedCount).toBe(allDismissedIds.length);
+
+    const permanentlySuppressed = buildPotentialOpportunities({
+      ...input,
+      dismissedIds: allDismissedIds,
+      suppressedIds: ["missed-rewards"],
+    });
+    expect(permanentlySuppressed.items).toEqual([]);
+    expect(permanentlySuppressed.dismissedItems.map((item) => item.id)).not.toContain("missed-rewards");
+    expect(permanentlySuppressed.dismissedCount).toBe(allDismissedIds.length - 1);
 
     // Isolation: dismissing potential items is NOT acting on them. Realized
     // proof totals and found-money qualification are unchanged and still zero.
@@ -61,6 +78,12 @@ describe("potential opportunities model", () => {
     // Restore (empty dismissal set) yields the original items again.
     const restored = buildPotentialOpportunities({ ...input, dismissedIds: [] });
     expect(restored.items.map((item) => item.id)).toEqual(before.items.map((item) => item.id));
+    expect(restored.dismissedItems).toEqual([]);
+
+    // Removing a permanent suppression preference also restores the candidate;
+    // none of these display-only states mutate its source inputs.
+    const unsuppressed = buildPotentialOpportunities({ ...input, dismissedIds: [], suppressedIds: [] });
+    expect(unsuppressed.items.map((item) => item.id)).toEqual(before.items.map((item) => item.id));
   });
 
   it("bounds the rewards-decisions headline by deduped merchants, capped at the top 5 by value", () => {

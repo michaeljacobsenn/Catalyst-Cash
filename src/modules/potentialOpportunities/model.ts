@@ -1,5 +1,5 @@
 import type { Renewal } from "../../types/index.js";
-import { resolveRenewalPaymentState } from "../renewalPaymentSources.js";
+import { buildDetectedSubscriptionDraft } from "../tabs/renewals/detectedSubscriptionDraft";
 import { buildNewRenewal } from "../tabs/renewals/helpers";
 
 export type PotentialOpportunitySourceType =
@@ -29,6 +29,7 @@ export interface PotentialOpportunityItem {
 
 export interface PotentialOpportunitiesResult {
   items: PotentialOpportunityItem[];
+  dismissedItems: PotentialOpportunityItem[];
   excludedDemo: boolean;
   sourceTypes: PotentialOpportunitySourceType[];
   sourceCountBucket: "0" | "1" | "2-3" | "4+";
@@ -103,6 +104,8 @@ export interface BuildPotentialOpportunitiesInput {
   maxItems?: number;
   /** Display preference only: hides matching item ids without acting on them. */
   dismissedIds?: Iterable<string> | null;
+  /** Display preference only: permanently suppresses exact matching item ids. */
+  suppressedIds?: Iterable<string> | null;
 }
 
 function toCentsFromDollars(value: unknown) {
@@ -165,21 +168,6 @@ function amountBucketLabel(suggestion: DetectedSubscriptionPotentialInput) {
   return "$200+/mo";
 }
 
-function detectedInterval(suggestion: DetectedSubscriptionPotentialInput) {
-  if (suggestion.interval && suggestion.intervalUnit) {
-    return {
-      interval: Number(suggestion.interval) || 1,
-      intervalUnit: suggestion.intervalUnit || "months",
-    };
-  }
-  const cadence = String(suggestion.cadence || "monthly").toLowerCase();
-  if (cadence.includes("annual") || cadence.includes("year")) return { interval: 1, intervalUnit: "years" };
-  if (cadence.includes("quarter")) return { interval: 3, intervalUnit: "months" };
-  if (cadence.includes("bi")) return { interval: 2, intervalUnit: "weeks" };
-  if (cadence.includes("week")) return { interval: 1, intervalUnit: "weeks" };
-  return { interval: 1, intervalUnit: "months" };
-}
-
 function activeWelcomeBonuses(items?: WelcomeBonusPotentialInput[] | null) {
   return (Array.isArray(items) ? items : [])
     .filter((item) => {
@@ -191,7 +179,7 @@ function activeWelcomeBonuses(items?: WelcomeBonusPotentialInput[] | null) {
 
 export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesInput = {}): PotentialOpportunitiesResult {
   if (input.excludeDemo) {
-    return { items: [], excludedDemo: true, sourceTypes: [], sourceCountBucket: "0", dismissedCount: 0 };
+    return { items: [], dismissedItems: [], excludedDemo: true, sourceTypes: [], sourceCountBucket: "0", dismissedCount: 0 };
   }
 
   const maxItems = Math.max(1, Math.floor(Number(input.maxItems) || 5));
@@ -294,16 +282,20 @@ export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesIn
     });
   }
 
-  // Dismissal filters BEFORE the display cap so hiding one item reveals the
-  // next. It is a pure display preference: nothing here records an outcome.
+  // Permanent suppression and dismissal both stay at the display boundary.
+  // Neither path records an outcome or changes realized-value qualification.
+  const suppressed = new Set(Array.from(input.suppressedIds || []).map(String));
+  const eligibleItems = items.filter((item) => !suppressed.has(item.id));
   const dismissed = new Set(Array.from(input.dismissedIds || []).map(String));
-  const visibleItems = items.filter((item) => !dismissed.has(item.id));
-  const dismissedCount = items.length - visibleItems.length;
+  const dismissedItems = eligibleItems.filter((item) => dismissed.has(item.id));
+  const visibleItems = eligibleItems.filter((item) => !dismissed.has(item.id));
+  const dismissedCount = dismissedItems.length;
 
   const cappedItems = visibleItems.slice(0, maxItems);
   const sourceTypes = Array.from(new Set(cappedItems.map((item) => item.sourceType)));
   return {
     items: cappedItems,
+    dismissedItems,
     excludedDemo: false,
     sourceTypes,
     sourceCountBucket: bucketCount(cappedItems.length),
@@ -316,22 +308,6 @@ export function buildRenewalFromDetectedSubscription(
   cards: unknown[] = [],
   bankAccounts: unknown[] = []
 ): Renewal | null {
-  const name = cleanLabel(suggestion?.name || suggestion?.displayName, "");
-  if (!name) return null;
-  const paymentState = resolveRenewalPaymentState(suggestion, cards, bankAccounts);
-  const interval = detectedInterval(suggestion);
-  return buildNewRenewal(
-    {
-      name,
-      amount: String(detectedAmountCents(suggestion) / 100 || 0),
-      interval: interval.interval,
-      intervalUnit: interval.intervalUnit,
-      source: suggestion.source || "Detected recurring charge",
-      chargedToId: paymentState.chargedToId || suggestion.chargedToId || "",
-      chargedToType: paymentState.chargedToType || suggestion.chargedToType || "",
-      category: suggestion.category || "subs",
-      nextDue: suggestion.nextDue || "",
-    },
-    paymentState.chargedTo || suggestion.chargedTo || ""
-  );
+  const draft = buildDetectedSubscriptionDraft(suggestion, cards as never[], bankAccounts as never[]);
+  return draft ? buildNewRenewal(draft, draft.chargedTo) : null;
 }

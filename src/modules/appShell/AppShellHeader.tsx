@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import type { FocusEvent as ReactFocusEvent, RefObject } from "react";
+import { createPortal } from "react-dom";
 import { BookOpen, ChevronDown, ClipboardList, Eye, EyeOff, Settings2, Trash2 } from "../icons";
 import { T } from "../constants.js";
 import type { AppTab } from "../contexts/NavigationContext.js";
@@ -624,7 +625,7 @@ export default function AppShellHeader({
           <DemoTourPanel currentDemoStage={currentDemoStage} demoFeatureOutline={demoFeatureOutline} />
         </Suspense>
       ) : null}
-      {confirmClearChat ? (
+      {confirmClearChat && typeof document !== "undefined" ? createPortal((
         <div
           role="dialog"
           aria-modal="true"
@@ -639,13 +640,15 @@ export default function AppShellHeader({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            padding: 24,
+            padding: "calc(env(safe-area-inset-top, 0px) + 18px) 18px calc(env(safe-area-inset-bottom, 0px) + 18px)",
           }}
         >
           <div
             style={{
               width: "100%",
               maxWidth: 340,
+              maxHeight: "min(80vh, calc(100dvh - 48px))",
+              overflowY: "auto",
               background: T.bg.card,
               borderRadius: T.radius.xl,
               border: `1px solid ${T.border.subtle}`,
@@ -697,7 +700,7 @@ export default function AppShellHeader({
             </div>
           </div>
         </div>
-      ) : null}
+      ), document.body) : null}
     </div>
   );
 }

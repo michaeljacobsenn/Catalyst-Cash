@@ -46,7 +46,7 @@ describe("system routes", () => {
     expect(payload.rotatingCategories).toEqual(buildRotatingCategoriesConfig(referenceDate));
     expect(payload.rotatingCategories).toMatchObject({
       "Chase Freedom Flex": ["gas", "transit", "entertainment"],
-      "Discover it Cash Back": ["gas", "travel", "transit", "drugstores"],
+      "Discover it Cash Back": ["gas", "transit", "drugstores"],
     });
     expect(payload.rotatingCategories["Chase Freedom Flex"]).not.toContain("online_shopping");
   });

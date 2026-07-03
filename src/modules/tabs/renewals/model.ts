@@ -247,19 +247,34 @@ export function buildRenewalGroups(
   });
 
   if (sortBy !== "type") {
-    const flat = [...visibleItems];
-    if (sortBy === "name") flat.sort((left, right) => (left.name || "").localeCompare(right.name || ""));
-    else if (sortBy === "date") flat.sort((left, right) => (left.nextDue || "9999").localeCompare(right.nextDue || "9999"));
-    else if (sortBy === "amount") flat.sort((left, right) => (right.amount || 0) - (left.amount || 0));
+    const sortItems = (itemsToSort: GroupedRenewalItem[]) => {
+      const flat = [...itemsToSort];
+      if (sortBy === "name") flat.sort((left, right) => (left.name || "").localeCompare(right.name || ""));
+      else if (sortBy === "date") flat.sort((left, right) => (left.nextDue || "9999").localeCompare(right.nextDue || "9999"));
+      else if (sortBy === "amount") flat.sort((left, right) => (right.amount || 0) - (left.amount || 0));
+      return flat;
+    };
 
-    return [
-      {
+    const activeItems = sortItems(visibleItems.filter((item) => !isInactiveRenewal(item)));
+    const inactiveItems = showInactive ? sortItems(visibleItems.filter((item) => isInactiveRenewal(item))) : [];
+    const groups: GroupedCategory[] = [];
+    if (activeItems.length) {
+      groups.push({
         id: "sorted",
-        label: showInactive ? "All Tracked Renewals" : "Active Renewals",
+        label: "Active Renewals",
         color: categoryMeta.subs?.color || "",
-        items: flat,
-      },
-    ];
+        items: activeItems,
+      });
+    }
+    if (inactiveItems.length) {
+      groups.push({
+        id: "inactive",
+        label: categoryMeta.inactive?.label || "Inactive & History",
+        color: categoryMeta.inactive?.color || fallbackMeta.color,
+        items: inactiveItems,
+      });
+    }
+    return groups;
   }
 
   const categories: Record<string, GroupedCategory> = {};

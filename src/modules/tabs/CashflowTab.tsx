@@ -6,6 +6,7 @@
   import { ViewToggle } from "../ui.js";
   import BudgetTab from "./BudgetTab.js";
   import RenewalsTab from "./RenewalsTab.js";
+  import type { RenewalDraftState } from "./renewals/model";
 
 type CashflowView = "renewals" | "budget";
 
@@ -52,6 +53,14 @@ interface RenewalsTabProps {
   themeTick?: number;
   onDemoAudit?: (() => void) | undefined;
   toolbarSlot?: HTMLElement | null;
+  prefillRenewalDraft?: RenewalPrefillRequest | null;
+  onPrefillRenewalDraftConsumed?: (() => void) | undefined;
+}
+
+interface RenewalPrefillRequest {
+  draft: RenewalDraftState;
+  suggestionId?: string | null;
+  nonce?: string | number | null;
 }
 
 const TypedViewToggle = ViewToggle as unknown as (props: ViewToggleProps) => React.ReactNode;
@@ -61,6 +70,7 @@ const TypedRenewalsTab = RenewalsTab as unknown as (props: RenewalsTabProps) => 
 export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled = false, privacyMode = false, themeTick = 0 }: CashflowTabProps) {
   const [activeView, setActiveView] = useState<CashflowView>("renewals");
   const [highlightedView, setHighlightedView] = useState<string | null>(null);
+  const [pendingRenewalDraft, setPendingRenewalDraft] = useState<RenewalPrefillRequest | null>(null);
   // Right-aligned slot in the tab row that the active view fills with its own
   // contextual actions (Bills view portals its Add / Card Options cluster here).
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
@@ -86,10 +96,23 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
   }, []);
 
   React.useEffect(() => {
-    const requested = navState as { cashflowView?: CashflowView; setupHighlight?: string | null } | null;
+    const requested = navState as {
+      cashflowView?: CashflowView;
+      setupHighlight?: string | null;
+      renewalDraft?: RenewalDraftState | null;
+      suggestedExpenseId?: string | null;
+      ts?: string | number | null;
+    } | null;
     if (requested?.cashflowView === "budget" || requested?.cashflowView === "renewals") {
       setActiveView(requested.cashflowView);
       setHighlightedView(requested.setupHighlight || null);
+      if (requested.cashflowView === "renewals" && requested.renewalDraft) {
+        setPendingRenewalDraft({
+          draft: requested.renewalDraft,
+          suggestionId: requested.suggestedExpenseId || null,
+          nonce: requested.ts || Date.now(),
+        });
+      }
       clearNavState();
     }
   }, [clearNavState, navState]);
@@ -145,7 +168,16 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
           <TypedBudgetTab onRunAudit={onRunAudit} onDemoAudit={onDemoAudit} toast={toast} embedded proEnabled={proEnabled} privacyMode={privacyMode} />
         </div>
         <div style={{ display: activeView === "renewals" ? "block" : "none", height: "100%", minHeight: 0, animation: highlightedView === "cashflow-renewals" ? "setupSurfaceGlow 2.1s ease-out 1" : undefined }}>
-          <TypedRenewalsTab proEnabled={proEnabled} embedded privacyMode={privacyMode} themeTick={themeTick} onDemoAudit={onDemoAudit} toolbarSlot={activeView === "renewals" ? toolbarSlot : null} />
+          <TypedRenewalsTab
+            proEnabled={proEnabled}
+            embedded
+            privacyMode={privacyMode}
+            themeTick={themeTick}
+            onDemoAudit={onDemoAudit}
+            toolbarSlot={activeView === "renewals" ? toolbarSlot : null}
+            prefillRenewalDraft={activeView === "renewals" ? pendingRenewalDraft : null}
+            onPrefillRenewalDraftConsumed={() => setPendingRenewalDraft(null)}
+          />
         </div>
       </div>
     </div>

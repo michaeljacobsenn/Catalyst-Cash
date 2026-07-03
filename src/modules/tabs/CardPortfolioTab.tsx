@@ -56,6 +56,7 @@ import {
 import { formatPlaidSyncDateShort,PLAID_STALE_SYNC_THRESHOLD_MS,usePlaidSync } from "../usePlaidSync.js";
 import { appendOtherAssetToConfig, appendSavingsGoalToConfig } from "../portfolio/addTrackedEntity.js";
 import { formatPortfolioMoney } from "../portfolio/display.js";
+import GoalSnapshotStrip from "../portfolio/GoalSnapshotStrip.js";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import { shouldShowGating } from "../subscription.js";
 import ProBanner from "./ProBanner.js";
@@ -827,6 +828,11 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             </div>
           ))}
         </div>
+        <GoalSnapshotStrip
+          goals={financialConfig.savingsGoals}
+          bankAccounts={bankAccounts}
+          privacyMode={privacyMode}
+        />
       </div>
 
       {/* ─── Top Level Credit Health ─── */}

@@ -138,28 +138,31 @@ describe("AppShellHeader", () => {
       clearButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.querySelector('[role="dialog"]')?.textContent).toContain("Clear Ask AI chat?");
+    const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement | null;
+    expect(dialog?.textContent).toContain("Clear Ask AI chat?");
+    expect(dialog?.style.position).toBe("fixed");
+    expect(dialog?.style.alignItems).toBe("center");
     expect(onClear).not.toHaveBeenCalled();
 
-    const cancelButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent === "Cancel");
+    const cancelButton = Array.from(document.body.querySelectorAll("button") || []).find((button) => button.textContent === "Cancel");
     act(() => {
       cancelButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     expect(onClear).not.toHaveBeenCalled();
 
     act(() => {
       clearButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    const confirmButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent === "Clear Chat");
+    const confirmButton = Array.from(document.body.querySelectorAll("button") || []).find((button) => button.textContent === "Clear Chat");
     act(() => {
       confirmButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
     expect(onClear).toHaveBeenCalledTimes(1);
-    expect(container?.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     window.removeEventListener("catalyst:clear-ai-chat", onClear);
   });
 

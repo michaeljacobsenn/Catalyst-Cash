@@ -331,7 +331,7 @@ describe("RenewalsTab redesign", () => {
     expect(container?.textContent).toContain("Add Bills");
   });
 
-  it("adds detected subscriptions with the detected payment method preserved", async () => {
+  it("opens detected subscriptions in the add form for review before saving", async () => {
     subscriptionHookMock.detected = [
       {
         id: "detected-acura",
@@ -353,14 +353,64 @@ describe("RenewalsTab redesign", () => {
 
     await renderRenewals();
 
-    const addButton = container?.querySelector('button[aria-label="Add detected subscription Acura"]');
+    const addButton = container?.querySelector('button[aria-label="Review detected subscription Acura"]');
     act(() => {
       addButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
+    expect(subscriptionHookMock.dismissSuggestion).not.toHaveBeenCalled();
+    expect(getExpenseNameInput()?.value).toBe("Acura");
+    expect(getCostInput()?.value).toBe("682");
+    expect(container?.textContent).toContain("Details");
+
+    const clickButtonContaining = (label: string) => {
+      const next = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes(label));
+      expect(next).toBeTruthy();
+      act(() => {
+        next?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    };
+    clickButtonContaining("Payment");
+    clickButtonContaining("Add Bill");
+
     expect(subscriptionHookMock.dismissSuggestion).toHaveBeenCalledWith("detected-acura");
     expect(container?.textContent).toContain("Acura");
     expect(container?.textContent).toContain("Prime Visa");
+  });
+
+  it("keeps inactive expenses in their own group and restores cancelled expenses from the row menu", async () => {
+    renewals.push({
+      id: "old-gym",
+      name: "Old Gym",
+      amount: 50,
+      interval: 1,
+      intervalUnit: "months",
+      category: "medical",
+      nextDue: "2026-06-15",
+      chargedTo: "Prime Visa",
+      status: "cancelled",
+      isCancelled: true,
+      cancelledAt: "2026-05-20",
+    });
+
+    await renderRenewals();
+    expect(container?.textContent).not.toContain("Old Gym");
+
+    const showInactiveButton = Array.from(container?.querySelectorAll("button") || []).find((button) =>
+      button.textContent?.includes("Show 1 Inactive Item")
+    );
+    act(() => {
+      showInactiveButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.textContent).toContain("Inactive & History");
+    expect(container?.textContent).toContain("Old Gym");
+
+    clickSubscriptionOptions("Old Gym");
+    clickMenuItem("Restore Expense");
+
+    expect(container?.textContent).toContain("Old Gym");
+    expect(container?.textContent).not.toContain("Inactive & History");
   });
 
   it("refreshes detected subscriptions from the bills status actions", async () => {

@@ -16,7 +16,6 @@ import {
   getEffectiveRewardOfferUsedValue,
   getManualRewardOfferUsedValue,
   getRewardOfferPeriodLabel,
-  getRewardOfferUsageWindow,
   getRewardOfferUtilizationTarget,
   hydrateRewardOffersWithTransactions,
   isRewardOfferActionable,
@@ -33,14 +32,22 @@ import {
 } from "../rewardOfferGate.js";
 import type { FreeRewardOfferStage2Resolution } from "../rewardOfferGate.js";
 import SearchableSelect from "../SearchableSelect.js";
+import RewardsMetricStrip from "./RewardsMetricStrip.js";
 import { useToast } from "../Toast.js";
 import {
   rewardsEyebrowStyle,
   rewardsFormWellStyle,
   rewardsListRowStyle,
-  rewardsMetricCellStyle,
   rewardsOpenSectionStyle,
 } from "./rewardsSectionFrame.js";
+import {
+  rewardsCatalogNoteTextStyle,
+  rewardsCatalogRowHeaderStyle,
+  rewardsCatalogRowIdentityStyle,
+  rewardsResponsiveBrowseStyle,
+  rewardsResponsiveHeaderStyle,
+  rewardsResponsivePanelStyle,
+} from "./rewardsResponsiveStyles.js";
 
 const MAX_TRACKED_OFFERS = 20;
 type BrowseablePublicOffer = ReturnType<typeof getBrowseablePublicOffersForCards>[number];
@@ -151,22 +158,6 @@ function confirmTrackerDelete(label: string) {
   return window.confirm(`Delete ${label}? This permanently removes the tracker from Rewards.`);
 }
 
-function formatWindowLabel(offer: RewardOffer) {
-  const computedWindow = getRewardOfferUsageWindow(offer);
-  const window = {
-    startsAt: offer.usageWindowStartsAt || computedWindow.startsAt,
-    endsAt: offer.usageWindowEndsAt || computedWindow.endsAt,
-  };
-  if (window.startsAt && window.endsAt && window.startsAt > window.endsAt) {
-    if (offer.startsAt && offer.startsAt > window.endsAt) return `Starts ${formatDate(offer.startsAt)}`;
-    if (offer.expiresAt && offer.expiresAt < window.startsAt) return `Ended ${formatDate(offer.expiresAt)}`;
-  }
-  if (window.startsAt && window.endsAt) return `${formatDate(window.startsAt)} to ${formatDate(window.endsAt)}`;
-  if (window.startsAt) return `Starts ${formatDate(window.startsAt)}`;
-  if (window.endsAt) return `Ends ${formatDate(window.endsAt)}`;
-  return getRewardOfferPeriodLabel(offer);
-}
-
 export default function RewardOffersPanel({
   activeCreditCards,
   activeOffers,
@@ -213,7 +204,6 @@ export default function RewardOffersPanel({
     .sort((left, right) => String(left.expiresAt).localeCompare(String(right.expiresAt)))[0] || null;
   const visibleOffers = showAllOffers ? actionableOffers : actionableOffers.slice(0, 3);
   const visibleRetiredOffers = showAllOffers ? retiredOffers : retiredOffers.slice(0, 2);
-  const catalogFreshnessDate = getCatalogFreshnessDate(new Date(), activeCreditCards);
   const cardGroups = useMemo(
     () => buildCardSelectionGroups(activeCreditCards, getShortCardLabel) as Array<{ label: string; cards: PortfolioCard[] }>,
     [activeCreditCards]
@@ -374,7 +364,7 @@ export default function RewardOffersPanel({
       maxReward: offerForm.maxReward ? parseFloat(offerForm.maxReward) : null,
       usedValue: manualUsedValue,
       usedAt: manualUsedValue && manualUsedValue > 0 ? existingOffer?.usedAt || getTodayDateKey() : null,
-      startsAt: offerForm.startsAt || null,
+      startsAt: offerForm.startsAt || existingOffer?.startsAt || getTodayDateKey(),
       expiresAt: offerForm.expiresAt || null,
       period: offerForm.period || null,
       periodLimit: offerForm.periodLimit ? parseFloat(offerForm.periodLimit) : null,
@@ -424,7 +414,7 @@ export default function RewardOffersPanel({
       minSpend: catalogOffer.minSpend ?? null,
       maxReward: catalogOffer.maxReward ?? null,
       usedValue: null,
-      startsAt: catalogOffer.startsAt ?? null,
+      startsAt: catalogOffer.startsAt && catalogOffer.startsAt > getTodayDateKey() ? catalogOffer.startsAt : getTodayDateKey(),
       expiresAt: catalogOffer.expiresAt ?? null,
       period: catalogOffer.period ?? null,
       periodLimit: catalogOffer.periodLimit ?? null,
@@ -458,10 +448,10 @@ export default function RewardOffersPanel({
       className="fade-in"
       data-rewards-open-section="activated-offers"
       data-rewards-panel-card="activated-offers"
-      style={rewardsOpenSectionStyle(T.status.green, { gap: 12 })}
+      style={{ ...rewardsOpenSectionStyle(T.status.green, { gap: 12 }), ...rewardsResponsivePanelStyle }}
     >
       <div data-rewards-tracker-section-header="activated-offers" style={{ display: "grid", gap: 8, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, minWidth: 0 }}>
+        <div style={rewardsResponsiveHeaderStyle}>
           <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <span style={flatSectionIconStyle(T.status.green)}>
               <Target size={16} />
@@ -570,29 +560,14 @@ export default function RewardOffersPanel({
       )}
 
       {activeOfferCount > 0 && (
-        <div data-rewards-metric-grid="activated-offers" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: isNarrowPhone ? 0 : 10 }}>
-          {[
+        <RewardsMetricStrip
+          name="activated-offers"
+          metrics={[
             { label: "Tracked value", value: offerValueTotal > 0 ? formatMoney(offerValueTotal) : "Variable", detail: offerValueTotal > 0 ? "fixed or capped" : "percent offers", tone: T.status.green },
             { label: "Direct matches", value: `${merchantOfferCount}`, detail: merchantOfferCount > 0 ? "merchant-specific" : "category-based", tone: merchantOfferCount > 0 ? T.accent.primary : T.text.dim },
             { label: "Next expiry", value: nextExpiringOffer ? formatDate(nextExpiringOffer.expiresAt) : "None", detail: nextExpiringOffer ? nextExpiringOffer.merchantName || formatCategoryLabel(nextExpiringOffer.category) : "no active expiry", tone: nextExpiringOffer ? T.status.amber : T.text.dim },
-          ].map((metric) => (
-            <div
-              key={metric.label}
-              data-rewards-metric-cell="activated-offers"
-              style={rewardsMetricCellStyle(metric.tone)}
-            >
-              <div style={{ fontSize: 9, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
-                {metric.label}
-              </div>
-              <div style={{ marginTop: 5, fontSize: 16, fontWeight: 950, color: metric.tone, lineHeight: 1.08, overflowWrap: "anywhere", fontFamily: T.font.mono }}>
-                {metric.value}
-              </div>
-              <div style={{ marginTop: 4, fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35 }}>
-                {metric.detail}
-              </div>
-            </div>
-          ))}
-        </div>
+          ]}
+        />
       )}
 
       {showOfferForm && (
@@ -682,8 +657,8 @@ export default function RewardOffersPanel({
                 </Field>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.2fr)", gap: 10 }}>
-                <Field label="Start date">
-                  <DatePickerField value={offerForm.startsAt} onChange={(startsAt) => setOfferForm((prev) => ({ ...prev, startsAt }))} placeholder="Optional" ariaLabel="Offer start date" title="Select offer start date" style={inputStyle} />
+                <Field label="Activated on" hint="Synced purchases count from this date forward.">
+                  <DatePickerField value={offerForm.startsAt} onChange={(startsAt) => setOfferForm((prev) => ({ ...prev, startsAt }))} placeholder="Today" ariaLabel="Offer activation date" title="Select offer activation date" style={inputStyle} />
                 </Field>
                 <Field label="End date">
                   <DatePickerField value={offerForm.expiresAt} onChange={(expiresAt) => setOfferForm((prev) => ({ ...prev, expiresAt }))} placeholder="Optional" ariaLabel="Offer end date" title="Select offer end date" style={inputStyle} />
@@ -818,7 +793,7 @@ export default function RewardOffersPanel({
                 })) return;
                 haptic.warning();
               }}
-              catalogFreshnessDate={catalogFreshnessDate}
+              isNarrowPhone={isNarrowPhone}
             />
           ))}
           {activeOfferCount > visibleOffers.length && (
@@ -909,7 +884,7 @@ export default function RewardOffersPanel({
                 })) return;
                 haptic.warning();
               }}
-              catalogFreshnessDate={catalogFreshnessDate}
+              isNarrowPhone={isNarrowPhone}
             />
           ))}
           {!showAllOffers && retiredOfferCount > visibleRetiredOffers.length ? (
@@ -980,7 +955,7 @@ function SavedOfferCard({
   onMarkExpired,
   onArchive,
   onRemove,
-  catalogFreshnessDate,
+  isNarrowPhone,
 }: {
   offer: RewardOffer;
   activeCreditCards: PortfolioCard[];
@@ -990,7 +965,7 @@ function SavedOfferCard({
   onMarkExpired: (() => void) | null;
   onArchive: (() => void) | null;
   onRemove: () => void;
-  catalogFreshnessDate?: string | null;
+  isNarrowPhone: boolean;
 }) {
   const card = activeCreditCards.find((candidate) => String(candidate.id) === String(offer.cardId || ""));
   const cardName = card ? getShortCardLabel(activeCreditCards, card) || card.name : offer.cardName || "Any card";
@@ -1000,23 +975,28 @@ function SavedOfferCard({
   const expired = isRewardOfferExpired(offer);
   const started = isRewardOfferStarted(offer);
   const utilized = isRewardOfferUtilized(offer);
-  const statusTone = expired ? T.status.red : !started ? T.status.amber : utilized ? T.status.green : T.status.purple;
-  const statusLabel = expired ? "Expired" : !started ? "Scheduled" : utilized ? "Used" : "Active";
+  const activationKnown = Boolean(offer.startsAt);
+  const statusTone = expired ? T.status.red : !activationKnown || !started ? T.status.amber : utilized ? T.status.green : T.status.purple;
+  const statusLabel = expired ? "Expired" : !activationKnown ? "Set start date" : !started ? "Scheduled" : utilized ? "Used" : "Active";
   const manualUsedValue = getManualRewardOfferUsedValue(offer);
   const autoTrackedValue = Math.max(0, Number(offer.autoTrackedValue) || 0);
   const autoTrackedCount = Math.max(0, Number(offer.autoTrackedTransactionCount) || 0);
   const usedValue = getEffectiveRewardOfferUsedValue(offer);
   const utilizationTarget = getRewardOfferUtilizationTarget(offer);
   const categoryLabel = formatCategoryLabel(offer.category);
-  const ruleParts = [formatWindowLabel(offer), minSpend !== "No minimum" ? minSpend : "", maxReward !== "No cap" ? maxReward : ""].filter(Boolean);
+  const ruleParts = [
+    offer.startsAt ? `Since ${formatDate(offer.startsAt)}` : "",
+    offer.expiresAt ? `Ends ${formatDate(offer.expiresAt)}` : getRewardOfferPeriodLabel(offer),
+    minSpend !== "No minimum" ? minSpend : "",
+    maxReward !== "No cap" ? maxReward : "",
+  ].filter(Boolean);
   const usageProgress = utilizationTarget > 0 ? Math.min(100, Math.max(0, (usedValue / utilizationTarget) * 100)) : 0;
   const metaParts = [cardName, categoryLabel, ...ruleParts].filter((part) => String(part || "").trim());
-  const freshnessLabel = getCatalogEntryFreshnessLabel(offer as unknown as Record<string, unknown>, catalogFreshnessDate);
   const showNotes = Boolean(offer.notes && !isAutoCatalogOfferNote(offer.notes));
 
   return (
     <div data-rewards-list-row="activated-offer" style={compactOfferRowStyle}>
-      <div style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "28px minmax(0, 1fr)" : "28px minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
         <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 26, height: 26, minWidth: 26, minHeight: 26, borderRadius: 8 }} />
         <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 7, minWidth: 0, flexWrap: "wrap" }}>
@@ -1037,15 +1017,9 @@ function SavedOfferCard({
                 {index < metaParts.length - 1 ? <span aria-hidden="true" style={{ color: T.text.dim, marginLeft: 7 }}>·</span> : null}
               </span>
             ))}
-            {freshnessLabel ? (
-              <span style={{ minWidth: 0, overflowWrap: "anywhere", color: T.text.dim }}>
-                {metaParts.length > 0 ? <span aria-hidden="true" style={{ color: T.text.dim, marginRight: 7 }}>·</span> : null}
-                {freshnessLabel}
-              </span>
-            ) : null}
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, flexShrink: 0, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: isNarrowPhone ? "flex-start" : "flex-end", gap: 3, flexShrink: 0, flexWrap: "wrap", gridColumn: isNarrowPhone ? "1 / -1" : "auto", paddingLeft: isNarrowPhone ? 34 : 0 }}>
           {onMarkUsed ? (
             <button type="button" onClick={onMarkUsed} style={markUsedInlineButtonStyle}>
               Mark Used
@@ -1075,7 +1049,12 @@ function SavedOfferCard({
           {expired ? "Expired. Edit the date if the issuer renewed it." : "Fully used. Archive after the issuer credit posts."}
         </div>
       ) : null}
-      {!expired && !started ? (
+      {!expired && !activationKnown ? (
+        <div style={{ fontSize: 10.5, color: T.status.amber, lineHeight: 1.35 }}>
+          Set the activation date to enable synced transaction matching.
+        </div>
+      ) : null}
+      {!expired && activationKnown && !started ? (
         <div style={{ fontSize: 10.5, color: statusTone, lineHeight: 1.35 }}>
           Starts in a future benefit window. Synced transactions will count after the start date.
         </div>
@@ -1120,8 +1099,8 @@ function CatalogOfferRow({
   const freshnessLabel = getCatalogEntryFreshnessLabel(catalogOffer as Record<string, unknown>, getCatalogFreshnessDate());
   return (
     <div data-rewards-list-row="catalog-offer" style={catalogBrowseRowStyle(T.status.green)}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+      <div style={rewardsCatalogRowHeaderStyle}>
+        <div style={rewardsCatalogRowIdentityStyle}>
           <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 28, height: 28, minWidth: 28, minHeight: 28, borderRadius: 8 }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>{formatPublicOfferTitle(catalogOffer.title) || target}</div>
@@ -1161,7 +1140,7 @@ function CatalogOfferRow({
       {catalogOffer.notes || freshnessLabel ? (
         <div style={catalogBrowseNoteStyle}>
           <Check size={11} style={{ flexShrink: 0, color: T.text.dim }} />
-          <span>{freshnessLabel}{freshnessLabel && catalogOffer.notes ? ". " : ""}{catalogOffer.notes || ""}</span>
+          <span style={rewardsCatalogNoteTextStyle}>{freshnessLabel}{freshnessLabel && catalogOffer.notes ? ". " : ""}{catalogOffer.notes || ""}</span>
         </div>
       ) : null}
     </div>
@@ -1188,6 +1167,7 @@ const formShellStyle = {
 } as const;
 
 const browseShellStyle = {
+  ...rewardsResponsiveBrowseStyle,
   display: "grid",
   gap: 10,
   padding: "11px 0 11px 11px",
@@ -1258,7 +1238,7 @@ const compactOfferNoteStyle = {
   color: T.text.secondary,
   lineHeight: 1.4,
   display: "-webkit-box",
-  WebkitLineClamp: 2,
+  WebkitLineClamp: 1,
   WebkitBoxOrient: "vertical",
   overflow: "hidden",
 } as const;

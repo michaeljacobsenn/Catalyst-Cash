@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { T } from "../constants.js";
 import {
   trackPotentialOpportunitiesViewed,
   trackPotentialOpportunityCtaTapped,
 } from "../funnelAnalytics.js";
-import { ArrowRight, BadgePercent, Gift, Lock, Repeat, TrendingDown, X } from "../icons";
+import { ArrowRight, BadgePercent, Gift, Lock, Repeat, RotateCw, Trash2, TrendingDown, X } from "../icons";
 import { maskCurrencyText } from "../privacyDisplay.js";
 import type { PotentialOpportunityItem, PotentialOpportunitySourceType } from "./model.js";
 
 interface PotentialOpportunitiesSurfaceProps {
   items: PotentialOpportunityItem[];
+  dismissedItems?: PotentialOpportunityItem[];
   loading?: boolean;
   excludedDemo?: boolean;
   privacyMode?: boolean;
@@ -21,7 +22,8 @@ interface PotentialOpportunitiesSurfaceProps {
   onAction: (item: PotentialOpportunityItem) => void | Promise<void>;
   /** Hide an item (display preference only — never counts as acting on it). */
   onDismiss?: (item: PotentialOpportunityItem) => void | Promise<void>;
-  onRestoreDismissed?: () => void | Promise<void>;
+  onRestoreDismissedItem?: (item: PotentialOpportunityItem) => void | Promise<void>;
+  onDeleteDismissedItem?: (item: PotentialOpportunityItem) => void | Promise<void>;
   dismissedCount?: number;
 }
 
@@ -43,8 +45,141 @@ function iconForSource(sourceType: PotentialOpportunitySourceType) {
   return Repeat;
 }
 
+function DismissedOpportunitiesReview({
+  items,
+  onRestore,
+  onDeleteForever,
+}: {
+  items: PotentialOpportunityItem[];
+  onRestore?: (item: PotentialOpportunityItem) => void | Promise<void>;
+  onDeleteForever?: (item: PotentialOpportunityItem) => void | Promise<void>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const count = items.length;
+
+  return (
+    <section
+      aria-label="Dismissed opportunities"
+      data-potential-opportunities-dismissed="true"
+      style={{
+        borderTop: `1px solid ${T.border.subtle}`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        background: "transparent",
+      }}
+    >
+      <div style={{ minHeight: 42, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 2px" }}>
+        <span style={{ color: T.text.secondary, fontSize: 11.5, fontWeight: 800, fontFamily: T.font.mono }}>
+          {count} dismissed opportunit{count === 1 ? "y" : "ies"}
+        </span>
+        {expanded ? (
+          <button
+            type="button"
+            className="hover-btn"
+            aria-label="Close dismissed opportunities review"
+            onClick={() => setExpanded(false)}
+            style={{
+              width: 30,
+              height: 30,
+              border: "none",
+              background: "transparent",
+              color: T.text.dim,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <X size={14} strokeWidth={2.5} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="hover-btn"
+            aria-expanded={false}
+            onClick={() => setExpanded(true)}
+            style={{
+              border: "none",
+              background: "transparent",
+              padding: "5px 2px",
+              color: T.accent.primary,
+              fontSize: 11.5,
+              fontWeight: 850,
+              cursor: "pointer",
+            }}
+          >
+            · View
+          </button>
+        )}
+      </div>
+
+      {expanded ? (
+        <div data-dismissed-opportunities-review="true" style={{ display: "grid", gap: 0, paddingBottom: 4 }}>
+          {items.map((item) => (
+            <div key={item.id} style={{ display: "grid", gap: 8, padding: "10px 2px", borderTop: `1px solid ${T.border.subtle}` }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ color: T.text.primary, fontSize: 12.5, fontWeight: 850, lineHeight: 1.3 }}>{item.title}</div>
+                <div style={{ marginTop: 3, color: T.text.secondary, fontSize: 10.5, lineHeight: 1.35 }}>{item.detail}</div>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="hover-btn"
+                  onClick={() => void onRestore?.(item)}
+                  style={{
+                    minHeight: 32,
+                    padding: "6px 10px",
+                    borderRadius: 8,
+                    border: `1px solid ${T.border.subtle}`,
+                    background: "transparent",
+                    color: T.text.primary,
+                    fontSize: 10.5,
+                    fontWeight: 850,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  <RotateCw size={12} strokeWidth={2.4} />
+                  Restore
+                </button>
+                <button
+                  type="button"
+                  className="hover-btn"
+                  onClick={() => {
+                    const confirmed = window.confirm(`Delete "${item.title}" forever? It will stay hidden unless its source identity changes.`);
+                    if (confirmed) void onDeleteForever?.(item);
+                  }}
+                  style={{
+                    minHeight: 32,
+                    padding: "6px 10px",
+                    borderRadius: 8,
+                    border: `1px solid ${T.status.red}44`,
+                    background: "transparent",
+                    color: T.status.red,
+                    fontSize: 10.5,
+                    fontWeight: 850,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  <Trash2 size={12} strokeWidth={2.4} />
+                  Delete forever
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export default function PotentialOpportunitiesSurface({
   items,
+  dismissedItems = [],
   loading = false,
   excludedDemo = false,
   privacyMode = false,
@@ -54,7 +189,8 @@ export default function PotentialOpportunitiesSurface({
   sourceCountBucket,
   onAction,
   onDismiss,
-  onRestoreDismissed,
+  onRestoreDismissedItem,
+  onDeleteDismissedItem,
   dismissedCount = 0,
 }: PotentialOpportunitiesSurfaceProps) {
   const viewKey = useMemo(
@@ -75,13 +211,13 @@ export default function PotentialOpportunitiesSurface({
     });
   }, [excludedDemo, hasRealizedProof, items.length, loading, sourceCountBucket, sourceTypes, tier, viewKey]);
 
-  const showRestore = Boolean(onRestoreDismissed) && dismissedCount > 0;
-  // Keep the section mounted while everything is dismissed so the restore
-  // affordance stays reachable; hidden items must never be unrecoverable.
-  if (loading || excludedDemo || (items.length === 0 && !showRestore)) return null;
+  const hasDismissedItems = dismissedCount > 0 && dismissedItems.length > 0;
+  if (loading || excludedDemo || (items.length === 0 && !hasDismissedItems)) return null;
 
   return (
-    <section
+    <div data-potential-opportunities-area="true" style={{ display: "grid", gap: 8 }}>
+      {items.length > 0 ? (
+        <section
       aria-label="Potential opportunities"
       data-potential-opportunities="true"
       style={{
@@ -232,29 +368,15 @@ export default function PotentialOpportunitiesSurface({
         })}
       </div>
 
-      {showRestore ? (
-        <div style={{ borderTop: `1px solid ${T.border.subtle}`, paddingTop: 8 }}>
-          <button
-            type="button"
-            className="hover-btn"
-            onClick={() => {
-              void onRestoreDismissed?.();
-            }}
-            style={{
-              border: "none",
-              background: "transparent",
-              padding: "4px 0",
-              color: T.text.dim,
-              fontSize: 11,
-              fontWeight: 800,
-              fontFamily: T.font.mono,
-              cursor: "pointer",
-            }}
-          >
-            Show {dismissedCount} dismissed opportunit{dismissedCount === 1 ? "y" : "ies"}
-          </button>
-        </div>
+        </section>
       ) : null}
-    </section>
+      {hasDismissedItems ? (
+        <DismissedOpportunitiesReview
+          items={dismissedItems}
+          {...(onRestoreDismissedItem ? { onRestore: onRestoreDismissedItem } : {})}
+          {...(onDeleteDismissedItem ? { onDeleteForever: onDeleteDismissedItem } : {})}
+        />
+      ) : null}
+    </div>
   );
 }

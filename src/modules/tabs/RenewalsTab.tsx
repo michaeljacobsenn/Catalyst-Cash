@@ -94,6 +94,7 @@ import {
 import { buildSkippedRenewal, buildSkippedRenewalFromVisibleDue } from "../renewalSchedule";
 import BillsCardOptions from "./renewals/BillsCardOptions";
 import DetectedSubscriptionsCard from "./renewals/DetectedSubscriptionsCard";
+import { buildDetectedSubscriptionDraft } from "./renewals/detectedSubscriptionDraft";
 import NegotiationSheet, { type NegotiationSheetState } from "./renewals/NegotiationSheet";
 import RenewalFormWizard from "./renewals/RenewalFormWizard";
 import StackOverlays, { type BulkCardEditState, type NewStackState, type StackAssignmentState, type StackCardEditState } from "./renewals/StackOverlays";
@@ -132,6 +133,14 @@ interface RenewalsTabProps {
   onDemoAudit?: () => void;
   /** When provided, contextual actions render here (the Cash Flow tab row) instead of inside the summary card. */
   toolbarSlot?: HTMLElement | null;
+  prefillRenewalDraft?: RenewalPrefillRequest | null;
+  onPrefillRenewalDraftConsumed?: () => void;
+}
+
+interface RenewalPrefillRequest {
+  draft: RenewalDraftState;
+  suggestionId?: string | null;
+  nonce?: string | number | null;
 }
 
 interface AddToStackTarget {
@@ -200,6 +209,8 @@ export default memo(function RenewalsTab({
   themeTick = 0,
   onDemoAudit,
   toolbarSlot = null,
+  prefillRenewalDraft = null,
+  onPrefillRenewalDraftConsumed,
 }: RenewalsTabProps) {
   const privacyMode = usePrivacyMode();
   void _privacyModeTick;
@@ -293,6 +304,7 @@ export default memo(function RenewalsTab({
   const [stackCardEdit, setStackCardEdit] = useState<StackCardEditState | null>(null);
   const [bulkCardEdit, setBulkCardEdit] = useState<BulkCardEditState | null>(null);
   const [addToStackTarget, setAddToStackTarget] = useState<AddToStackTarget | null>(null);
+  const [pendingDetectedSuggestionId, setPendingDetectedSuggestionId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!stackAssignment && !newStack && !stackCardEdit && !bulkCardEdit) return;
@@ -684,20 +696,24 @@ export default memo(function RenewalsTab({
     (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
       if (renewalIndex == null || renewalIndex < 0) return;
       const nextDue = item.nextActiveRenewalDate || item.originalRenewalDate || item.nextDue || "";
+      const restoreDraft = { ...((renewals || [])[renewalIndex] || item), status: "active" as const, isCancelled: false, nextDue };
+      delete (restoreDraft as Partial<Renewal>).skipDate;
+      delete (restoreDraft as Partial<Renewal>).skippedAt;
+      delete (restoreDraft as Partial<Renewal>).cancelledAt;
+      delete (restoreDraft as Partial<Renewal>).archivedAt;
+      delete (restoreDraft as Partial<Renewal>).isExpired;
+      delete (restoreDraft as Partial<Renewal>).originalRenewalDate;
+      delete (restoreDraft as Partial<Renewal>).nextActiveRenewalDate;
+      void clearDeletedRenewal(restoreDraft);
       setRenewals((prev) =>
         (prev || []).map((renewal, idx) => {
           if (idx !== renewalIndex) return renewal;
-          const next = { ...renewal, status: "active" as const, isCancelled: false, nextDue };
-          delete (next as Partial<Renewal>).skipDate;
-          delete (next as Partial<Renewal>).skippedAt;
-          delete (next as Partial<Renewal>).originalRenewalDate;
-          delete (next as Partial<Renewal>).nextActiveRenewalDate;
-          return next;
+          return { ...renewal, ...restoreDraft };
         })
       );
       haptic.success();
     },
-    [setRenewals]
+    [renewals, setRenewals]
   );
 
   const cancelRenewal = useCallback(
@@ -926,11 +942,35 @@ export default memo(function RenewalsTab({
 
   const openAddSubscription = useCallback((targetStack?: AddToStackTarget | null) => {
     setEditing(null);
+    setAddForm(createEmptyRenewalFormState());
     setAddStep(0);
     setAddToStackTarget(targetStack || null);
+    setPendingDetectedSuggestionId(null);
     setShowAdd(true);
     haptic.selection();
   }, []);
+
+  const openAddReviewDraft = useCallback((draft: RenewalDraftState, suggestionId?: string | null) => {
+    setEditing(null);
+    setAddForm({ ...createEmptyRenewalFormState(), ...draft });
+    setAddStep(0);
+    setAddToStackTarget(null);
+    setPendingDetectedSuggestionId(suggestionId ? String(suggestionId) : null);
+    setShowAdd(true);
+    haptic.selection();
+  }, []);
+
+  useEffect(() => {
+    if (!prefillRenewalDraft?.draft) return;
+    openAddReviewDraft(prefillRenewalDraft.draft, prefillRenewalDraft.suggestionId);
+    onPrefillRenewalDraftConsumed?.();
+  }, [
+    onPrefillRenewalDraftConsumed,
+    openAddReviewDraft,
+    prefillRenewalDraft?.draft,
+    prefillRenewalDraft?.nonce,
+    prefillRenewalDraft?.suggestionId,
+  ]);
 
   const addItem = (): void => {
     if (!addForm.name.trim() || !addForm.amount) return;
@@ -951,8 +991,10 @@ export default memo(function RenewalsTab({
     void clearDeletedRenewal(newItem);
     setRenewals((prev) => [...(prev || []), newItem]);
     if (addToStackTarget) setExpandedStacks((currentValue) => ({ ...currentValue, [addToStackTarget.id]: true }));
+    if (pendingDetectedSuggestionId) dismissSuggestion(pendingDetectedSuggestionId);
     setAddForm(createEmptyRenewalFormState());
     setAddToStackTarget(null);
+    setPendingDetectedSuggestionId(null);
     setAddStep(0);
     setShowAdd(false);
   };
@@ -1289,6 +1331,9 @@ export default memo(function RenewalsTab({
     const handlePrimaryAction = () => {
       if (showAdd) {
         setAddToStackTarget(null);
+        setAddForm(createEmptyRenewalFormState());
+        setPendingDetectedSuggestionId(null);
+        setAddStep(0);
         setShowAdd(false);
         return;
       }
@@ -1444,6 +1489,8 @@ export default memo(function RenewalsTab({
         onSubmit={addItem}
         onCancel={() => {
           setAddToStackTarget(null);
+          setAddForm(createEmptyRenewalFormState());
+          setPendingDetectedSuggestionId(null);
           setAddStep(0);
           setShowAdd(false);
           haptic.light();
@@ -1559,9 +1606,10 @@ export default memo(function RenewalsTab({
         {proEnabled && detected && detected.length > 0 && (
           <DetectedSubscriptionsCard
             detected={detected}
-            cards={cards || []}
-            bankAccounts={bankAccounts || []}
-            setRenewals={setRenewals}
+            onReviewSuggestion={(suggestion) => {
+              const draft = buildDetectedSubscriptionDraft(suggestion, cards || [], bankAccounts || []);
+              if (draft) openAddReviewDraft(draft, suggestion.id);
+            }}
             dismissSuggestion={dismissSuggestion}
           />
         )}
@@ -1584,7 +1632,9 @@ export default memo(function RenewalsTab({
                     <EmptyStateActionButton
                       icon={<Plus size={14} strokeWidth={2.4} />}
                       onClick={() => {
+                        setAddForm(createEmptyRenewalFormState());
                         setAddStep(0);
+                        setPendingDetectedSuggestionId(null);
                         setShowAdd(true);
                       }}
                     >
@@ -1766,6 +1816,7 @@ export default memo(function RenewalsTab({
                             overflowLabels={{
                               skip: childSkipped ? "Resume Now" : "Skip This Renewal",
                               changeStack: "Remove From Stack",
+                              restore: "Restore Expense",
                               cancel: "Cancel Subscription",
                               delete: "Delete Subscription",
                             }}
@@ -1992,6 +2043,7 @@ export default memo(function RenewalsTab({
                             skip: skipped ? "Resume Now" : "Skip This Renewal",
                             manage: "Manage subscription",
                             changeStack: "Change Stack",
+                            restore: "Restore Expense",
                             cancel: "Cancel Subscription",
                             delete: "Delete Subscription",
                           }}
@@ -2004,6 +2056,7 @@ export default memo(function RenewalsTab({
                           } } : {})}
                           {...(showSubscriptionAction ? { onManage: openManageAction } : {})}
                           {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired ? { onChangeStack: () => openStackAssignment(item, renewalIndex) } : {})}
+                          {...(isUserRenewal && !item.isCardAF && item.isCancelled ? { onRestore: () => resumeRenewal(item, renewalIndex) } : {})}
                           {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired ? { onCancel: () => cancelRenewal(item, renewalIndex) } : {})}
                           {...(isUserRenewal && !item.isCardAF ? { onDelete: () => { void removeItem(item, renewalIndex); } } : {})}
 	                          {...(skipped ? { style: { opacity: 0.8 } } : {})}

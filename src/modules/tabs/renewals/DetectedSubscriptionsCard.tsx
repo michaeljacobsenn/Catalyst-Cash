@@ -1,6 +1,4 @@
-import type { CSSProperties, Dispatch, ReactNode, SetStateAction } from "react";
-
-import type { BankAccount, Card as PortfolioCard, Renewal } from "../../../types/index.js";
+import type { CSSProperties, ReactNode } from "react";
 
 import { Mono } from "../../components.js";
 import { Badge as UIBadge, Card as UICard } from "../../ui.js";
@@ -8,11 +6,7 @@ import { Plus, X, Zap } from "../../icons";
 import { T } from "../../constants.js";
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
 import { haptic } from "../../haptics.js";
-import { resolveRenewalPaymentState } from "../../renewalPaymentSources.js";
 import { fmt } from "../../utils.js";
-import { clearDeletedRenewal } from "../../renewalTombstones.js";
-
-import { buildNewRenewal } from "./helpers";
 
 interface SubscriptionSuggestion {
   id: string;
@@ -34,9 +28,7 @@ interface SubscriptionSuggestion {
 
 interface DetectedSubscriptionsCardProps {
   detected: SubscriptionSuggestion[];
-  cards: PortfolioCard[];
-  bankAccounts: BankAccount[];
-  setRenewals: Dispatch<SetStateAction<Renewal[]>>;
+  onReviewSuggestion: (suggestion: SubscriptionSuggestion) => void;
   dismissSuggestion: (id: string) => void;
 }
 
@@ -58,9 +50,7 @@ const Badge = UIBadge as unknown as (props: BadgeProps) => ReactNode;
 
 export default function DetectedSubscriptionsCard({
   detected,
-  cards,
-  bankAccounts,
-  setRenewals,
+  onReviewSuggestion,
   dismissSuggestion,
 }: DetectedSubscriptionsCardProps) {
   if (!detected.length) return null;
@@ -121,25 +111,10 @@ export default function DetectedSubscriptionsCard({
               </Mono>
               <div style={{ display: "flex", gap: 4 }}>
                 <button type="button"
-                  aria-label={`Add detected subscription ${sub.name}`}
+                  aria-label={`Review detected subscription ${sub.name}`}
                   onClick={() => {
-                    const paymentState = resolveRenewalPaymentState(sub, cards || [], bankAccounts || []);
-                    const newItem = buildNewRenewal({
-                      name: sub.name,
-                      amount: String(sub.amount),
-                      interval: sub.interval || 1,
-                      intervalUnit: sub.intervalUnit || "months",
-                      category: sub.category || "subs",
-                      source: sub.source || "",
-                      chargedTo: paymentState.chargedTo || sub.chargedTo || "",
-                      chargedToId: paymentState.chargedToId || sub.chargedToId || "",
-                      chargedToType: paymentState.chargedToType || sub.chargedToType || "",
-                      nextDue: sub.nextDue || "",
-                    }, paymentState.chargedTo || sub.chargedTo || "");
-                    void clearDeletedRenewal(newItem);
-                    setRenewals(prev => [...(prev || []), newItem]);
-                    dismissSuggestion(sub.id);
-                    haptic.success();
+                    onReviewSuggestion(sub);
+                    haptic.selection();
                   }}
                   style={{
                     background: T.accent.primary,

@@ -744,9 +744,14 @@ export default memo(function DashboardTab({
         return;
       }
       if (item.action === "track_subscription") {
-        await potentialOpportunities.trackDetectedSubscription(item.suggestionId);
+        const renewalDraft = potentialOpportunities.getDetectedSubscriptionDraft(item.suggestionId);
         setSetupReturnTab("dashboard");
-        navTo("cashflow", { cashflowView: "renewals", setupHighlight: "cashflow-renewals" });
+        navTo("cashflow", {
+          cashflowView: "renewals",
+          setupHighlight: "cashflow-renewals",
+          ...(renewalDraft ? { renewalDraft } : {}),
+          ...(item.suggestionId ? { suggestedExpenseId: item.suggestionId } : {}),
+        });
         return;
       }
       setSetupReturnTab("dashboard");
@@ -758,8 +763,6 @@ export default memo(function DashboardTab({
   const showPotentialOpportunities =
     !potentialOpportunities.loading &&
     !potentialOpportunities.excludedDemo &&
-    // Dismissed-but-restorable items keep the section mounted so the
-    // restore affordance stays reachable.
     (potentialOpportunities.items.length > 0 || potentialOpportunities.dismissedCount > 0);
 
   if (showEmptyDashboard) {
@@ -922,6 +925,7 @@ export default memo(function DashboardTab({
              <DashboardSection marginTop={4}>
                <PotentialOpportunitiesSurface
                  items={potentialOpportunities.items}
+                 dismissedItems={potentialOpportunities.dismissedItems}
                  loading={potentialOpportunities.loading}
                  excludedDemo={potentialOpportunities.excludedDemo}
                  privacyMode={privacyMode}
@@ -931,7 +935,8 @@ export default memo(function DashboardTab({
                  sourceCountBucket={potentialOpportunities.sourceCountBucket}
                  onAction={handlePotentialOpportunityAction}
                  onDismiss={(item) => void potentialOpportunities.dismissOpportunity(item.id)}
-                 onRestoreDismissed={() => void potentialOpportunities.restoreDismissedOpportunities()}
+                 onRestoreDismissedItem={(item) => void potentialOpportunities.restoreDismissedOpportunity(item.id)}
+                 onDeleteDismissedItem={(item) => void potentialOpportunities.deleteDismissedOpportunityForever(item.id)}
                  dismissedCount={potentialOpportunities.dismissedCount}
                />
              </DashboardSection>

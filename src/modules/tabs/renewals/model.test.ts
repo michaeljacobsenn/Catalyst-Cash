@@ -505,7 +505,7 @@ describe("renewals model", () => {
     expect(groups.find((group) => group.id === "subs")?.items.map((item) => item.name)).toContain("Spotify Family");
   });
 
-  it("keeps inactive items hidden even in alternate sort modes unless explicitly requested", () => {
+  it("keeps inactive items hidden in alternate sort modes and separates them when shown", () => {
     const items = [
       {
         name: "Netflix",
@@ -534,6 +534,7 @@ describe("renewals model", () => {
     });
 
     expect(hidden[0]?.items).toHaveLength(1);
-    expect(shown[0]?.items).toHaveLength(2);
+    expect(shown.find((group) => group.id === "sorted")?.items).toHaveLength(1);
+    expect(shown.find((group) => group.id === "inactive")?.items.map((item) => item.name)).toEqual(["Archived Item"]);
   });
 });

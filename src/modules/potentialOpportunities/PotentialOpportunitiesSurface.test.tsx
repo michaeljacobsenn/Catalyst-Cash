@@ -96,10 +96,20 @@ describe("PotentialOpportunitiesSurface", () => {
     expect(JSON.stringify(telemetry.tapped.mock.calls)).not.toContain("42");
   });
 
-  it("dismisses items without firing action callbacks or CTA telemetry, and restores them", () => {
+  it("keeps dismiss, restore, and delete-forever paths telemetry-free", () => {
     const onAction = vi.fn();
     const onDismiss = vi.fn();
-    const onRestoreDismissed = vi.fn();
+    const onRestoreDismissedItem = vi.fn();
+    const onDeleteDismissedItem = vi.fn();
+    const dismissedItem = {
+      id: "welcome-bonus",
+      sourceType: "welcome_bonus" as const,
+      title: "Welcome bonus path to review",
+      detail: "A tracked card has an active deadline; potential only, not counted yet.",
+      actionLabel: "Review bonus plan",
+      action: "review_bonus_plan" as const,
+      amountCents: 30000,
+    };
     render(
       <PotentialOpportunitiesSurface
         items={[
@@ -113,13 +123,15 @@ describe("PotentialOpportunitiesSurface", () => {
             amountCents: 4200,
           },
         ]}
+        dismissedItems={[dismissedItem]}
         tier="pro"
         hasRealizedProof={false}
         sourceTypes={["missed_rewards"]}
         sourceCountBucket="1"
         onAction={onAction}
         onDismiss={onDismiss}
-        onRestoreDismissed={onRestoreDismissed}
+        onRestoreDismissedItem={onRestoreDismissedItem}
+        onDeleteDismissedItem={onDeleteDismissedItem}
         dismissedCount={1}
       />
     );
@@ -130,38 +142,112 @@ describe("PotentialOpportunitiesSurface", () => {
       dismiss?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    // Dismissal is a display preference: no action, no CTA telemetry.
     expect(onDismiss).toHaveBeenCalledWith(expect.objectContaining({ id: "missed-rewards" }));
-    expect(onAction).not.toHaveBeenCalled();
-    expect(telemetry.tapped).not.toHaveBeenCalled();
+
+    const view = Array.from(container?.querySelectorAll("button") || []).find((candidate) =>
+      candidate.textContent?.includes("View")
+    );
+    expect(container?.textContent).toContain("1 dismissed opportunity");
+    act(() => {
+      view?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container?.textContent).toContain("Welcome bonus path to review");
 
     const restore = Array.from(container?.querySelectorAll("button") || []).find((candidate) =>
-      candidate.textContent?.includes("dismissed opportunit")
+      candidate.textContent?.trim() === "Restore"
     );
-    expect(restore?.textContent).toContain("Show 1 dismissed opportunity");
     act(() => {
       restore?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    expect(onRestoreDismissed).toHaveBeenCalledTimes(1);
+    expect(onRestoreDismissedItem).toHaveBeenCalledWith(dismissedItem);
+
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const deleteForever = Array.from(container?.querySelectorAll("button") || []).find((candidate) =>
+      candidate.textContent?.trim() === "Delete forever"
+    );
+    act(() => {
+      deleteForever?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("unless its source identity changes"));
+    expect(onDeleteDismissedItem).toHaveBeenCalledWith(dismissedItem);
+
+    const close = container?.querySelector('button[aria-label="Close dismissed opportunities review"]');
+    act(() => {
+      close?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container?.querySelector("[data-dismissed-opportunities-review='true']")).toBeNull();
+
+    // All preference controls are intentionally outside the CTA telemetry path.
+    expect(onAction).not.toHaveBeenCalled();
+    expect(telemetry.tapped).not.toHaveBeenCalled();
   });
 
-  it("keeps the restore affordance reachable when every item is dismissed", () => {
+  it("renders the all-dismissed state as one minimal row with an inline review", () => {
+    const dismissedItems = [
+      {
+        id: "missed-rewards",
+        sourceType: "missed_rewards" as const,
+        title: "Rewards decisions to review",
+        detail: "Potential only; not counted yet.",
+        actionLabel: "Review in Ledger",
+        action: "review_best_card" as const,
+      },
+      {
+        id: "welcome-bonus",
+        sourceType: "welcome_bonus" as const,
+        title: "Welcome bonus path to review",
+        detail: "Potential only; not counted yet.",
+        actionLabel: "Review bonus plan",
+        action: "review_bonus_plan" as const,
+      },
+    ];
     render(
       <PotentialOpportunitiesSurface
         items={[]}
+        dismissedItems={dismissedItems}
         tier="pro"
         hasRealizedProof={false}
         sourceTypes={[]}
         sourceCountBucket="0"
         onAction={vi.fn()}
-        onDismiss={vi.fn()}
-        onRestoreDismissed={vi.fn()}
+        onRestoreDismissedItem={vi.fn()}
+        onDeleteDismissedItem={vi.fn()}
         dismissedCount={2}
       />
     );
 
-    expect(container?.textContent).toContain("Show 2 dismissed opportunities");
-    // No visible items → no "viewed" telemetry for an effectively empty list.
+    expect(container?.querySelector("[data-potential-opportunities='true']")).toBeNull();
+    expect(container?.querySelector("[data-potential-opportunities-dismissed='true']")).toBeTruthy();
+    expect(container?.textContent?.trim()).toContain("2 dismissed opportunities");
+    expect(container?.textContent).not.toContain("Rewards decisions to review");
+
+    const view = Array.from(container?.querySelectorAll("button") || []).find((candidate) =>
+      candidate.textContent?.includes("View")
+    );
+    act(() => {
+      view?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container?.textContent).toContain("Rewards decisions to review");
+    expect(container?.textContent).toContain("Welcome bonus path to review");
+    expect(telemetry.viewed).not.toHaveBeenCalled();
+    expect(telemetry.tapped).not.toHaveBeenCalled();
+  });
+
+  it("renders nothing when there are no visible or dismissed items", () => {
+    render(
+      <PotentialOpportunitiesSurface
+        items={[]}
+        dismissedItems={[]}
+        tier="pro"
+        hasRealizedProof={false}
+        sourceTypes={[]}
+        sourceCountBucket="0"
+        onAction={vi.fn()}
+        dismissedCount={0}
+      />
+    );
+
+    expect(container?.textContent).toBe("");
     expect(telemetry.viewed).not.toHaveBeenCalled();
   });
 

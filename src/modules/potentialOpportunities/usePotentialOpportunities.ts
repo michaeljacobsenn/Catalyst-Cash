@@ -7,9 +7,10 @@ import { useAudit } from "../contexts/AuditContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { isDemoFinancialConfig } from "../demoReset.js";
-import { getDeletedRenewalKeys, clearDeletedRenewal } from "../renewalTombstones.js";
+import { getDeletedRenewalKeys } from "../renewalTombstones.js";
 import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { getHydratedStoredTransactions } from "../storedTransactions.js";
+import { buildDetectedSubscriptionDraft } from "../tabs/renewals/detectedSubscriptionDraft";
 import { getAuditSavingsSection } from "../tabs/renewals/display.js";
 import { detectRenewalSavingsOpportunities } from "../tabs/renewals/savingsModel.js";
 import { buildDetectedSubscriptionCandidates } from "../useSubscriptions.js";
@@ -17,11 +18,13 @@ import { db } from "../utils.js";
 import {
   dismissPotentialOpportunity,
   loadDismissedPotentialOpportunityIds,
+  loadSuppressedPotentialOpportunityIds,
+  permanentlySuppressPotentialOpportunity,
+  restoreDismissedPotentialOpportunity,
   restoreDismissedPotentialOpportunities,
 } from "./dismissals.js";
 import {
   buildPotentialOpportunities,
-  buildRenewalFromDetectedSubscription,
   type DetectedSubscriptionPotentialInput,
 } from "./model.js";
 
@@ -94,11 +97,12 @@ function buildPossibleAnnualInputs(transactions: unknown[], existingRenewals: Re
 export function usePotentialOpportunities({ isPro = false } = {}) {
   const { current } = useAudit();
   const { financialConfig } = useSettings();
-  const { cards, bankAccounts, renewals, setRenewals } = usePortfolio();
+  const { cards, bankAccounts, renewals } = usePortfolio();
   const demoExcluded = Boolean(current?.isTest || current?.demoScenarioId || isDemoFinancialConfig(financialConfig));
   const [rewardContext, setRewardContext] = useState<Awaited<ReturnType<typeof loadRewardDecisionContext>> | null>(null);
   const [detectedSubscriptions, setDetectedSubscriptions] = useState<DetectedSubscriptionPotentialInput[]>([]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
+  const [suppressedIds, setSuppressedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   // Once results exist, later dep changes (e.g. foreground rehydrates swapping
   // array identities) recompute in the background while the previous results
@@ -108,8 +112,13 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
 
   useEffect(() => {
     let cancelled = false;
-    void loadDismissedPotentialOpportunityIds().then((ids) => {
-      if (!cancelled) setDismissedIds(ids);
+    void Promise.all([
+      loadDismissedPotentialOpportunityIds(),
+      loadSuppressedPotentialOpportunityIds(),
+    ]).then(([nextDismissedIds, nextSuppressedIds]) => {
+      if (cancelled) return;
+      setDismissedIds(nextDismissedIds);
+      setSuppressedIds(nextSuppressedIds);
     });
     return () => {
       cancelled = true;
@@ -193,26 +202,22 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
       isPro,
       excludeDemo: demoExcluded,
       dismissedIds,
+      suppressedIds,
     }),
-    [demoExcluded, detectedSubscriptions, dismissedIds, isPro, renewalSavingsOpportunities, rewardContext?.missedRewards, rewardContext?.signupBonusProgress]
+    [demoExcluded, detectedSubscriptions, dismissedIds, isPro, renewalSavingsOpportunities, rewardContext?.missedRewards, rewardContext?.signupBonusProgress, suppressedIds]
   );
 
-  const trackDetectedSubscription = useCallback(
-    async (suggestionId?: string | null) => {
+  const getDetectedSubscriptionDraft = useCallback(
+    (suggestionId?: string | null) => {
       const suggestion = detectedSubscriptions.find((candidate) => candidate.id === suggestionId);
-      if (!suggestion) return false;
-      const renewal = buildRenewalFromDetectedSubscription(
+      if (!suggestion) return null;
+      return buildDetectedSubscriptionDraft(
         suggestion,
         cards as Card[],
         bankAccounts as BankAccount[]
       );
-      if (!renewal) return false;
-      await clearDeletedRenewal(renewal);
-      setRenewals((previous: Renewal[]) => [...previous, renewal]);
-      setDetectedSubscriptions((previous) => previous.filter((candidate) => candidate.id !== suggestion.id));
-      return true;
     },
-    [bankAccounts, cards, detectedSubscriptions, setRenewals]
+    [bankAccounts, cards, detectedSubscriptions]
   );
 
   // Dismiss/restore are display preferences only (persisted locally). They
@@ -226,11 +231,23 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
     setDismissedIds(await restoreDismissedPotentialOpportunities());
   }, []);
 
+  const restoreDismissedOpportunity = useCallback(async (id: string) => {
+    setDismissedIds(await restoreDismissedPotentialOpportunity(id));
+  }, []);
+
+  const deleteDismissedOpportunityForever = useCallback(async (id: string) => {
+    const next = await permanentlySuppressPotentialOpportunity(id);
+    setDismissedIds(next.dismissedIds);
+    setSuppressedIds(next.suppressedIds);
+  }, []);
+
   return {
     ...result,
     loading,
-    trackDetectedSubscription,
+    getDetectedSubscriptionDraft,
     dismissOpportunity,
     restoreDismissedOpportunities,
+    restoreDismissedOpportunity,
+    deleteDismissedOpportunityForever,
   };
 }

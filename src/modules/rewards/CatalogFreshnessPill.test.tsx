@@ -81,8 +81,13 @@ describe("CatalogFreshnessPill", () => {
       button?.click();
     });
 
+    expect(document.body.textContent).toContain("Your rewards data is current");
+    expect(document.body.textContent).toContain("Last checked");
+    expect(document.body.textContent).toContain("Q2 2026");
     expect(document.body.textContent).toContain("What is verified");
+    expect(document.body.textContent).toContain("Why it helps");
     expect(document.body.textContent).toContain("Issuer terms");
+    expect(document.body.textContent).not.toContain("Version");
     expect(trackFreshnessBadgeTappedMock).toHaveBeenCalledWith({
       healthy: true,
       status: "fresh",
