@@ -1,12 +1,14 @@
-import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
+import type { Card as PortfolioCard, CustomValuations, Renewal } from "../../types/index.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import type { MerchantCategoryRule } from "../tabs/transactionFeed/merchantCategoryRules";
 import type { TransactionRecord } from "../tabs/transactionFeed/types";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
-import { fromCents, toCents } from "../moneyMath.js";
+import { toCents } from "../moneyMath.js";
 import { getCategoryLabel, shouldHighlightRewardMiss } from "../tabs/transactionFeed/helpers";
 import { analyzeTransactionRewards } from "../tabs/transactionFeed/derived";
+import { compactCurrency, formatEffectiveYield } from "./format";
+import { buildRenewalSavingsLineItems, evaluateRenewalTombstones } from "./renewalSavings";
 
 export type ValueProofPeriod = "ytd" | "all_time";
 export type ValueProofComponent = "realized_rewards" | "missed_rewards" | "renewal_savings" | "signup_bonus" | "move_savings";
@@ -60,6 +62,7 @@ export interface ValueProofComponentSummary {
   foundCents: number;
   missedCents: number;
   lines: ValueProofLineItem[];
+  uncountedLines?: ValueProofLineItem[];
 }
 
 export interface ValueProofResult {
@@ -80,6 +83,7 @@ export interface BuildValueProofInput {
   merchantCategoryRules?: MerchantCategoryRule[] | null;
   signupBonusArchive?: SignupBonusArchiveEntry[] | null;
   deletedRenewalKeys?: Iterable<string> | string[] | null;
+  trackedRenewals?: Renewal[] | null;
   explicitSavingsOutcomes?: ExplicitSavingsOutcome[] | null;
   period?: ValueProofPeriod;
   referenceDate?: Date | string | number;
@@ -143,25 +147,6 @@ function sourceLabel(value: unknown, fallback: string) {
   return label || fallback;
 }
 
-function compactCurrency(cents: number) {
-  const dollars = fromCents(cents);
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
-    maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
-  }).format(dollars);
-}
-
-function formatEffectiveYield(value: number) {
-  const normalized = Math.max(0, Number(value) || 0);
-  const rounded = Math.round(normalized * 100) / 100;
-  return `${rounded.toLocaleString("en-US", {
-    minimumFractionDigits: rounded % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: rounded % 1 === 0 ? 0 : 2,
-  })}% effective rewards`;
-}
-
 function getMerchantKey(label: string) {
   return normalizeMerchantName(label) || label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
@@ -197,22 +182,6 @@ function buildRewardTransactionDetail(
 
 function normalizeArchiveEntries(value: BuildValueProofInput["signupBonusArchive"]) {
   return Array.isArray(value) ? value.filter((entry): entry is SignupBonusArchiveEntry => Boolean(entry && typeof entry === "object")) : [];
-}
-
-function parseRenewalTombstoneKey(rawKey: string) {
-  const key = String(rawKey || "");
-  const amount = Number(key.match(/(?:^|\|)amount:(\d+)/)?.[1] || 0);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  const merchant = key.match(/(?:^|\|)merchant:([^|]+)/)?.[1] || "renewal";
-  return {
-    amountCents: amount,
-    merchantKey: merchant,
-    label: merchant
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(" ") || "Renewal",
-  };
 }
 
 function addLine(componentMap: Map<ValueProofComponent, ValueProofComponentSummary>, line: ValueProofLineItem) {
@@ -443,24 +412,21 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
     });
   }
 
-  const renewalSeen = new Set<string>();
-  for (const rawKey of input.deletedRenewalKeys || []) {
-    const parsed = parseRenewalTombstoneKey(String(rawKey));
-    if (!parsed) continue;
-    const dedupeKey = `${parsed.merchantKey}:${parsed.amountCents}`;
-    if (renewalSeen.has(dedupeKey)) continue;
-    renewalSeen.add(dedupeKey);
-    if (period !== "all_time") continue;
-    addLine(componentMap, {
-      id: `renewal:${dedupeKey}`,
-      component: "renewal_savings",
-      kind: "found",
-      cents: parsed.amountCents,
-      label: parsed.label,
-      detail: `${compactCurrency(parsed.amountCents)} avoided renewal charge`,
-      source: "Renewal tombstone",
-      estimated: true,
-    });
+  // Tombstones are re-evaluated against these rules every time they load, so
+  // legacy false positives demote to the uncounted "removed items" state
+  // instead of staying inside the realized total.
+  if (period === "all_time") {
+    const renewalLines = buildRenewalSavingsLineItems(evaluateRenewalTombstones({
+      deletedRenewalKeys: input.deletedRenewalKeys,
+      transactions,
+      trackedRenewals: input.trackedRenewals,
+      explicitSavingsOutcomes: input.explicitSavingsOutcomes,
+    }));
+    for (const line of renewalLines.counted) addLine(componentMap, line);
+    if (renewalLines.removed.length > 0) {
+      const renewalSummary = componentMap.get("renewal_savings");
+      if (renewalSummary) renewalSummary.uncountedLines = renewalLines.removed;
+    }
   }
 
   for (const outcome of Array.isArray(input.explicitSavingsOutcomes) ? input.explicitSavingsOutcomes : buildEmptySavingsOutcomeProvider()) {

@@ -262,24 +262,96 @@ describe("value proof model", () => {
     expect(result.components.find((component) => component.component === "signup_bonus")?.foundCents).toBe(25000);
   });
 
-  it("counts parseable renewal tombstones once for all-time only", () => {
+  it("counts evidence-backed renewal tombstones once, one cycle, all-time only", () => {
+    const huluCharges = [
+      txn({ id: "hulu-1", date: "2026-02-14", amount: 18.99, merchantName: "Hulu" }),
+      txn({ id: "hulu-2", date: "2026-03-14", amount: 18.99, merchantName: "Hulu" }),
+      txn({ id: "hulu-3", date: "2026-04-14", amount: 18.99, merchantName: "Hulu" }),
+    ];
+    const deletedRenewalKeys = [
+      "merchant:hulu|amount:1899",
+      "merchant:hulu|amount:1899|cadence:1:months",
+      "merchant:hulu|amount:1899|day:14",
+      "id:ren-1",
+    ];
     const allTime = buildValueProof({
       period: "all_time",
       referenceDate: "2026-06-11",
-      deletedRenewalKeys: [
-        "merchant:hulu|amount:1899",
-        "merchant:hulu|amount:1899|cadence:1:months",
-        "id:ren-1",
-      ],
+      transactions: huluCharges,
+      deletedRenewalKeys,
     });
     const ytd = buildValueProof({
       period: "ytd",
       referenceDate: "2026-06-11",
-      deletedRenewalKeys: ["merchant:hulu|amount:1899"],
+      transactions: huluCharges,
+      deletedRenewalKeys,
     });
 
     expect(allTime.totalFoundCents).toBe(1899);
+    expect(allTime.foundLines).toHaveLength(1);
     expect(ytd.totalFoundCents).toBe(0);
+  });
+
+  it("re-evaluates legacy tombstones on load, demoting false positives to visible uncounted removed items", () => {
+    const result = buildValueProof({
+      period: "all_time",
+      referenceDate: "2026-06-11",
+      transactions: [
+        txn({ id: "hulu-1", date: "2026-02-14", amount: 18.99, merchantName: "Hulu" }),
+        txn({ id: "hulu-2", date: "2026-03-14", amount: 18.99, merchantName: "Hulu" }),
+        txn({ id: "acura-1", date: "2026-02-01", amount: 682, merchantName: "ACURA FINANCIAL SVCS PAYMT" }),
+        txn({ id: "acura-2", date: "2026-03-01", amount: 682, merchantName: "ACURA FINANCIAL SVCS PAYMT" }),
+        txn({ id: "acura-3", date: "2026-04-01", amount: 682, merchantName: "ACURA FINANCIAL SVCS PAYMT" }),
+      ],
+      deletedRenewalKeys: [
+        "merchant:hulu|amount:1899",
+        "merchant:acura loan payment|amount:68200",
+        "merchant:gifts annual|amount:350000",
+        "merchant:sirius xm|amount:1699",
+        "merchant:siriusxm radio|amount:1699",
+      ],
+    });
+
+    const renewalComponent = result.components.find((component) => component.component === "renewal_savings");
+    expect(result.totalFoundCents).toBe(1899);
+    expect(renewalComponent?.foundCents).toBe(1899);
+    expect(renewalComponent?.uncountedLines?.map((line) => line.label)).toEqual([
+      "Gifts Annual",
+      "Acura Loan Payment",
+      "Sirius Xm",
+    ]);
+    expect(renewalComponent?.uncountedLines?.every((line) => line.detail.startsWith("Not counted"))).toBe(true);
+    expect(result.foundLines.map((line) => line.label)).toEqual(["Hulu"]);
+  });
+
+  it("counts a cancelled tracked renewal once without double-counting its explicit outcome", () => {
+    const cancelledGym = {
+      id: "ren-gym",
+      name: "Gym Membership",
+      amount: 45,
+      interval: 1,
+      intervalUnit: "months",
+      status: "cancelled" as const,
+    };
+    const withoutOutcome = buildValueProof({
+      period: "all_time",
+      referenceDate: "2026-06-11",
+      deletedRenewalKeys: ["merchant:gym membership|amount:4500", "id:ren-gym"],
+      trackedRenewals: [cancelledGym],
+    });
+    const withOutcome = buildValueProof({
+      period: "all_time",
+      referenceDate: "2026-06-11",
+      deletedRenewalKeys: ["merchant:gym membership|amount:4500", "id:ren-gym"],
+      trackedRenewals: [cancelledGym],
+      explicitSavingsOutcomes: [{ kind: "cancelled", beforeCents: 54000, afterCents: 0, ts: "2026-05-01T00:00:00Z", renewalId: "ren-gym" }],
+    });
+
+    expect(withoutOutcome.totalFoundCents).toBe(4500);
+    expect(withOutcome.totalFoundCents).toBe(54000);
+    expect(withOutcome.components.find((component) => component.component === "renewal_savings")?.lines.map((line) => line.source)).toEqual([
+      "Savings outcome provider",
+    ]);
   });
 
   it("counts explicit savings outcome deltas without counting negative or zero deltas", () => {

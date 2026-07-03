@@ -54,7 +54,7 @@ function chooseDisplayResult(ytd: ValueProofResult, allTime: ValueProofResult, m
 
 export function useValueProof() {
   const { current } = useAudit();
-  const { cards } = usePortfolio();
+  const { cards, renewals } = usePortfolio();
   const { financialConfig } = useSettings();
   const config = getValueProofConfig();
   const minDisplayCents = Math.max(0, Number(config?.minDisplayCents) || 0);
@@ -118,6 +118,7 @@ export function useValueProof() {
         merchantCategoryRules,
         signupBonusArchive: Array.isArray(signupBonusArchive) ? signupBonusArchive : [],
         deletedRenewalKeys,
+        trackedRenewals: renewals,
         explicitSavingsOutcomes,
       };
       hasLoadedRef.current = true;
@@ -135,7 +136,7 @@ export function useValueProof() {
     return () => {
       cancelled = true;
     };
-  }, [cards, demoExcluded, enabled, financialConfig?.customValuations, merchantRulesVersion]);
+  }, [cards, demoExcluded, enabled, financialConfig?.customValuations, merchantRulesVersion, renewals]);
 
   const display = useMemo(
     () => chooseDisplayResult(state.ytd, state.allTime, minDisplayCents),

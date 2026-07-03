@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getEmptyValueProof, type ValueProofComponent, type ValueProofResult } from "./model";
+import { buildValueProof, getEmptyValueProof, type ValueProofComponent, type ValueProofResult } from "./model";
 import { qualifiesFoundMoneyProof } from "./qualification";
 
 function proofWith(component: ValueProofComponent, cents: number, excludedDemo = false): ValueProofResult {
@@ -33,6 +33,23 @@ describe("qualifiesFoundMoneyProof", () => {
     expect(qualifiesFoundMoneyProof(valueProof(getEmptyValueProof()), thresholds)).toBe(false);
     expect(qualifiesFoundMoneyProof(valueProof(proofWith("realized_rewards", 1200), { loading: true }), thresholds)).toBe(false);
     expect(qualifiesFoundMoneyProof(valueProof(proofWith("missed_rewards", 5000)), thresholds)).toBe(false);
+  });
+
+  it("no longer qualifies a portfolio whose proof rests solely on false-positive tombstones", () => {
+    const display = buildValueProof({
+      period: "all_time",
+      referenceDate: "2026-06-11",
+      deletedRenewalKeys: [
+        "merchant:acura loan payment|amount:68200",
+        "merchant:gifts annual|amount:350000",
+        "merchant:vape bulk order|amount:18800",
+      ],
+    });
+
+    expect(display.totalFoundCents).toBe(0);
+    expect(
+      qualifiesFoundMoneyProof(valueProof(display, { minDisplayCents: 1 }), { minRewardsCents: 1, minSavingsCents: 1 })
+    ).toBe(false);
   });
 
   it("honors the shared minimum display threshold", () => {

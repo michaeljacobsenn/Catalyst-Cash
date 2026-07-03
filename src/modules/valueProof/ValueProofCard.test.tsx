@@ -178,4 +178,80 @@ describe("ValueProofCard breakdown", () => {
       label: "The Stone House",
     });
   });
+
+  it("keeps the amount and Details affordance separated in renewal savings rows at narrow width", () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 320 });
+    try {
+      const renewalLine: ValueProofLineItem = {
+        id: "renewal:hulu:2000",
+        component: "renewal_savings",
+        kind: "found",
+        cents: 2000,
+        label: "Hulu",
+        detail: "$20 avoided renewal charge · one cycle counted",
+        source: "Renewal tombstone",
+        estimated: true,
+      };
+      const removedLine: ValueProofLineItem = {
+        id: "renewal:removed:acura",
+        component: "renewal_savings",
+        kind: "found",
+        cents: 68200,
+        label: "Acura Loan Payment",
+        detail: "Not counted · Loan, card, or transfer-style payment — not a countable service",
+        source: "Renewal tombstone",
+        estimated: true,
+      };
+      const display: ValueProofResult = {
+        period: "all_time",
+        totalFoundCents: 2000,
+        totalMissedCents: 0,
+        components: [
+          { component: "renewal_savings", foundCents: 2000, missedCents: 0, lines: [renewalLine], uncountedLines: [removedLine] },
+        ],
+        foundLines: [renewalLine],
+        missedLines: [],
+        excludedDemo: false,
+      };
+
+      renderCard(display);
+
+      const amountCell = [...document.querySelectorAll("div")].find((node) => node.textContent === "$20 est." && node.childElementCount === 0);
+      expect(amountCell).toBeTruthy();
+      expect(amountCell?.textContent).toBe("$20 est.");
+      const countedChip = [...document.querySelectorAll("div")].find((node) => node.textContent === "Counted" && node.childElementCount === 0);
+      expect(countedChip).toBeTruthy();
+      expect(document.body.textContent).toContain("Removed items · not counted");
+      expect(document.body.textContent).toContain("Not counted · Loan, card, or transfer-style payment — not a countable service");
+
+      const renewalSection = [...document.querySelectorAll("section")].find((node) => node.textContent?.includes("Renewal savings"));
+      expect(renewalSection?.outerHTML).toMatchSnapshot();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: originalInnerWidth });
+    }
+  });
+
+  it("labels the all-time fallback explicitly in the breakdown header", () => {
+    const allTime = valueProofWithLines([
+      {
+        id: "found:merchant:apple",
+        component: "realized_rewards",
+        kind: "found",
+        cents: 700,
+        label: "Apple",
+        detail: "1 purchase · $7 est.",
+        source: "Stored ledger",
+        estimated: true,
+        transactionCount: 1,
+      },
+    ]);
+    allTime.period = "all_time";
+    const emptyYtd = valueProofWithLines([]);
+
+    renderCard(allTime, { ytd: emptyYtd, allTime, minDisplayCents: 500 });
+
+    expect(document.body.textContent).toContain("All-time · shown because YTD is under $5");
+    expect(document.body.textContent).not.toContain("below the display threshold; this card is showing all-time");
+  });
 });

@@ -351,6 +351,15 @@ export function getPeerTransferDisplayName(
   return fallback;
 }
 
+export function isNonRewardPaymentLikeText(text: string | null | undefined) {
+  const description = String(text || "").trim();
+  if (!description) return false;
+  if (PAYMENT_SHAPE_PATTERN.test(description) && VEHICLE_FINANCE_BRAND_PATTERN.test(description)) return true;
+  if (PAYMENT_SHAPE_PATTERN.test(description) && CREDIT_CARD_PAYMENT_ISSUER_PATTERN.test(description)) return true;
+  if (INVESTMENT_PROVIDER_PATTERN.test(description) && INVESTMENT_ACTION_PATTERN.test(description)) return true;
+  return NON_REWARD_DESCRIPTION_PATTERNS.some((pattern) => pattern.test(description));
+}
+
 export function isRewardEligibleTransaction(txn: TransactionRewardInput | null | undefined) {
   if (!txn || txn.isCredit || !txn.category || !(Number(txn.amount) > 0)) return false;
   const description = `${txn.description || ""} ${txn.name || ""} ${txn.merchantName || ""}`.trim();
@@ -358,11 +367,8 @@ export function isRewardEligibleTransaction(txn: TransactionRewardInput | null |
   const categoryKey = getNormalizedCategoryKey(txn.category, description);
   if (NON_REWARD_CATEGORY_KEYS.has(categoryKey)) return false;
   if (isPeerTransferLikeTransaction(txn)) return false;
-  if (PAYMENT_SHAPE_PATTERN.test(description) && VEHICLE_FINANCE_BRAND_PATTERN.test(description)) return false;
-  if (PAYMENT_SHAPE_PATTERN.test(description) && CREDIT_CARD_PAYMENT_ISSUER_PATTERN.test(description)) return false;
-  if (INVESTMENT_PROVIDER_PATTERN.test(description) && INVESTMENT_ACTION_PATTERN.test(description)) return false;
   if (/\b(?:auto|automotive|car|vehicle)\b/i.test(rawCategory) && VEHICLE_FINANCE_BRAND_PATTERN.test(description)) return false;
-  return !NON_REWARD_DESCRIPTION_PATTERNS.some((pattern) => pattern.test(description));
+  return !isNonRewardPaymentLikeText(description);
 }
 
 export function formatRewardRate(yieldValue: number | null | undefined) {

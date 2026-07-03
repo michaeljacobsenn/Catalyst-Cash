@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { T } from "../constants.js";
@@ -16,6 +16,7 @@ interface ValueProofCardProps {
     allTime: ValueProofResult;
     shouldDisplay: boolean;
     loading: boolean;
+    minDisplayCents?: number;
     excludeMerchantFromPotential?: (input: { merchantName?: string | null; pattern?: string | null; label?: string | null }) => Promise<boolean>;
   };
   privacyMode?: boolean;
@@ -72,6 +73,83 @@ function formatDetailDate(value?: string) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
 }
 
+interface BreakdownRowProps {
+  line: ValueProofLineItem;
+  privacyMode: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  details?: ReactNode;
+  uncounted?: boolean;
+}
+
+function BreakdownRow({ line, privacyMode, expanded, onToggle, details, uncounted = false }: BreakdownRowProps) {
+  const amountColor = uncounted ? T.text.dim : line.kind === "missed" ? T.status.amber : T.text.primary;
+  const expandable = !uncounted && (line.transactionDetails?.length ?? 0) > 0;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto", columnGap: 10, alignItems: "center" }}>
+      <button
+        type="button"
+        aria-expanded={expandable ? expanded : undefined}
+        onClick={expandable ? onToggle : undefined}
+        style={{
+          minWidth: 0,
+          padding: 0,
+          border: "none",
+          background: "transparent",
+          textAlign: "left",
+          cursor: expandable ? "pointer" : "default",
+          display: "grid",
+          gap: 2,
+        }}
+      >
+        <div style={{ fontSize: 12, color: uncounted ? T.text.secondary : T.text.primary, fontWeight: 750, overflowWrap: "anywhere" }}>
+          {merchantRowLabel(line)}
+        </div>
+        <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{line.detail}</div>
+      </button>
+      <div
+        style={{
+          fontSize: 11,
+          fontWeight: 850,
+          color: amountColor,
+          fontFamily: T.font.mono,
+          whiteSpace: "nowrap",
+          textAlign: "right",
+          textDecoration: uncounted ? "line-through" : "none",
+        }}
+      >
+        {lineAmount(line, privacyMode)}
+      </div>
+      {expandable ? (
+        <button
+          type="button"
+          aria-label={`${expanded ? "Collapse" : "Expand"} ${line.label}`}
+          onClick={onToggle}
+          style={{
+            border: `1px solid ${T.border.subtle}`,
+            borderRadius: 6,
+            background: "transparent",
+            color: T.text.secondary,
+            fontSize: 10,
+            fontWeight: 850,
+            fontFamily: T.font.mono,
+            padding: "4px 8px",
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {expanded ? "Hide" : "Details"}
+        </button>
+      ) : (
+        <div style={{ fontSize: 10, fontWeight: 850, color: uncounted ? T.text.dim : T.accent.emerald, fontFamily: T.font.mono, whiteSpace: "nowrap" }}>
+          {uncounted ? "Not counted" : "Counted"}
+        </div>
+      )}
+      {expanded && details ? details : null}
+    </div>
+  );
+}
+
 function sectionSourceNote(component: ValueProofComponentSummary) {
   const sources = [...new Set(component.lines.map((line) => line.source).filter(Boolean))];
   if (component.component === "missed_rewards" && sources.includes("Stored ledger")) {
@@ -89,6 +167,8 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
   if (!valueProof.shouldDisplay || valueProof.loading) return null;
 
   const isDemo = display.excludedDemo;
+  const minDisplayCents = Math.max(0, Math.round(Number(valueProof.minDisplayCents) || 0));
+  const usingAllTimeFallback = ytd.period === "ytd" && display.period !== "ytd";
   const amount = displayMoney(display.totalFoundCents, privacyMode);
   const dashboardCopy = valueProof.config?.copyTemplates?.dashboard || "Tracked value identified: {amount}.";
   const headline = isDemo ? "Demo value excluded" : dashboardCopy.replace("{amount}", amount);
@@ -270,7 +350,9 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
                 </div>
                 {!isDemo ? (
                   <div style={{ marginTop: 4, fontSize: 12, color: T.text.secondary }}>
-                    {periodLabel} counted value · all-time {displayMoney(allTime.totalFoundCents, privacyMode)}
+                    {usingAllTimeFallback
+                      ? `All-time · shown because YTD is under ${minDisplayCents > 0 ? formatCents(minDisplayCents) : "the display threshold"}`
+                      : `${periodLabel} counted value · all-time ${displayMoney(allTime.totalFoundCents, privacyMode)}`}
                   </div>
                 ) : null}
               </div>
@@ -290,7 +372,7 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
               </div>
             ) : (
               <div style={{ display: "grid", gap: 14 }}>
-                {display.components.filter((component) => component.foundCents > 0 || component.missedCents > 0).map((component) => {
+                {display.components.filter((component) => component.foundCents > 0 || component.missedCents > 0 || (component.uncountedLines?.length ?? 0) > 0).map((component) => {
                   const note = sectionSourceNote(component);
                   return (
                     <section key={component.component} style={{ display: "grid", gap: 8, borderTop: `1px solid ${T.border.subtle}`, paddingTop: 12 }}>
@@ -303,54 +385,39 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
                       {note ? (
                         <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{note}</div>
                       ) : null}
-                      {component.lines.map((line) => {
-                        const expanded = Boolean(expandedRows[line.id]);
-                        return (
-                          <div key={line.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 10, alignItems: "start" }}>
-                            <button
-                              type="button"
-                              aria-expanded={expanded}
-                              onClick={() => toggleLine(line)}
-                              style={{
-                                minWidth: 0,
-                                padding: 0,
-                                border: "none",
-                                background: "transparent",
-                                textAlign: "left",
-                                cursor: "pointer",
-                                display: "grid",
-                                gap: 2,
-                              }}
-                            >
-                              <div style={{ fontSize: 12, color: T.text.primary, fontWeight: 750 }}>{merchantRowLabel(line)}</div>
-                              <div style={{ marginTop: 2, fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{line.detail}</div>
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`${expanded ? "Collapse" : "Expand"} ${line.label}`}
-                              onClick={() => toggleLine(line)}
-                              style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", textAlign: "right" }}
-                            >
-                              <div style={{ fontSize: 11, fontWeight: 850, color: line.kind === "missed" ? T.status.amber : T.text.primary, fontFamily: T.font.mono }}>
-                                {lineAmount(line, privacyMode)}
-                              </div>
-                              <div style={{ marginTop: 2, fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>{expanded ? "Hide" : "Details"}</div>
-                            </button>
-                            {renderLineDetails(line)}
+                      {component.lines.map((line) => (
+                        <BreakdownRow
+                          key={line.id}
+                          line={line}
+                          privacyMode={privacyMode}
+                          expanded={Boolean(expandedRows[line.id])}
+                          onToggle={() => toggleLine(line)}
+                          details={renderLineDetails(line)}
+                        />
+                      ))}
+                      {(component.uncountedLines?.length ?? 0) > 0 ? (
+                        <>
+                          <div style={{ marginTop: 4, fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase" }}>
+                            Removed items · not counted
                           </div>
-                        );
-                      })}
+                          {component.uncountedLines?.map((line) => (
+                            <BreakdownRow
+                              key={line.id}
+                              line={line}
+                              privacyMode={privacyMode}
+                              expanded={false}
+                              onToggle={() => {}}
+                              uncounted
+                            />
+                          ))}
+                        </>
+                      ) : null}
                     </section>
                   );
                 })}
                 {missedLines.length > 0 && display.period === "ytd" ? (
                   <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.5, borderTop: `1px solid ${T.border.subtle}`, paddingTop: 12 }}>
                     Missed rewards are shown for coaching only and are not included in the found-money total.
-                  </div>
-                ) : null}
-                {ytd.period === "ytd" && display.period !== "ytd" ? (
-                  <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.5 }}>
-                    YTD value is below the display threshold; this card is showing all-time local value.
                   </div>
                 ) : null}
               </div>
