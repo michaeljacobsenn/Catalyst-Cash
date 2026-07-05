@@ -638,6 +638,7 @@ export function FinanceProfileSection({
       >
         <IntentSelector
           compact
+          showFullSetupAction={false}
           intents={(onboardingProfile?.intents || []) as UserIntentId[]}
           moneyFeeling={(onboardingProfile?.moneyFeeling ?? null) as MoneyFeeling | null}
           onIntentsChange={(intents) => updateOnboardingProfile({ intents })}

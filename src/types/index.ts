@@ -621,6 +621,12 @@ export interface OnboardingProfile {
   moneyFeeling: MoneyFeeling | null;
   capturedAt: string;
   completedModules: string[];
+  /**
+   * "Complete setup" coverage: show every data module during setup without
+   * treating the extra modules as stated goals. Personalization surfaces
+   * (AI prompts, dashboard ordering, notifications) must read `intents` only.
+   */
+  allModules?: boolean;
 }
 
 export interface InvestmentHolding {

@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { OnboardingProfile } from "../../../types/index.js";
+import { INTENTS } from "../../onboarding/intents.js";
 import { buildWizardFlow, clampWizardStep, getWizardModules } from "./flow.js";
 
-function profile(intents: OnboardingProfile["intents"]): OnboardingProfile {
+function profile(intents: OnboardingProfile["intents"], allModules = false): OnboardingProfile {
   return {
     version: 1,
     intents,
     moneyFeeling: "stable",
     capturedAt: "2026-07-05T00:00:00.000Z",
     completedModules: [],
+    allModules,
   };
 }
 
@@ -41,8 +43,32 @@ describe("setup wizard flow", () => {
     ]);
   });
 
-  it("keeps Quick Start short but still asks intent before essentials", () => {
+  it("covers every module via the complete-setup flag, goal modules first", () => {
+    const allModules = Array.from(new Set(Object.values(INTENTS).flatMap((definition) => definition.modules))).sort();
+    expect([...getWizardModules(profile([], true))].sort()).toEqual(allModules);
+    expect(getWizardModules(profile([], true))).toEqual(["debts", "subscriptions", "cards", "safety", "wealth"]);
+    // Chosen goals keep their modules at the front; coverage fills in the rest.
+    expect(getWizardModules(profile(["grow_wealth"], true))).toEqual(["wealth", "debts", "subscriptions", "cards", "safety"]);
+  });
+
+  it("gives Quick Start users with real goals the plan preview before done", () => {
     expect(buildWizardFlow(profile(["cut_subscriptions"]), "quick").map((page) => page.id)).toEqual([
+      "welcome",
+      "intent",
+      "pass1",
+      "planPreview",
+      "done",
+    ]);
+  });
+
+  it("keeps Quick Start shortest for explore-only and no-goal users", () => {
+    expect(buildWizardFlow(profile(["explore"]), "quick").map((page) => page.id)).toEqual([
+      "welcome",
+      "intent",
+      "pass1",
+      "done",
+    ]);
+    expect(buildWizardFlow(null, "quick").map((page) => page.id)).toEqual([
       "welcome",
       "intent",
       "pass1",

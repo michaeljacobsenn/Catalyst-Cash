@@ -1135,7 +1135,7 @@ export async function completeOnboarding(page: Page) {
   await expect(page.getByRole("heading", { name: "Essentials" })).toBeVisible();
   await page.getByRole("button", { name: nextButtonName }).click();
 
-  for (const heading of ["Debt Snapshot", "Safety Targets", "Recurring Costs", "Cards", "Wealth Targets"]) {
+  for (const heading of ["Debt Snapshot", "Recurring Costs", "Cards", "Safety Targets", "Wealth Targets"]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     await page.getByRole("button", { name: "Skip" }).click();
   }
@@ -1145,18 +1145,9 @@ export async function completeOnboarding(page: Page) {
   await expect(page.getByRole("heading", { name: "Connections & Security" })).toBeVisible();
   await page.getByRole("button", { name: "Skip" }).click();
 
-  await expect.poll(
-    async () => {
-      if (await page.getByText("You're All Set").isVisible().catch(() => false)) return "done";
-      if (await page.getByRole("button", { name: "Open Settings" }).isVisible().catch(() => false)) return "shell";
-      return "pending";
-    },
-    { timeout: 10000 },
-  ).not.toBe("pending");
-
-  if (await page.getByText("You're All Set").isVisible().catch(() => false)) {
-    await page.getByRole("button", { name: goToDashboardButtonName }).click();
-  }
+  // The done page (founder note + next steps) must render before the dashboard.
+  await expect(page.getByRole("heading", { name: "Your first money audit is ready." })).toBeVisible({ timeout: 10000 });
+  await page.getByRole("button", { name: goToDashboardButtonName }).click();
 
   await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Home" })).toBeVisible();
@@ -1171,27 +1162,15 @@ export async function completeOnboardingFast(page: Page) {
   await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
   await quickSetupButton.click();
   await expect(page.getByRole("heading", { name: "Your Focus" })).toBeVisible();
-  await page.getByRole("button", { name: /^Just looking around/ }).click();
+  await page.getByRole("checkbox", { name: /^Just looking around/ }).click();
   await page.getByRole("button", { name: "Shape my setup" }).click();
   await expect(page.getByRole("heading", { name: "Quick Start" })).toBeVisible();
   await getWizardFieldInput(page, /Typical Paycheck/).fill("3200");
   await getWizardFieldInput(page, /Weekly Spend Allowance/).fill("425");
+  // Explore-only Quick Start keeps the shortest path: straight to the dashboard.
   await page.getByRole("button", { name: "Save & Go to Dashboard" }).click();
 
-  await expect.poll(
-    async () => {
-      if (await page.getByText("You're All Set").isVisible().catch(() => false)) return "done";
-      if (await page.getByRole("button", { name: "Open Settings" }).isVisible().catch(() => false)) return "shell";
-      return "pending";
-    },
-    { timeout: 10000 },
-  ).not.toBe("pending");
-
-  if (await page.getByText("You're All Set").isVisible().catch(() => false)) {
-    await page.getByRole("button", { name: "🚀 Go to Dashboard" }).click();
-  }
-
-  await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible({ timeout: 10000 });
 }
 
 export async function installMockNativeSecureStorage(

@@ -84,8 +84,15 @@ const BASE_QUICK_FLOW: WizardPageMeta[] = [
   { id: "pass1", title: "Quick Start", subtitle: "Capture the minimum inputs for a trustworthy first audit. Everything else can wait.", effort: "1 step" },
 ];
 
+const PLAN_PREVIEW_PAGE: WizardPageMeta = {
+  id: "planPreview",
+  title: "Plan Preview",
+  subtitle: "See what your setup unlocked before the first audit.",
+  effort: "Aha",
+};
+
 const BASE_FULL_TAIL: WizardPageMeta[] = [
-  { id: "planPreview", title: "Plan Preview", subtitle: "See what your setup unlocked before the first audit.", effort: "Aha" },
+  PLAN_PREVIEW_PAGE,
   { id: "pass3", title: "Connections & Security", subtitle: "Link accounts, choose your setup, and lock the app down.", effort: "Optional", optional: true },
   { id: "done", title: "All Set!", subtitle: "" },
 ];
@@ -93,6 +100,9 @@ const BASE_FULL_TAIL: WizardPageMeta[] = [
 const BASE_QUICK_TAIL: WizardPageMeta[] = [
   { id: "done", title: "All Set!", subtitle: "" },
 ];
+
+// Canonical module order used when "Complete setup" coverage is on.
+const ALL_MODULE_IDS = Object.keys(MODULE_PAGES) as WizardModuleId[];
 
 export function getWizardModules(profile: OnboardingProfile | null | undefined): WizardModuleId[] {
   const modules: WizardModuleId[] = [];
@@ -104,14 +114,26 @@ export function getWizardModules(profile: OnboardingProfile | null | undefined):
       modules.push(moduleId);
     }
   }
+  if (profile?.allModules) {
+    for (const moduleId of ALL_MODULE_IDS) {
+      if (seen.has(moduleId)) continue;
+      seen.add(moduleId);
+      modules.push(moduleId);
+    }
+  }
   return modules;
 }
 
 export function buildWizardFlow(profile: OnboardingProfile | null | undefined, entryMode: WizardEntryMode = "full"): WizardPageMeta[] {
-  const base = entryMode === "quick" ? BASE_QUICK_FLOW : BASE_FULL_FLOW;
-  const tail = entryMode === "quick" ? BASE_QUICK_TAIL : BASE_FULL_TAIL;
-  const modulePages = entryMode === "quick" ? [] : getWizardModules(profile).map((moduleId) => MODULE_PAGES[moduleId]);
-  return [...base, ...modulePages, ...tail];
+  if (entryMode === "quick") {
+    // Quick Start stays minimal on data entry, but users who stated real
+    // goals still get the plan-preview aha moment before the dashboard.
+    // Explore-only users asked for the lightest path; no extra screen.
+    const wantsPreview = Boolean(profile?.allModules || profile?.intents?.some((intent) => intent !== "explore"));
+    return [...BASE_QUICK_FLOW, ...(wantsPreview ? [PLAN_PREVIEW_PAGE] : []), ...BASE_QUICK_TAIL];
+  }
+  const modulePages = getWizardModules(profile).map((moduleId) => MODULE_PAGES[moduleId]);
+  return [...BASE_FULL_FLOW, ...modulePages, ...BASE_FULL_TAIL];
 }
 
 export function findWizardPageIndex(flow: WizardPageMeta[], pageId: WizardPageId): number {

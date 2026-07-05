@@ -223,6 +223,7 @@ export const INTERACTION_CONTEXT_KEYS = new Set([
   "permissionGranted",
   "intents",
   "moneyFeeling",
+  "coverage",
   "module",
   "intentCount",
   "numericCards",

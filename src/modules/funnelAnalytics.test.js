@@ -294,6 +294,7 @@ describe("funnelAnalytics", () => {
         permissionGranted: true,
         intents: ["escape_debt", "build_savings", "escape_debt"],
         moneyFeeling: "stressed",
+        coverage: "complete",
         module: "debts",
         intentCount: 2,
         numericCards: 1,

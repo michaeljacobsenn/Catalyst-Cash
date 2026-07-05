@@ -13,11 +13,17 @@ interface PageIntentProps {
   onSkip?: () => void;
 }
 
-function buildProfile(intents: UserIntentId[], moneyFeeling: MoneyFeeling | null, existing: OnboardingProfile | null): OnboardingProfile {
+function buildProfile(
+  intents: UserIntentId[],
+  moneyFeeling: MoneyFeeling | null,
+  allModules: boolean,
+  existing: OnboardingProfile | null
+): OnboardingProfile {
   return {
     version: 1,
     intents,
     moneyFeeling,
+    allModules,
     capturedAt: existing?.capturedAt || new Date().toISOString(),
     completedModules: existing?.completedModules || [],
   };
@@ -132,11 +138,16 @@ function IntentActionRow({
 export function PageIntent({ profile, onChange, onNext, onBack, onSkip }: PageIntentProps) {
   const intents = profile?.intents || [];
   const moneyFeeling = profile?.moneyFeeling || null;
-  const canContinue = intents.length > 0;
+  const allModules = Boolean(profile?.allModules);
+  const canContinue = intents.length > 0 || allModules;
 
   const commitAndContinue = () => {
     if (!canContinue) return;
-    void trackFunnel("setup_intent_selected", { intents, ...(moneyFeeling ? { moneyFeeling } : {}) });
+    void trackFunnel("setup_intent_selected", {
+      intents,
+      coverage: allModules ? "complete" : "focused",
+      ...(moneyFeeling ? { moneyFeeling } : {}),
+    });
     onNext();
   };
 
@@ -147,8 +158,10 @@ export function PageIntent({ profile, onChange, onNext, onBack, onSkip }: PageIn
           compact
           intents={intents}
           moneyFeeling={moneyFeeling}
-          onIntentsChange={(nextIntents) => onChange(buildProfile(nextIntents, moneyFeeling, profile))}
-          onMoneyFeelingChange={(nextFeeling) => onChange(buildProfile(intents, nextFeeling, profile))}
+          allModules={allModules}
+          onIntentsChange={(nextIntents) => onChange(buildProfile(nextIntents, moneyFeeling, allModules, profile))}
+          onMoneyFeelingChange={(nextFeeling) => onChange(buildProfile(intents, nextFeeling, allModules, profile))}
+          onAllModulesChange={(nextAllModules) => onChange(buildProfile(intents, moneyFeeling, nextAllModules, profile))}
         />
       </WizardSection>
 

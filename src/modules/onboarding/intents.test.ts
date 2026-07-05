@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OnboardingProfile, UserIntentId } from "../../types/index.js";
-import { FULL_SETUP_INTENTS } from "./fullSetup.js";
-import { INTENT_ORDER, INTENTS, getIntentDefinitions, getPrimaryIntent } from "./intents.js";
+import { INTENT_ORDER, INTENTS, getIntentDefinitions, getOnboardingPromptLines, getPrimaryIntent } from "./intents.js";
 
 const EXPECTED_INTENTS: UserIntentId[] = [
   "escape_debt",
@@ -31,12 +30,18 @@ describe("onboarding intent registry", () => {
     }
   });
 
-  it("keeps the complete setup shortcut under four intents while covering every module", () => {
-    const targetModules = Array.from(new Set(Object.values(INTENTS).flatMap((definition) => definition.modules))).sort();
-    const shortcutModules = Array.from(new Set(FULL_SETUP_INTENTS.flatMap((intent) => INTENTS[intent].modules))).sort();
-
-    expect(FULL_SETUP_INTENTS.length).toBeLessThanOrEqual(4);
-    expect(shortcutModules).toEqual(targetModules);
+  it("never fabricates goal prompt lines from complete-setup coverage alone", () => {
+    const profile: OnboardingProfile = {
+      version: 1,
+      intents: [],
+      moneyFeeling: null,
+      capturedAt: "2026-07-05T00:00:00.000Z",
+      completedModules: [],
+      allModules: true,
+    };
+    expect(getOnboardingPromptLines(profile)).toEqual([]);
+    expect(getPrimaryIntent(profile)).toBeNull();
+    expect(getIntentDefinitions(profile)).toEqual([]);
   });
 
   it("keeps first selected intent as primary and drops unknown ids", () => {

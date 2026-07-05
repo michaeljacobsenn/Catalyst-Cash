@@ -1,8 +1,7 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, KeyboardEvent } from "react";
 import type { MoneyFeeling, UserIntentId } from "../../types/index.js";
 import { T } from "../constants.js";
 import UiGlyph from "../UiGlyph.js";
-import { FULL_SETUP_INTENTS } from "./fullSetup.js";
 import { INTENT_ORDER, INTENTS, MONEY_FEELING_LABELS } from "./intents.js";
 
 interface IntentSelectorProps {
@@ -10,6 +9,9 @@ interface IntentSelectorProps {
   moneyFeeling: MoneyFeeling | null;
   onIntentsChange: (intents: UserIntentId[]) => void;
   onMoneyFeelingChange: (feeling: MoneyFeeling) => void;
+  /** "Complete setup" coverage flag: show every data module without changing goals. */
+  allModules?: boolean;
+  onAllModulesChange?: (value: boolean) => void;
   compact?: boolean;
   showFullSetupAction?: boolean;
 }
@@ -41,21 +43,19 @@ const iconBase: CSSProperties = {
   flexShrink: 0,
 };
 
-function sameIntentSet(left: UserIntentId[], right: UserIntentId[]) {
-  if (left.length !== right.length) return false;
-  const rightSet = new Set(right);
-  return left.every((intent) => rightSet.has(intent));
-}
-
 export function updateIntentSelection(current: UserIntentId[], intent: UserIntentId): UserIntentId[] {
   if (intent === "explore") return current[0] === "explore" ? [] : ["explore"];
   const withoutExplore = current.filter((item) => item !== "explore");
   if (withoutExplore.includes(intent)) {
-    if (withoutExplore[0] === intent) return withoutExplore.filter((item) => item !== intent);
-    return [intent, ...withoutExplore.filter((item) => item !== intent)];
+    return withoutExplore.filter((item) => item !== intent);
   }
   if (withoutExplore.length >= 4) return withoutExplore;
   return [...withoutExplore, intent];
+}
+
+export function promoteIntent(current: UserIntentId[], intent: UserIntentId): UserIntentId[] {
+  if (!current.includes(intent) || current[0] === intent) return current;
+  return [intent, ...current.filter((item) => item !== intent)];
 }
 
 export function IntentSelector({
@@ -63,43 +63,52 @@ export function IntentSelector({
   moneyFeeling,
   onIntentsChange,
   onMoneyFeelingChange,
+  allModules = false,
+  onAllModulesChange,
   compact = false,
   showFullSetupAction = true,
 }: IntentSelectorProps) {
   const selected = new Set(intents);
   const feelingOrder: MoneyFeeling[] = ["stressed", "treading_water", "stable", "optimizing"];
   const atLimit = intents.filter((intent) => intent !== "explore").length >= 4;
-  const fullSetupSelected = sameIntentSet(intents.filter((intent) => intent !== "explore"), FULL_SETUP_INTENTS);
   const tileMinHeight = compact ? 62 : 68;
+  const tileKeyToggle = (event: KeyboardEvent, toggle: () => void) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      toggle();
+    }
+  };
 
   return (
     <div style={{ display: "grid", gap: compact ? 10 : 12 }}>
-      {showFullSetupAction ? (
+      {showFullSetupAction && onAllModulesChange ? (
         <button
           type="button"
-          aria-pressed={fullSetupSelected}
-          onClick={() => onIntentsChange(FULL_SETUP_INTENTS)}
+          aria-pressed={allModules}
+          onClick={() => onAllModulesChange(!allModules)}
           style={{
             ...tileBase,
             minHeight: compact ? 58 : 64,
-            border: `1px solid ${fullSetupSelected ? T.accent.emerald : T.border.subtle}`,
-            background: fullSetupSelected ? T.accent.emeraldDim : T.bg.card,
+            border: `1px solid ${allModules ? T.accent.emerald : T.border.subtle}`,
+            background: allModules ? T.accent.emeraldDim : T.bg.card,
           }}
         >
           <span
             aria-hidden="true"
             style={{
               ...iconBase,
-              color: fullSetupSelected ? T.accent.emerald : T.text.secondary,
-              background: fullSetupSelected ? T.bg.card : T.bg.surface,
-              border: `1px solid ${fullSetupSelected ? T.accent.emerald : T.border.subtle}`,
+              color: allModules ? T.accent.emerald : T.text.secondary,
+              background: allModules ? T.bg.card : T.bg.surface,
+              border: `1px solid ${allModules ? T.accent.emerald : T.border.subtle}`,
             }}
           >
-            <UiGlyph glyph="✓" size={16} color={fullSetupSelected ? T.accent.emerald : T.text.secondary} />
+            <UiGlyph glyph="✓" size={16} color={allModules ? T.accent.emerald : T.text.secondary} />
           </span>
           <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
             <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.2 }}>Complete setup</span>
-            <span style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>Covers debts, bills, cards, safety, and wealth in one path.</span>
+            <span style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>
+              Adds every step — debts, bills, cards, safety, wealth — without changing your goals.
+            </span>
           </span>
         </button>
       ) : null}
@@ -110,13 +119,21 @@ export function IntentSelector({
           const isSelected = selected.has(intent);
           const primary = intents[0] === intent;
           const lockedByLimit = atLimit && !isSelected && intent !== "explore";
+          const toggle = () => {
+            if (lockedByLimit) return;
+            onIntentsChange(updateIntentSelection(intents, intent));
+          };
           return (
-            <button
-              type="button"
+            <div
               key={intent}
-              aria-pressed={isSelected}
-              disabled={lockedByLimit}
-              onClick={() => onIntentsChange(updateIntentSelection(intents, intent))}
+              role="checkbox"
+              aria-checked={isSelected}
+              aria-disabled={lockedByLimit || undefined}
+              aria-label={definition.label}
+              tabIndex={lockedByLimit ? -1 : 0}
+              className="wiz-tap"
+              onClick={toggle}
+              onKeyDown={(event) => tileKeyToggle(event, toggle)}
               style={{
                 ...tileBase,
                 border: `1px solid ${isSelected ? T.accent.primary : T.border.subtle}`,
@@ -145,17 +162,42 @@ export function IntentSelector({
                       PRIMARY
                     </span>
                   ) : null}
+                  {isSelected && !primary && intent !== "explore" ? (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onIntentsChange(promoteIntent(intents, intent));
+                      }}
+                      style={{
+                        padding: "2px 7px",
+                        borderRadius: 999,
+                        border: `1px solid ${T.border.default}`,
+                        background: "transparent",
+                        color: T.text.secondary,
+                        fontSize: 9,
+                        fontWeight: 900,
+                        fontFamily: T.font.mono,
+                        cursor: "pointer",
+                      }}
+                    >
+                      SET PRIMARY
+                    </button>
+                  ) : null}
                 </span>
                 <span style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>{definition.sub}</span>
               </span>
-            </button>
+            </div>
           );
         })}
       </div>
 
       <div style={{ display: "grid", gap: 7 }}>
-        <div style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
-          Money tone optional
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 12, fontWeight: 850, color: T.text.secondary }}>How does money feel right now?</span>
+          <span style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
+            Optional
+          </span>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
           {feelingOrder.map((feeling) => {
