@@ -48,10 +48,23 @@ const FEEDBACK_REASON_GUIDANCE: Record<ChatFeedbackReason, string> = {
   too_long: "Keep the answer tighter, lead with the conclusion, and avoid repeating the same point.",
   missed_context: "Use the user's saved rules, current audit, and recent conversation context before recommending anything.",
 };
+const UNSAFE_FEEDBACK_KEYS = new Set(["__proto__", "prototype", "constructor"]);
 
 function normalizeFeedbackReasons(reasons: unknown): ChatFeedbackReason[] {
   if (!Array.isArray(reasons)) return [];
   return reasons.filter((reason): reason is ChatFeedbackReason => VALID_FEEDBACK_REASONS.has(reason as ChatFeedbackReason));
+}
+
+function isSafeFeedbackKey(key: unknown): key is string {
+  return typeof key === "string" && key.length > 0 && key.length <= 160 && !UNSAFE_FEEDBACK_KEYS.has(key);
+}
+
+function copySafeFeedbackStore(previous: ChatFeedbackStore): ChatFeedbackStore {
+  const next: ChatFeedbackStore = {};
+  for (const [messageId, entry] of Object.entries(previous || {})) {
+    if (isSafeFeedbackKey(messageId) && entry) next[messageId] = entry;
+  }
+  return next;
 }
 
 export function readChatFeedbackStore(value: unknown): ChatFeedbackStore {
@@ -59,6 +72,7 @@ export function readChatFeedbackStore(value: unknown): ChatFeedbackStore {
 
   const store: ChatFeedbackStore = {};
   for (const [messageId, entry] of Object.entries(value)) {
+    if (!isSafeFeedbackKey(messageId)) continue;
     if (!entry || typeof entry !== "object") continue;
     const verdict = (entry as { verdict?: unknown }).verdict;
     if (verdict !== "helpful" && verdict !== "needs-work") continue;
@@ -79,14 +93,14 @@ export function recordChatFeedback(
   verdict: ChatFeedbackVerdict,
   reasons: ChatFeedbackReason[] = []
 ): ChatFeedbackStore {
-  return {
-    ...previous,
-    [messageId]: {
-      verdict,
-      reasons: normalizeFeedbackReasons(reasons),
-      updatedAt: Date.now(),
-    },
+  if (!isSafeFeedbackKey(messageId)) return copySafeFeedbackStore(previous);
+  const next = copySafeFeedbackStore(previous);
+  next[messageId] = {
+    verdict,
+    reasons: normalizeFeedbackReasons(reasons),
+    updatedAt: Date.now(),
   };
+  return next;
 }
 
 export function toggleChatFeedbackReason(
@@ -94,6 +108,7 @@ export function toggleChatFeedbackReason(
   messageId: string,
   reason: ChatFeedbackReason
 ): ChatFeedbackStore {
+  if (!isSafeFeedbackKey(messageId)) return previous;
   const existing = previous[messageId];
   if (!existing || existing.verdict !== "needs-work") return previous;
 
@@ -101,14 +116,13 @@ export function toggleChatFeedbackReason(
     ? existing.reasons.filter((item) => item !== reason)
     : [...existing.reasons, reason];
 
-  return {
-    ...previous,
-    [messageId]: {
-      ...existing,
-      reasons,
-      updatedAt: Date.now(),
-    },
+  const next = copySafeFeedbackStore(previous);
+  next[messageId] = {
+    ...existing,
+    reasons,
+    updatedAt: Date.now(),
   };
+  return next;
 }
 
 export function buildChatFeedbackProfile(

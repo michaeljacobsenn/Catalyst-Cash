@@ -44,6 +44,19 @@ describe("ai chat model", () => {
     });
   });
 
+  it("drops unsafe feedback keys instead of mutating object prototypes", () => {
+    const store = readChatFeedbackStore({
+      __proto__: { verdict: "helpful", reasons: ["wrong_math"], updatedAt: 1 },
+      constructor: { verdict: "needs-work", reasons: ["too_long"], updatedAt: 2 },
+      safe: { verdict: "helpful", reasons: [], updatedAt: 3 },
+    });
+
+    expect(store).toEqual({
+      safe: { verdict: "helpful", reasons: [], updatedAt: 3 },
+    });
+    expect(Object.getPrototypeOf(store)).toBe(Object.prototype);
+  });
+
   it("records and toggles feedback reasons immutably", () => {
     const recorded = recordChatFeedback({}, "msg-1", "needs-work", ["too_generic"]);
     expect(recorded["msg-1"]?.verdict).toBe("needs-work");
@@ -54,6 +67,15 @@ describe("ai chat model", () => {
 
     const toggledOff = toggleChatFeedbackReason(toggledOn, "msg-1", "too_generic");
     expect(toggledOff["msg-1"]?.reasons).toEqual(["wrong_math"]);
+  });
+
+  it("ignores unsafe feedback ids when recording or toggling", () => {
+    const recorded = recordChatFeedback({}, "__proto__", "helpful");
+    expect(recorded).toEqual({});
+    expect(Object.getPrototypeOf(recorded)).toBe(Object.prototype);
+
+    const existing = recordChatFeedback({}, "msg-1", "needs-work", ["too_generic"]);
+    expect(toggleChatFeedbackReason(existing, "__proto__", "wrong_math")).toBe(existing);
   });
 
   it("ignores reason toggles for non needs-work verdicts", () => {

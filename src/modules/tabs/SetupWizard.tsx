@@ -522,9 +522,6 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         setOnboardingComplete(true);
         navTo?.("dashboard");
       } else {
-        // Persist completion (db flag above) but keep the wizard mounted so the
-        // plan-preview and done pages can render; App unmounts the wizard as
-        // soon as the onboarding-complete context flag flips.
         next();
       }
     } catch (error: unknown) {
@@ -565,8 +562,6 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         ? "optional"
         : "required";
   const headerBadge = fastTrack ? "Quick" : pageId === "done" ? "Complete" : activeHeaderPage?.optional ? "Optional" : "Required";
-  // Quick Start users who shared goals still get the plan-preview aha moment;
-  // saveAndFinish advances into it via next() instead of jumping to the dashboard.
   const quickPreviewAvailable = fastTrack && findWizardPageIndex(flow, "planPreview") >= 0;
   const handlePass1Next = (): void => {
     if (fastTrack) {

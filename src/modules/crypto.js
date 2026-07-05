@@ -113,12 +113,18 @@ async function getOrCreateDeviceSalt(db) {
   return salt;
 }
 
+async function deleteDbDeviceKeyMaterial(db) {
+  if (typeof db?.del === "function") {
+    await db.del(DEVICE_KEY_KEY).catch(() => {});
+  }
+}
+
 async function getOrCreateDeviceKeyMaterial(db) {
   const secureStored = await getSecureItem(DEVICE_KEY_KEY).catch(() => null);
   const secureKeyHex = typeof secureStored === "string" ? secureStored : null;
   const secureKey = hexToBytes(secureKeyHex);
   if (secureKey?.length === 32) {
-    await db.set(DEVICE_KEY_KEY, secureKeyHex);
+    await deleteDbDeviceKeyMaterial(db);
     return secureKey;
   }
 
@@ -126,16 +132,20 @@ async function getOrCreateDeviceKeyMaterial(db) {
   const dbKeyHex = typeof dbStored === "string" ? dbStored : null;
   const dbKey = hexToBytes(dbKeyHex);
   if (dbKey?.length === 32) {
-    await setSecureItem(DEVICE_KEY_KEY, dbKeyHex).catch(() => false);
-    return dbKey;
+    if (await setSecureItem(DEVICE_KEY_KEY, dbKeyHex).catch(() => false)) {
+      await deleteDbDeviceKeyMaterial(db);
+      return dbKey;
+    }
+    await deleteDbDeviceKeyMaterial(db);
+    throw new Error("Secure storage unavailable for device encryption.");
   }
 
   const keyBytes = crypto.getRandomValues(new Uint8Array(32));
   const keyHex = bytesToHex(keyBytes);
-  await Promise.all([
-    db.set(DEVICE_KEY_KEY, keyHex),
-    setSecureItem(DEVICE_KEY_KEY, keyHex).catch(() => false),
-  ]);
+  if (!(await setSecureItem(DEVICE_KEY_KEY, keyHex).catch(() => false))) {
+    throw new Error("Secure storage unavailable for device encryption.");
+  }
+  await deleteDbDeviceKeyMaterial(db);
   return keyBytes;
 }
 

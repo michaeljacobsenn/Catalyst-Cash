@@ -107,7 +107,7 @@ export function IntentSelector({
           <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
             <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.2 }}>Complete setup</span>
             <span style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>
-              Adds every step — debts, bills, cards, safety, wealth — without changing your goals.
+              Adds the debts, bills, cards, safety, and wealth steps without changing your goals.
             </span>
           </span>
         </button>
@@ -158,7 +158,19 @@ export function IntentSelector({
                 <span style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.2 }}>{definition.label}</span>
                   {primary ? (
-                    <span style={{ padding: "2px 7px", borderRadius: 999, background: T.accent.emeraldDim, color: T.accent.emerald, fontSize: 9, fontWeight: 900, fontFamily: T.font.mono }}>
+                    <span
+                      style={{
+                        marginLeft: "auto",
+                        padding: "3px 8px",
+                        borderRadius: 6,
+                        background: T.accent.emeraldDim,
+                        color: T.accent.emerald,
+                        fontSize: 9,
+                        fontWeight: 800,
+                        letterSpacing: "0.04em",
+                        fontFamily: T.font.mono,
+                      }}
+                    >
                       PRIMARY
                     </span>
                   ) : null}
@@ -170,13 +182,18 @@ export function IntentSelector({
                         onIntentsChange(promoteIntent(intents, intent));
                       }}
                       style={{
-                        padding: "2px 7px",
-                        borderRadius: 999,
-                        border: `1px solid ${T.border.default}`,
+                        marginLeft: "auto",
+                        minHeight: 26,
+                        height: 26,
+                        padding: "0 9px",
+                        lineHeight: 1,
+                        borderRadius: 6,
+                        border: `1px solid ${T.border.subtle}`,
                         background: "transparent",
-                        color: T.text.secondary,
+                        color: T.text.dim,
                         fontSize: 9,
-                        fontWeight: 900,
+                        fontWeight: 800,
+                        letterSpacing: "0.04em",
                         fontFamily: T.font.mono,
                         cursor: "pointer",
                       }}
@@ -192,14 +209,14 @@ export function IntentSelector({
         })}
       </div>
 
-      <div style={{ display: "grid", gap: 7 }}>
+      <div style={{ display: "grid", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, fontWeight: 850, color: T.text.secondary }}>How does money feel right now?</span>
+          <span style={{ fontSize: 12, fontWeight: 850, color: T.text.secondary }}>How are you feeling about money right now?</span>
           <span style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
             Optional
           </span>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 8 }}>
           {feelingOrder.map((feeling) => {
             const active = moneyFeeling === feeling;
             return (
@@ -209,9 +226,9 @@ export function IntentSelector({
                 aria-pressed={active}
                 onClick={() => onMoneyFeelingChange(feeling)}
                 style={{
-                  minHeight: 34,
-                  padding: "7px 10px",
-                  borderRadius: 999,
+                  minHeight: 38,
+                  padding: "8px 10px",
+                  borderRadius: 10,
                   border: `1px solid ${active ? T.accent.emerald : T.border.subtle}`,
                   background: active ? T.accent.emeraldDim : "transparent",
                   color: active ? T.accent.emerald : T.text.secondary,
@@ -219,6 +236,8 @@ export function IntentSelector({
                   fontWeight: 800,
                   cursor: "pointer",
                   fontFamily: T.font.sans,
+                  textAlign: "center",
+                  whiteSpace: "nowrap",
                 }}
               >
                 {MONEY_FEELING_LABELS[feeling]}

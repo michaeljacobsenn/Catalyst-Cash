@@ -46,6 +46,8 @@ const SUPPORTED_BACKUP_MIME_TYPES = new Set([
   "text/plain",
   "",
 ]);
+const MAX_BACKUP_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_SPREADSHEET_BACKUP_BASE64_CHARS = Math.ceil((8 * 1024 * 1024) / 3) * 4 + 4;
 const DERIVED_BACKUP_KEYS = new Set(["plaid-connections-sanitized"]);
 
 export function isSupportedBackupFile(file) {
@@ -56,6 +58,37 @@ export function isSupportedBackupFile(file) {
     SUPPORTED_BACKUP_EXTENSIONS.some(extension => name.endsWith(extension)) ||
     SUPPORTED_BACKUP_MIME_TYPES.has(type)
   );
+}
+
+function isOversizedBackupFile(file) {
+  const size = Number(file?.size);
+  return Number.isFinite(size) && size > MAX_BACKUP_FILE_BYTES;
+}
+
+function assertBackupTextWithinLimit(text) {
+  if (String(text || "").length > MAX_BACKUP_FILE_BYTES) {
+    throw new Error("Backup file is too large to import.");
+  }
+}
+
+function parseBackupJson(text) {
+  assertBackupTextWithinLimit(text);
+  return JSON.parse(text);
+}
+
+function decodeSpreadsheetBackupBase64(base64) {
+  if (typeof base64 !== "string" || base64.length > MAX_SPREADSHEET_BACKUP_BASE64_CHARS) {
+    throw new Error("Spreadsheet backup is too large to import.");
+  }
+  const binaryString = window.atob(base64);
+  if (binaryString.length > 8 * 1024 * 1024) {
+    throw new Error("Spreadsheet backup is too large to import.");
+  }
+  const bytes = new Uint8Array(binaryString.length);
+  for (let i = 0; i < binaryString.length; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes;
 }
 
 /**
@@ -697,12 +730,18 @@ export async function importBackup(file, getPassphrase) {
       reject(new Error("Unsupported backup file. Choose a Catalyst Cash .enc or .json backup."));
       return;
     }
+    if (isOversizedBackupFile(file)) {
+      reject(new Error("Backup file is too large to import."));
+      return;
+    }
     const reader = new FileReader();
     reader.onload = async e => {
       try {
+        const rawText = typeof e.target.result === "string" ? e.target.result : "";
+        assertBackupTextWithinLimit(rawText);
         let parsed;
         try {
-          parsed = JSON.parse(e.target.result);
+          parsed = parseBackupJson(rawText);
         } catch {
           reject(new Error("Invalid backup file"));
           return;
@@ -717,7 +756,7 @@ export async function importBackup(file, getPassphrase) {
           }
           try {
             const plaintext = await decrypt(parsed, passphrase);
-            backup = JSON.parse(plaintext);
+            backup = parseBackupJson(plaintext);
           } catch (decErr) {
             reject(new Error(decErr.message || "Decryption failed. Wrong passphrase?"));
             return;
@@ -728,12 +767,7 @@ export async function importBackup(file, getPassphrase) {
 
         if (backup && backup.type === "spreadsheet-backup") {
           const { loadWorkbookRows } = await loadWorkbookClientModule();
-          const binary_string = window.atob(backup.base64);
-          const len = binary_string.length;
-          const bytes = new Uint8Array(len);
-          for (let i = 0; i < len; i++) {
-            bytes[i] = binary_string.charCodeAt(i);
-          }
+          const bytes = decodeSpreadsheetBackupBase64(backup.base64);
           const workbook = await loadWorkbookRows(bytes.buffer);
           const config = {};
 

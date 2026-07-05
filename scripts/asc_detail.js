@@ -17,8 +17,14 @@ const ISSUER_ID = requiredEnv("ASC_ISSUER_ID");
 const KEY_ID = requiredEnv("ASC_KEY_ID");
 const KEY_PATH = requiredEnv("ASC_KEY_PATH");
 const APP_ID = requiredEnv("ASC_APP_ID");
+const SHOW_REVIEW_PASSWORD = process.argv.includes("--show-review-password");
 
 function base64url(buf) { return Buffer.from(buf).toString("base64url"); }
+
+function redactSecret(value) {
+  if (!value) return "";
+  return SHOW_REVIEW_PASSWORD ? value : "[redacted]";
+}
 
 function generateJWT() {
   const now = Math.floor(Date.now() / 1000);
@@ -85,7 +91,7 @@ async function main() {
       console.log(`Contact Phone: ${ra.contactPhone}`);
       console.log(`Contact Email: ${ra.contactEmail}`);
       console.log(`Demo Username: ${ra.demoAccountName}`);
-      console.log(`Demo Password: ${ra.demoAccountPassword}`);
+      console.log(`Demo Password: ${redactSecret(ra.demoAccountPassword)}`);
       console.log(`Demo Required: ${ra.demoAccountRequired}`);
       console.log(`Notes: ${ra.notes}`);
       console.log(`Attachment: ${ra.attachment}`);

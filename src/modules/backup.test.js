@@ -741,6 +741,20 @@ describe("backup utilities", () => {
       );
     });
 
+    it("rejects oversized backup files before reading them", async () => {
+      const readSpy = vi.spyOn(MockFileReader.prototype, "readAsText");
+
+      await expect(importBackup({
+        name: "CatalystCash_Backup_2026-03-15.json",
+        type: "application/json",
+        size: 17 * 1024 * 1024,
+        __text: "{}",
+      }, vi.fn())).rejects.toThrow("Backup file is too large to import.");
+
+      expect(readSpy).not.toHaveBeenCalled();
+      readSpy.mockRestore();
+    });
+
     it("restores safe keys and merges sanitized plaid metadata as reconnect-required", async () => {
       dbStore.set("plaid-connections", [
         { id: "existing", institutionName: "Existing Bank", accounts: [] },

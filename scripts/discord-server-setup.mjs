@@ -12,6 +12,9 @@ const flagValue = (name) => {
 
 const token = flagValue("token") || process.env.DISCORD_BOT_TOKEN || "";
 const guildId = flagValue("guild-id") || process.env.DISCORD_GUILD_ID || "";
+const founderRoleId = flagValue("founder-role-id") || process.env.DISCORD_FOUNDER_ROLE_ID || "";
+const moderatorRoleId = flagValue("moderator-role-id") || process.env.DISCORD_MODERATOR_ROLE_ID || "";
+const botRoleId = flagValue("bot-role-id") || process.env.DISCORD_BOT_ROLE_ID || "";
 const dryRun = args.includes("--dry-run");
 const shouldCreate = args.includes("--create");
 const shouldFixPermissions = args.includes("--fix-permissions");
@@ -81,10 +84,26 @@ function permissionBits(...keys) {
 }
 
 function roleByName(roles, name) {
-  return byName(roles, name);
+  const target = normalizeName(name);
+  const matches = roles.filter((entry) => normalizeName(entry?.name) === target);
+  if (matches.length > 1) {
+    throw new Error(`Ambiguous Discord role name "${name}". Pass an explicit role id before using --fix-permissions.`);
+  }
+  return matches[0] || null;
+}
+
+function roleById(roles, id, label) {
+  if (!id) return null;
+  const role = roles.find((entry) => String(entry?.id || "") === String(id));
+  if (!role) {
+    throw new Error(`Configured Discord ${label} role id ${id} was not found in this guild.`);
+  }
+  return role;
 }
 
 function botRole(roles) {
+  const configured = roleById(roles, botRoleId, "bot");
+  if (configured) return configured;
   return roles.find((role) => role.managed && normalizeName(role.name) === "catalyst-cash") ||
     roleByName(roles, "Catalyst Cash");
 }
@@ -223,8 +242,8 @@ async function createSuggestionChannel(channels) {
 async function fixPermissionOverwrites(channels, roles) {
   const everyoneId = guildId;
   const bot = botRole(roles);
-  const founder = roleByName(roles, "Founder");
-  const moderator = roleByName(roles, "Moderator");
+  const founder = roleById(roles, founderRoleId, "founder") || roleByName(roles, "Founder");
+  const moderator = roleById(roles, moderatorRoleId, "moderator") || roleByName(roles, "Moderator");
   const updates = channelByAnyName(channels, ["updates", "announcements"]);
   const suggestions = byName(channels, "suggestions");
   const support = byName(channels, "support");

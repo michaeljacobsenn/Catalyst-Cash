@@ -578,7 +578,6 @@ export default memo(function AIChatTab({
       const topicRisk = analyzeChatTopicRiskTyped(safetyReviewText);
       const userMemoryFacts = extractUserMemoryFacts(trimmedText);
 
-      setMessages(newMsgs);
       setInput("");
       setError(null);
 
@@ -591,7 +590,7 @@ export default memo(function AIChatTab({
             decisionRecommendations,
           })}`
         );
-        const blockedMsgs = [...newMsgs, blockedReply];
+        const blockedMsgs = [...messages, blockedReply];
         setMessages(blockedMsgs);
         void persistMessages(blockedMsgs);
         setError("Catalyst blocked a prompt override attempt. Ask a finance question instead.");
@@ -609,12 +608,14 @@ export default memo(function AIChatTab({
             decisionRecommendations,
           })
         );
-        const blockedMsgs = [...newMsgs, blockedReply];
+        const blockedMsgs = [...messages, blockedReply];
         setMessages(blockedMsgs);
         void persistMessages(blockedMsgs);
         haptic.medium();
         return;
       }
+
+      setMessages(newMsgs);
 
       if (userMemoryFacts.length > 0) {
         void rememberFacts(userMemoryFacts);

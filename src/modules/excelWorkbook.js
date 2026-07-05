@@ -11,6 +11,7 @@ const MAX_WORKBOOK_ENTRIES = 256;
 const MAX_WORKBOOK_INFLATED_BYTES = 32 * 1024 * 1024;
 const MAX_WORKBOOK_SHEETS = 32;
 const MAX_WORKSHEET_ROWS = 20000;
+const MAX_WORKSHEET_COLUMNS = 16384;
 const MAX_WORKSHEET_CELLS = 400000;
 const XML_PARSER = new XMLParser({
   ignoreAttributes: false,
@@ -65,6 +66,77 @@ function asUint8Array(buffer) {
 
 function asArrayBuffer(bytes) {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+function readUint16LE(bytes, offset) {
+  return bytes[offset] | (bytes[offset + 1] << 8);
+}
+
+function readUint32LE(bytes, offset) {
+  return (
+    bytes[offset] |
+    (bytes[offset + 1] << 8) |
+    (bytes[offset + 2] << 16) |
+    (bytes[offset + 3] << 24)
+  ) >>> 0;
+}
+
+function findEndOfCentralDirectory(bytes) {
+  const minOffset = Math.max(0, bytes.length - 22 - 0xffff);
+  for (let offset = bytes.length - 22; offset >= minOffset; offset -= 1) {
+    if (readUint32LE(bytes, offset) === 0x06054b50) return offset;
+  }
+  return -1;
+}
+
+function validateWorkbookZipDirectory(inputBytes) {
+  if (inputBytes.byteLength > MAX_WORKBOOK_BYTES) {
+    throw new Error("Workbook is too large to import.");
+  }
+
+  const endOfDirectoryOffset = findEndOfCentralDirectory(inputBytes);
+  if (endOfDirectoryOffset < 0) {
+    throw new Error("Workbook archive is invalid.");
+  }
+
+  const entryCount = readUint16LE(inputBytes, endOfDirectoryOffset + 10);
+  if (entryCount > MAX_WORKBOOK_ENTRIES) {
+    throw new Error("Workbook has too many internal files.");
+  }
+
+  const centralDirectorySize = readUint32LE(inputBytes, endOfDirectoryOffset + 12);
+  const centralDirectoryOffset = readUint32LE(inputBytes, endOfDirectoryOffset + 16);
+  const centralDirectoryEnd = centralDirectoryOffset + centralDirectorySize;
+  if (
+    centralDirectoryOffset > inputBytes.byteLength ||
+    centralDirectoryEnd > inputBytes.byteLength ||
+    centralDirectoryEnd < centralDirectoryOffset
+  ) {
+    throw new Error("Workbook archive is invalid.");
+  }
+
+  let offset = centralDirectoryOffset;
+  let inflatedBytes = 0;
+  for (let index = 0; index < entryCount; index += 1) {
+    if (offset + 46 > centralDirectoryEnd || readUint32LE(inputBytes, offset) !== 0x02014b50) {
+      throw new Error("Workbook archive is invalid.");
+    }
+
+    const compressedSize = readUint32LE(inputBytes, offset + 20);
+    const uncompressedSize = readUint32LE(inputBytes, offset + 24);
+    if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff) {
+      throw new Error("Workbook archive uses unsupported ZIP64 metadata.");
+    }
+    inflatedBytes += uncompressedSize;
+    if (inflatedBytes > MAX_WORKBOOK_INFLATED_BYTES) {
+      throw new Error("Workbook expands to too much data.");
+    }
+
+    const fileNameLength = readUint16LE(inputBytes, offset + 28);
+    const extraLength = readUint16LE(inputBytes, offset + 30);
+    const commentLength = readUint16LE(inputBytes, offset + 32);
+    offset += 46 + fileNameLength + extraLength + commentLength;
+  }
 }
 
 function readZipText(entries, path) {
@@ -311,6 +383,9 @@ function worksheetToRows(worksheetXml, sharedStrings, dateStyleFlags, date1904) 
         throw new Error("Workbook sheet has too many cells.");
       }
       const targetIndex = cell?.r ? columnLettersToIndex(cell.r) : rowValues.length;
+      if (targetIndex >= MAX_WORKSHEET_COLUMNS) {
+        throw new Error("Workbook sheet has too many columns.");
+      }
       while (rowValues.length < targetIndex) rowValues.push("");
       rowValues[targetIndex] = parseCellValue(cell, sharedStrings, dateStyleFlags, date1904);
     }
@@ -328,6 +403,7 @@ function worksheetToRows(worksheetXml, sharedStrings, dateStyleFlags, date1904) 
 
 function parseWorkbookRows(buffer) {
   const inputBytes = asUint8Array(buffer);
+  validateWorkbookZipDirectory(inputBytes);
   const entries = unzipSync(inputBytes);
   validateWorkbookArchive(inputBytes, entries);
   const sharedStrings = parseSharedStrings(entries);

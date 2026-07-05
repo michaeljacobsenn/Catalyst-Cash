@@ -5,8 +5,6 @@ import UIKit
 @objc(ExportFilePlugin)
 public class ExportFilePlugin: CAPPlugin {
 
-    private var exportedFileURL: URL?
-
     @objc func share(_ call: CAPPluginCall) {
         guard let filename = call.getString("filename")?.trimmingCharacters(in: .whitespacesAndNewlines), !filename.isEmpty else {
             call.reject("Missing filename")
@@ -59,7 +57,6 @@ public class ExportFilePlugin: CAPPlugin {
         }
 
         try data.write(to: fileURL, options: .atomic)
-        exportedFileURL = fileURL
         return fileURL
     }
 
@@ -86,7 +83,7 @@ public class ExportFilePlugin: CAPPlugin {
         activityController.completionWithItemsHandler = { [weak self] _, completed, _, error in
             if let error {
                 call.reject("Export failed", nil, error)
-                self?.cleanupExportedFile()
+                self?.cleanupExportedFile(fileURL)
                 return
             }
 
@@ -94,7 +91,7 @@ public class ExportFilePlugin: CAPPlugin {
                 "completed": completed,
                 "path": fileURL.path
             ])
-            self?.cleanupExportedFile()
+            self?.cleanupExportedFile(fileURL)
         }
 
         presentingViewController.present(activityController, animated: true)
@@ -108,9 +105,7 @@ public class ExportFilePlugin: CAPPlugin {
         return topController
     }
 
-    private func cleanupExportedFile() {
-        guard let exportedFileURL else { return }
-        self.exportedFileURL = nil
-        try? FileManager.default.removeItem(at: exportedFileURL)
+    private func cleanupExportedFile(_ fileURL: URL) {
+        try? FileManager.default.removeItem(at: fileURL)
     }
 }

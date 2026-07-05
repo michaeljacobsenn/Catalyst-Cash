@@ -1,9 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const secureStore = vi.hoisted(() => ({
-  getSecureItem: vi.fn(async () => null),
-  setSecureItem: vi.fn(async () => true),
-}));
+const secureStore = vi.hoisted(() => {
+  const store = {};
+  return {
+    store,
+    getSecureItem: vi.fn(async key => store[key] ?? null),
+    setSecureItem: vi.fn(async (key, value) => {
+      store[key] = value;
+      return true;
+    }),
+  };
+});
 
 vi.mock("./secureStore.js", () => ({
   getSecureItem: secureStore.getSecureItem,
@@ -65,10 +72,14 @@ describe("Device-bound at-rest encryption", () => {
 
   beforeEach(() => {
     mockDb = createMockDb();
+    for (const key of Object.keys(secureStore.store)) delete secureStore.store[key];
     secureStore.getSecureItem.mockReset();
     secureStore.setSecureItem.mockReset();
-    secureStore.getSecureItem.mockResolvedValue(null);
-    secureStore.setSecureItem.mockResolvedValue(true);
+    secureStore.getSecureItem.mockImplementation(async key => secureStore.store[key] ?? null);
+    secureStore.setSecureItem.mockImplementation(async (key, value) => {
+      secureStore.store[key] = value;
+      return true;
+    });
   });
 
   it("encrypts and decrypts data round-trip", async () => {
@@ -129,14 +140,31 @@ describe("Device-bound at-rest encryption", () => {
     expect(decrypted).toEqual(data);
   });
 
-  it("stores separate device key material from the salt and mirrors it to secure storage", async () => {
+  it("stores separate device key material from the salt only in secure storage", async () => {
     const data = { test: true };
     await encryptAtRest(data, mockDb);
 
     expect(mockDb._store["device-encryption-salt"]).toMatch(/^[0-9a-f]{32}$/);
-    expect(mockDb._store["device-encryption-key"]).toMatch(/^[0-9a-f]{64}$/);
-    expect(mockDb._store["device-encryption-key"]).not.toBe(mockDb._store["device-encryption-salt"]);
-    expect(secureStore.setSecureItem).toHaveBeenCalledWith("device-encryption-key", mockDb._store["device-encryption-key"]);
+    expect(mockDb._store["device-encryption-key"]).toBeUndefined();
+    expect(secureStore.setSecureItem).toHaveBeenCalledWith("device-encryption-key", expect.stringMatching(/^[0-9a-f]{64}$/));
+  });
+
+  it("fails closed instead of storing a new device key in db when secure storage is unavailable", async () => {
+    secureStore.setSecureItem.mockResolvedValue(false);
+
+    await expect(encryptAtRest({ test: true }, mockDb)).rejects.toThrow(
+      "Secure storage unavailable for device encryption."
+    );
+    expect(mockDb._store["device-encryption-key"]).toBeUndefined();
+  });
+
+  it("migrates existing db key material to secure storage and removes the db copy", async () => {
+    mockDb._store["device-encryption-key"] = "a".repeat(64);
+
+    await encryptAtRest({ test: true }, mockDb);
+
+    expect(secureStore.setSecureItem).toHaveBeenCalledWith("device-encryption-key", "a".repeat(64));
+    expect(mockDb._store["device-encryption-key"]).toBeUndefined();
   });
 
   it("decrypts legacy salt-only payloads via backward-compatible fallback", async () => {

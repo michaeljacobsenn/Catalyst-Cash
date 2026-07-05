@@ -104,7 +104,7 @@ export const WizBtn = ({
     gap: 8,
     minHeight: 48,
     padding: "12px 18px",
-    borderRadius: 999,
+    borderRadius: 12,
     fontWeight: 800,
     fontSize: 13,
     lineHeight: 1.2,
@@ -119,10 +119,9 @@ export const WizBtn = ({
   };
   const variants = {
     primary: {
-      background: T.accent.gradient,
+      background: T.accent.primary,
       color: T._mode === "light" ? "#fff" : T.text.prominent,
       border: "none",
-      boxShadow: `0 12px 28px ${T.accent.primary}1F`,
     },
     ghost: { background: "transparent", color: T.accent.primary, border: "none" },
     skip: { background: "transparent", color: T.text.dim, border: "none", fontSize: 12, padding: "8px 10px", minHeight: 40 },
@@ -571,10 +570,7 @@ export const WizardActions = ({
       marginTop: 24,
       paddingTop: 16,
       paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 14px)",
-      position: "sticky",
-      bottom: -48,
-      zIndex: 10,
-      background: `linear-gradient(to top, ${T.bg.base} 84%, ${T.bg.base}E6 94%, ${T.bg.base}00 100%)`,
+      borderTop: `1px solid ${T.border.subtle}`,
     }}
   >
     <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>

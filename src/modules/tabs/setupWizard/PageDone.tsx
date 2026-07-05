@@ -82,7 +82,10 @@ export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?
           A note from Michael
         </div>
         <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
-          I built Catalyst Cash to make the next money move feel clear, not performative. Start with one audit, keep what helps, and ignore the rest until it earns its place. — Michael, builder of Catalyst Cash
+          I built Catalyst Cash to make the next money move feel clear, not performative. Start with one audit, keep what helps, and ignore the rest until it earns its place.
+        </div>
+        <div style={{ fontSize: 11, fontWeight: 700, color: T.text.dim, marginTop: 8 }}>
+          Michael, builder of Catalyst Cash
         </div>
       </WizardCallout>
 
